@@ -75,12 +75,16 @@ if a[:2] == ["sim", "launch"]:
     ok()
 if a[:2] == ["sim", "terminate"]:
     drop("running")
-    if "--reclaim" in a and has("sticky"):
-        drop("sticky")
-        if os.fork() == 0:
-            time.sleep(int(os.environ.get("STICKY_BACK_MS", "0")) / 1000); put("running"); os._exit(0)
-        # the command still on its way to answering after the process was ended
+    if "--reclaim" in a:
+        # as the real command: it ends the process, waits, reads it gone and
+        # only then answers; a sticky one comes back after the answer
         time.sleep(int(os.environ.get("TERMINATE_TAKES_MS", "0")) / 1000)
+        if has("running"):
+            print(json.dumps({"ok": False, "said": "still running"})); sys.exit(1)
+        if has("sticky"):
+            drop("sticky")
+            if os.fork() == 0:
+                time.sleep(int(os.environ.get("STICKY_BACK_MS", "0")) / 1000); put("running"); os._exit(0)
     ok()
 if a[:2] == ["sim", "push"]:
     if env("PUSH_REVIVES"): put("running")
@@ -186,10 +190,11 @@ def the_decision() -> None:
 
 
 def android_a() -> None:
-    # the sticky process is back 250 ms after it was ended and 50 ms before
-    # the command answers: counted from the ask, that is at least 250
-    run, logs = drive("measure_once_android_a", REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="250",
-                      TERMINATE_TAKES_MS="300")
+    # the command answers 600 ms after it was asked and the sticky process
+    # is back 150 ms after the answer: counted from the answer that is
+    # under 600, counted from the ask it would be at least 750
+    run, logs = drive("measure_once_android_a", REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="150",
+                      TERMINATE_TAKES_MS="600")
     out = run.stdout
     assert "MEASURE-UNJUDGED" not in out, out
     # the popup the entry asks for again is back at the first look; the
@@ -201,7 +206,9 @@ def android_a() -> None:
     assert re.search(r"^MEASURE M11-android round=1 act_at_ms=200 act=\"and_push\" act_exit=0", out, re.M), out
     assert [r[1] for r in rounds(out, "M12-idle")] == ["no", "yes"], out
     s = summary(out, "M12")
-    assert s["rounds"] == "2" and s["back"] == "2" and int(s["longest_back_ms"]) >= 250, s
+    assert s["rounds"] == "2" and s["back"] == "2" and 150 <= int(s["longest_back_ms"]) < 600, s
+    answered = re.findall(r"^MEASURE M12-sticky round=\d+ counted-from=answer answered_ms=(\d+)$", out, re.M)
+    assert len(answered) == 2 and all(int(ms) >= 600 for ms in answered), out
     every_adb_call_names_the_serial(logs)
 
 
