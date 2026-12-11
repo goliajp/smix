@@ -39,7 +39,7 @@ fn proc_(pid: u32) -> ProcIdentity {
 
 fn record(holders: &[u32]) -> HeldSettings {
     HeldSettings {
-        device_id: "emulator-5554".into(),
+        device_id: "emulator-6554".into(),
         originals: fresh(),
         holders: holders.iter().map(|p| proc_(*p)).collect(),
     }
@@ -129,7 +129,7 @@ fn on_disk(d: &HeldDir, device: &str) -> Option<HeldSettings> {
 #[test]
 fn the_first_holder_records_what_it_saw_and_writes() {
     let (_t, d) = dir();
-    let j = join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    let j = join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
@@ -140,21 +140,21 @@ fn the_first_holder_records_what_it_saw_and_writes() {
             originals: fresh()
         }
     );
-    let r = on_disk(&d, "emulator-5554").expect("a record was written");
+    let r = on_disk(&d, "emulator-6554").expect("a record was written");
     assert_eq!(r.originals, fresh());
     assert_eq!(r.holders, vec![proc_(1)]);
-    assert!(d.path().join("emulator-5554.lock").exists());
+    assert!(d.path().join("emulator-6554.lock").exists());
 }
 
 #[test]
 fn a_later_holder_only_registers_and_inherits_the_originals() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
     // by now the device shows zeros; they must not become the originals
-    let j = join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, |_| {
+    let j = join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
@@ -165,38 +165,38 @@ fn a_later_holder_only_registers_and_inherits_the_originals() {
             originals: fresh()
         }
     );
-    let r = on_disk(&d, "emulator-5554").unwrap();
+    let r = on_disk(&d, "emulator-6554").unwrap();
     assert_eq!(r.holders, vec![proc_(1), proc_(2)]);
 }
 
 #[test]
 fn leaving_restores_only_when_the_last_holder_goes() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
-    join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
     assert!(
-        leave(&d, "emulator-5554", &proc_(1), |_| Ok(true))
+        leave(&d, "emulator-6554", &proc_(1), |_| Ok(true))
             .unwrap()
             .is_none()
     );
-    let r = on_disk(&d, "emulator-5554").expect("one holder remains");
+    let r = on_disk(&d, "emulator-6554").expect("one holder remains");
     assert_eq!(r.holders, vec![proc_(2)]);
-    let last = leave(&d, "emulator-5554", &proc_(2), |_| Ok(true))
+    let last = leave(&d, "emulator-6554", &proc_(2), |_| Ok(true))
         .unwrap()
         .expect("the last holder is told so");
     assert_eq!(*last.originals(), fresh());
     assert!(
-        on_disk(&d, "emulator-5554").is_some(),
+        on_disk(&d, "emulator-6554").is_some(),
         "the record stays until the device is put back"
     );
     last.restored().unwrap();
-    assert!(on_disk(&d, "emulator-5554").is_none(), "the record is gone");
+    assert!(on_disk(&d, "emulator-6554").is_none(), "the record is gone");
 }
 
 /// A restore that never finishes — adb failed, or the process died
@@ -205,15 +205,15 @@ fn leaving_restores_only_when_the_last_holder_goes() {
 #[test]
 fn a_restore_that_does_not_finish_keeps_the_record_for_the_next_run() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
-    let last = leave(&d, "emulator-5554", &proc_(1), |_| Ok(true))
+    let last = leave(&d, "emulator-6554", &proc_(1), |_| Ok(true))
         .unwrap()
         .unwrap();
     drop(last);
-    let j = join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, |h| {
+    let j = join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, |h| {
         Ok(h.pid != 1)
     })
     .unwrap();
@@ -230,7 +230,7 @@ fn a_restore_that_does_not_finish_keeps_the_record_for_the_next_run() {
 fn leaving_with_nothing_recorded_restores_nothing() {
     let (_t, d) = dir();
     assert!(
-        leave(&d, "emulator-5554", &proc_(1), |_| Ok(true))
+        leave(&d, "emulator-6554", &proc_(1), |_| Ok(true))
             .unwrap()
             .is_none()
     );
@@ -241,12 +241,12 @@ fn leaving_with_nothing_recorded_restores_nothing() {
 #[test]
 fn a_dead_holder_is_pruned_and_its_originals_taken_over() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
     let dead = |h: &ProcIdentity| Ok(h.pid != 1);
-    let j = join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, dead).unwrap();
+    let j = join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, dead).unwrap();
     assert_eq!(
         j,
         Joined {
@@ -254,9 +254,9 @@ fn a_dead_holder_is_pruned_and_its_originals_taken_over() {
             originals: fresh()
         }
     );
-    let r = on_disk(&d, "emulator-5554").unwrap();
+    let r = on_disk(&d, "emulator-6554").unwrap();
     assert_eq!(r.holders, vec![proc_(2)], "the dead holder is gone");
-    let last = leave(&d, "emulator-5554", &proc_(2), dead)
+    let last = leave(&d, "emulator-6554", &proc_(2), dead)
         .unwrap()
         .unwrap();
     assert_eq!(*last.originals(), fresh());
@@ -265,7 +265,7 @@ fn a_dead_holder_is_pruned_and_its_originals_taken_over() {
 #[test]
 fn a_dead_holder_whose_zeros_were_undone_is_not_believed() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
@@ -274,7 +274,7 @@ fn a_dead_holder_whose_zeros_were_undone_is_not_believed() {
         ("transition_animation_scale", Some("0.5")),
         ("window_animation_scale", Some("0.5")),
     ]);
-    let j = join(&d, "emulator-5554", proc_(2), &by_hand, is_zero, |h| {
+    let j = join(&d, "emulator-6554", proc_(2), &by_hand, is_zero, |h| {
         Ok(h.pid != 1)
     })
     .unwrap();
@@ -284,16 +284,16 @@ fn a_dead_holder_whose_zeros_were_undone_is_not_believed() {
 #[test]
 fn leaving_prunes_the_dead_too() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
-    join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
     // 1 died; 2 leaving is the last alive, so it restores
-    let last = leave(&d, "emulator-5554", &proc_(2), |h| Ok(h.pid != 1))
+    let last = leave(&d, "emulator-6554", &proc_(2), |h| Ok(h.pid != 1))
         .unwrap()
         .unwrap();
     assert_eq!(*last.originals(), fresh());
@@ -313,8 +313,8 @@ fn a_device_id_that_is_not_a_filename_is_refused() {
 fn a_malformed_record_is_an_error_not_an_absence() {
     let (_t, d) = dir();
     std::fs::create_dir_all(d.path()).unwrap();
-    std::fs::write(d.path().join("emulator-5554.json"), b"{").unwrap();
-    let err = join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    std::fs::write(d.path().join("emulator-6554.json"), b"{").unwrap();
+    let err = join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap_err();
@@ -324,16 +324,16 @@ fn a_malformed_record_is_an_error_not_an_absence() {
 #[test]
 fn an_absent_key_survives_the_round_trip_as_absent() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
-    let text = std::fs::read_to_string(d.path().join("emulator-5554.json")).unwrap();
+    let text = std::fs::read_to_string(d.path().join("emulator-6554.json")).unwrap();
     assert!(
         text.contains("\"animator_duration_scale\": null"),
         "absent is written as null, not as a default:\n{text}"
     );
-    let last = leave(&d, "emulator-5554", &proc_(1), |_| Ok(true))
+    let last = leave(&d, "emulator-6554", &proc_(1), |_| Ok(true))
         .unwrap()
         .unwrap();
     let back = last.originals();
@@ -344,23 +344,23 @@ fn an_absent_key_survives_the_round_trip_as_absent() {
 #[test]
 fn a_holder_nobody_can_vouch_for_stops_join_and_leave() {
     let (_t, d) = dir();
-    join(&d, "emulator-5554", proc_(1), &fresh(), is_zero, |_| {
+    join(&d, "emulator-6554", proc_(1), &fresh(), is_zero, |_| {
         Ok(true)
     })
     .unwrap();
     let unknown = |_: &ProcIdentity| Err("ps: EIO".to_string());
-    let before = on_disk(&d, "emulator-5554");
-    let joined = join(&d, "emulator-5554", proc_(2), &zeros(), is_zero, unknown);
+    let before = on_disk(&d, "emulator-6554");
+    let joined = join(&d, "emulator-6554", proc_(2), &zeros(), is_zero, unknown);
     assert!(
         matches!(&joined, Err(LeaseError::Unverifiable { pid: 1, why }) if why == "ps: EIO"),
         "expected Unverifiable for holder 1, got {joined:?}"
     );
     assert_eq!(
-        on_disk(&d, "emulator-5554"),
+        on_disk(&d, "emulator-6554"),
         before,
         "join wrote a record it could not vouch for"
     );
-    let left = leave(&d, "emulator-5554", &proc_(2), unknown);
+    let left = leave(&d, "emulator-6554", &proc_(2), unknown);
     assert!(
         matches!(&left, Err(LeaseError::Unverifiable { pid: 1, .. })),
         "expected Unverifiable, so nothing is put back, got {:?}",

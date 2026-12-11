@@ -380,7 +380,7 @@ mod tests {
         );
         // Unregistered and emulator-shaped: adb names these, so the
         // shape is a fact rather than a heuristic.
-        assert_eq!(classify_device(&reg, "emulator-5554"), DeviceKind::Emulator);
+        assert_eq!(classify_device(&reg, "emulator-6554"), DeviceKind::Emulator);
         // Unregistered and not emulator-shaped. Falling back to
         // Simulator is a consequence of C15, not a guess: a raw
         // identifier only gets past `resolve_device` when the platform
@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn sim_list_asks_an_emulator_and_a_registered_phone_and_no_other_device() {
         assert!(
-            may_ask_release("emulator-5554", false),
+            may_ask_release("emulator-6554", false),
             "an emulator is ours to read"
         );
         assert!(
@@ -418,7 +418,7 @@ mod tests {
         // would make `--device emulator-5556` unusable.
         assert!(alias_needs_identity_check("sim-smix-android-01"));
         assert!(alias_needs_identity_check("phone-s22"));
-        assert!(!alias_needs_identity_check("emulator-5556"));
+        assert!(!alias_needs_identity_check("emulator-6556"));
         assert!(!alias_needs_identity_check(
             "5D087114-ECB3-443C-8DDB-40EEF9CFB90C"
         ));
@@ -464,7 +464,7 @@ mod tests {
             device_name: "sim-smix-android-01".into(),
             kind: DeviceKind::Emulator,
             destructive_opt_in: false,
-            udid: "emulator-5554".into(),
+            udid: "emulator-6554".into(),
             runtime: String::new(),
             device_type: String::new(),
             avd_name: Some("sim-smix-android-01".into()),
@@ -479,14 +479,14 @@ mod tests {
     fn resolve_json_names_the_book_and_the_device() {
         let path = std::path::PathBuf::from("machine-dir/devices");
         let r = Resolved {
-            id: "emulator-5556".into(),
+            id: "emulator-6556".into(),
             alias: "phone".into(),
             source: Source::Machine(path.clone()),
         };
         let sim = emulator();
-        let v = resolution_json("phone", "emulator-5556", Some(&r), Some(&sim), &r.source);
+        let v = resolution_json("phone", "emulator-6556", Some(&r), Some(&sim), &r.source);
         assert_eq!(v["ref"], "phone");
-        assert_eq!(v["id"], "emulator-5556");
+        assert_eq!(v["id"], "emulator-6556");
         assert_eq!(v["alias"], "phone");
         assert_eq!(v["source"]["kind"], "machine");
         assert_eq!(v["source"]["path"], "machine-dir/devices");
@@ -507,7 +507,7 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("AVD `sim-smix-android-01`"), "{line}");
-        let literal = resolution_line("emulator-5554", None, &Source::Literal);
+        let literal = resolution_line("emulator-6554", None, &Source::Literal);
         assert!(literal.contains("no registry was consulted"), "{literal}");
     }
 }

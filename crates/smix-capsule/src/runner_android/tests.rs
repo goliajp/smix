@@ -92,7 +92,7 @@ use super::*;
 #[test]
 fn forward_maps_the_host_port_onto_the_device_side_28080() {
     const CASE: &str = "SMIX_TEST_ANDROID_FORWARD";
-    let serial = "emulator-5554";
+    let serial = "emulator-6554";
     if std::env::var_os(CASE).is_some() {
         up::install_and_forward(serial, Path::new("sample.apk"), 22093).unwrap();
         let receipt = forwards::remove_our_forwards(serial);
@@ -109,8 +109,8 @@ fn forward_maps_the_host_port_onto_the_device_side_28080() {
     std::fs::write(&adb, r#"#!/bin/sh
 echo "$*" >> calls
 case "$*" in
-  '-s emulator-5554 install -r -t sample.apk'|'-s emulator-5554 forward tcp:22093 tcp:28080'|'-s emulator-5554 forward --remove tcp:22093') exit 0 ;;
-  '-s emulator-5554 forward --list') printf '%s\n' 'emulator-5554 tcp:22093 tcp:28080' 'emulator-55540 tcp:22094 tcp:28080' ;;
+  '-s emulator-6554 install -r -t sample.apk'|'-s emulator-6554 forward tcp:22093 tcp:28080'|'-s emulator-6554 forward --remove tcp:22093') exit 0 ;;
+  '-s emulator-6554 forward --list') printf '%s\n' 'emulator-6554 tcp:22093 tcp:28080' 'emulator-55540 tcp:22094 tcp:28080' ;;
   *) exit 1 ;;
 esac
 "#).unwrap();

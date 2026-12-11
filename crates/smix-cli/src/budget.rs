@@ -124,7 +124,7 @@ mod tests {
             || {
                 looks += 1;
                 if looks == 1 {
-                    refuse("an Android phone emulator-5610 (owner smix:results) holds the room")
+                    refuse("an Android phone emulator-6610 (owner smix:results) holds the room")
                 } else {
                     Ok(Verdict::Boot)
                 }
@@ -138,7 +138,7 @@ mod tests {
         for part in [
             "waiting up to 600 s",
             "sim-a",
-            "emulator-5610",
+            "emulator-6610",
             "owner smix:results",
         ] {
             assert!(line.contains(part), "`{part}` is not in: {line}");

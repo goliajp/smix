@@ -62,7 +62,7 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
     let port = super::nobody_listens::nobody_listens();
     let host = Host::new("port-of-another");
     host.adb(&format!(
-        "*forward\\ --list*) echo 'emulator-5556 tcp:{port} tcp:22087'; exit 0;;\n{}",
+        "*forward\\ --list*) echo 'emulator-6556 tcp:{port} tcp:22087'; exit 0;;\n{}",
         listed()
     ));
     let flow = flow(&host);
@@ -90,7 +90,7 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
         .expect("smix runs");
     let (said, error) = stopped(&out, "smix run on a port of another device");
     assert!(
-        error.contains("emulator-5556") && error.contains(EMULATOR),
+        error.contains("emulator-6556") && error.contains(EMULATOR),
         "the refusal names neither device: {said}"
     );
     assert_eq!(

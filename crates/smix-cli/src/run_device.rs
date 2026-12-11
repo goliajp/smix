@@ -108,8 +108,8 @@ mod tests {
     fn run_device_ref_prefers_explicit_then_pointer_then_none() {
         let never = || -> Result<Option<String>, CliError> { panic!("the pointer was read") };
         assert_eq!(
-            run_device_ref(Some("emulator-5560"), never).expect("explicit"),
-            Some("emulator-5560".to_string()),
+            run_device_ref(Some("emulator-6560"), never).expect("explicit"),
+            Some("emulator-6560".to_string()),
             "explicit --device wins over the project pointer"
         );
         assert_eq!(

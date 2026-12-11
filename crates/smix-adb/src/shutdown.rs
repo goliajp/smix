@@ -118,22 +118,22 @@ mod tests {
 
     #[test]
     fn an_adb_that_did_not_answer_is_not_a_stopped_emulator() {
-        let unrun = emulator_listed("emulator-5554", Err(std::io::Error::other("no adb")));
+        let unrun = emulator_listed("emulator-6554", Err(std::io::Error::other("no adb")));
         assert!(
             unrun.as_ref().is_err_and(|e| e.contains("no adb")),
             "expected Err for an adb that did not start, got {unrun:?}"
         );
-        let failed = emulator_listed("emulator-5554", devices(1, ""));
+        let failed = emulator_listed("emulator-6554", devices(1, ""));
         assert!(
             failed.as_ref().is_err_and(|e| e.contains("cannot connect")),
             "expected Err for a non-zero, empty adb devices, got {failed:?}"
         );
-        let list = "List of devices attached\nemulator-5556\tdevice\n";
+        let list = "List of devices attached\nemulator-6556\tdevice\n";
         assert_eq!(
-            emulator_listed("emulator-5554", devices(0, list)),
+            emulator_listed("emulator-6554", devices(0, list)),
             Ok(false)
         );
-        assert_eq!(emulator_listed("emulator-5556", devices(0, list)), Ok(true));
+        assert_eq!(emulator_listed("emulator-6556", devices(0, list)), Ok(true));
     }
 
     #[test]
@@ -143,7 +143,7 @@ mod tests {
             devices(0, ""),
             devices(0, "List of devices attached\nbroken\n"),
         ] {
-            assert!(emulator_listed("emulator-5554", answer).is_err());
+            assert!(emulator_listed("emulator-6554", answer).is_err());
         }
     }
 }

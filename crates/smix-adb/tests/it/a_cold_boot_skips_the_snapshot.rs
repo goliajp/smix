@@ -9,25 +9,25 @@ use smix_adb::{BootFrom, emulator_args};
 
 #[test]
 fn a_cold_boot_does_not_load_the_snapshot() {
-    let args = emulator_args("sim-a", Some(5556), BootFrom::Cold);
+    let args = emulator_args("sim-a", Some(6556), BootFrom::Cold);
     assert!(args.iter().any(|a| a == "-no-snapshot-load"), "{args:?}");
 }
 
 #[test]
 fn an_ordinary_boot_resumes_the_snapshot() {
-    let args = emulator_args("sim-a", Some(5556), BootFrom::Snapshot);
+    let args = emulator_args("sim-a", Some(6556), BootFrom::Snapshot);
     assert!(!args.iter().any(|a| a.contains("snapshot")), "{args:?}");
 }
 
 #[test]
 fn the_port_and_avd_are_passed_either_way() {
     for boot in [BootFrom::Snapshot, BootFrom::Cold] {
-        let args = emulator_args("sim-a", Some(5556), boot);
+        let args = emulator_args("sim-a", Some(6556), boot);
         assert_eq!(&args[..2], ["-avd", "sim-a"]);
         let p = args
             .iter()
             .position(|a| a == "-port")
             .expect("a port was given");
-        assert_eq!(args[p + 1], "5556");
+        assert_eq!(args[p + 1], "6556");
     }
 }

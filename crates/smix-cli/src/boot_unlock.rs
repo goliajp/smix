@@ -108,11 +108,11 @@ mod tests {
         assert_eq!(refused.typed, Typed::BootUnlockPin);
         assert!(refused.why.contains("not an Android emulator"));
         assert_eq!(
-            credential("emulator-5554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
+            credential("emulator-6554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
             Some("1357".into())
         );
         let bad = credential(
-            "emulator-5554",
+            "emulator-6554",
             DeviceKind::Emulator,
             Some("13 57;x".into()),
         );

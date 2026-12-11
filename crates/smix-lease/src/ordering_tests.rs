@@ -55,7 +55,7 @@ fn the_supervisor_is_stopped_before_the_runner_it_watches() {
 fn an_android_runner_is_process_backed_and_carries_its_serial() {
     let r = Resource::AndroidRunner {
         port: 28080,
-        serial: "emulator-5554".into(),
+        serial: "emulator-6554".into(),
         proc: proc(6000, "am instrument"),
         bundle: None,
     };
@@ -66,7 +66,7 @@ fn an_android_runner_is_process_backed_and_carries_its_serial() {
             // Every host-side call in the teardown names the device.
             // Without it the command reaches whatever is attached,
             // which on a developer machine is often a phone.
-            assert_eq!(serial, "emulator-5554");
+            assert_eq!(serial, "emulator-6554");
             assert_eq!(*port, 28080);
         }
         other => panic!("expected one android action, got {other:?}"),
@@ -92,7 +92,7 @@ fn the_new_rows_roundtrip_with_their_field_spelling_pinned() {
         },
         Resource::AndroidRunner {
             port: 28080,
-            serial: "emulator-5554".into(),
+            serial: "emulator-6554".into(),
             proc: proc(6000, "am instrument"),
             bundle: None,
         },

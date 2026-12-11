@@ -377,7 +377,7 @@ mod resolve_tests {
             "pixel",
             row(
                 serde_json::json!({"deviceName": "Pixel", "kind": "emulator",
-                "udid": "emulator-5554", "runtime": "", "deviceType": "", "avdName": "p"}),
+                "udid": "emulator-6554", "runtime": "", "deviceType": "", "avdName": "p"}),
             ),
         );
         let view = MergedRegistry {
@@ -403,7 +403,7 @@ mod resolve_tests {
 
     #[test]
     fn a_device_this_server_cannot_drive_is_refused_by_what_it_is() {
-        let err = resolve_use_on(&host(), "emulator-5600", None, None).unwrap_err();
+        let err = resolve_use_on(&host(), "emulator-6600", None, None).unwrap_err();
         assert!(
             err.contains("Android emulator") && err.contains("--device"),
             "{err}"

@@ -108,6 +108,6 @@ mod tests {
             "A6E0D8D5-E9AA-43CD-BBFE-0F7CBC7F4150",
             false
         ));
-        assert!(!someones(FlowPlatform::Android, "emulator-5554", false));
+        assert!(!someones(FlowPlatform::Android, "emulator-6554", false));
     }
 }

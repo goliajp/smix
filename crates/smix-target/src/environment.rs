@@ -128,7 +128,7 @@ pub fn restore(device_id: &str, changes: &[EnvChange], adb: Adb<'_>) -> Vec<Stri
 mod tests {
     use super::*;
 
-    const EMU: &str = "emulator-5554";
+    const EMU: &str = "emulator-6554";
 
     /// An `adb` that is a shell script: `on_put` runs for the command that
     /// sets the font scale, `on_get` for the one that reads it.

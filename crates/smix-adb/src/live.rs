@@ -201,7 +201,7 @@ fn avd_name_of(bin: &std::path::Path, serial: &str, port: &str) -> Option<String
 mod tests {
     use super::*;
 
-    const LISTED: &str = "List of devices attached\nemulator-5610\toffline\nemulator-5554\tdevice\nR5CT\tunauthorized\n";
+    const LISTED: &str = "List of devices attached\nemulator-6610\toffline\nemulator-6554\tdevice\nR5CT\tunauthorized\n";
 
     fn serials(keep: fn(&str) -> bool) -> Vec<String> {
         kept(LISTED, keep)
@@ -213,11 +213,11 @@ mod tests {
 
     #[test]
     fn an_emulator_restoring_its_snapshot_is_still_here() {
-        assert_eq!(serials(HERE), ["emulator-5610", "emulator-5554", "R5CT"]);
+        assert_eq!(serials(HERE), ["emulator-6610", "emulator-6554", "R5CT"]);
     }
 
     #[test]
     fn only_a_device_in_the_device_state_takes_commands() {
-        assert_eq!(serials(READY), ["emulator-5554"]);
+        assert_eq!(serials(READY), ["emulator-6554"]);
     }
 }

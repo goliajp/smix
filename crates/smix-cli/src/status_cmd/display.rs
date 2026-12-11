@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn no_owner_is_said_as_none_not_guessed() {
         let rows = [DeviceRow {
-            id: "emulator-5554".into(),
+            id: "emulator-6554".into(),
             running: true,
             ..Default::default()
         }];
@@ -233,7 +233,7 @@ mod tests {
         assert!(render(&report(Vec::new(), 0), false).contains("no device is running"));
         // a boot of smix's own that named nobody says how to name one
         let ours = [DeviceRow {
-            id: "emulator-5554".into(),
+            id: "emulator-6554".into(),
             running: true,
             booted_by_smix: true,
             ..Default::default()
@@ -250,7 +250,7 @@ mod tests {
         let mut owners = BTreeMap::new();
         owners.insert("environment".to_string(), "round-7".to_string());
         let rows = [DeviceRow {
-            id: "emulator-5554".into(),
+            id: "emulator-6554".into(),
             running: true,
             owners,
             changed: vec![smix_lease::environment::EnvChange {

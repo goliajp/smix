@@ -126,7 +126,7 @@ fn reverse(device_port: u16, host_port: u16) -> Resource {
     Resource::ReversePort {
         device_port,
         host_port,
-        serial: "emulator-5554".into(),
+        serial: "emulator-6554".into(),
     }
 }
 
@@ -151,7 +151,7 @@ fn a_dead_holder_leaves_a_reverse_route_to_be_adopted() {
         reverse(8080, 8080),
         Resource::AndroidRunner {
             port: 22087,
-            serial: "emulator-5554".into(),
+            serial: "emulator-6554".into(),
             proc: runner_proc(),
             bundle: None,
         },
@@ -183,7 +183,7 @@ fn a_boot_then_a_runner_is_adopted_with_the_emulator_row_in_it() {
         },
         Resource::AndroidRunner {
             port: 22087,
-            serial: "emulator-5554".into(),
+            serial: "emulator-6554".into(),
             proc: runner_proc(),
             bundle: None,
         },

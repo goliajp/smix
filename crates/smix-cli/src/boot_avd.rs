@@ -72,17 +72,17 @@ mod tests {
     const AT_5554: &[(&str, &str)] = &[
         ("android", "sim-smix-android-01"),
         ("emu5554", "sim-smix-android-01"),
-        ("emulator-5554", "qip-consumer-36"),
+        ("emulator-6554", "qip-consumer-36"),
         ("sim-smix-android-01", "sim-smix-android-01"),
     ];
 
     #[test]
     fn a_serial_several_avds_have_run_on_names_none_of_them() {
-        let err = avd_to_start("emulator-5554", "emulator-5554", None, AT_5554).unwrap_err();
+        let err = avd_to_start("emulator-6554", "emulator-6554", None, AT_5554).unwrap_err();
         assert_eq!(err.whose(), Cause::Flow);
         let err = err.to_string();
         assert!(err.contains("2 AVDs"), "{err}");
-        assert!(err.contains("emulator-5554 → qip-consumer-36"), "{err}");
+        assert!(err.contains("emulator-6554 → qip-consumer-36"), "{err}");
         assert!(
             err.contains("sim-smix-android-01 → sim-smix-android-01"),
             "{err}"
@@ -96,7 +96,7 @@ mod tests {
             ("emu5554", "sim-smix-android-01"),
         ];
         assert_eq!(
-            avd_to_start("emulator-5554", "emulator-5554", None, rows).unwrap(),
+            avd_to_start("emulator-6554", "emulator-6554", None, rows).unwrap(),
             "sim-smix-android-01"
         );
     }
@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(
             avd_to_start(
                 "sim-smix-android-01",
-                "emulator-5554",
+                "emulator-6554",
                 Some(Some("sim-smix-android-01")),
                 AT_5554
             )
@@ -117,11 +117,11 @@ mod tests {
 
     #[test]
     fn nothing_on_record_says_so() {
-        let err = avd_to_start("emulator-5570", "emulator-5570", None, &[]).unwrap_err();
+        let err = avd_to_start("emulator-6570", "emulator-6570", None, &[]).unwrap_err();
         assert_eq!(err.whose(), Cause::Flow);
         assert!(err.to_string().contains("no AVD name on record"), "{err}");
         // a row with no name is this machine's record, not the caller's writing
-        let err = avd_to_start("x", "emulator-5570", Some(None), AT_5554).unwrap_err();
+        let err = avd_to_start("x", "emulator-6570", Some(None), AT_5554).unwrap_err();
         assert_eq!(err.whose(), Cause::Host);
         assert!(err.to_string().contains("no AVD name on record"), "{err}");
     }

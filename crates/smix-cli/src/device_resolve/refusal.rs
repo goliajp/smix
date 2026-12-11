@@ -139,12 +139,12 @@ mod tests {
     fn an_emulator_alias_that_is_not_a_device_today_says_whose_failure_it_is() {
         use smix_error::Cause;
         let sim: RegisteredSim = serde_json::from_value(serde_json::json!({
-            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-5610",
+            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-6610",
             "runtime": "", "deviceType": "", "avdName": "pixel_avd",
         }))
         .expect("a registry row");
         let avd = || "pixel_avd".to_string();
-        let serial = || "emulator-5610".to_string();
+        let serial = || "emulator-6610".to_string();
         let seen = Unanswering::Unlisted {
             pid: 4242,
             serial: None,
@@ -175,7 +175,7 @@ mod tests {
 
     fn said(addr: EmulatorAddress) -> String {
         let sim: RegisteredSim = serde_json::from_value(serde_json::json!({
-            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-5610",
+            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-6610",
             "runtime": "", "deviceType": "", "avdName": "pixel_avd",
         }))
         .expect("a registry row");
@@ -203,12 +203,12 @@ mod tests {
         );
         let here = [
             not_answering(Unanswering::Listed {
-                serial: "emulator-5610".into(),
+                serial: "emulator-6610".into(),
                 state: "offline".into(),
             }),
             not_answering(Unanswering::Unlisted {
                 pid: 4242,
-                serial: Some("emulator-5610".into()),
+                serial: Some("emulator-6610".into()),
             }),
         ];
         for sentence in &here {
@@ -223,11 +223,11 @@ mod tests {
     #[test]
     fn an_emulator_adb_lists_in_another_state_is_said_with_that_state() {
         let sentence = not_answering(Unanswering::Listed {
-            serial: "emulator-5610".into(),
+            serial: "emulator-6610".into(),
             state: "offline".into(),
         });
         assert!(
-            sentence.contains("adb lists emulator-5610 as `offline`, not `device`")
+            sentence.contains("adb lists emulator-6610 as `offline`, not `device`")
                 && sentence.contains("`pixel_avd`"),
             "{sentence}"
         );
@@ -236,13 +236,13 @@ mod tests {
     #[test]
     fn an_emulator_that_did_not_say_its_avd_is_not_said_to_be_this_one_or_another() {
         let sentence = not_answering(Unanswering::Unnamed {
-            serial: "emulator-5612".into(),
+            serial: "emulator-6612".into(),
             state: "device".into(),
             pid: None,
         });
         assert!(!sentence.contains("pid"), "{sentence}");
         assert!(
-            sentence.contains("adb lists emulator-5612 as `device`")
+            sentence.contains("adb lists emulator-6612 as `device`")
                 && sentence.contains("did not say which AVD it runs")
                 && sentence.contains("whether it is `pixel_avd` is not known"),
             "{sentence}"
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn an_unnamed_emulator_on_the_port_this_avd_s_process_took_is_said_with_its_pid() {
         let sentence = not_answering(Unanswering::Unnamed {
-            serial: "emulator-5612".into(),
+            serial: "emulator-6612".into(),
             state: "device".into(),
             pid: Some(4242),
         });
@@ -268,10 +268,10 @@ mod tests {
     fn a_live_emulator_process_adb_does_not_list_is_said_with_its_pid() {
         let with_port = not_answering(Unanswering::Unlisted {
             pid: 4242,
-            serial: Some("emulator-5610".into()),
+            serial: Some("emulator-6610".into()),
         });
         assert!(
-            with_port.contains("(pid 4242, started as emulator-5610)")
+            with_port.contains("(pid 4242, started as emulator-6610)")
                 && with_port.contains("adb lists no device for it"),
             "{with_port}"
         );

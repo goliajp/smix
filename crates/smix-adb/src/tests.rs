@@ -49,10 +49,10 @@ use super::*;
 
 #[test]
 fn parses_emulator_device_line() {
-    let line = "emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n";
+    let line = "emulator-6554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n";
     let devs = parse_devices_stdout(line).unwrap();
     assert_eq!(devs.len(), 1);
-    assert_eq!(devs[0].serial, "emulator-5554");
+    assert_eq!(devs[0].serial, "emulator-6554");
     assert_eq!(devs[0].state, "device");
     assert_eq!(devs[0].transport_id.as_deref(), Some("1"));
 }

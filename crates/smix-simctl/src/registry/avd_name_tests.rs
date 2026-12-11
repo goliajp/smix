@@ -5,7 +5,7 @@ fn row(kind: DeviceKind, device_type: &str, avd_name: Option<&str>) -> Registere
         device_name: "d".into(),
         kind,
         destructive_opt_in: false,
-        udid: "emulator-5554".into(),
+        udid: "emulator-6554".into(),
         runtime: String::new(),
         device_type: device_type.into(),
         avd_name: avd_name.map(str::to_string),

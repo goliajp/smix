@@ -8,14 +8,14 @@ use smix_driver::port_owner::Authority;
 fn a_port_that_reaches_another_device_is_refused() {
     let refused = App::check_port_owner(
         22087,
-        Some("emulator-5554"),
-        &Authority::Consulted(vec!["emulator-5556".into()]),
+        Some("emulator-6554"),
+        &Authority::Consulted(vec!["emulator-6556".into()]),
     )
-    .expect_err("driving emulator-5556 under the name emulator-5554");
+    .expect_err("driving emulator-6556 under the name emulator-6554");
     assert_eq!(refused.code, FailureCode::DriverError);
     assert!(
         refused.message.contains("refusing to drive port 22087")
-            && refused.message.contains("emulator-5556"),
+            && refused.message.contains("emulator-6556"),
         "{}",
         refused.message
     );
@@ -25,8 +25,8 @@ fn a_port_that_reaches_another_device_is_refused() {
 fn a_port_that_reaches_the_named_device_is_driven() {
     App::check_port_owner(
         22087,
-        Some("emulator-5554"),
-        &Authority::Consulted(vec!["emulator-5554".into()]),
+        Some("emulator-6554"),
+        &Authority::Consulted(vec!["emulator-6554".into()]),
     )
     .expect("the port reaches the device the command named");
 }

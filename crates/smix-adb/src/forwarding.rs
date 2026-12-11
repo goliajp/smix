@@ -144,7 +144,7 @@ mod tests {
     /// attached and with a route that was never opened.
     #[test]
     fn only_a_missing_device_reads_as_a_close_that_already_happened() {
-        assert!(device_is_gone("adb: device 'emulator-5554' not found\n"));
+        assert!(device_is_gone("adb: device 'emulator-6554' not found\n"));
         assert!(device_is_gone("error: device offline\n"));
         // A route that is not open is a failure to close, not a device
         // that went away: something opened it and this could not shut

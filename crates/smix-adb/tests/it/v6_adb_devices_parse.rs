@@ -14,11 +14,11 @@ fn parses_empty_list() {
 #[test]
 fn parses_single_emulator() {
     let stdout = "List of devices attached
-emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1
+emulator-6554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1
 ";
     let devices = parse_devices_stdout(stdout).expect("parse ok");
     assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].serial, "emulator-5554");
+    assert_eq!(devices[0].serial, "emulator-6554");
     assert_eq!(devices[0].state, "device");
     assert_eq!(devices[0].model.as_deref(), Some("sdk_gphone64_arm64"));
 }
@@ -26,11 +26,11 @@ emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm6
 #[test]
 fn parses_offline_state() {
     let stdout = "List of devices attached
-emulator-5556          offline
+emulator-6556          offline
 ";
     let devices = parse_devices_stdout(stdout).expect("parse ok");
     assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].serial, "emulator-5556");
+    assert_eq!(devices[0].serial, "emulator-6556");
     assert_eq!(devices[0].state, "offline");
     assert!(devices[0].model.is_none());
 }
@@ -38,14 +38,14 @@ emulator-5556          offline
 #[test]
 fn parses_multiple_devices() {
     let stdout = "List of devices attached
-emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64
-emulator-5556          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64
+emulator-6554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64
+emulator-6556          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64
 0a1b2c3d               device product:walleye model:Pixel_2 device:walleye
 ";
     let devices = parse_devices_stdout(stdout).expect("parse ok");
     assert_eq!(devices.len(), 3);
-    assert_eq!(devices[0].serial, "emulator-5554");
-    assert_eq!(devices[1].serial, "emulator-5556");
+    assert_eq!(devices[0].serial, "emulator-6554");
+    assert_eq!(devices[1].serial, "emulator-6556");
     assert_eq!(devices[2].serial, "0a1b2c3d");
     assert_eq!(devices[2].model.as_deref(), Some("Pixel_2"));
 }
@@ -61,11 +61,11 @@ fn ignores_header_only() {
 /// skipping it would report the device as not attached.
 #[test]
 fn a_row_without_a_state_is_an_error_not_a_missing_device() {
-    let stdout = "List of devices attached\nemulator-5554\n";
+    let stdout = "List of devices attached\nemulator-6554\n";
     match parse_devices_stdout(stdout) {
         Err(smix_adb::AdbError::Malformed { detail, .. }) => {
             assert!(detail.contains("missing state"), "{detail}");
-            assert!(detail.contains("emulator-5554"), "{detail}");
+            assert!(detail.contains("emulator-6554"), "{detail}");
         }
         other => panic!("expected Malformed, got {other:?}"),
     }

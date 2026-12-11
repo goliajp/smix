@@ -33,7 +33,7 @@ fn gone() -> ProcIdentity {
 
 fn earlier_life(holder: ProcIdentity) -> Lease {
     Lease {
-        device_id: "emulator-5558".into(),
+        device_id: "emulator-6558".into(),
         holder,
         acquired_at: "2026-09-25T13:09:04Z".into(),
         heartbeat_at: "2026-09-25T13:09:04Z".into(),
@@ -49,7 +49,7 @@ fn earlier_life(holder: ProcIdentity) -> Lease {
 }
 
 fn keep_departure(d: &LeaseDir) -> bool {
-    let facts = store::collect_facts(d, "emulator-5558").expect("facts");
+    let facts = store::collect_facts(d, "emulator-6558").expect("facts");
     let held = facts.existing.expect("a ledger to depart from");
     let v = vanish::vanished_from(&held, None, &store::now_rfc3339(), "smix status", vec![]);
     vanish::record(d, &v).expect("record")
@@ -61,9 +61,9 @@ fn a_boot_over_a_ledger_nobody_holds_starts_a_new_one() {
     store::write(&d, &earlier_life(gone())).expect("the first life's ledger");
     assert!(keep_departure(&d), "the first departure is kept");
 
-    store::record_boot(&d, "emulator-5558", true).expect("boot");
+    store::record_boot(&d, "emulator-6558", true).expect("boot");
 
-    let now = store::read(&d, "emulator-5558")
+    let now = store::read(&d, "emulator-6558")
         .expect("read")
         .expect("a ledger");
     assert_eq!(
@@ -88,9 +88,9 @@ fn a_boot_over_a_ledger_nobody_holds_starts_a_new_one() {
 #[test]
 fn a_boot_after_this_process_claimed_the_device_keeps_the_claim() {
     let (_t, d) = dir();
-    store::record_claim(&d, "emulator-5558", "a test claims it").expect("claim");
-    store::record_boot(&d, "emulator-5558", true).expect("boot");
-    let now = store::read(&d, "emulator-5558")
+    store::record_claim(&d, "emulator-6558", "a test claims it").expect("claim");
+    store::record_boot(&d, "emulator-6558", true).expect("boot");
+    let now = store::read(&d, "emulator-6558")
         .expect("read")
         .expect("a ledger");
     assert!(
@@ -108,8 +108,8 @@ fn a_boot_over_a_ledger_a_live_process_holds_is_written_into() {
         .expect("the process table answers")
         .expect("the test's parent process can be identified");
     store::write(&d, &earlier_life(parent.clone())).expect("their ledger");
-    store::record_boot(&d, "emulator-5558", true).expect("boot");
-    let now = store::read(&d, "emulator-5558")
+    store::record_boot(&d, "emulator-6558", true).expect("boot");
+    let now = store::read(&d, "emulator-6558")
         .expect("read")
         .expect("a ledger");
     assert_eq!(now.holder, parent, "a live holder keeps its ledger");

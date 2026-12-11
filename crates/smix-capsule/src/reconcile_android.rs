@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn an_android_down_that_failed_is_not_closed() {
         let me = smix_lease::store::identify_self();
-        let failed = stop_android_runner_with(22093, "emulator-5554", &me, |_| {
+        let failed = stop_android_runner_with(22093, "emulator-6554", &me, |_| {
             Err(DownError::Failed("host port 22094 still forwarded".into()))
         });
         assert!(
@@ -102,7 +102,7 @@ mod tests {
             "expected Failed, got {failed:?}"
         );
         assert!(!failed.is_clean());
-        let closed = stop_android_runner_with(22093, "emulator-5554", &me, |_| Ok(()));
+        let closed = stop_android_runner_with(22093, "emulator-6554", &me, |_| Ok(()));
         assert!(
             matches!(closed, Outcome::Closed(_)),
             "expected Closed, got {closed:?}"

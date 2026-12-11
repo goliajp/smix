@@ -114,7 +114,7 @@ fn registry() -> MergedRegistry {
     reg.insert(
         "pixel",
         row(serde_json::json!({
-            "deviceName": "Pixel Test", "kind": "emulator", "udid": "emulator-5554",
+            "deviceName": "Pixel Test", "kind": "emulator", "udid": "emulator-6554",
             "runtime": "", "deviceType": "", "avdName": "pixel_avd",
         })),
     );
@@ -142,7 +142,7 @@ fn set(names: &[&str]) -> BTreeSet<String> {
 #[test]
 fn every_name_of_a_device_leads_to_it() {
     let fake = Fake {
-        live: vec![("emulator-5556", "pixel_avd")],
+        live: vec![("emulator-6556", "pixel_avd")],
         ..Fake::default()
     };
     let h = host(&fake);
@@ -151,17 +151,17 @@ fn every_name_of_a_device_leads_to_it() {
     }
     // the AVD took another port this time: the alias follows it
     let pixel = h.address("pixel").unwrap();
-    assert_eq!(pixel.id, "emulator-5556");
-    assert_eq!(pixel.moved_from.as_deref(), Some("emulator-5554"));
+    assert_eq!(pixel.id, "emulator-6556");
+    assert_eq!(pixel.moved_from.as_deref(), Some("emulator-6554"));
     assert_eq!(
         h.names("pixel"),
         set(&[
             "pixel",
             "PIXEL",
-            "emulator-5554",
+            "emulator-6554",
             "EMULATOR-5554",
             "Pixel Test",
-            "emulator-5556"
+            "emulator-6556"
         ])
     );
 }
@@ -201,7 +201,7 @@ fn a_raw_simulator_or_emulator_needs_no_registration() {
         DeviceKind::Simulator
     );
     assert_eq!(
-        h.address("emulator-5600").unwrap().kind,
+        h.address("emulator-6600").unwrap().kind,
         DeviceKind::Emulator
     );
 }
@@ -218,7 +218,7 @@ fn an_emulator_alias_whose_avd_is_not_running_is_refused() {
 #[test]
 fn the_port_comes_from_the_first_rung_that_says() {
     let fake = Fake {
-        adb: vec!["emulator-5600"],
+        adb: vec!["emulator-6600"],
         ..Fake::default()
     };
     let h = host(&fake);
@@ -254,7 +254,7 @@ fn the_port_comes_from_the_first_rung_that_says() {
         (28080, PortFrom::Default, Platform::Android)
     );
     assert_eq!(
-        at(dev("emulator-5600")),
+        at(dev("emulator-6600")),
         (28080, PortFrom::Default, Platform::Android)
     );
     assert_eq!(
@@ -288,7 +288,7 @@ fn a_port_two_platforms_are_registered_on_is_refused_without_a_device() {
     reg.registry.insert(
         "tablet",
         row(serde_json::json!({
-            "deviceName": "Tablet", "kind": "emulator", "udid": "emulator-5560",
+            "deviceName": "Tablet", "kind": "emulator", "udid": "emulator-6560",
             "runtime": "", "deviceType": "", "runnerPort": 22300,
         })),
     );
@@ -308,8 +308,8 @@ fn a_port_two_platforms_are_registered_on_is_refused_without_a_device() {
 fn one_host_asks_each_tool_at_most_once() {
     let fake = Fake {
         sims: vec![SIM_UNREGISTERED],
-        adb: vec!["emulator-5600"],
-        live: vec![("emulator-5554", "pixel_avd")],
+        adb: vec!["emulator-6600"],
+        live: vec![("emulator-6554", "pixel_avd")],
         ..Fake::default()
     };
     let h = host(&fake);
@@ -317,9 +317,9 @@ fn one_host_asks_each_tool_at_most_once() {
         h.address(SIM_UNREGISTERED).unwrap();
         h.address("pixel").unwrap();
         h.names("pixel");
-        h.kind_of("emulator-5600");
+        h.kind_of("emulator-6600");
         h.target(&Ask {
-            device: Some("emulator-5600"),
+            device: Some("emulator-6600"),
             ..Ask::default()
         })
         .unwrap();
@@ -358,7 +358,7 @@ fn a_registered_name_is_answered_without_asking_any_tool() {
 fn an_emulator_alias_reads_the_runner_from_its_current_serial() {
     let t = tempfile::tempdir().expect("tempdir");
     let leases = smix_lease::store::LeaseDir::at(t.path());
-    for (serial, port) in [("emulator-5554", 22400), ("emulator-5556", 22600)] {
+    for (serial, port) in [("emulator-6554", 22400), ("emulator-6556", 22600)] {
         let runner = smix_lease::Resource::Runner {
             port,
             proc: smix_lease::store::identify_self(),
@@ -369,15 +369,15 @@ fn an_emulator_alias_reads_the_runner_from_its_current_serial() {
     }
     let fake = Fake {
         live: vec![
-            ("emulator-5554", "another_avd"),
-            ("emulator-5556", "pixel_avd"),
+            ("emulator-6554", "another_avd"),
+            ("emulator-6556", "pixel_avd"),
         ],
         ..Default::default()
     };
     let h = Host::with(registry(), Some(leases), &fake);
     assert_eq!(h.recorded_runner_port("pixel").unwrap(), Some(22600));
     assert_eq!(
-        h.recorded_runner_port("emulator-5554").unwrap(),
+        h.recorded_runner_port("emulator-6554").unwrap(),
         Some(22400)
     );
 }
@@ -477,22 +477,22 @@ fn with_no_device_the_ports_registered_devices_decide() {
 #[test]
 fn a_scope_is_matched_without_adb_unless_a_target_is_an_emulator_serial() {
     let fake = Fake {
-        live: vec![("emulator-5556", "pixel_avd")],
+        live: vec![("emulator-6556", "pixel_avd")],
         ..Fake::default()
     };
     let h = host(&fake);
     // a simulator command against a scope that lists an emulator alias
     let sim = h.scope_names(["iphone"]);
     assert!(sim.targets.contains(SIM));
-    assert!(!sim.of("pixel").contains("emulator-5556"));
+    assert!(!sim.of("pixel").contains("emulator-6556"));
     assert_eq!(
         fake.asked_live.load(Relaxed),
         0,
         "adb was asked for a simulator"
     );
     // the emulator's serial now is a target: the alias must match it
-    let emu = h.scope_names(["emulator-5556"]);
-    assert!(emu.of("pixel").contains("emulator-5556"));
+    let emu = h.scope_names(["emulator-6556"]);
+    assert!(emu.of("pixel").contains("emulator-6556"));
     assert_eq!(fake.asked_live.load(Relaxed), 1);
 }
 

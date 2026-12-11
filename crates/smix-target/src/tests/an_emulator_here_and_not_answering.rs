@@ -25,13 +25,13 @@ fn not_answering(seen: Unanswering) -> EmulatorAddress {
 #[test]
 fn an_emulator_adb_lists_as_offline_is_here_and_not_answering() {
     let fake = Fake {
-        listed: vec![("emulator-5554", "offline", Some("pixel_avd"))],
+        listed: vec![("emulator-6554", "offline", Some("pixel_avd"))],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Listed {
-            serial: "emulator-5554".into(),
+            serial: "emulator-6554".into(),
             state: "offline".into(),
         })
     );
@@ -41,19 +41,19 @@ fn an_emulator_adb_lists_as_offline_is_here_and_not_answering() {
 fn an_offline_row_that_names_no_avd_is_tied_to_it_by_the_emulator_process() {
     let fake = Fake {
         listed: vec![
-            ("emulator-5560", "device", Some("other_avd")),
-            ("emulator-5556", "offline", None),
+            ("emulator-6560", "device", Some("other_avd")),
+            ("emulator-6556", "offline", None),
         ],
         processes: vec![
-            (7, "other_avd", Some("5560")),
-            (4242, "pixel_avd", Some("5556")),
+            (7, "other_avd", Some("6560")),
+            (4242, "pixel_avd", Some("6556")),
         ],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Listed {
-            serial: "emulator-5556".into(),
+            serial: "emulator-6556".into(),
             state: "offline".into(),
         })
     );
@@ -62,13 +62,13 @@ fn an_offline_row_that_names_no_avd_is_tied_to_it_by_the_emulator_process() {
 #[test]
 fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
     let fake = Fake {
-        listed: vec![("emulator-5556", "device", None)],
+        listed: vec![("emulator-6556", "device", None)],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Unnamed {
-            serial: "emulator-5556".into(),
+            serial: "emulator-6556".into(),
             state: "device".into(),
             pid: None,
         })
@@ -78,8 +78,8 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
 #[test]
 fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator() {
     let fake = Fake {
-        listed: vec![("emulator-5556", "offline", None)],
-        processes: vec![(4242, "pixel_avd", Some("5554"))],
+        listed: vec![("emulator-6556", "offline", None)],
+        processes: vec![(4242, "pixel_avd", Some("6554"))],
         ..Fake::default()
     };
     // the process is this AVD's and adb lists nothing on its port
@@ -87,18 +87,18 @@ fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator
         pixel(&fake),
         not_answering(Unanswering::Unlisted {
             pid: 4242,
-            serial: Some("emulator-5554".into()),
+            serial: Some("emulator-6554".into()),
         })
     );
     // no process at all: the row may be any AVD's, and is said as that
     let fake = Fake {
-        listed: vec![("emulator-5556", "offline", None)],
+        listed: vec![("emulator-6556", "offline", None)],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Unnamed {
-            serial: "emulator-5556".into(),
+            serial: "emulator-6556".into(),
             state: "offline".into(),
             pid: None,
         })
@@ -110,14 +110,14 @@ fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line(
     // the process started for this AVD took the port, and the emulator
     // itself did not say which AVD it runs: not an address
     let fake = Fake {
-        listed: vec![("emulator-5556", "device", None)],
-        processes: vec![(4242, "pixel_avd", Some("5556"))],
+        listed: vec![("emulator-6556", "device", None)],
+        processes: vec![(4242, "pixel_avd", Some("6556"))],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Unnamed {
-            serial: "emulator-5556".into(),
+            serial: "emulator-6556".into(),
             state: "device".into(),
             pid: Some(4242),
         })
@@ -127,14 +127,14 @@ fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line(
 #[test]
 fn a_live_emulator_process_adb_does_not_list_is_named_by_its_pid() {
     let fake = Fake {
-        processes: vec![(4242, "pixel_avd", Some("5554"))],
+        processes: vec![(4242, "pixel_avd", Some("6554"))],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         not_answering(Unanswering::Unlisted {
             pid: 4242,
-            serial: Some("emulator-5554".into()),
+            serial: Some("emulator-6554".into()),
         })
     );
 }
@@ -148,8 +148,8 @@ fn an_avd_with_no_emulator_here_is_not_running() {
     assert_eq!(pixel(&Fake::default()), absent);
     // another AVD's emulator, offline and named, and its process: not ours
     let fake = Fake {
-        listed: vec![("emulator-5560", "offline", Some("other_avd"))],
-        processes: vec![(7, "other_avd", Some("5560"))],
+        listed: vec![("emulator-6560", "offline", Some("other_avd"))],
+        processes: vec![(7, "other_avd", Some("6560"))],
         ..Fake::default()
     };
     assert_eq!(pixel(&fake), absent);
@@ -161,14 +161,14 @@ fn an_emulator_ready_by_the_second_look_is_addressed() {
     // not among the running ones at the first look, `device` and named
     // at the second: it came up in between
     let fake = Fake {
-        listed: vec![("emulator-5556", "device", Some("pixel_avd"))],
+        listed: vec![("emulator-6556", "device", Some("pixel_avd"))],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&fake),
         EmulatorAddress::MovedTo {
-            serial: "emulator-5556".into(),
-            recorded: "emulator-5554".into(),
+            serial: "emulator-6556".into(),
+            recorded: "emulator-6554".into(),
         }
     );
 }
@@ -176,20 +176,20 @@ fn an_emulator_ready_by_the_second_look_is_addressed() {
 #[test]
 fn the_second_look_is_taken_once_and_only_for_an_avd_that_is_not_running() {
     let running = Fake {
-        live: vec![("emulator-5554", "pixel_avd")],
-        listed: vec![("emulator-5554", "offline", Some("pixel_avd"))],
+        live: vec![("emulator-6554", "pixel_avd")],
+        listed: vec![("emulator-6554", "offline", Some("pixel_avd"))],
         ..Fake::default()
     };
     assert_eq!(
         pixel(&running),
         EmulatorAddress::At {
-            serial: "emulator-5554".into()
+            serial: "emulator-6554".into()
         }
     );
     assert_eq!(running.asked_listed.load(Relaxed), 0);
 
     let offline = Fake {
-        listed: vec![("emulator-5554", "offline", Some("pixel_avd"))],
+        listed: vec![("emulator-6554", "offline", Some("pixel_avd"))],
         ..Fake::default()
     };
     let h = host(&offline);

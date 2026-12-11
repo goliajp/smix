@@ -83,12 +83,12 @@ fn an_android_device_is_dispatched_with_its_platform() {
         name: "mini".to_string(),
         host: "mini".to_string(),
         repo: "/Users/me/smix".to_string(),
-        devices: vec![dev("emulator-5554", NodePlatform::Android)],
+        devices: vec![dev("emulator-6554", NodePlatform::Android)],
         runner_port: None,
     };
     let argv = remote_argv(&node, &["a.yaml".to_string()], &node.devices[0], &[]);
     assert!(
-        argv[3].contains("--device 'emulator-5554' '--platform' 'android'"),
+        argv[3].contains("--device 'emulator-6554' '--platform' 'android'"),
         "{}",
         argv[3]
     );

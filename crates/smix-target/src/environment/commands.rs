@@ -220,7 +220,7 @@ mod tests {
     use super::*;
 
     const SIM: &str = "A6E0D8D5-E9AA-43CD-BBFE-0F7CBC7F4150";
-    const EMU: &str = "emulator-5554";
+    const EMU: &str = "emulator-6554";
 
     #[test]
     fn a_udid_is_ios_and_a_serial_is_not() {

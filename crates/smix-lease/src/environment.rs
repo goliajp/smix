@@ -116,14 +116,14 @@ mod tests {
     fn changes_are_kept_and_forgotten_in_the_ledger() {
         let t = tempfile::tempdir().expect("tempdir");
         let d = LeaseDir::at(t.path());
-        record(&d, "emulator-5554", change("appearance", "no")).expect("record");
-        record(&d, "emulator-5554", change("textSize", "1.0")).expect("record");
-        record(&d, "emulator-5554", change("appearance", "yes")).expect("record");
+        record(&d, "emulator-6554", change("appearance", "no")).expect("record");
+        record(&d, "emulator-6554", change("textSize", "1.0")).expect("record");
+        record(&d, "emulator-6554", change("appearance", "yes")).expect("record");
         assert_eq!(
-            recorded(&d, "emulator-5554").expect("read"),
+            recorded(&d, "emulator-6554").expect("read"),
             vec![change("appearance", "no"), change("textSize", "1.0")]
         );
-        forget(&d, "emulator-5554").expect("forget");
-        assert!(recorded(&d, "emulator-5554").expect("read").is_empty());
+        forget(&d, "emulator-6554").expect("forget");
+        assert!(recorded(&d, "emulator-6554").expect("read").is_empty());
     }
 }

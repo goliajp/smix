@@ -172,11 +172,11 @@ mod tests {
 
     #[test]
     fn a_stray_value_is_masked_and_the_selector_and_device_are_not() {
-        let said = "error: unexpected argument 'hunter2' found (device emulator-5554, id:pw)";
-        let a = args(&["id:pw", "hunter2", "--device", "emulator-5554"]);
+        let said = "error: unexpected argument 'hunter2' found (device emulator-6554, id:pw)";
+        let a = args(&["id:pw", "hunter2", "--device", "emulator-6554"]);
         assert_eq!(
             mask_fill_values(said, &a),
-            "error: unexpected argument '***' found (device emulator-5554, id:pw)"
+            "error: unexpected argument '***' found (device emulator-6554, id:pw)"
         );
         let a = args(&["id:pw", "--text=hunter2", "--bogus"]);
         assert!(!mask_fill_values("x hunter2 y", &a).contains("hunter2"));

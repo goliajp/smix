@@ -10,7 +10,7 @@ use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, ProcIdentity};
 
-const SERIAL: &str = "emulator-5590";
+const SERIAL: &str = "emulator-6590";
 
 fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
     let child = std::process::Command::new("sleep")

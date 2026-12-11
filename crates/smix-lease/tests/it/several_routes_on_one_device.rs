@@ -46,10 +46,10 @@ fn routes(d: &LeaseDir, device: &str) -> Vec<(u16, u16)> {
 #[test]
 fn two_routes_on_different_ports_both_stay() {
     let (_tmp, d) = dir();
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 8080).expect("first");
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 3000, 3001).expect("second");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 8080).expect("first");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 3000, 3001).expect("second");
 
-    let open = routes(&d, "emulator-5554");
+    let open = routes(&d, "emulator-6554");
     assert_eq!(
         open.len(),
         2,
@@ -67,11 +67,11 @@ fn two_routes_on_different_ports_both_stay() {
 #[test]
 fn reopening_the_same_device_port_restates_it() {
     let (_tmp, d) = dir();
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 8080).expect("first");
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 4000).expect("again");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 8080).expect("first");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 4000).expect("again");
 
     assert_eq!(
-        routes(&d, "emulator-5554"),
+        routes(&d, "emulator-6554"),
         vec![(8080, 4000)],
         "the later host port is the one in force"
     );
@@ -80,11 +80,11 @@ fn reopening_the_same_device_port_restates_it() {
 #[test]
 fn closing_one_route_leaves_the_other() {
     let (_tmp, d) = dir();
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 8080).expect("first");
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 3000, 3000).expect("second");
-    store::drop_reverse(&d, "emulator-5554", 8080).expect("drop one");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 8080).expect("first");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 3000, 3000).expect("second");
+    store::drop_reverse(&d, "emulator-6554", 8080).expect("drop one");
 
-    assert_eq!(routes(&d, "emulator-5554"), vec![(3000, 3000)]);
+    assert_eq!(routes(&d, "emulator-6554"), vec![(3000, 3000)]);
 }
 
 /// A ledger whose last row goes is a file describing nothing, and the
@@ -93,11 +93,11 @@ fn closing_one_route_leaves_the_other() {
 #[test]
 fn closing_the_last_route_takes_the_ledger_with_it() {
     let (_tmp, d) = dir();
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 8080).expect("open");
-    store::drop_reverse(&d, "emulator-5554", 8080).expect("close");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 8080).expect("open");
+    store::drop_reverse(&d, "emulator-6554", 8080).expect("close");
 
     assert!(
-        store::read(&d, "emulator-5554").expect("read").is_none(),
+        store::read(&d, "emulator-6554").expect("read").is_none(),
         "nothing is open on this device any more"
     );
 }
@@ -107,11 +107,11 @@ fn closing_the_last_route_takes_the_ledger_with_it() {
 #[test]
 fn closing_a_route_leaves_the_record_of_who_booted_the_device() {
     let (_tmp, d) = dir();
-    store::record_boot(&d, "emulator-5554", true).expect("boot");
-    store::record_reverse(&d, "emulator-5554", "emulator-5554", 8080, 8080).expect("open");
-    store::drop_reverse(&d, "emulator-5554", 8080).expect("close");
+    store::record_boot(&d, "emulator-6554", true).expect("boot");
+    store::record_reverse(&d, "emulator-6554", "emulator-6554", 8080, 8080).expect("open");
+    store::drop_reverse(&d, "emulator-6554", 8080).expect("close");
 
-    let lease = store::read(&d, "emulator-5554")
+    let lease = store::read(&d, "emulator-6554")
         .expect("read")
         .expect("ledger");
     assert!(

@@ -126,13 +126,13 @@ mod tests {
     fn a_runner_behind_the_lock_screen_is_told_how_to_open_it() {
         let r = unsettled_refusal(
             22095,
-            "emulator-5560",
+            "emulator-6560",
             "only system UI is on the screen",
             Some(true),
         );
         assert!(r.contains("lock screen is showing"), "{r}");
         assert!(
-            r.contains("smix sim boot --device emulator-5560 --unlock-pin <pin>"),
+            r.contains("smix sim boot --device emulator-6560 --unlock-pin <pin>"),
             "{r}"
         );
         assert!(!r.contains("--force"), "{r}");
@@ -143,7 +143,7 @@ mod tests {
         for keyguard in [Some(false), None] {
             let r = unsettled_refusal(
                 22095,
-                "emulator-5560",
+                "emulator-6560",
                 "only system UI is on the screen",
                 keyguard,
             );
@@ -173,7 +173,7 @@ mod tests {
         s.focus = Some(
             "com.google.android.gms/com.google.android.gms.autofill.ui.AutofillSaveActivity".into(),
         );
-        let text = no_app_refusal(1, "emulator-5554", WHY, s.clone());
+        let text = no_app_refusal(1, "emulator-6554", WHY, s.clone());
         assert!(
             text.contains("A window of com.google.android.gms holds the focus"),
             "{text}"
@@ -181,7 +181,7 @@ mod tests {
         assert!(!text.contains("crashed-and-restarted"), "{text}");
         // the runner's own answer, when it has one, is the one named
         s.in_front = Some("android".into());
-        let text = no_app_refusal(1, "emulator-5554", WHY, s);
+        let text = no_app_refusal(1, "emulator-6554", WHY, s);
         assert!(
             text.contains("A window of android holds the focus"),
             "{text}"
@@ -197,7 +197,7 @@ mod tests {
         let mut s = state(Some(Wakefulness::Awake), Some(false));
         // measured on emulator-5554, API 36, with the fixture's overlay up
         s.focus = Some("Sys2038:dev.smix.fixture/dev.smix.fixture.OverlayActivity".into());
-        let text = no_app_refusal(1, "emulator-5554", WHY, s);
+        let text = no_app_refusal(1, "emulator-6554", WHY, s);
         assert!(
             text.contains("A window of dev.smix.fixture holds the focus"),
             "{text}"
@@ -212,7 +212,7 @@ mod tests {
             "com.android.systemui/com.android.systemui.Foo",
         ] {
             s.focus = Some(title.into());
-            let text = no_app_refusal(1, "emulator-5554", WHY, s.clone());
+            let text = no_app_refusal(1, "emulator-6554", WHY, s.clone());
             assert!(text.contains("crashed-and-restarted"), "{title}: {text}");
         }
     }
@@ -235,7 +235,7 @@ mod tests {
     fn a_system_ui_that_is_not_running_is_named_before_the_lock_screen() {
         let mut s = state(Some(Wakefulness::Awake), Some(true));
         s.system_ui_running = Some(false);
-        let text = no_app_refusal(1, "emulator-5554", WHY, s);
+        let text = no_app_refusal(1, "emulator-6554", WHY, s);
         assert!(text.contains("system UI is not running"), "{text}");
         assert!(!text.contains("crashed-and-restarted"), "{text}");
         assert!(!text.contains("lock screen is showing"), "{text}");
@@ -245,7 +245,7 @@ mod tests {
     fn a_not_responding_dialog_is_named_with_its_app() {
         let mut s = state(Some(Wakefulness::Awake), Some(false));
         s.not_responding = Some("com.android.systemui".into());
-        let text = no_app_refusal(1, "emulator-5554", WHY, s);
+        let text = no_app_refusal(1, "emulator-6554", WHY, s);
         assert!(text.contains("isn't responding"), "{text}");
         assert!(text.contains("com.android.systemui"), "{text}");
         assert!(!text.contains("crashed-and-restarted"), "{text}");
@@ -268,10 +268,10 @@ mod tests {
     #[test]
     fn a_display_that_is_off_is_named_and_the_runner_is_not_blamed() {
         for w in [Wakefulness::Asleep, Wakefulness::Dozing] {
-            let text = no_app_refusal(1, "emulator-5554", WHY, state(Some(w), Some(true)));
+            let text = no_app_refusal(1, "emulator-6554", WHY, state(Some(w), Some(true)));
             assert!(text.contains("display is off"), "{text}");
             assert!(
-                text.contains("smix sim wake --device emulator-5554"),
+                text.contains("smix sim wake --device emulator-6554"),
                 "{text}"
             );
             assert!(!text.contains("crashed-and-restarted"), "{text}");
@@ -282,7 +282,7 @@ mod tests {
     fn a_lock_screen_is_named_and_the_runner_is_not_blamed() {
         let text = no_app_refusal(
             1,
-            "emulator-5554",
+            "emulator-6554",
             WHY,
             state(Some(Wakefulness::Awake), Some(true)),
         );
@@ -294,20 +294,20 @@ mod tests {
     fn an_awake_unlocked_device_with_no_app_is_the_instrumentation() {
         let text = no_app_refusal(
             1,
-            "emulator-5554",
+            "emulator-6554",
             WHY,
             state(Some(Wakefulness::Awake), Some(false)),
         );
         assert!(text.contains("crashed-and-restarted"), "{text}");
         // the bring-up that says this stops the runner it refused, so the
         // remedy named is the next bring-up, never a `runner down`
-        assert!(text.contains("smix runner up --platform android --device emulator-5554"));
+        assert!(text.contains("smix runner up --platform android --device emulator-6554"));
         assert!(!text.contains("runner down"), "{text}");
     }
 
     #[test]
     fn a_screen_that_could_not_be_read_says_so() {
-        let text = no_app_refusal(1, "emulator-5554", WHY, state(None, None));
+        let text = no_app_refusal(1, "emulator-6554", WHY, state(None, None));
         assert!(text.contains("could not read"), "{text}");
     }
 

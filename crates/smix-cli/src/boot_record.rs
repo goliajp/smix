@@ -163,9 +163,9 @@ mod tests {
         let before_exec = [smix_adb::EmulatorProcess {
             pid: std::process::id(),
             avd: avd.clone(),
-            port: Some("5560".into()),
+            port: Some("6560".into()),
         }];
-        let read = identity_of(&before_exec, &avd, "emulator-5560");
+        let read = identity_of(&before_exec, &avd, "emulator-6560");
         assert_eq!(read, None, "an identity was read before the exec");
 
         let dir = tempfile::tempdir().expect("a temp dir is available in tests");
@@ -175,12 +175,12 @@ mod tests {
         std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("writable");
         let mut child = std::process::Command::new("/bin/sh")
             .arg(&stand_in)
-            .args(["-avd", &avd, "-port", "5560"])
+            .args(["-avd", &avd, "-port", "6560"])
             .spawn()
             .expect("sh runs");
         let until = Instant::now() + Duration::from_secs(10);
         let read = loop {
-            if let Some(read) = identity_of(&smix_adb::emulator_processes(), &avd, "emulator-5560")
+            if let Some(read) = identity_of(&smix_adb::emulator_processes(), &avd, "emulator-6560")
             {
                 break read;
             }
@@ -199,18 +199,18 @@ mod tests {
     #[test]
     fn the_process_recorded_is_the_one_of_this_avd_on_this_port() {
         let table = [
-            (11, "/sdk/emulator/emulator -avd phone -port 5560"),
+            (11, "/sdk/emulator/emulator -avd phone -port 6560"),
             (
                 12,
-                "/sdk/qemu/qemu-system-aarch64-headless -avd phone_2 -port 5556",
+                "/sdk/qemu/qemu-system-aarch64-headless -avd phone_2 -port 6556",
             ),
             (
                 13,
-                "/sdk/qemu/qemu-system-aarch64-headless -avd phone -port 5560 -no-window",
+                "/sdk/qemu/qemu-system-aarch64-headless -avd phone -port 6560 -no-window",
             ),
             (
                 14,
-                "/sdk/qemu/qemu-system-aarch64-headless -avd tab -port 5558",
+                "/sdk/qemu/qemu-system-aarch64-headless -avd tab -port 6558",
             ),
             (15, "/sdk/qemu/qemu-system-aarch64-headless -avd phone"),
         ];
@@ -225,13 +225,13 @@ mod tests {
             })
             .collect();
         assert_eq!(running.len(), 4, "the launcher is not an emulator");
-        assert_eq!(started_for(&running, "phone", "emulator-5560"), Some(13));
-        assert_eq!(started_for(&running, "phone_2", "emulator-5556"), Some(12));
-        assert_eq!(started_for(&running, "tab", "emulator-5558"), Some(14));
+        assert_eq!(started_for(&running, "phone", "emulator-6560"), Some(13));
+        assert_eq!(started_for(&running, "phone_2", "emulator-6556"), Some(12));
+        assert_eq!(started_for(&running, "tab", "emulator-6558"), Some(14));
         // this AVD's name is the start of another's, on the other's port
-        assert_eq!(started_for(&running, "phone", "emulator-5556"), None);
+        assert_eq!(started_for(&running, "phone", "emulator-6556"), None);
         // the port of another AVD's emulator
-        assert_eq!(started_for(&running, "tab", "emulator-5560"), None);
-        assert_eq!(started_for(&running, "pho", "emulator-5560"), None);
+        assert_eq!(started_for(&running, "tab", "emulator-6560"), None);
+        assert_eq!(started_for(&running, "pho", "emulator-6560"), None);
     }
 }

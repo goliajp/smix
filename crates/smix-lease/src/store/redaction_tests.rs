@@ -24,13 +24,13 @@ fn a_ledger_an_older_smix_wrote_is_rewritten_without_the_secret() {
         .tempdir()
         .unwrap();
     let dir = super::LeaseDir::at(root.path());
-    let old = r#"{"deviceId":"emulator-5590","holder":{"pid":1,"startedAt":"x",
+    let old = r#"{"deviceId":"emulator-6590","holder":{"pid":1,"startedAt":"x",
             "cmd":"smix run --env QA_PASSWORD=hunter2 f.yaml"},"acquiredAt":"a","heartbeatAt":"a",
-            "resources":[{"kind":"androidRunner","serial":"emulator-5590","port":1,
+            "resources":[{"kind":"androidRunner","serial":"emulator-6590","port":1,
             "proc":{"pid":2,"startedAt":"y","cmd":"smix run --env QA_PASSWORD=hunter2 f.yaml"}}]}"#;
-    let path = super::lease_path(&dir, "emulator-5590").unwrap();
+    let path = super::lease_path(&dir, "emulator-6590").unwrap();
     std::fs::write(&path, old).unwrap();
-    let lease = super::read(&dir, "emulator-5590").unwrap().unwrap();
+    let lease = super::read(&dir, "emulator-6590").unwrap().unwrap();
     let on_disk = std::fs::read_to_string(&path).unwrap();
     // what the caller reads is the holder as recorded
     assert_eq!(lease.holder.pid, 1);

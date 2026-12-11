@@ -185,24 +185,24 @@ mod tests {
         NoAnswer::exited("adb forward --remove tcp:22094", &out)
     }
 
-    const LIST: &str = "emulator-5554 tcp:22093 tcp:28080\n\
-                        emulator-5554 tcp:22094 tcp:28080\n\
-                        emulator-5554 tcp:9999 tcp:5037\n";
+    const LIST: &str = "emulator-6554 tcp:22093 tcp:28080\n\
+                        emulator-6554 tcp:22094 tcp:28080\n\
+                        emulator-6554 tcp:9999 tcp:5037\n";
 
     #[test]
     fn forwards_are_matched_by_the_device_side_not_the_caller_s_port() {
-        let list = "emulator-5554 tcp:22093 tcp:28080\n\
-                    emulator-5554 tcp:9999 tcp:5037\n\
-                    emulator-5556 tcp:28080 tcp:28080\n";
-        assert_eq!(our_forward_ports(list, "emulator-5554"), vec![22093]);
-        assert_eq!(our_forward_ports(list, "emulator-5556"), vec![28080]);
+        let list = "emulator-6554 tcp:22093 tcp:28080\n\
+                    emulator-6554 tcp:9999 tcp:5037\n\
+                    emulator-6556 tcp:28080 tcp:28080\n";
+        assert_eq!(our_forward_ports(list, "emulator-6554"), vec![22093]);
+        assert_eq!(our_forward_ports(list, "emulator-6556"), vec![28080]);
         assert!(our_forward_ports(list, "emulator-9999").is_empty());
     }
 
     #[test]
     fn a_list_that_could_not_be_run_is_unread_not_empty() {
         let r = forward_receipt(
-            "emulator-5554",
+            "emulator-6554",
             Err(io::Error::new(io::ErrorKind::NotFound, "no adb")),
             |_| Ok(()),
         );
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_list_that_exited_non_zero_is_not_parsed() {
-        let r = forward_receipt("emulator-5554", Ok(output(1, LIST)), |_| Ok(()));
+        let r = forward_receipt("emulator-6554", Ok(output(1, LIST)), |_| Ok(()));
         assert!(
             r.unread.is_some(),
             "expected a non-zero list to be unread, got {r:?}"
@@ -230,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_removal_that_failed_is_named_with_its_reason() {
-        let r = forward_receipt("emulator-5554", Ok(output(0, LIST)), |p| {
+        let r = forward_receipt("emulator-6554", Ok(output(0, LIST)), |p| {
             if p == 22094 { Err(offline()) } else { Ok(()) }
         });
         assert_eq!(r.closed, vec![22093], "{r:?}");
@@ -247,11 +247,11 @@ mod tests {
 
     #[test]
     fn a_force_stop_that_failed_fails_down() {
-        let v = down_verdict("emulator-5554", Err(offline()), &all_closed());
+        let v = down_verdict("emulator-6554", Err(offline()), &all_closed());
         let Err(DownError::Failed(text)) = v else {
             panic!("expected Failed, got {v:?}");
         };
-        assert!(text.contains("emulator-5554"), "{text}");
+        assert!(text.contains("emulator-6554"), "{text}");
         assert!(text.contains("am force-stop"), "{text}");
     }
 
@@ -262,7 +262,7 @@ mod tests {
             failed: vec![(22094, offline())],
             unread: None,
         };
-        let v = down_verdict("emulator-5554", Ok(()), &failed);
+        let v = down_verdict("emulator-6554", Ok(()), &failed);
         let Err(DownError::Failed(text)) = v else {
             panic!("expected Failed, got {v:?}");
         };
@@ -278,7 +278,7 @@ mod tests {
             )),
             ..ForwardReceipt::default()
         };
-        let v = down_verdict("emulator-5554", Ok(()), &unread);
+        let v = down_verdict("emulator-6554", Ok(()), &unread);
         assert!(
             matches!(&v, Err(DownError::Failed(t)) if t.contains("adb not found")),
             "expected Failed, got {v:?}"
@@ -287,15 +287,15 @@ mod tests {
 
     #[test]
     fn everything_stopped_names_the_closed_ports() {
-        let v = down_verdict("emulator-5554", Ok(()), &all_closed());
+        let v = down_verdict("emulator-6554", Ok(()), &all_closed());
         assert_eq!(
             v,
-            Ok("runner down: device=emulator-5554 host ports 22093, 22094 closed".to_string())
+            Ok("runner down: device=emulator-6554 host ports 22093, 22094 closed".to_string())
         );
-        let none = down_verdict("emulator-5554", Ok(()), &ForwardReceipt::default());
+        let none = down_verdict("emulator-6554", Ok(()), &ForwardReceipt::default());
         assert_eq!(
             none,
-            Ok("runner down: device=emulator-5554 — no forward to close".to_string())
+            Ok("runner down: device=emulator-6554 — no forward to close".to_string())
         );
     }
 }

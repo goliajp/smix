@@ -107,13 +107,13 @@ mod tests {
     #[test]
     fn a_device_with_no_ledger_is_refused_and_told_the_way_out() {
         let (_t, d) = ledger();
-        let why = refusal(&d, "emulator-5560").expect("refused");
+        let why = refusal(&d, "emulator-6560").expect("refused");
         assert!(
-            why.contains("smix lease claim --device emulator-5560 --reason"),
+            why.contains("smix lease claim --device emulator-6560 --reason"),
             "{why}"
         );
         assert!(
-            why.contains("smix sim boot --device emulator-5560"),
+            why.contains("smix sim boot --device emulator-6560"),
             "{why}"
         );
     }
@@ -121,16 +121,16 @@ mod tests {
     #[test]
     fn a_device_found_already_up_is_refused() {
         let (_t, d) = ledger();
-        store::record_boot(&d, "emulator-5560", false).expect("record");
-        assert!(refusal(&d, "emulator-5560").is_some());
+        store::record_boot(&d, "emulator-6560", false).expect("record");
+        assert!(refusal(&d, "emulator-6560").is_some());
     }
 
     #[test]
     fn a_device_smix_booted_or_someone_claimed_is_driven() {
         let (_t, d) = ledger();
-        store::record_boot(&d, "emulator-5554", true).expect("record");
-        assert_eq!(refusal(&d, "emulator-5554"), None);
-        store::record_claim(&d, "emulator-5556", "taken on by hand").expect("claim");
-        assert_eq!(refusal(&d, "emulator-5556"), None);
+        store::record_boot(&d, "emulator-6554", true).expect("record");
+        assert_eq!(refusal(&d, "emulator-6554"), None);
+        store::record_claim(&d, "emulator-6556", "taken on by hand").expect("claim");
+        assert_eq!(refusal(&d, "emulator-6556"), None);
     }
 }

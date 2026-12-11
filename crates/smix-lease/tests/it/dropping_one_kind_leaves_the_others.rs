@@ -21,7 +21,7 @@ fn proc() -> ProcIdentity {
     ProcIdentity {
         pid: 4_294_967_291,
         started_at: "Mon Aug 25 00:00:00 2026".into(),
-        cmd: "smix runner up --device emulator-5560 --platform android".into(),
+        cmd: "smix runner up --device emulator-6560 --platform android".into(),
     }
 }
 
@@ -74,9 +74,9 @@ fn the_runner_row_goes_and_the_claim_stays() {
     let d = LeaseDir::at(t.path().to_path_buf());
     ledger(
         &d,
-        "emulator-5560",
+        "emulator-6560",
         vec![
-            runner_row("emulator-5560"),
+            runner_row("emulator-6560"),
             Resource::Claimed {
                 at: "2026-08-25T00:00:00Z".into(),
                 reason: None,
@@ -84,9 +84,9 @@ fn the_runner_row_goes_and_the_claim_stays() {
         ],
     );
 
-    drop_runner(&d, "emulator-5560");
+    drop_runner(&d, "emulator-6560");
 
-    let rest = left(&d, "emulator-5560");
+    let rest = left(&d, "emulator-6560");
     assert!(
         !rest.contains(&"androidRunner"),
         "the dead row survived: {rest:?}"
@@ -104,16 +104,16 @@ fn the_boot_row_stays_too() {
     let d = LeaseDir::at(t.path().to_path_buf());
     ledger(
         &d,
-        "emulator-5562",
+        "emulator-6562",
         vec![
-            runner_row("emulator-5562"),
+            runner_row("emulator-6562"),
             Resource::Booted { by_us: true },
         ],
     );
 
-    drop_runner(&d, "emulator-5562");
+    drop_runner(&d, "emulator-6562");
 
-    let rest = left(&d, "emulator-5562");
+    let rest = left(&d, "emulator-6562");
     assert!(
         rest.contains(&"booted"),
         "the record of who turned this device on went with the runner row: {rest:?}"
@@ -126,12 +126,12 @@ fn a_ledger_holding_only_the_dead_row_goes_entirely() {
     // in the list this exists to keep short.
     let t = tempfile::tempdir().unwrap();
     let d = LeaseDir::at(t.path().to_path_buf());
-    ledger(&d, "emulator-5564", vec![runner_row("emulator-5564")]);
+    ledger(&d, "emulator-6564", vec![runner_row("emulator-6564")]);
 
-    drop_runner(&d, "emulator-5564");
+    drop_runner(&d, "emulator-6564");
 
     assert!(
-        store::read(&d, "emulator-5564").expect("read").is_none(),
+        store::read(&d, "emulator-6564").expect("read").is_none(),
         "an empty ledger was kept"
     );
 }

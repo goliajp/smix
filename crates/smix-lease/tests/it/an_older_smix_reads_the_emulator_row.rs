@@ -43,7 +43,7 @@ fn a_row_that_names_the_process_is_an_emulator_row_to_26_16() {
     let written = row(Some(ProcIdentity {
         pid: 4242,
         started_at: "Thu Dec 10 09:00:00 2026".into(),
-        cmd: "qemu-system-aarch64-headless -avd sim-smix-android-01 -port 5554".into(),
+        cmd: "qemu-system-aarch64-headless -avd sim-smix-android-01 -port 6554".into(),
     }));
     assert!(
         written.contains(r#""proc":{"pid":4242,"#),

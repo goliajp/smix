@@ -181,13 +181,13 @@ async fn check(case: &str) {
 
 #[test]
 fn android_admission_requires_the_exact_ready_serial() {
-    const SERIAL: &str = "emulator-5554";
+    const SERIAL: &str = "emulator-6554";
     if env::var_os("C9_ANDROID_ADMISSION").is_some() {
         for (rows, ready) in [
-            ("emulator-55540 device", false),
-            ("emulator-5554 offline\nemulator-55540 device", false),
-            ("emulator-5554 unauthorized", false),
-            ("emulator-5554 device", true),
+            ("emulator-65540 device", false),
+            ("emulator-6554 offline\nemulator-65540 device", false),
+            ("emulator-6554 unauthorized", false),
+            ("emulator-6554 device", true),
         ] {
             fs::write("devices", rows).unwrap();
             let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1).unwrap_err();

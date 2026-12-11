@@ -23,7 +23,7 @@ fn stand_in_adb(dir: &Path, log: &Path) {
          echo \"$*\" >> '{log}'\n\
          if [ \"$1\" = devices ]; then\n\
          echo 'List of devices attached'\n\
-         echo 'emulator-5554          device product:sdk model:sdk_phone device:emu64a transport_id:1'\n\
+         echo 'emulator-6554          device product:sdk model:sdk_phone device:emu64a transport_id:1'\n\
          echo '{PHONE}           device usb:1-1 product:x model:Stand_In device:x transport_id:2'\n\
          exit 0\n\
          fi\n\
@@ -85,7 +85,7 @@ fn an_unregistered_phone_is_listed_and_not_asked() {
     // the phone. Without these the absence below proves nothing.
     assert!(asked.lines().any(|l| l.starts_with("devices")), "{asked}");
     assert!(
-        asked.lines().any(|l| l.contains("-s emulator-5554 shell")),
+        asked.lines().any(|l| l.contains("-s emulator-6554 shell")),
         "an emulator is still asked for its release: {asked}"
     );
     assert!(stdout.contains(PHONE), "the phone is listed: {stdout}");

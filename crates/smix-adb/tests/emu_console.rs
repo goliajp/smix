@@ -53,7 +53,7 @@ async fn emu_goes_to_the_console_not_the_device_shell() {
     let _exec = EXEC.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let c = stub_adb(dir.path(), "echo OK");
-    c.set_location("emulator-5554", 35.6895, 139.6917)
+    c.set_location("emulator-6554", 35.6895, 139.6917)
         .await
         .unwrap();
 
@@ -62,7 +62,7 @@ async fn emu_goes_to_the_console_not_the_device_shell() {
         got,
         vec![
             "-s",
-            "emulator-5554",
+            "emulator-6554",
             "emu",
             "geo",
             "fix",
@@ -85,7 +85,7 @@ async fn a_console_refusal_is_not_success() {
     let dir = tempfile::tempdir().unwrap();
     let c = stub_adb(dir.path(), "echo \"KO: argument 'NaN' is not a number\"");
     let err = c
-        .set_location("emulator-5554", f64::NAN, 0.0)
+        .set_location("emulator-6554", f64::NAN, 0.0)
         .await
         .expect_err("KO must surface");
     assert!(
@@ -100,7 +100,7 @@ async fn a_console_ok_is_success() {
     let dir = tempfile::tempdir().unwrap();
     let c = stub_adb(dir.path(), "echo OK");
     let out = c
-        .emu("emulator-5554", &["geo", "fix", "1", "2"])
+        .emu("emulator-6554", &["geo", "fix", "1", "2"])
         .await
         .unwrap();
     assert!(out.contains("OK"), "got: {out}");
@@ -112,12 +112,12 @@ async fn shell_still_goes_to_the_device() {
     // The sibling path must keep working — this is what `pm grant` rides on.
     let dir = tempfile::tempdir().unwrap();
     let c = stub_adb(dir.path(), "echo done");
-    c.shell("emulator-5554", &["pm", "list", "packages"])
+    c.shell("emulator-6554", &["pm", "list", "packages"])
         .await
         .unwrap();
     let got = argv(dir.path());
     assert_eq!(
         got,
-        vec!["-s", "emulator-5554", "shell", "pm", "list", "packages"]
+        vec!["-s", "emulator-6554", "shell", "pm", "list", "packages"]
     );
 }

@@ -8,7 +8,7 @@ use smix_lease::{Lease, ProcIdentity, Resource, Row, may_drive};
 
 fn lease_with(resources: Vec<Resource>) -> Lease {
     Lease {
-        device_id: "emulator-5560".into(),
+        device_id: "emulator-6560".into(),
         holder: ProcIdentity {
             pid: 4_294_967_292,
             started_at: "Fri Nov 13 00:00:00 2026".into(),
@@ -53,9 +53,9 @@ fn a_claimed_device_is_drivable() {
 fn a_claim_keeps_its_reason_on_disk() {
     let t = tempfile::tempdir().expect("tempdir");
     let d = LeaseDir::at(t.path().to_path_buf());
-    store::record_claim(&d, "emulator-5560", "started by a script before the fence")
+    store::record_claim(&d, "emulator-6560", "started by a script before the fence")
         .expect("claim");
-    let back = store::read(&d, "emulator-5560")
+    let back = store::read(&d, "emulator-6560")
         .expect("read")
         .expect("a ledger");
     let reason = back.known_resources().find_map(|r| match r {

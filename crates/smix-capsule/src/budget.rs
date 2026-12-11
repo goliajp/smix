@@ -337,7 +337,7 @@ mod tests {
     fn a_boot_within_the_budget_goes_ahead() {
         let running = [
             run("SIM-1", Class::Phone, "a"),
-            run("emulator-5554", Class::AndroidPhone, "b"),
+            run("emulator-6554", Class::AndroidPhone, "b"),
         ];
         assert_eq!(
             decide(Class::Tablet, &running, ROOMY, LIMITS),
@@ -351,7 +351,7 @@ mod tests {
             run("SIM-1", Class::Phone, "task-a"),
             run("SIM-2", Class::Tablet, "task-a"),
             run("SIM-3", Class::Phone, "task-b"),
-            run("emulator-5554", Class::AndroidPhone, "task-b"),
+            run("emulator-6554", Class::AndroidPhone, "task-b"),
         ];
         let Verdict::Refuse(why) = decide(Class::Phone, &running, ROOMY, LIMITS) else {
             panic!()

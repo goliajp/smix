@@ -51,12 +51,12 @@ mod tests {
     fn android_reads_the_apps_uid_from_now() {
         let (_, args) = command(
             FlowPlatform::Android,
-            "emulator-5554",
+            "emulator-6554",
             "com.example.shop",
             Some(10189),
         )
         .unwrap();
         assert!(args.contains(&"--uid=10189".to_string()));
-        assert!(command(FlowPlatform::Android, "emulator-5554", "x", None).is_none());
+        assert!(command(FlowPlatform::Android, "emulator-6554", "x", None).is_none());
     }
 }

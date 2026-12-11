@@ -265,8 +265,8 @@ mod bring_up_tests {
     #[test]
     fn the_command_names_the_device_the_platform_and_the_app() {
         assert_eq!(
-            command_to_bring_up("emulator-5560", true, Some("com.example.app")),
-            "smix runner up --device emulator-5560 --platform android --app com.example.app"
+            command_to_bring_up("emulator-6560", true, Some("com.example.app")),
+            "smix runner up --device emulator-6560 --platform android --app com.example.app"
         );
         assert_eq!(
             command_to_bring_up("sim-a", false, None),

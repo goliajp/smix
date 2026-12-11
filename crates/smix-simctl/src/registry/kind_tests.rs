@@ -5,10 +5,10 @@ const UDID: &str = "47ACEAE5-36BA-4C62-811B-F09B397910D7";
 #[test]
 fn each_virtual_kind_takes_its_own_platforms_identifiers() {
     assert!(identifier_fits(DeviceKind::Simulator, UDID).is_ok());
-    assert!(identifier_fits(DeviceKind::Emulator, "emulator-5554").is_ok());
+    assert!(identifier_fits(DeviceKind::Emulator, "emulator-6554").is_ok());
     // And not each other's. A UDID registered as an emulator would
     // be an alias for something adb can never be handed.
-    assert!(identifier_fits(DeviceKind::Simulator, "emulator-5554").is_err());
+    assert!(identifier_fits(DeviceKind::Simulator, "emulator-6554").is_err());
     assert!(identifier_fits(DeviceKind::Emulator, UDID).is_err());
 }
 
@@ -26,7 +26,7 @@ fn a_physical_identifier_is_taken_as_given() {
 
 #[test]
 fn an_emulator_serial_is_recognised_not_guessed() {
-    assert!(is_emulator_serial("emulator-5554"));
+    assert!(is_emulator_serial("emulator-6554"));
     assert!(!is_emulator_serial("emulator-"));
     assert!(!is_emulator_serial("emulator-abcd"));
     // Case matters: adb matches serials verbatim, and this is not a
@@ -53,8 +53,8 @@ fn apple_identifiers_are_normalised_and_adb_serials_are_not() {
         "00008120-001410C11A42201E"
     );
     assert_eq!(
-        canonical_identifier(DeviceKind::Emulator, "emulator-5554"),
-        "emulator-5554"
+        canonical_identifier(DeviceKind::Emulator, "emulator-6554"),
+        "emulator-6554"
     );
     assert_eq!(
         canonical_identifier(DeviceKind::PhysicalAndroid, "abc123xyz"),
@@ -73,7 +73,7 @@ fn an_alias_resolves_to_what_was_stored_not_to_an_upper_cased_copy() {
         "emu".to_string(),
         RegisteredSim {
             device_name: "emu".into(),
-            udid: "emulator-5554".into(),
+            udid: "emulator-6554".into(),
             runtime: String::new(),
             device_type: String::new(),
             avd_name: None,
@@ -84,7 +84,7 @@ fn an_alias_resolves_to_what_was_stored_not_to_an_upper_cased_copy() {
         },
     );
     let reg = SimRegistry { sims };
-    assert_eq!(reg.resolve("emu").unwrap(), "emulator-5554");
+    assert_eq!(reg.resolve("emu").unwrap(), "emulator-6554");
 }
 
 #[test]
