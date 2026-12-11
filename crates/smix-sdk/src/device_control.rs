@@ -31,10 +31,12 @@ pub use smix_adb::CrashReport;
 
 pub use crate::permission_name::Permission;
 
+mod availability;
+mod commands;
 mod levels;
 mod table;
 mod verbs;
-pub use {levels::*, table::*, verbs::*};
+pub use {availability::*, commands::*, levels::*, table::*, verbs::*};
 
 /// Sim/host control trait. The iOS impl wraps `xcrun simctl`; the
 /// Android impl wraps `adb`.
@@ -45,37 +47,6 @@ pub use {levels::*, table::*, verbs::*};
 ///
 /// # Levels
 ///
-/// Whether one action can be carried out on one kind of device.
-///
-/// Two answers, never three. A cell either works or refuses by name, and
-/// "refuses by name" means it can say what it refused, why, and what to
-/// do instead — a message with only the first is a dead end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Availability {
-    /// There is an implementation for this kind of device.
-    Works,
-    /// There is not, and here is what to say about it.
-    RefusedByName {
-        /// Why this device cannot do it.
-        why: &'static str,
-        /// What to do instead. Never empty: `adb-guard` and the
-        /// destructive gate both learned that a refusal without a way
-        /// out gets worked around rather than read.
-        instead: &'static str,
-    },
-}
-
-/// What one action does on one kind of device, or `None` if the table
-/// has never heard of the action.
-#[must_use]
-pub fn availability(action: &str, kind: DeviceKind) -> Option<Availability> {
-    let idx = DeviceKind::ALL.iter().position(|k| *k == kind)?;
-    ACTION_PLATFORMS
-        .iter()
-        .find(|(name, _)| *name == action)
-        .map(|(_, row)| row[idx])
-}
-
 /// Every method here is classified in [`ACTION_LEVELS`], and the two
 /// heavier classes have a gated counterpart on
 /// [`crate::leased::Leased`], which can only be obtained by taking the

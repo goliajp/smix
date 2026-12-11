@@ -286,7 +286,8 @@ crates/smix-sdk/src/android_notifications.rs	field	index	line[at..].split(' ').n
 crates/smix-sdk/src/android_notifications.rs	extra	index	Some(&rest[open + 2..])	open is a find of " (" in rest, so open + 2 <= rest.len() on a boundary
 crates/smix-sdk/src/app/connect.rs	App::open_session	expect	.expect("open_session_inner set the session id on the client");	open_session_inner returned Ok only after setting the session id on this client
 crates/smix-sdk/src/device_control/verbs.rs	verb_availability	index	.map(|(_, row)| row[os.column()])	os.column() is the index of the os in a row of VERB_PLATFORMS, and every row has one entry per DeviceOs
-crates/smix-sdk/src/device_control.rs	availability	index	.map(|(_, row)| row[idx])	idx is a position in DeviceKind::ALL, and every ACTION_PLATFORMS row has one entry per kind
+crates/smix-sdk/src/device_control/availability.rs	availability	index	.map(|(_, row)| row[idx])	idx is a position in DeviceKind::ALL, and every ACTION_PLATFORMS row has one entry per kind
+crates/smix-sdk/src/device_control/commands.rs	command_availability	index	.map(|(_, row)| row[idx])	idx is a position in DeviceKind::ALL, and every COMMAND_PLATFORMS row has one entry per kind
 crates/smix-sdk/src/devicectl_device/control.rs	DevicectlClient::start_recording	expect	.expect("stdout was requested as a pipe two lines up"),	the child was spawned with stdout(Stdio::piped()) just above
 crates/smix-sdk/src/devicectl_device/parse.rs	successful_result	index	let outcome = doc["info"]["outcome"].as_str().unwrap_or("(absent)");	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
 crates/smix-sdk/src/devicectl_device/parse.rs	successful_result	index	let outcome = doc["info"]["outcome"].as_str().unwrap_or("(absent)"); #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
