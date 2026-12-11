@@ -140,8 +140,14 @@ async fn drive(row: &Row, serial: &str) {
         .with_settings_adb(device(dir.path(), row));
     let failure = match adapter.run(&flow).await {
         Err(RunError::Sdk(failure)) => failure,
-        Err(other) => panic!("{}: the run failed with no structured failure: {other}", row.name),
-        Ok(_) => panic!("{}: the setting was not put back and the run passed", row.name),
+        Err(other) => panic!(
+            "{}: the run failed with no structured failure: {other}",
+            row.name
+        ),
+        Ok(_) => panic!(
+            "{}: the setting was not put back and the run passed",
+            row.name
+        ),
     };
     // the script hears the put-back only where the adb after the set is it
     let asked = match row.adb {
@@ -151,8 +157,7 @@ async fn drive(row: &Row, serial: &str) {
     assert!(
         asked,
         "{}: putting the scale back was never asked: {}",
-        row.name,
-        failure.message
+        row.name, failure.message
     );
     assert!(
         failure.message.contains("not put back"),
@@ -160,7 +165,11 @@ async fn drive(row: &Row, serial: &str) {
         row.name,
         failure.message
     );
-    assert_eq!(failure.cause, row.cause, "{}: {}", row.name, failure.message);
+    assert_eq!(
+        failure.cause, row.cause,
+        "{}: {}",
+        row.name, failure.message
+    );
 }
 
 #[tokio::test]
