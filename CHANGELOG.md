@@ -99,8 +99,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the settings it puts back before the devices it reclaims: `"host"` for a
   ledger or a holder of this machine and the closes above; for a list of
   running devices that could not be read, the cause of simctl's or adb's
-  error (`"host"` for a tool that could not be started); `"unknown"` for
-  the exits above. The messages and exit codes are the same.
+  error (`"host"` for a tool that could not be started, `"smix"` for adb's
+  list smix could not read, `"unknown"` when simctl or adb exited in
+  failure); `"unknown"` for the exits above. The messages and exit codes are the same.
   For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
   a `CloseFailure` (new, public, one variant a place a close gives up, with
   the fields its sentence names) where it held a `String`;
