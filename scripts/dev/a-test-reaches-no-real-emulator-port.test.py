@@ -69,6 +69,10 @@ expect("a range bound", run({"crates/a/tests/t.rs": test("5554..5600")}), 1,
        ["holds the number 5554", "holds the number 5600"])
 expect("a range bound after a smaller one", run({"crates/a/tests/t.rs": test("0..5600")}), 1,
        ["holds the number 5600"])
+expect("an open range from a console port", run({"crates/a/tests/t.rs": test("(5554..)")}), 1,
+       ["crates/a/tests/t.rs:3: holds the number 5554"])
+expect("an open range up to the last adb port", run({"crates/a/tests/t.rs": test("(..=5683)")}), 1,
+       ["crates/a/tests/t.rs:3: holds the number 5683"])
 expect("a serial in capitals", run({"crates/a/tests/t.rs": test('"EMULATOR-5554"')}), 1,
        ["names the serial EMULATOR-5554"])
 expect("a serial in a test module inside production code",
