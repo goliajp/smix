@@ -83,12 +83,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `"unknown"` for all of them); a tool that exited non-zero stays
   `"unknown"`. `cleanup --owner --json` that could not close everything
   says the cause of the first thing it could not close: `"host"` for a
-  ledger, a holder or a run of this machine, and `"unknown"` for a close
-  that was tried and failed (it said `"unknown"` for all of them).
+  ledger, a holder or a run of this machine, and for a close that was
+  tried and failed because the process table did not answer, a signal was
+  not sent, a process outlived its signal, a runner's teardown did not
+  finish or a ledger row was written by a newer smix; simctl's cause for a
+  refused shutdown; and `"unknown"` for a setting not put back or adb's
+  words on a route or an emulator (it said `"unknown"` for all of them).
   `cleanup --orphans --json` does the same, the settings it puts back
   before the devices it reclaims: `"host"` for a ledger or a holder of
-  this machine, `"unknown"` for a list of running devices that could not
-  be read or a close that failed.
+  this machine and the closes above, `"unknown"` for a list of running
+  devices that could not be read and the closes above that stay unknown.
+  For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
+  a `CloseFailure` (new, public, one variant a place a close gives up, with
+  the fields its sentence names) where it held a `String`;
+  `Outcome::line()` returns a `String`; `Outcome` no longer derives
+  `Clone`, `PartialEq` or `Eq`.
 - **For the library crates: the Android runner bring-up fails with types,
   not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
   return `AndroidUpError` (new) where they returned `String`, and

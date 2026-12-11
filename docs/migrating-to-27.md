@@ -971,6 +971,19 @@ In Rust, `smix_ffi::driving::DriveError` converts from
 `smix_runner_client::RunnerTransportError::variant()`, which names the
 variant, is new and hidden from the docs; it is for tests, not code to rely on.
 
+## Rust errors of a close
+
+`smix_capsule::reconcile::Outcome::Failed(String)` is now
+`Outcome::Failed(CloseFailure)`. A `match` binds the `CloseFailure` and
+reads its variant (`ProcessUnread`, `RecordingNotInterrupted`,
+`RecordingIgnoredInterrupt`, `RunnerLauncherUnread`, `RunnerNotStopped`,
+`SupervisorNotKilled`, `ForwardNotSignalled`, `ForwardIgnoredTerm`,
+`Shutdown`, `NewerRow`, `SettingsStillListed`, `SettingsNotRestored`,
+`ReverseNotRemoved`, `EmulatorNotStopped`, `AndroidRunnerUnread`,
+`AndroidRunnerNotStopped`); `why.to_string()` gives the sentence the
+`String` held. `Outcome::line()` returns a `String` where it returned
+`&str`, and `Outcome` no longer derives `Clone`, `PartialEq` or `Eq`.
+
 ## Rust errors of a push
 
 `smix_sdk::android_fcm::PushRefused::Device(String)` is gone. A `match`
