@@ -71,8 +71,8 @@ smix-capsule android_bring_back.rs:await_in_front | app | driven
 smix-capsule runner_android/up.rs:judge_running_runner (covered) | device | driven
 smix-capsule android_screen_state.rs:unsettled_refusal (locked) | device | driven
 smix-capsule android_screen_state.rs:unsettled_refusal (not known locked) | unknown | driven
-smix-capsule runner_android.rs:runner_view_is_current (no windows) | device | unit
-smix-capsule runner_android.rs:runner_view_is_current (another app) | device | driven
+smix-capsule runner_android.rs:runner_view_is_current (no windows) | smix | unit
+smix-capsule runner_android.rs:runner_view_is_current (another app) | smix | driven
 smix-capsule runner_android/up.rs:up_with_options (replaced runner, adb not run) | host | unit
 smix-capsule runner_android/up.rs:up_with_options (replaced runner, adb exited) | unknown | driven
 # install and forward
