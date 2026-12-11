@@ -51,7 +51,11 @@ SMIX = r"""#!/bin/sh
 echo "$*" >> "$D/smix.asked"
 emu_up() {
   [ -e "$D/emu.pid" ] && return
-  python3 -c 'import time; time.sleep(120)' -avd "$AVD" >/dev/null 2>&1 &
+  if [ -n "${EMU_IGNORES_TERM:-}" ]; then
+    python3 -c 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)' -avd "$AVD" >/dev/null 2>&1 &
+  else
+    python3 -c 'import time; time.sleep(120)' -avd "$AVD" >/dev/null 2>&1 &
+  fi
   echo $! > "$D/emu.pid"
 }
 case "$*" in
@@ -68,7 +72,11 @@ esac
 """
 
 
-def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
+# what became of the other processes a drive started (by output): alive at the end or not
+OTHERS: dict[str, list[bool]] = {}
+
+
+def drive(body: str, others: tuple[str, ...] = (), **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     for name, text in (("adb", ADB), ("smix", SMIX)):
         with open(os.path.join(d, name), "w") as f:
@@ -83,10 +91,18 @@ def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, lis
     env.pop("ADB", None)
     script = (f'set -uo pipefail\nsource "$1"\nBOOT_WATCH_MS=1200 BOOT_CONTROL_MS=1500 REBOOT_WATCH_S=${{WATCH_S:-20}} REBOOT_OFF_S=3\n'
               f'{body}\necho REACHED THE END\n')
+    # processes that are not this job's emulator: another AVD whose name
+    # starts with this one's, or a second process naming this AVD
+    procs = [subprocess.Popen(["python3", "-c", "import time; time.sleep(200)", "-avd", avd + suffix])
+             for suffix in others]
     try:
         out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
                              timeout=240)
+        OTHERS[out.stdout] = [q.poll() is None for q in procs]
     finally:
+        for q in procs:
+            q.kill()
+            q.wait()
         pid = os.path.join(d, "emu.pid")
         if os.path.exists(pid):
             subprocess.run(["kill", open(pid).read().strip()], check=False)
@@ -179,6 +195,40 @@ def main() -> int:
     assert lines(out, "MEASURE M7 end emulator_pid= absent:"), out.stdout
     assert sum(c.startswith("sim shutdown") for c in smix) == 2, smix
     every_adb_call_names_the_serial(adb)
+
+    # the reading of each round says what the reboot call exited with
+    # (the shutdown in the window does nothing, so the guest comes back)
+    out, adb, _ = drive('m6_boot first; measure_reboot 1 1', SHUTDOWN="ignored-in-window")
+    assert re.search(r"^MEASURE M7 round=1 boot_id_before=\S+ reboot_exit=0 back=1 ", out.stdout, re.M), out.stdout
+
+    # the emulator ignores TERM: after the shutdown does nothing it is ended
+    # by KILL, by the pid read at its boot; another AVD whose name starts
+    # with this one's is neither taken for it nor touched
+    out, adb, smix = drive('m6_boot first; measure_reboot 5 5; echo "returned=$?"', others=("-x",),
+                           MEASURE_KIND="measure-reboot-c", SHUTDOWN="ignored", REBOOT_DOWN="100000",
+                           WATCH_S="3", EMU_IGNORES_TERM="1")
+    assert "returned=0\n" in out.stdout, (out.stdout[-800:], out.stderr[-800:])
+    assert lines(out, "MEASURE M7 end emulator_pid= absent:"), out.stdout
+    assert OTHERS[out.stdout] == [True], OTHERS[out.stdout]
+    assert not lines(out, "MEASURE-UNJUDGED M7 boot="), out.stdout
+
+    # two processes name this AVD: which one is ours is not known, no pid is
+    # kept, nothing is ended, and the end says it is not read off
+    out, adb, smix = drive('m6_boot first; measure_reboot 5 5; echo "returned=$?"', others=("",),
+                           MEASURE_KIND="measure-reboot-c", SHUTDOWN="ignored", REBOOT_DOWN="100000", WATCH_S="3")
+    assert "returned=1\n" in out.stdout, (out.stdout[-800:], out.stderr[-800:])
+    assert len(lines(out, "MEASURE-UNJUDGED M7 boot=job not one emulator process names the AVD")) == 1, out.stdout
+    assert not lines(out, "MEASURE M7 end the emulator is still up after sim shutdown: ending pid"), out.stdout
+    assert OTHERS[out.stdout] == [True], OTHERS[out.stdout]
+
+    # the guest does not come back in round 3: no reboot goes to the offline
+    # guest in round 4, which turns it off and boots it again first
+    out, adb, smix = drive('m6_boot first; measure_reboot 3 4; echo "returned=$?"', MEASURE_KIND="measure-reboot-b",
+                           SHUTDOWN="ignored-in-window", REBOOT_DOWN="100000", WATCH_S="3")
+    assert "returned=0\n" in out.stdout, (out.stdout[-800:], out.stderr[-800:])
+    assert len(lines(out, "MEASURE M7 round=4 the guest did not come back in the round before: turned off and booted again first")) == 1, out.stdout
+    assert [c.split()[:2] for c in smix].count(["sim", "boot"]) == 2, smix
+    assert re.search(r"^MEASURE M7 round=3 boot_id_before=\S+ reboot_exit=0 back=0 ", out.stdout, re.M), out.stdout
 
     # the shutdown in the window does nothing: adb lists the serial again,
     # and the window is closed before the guest is read again

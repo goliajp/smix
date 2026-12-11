@@ -118,6 +118,14 @@ madb_do() {
         *) madb_refuse "reboot outside measure-reboot-a/-b/-c (${MEASURE_KIND:-no kind})" ;;
       esac
       [ "$MADB_REBOOTS" -lt "$most" ] || madb_refuse "a reboot past the $most this job may send"
+      # MADB_REBOOT_LEDGER: one line per reboot any job sent, kept outside the
+      # job's directory, so the five hold across the three kinds and reruns
+      if [ -n "${MADB_REBOOT_LEDGER:-}" ]; then
+        local sent=0
+        [ ! -s "$MADB_REBOOT_LEDGER" ] || sent="$(grep -c . "$MADB_REBOOT_LEDGER")"
+        [ "$sent" -lt 5 ] || madb_refuse "a reboot past the five the ledger $MADB_REBOOT_LEDGER allows"
+        printf '%s %s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$MEASURE_KIND" "$serial" >>"$MADB_REBOOT_LEDGER"
+      fi
       MADB_REBOOTS=$((MADB_REBOOTS + 1))
       ;;
     "shell input "* | "shell pm "*) ;;

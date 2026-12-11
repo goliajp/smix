@@ -127,11 +127,11 @@ def main() -> int:
     assert all(" bounced=0 " in l for l in rounds[1:]) and " bounced=1 " in rounds[0], rounds
     assert lines(out, "MEASURE M8-control turned back right after the first wide look"), out.stdout
     assert "after +0s (the first wide look) ran: turn_back_control M8" in rounds[0], rounds[0]
-    assert all(re.search(r' gaps_ms="\d+" trace=', l) for l in rounds[1:]), rounds
+    assert all(re.search(r' answer_to_first_look_ms=\d+ gaps_ms="\d+" trace=', l) for l in rounds[1:]), rounds
     # the control round's gap held the command and is left out
     assert ' gaps_ms="" trace=' in rounds[0], rounds[0]
     summary = lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=0 ")
-    assert len(summary) == 1 and re.search(r" resolution: gaps=2 gap_ms_median=\d+ gap_ms_max=\d+; ", summary[0]), summary
+    assert len(summary) == 1 and re.search(r" resolution: gaps=2 gap_ms_median=\d+ gap_ms_max=\d+ answer_to_first_look_ms_max=\d+; a turn back shorter than one gap may be missed, one longer than gap_ms_max is seen$", summary[0]), summary
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     assert not lines(out, "MEASURE M9-push"), out.stdout
     assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 1, adb
@@ -188,7 +188,14 @@ def main() -> int:
     out, adb, smix, _ = drive("measure_turn_a", BOUNCE_AFTER="0")
     portraits = [c for c in smix if c.startswith("sim orientation portrait")]
     assert len(portraits) == 3 and not lines(out, "MEASURE M8-control"), smix
-    assert len(lines(out, "MEASURE-UNJUDGED M8 the control turned the display back")) == 1, out.stdout
+    assert len(lines(out, "MEASURE-UNJUDGED M8 the display never read wide in the control round, so the control did not run")) == 1, out.stdout
+    assert not lines(out, "MEASURE-UNJUDGED M8 the control turned"), out.stdout
+
+    # the control the stand-in ignores leaves the display wide on the next
+    # look too: the control still runs once in its round, not once per wide look
+    out, adb, smix, _ = drive("measure_turn_a", IGNORE_FIRST_PORTRAIT="1", LOOKS="2")
+    portraits = [c for c in smix if c.startswith("sim orientation portrait")]
+    assert len(portraits) == 4, smix
 
     # M8-again: the device check's steps in its order, then the same
     # series, in two jobs that each take the steps the same way

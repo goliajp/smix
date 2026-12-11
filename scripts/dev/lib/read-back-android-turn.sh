@@ -31,17 +31,23 @@ turn_adb() {
 # after the first look that reads the display wide (a measurement's
 # control turns the display back with it: one look takes 0.5-1 s, so a
 # turn back at a fixed few hundred ms lands before the first look and is
-# never seen). TRACE_GAPS is the milliseconds between the starts of
-# successive looks: a wide-tall-wide shorter than one gap is not seen.
+# never seen). TRACE_GAPS is the milliseconds between successive
+# screenshots: a turn back shorter than one gap may be missed, one longer
+# than the largest gap is seen. With TURN_ANSWERED_MS set (the moment the
+# turn answered), TRACE_FIRST_MS is how long after it the first screenshot
+# was taken: what happens before that is not seen at all.
 # shellcheck disable=SC2120  # the turn measurement's control passes one
 turn_trace() {
   local i shape wm acc usr wide_at="" acted="" at last=""
-  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS=""
+  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS="" TRACE_FIRST_MS=-
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
+    MADB_AVD="$AND" madb_round "$SERIAL"
+    # the screenshot's moment, right before it is asked for
     at="$(perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000')"
     [ -z "$last" ] || TRACE_GAPS="$TRACE_GAPS $((at - last))"
+    # shellcheck disable=SC2034  # read by the turn measurement that sources this
+    [ "$i" != 0 ] || [ -z "${TURN_ANSWERED_MS:-}" ] || TRACE_FIRST_MS=$((at - TURN_ANSWERED_MS))
     last="$at"
-    MADB_AVD="$AND" madb_round "$SERIAL"
     shape=unread
     if turn_adb 20 exec-out screencap -p >"$WORK/trace.png" 2>/dev/null; then
       shape="$(python3 -c '

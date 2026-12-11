@@ -32,7 +32,7 @@ esac
 """
 
 
-def drive(body: str, avd: str, kind: str = "") -> tuple[subprocess.CompletedProcess, list[str]]:
+def drive(body: str, avd: str, kind: str = "", **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     adb = os.path.join(d, "adb")
     with open(adb, "w") as f:
@@ -40,8 +40,10 @@ def drive(body: str, avd: str, kind: str = "") -> tuple[subprocess.CompletedProc
     os.chmod(adb, 0o755)
     asked = os.path.join(d, "asked")
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", ADB_ASKED=asked, AVD_NAME=avd,
-               MEASURE_KIND=kind, OUT=d)
+               MEASURE_KIND=kind, OUT=d, **env_extra)
     env.pop("ADB", None)
+    if "MADB_REBOOT_LEDGER" not in env_extra:
+        env.pop("MADB_REBOOT_LEDGER", None)
     script = f'set -uo pipefail\nsource "$1"\nS="$2"\n{body}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", LIB, SERIAL],
                          capture_output=True, text=True, env=env)
@@ -137,6 +139,16 @@ def main() -> int:
         out, calls = drive(some + '\nmadb_do "$S" reboot', OURS, kind=kind)
         assert out.returncode == 3 and f"a reboot past the {most} this job may send" in out.stderr, (kind, out.returncode, out.stderr)
         assert calls.count(f"-s {SERIAL} reboot") == most, calls
+
+    # the ledger outside the job holds the five across kinds and reruns
+    ledger = os.path.join(SCRATCH.name, "reboots.ledger")
+    with open(ledger, "w") as f:
+        f.write("".join(f"2026-12-12T08:0{k}:00 measure-reboot-a {SERIAL}\n" for k in range(4)))
+    out, calls = drive('madb_do "$S" reboot\nmadb_do "$S" reboot', OURS, kind="measure-reboot-b",
+                       MADB_REBOOT_LEDGER=ledger)
+    assert out.returncode == 3 and f"a reboot past the five the ledger {ledger} allows" in out.stderr, (out.returncode, out.stderr)
+    assert calls.count(f"-s {SERIAL} reboot") == 1, calls
+    assert len(open(ledger).read().splitlines()) == 5, open(ledger).read()
 
     out, calls = drive('madb_do "$S" install x.apk', OURS)
     refused(out, calls, "not a call madb_do sends: install x.apk")

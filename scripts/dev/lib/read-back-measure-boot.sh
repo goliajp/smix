@@ -59,8 +59,13 @@ answers() {
     | grep -qi "$1 manager\|dumpsys $1" && echo answered || echo silent
 }
 boot_id() { MADB_DEADLINE=3 madb_read "$SERIAL" shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n'; }
-# shellcheck disable=SC2009  # a fixed-string match on the AVD's name, which pgrep reads as a pattern
-emu_pid() { ps -axo pid=,command= | grep -F -- "-avd $SMIX_E2E_ANDROID" | grep -v grep | awk '{print $1}' | head -1; }
+# emu_pids: every process whose command line has `-avd <the AVD>` as a
+# whole word (another AVD whose name starts with this one's is not it)
+emu_pids() {
+  # the flag is spelt in two pieces so that awk's own command line never matches
+  ps -axo pid=,command= | awk -v n="$SMIX_E2E_ANDROID" 'index($0 " ", " -a" "vd " n " ") {print $1}'
+}
+emu_pid() { emu_pids | head -1; }
 
 # measure_boot_services_once <label>: called the moment `sim boot` returned;
 # every 200 ms for 10 s, adb's state of SERIAL, the boot id, and whether
@@ -164,8 +169,16 @@ m7_three() {
 }
 
 # boot_pid <label>: the emulator process of the boot just made, kept for the wrapper
+# (none when more than one process names the AVD: which one is ours is not known)
 boot_pid() {
-  emu_pid >"${MEASURE_REBOOT_WINDOW:?}.pid"
+  local pids
+  pids="$(emu_pids)"
+  if [ "$(printf '%s' "$pids" | grep -c .)" = 1 ]; then
+    echo "$pids" >"${MEASURE_REBOOT_WINDOW:?}.pid"
+  else
+    : >"${MEASURE_REBOOT_WINDOW:?}.pid"
+    unjudged "M7 boot=$1 not one emulator process names the AVD: $(echo "$pids" | tr '\n' ' '); no pid kept"
+  fi
   reading "M7 boot=$1 emulator_pid_at_boot=$(cat "$MEASURE_REBOOT_WINDOW.pid")"
 }
 
@@ -173,7 +186,7 @@ boot_pid() {
 # second; the window is open from right before the reboot until adb lists
 # the serial as a device again, or the round ends
 m7_round() {
-  local r="$1" id0 id t0 state user sent=0 away=0 end
+  local r="$1" id0 id t0 state user sent=0 away=0 end rb
   named_round
   id0="$(boot_id)"
   m7_three "$r" before
@@ -182,6 +195,7 @@ m7_round() {
   fi
   : >"${MEASURE_REBOOT_WINDOW:?}"
   MADB_DEADLINE=30 madb_do "$SERIAL" reboot
+  rb=$? M7_BACK=0
   t0=$SECONDS end=$((SECONDS + REBOOT_WATCH_S))
   : >"$OUT/M7-$r.tsv"
   while [ "$SECONDS" -lt "$end" ]; do
@@ -197,18 +211,19 @@ m7_round() {
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' $((SECONDS - t0)) "$state" "${id:-unread}" "${user:-unread}" "$(emu_pid)" >>"$OUT/M7-$r.tsv"
     [ -n "$(emu_pid)" ] || break
-    [ "$state" != device ] || [ -z "$id" ] || [ "$id" = "$id0" ] || [ "$user" != RUNNING_UNLOCKED ] || break
+    [ "$state" != device ] || [ -z "$id" ] || [ "$id" = "$id0" ] || [ "$user" != RUNNING_UNLOCKED ] || { M7_BACK=1; break; }
     sleep 1
   done
   rm -f "${MEASURE_REBOOT_WINDOW:?}"
-  reading "M7 round=$r boot_id_before=$id0 seconds=$((SECONDS - t0)) window_seen=$sent emulator_pid=$(emu_pid) last=$(tail -1 "$OUT/M7-$r.tsv" | tr '\t' ',') raw=$OUT/M7-$r.tsv"
+  reading "M7 round=$r boot_id_before=$id0 reboot_exit=$rb back=$M7_BACK seconds=$((SECONDS - t0)) window_seen=$sent emulator_pid=$(emu_pid) last=$(tail -1 "$OUT/M7-$r.tsv" | tr '\t' ',') raw=$OUT/M7-$r.tsv"
 }
 
 # m7_off: the emulator this job booted off. `sim shutdown`; when the
 # process is still there after REBOOT_OFF_S (a guest that never came back
 # leaves the serial offline and the shutdown runs out its time), the
 # process read at its boot is ended by that pid, TERM then KILL. Read back:
-# no emulator process of the AVD and get-state no longer finds the serial
+# no emulator process of the AVD and get-state no longer finds the serial;
+# returns 1 when either is not so
 m7_off() {
   local pid end
   pid="$(cat "${MEASURE_REBOOT_WINDOW:?}.pid" 2>/dev/null)"
@@ -220,23 +235,31 @@ m7_off() {
     kill -TERM "$pid" 2>/dev/null
     end=$((SECONDS + REBOOT_OFF_S))
     until [ -z "$(emu_pid)" ] || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
-    [ -z "$(emu_pid)" ] || kill -KILL "$pid" 2>/dev/null
+    [ "$(emu_pid)" != "$pid" ] || kill -KILL "$pid" 2>/dev/null
     end=$((SECONDS + REBOOT_OFF_S))
     until [ -z "$(emu_pid)" ] || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
   fi
   end=$((SECONDS + REBOOT_OFF_S))
   until adb_gone "$SERIAL" || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
   reading "M7 end emulator_pid=$(emu_pid) $(adb_state)"
+  [ -z "$(emu_pid)" ] && adb_gone "$SERIAL"
 }
 
 # measure_reboot <from> <to>: guest reboots <from> to <to> of the five
 # (measure-reboot-a 1-2, -b 3-4, -c 5) of the AVD the job booted (SERIAL);
 # a round whose `sim shutdown` in the window turned it off boots it again
-# for the next, and the job leaves it off
+# for the next, a round whose guest did not come back is turned off first
+# (no reboot is sent to an offline guest), and the job leaves it off;
+# returns 1 when a boot between rounds failed or the end is not read off
 measure_reboot() {
   local r
   boot_pid job
+  M7_BACK=1
   for r in $(seq "$1" "$2"); do
+    if [ "$M7_BACK" = 0 ] && [ -n "$(emu_pid)" ]; then
+      reading "M7 round=$r the guest did not come back in the round before: turned off and booted again first"
+      m7_off || { unjudged "M7 round=$r the emulator left from the round before is not read off"; return 1; }
+    fi
     if [ -z "$(emu_pid)" ]; then
       m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
       boot_pid "m7-$r"
