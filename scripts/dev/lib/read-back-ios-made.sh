@@ -84,7 +84,13 @@ ios_made() {
   if made_listed absent; then MADE=""; fi
 }
 
-AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+# where the emulator looks for AVDs: ANDROID_AVD_HOME, then
+# ANDROID_USER_HOME/avd, then ~/.android/avd. smix's own avd_home reads
+# ANDROID_AVD_HOME and then ~/.android/avd, so with ANDROID_USER_HOME set
+# alone the two differ, and the witness reads where the emulator does
+if [ -n "${ANDROID_AVD_HOME:-}" ]; then AVD_HOME="$ANDROID_AVD_HOME"
+elif [ -n "${ANDROID_USER_HOME:-}" ]; then AVD_HOME="$ANDROID_USER_HOME/avd"
+else AVD_HOME="$HOME/.android/avd"; fi
 # avd_config <avd> <key>: a value of the AVD's config.ini, found through the
 # path its own .ini names, or nothing
 avd_config() {
