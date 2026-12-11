@@ -3055,8 +3055,8 @@ protocol on stdin and its exit code).
   `popups`, `sim frontmost` prints `package` and `activity` (both `null`
   when nothing is in front), `sim screenshot` prints `result` (`path`,
   `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`),
-  `short`, `avdHomeOnly`, `avdHome` and `notCounted`, `record status` prints `recording` and `output`, `bench`
-  prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
+  `short`, `avdHomeOnly`, `avdHome` and `notCounted`, `record status` prints
+  `recording` and `output`, `bench` prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
   `authoring suggest` prints `suggestions` (an empty list, `ok: true` and
   exit 0 when nothing matched), `authoring diff-tree` prints
   `differences`, `lease status --scope` with no name prints `scopes`.
@@ -5395,7 +5395,8 @@ smix sim budget --need phone --need android-phone
 While `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` is in effect, `smix sim budget`
 says so in a line of its own, `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1: counted
 only the emulators of AVD home <path>; running and not counted: <serial>
-(<avd>), …` (`none` when every running emulator is this home's). With
+(<avd>), …` (`none` when every running emulator is this home's), also with
+`--device`, where the line comes before `room for: <device>`. With
 `--json` it prints `avdHomeOnly` (`true` or `false`), `avdHome` (the AVD
 home it counted by; `null` when the variable is not in effect) and
 `notCounted`: each running emulator left out of the count, as `serial` and
