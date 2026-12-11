@@ -110,7 +110,7 @@ fn forward_maps_the_host_port_onto_the_device_side_28080() {
 echo "$*" >> calls
 case "$*" in
   '-s emulator-6554 install -r -t sample.apk'|'-s emulator-6554 forward tcp:22093 tcp:28080'|'-s emulator-6554 forward --remove tcp:22093') exit 0 ;;
-  '-s emulator-6554 forward --list') printf '%s\n' 'emulator-6554 tcp:22093 tcp:28080' 'emulator-55540 tcp:22094 tcp:28080' ;;
+  '-s emulator-6554 forward --list') printf '%s\n' 'emulator-6554 tcp:22093 tcp:28080' 'emulator-65540 tcp:22094 tcp:28080' ;;
   *) exit 1 ;;
 esac
 "#).unwrap();

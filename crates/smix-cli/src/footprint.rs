@@ -98,7 +98,7 @@ mod tests {
     fn an_emulator_is_the_qemu_on_its_port() {
         let rows = rows();
         assert_eq!(emulator_pid(&rows, "emulator-6584"), Some(301));
-        assert_eq!(emulator_pid(&rows, "emulator-555"), None);
+        assert_eq!(emulator_pid(&rows, "emulator-655"), None);
         assert_eq!(emulator_pid(&rows, "R5CT0000000"), None);
     }
 }
