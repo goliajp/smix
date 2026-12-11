@@ -167,8 +167,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Ended` and `NotHealthy`
   (with `because: EndedBecause`: `AnotherClient`, `DidNotAttach`,
   `Unrecognised` for a log that names neither, `Unread(String)` with the
-  system's words for a log that could not be read; `EndedBecause` is no
-  longer `Copy`, and `says(&self)` gives `Option<String>`, `None` for
+  system's words for a log that could not be read; `EndedBecause` is
+  `Clone`, not `Copy`, and `says(&self)` gives `Option<String>`, `None` for
   `Unrecognised`), `NoApp` (read
   with `no_app_screen`, giving `NoAppScreen`: `SystemUiDown`,
   `NotResponding`, `Off`, `Locked`, `Covered`, `OnAndUnlocked`, `Unread`),

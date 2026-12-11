@@ -241,11 +241,7 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   reason from adb or the package manager for a refused install; a
         //   typed reason from adb for a refused forward; a read of the
         //   display and lock state that dumpsys did not give
-        // ended: a cause smix recognises in the log of an instrumentation
-        //   that ended, which names none; that log, when it could not be read
-        // not_healthy: the same two for an instrumentation whose server
-        //   never answered /health in time (it was judged the host's for a
-        //   log naming no known cause, and a log not read was taken as one)
+        // ended, not_healthy: a known cause in the runner's log; its log, unread
         // not_had: a typed reason from gradle for the failed build
         // not_in_front: a typed reason from adb for a failed launcher
         //   lookup, and from the activity manager for a refused start
