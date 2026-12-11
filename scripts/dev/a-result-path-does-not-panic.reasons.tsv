@@ -342,3 +342,4 @@ crates/smix-sdk/src/screenshot_shrink.rs	span	division	let b = ((i + 1) * len / 
 crates/smix-sdk/src/session.rs	Session::app	expect	self.app.as_ref().expect("Session used after close()")	app is None only inside close(), which takes self by value
 crates/smix-sdk/src/session.rs	Session::app_mut	expect	self.app.as_mut().expect("Session used after close()")	app is None only inside close(), which takes self by value
 crates/smix-sdk/src/session.rs	Session::close	expect	let mut app = self.app.take().expect("Session::close called twice");	close takes self by value, so it runs once and app is still Some
+crates/smix-cli/src/error.rs	CliError::with_steps	panic!	panic!("steps are listed only beside a failure the command names: {other}")	its two callers (capsule down's not_down, lease migrate's one_failure_of) hand it what CliError::said or CliError::unjudged built, which are Failed and Unjudged; no caller passes another variant
