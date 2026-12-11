@@ -1,0 +1,32 @@
+//! An Android SDK whose only adb is a stand-in that fails.
+//!
+//! A refused adb server port alone does not keep smix away from the
+//! machine's adb: smix then runs the adb client it resolves
+//! (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the SDK under `HOME`, `PATH`, in
+//! that order), and that client starts a new server on the port, which
+//! finds the real emulators. `ANDROID_HOME` is looked at first and this
+//! SDK's `platform-tools/adb` always exists, so neither `ANDROID_SDK_ROOT`
+//! nor the SDK under the developer's `HOME` is reached.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// The SDK for `ANDROID_HOME`, written once per test binary.
+pub(crate) fn no_adb_sdk() -> &'static Path {
+    static SDK: OnceLock<PathBuf> = OnceLock::new();
+    SDK.get_or_init(|| {
+        let sdk = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-adb-sdk");
+        let tools = sdk.join("platform-tools");
+        std::fs::create_dir_all(&tools).expect("the target directory is writable");
+        // renamed into place: another test binary may be running the one there
+        let part = tools.join(format!("adb.{}", std::process::id()));
+        std::fs::write(&part, "#!/bin/sh\nexit 1\n").expect("the target directory is writable");
+        let mut perm = std::fs::metadata(&part)
+            .expect("just written")
+            .permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
+        std::fs::set_permissions(&part, perm).expect("the target directory is writable");
+        std::fs::rename(&part, tools.join("adb")).expect("the target directory is writable");
+        sdk
+    })
+}

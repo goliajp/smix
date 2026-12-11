@@ -106,6 +106,7 @@ mod host_state_is_read_back;
 mod init_leaves_a_usable_workspace;
 mod lease_migrate_runs_both_halves;
 mod lease_status_answers_in_json;
+mod no_adb_sdk;
 mod nobody_listens;
 mod ocr_dispatch;
 mod one_alias_one_answer;

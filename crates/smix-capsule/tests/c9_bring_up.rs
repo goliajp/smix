@@ -59,12 +59,18 @@ esac"#,
             "memory_pressure",
             "echo 'System-wide memory free percentage: 90%'",
         );
+        // the only adb is one that fails, so a /usr/bin/adb on the PATH
+        // below does not start a server that finds the machine's emulators
+        let tools = root.join("no-adb-sdk/platform-tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        executable(&tools, "adb", "exit 1");
         let run = Command::new(env::current_exe().unwrap())
             .args(["--exact", "simulator_admission", "--nocapture"])
             .current_dir(root)
             .env_clear()
             // nothing listens on port 1: the machine's adb server is not asked
             .env("ANDROID_ADB_SERVER_PORT", "1")
+            .env("ANDROID_HOME", root.join("no-adb-sdk"))
             .env("HOME", root)
             .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
             .env("SMIX_MACHINE_DIR", root)

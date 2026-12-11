@@ -71,6 +71,7 @@ fn smix_with(args: &[&str], env: &[(&str, &OsStr)]) -> Said {
             "ANDROID_ADB_SERVER_PORT",
             super::the_smix_binary::adb_server(),
         )
+        .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", &home)
         .env("SMIX_MACHINE_DIR", &machine)

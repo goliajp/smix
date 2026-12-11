@@ -5,12 +5,15 @@
 //! the port in its serial. A test that left the variable unset heard the
 //! machine's own server, which lists the real emulators, and so reached
 //! their consoles with the developer's token. Here the variable names a
-//! port nobody listens on, and the device variables of the shell the
-//! tests were started from are dropped so no real serial comes in.
+//! port nobody listens on, `ANDROID_HOME` names an SDK whose adb fails
+//! (see `no_adb_sdk`; a test with an adb of its own sets it again), and
+//! the device variables of the shell the tests were started from are
+//! dropped so no real serial comes in.
 
 use std::process::Command;
 use std::sync::OnceLock;
 
+use super::no_adb_sdk::no_adb_sdk;
 use super::nobody_listens::{NobodyListens, nobody_listens};
 
 /// The port every smix started here asks for an adb server, held for the
@@ -20,12 +23,15 @@ pub(crate) fn adb_server() -> &'static str {
     PORT.get_or_init(nobody_listens)
 }
 
-/// `smix` with no adb server and no device of the surrounding shell; a
-/// test that clears the environment sets `adb_server()` again.
+/// `smix` with no adb server, no adb client and no device of the
+/// surrounding shell; a test that clears the environment sets
+/// `adb_server()` and `no_adb_sdk()` again.
 pub(crate) fn smix() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_smix"));
     command
         .env("ANDROID_ADB_SERVER_PORT", adb_server())
+        .env("ANDROID_HOME", no_adb_sdk())
+        .env_remove("ANDROID_SDK_ROOT")
         .env_remove("SMIX_DEVICE")
         .env_remove("ANDROID_SERIAL");
     command
