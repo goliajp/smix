@@ -125,13 +125,18 @@ def main() -> int:
     assert calls == [name, f"-s {SERIAL} shell am force-stop dev.smix.runner"], calls
 
     out, calls = drive('madb_do "$S" reboot', OURS, kind="measure-turn")
-    refused(out, calls, "reboot outside measure-reboot (measure-turn)")
-    five = "\n".join(['madb_do "$S" reboot'] * 5)
-    out, calls = drive(five, OURS, kind="measure-reboot")
-    assert out.returncode == 0 and calls.count(f"-s {SERIAL} reboot") == 5, (out.stderr, calls)
-    out, calls = drive(five + '\nmadb_do "$S" reboot', OURS, kind="measure-reboot")
-    assert out.returncode == 3 and "a reboot past the 5" in out.stderr, (out.returncode, out.stderr)
-    assert calls.count(f"-s {SERIAL} reboot") == 5, calls
+    refused(out, calls, "reboot outside measure-reboot-a/-b/-c (measure-turn)")
+    # the old single kind is no longer one that may reboot
+    out, calls = drive('madb_do "$S" reboot', OURS, kind="measure-reboot")
+    refused(out, calls, "reboot outside measure-reboot-a/-b/-c (measure-reboot)")
+    # 2 + 2 + 1: each job its own count, five in all
+    for kind, most in (("measure-reboot-a", 2), ("measure-reboot-b", 2), ("measure-reboot-c", 1)):
+        some = "\n".join(['madb_do "$S" reboot'] * most)
+        out, calls = drive(some, OURS, kind=kind)
+        assert out.returncode == 0 and calls.count(f"-s {SERIAL} reboot") == most, (kind, out.stderr, calls)
+        out, calls = drive(some + '\nmadb_do "$S" reboot', OURS, kind=kind)
+        assert out.returncode == 3 and f"a reboot past the {most} this job may send" in out.stderr, (kind, out.returncode, out.stderr)
+        assert calls.count(f"-s {SERIAL} reboot") == most, calls
 
     out, calls = drive('madb_do "$S" install x.apk', OURS)
     refused(out, calls, "not a call madb_do sends: install x.apk")

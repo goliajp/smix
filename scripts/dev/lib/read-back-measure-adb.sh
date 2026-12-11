@@ -10,7 +10,9 @@
 #   madb_do <serial> <args…>    a call that changes the device: forward
 #                               tcp:<n> tcp:<m>, forward --remove tcp:<n>,
 #                               am force-stop of the runner, reboot (only in
-#                               measure-reboot, at most 5), input, pm
+#                               measure-reboot-a and -b, at most 2 each, and
+#                               measure-reboot-c, at most 1: 5 in all),
+#                               input, pm
 #   madb_read <serial> <args…>  a call that only reads; the AVD name is read
 #                               again once a round, a round at most 10 s.
 #                               Only these forms: shell dumpsys <service>,
@@ -49,7 +51,6 @@ MADB_AVD=sim-smix-mini2-android
 # the runner's two packages: the only ones force-stop may name
 MADB_RUNNER_PKGS="dev.smix.runner dev.smix.runner.test"
 MADB_REBOOTS=0
-MADB_REBOOT_MAX=5
 MADB_NAMED_AT=""
 
 madb_refuse() {
@@ -110,8 +111,13 @@ madb_do() {
       [ $# = 4 ] || madb_refuse "force-stop of more than one package: $*"
       ;;
     reboot)
-      [ "${MEASURE_KIND:-}" = measure-reboot ] || madb_refuse "reboot outside measure-reboot (${MEASURE_KIND:-no kind})"
-      [ "$MADB_REBOOTS" -lt "$MADB_REBOOT_MAX" ] || madb_refuse "a reboot past the $MADB_REBOOT_MAX this job may send"
+      local most
+      case "${MEASURE_KIND:-}" in
+        measure-reboot-a | measure-reboot-b) most=2 ;;
+        measure-reboot-c) most=1 ;;
+        *) madb_refuse "reboot outside measure-reboot-a/-b/-c (${MEASURE_KIND:-no kind})" ;;
+      esac
+      [ "$MADB_REBOOTS" -lt "$most" ] || madb_refuse "a reboot past the $most this job may send"
       MADB_REBOOTS=$((MADB_REBOOTS + 1))
       ;;
     "shell input "* | "shell pm "*) ;;
