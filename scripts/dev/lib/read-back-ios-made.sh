@@ -16,6 +16,7 @@
 # make one (a machine whose simulators are someone's to keep): the two
 # commands are then not run and the reason is the skip's words.
 #
+# `sim budget` is read before the create, as for the Android half below.
 # Needs scripts/dev/lib/read-back-checks.sh, `simulator_state`, UDID and
 # WORK. Sets MADE, the UDID of the simulator made, for the script's
 # teardown; it is empty again once the delete was witnessed.
@@ -62,6 +63,11 @@ ios_made() {
   runtime="$(record_of "$UDID" runtime)"
   if [ -z "$type" ] || [ -z "$runtime" ]; then
     left_out IOS-CREATE "the record of $UDID on disk ($SIM_RECORDS/$UDID/device.plist) gives no device type and runtime to make another simulator from (read \"$type\" and \"$runtime\"), so sim create and sim delete were not run"
+    return 0
+  fi
+  ask IOS-CREATE-BUDGET 60 sim budget
+  if [ "$RC" != 0 ]; then
+    left_out IOS-CREATE "sim budget exit $RC, read before making a simulator, so none was made :: $(said IOS-CREATE-BUDGET)"
     return 0
   fi
   mkdir -p "$WORK/made-book"

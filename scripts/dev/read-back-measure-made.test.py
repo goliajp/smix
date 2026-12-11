@@ -7,7 +7,8 @@ ANDROID_AVD_HOME pointed inside it, so the records on disk the check reads
 are the stand-ins' own. No simulator or emulator is made.
 
 Checked: the Android create is given the image and profile read from the
-driven AVD's config.ini, after `sim budget`; both platforms give a reading
+driven AVD's config.ini; each platform's create comes after its own
+`sim budget`, and no room leaves both creates out with the reason; both platforms give a reading
 when the records come and go; when the delete answers but leaves the
 record, the control reads the same before and after and the platform is
 not judged.
@@ -15,6 +16,7 @@ not judged.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -34,6 +36,8 @@ ok = {"ok": True, "verified": True, "why": None}
 if a[:2] == ["sim", "resolve"]:
     print("UDID-ORIG")
 elif a[:2] == ["sim", "budget"]:
+    if os.environ.get("NO_ROOM"):
+        print(json.dumps({"ok": False, "cause": "host"})); sys.exit(1)
     print(json.dumps({"ok": True}))
 elif a[:3] == ["sim", "create", "--ios"]:
     os.makedirs(recs + "/UDID-MADE")
@@ -71,6 +75,10 @@ except Exception:
 """
 
 
+# the output directory of the last drive
+LAST_OUT: list[str] = []
+
+
 def drive(**env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     for name, text in (("smix", SMIX), ("xcrun", XCRUN), ("plutil", PLUTIL)):
@@ -88,6 +96,7 @@ def drive(**env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
         "hw.device.name=pixel_8\nimage.sysdir.1=system-images/android-37.0/default/arm64-v8a/\n")
     out_dir = os.path.join(d, "out")
     os.makedirs(out_dir)
+    LAST_OUT[:] = [out_dir]
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, HOME=os.path.join(d, "home"),
                ANDROID_AVD_HOME=avds, SMIX=os.path.join(d, "smix"), OUT=out_dir,
                SMIX_E2E_IOS="sim-ios", SMIX_E2E_ANDROID="driven", **env_extra)
@@ -110,7 +119,9 @@ def main() -> int:
     assert len(creates) == 1, asked
     assert creates[0].startswith("sim create --android --image system-images;android-37.0;default;arm64-v8a "
                                  "--profile pixel_8 --name smix-read-back-"), creates
-    assert asked.index(next(c for c in asked if c.startswith("sim budget"))) < asked.index(creates[0]), asked
+    # each create follows a budget read of its own
+    seq = [c.split()[1] for c in asked if c.split()[:2] in (["sim", "budget"], ["sim", "create"])]
+    assert seq == ["budget", "create", "budget", "create"], asked
     assert len([c for c in asked if c.startswith("sim delete")]) == 2, asked
     assert len(lines(out, "MEASURE M5 platform=ios create=")) == 1, out.stdout
     assert len(lines(out, "MEASURE M5 platform=android create=")) == 1, out.stdout
@@ -122,6 +133,15 @@ def main() -> int:
     un = lines(out, "MEASURE-UNJUDGED M5 platform=")
     assert len(un) == 2 and all("not read there after the create and gone after the delete" in l for l in un), out.stdout
     assert not lines(out, "MEASURE M5 platform="), out.stdout
+
+    # no room: neither platform makes a device, and each says why
+    out, asked = drive(NO_ROOM="1")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    assert len([c for c in asked if c.startswith("sim budget")]) == 2, asked
+    assert not [c for c in asked if c.startswith("sim create")], asked
+    for p, tag in (("ios", "IOS"), ("android", "AND")):
+        said = open(os.path.join(LAST_OUT[0], f"M5-{p}.lines")).read()
+        assert re.search(rf"^C11 {tag}-CREATE SKIP sim budget exit 1, read before making an? \w+, so none was made", said, re.M), said
     print("read-back-measure-made.test: ok")
     return 0
 
