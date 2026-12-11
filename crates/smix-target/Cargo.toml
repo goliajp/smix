@@ -19,6 +19,7 @@ workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 smix-adb.workspace = true
+smix-error.workspace = true
 smix-lease.workspace = true
 smix-runner-wire.workspace = true
 smix-simctl.workspace = true

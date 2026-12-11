@@ -1,5 +1,8 @@
 //! Why a setting could not be set, read or put back, one variant for each
-//! place that gives up, each with what its sentence names.
+//! place that gives up, each with what its sentence names, and whose
+//! failure each is.
+
+use smix_error::Cause;
 
 /// A command of a setting's that did not run to its end.
 #[derive(Debug, thiserror::Error)]
@@ -105,4 +108,52 @@ pub struct NotPutBack {
     pub before: String,
     /// Why it was not.
     pub why: PutFailure,
+}
+
+impl NotPutBack {
+    /// Whose failure it is; [`Cause::Unknown`] where the tool answered in
+    /// failure and only its words say why.
+    pub fn cause(&self) -> Cause {
+        self.why.cause()
+    }
+}
+
+impl PutFailure {
+    /// Whose failure it is, as [`NotPutBack::cause`] says.
+    pub fn cause(&self) -> Cause {
+        match self {
+            // a ledger row of this machine names a setting this smix has no
+            // command for on this device, as a row of a newer smix's is
+            PutFailure::NoCommand(_) => Cause::Host,
+            PutFailure::Step(step) => step.cause(),
+            // the device took the command and holds another value
+            PutFailure::ReadsBack { .. } => Cause::Device,
+            PutFailure::NotReadBack { why, .. } => why.cause(),
+        }
+    }
+}
+
+impl ReadFailure {
+    /// Whose failure it is, as [`NotPutBack::cause`] says.
+    pub fn cause(&self) -> Cause {
+        match self {
+            ReadFailure::NoCommand(_) => Cause::Host,
+            ReadFailure::Step(step) => step.cause(),
+            // the tool answered and smix could not read the answer
+            ReadFailure::Unparsed(Unparsed::Answer { .. }) => Cause::Smix,
+            // the emulator's network is set to what smix does not set
+            ReadFailure::Unparsed(Unparsed::NetworkSetElsewhere) => Cause::Device,
+        }
+    }
+}
+
+impl StepFailure {
+    /// Whose failure it is, as [`NotPutBack::cause`] says.
+    pub fn cause(&self) -> Cause {
+        match self {
+            // the tool of this machine could not be had or started
+            StepFailure::NoAdb(_) | StepFailure::NotStarted { .. } => Cause::Host,
+            StepFailure::Answered { .. } => Cause::Unknown,
+        }
+    }
 }

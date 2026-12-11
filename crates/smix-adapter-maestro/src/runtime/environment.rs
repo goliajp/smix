@@ -259,7 +259,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 .map(|lines| {
                     lines
                         .into_iter()
-                        .map(|l| (Cause::Host, l.to_string()))
+                        .map(|l| (l.cause(), l.to_string()))
                         .collect()
                 })
                 .unwrap_or_else(|e| {

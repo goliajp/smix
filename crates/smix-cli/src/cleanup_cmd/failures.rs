@@ -6,7 +6,6 @@ use smix_adb::forwarding::ReverseError;
 use smix_adb::shutdown::{InventoryError, StopError};
 use smix_capsule::reconcile::CloseFailure;
 use smix_error::Cause;
-use smix_target::environment::{PutFailure, ReadFailure, StepFailure, Unparsed};
 
 /// How many failed, and the party of the first (`None` inside when it
 /// names none); nothing failed while `first` is `None`.
@@ -65,42 +64,11 @@ pub(crate) fn party_of(why: &CloseFailure) -> Option<Cause> {
         }
         // a failure of several takes the first's party; restore says the
         // newest change first, as it put them back
-        CloseFailure::SettingsNotRestored(each) => each.first().and_then(|e| put_party(&e.why)),
+        CloseFailure::SettingsNotRestored(each) => {
+            each.first().and_then(|e| crate::error::party(e.cause()))
+        }
         CloseFailure::ReverseNotRemoved(error) => reverse_party(error),
         CloseFailure::EmulatorNotStopped(error) => stop_party(error),
-    }
-}
-
-/// Whose failure a setting not put back is; nothing where the tool
-/// answered in failure and only its words say why.
-fn put_party(why: &PutFailure) -> Option<Cause> {
-    match why {
-        // a ledger row of this machine names a setting this smix has no
-        // command for on this device, as a row of a newer smix's is
-        PutFailure::NoCommand(_) => Some(Cause::Host),
-        PutFailure::Step(step) => step_party(step),
-        // the device took the command and holds another value
-        PutFailure::ReadsBack { .. } => Some(Cause::Device),
-        PutFailure::NotReadBack { why, .. } => read_party(why),
-    }
-}
-
-fn read_party(why: &ReadFailure) -> Option<Cause> {
-    match why {
-        ReadFailure::NoCommand(_) => Some(Cause::Host),
-        ReadFailure::Step(step) => step_party(step),
-        // the tool answered and smix could not read the answer
-        ReadFailure::Unparsed(Unparsed::Answer { .. }) => Some(Cause::Smix),
-        // the emulator's network is set to what smix does not set
-        ReadFailure::Unparsed(Unparsed::NetworkSetElsewhere) => Some(Cause::Device),
-    }
-}
-
-fn step_party(step: &StepFailure) -> Option<Cause> {
-    match step {
-        // the tool of this machine could not be had or started
-        StepFailure::NoAdb(_) | StepFailure::NotStarted { .. } => Some(Cause::Host),
-        StepFailure::Answered { .. } => None,
     }
 }
 

@@ -99,7 +99,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the settings it puts back before the devices it reclaims: `"host"` for a
   ledger or a holder of this machine and the closes above; for a list of
   running devices that could not be read, the cause of simctl's or adb's
-  error (`"host"` for a tool that could not be started, `"smix"` for adb's
+  error (`"host"` for a tool that could not be started, `"smix"` for a
   list smix could not read, `"unknown"` when simctl or adb exited in
   failure); `"unknown"` for the exits above. The messages and exit codes are the same.
   For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
@@ -118,7 +118,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `NotReadBack`), `ReadFailure` (new: `NoCommand`, `Step`, `Unparsed`),
   `StepFailure` (new: `NoAdb`, `NotStarted`, `Answered`) and `Unparsed`
   (new: `Answer`, `NetworkSetElsewhere`) are public. Each prints the
-  sentence the `String` held.
+  sentence the `String` held, and each has a `cause()` that says whose
+  failure it is, `Cause::Unknown` where adb or simctl answered in failure
+  with words only.
+- **A run whose settings could not be put back says whose failure that
+  is.** A `smix run` (and a library run through `smix-adapter-maestro`)
+  whose steps passed and whose `setEnvironment` setting could not be put
+  back when it ended said `cause: "host"` for every such setting. It says
+  the cause `cleanup` gives the same setting: `"host"` when adb could not
+  be had or started or no command puts it back on this device, `"device"`
+  when it reads back as another value, `"smix"` when the read after it
+  answers no value, `"unknown"` when adb answered in failure. The message
+  and the exit code are the same.
+- **`DeviceControlError` has a `ListExited` variant** (the enum is
+  `#[non_exhaustive]`): `smix_simctl::devices::list_blocking` and
+  `runtime_for_device` return `ListExited { subcommand, code, stderr }`
+  when `xcrun simctl list devices` exits non-zero, where they returned
+  `Malformed`. It prints the words the `Malformed` printed
+  (`list devices returned malformed output: <stderr>`); `Malformed` is
+  left for an answer that is not the device list. `cleanup --orphans
+  --json` now says `"unknown"` for the first and `"smix"` for the second,
+  where it said `"unknown"` for both.
 - **For the library crates: the Android runner bring-up fails with types,
   not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
   return `AndroidUpError` (new) where they returned `String`, and

@@ -3219,6 +3219,7 @@ dependencies = [
  "reqwest",
  "serde_json",
  "smix-adb",
+ "smix-error",
  "smix-lease",
  "smix-runner-wire",
  "smix-simctl",

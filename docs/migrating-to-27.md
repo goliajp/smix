@@ -1009,9 +1009,28 @@ held a `String`. The functions behind them changed the same way:
 `NoCommand`, `Step(StepFailure)` or `Unparsed(Unparsed)`; `StepFailure` is
 `NoAdb`, `NotStarted { args, error }` or `Answered { args, stdout, stderr }`;
 `Unparsed` is `Answer { setting, answer }` or `NetworkSetElsewhere`.
-`to_string()` on each gives the sentence the `String` held.
+`to_string()` on each gives the sentence the `String` held, and `cause()`
+on `NotPutBack`, `PutFailure`, `ReadFailure` and `StepFailure` gives the
+`smix_error::Cause` `smix cleanup` and `smix run` print for it.
 `environment::run`, `current`, `parse`, `set_and_read` and `put` keep
 their `String` errors.
+
+A run whose settings could not be put back when it ended said
+`cause: "host"` for each; it now says the cause above, the one `cleanup`
+gives the same setting. A script that read `"host"` there reads
+`"device"`, `"smix"` or `"unknown"` too.
+
+## Rust errors of the simulator list
+
+`smix_simctl::devices::list_blocking` and `runtime_for_device` return
+`DeviceControlError::ListExited { subcommand, code, stderr }` when
+`xcrun simctl list devices` exits non-zero, where they returned
+`Malformed { subcommand, detail }` with the same words in `detail`. A
+`match` that read `Malformed` for both reads `ListExited` for the exit;
+`to_string()` gives the same sentence. `code` is `None` when a signal
+ended simctl. With `--json`, `cleanup --orphans` whose list of running
+simulators could not be read says `"unknown"` for the exit and `"smix"`
+for an answer that is not the list, where it said `"unknown"` for both.
 
 ## Rust errors of a push
 
