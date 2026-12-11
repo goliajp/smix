@@ -109,7 +109,7 @@ impl Host {
 
     fn calls(&self, tool: &str) -> Vec<String> {
         let log = std::fs::read_to_string(self.dir.path().join(format!("{tool}.log")));
-        log.unwrap_or_default().lines().map(str::to_string).collect()
+        log.map_or_else(|_| Vec::new(), |l| l.lines().map(str::to_string).collect())
     }
 
     /// Every call `adb` was given, in order.

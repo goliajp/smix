@@ -185,21 +185,21 @@ fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path:
     } else {
         quiet_bin.display().to_string()
     };
+    // the machine's own adb server would list its emulators beside the stand-in's
+    let nobody = super::nobody_listens::nobody_listens();
     let out = Command::new(env!("CARGO_BIN_EXE_smix"))
         .args(args)
         .current_dir(&work)
         .env("PATH", path)
         .env("SMIX_MACHINE_DIR", &machine)
         .env("ANDROID_HOME", &sdk)
+        .env("ANDROID_ADB_SERVER_PORT", &nobody)
         .env_remove("ANDROID_SDK_ROOT")
         .env_remove("SMIX_TIMING")
         .output()
         .unwrap();
-    let spawned = std::fs::read_to_string(&log)
-        .unwrap()
-        .lines()
-        .map(str::to_owned)
-        .collect();
+    let spawned = std::fs::read_to_string(&log).unwrap();
+    let spawned = spawned.lines().map(str::to_owned).collect();
     std::fs::remove_dir_all(&dir).unwrap();
     Ran { spawned, out }
 }

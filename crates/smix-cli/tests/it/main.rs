@@ -63,6 +63,7 @@ mod a_setting_command_failure_says_whose_it_is_made;
 mod a_setting_command_failure_says_whose_it_is_removed;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
+mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 // macOS has no /dev/full, the one stdout that refuses every write
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written;
