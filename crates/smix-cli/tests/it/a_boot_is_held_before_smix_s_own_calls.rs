@@ -1,0 +1,83 @@
+//! How long a stand-in emulator had said it was booted when smix made its
+//! first call of its own, as the stand-in stamped the two calls.
+//!
+//! smix's rule is a duration: an emulator has to say "booted", from one
+//! kernel, for ten seconds before smix acts on it. A count of the readings
+//! smix took meanwhile is not that rule: on a busy machine fewer readings
+//! fit into the same ten seconds. The stand-in instead touches a file when
+//! it answers the first booted reading and another when it gets smix's
+//! first own call, and the test compares the two modification times.
+//!
+//! Why the span cannot come out shorter than what smix waited: the first
+//! stamp is written before the stand-in answers, and smix starts its count
+//! only once it has that answer; the second is written when smix's own
+//! call reaches the stand-in, which smix sends only after a reading at
+//! which the count had reached ten seconds. Load can only lengthen the
+//! span. The one way it comes out short is the grain of a file's
+//! modification time, which `GRAIN` allows for.
+
+/// How long smix has to see an emulator say it is booted before it makes a
+/// call of its own. Written here rather than read from smix, so a change to
+/// smix's rule is seen by these tests.
+pub(super) const HELD: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The step of a file's modification time: nanoseconds on APFS, one kernel
+/// tick (10 ms or less) on ext4 and tmpfs. Both stamps come from the same
+/// clock, so the span is off by less than one step.
+pub(super) const GRAIN: std::time::Duration = std::time::Duration::from_millis(20);
+
+fn first_booted(gone: &str) -> String {
+    format!("{gone}.first-booted")
+}
+
+fn first_own_call(gone: &str) -> String {
+    format!("{gone}.first-own-call")
+}
+
+fn once(path: &str) -> String {
+    format!("[ -e '{path}' ] || touch '{path}';")
+}
+
+/// Shell that stamps the first booted reading; `gone` is the path given to
+/// `boots_then`.
+pub(super) fn stamp_first_booted(gone: &str) -> String {
+    once(&first_booted(gone))
+}
+
+/// Shell that stamps smix's first own call.
+pub(super) fn stamp_first_own_call(gone: &str) -> String {
+    once(&first_own_call(gone))
+}
+
+/// Seconds from the first booted reading to smix's first own call;
+/// negative when the call came first.
+pub(super) fn held_for(gone: &str) -> f64 {
+    let at = |path: String| {
+        std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .unwrap_or_else(|e| panic!("the stand-in did not stamp {path}: {e}"))
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("a stamp after 1970")
+            .as_secs_f64()
+    };
+    at(first_own_call(gone)) - at(first_booted(gone))
+}
+
+/// The assertion both boot-wait tests make: smix made its first own call
+/// at least `HELD` after the emulator first said it was booted, and read
+/// it booted at least once more in between (`booted_before` counts the
+/// booted readings before that call).
+pub(super) fn assert_held(gone: &str, booted_before: usize, asked: &[String]) {
+    let held = held_for(gone);
+    assert!(
+        held >= (HELD - GRAIN).as_secs_f64(),
+        "smix made a call of its own {held:.3}s after the emulator first said it was booted, \
+         not the {}s it has to hold: {asked:?}",
+        HELD.as_secs()
+    );
+    assert!(
+        booted_before >= 2,
+        "smix made a call of its own after {booted_before} booted reading(s); \
+         the one that ends the wait comes after the first: {asked:?}"
+    );
+}

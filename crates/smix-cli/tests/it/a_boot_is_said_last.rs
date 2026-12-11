@@ -6,6 +6,9 @@
 //! in between was reported as booted by a command that then failed, or by
 //! one that exited 0 a second before the next command found no device.
 
+use super::a_boot_is_held_before_smix_s_own_calls::{
+    assert_held, stamp_first_booted, stamp_first_own_call,
+};
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{LIST_FAILS, SIMULATOR, simulator};
@@ -13,14 +16,17 @@ use super::every_command_answers_in_json::{EMULATOR, executable};
 
 /// The arms of an emulator that says it is booted, from kernel `id-a`,
 /// until smix has made a call of its own after the boot (a `dumpsys` or a
-/// settings read); from then on a boot reading is answered by `later`.
+/// settings read); from then on a boot reading is answered by `later`. The
+/// first booted reading and smix's first own call are stamped.
 pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
     format!(
-        "*boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; echo 1; echo id-a; exit 0;;\n\
-         *dumpsys*|*settings\\ list*) touch '{host_gone}'; exit 0;;\n\
+        "*boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; {booted} echo 1; echo id-a; exit 0;;\n\
+         *dumpsys*|*settings\\ list*) {own} touch '{host_gone}'; exit 0;;\n\
          *emu\\ network\\ status*) echo 'download speed: 0 bits/s'; \
          echo 'upload speed: 0 bits/s'; echo 'minimum latency: 0 ms'; \
-         echo 'maximum latency: 0 ms'; echo OK; exit 0;;"
+         echo 'maximum latency: 0 ms'; echo OK; exit 0;;",
+        booted = stamp_first_booted(host_gone),
+        own = stamp_first_own_call(host_gone),
     )
 }
 
@@ -233,13 +239,16 @@ fn a_boot_is_said_after_smix_s_own_calls_when_the_same_kernel_answers() {
 fn an_emulator_listed_and_still_booting_is_waited_for_before_smix_s_own_calls() {
     let host = Host::new("boot-still-coming");
     let count = host.at("readings");
+    let gone = host.at("gone");
+    // the readings advance on smix's calls: unbooted for its first three
     host.adb(&format!(
         "{}\n\
          *boot_id*) echo x >> '{count}'; \
-         if [ \"$(wc -l < '{count}')\" -le 3 ]; then echo 0; else echo 1; fi; \
+         if [ \"$(wc -l < '{count}')\" -le 3 ]; then echo 0; else {booted} echo 1; fi; \
          echo id-a; exit 0;;\n{}",
         listed(),
-        boots_then(&host.at("gone"), ":")
+        boots_then(&gone, ":"),
+        booted = stamp_first_booted(&gone),
     ));
     let out = host.run(&["sim", "boot", "--device", EMULATOR, "--json"]);
     let asked = host.asked();
@@ -259,12 +268,7 @@ fn an_emulator_listed_and_still_booting_is_waited_for_before_smix_s_own_calls() 
         .iter()
         .filter(|at| **at < own_call)
         .count();
-    // three unbooted readings, then ten seconds of booted ones a second apart
-    assert!(
-        before >= 14,
-        "smix called an emulator {before} boot readings in, before it had held as booted: \
-         {asked:?}"
-    );
+    assert_held(&gone, before.saturating_sub(3), &asked);
     let said = result(&out, "smix sim boot --json");
     assert_eq!(said["ok"], true, "{said}");
     assert_eq!(said["verified"], true, "{said}");
