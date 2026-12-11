@@ -6889,6 +6889,12 @@ it: the system allows a starting process a fixed time, and a heavily
 loaded machine or device can exceed it. Nothing is wrong with the runner;
 bring it up again once the load has come down.
 
+An instrumentation can end so soon that smix finds it gone when it goes to
+record it in the device ledger. The message is then the same, from the
+same log, with one line added: "Its process ended before it could be
+recorded in the device ledger". `cause` is the same as for the same log
+without that line.
+
 ### "a window of … holds the focus" (Android)
 
 `runner up` found no application window it could read, and a window of
