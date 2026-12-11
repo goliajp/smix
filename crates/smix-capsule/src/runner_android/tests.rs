@@ -59,9 +59,11 @@ fn a_machine_with_no_sdk_is_told_where_smix_looked() {
 
 #[test]
 fn a_taken_uiautomation_connection_is_named() {
-    let why = instrumentation_ended_because(TAKEN_LOG)
-        .expect("named")
-        .says();
+    assert_eq!(
+        instrumentation_ended_because(TAKEN_LOG),
+        EndedBecause::AnotherClient
+    );
+    let why = EndedBecause::AnotherClient.says().expect("in words");
     assert!(why.contains("Another UiAutomation client"), "{why}");
 }
 
@@ -72,25 +74,28 @@ const ATTACH_LOG: &str = "INSTRUMENTATION_RESULT: longMsg=Process ProcessRecord{
 
 #[test]
 fn a_process_that_did_not_attach_is_named() {
-    let why = instrumentation_ended_because(ATTACH_LOG)
-        .expect("named")
-        .says();
-    assert!(why.contains("did not attach"), "{why}");
-    assert!(
-        !instrumentation_ended_because(TAKEN_LOG)
-            .expect("named")
-            .says()
-            .contains("attach"),
-        "each log is named for its own cause"
+    assert_eq!(
+        instrumentation_ended_because(ATTACH_LOG),
+        EndedBecause::DidNotAttach
     );
+    let why = EndedBecause::DidNotAttach.says().expect("in words");
+    assert!(why.contains("did not attach"), "{why}");
 }
 
 #[test]
-fn a_crash_for_another_reason_is_not_called_a_taken_connection() {
+fn a_log_naming_no_known_cause_is_unrecognised() {
+    // the words of both causes, but not the lines Android writes
     let other = "java.lang.IllegalStateException: already registered!\n\
-        UiAutomationService started\n";
-    assert_eq!(instrumentation_ended_because(other), None);
-    assert_eq!(instrumentation_ended_because(""), None);
+        UiAutomationService started\n\
+        longMsg=failed to attach soon\n";
+    for log in [other, ""] {
+        assert_eq!(
+            instrumentation_ended_because(log),
+            EndedBecause::Unrecognised,
+            "{log:?}"
+        );
+    }
+    assert_eq!(EndedBecause::Unrecognised.says(), None);
 }
 use super::*;
 

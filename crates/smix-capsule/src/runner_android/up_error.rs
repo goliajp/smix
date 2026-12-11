@@ -85,8 +85,8 @@ pub enum AndroidUpError {
         port: u16,
         /// How `am instrument -w` ended.
         status: ExitStatus,
-        /// The cause its log names, when it names one smix knows.
-        because: Option<EndedBecause>,
+        /// The cause its log names.
+        because: EndedBecause,
         /// The last lines of its log.
         tail: String,
     },
@@ -94,8 +94,8 @@ pub enum AndroidUpError {
     NotHealthy {
         /// The time given, in seconds.
         secs: u64,
-        /// The cause the instrumentation's log names, when it names one.
-        because: Option<EndedBecause>,
+        /// The cause the instrumentation's log names.
+        because: EndedBecause,
         /// The last lines of its log.
         tail: String,
     },
@@ -209,8 +209,9 @@ impl std::fmt::Display for AndroidUpError {
 impl std::error::Error for AndroidUpError {}
 
 /// The cause a log names, as the sentence carries it after a space.
-fn said(because: Option<EndedBecause>) -> String {
+fn said(because: EndedBecause) -> String {
     because
-        .map(|why| format!(" {}", why.says()))
+        .says()
+        .map(|why| format!(" {why}"))
         .unwrap_or_default()
 }

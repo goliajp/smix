@@ -7,17 +7,35 @@ pub(crate) fn log_tail(log: &Path) -> String {
     lines[lines.len().saturating_sub(15)..].join("\n")
 }
 
-/// A cause the instrumentation's own output names.
+/// What the instrumentation's log says about why it ended or never
+/// answered.
 ///
-/// Each is a line the platform writes, matched whole; a log that names
-/// none of them is left to its tail.
-pub(crate) fn instrumentation_ended_because(log: &str) -> Option<EndedBecause> {
-    ENDED_BECAUSE.iter().find_map(|(needles, why)| {
-        log.lines()
-            .any(|line| needles.iter().all(|needle| line.contains(needle)))
-            .then_some(*why)
-    })
+/// The only place a log line picks a cause: each recognised line is
+/// Android's own output, compared whole (the taken-connection line carries
+/// a proxy object's id between its two fixed halves); a log with none of
+/// them is `Unrecognised`.
+pub(crate) fn instrumentation_ended_because(log: &str) -> EndedBecause {
+    let mut lines = log.lines();
+    if lines.clone().any(|line| {
+        line.strip_prefix(TAKEN_HEAD)
+            .is_some_and(|rest| rest.ends_with(TAKEN_TAIL))
+    }) {
+        return EndedBecause::AnotherClient;
+    }
+    if lines.any(|line| line == NOT_ATTACHED) {
+        return EndedBecause::DidNotAttach;
+    }
+    EndedBecause::Unrecognised
 }
+
+/// The start of the line `UiAutomation.connect` throws with when another
+/// client holds the connection; the proxy's id follows it.
+const TAKEN_HEAD: &str = "java.lang.IllegalStateException: UiAutomationService android.accessibilityservice.IAccessibilityServiceClient$Stub$Proxy@";
+/// The end of that line, written right after the proxy's id.
+const TAKEN_TAIL: &str = "already registered!";
+/// The line `am instrument` writes when the activity manager killed a
+/// process that did not attach in time.
+const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed to attach";
 
 /// A cause of an instrumentation that ended or never answered, as the
 /// platform's own log line names it.
@@ -29,44 +47,38 @@ pub enum EndedBecause {
     /// The activity manager gave up on a starting process that did not
     /// attach in time.
     DidNotAttach,
+    /// The log names no cause smix recognises.
+    Unrecognised,
 }
 
 impl EndedBecause {
-    /// The cause in words.
+    /// The cause in words; `None` when the log named none smix recognises.
     #[must_use]
-    pub fn says(self) -> &'static str {
+    pub fn says(self) -> Option<&'static str> {
         match self {
             // Android allows one UiAutomation connection at a time. Another
             // client holding it makes this one fail as it connects, and the
             // log says so near its top, above a stack trace longer than any
             // tail.
-            EndedBecause::AnotherClient => {
+            EndedBecause::AnotherClient => Some(
                 "Another UiAutomation client holds the device's accessibility connection — \
                  `uiautomator events`, another instrumentation, or another tool's runner — \
-                 and Android allows one at a time. Stop it and bring the runner up again."
-            }
+                 and Android allows one at a time. Stop it and bring the runner up again.",
+            ),
             // The activity manager gives a starting process a fixed time to
             // attach and kills it after. Measured once in a release gate
             // with the machine at load 20; the same bring-up passed alone
             // moments later.
-            EndedBecause::DidNotAttach => {
+            EndedBecause::DidNotAttach => Some(
                 "Android gave up starting the runner's process: it did not attach within \
                  the time the system allows a starting process, which a heavily loaded \
                  machine or device can exceed. Nothing is wrong with the runner; bring it \
-                 up again once the load has come down."
-            }
+                 up again once the load has come down.",
+            ),
+            EndedBecause::Unrecognised => None,
         }
     }
 }
-
-/// What the platform writes, and what it means.
-const ENDED_BECAUSE: &[(&[&str], EndedBecause)] = &[
-    (
-        &["UiAutomationService", "already registered"],
-        EndedBecause::AnotherClient,
-    ),
-    (&["shortMsg=failed to attach"], EndedBecause::DidNotAttach),
-];
 
 /// Record the runner just started, or stop it on the host and on the
 /// device and say why: a runner no ledger names is one no `down` finds.

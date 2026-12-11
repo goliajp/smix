@@ -30,6 +30,17 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Device,
         ),
         (
+            "unsettled, read unlocked",
+            E::Unsettled {
+                port: 28080,
+                serial: serial(),
+                why: "only system UI".into(),
+                keyguard_showing: Some(false),
+            },
+            true,
+            Cause::Unknown,
+        ),
+        (
             "unsettled, not known locked",
             E::Unsettled {
                 port: 28080,
@@ -194,7 +205,7 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
                 error: Box::new(E::Ended {
                     port: 28080,
                     status: std::process::ExitStatus::from_raw(1 << 8),
-                    because: None,
+                    because: EndedBecause::Unrecognised,
                     tail: String::new(),
                 }),
                 back: TakenBack {

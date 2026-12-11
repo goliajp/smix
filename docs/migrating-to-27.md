@@ -951,7 +951,11 @@ exhaustively: `Apk` holds an `ApkError` (`Build` holds a `BuildError`),
 `StartError`, `Ended` and `NotHealthy` carry an `Option<EndedBecause>`,
 and `NoApp`'s screen reads with `no_app_screen` as a `NoAppScreen`.
 `runner_view_is_current` returns `ViewBehind` where it returned
-`String`. In `smix_adb`, `packages::install_test_apk`,
+`String`. `AndroidUpError::Ended` and `NotHealthy` carry
+`because: EndedBecause`, with `EndedBecause::Unrecognised` when the
+instrumentation's log names no cause smix knows, and
+`EndedBecause::says()` returns `Option<&str>` (`None` for
+`Unrecognised`). In `smix_adb`, `packages::install_test_apk`,
 `forwarding::install` and `start_launcher_activity` return
 `InstallError`, `ForwardError` and `LaunchError` where they returned
 `String`, each `NotRun` when adb did not run and `Refused` when it ended

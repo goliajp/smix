@@ -160,7 +160,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Unsettled`, `Behind` (`ViewBehind`: `NoWindows`, `Elsewhere`),
   `NotReplaced`, `Install`, `Forward`, `Start` (`StartError`: `LogDir`,
   `Log`, `LogHandle`, `Spawn`, `NotRecorded`), `Ended` and `NotHealthy`
-  (with `EndedBecause`: `AnotherClient`, `DidNotAttach`), `NoApp` (read
+  (with `because: EndedBecause`: `AnotherClient`, `DidNotAttach`,
+  `Unrecognised` for a log that names neither; `says()` gives `None` for
+  `Unrecognised`), `NoApp` (read
   with `no_app_screen`, giving `NoAppScreen`: `SystemUiDown`,
   `NotResponding`, `Off`, `Locked`, `Covered`, `OnAndUnlocked`, `Unread`),
   and `TakenBack { error,

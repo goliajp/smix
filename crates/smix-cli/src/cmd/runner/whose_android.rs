@@ -55,12 +55,26 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         // accessibility connection does not see it; replacing the runner
         // brings the view back, as with a runner that sees no app
         E::Behind { .. } => Cause::Smix,
+        // the settle step saw no readable app window, and the lock screen
+        // was read as not showing; it keeps nothing else, so a display that
+        // is off or a system UI the shade cannot leave (the device) and a
+        // runner whose accessibility connection serves no app window (smix)
+        // read the same
         E::Unsettled {
-            keyguard_showing: Some(false) | None,
+            keyguard_showing: Some(false),
             ..
         } => {
             return CliError::unjudged(
-                "whether the device's screen or the runner's accessibility connection leaves only system UI readable",
+                "whether the device's display is on, and whether the runner's accessibility connection serves the windows the device draws, which the settle step did not read",
+                said,
+            );
+        }
+        E::Unsettled {
+            keyguard_showing: None,
+            ..
+        } => {
+            return CliError::unjudged(
+                "whether the lock screen is showing, which dumpsys window did not give",
                 said,
             );
         }
@@ -93,23 +107,26 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         // another UiAutomation client holds the accessibility connection;
         // or the runner's server, started from this machine, never answered
         E::Ended {
-            because: Some(EndedBecause::AnotherClient),
+            because: EndedBecause::AnotherClient,
             ..
         }
         | E::NotHealthy {
-            because: Some(EndedBecause::AnotherClient) | None,
+            because: EndedBecause::AnotherClient | EndedBecause::Unrecognised,
             ..
         } => Cause::Host,
         // the device's activity manager gave up on the starting process
         E::Ended {
-            because: Some(EndedBecause::DidNotAttach),
+            because: EndedBecause::DidNotAttach,
             ..
         }
         | E::NotHealthy {
-            because: Some(EndedBecause::DidNotAttach),
+            because: EndedBecause::DidNotAttach,
             ..
         } => Cause::Device,
-        E::Ended { because: None, .. } => {
+        E::Ended {
+            because: EndedBecause::Unrecognised,
+            ..
+        } => {
             return CliError::unjudged(
                 "a typed reason from the instrumentation for why it ended before the runner answered",
                 said,
