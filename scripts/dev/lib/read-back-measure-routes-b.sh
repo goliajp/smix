@@ -73,16 +73,20 @@ m3_size() {
 
 # m4_fill <tag> <field> <text>: fill timed, then the field's text every
 # 100 ms for 1.5 s; FILLED says when the text first read as typed, and
-# ASKED stays the fill's
+# ASKED stays the fill's. ms (the answer) and arrived_ms (the first read
+# back holding the text) count from the moment the fill was asked, the
+# origin the field's delay runs from, so arrived_ms > ms is text that came
+# after the answer
 m4_fill() {
-  local t0 ms arrived rc
+  local t0 ms tick arrived=never rc
   t0="$(now_ms)"
   route_ask "$1" 30 fill "id:$2" --text "$3" --device "$SERIAL" --runner-port "$PORT"
   ms=$(($(now_ms) - t0))
   rc="$RC"
   watch_after "$ASKED" 1500 100 @first node_of "$2" text
-  arrived="$(awk -v t="$3" '$2 == t { print $1; exit }' "$OUT/$ASKED.ticks")"
-  FILLED="exit=$rc ms=$ms arrived_ms=${arrived:-never} $WATCHED"
+  tick="$(awk -v t="$3" '$2 == t { print $1; exit }' "$OUT/$ASKED.ticks")"
+  [ -z "$tick" ] || arrived=$((WATCH_START + tick - t0))
+  FILLED="exit=$rc ms=$ms arrived_ms=$arrived $WATCHED"
 }
 
 # measure_m4_android: capitals five times; the late field at each delay

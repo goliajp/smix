@@ -179,7 +179,9 @@ def main() -> int:
         assert len(runs) == 2 and "turned_back_ms=" in runs[0], (rid, out.stdout)
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
     late = lines(out, "MEASURE M4 field=late ")
-    # one run at each of the six delays, each arriving no sooner than its delay
+    # one run at each of the six delays, each arriving no sooner than its
+    # delay: both count from the moment the fill was asked, and a read is
+    # stamped when it is back
     assert [re.search(r" d=(\d+) ", l)[1] for l in late] == ["0", "50", "100", "200", "400", "800"], late
     for l in late:
         d, arrived = re.search(r" d=(\d+) .*arrived_ms=(\d+) ", l).groups()

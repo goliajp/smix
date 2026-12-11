@@ -114,15 +114,19 @@ else:
 # reader every <every-ms> for <span-ms> from now (@first: the value asked
 # for is the first one read). TURN_BACK, when set, names a function run once
 # right after the first read of the value asked for. The reads go to
-# $OUT/<tag>.ticks; WATCHED says when the value first left the asked one
+# $OUT/<tag>.ticks at the ms from WATCH_START to the read's return (a stamp
+# before the read would date the value early); WATCHED says when the value
+# first left the asked one
 watch_after() {
-  local tag="$1" span="$2" every="$3" asked="$4" start t v n=0 first="" left=never to=none turned="" unread=0
+  local tag="$1" span="$2" every="$3" asked="$4" t v n=0 first="" left=never to=none turned="" unread=0
   shift 4
   : >"$OUT/$tag.ticks"
   madb_round "$SERIAL"
-  start="$(now_ms)"
-  while t="$(now_ms)" && [ $((t - start)) -lt "$span" ]; do
+  WATCH_START="$(now_ms)"
+  local start="$WATCH_START"
+  while [ $(($(now_ms) - start)) -lt "$span" ]; do
     v="$("$@")"
+    t="$(now_ms)"
     printf '%d %s\n' $((t - start)) "$v" >>"$OUT/$tag.ticks"
     n=$((n + 1))
     if [ "$v" = unread ]; then
