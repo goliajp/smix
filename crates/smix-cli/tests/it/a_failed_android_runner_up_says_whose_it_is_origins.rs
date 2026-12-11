@@ -62,7 +62,7 @@ smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flo
 smix-capsule android_bring_back.rs:start_app (device starting) | device | driven
 smix-capsule android_bring_back.rs:start_app (force-stop, adb not run) | host | unit
 smix-capsule android_bring_back.rs:start_app (force-stop, adb exited) | unknown | driven
-smix-capsule android_bring_back.rs:start_app (window still listed) | app | driven
+smix-capsule android_bring_back.rs:start_app (window still listed) | smix | driven
 smix-adb launch.rs:start_launcher_activity (adb not run) | host | unit
 smix-adb launch.rs:start_launcher_activity (am start refused) | unknown | driven
 smix-capsule android_bring_back.rs:settle (another app in front) | app | unit

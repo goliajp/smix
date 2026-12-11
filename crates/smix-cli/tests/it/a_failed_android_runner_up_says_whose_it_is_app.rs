@@ -211,7 +211,7 @@ const ROWS: [Row; 10] = [
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (window still listed)",
         fails: "the app was stopped for its relaunch and the runner still lists its window",
-        cause: "app",
+        cause: "smix",
         says: "com.example.app was stopped and its window was still listed 20s later",
         drive: the_stopped_app_s_window_stays,
     },

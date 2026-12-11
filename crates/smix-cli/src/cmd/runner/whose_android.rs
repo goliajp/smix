@@ -177,12 +177,13 @@ fn not_in_front(e: AppUnsettled, said: String) -> CliError {
         A::NotInstalled { .. } => Cause::Flow,
         // the device is locked since it booted, or still starting
         A::UserLocked { .. } | A::Starting(_) => Cause::Device,
-        // the app has no launcher activity, its window stayed after it was
-        // stopped, or it did not stay in front once started
-        A::NoLauncher { .. }
-        | A::WindowStayed { .. }
-        | A::OtherInFront { .. }
-        | A::NotInFront { .. } => Cause::App,
+        // the app has no launcher activity, or it did not stay in front
+        // once started
+        A::NoLauncher { .. } | A::OtherInFront { .. } | A::NotInFront { .. } => Cause::App,
+        // am force-stop ended the app; the window list still naming it is
+        // the runner's view, as with a runner that does not see the app in
+        // front
+        A::WindowStayed { .. } => Cause::Smix,
         A::NotStarted(LaunchError::NotRun { .. }) => Cause::Host,
         A::NotStarted(LaunchError::Refused { .. }) => {
             return CliError::unjudged(

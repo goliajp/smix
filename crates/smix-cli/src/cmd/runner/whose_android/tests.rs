@@ -234,7 +234,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
                 secs: 20,
             }),
             true,
-            Cause::App,
+            Cause::Smix,
         ),
         (
             "am start not run",
