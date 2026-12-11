@@ -79,6 +79,8 @@ if a[:2] == ["sim", "terminate"]:
         drop("sticky")
         if os.fork() == 0:
             time.sleep(int(os.environ.get("STICKY_BACK_MS", "0")) / 1000); put("running"); os._exit(0)
+        # the command still on its way to answering after the process was ended
+        time.sleep(int(os.environ.get("TERMINATE_TAKES_MS", "0")) / 1000)
     ok()
 if a[:2] == ["sim", "push"]:
     if env("PUSH_REVIVES"): put("running")
@@ -184,7 +186,10 @@ def the_decision() -> None:
 
 
 def android_a() -> None:
-    run, logs = drive("measure_once_android_a", REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="250")
+    # the sticky process is back 250 ms after it was ended and 50 ms before
+    # the command answers: counted from the ask, that is at least 250
+    run, logs = drive("measure_once_android_a", REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="250",
+                      TERMINATE_TAKES_MS="300")
     out = run.stdout
     assert "MEASURE-UNJUDGED" not in out, out
     # the popup the entry asks for again is back at the first look; the
