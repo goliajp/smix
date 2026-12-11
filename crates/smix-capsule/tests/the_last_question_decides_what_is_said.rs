@@ -66,7 +66,7 @@ fn the_emulator_bring_up() {
             ..Default::default()
         },
     );
-    println!("bring-up ended: {result:?}");
+    println!("bring-up ended: {:?}", result.map_err(|e| e.to_string()));
 }
 
 #[test]
