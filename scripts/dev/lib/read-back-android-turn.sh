@@ -10,17 +10,34 @@
 # when one of them is not.
 
 TURN_TRACE_LOOKS=5
+# shellcheck source=read-back-measure-adb.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-measure-adb.sh"
 
-# turn_trace: the display once a second from now, as adb reads it — the
-# screenshot's size, the rotation the window manager holds, what the app
-# in front asks for and the user's rotation. TRACE is the readings; WIDE,
-# TALL and UNREAD count the screenshots.
+# turn_adb <secs> <adb arguments…>: a read of the emulator this run booted,
+# by its serial, under a deadline, through madb_read with the run's own
+# AVD name as the one the serial must report
+# shellcheck disable=SC2153  # SERIAL and AND are the sourcing script's
+turn_adb() {
+  local secs="$1"
+  shift
+  MADB_AVD="$AND" MADB_DEADLINE="$secs" madb_read "$SERIAL" "$@"
+}
+
+# turn_trace [command…]: the display once a second from now, as adb reads
+# it — the screenshot's size, the rotation the window manager holds, what
+# the app in front asks for and the user's rotation. TRACE is the readings;
+# WIDE, TALL and UNREAD count the screenshots, TURN_BOUNCES the times a
+# tall screenshot followed a wide one. A command given is run once, right
+# after the first look (a measurement's control turns the display back
+# with it).
+# shellcheck disable=SC2120  # the turn measurement's control passes one
 turn_trace() {
-  local i shape wm
-  TRACE="" WIDE=0 TALL=0 UNREAD=0
+  local i shape wm wide_at=""
+  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0}))
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
+    MADB_AVD="$AND" madb_round "$SERIAL"
     shape=unread
-    if with_deadline 20 adb -s "$SERIAL" exec-out screencap -p >"$WORK/trace.png" 2>/dev/null; then
+    if turn_adb 20 exec-out screencap -p >"$WORK/trace.png" 2>/dev/null; then
       shape="$(python3 -c '
 import struct, sys
 w, h = struct.unpack(">II", open(sys.argv[1], "rb").read(24)[16:24])
@@ -30,14 +47,36 @@ print("%dx%d" % (w, h))' "$WORK/trace.png" 2>/dev/null)" || shape=unread
       shape=unread UNREAD=$((UNREAD + 1))
     elif shape_is wide "$shape"; then
       WIDE=$((WIDE + 1))
+      [ -n "$wide_at" ] || wide_at=$i
     else
       TALL=$((TALL + 1))
+      # tall again after a wide reading: the display turned back
+      if [ -n "$wide_at" ]; then
+        turn_bounce_evidence "$i" "$wide_at"
+        wide_at=""
+      fi
     fi
     # shellcheck disable=SC2016  # the device's shell expands these
-    wm="$(with_deadline 10 adb -s "$SERIAL" shell 'dumpsys window displays | grep -Eo "mCurrentRotation=[A-Z_0-9]+|mLastOrientation=-?[0-9]+|mUserRotation=[A-Z_0-9]+|mUserRotationMode=[A-Z_0-9]+" | tr "\n" " "; echo accelerometer_rotation=$(settings get system accelerometer_rotation) user_rotation=$(settings get system user_rotation)' 2>/dev/null | tr '\n' ' ')"
+    wm="$(turn_adb 10 shell 'dumpsys window displays | grep -Eo "mCurrentRotation=[A-Z_0-9]+|mLastOrientation=-?[0-9]+|mUserRotation=[A-Z_0-9]+|mUserRotationMode=[A-Z_0-9]+" | tr "\n" " "; echo accelerometer_rotation=$(settings get system accelerometer_rotation) user_rotation=$(settings get system user_rotation)' 2>/dev/null | tr '\n' ' ')"
     TRACE="$TRACE | +${i}s $shape ${wm:-window manager unread}"
+    if [ "$i" = 0 ] && [ $# -gt 0 ]; then
+      "$@"
+      TRACE="$TRACE | after +0s ran: $*"
+    fi
     [ "$i" = "$TURN_TRACE_LOOKS" ] || sleep 1
   done
+}
+
+# turn_bounce_evidence <second> <first-wide-second>: the window state and
+# the last 200 lines of logcat at the moment the display turned back, kept
+# under SMIX_E2E_EVIDENCE (or the run's work directory), named in TRACE
+turn_bounce_evidence() {
+  local dir="${SMIX_E2E_EVIDENCE:-$WORK}"
+  TURN_BOUNCES=$((TURN_BOUNCES + 1))
+  mkdir -p "$dir"
+  turn_adb 10 shell dumpsys window displays >"$dir/turn-bounce-$TURN_BOUNCES-window.txt" 2>&1
+  turn_adb 20 logcat -d -t 200 >"$dir/turn-bounce-$TURN_BOUNCES-logcat.txt" 2>&1
+  TRACE="$TRACE | +${1}s turned back after the first wide reading at +${2}s; window state and logcat in $dir/turn-bounce-$TURN_BOUNCES-{window,logcat}.txt"
 }
 
 # turn_rounds <rounds>: `sim orientation landscape` and back, that many
@@ -48,6 +87,7 @@ turn_rounds() {
     tag="AND-TURN-$r"
     ask "$tag" 120 sim orientation landscape --device "$DEV" --runner-port "$PORT"
     AND_TURNED=1
+    # shellcheck disable=SC2119  # these rounds run no control
     turn_trace
     if [ "$RC" != 0 ] || ! is "$tag" 'r["ok"] is True and isinstance(r["verified"], bool)'; then
       unjudged=$((unjudged + 1))
