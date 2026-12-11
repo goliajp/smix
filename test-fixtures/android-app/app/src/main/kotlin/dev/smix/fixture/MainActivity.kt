@@ -35,6 +35,7 @@ class MainActivity : Activity() {
         }
         // what Submit received, counted where nothing reads the result label
         var submits = 0
+        logSubmits(submits)
         val submitCount = TextView(this).apply {
             id = R.id.fixture_submit_count
             text = "submits 0"
@@ -46,6 +47,7 @@ class MainActivity : Activity() {
                 result.text = input.text.toString()
                 submits += 1
                 submitCount.text = "submits $submits"
+                logSubmits(submits)
             }
         }
 
