@@ -27,7 +27,7 @@ use std::process::Command;
 mod limits;
 mod running;
 pub use limits::{RoomError, avd_home_only, limits};
-pub use running::running;
+pub use running::{AvdHomeOnly, NotCounted, Weighed, running, weighed};
 
 /// The kinds of device a boot weighs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,7 +8,8 @@
 //! how much is missing.
 
 use crate::CliError;
-use crate::budget::{Class, Running, Verdict, decide, limits, machine, running};
+use crate::budget::{Class, Running, Verdict, decide, limits, machine, weighed};
+use smix_capsule::budget::AvdHomeOnly;
 
 /// What `smix sim budget` was given.
 #[derive(clap::Args, Debug)]
@@ -47,13 +48,22 @@ fn parse_class(s: &str) -> Result<Class, String> {
 }
 
 /// What `smix sim budget --json` prints beside `ok`: the memory smix gives
-/// to devices and how much of it running ones hold, and what was asked for
-/// that does not fit (empty when it all does).
+/// to devices and how much of it running ones hold, what was asked for
+/// that does not fit (empty when it all does), and whether
+/// `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counted by one AVD home and which
+/// running emulators it left out.
 fn fields(
     budget_gib: u64,
     used_gib: u64,
     short: &[&str],
+    only: Option<&AvdHomeOnly>,
 ) -> serde_json::Map<String, serde_json::Value> {
+    let not_counted: Vec<serde_json::Value> = only
+        .map(|o| o.not_counted.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|e| serde_json::json!({ "serial": e.serial, "avd": e.avd }))
+        .collect();
     crate::outcome::fields!({
         "room": {
             "budgetGib": budget_gib,
@@ -61,7 +71,33 @@ fn fields(
             "freeGib": budget_gib.saturating_sub(used_gib),
         },
         "short": short,
+        "avdHomeOnly": only.is_some(),
+        "avdHome": only.map(|o| o.home.display().to_string()),
+        "notCounted": not_counted,
     })
+}
+
+/// The line that says the budget counted one AVD home's emulators, and
+/// names the running ones it left out.
+fn avd_home_only_line(only: &AvdHomeOnly) -> String {
+    let left: Vec<String> = only
+        .not_counted
+        .iter()
+        .map(|e| match &e.serial {
+            Some(serial) => format!("{serial} ({})", e.avd),
+            None => format!("an emulator of {} with no port", e.avd),
+        })
+        .collect();
+    let left = if left.is_empty() {
+        "none".to_string()
+    } else {
+        left.join(", ")
+    };
+    format!(
+        "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1: counted only the emulators of AVD home {}; \
+         running and not counted: {left}",
+        only.home.display()
+    )
 }
 
 /// Print the object: no room is this machine's doing, whatever holds it.
@@ -80,15 +116,18 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), CliError> {
         let fits =
             crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await;
         if crate::outcome::json() {
-            let used: u64 = running().await?.iter().map(|r| r.class.weight()).sum();
+            let w = weighed().await?;
+            let used: u64 = w.running.iter().map(|r| r.class.weight()).sum();
             let short: &[&str] = if fits.is_ok() { &[] } else { &[device] };
-            answer(&fits, &fields(l.budget_gib, used, short));
+            let only = w.avd_home_only.as_ref();
+            answer(&fits, &fields(l.budget_gib, used, short, only));
         }
         fits?;
         println!("room for: {device}");
         return Ok(());
     }
-    let up = running().await?;
+    let w = weighed().await?;
+    let (up, only) = (w.running, w.avd_home_only);
     let used: u64 = up.iter().map(|r| r.class.weight()).sum();
     println!(
         "budget: {} GiB for devices, {used} held by {} running, {} free",
@@ -108,11 +147,14 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), CliError> {
             )
         );
     }
+    if let Some(only) = &only {
+        println!("{}", avd_home_only_line(only));
+    }
     let fits = room_for(&args.need, up, l.budget_gib, |c, r| decide(c, r, m, l));
     if crate::outcome::json() {
         let asked: Vec<&str> = args.need.iter().map(|c| c.name()).collect();
         let short: &[&str] = if fits.is_ok() { &[] } else { &asked };
-        answer(&fits, &fields(l.budget_gib, used, short));
+        answer(&fits, &fields(l.budget_gib, used, short, only.as_ref()));
     }
     match fits {
         Ok(()) if args.need.is_empty() => Ok(()),

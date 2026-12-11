@@ -10,16 +10,54 @@ use super::{Class, RoomError, Running, avd_class};
 /// this AVD home ([`super::avd_home`]) holds its AVD, and there must be
 /// an AVD home to count by.
 pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, RoomError<'_>> {
+    weighed(host).map(|w| w.running)
+}
+
+/// What the device budget weighs, and what it leaves out.
+#[derive(Debug, Clone)]
+pub struct Weighed {
+    /// What runs and counts, as [`running`] returns it.
+    pub running: Vec<Running>,
+    /// Set while `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` is in effect.
+    pub avd_home_only: Option<AvdHomeOnly>,
+}
+
+/// What `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counted by and left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvdHomeOnly {
+    /// The AVD home whose emulators were counted.
+    pub home: std::path::PathBuf,
+    /// The running emulators whose AVD this home does not hold. They hold
+    /// memory all the same.
+    pub not_counted: Vec<NotCounted>,
+}
+
+/// A running emulator the budget did not count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotCounted {
+    /// Its serial, `None` when its command line names no port.
+    pub serial: Option<String>,
+    /// The AVD it runs.
+    pub avd: String,
+}
+
+/// [`running`], with what `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` left out,
+/// read from one look at the process table.
+pub fn weighed(host: &smix_target::Host) -> Result<Weighed, RoomError<'_>> {
     let home = if super::avd_home_only()? {
         Some(super::avd_home().ok_or(RoomError::NoAvdHome)?)
     } else {
         None
     };
     let devices = host.simulators().map(<[_]>::to_vec);
-    Ok(running_beside(
-        &listed(devices).map_err(RoomError::Unlisted)?,
-        |avd| home.as_ref().is_none_or(|home| holds(home, avd)),
-    ))
+    let (running, not_counted) =
+        running_beside(&listed(devices).map_err(RoomError::Unlisted)?, |avd| {
+            home.as_ref().is_none_or(|home| holds(home, avd))
+        });
+    Ok(Weighed {
+        running,
+        avd_home_only: home.map(|home| AvdHomeOnly { home, not_counted }),
+    })
 }
 
 /// Does this AVD home hold `avd`: its `<avd>.ini`, where the emulator
@@ -39,12 +77,12 @@ fn listed<E>(
 }
 
 /// What runs: `devices`' booted simulators and every emulator process
-/// whose AVD is `counted`.
+/// whose AVD is `counted`; and the emulators whose AVD is not.
 fn running_beside(
     devices: &[smix_simctl::SimctlDevice],
     counted: impl Fn(&str) -> bool,
-) -> Vec<Running> {
-    let mut out = Vec::new();
+) -> (Vec<Running>, Vec<NotCounted>) {
+    let (mut out, mut not_counted) = (Vec::new(), Vec::new());
     for d in devices
         .iter()
         .filter(|d| matches!(d.state.as_str(), "Booted" | "Booting"))
@@ -58,7 +96,12 @@ fn running_beside(
         });
     }
     for emulator in smix_adb::emulator_processes() {
-        if let Some(id) = emulator.serial().filter(|_| counted(&emulator.avd)) {
+        if !counted(&emulator.avd) {
+            not_counted.push(NotCounted {
+                serial: emulator.serial(),
+                avd: emulator.avd,
+            });
+        } else if let Some(id) = emulator.serial() {
             out.push(Running {
                 class: avd_class(&emulator.avd),
                 id,
@@ -80,7 +123,7 @@ fn running_beside(
             };
         }
     }
-    out
+    (out, not_counted)
 }
 
 #[cfg(test)]

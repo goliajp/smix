@@ -6,8 +6,8 @@ pub(crate) use smix_capsule::budget::{Class, Running, Verdict, decide, limits, m
 #[cfg(test)]
 pub(crate) use smix_capsule::budget::{Limits, Machine};
 
-pub(crate) async fn running() -> Result<Vec<Running>, CliError> {
-    smix_capsule::budget::running(crate::host::host()).map_err(CliError::room_uncounted)
+pub(crate) async fn weighed() -> Result<smix_capsule::budget::Weighed, CliError> {
+    smix_capsule::budget::weighed(crate::host::host()).map_err(CliError::room_uncounted)
 }
 
 /// How often a wait for room looks again.
