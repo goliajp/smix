@@ -469,6 +469,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-routes.test.py
       - name: an ios measurement says unjudged when its control cannot read
         run: python3 scripts/dev/read-back-measure-ios.test.py
+      - name: a read-once measurement reads what a stand-in device does
+        run: python3 scripts/dev/read-back-measure-once.test.py
       # The apk a device gate installs, and whether it is the one these
       # sources build. Device-free: it hashes the checkout. Local
       # counterpart: preflight.sh.
