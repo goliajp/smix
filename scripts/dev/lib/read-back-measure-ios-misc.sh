@@ -1,0 +1,146 @@
+# shellcheck shell=bash
+# M9's iOS items on the simulator, sourced by the device job:
+#
+#   orientation   what the runner says after `sim orientation landscapeLeft`
+#                 on a portrait-only page and on one that turns (the control:
+#                 the page that turns must read a wide app frame)
+#   push          how long a pushed notification takes to be listed (recorded)
+#   settings-time how long a `sim settings` change with its read-back takes
+#   hwkb          how many /keyboard-state requests the runner log shows for
+#                 `hardware-keyboard=on` (the control: one request sent by
+#                 this script must show up in the log)
+#   keys          how long the focused element takes to change after tab and
+#                 each arrow, and whether return and a letter change it
+#
+# Needs read-back-measure-ios.sh.
+
+# shellcheck source=SCRIPTDIR/read-back-measure-ios.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-back-measure-ios.sh"
+
+# m9_space <tag>: the runner's /coordinate-space for the middle of the screen
+m9_space() {
+  curl -s -m 10 -H "App-Bundle-Id: $MIOS_APP_ID" "http://127.0.0.1:$PORT/coordinate-space?nx=0.5&ny=0.5" \
+    >"$OUT/$1.space.json"
+  printf 'app-frame=%s device-orientation=%s wide=%s' \
+    "$(jfield "$OUT/$1.space.json" '"%dx%d" % (r["appFrame"]["w"], r["appFrame"]["h"])')" \
+    "$(jfield "$OUT/$1.space.json" 'r["deviceOrientation"]')" \
+    "$(jfield "$OUT/$1.space.json" '"yes" if r["appFrame"]["w"] > r["appFrame"]["h"] else "no"')"
+}
+
+# m9_orientation <page> <the id that opens it>: five turns to landscapeLeft
+m9_orientation() {
+  local i t space wide=0
+  for i in 1 2 3 4 5; do
+    t="M9-orientation-$1-r$i"
+    mios_launch "$t"
+    on "$t-open" 120 tap "id:$2"
+    on "$t" 120 sim orientation landscapeLeft
+    space="$(m9_space "$t")"
+    reading "M9-orientation page=$1 round=$i exit=$RC verified=$(jfield "$OUT/$t.json" 'r["verified"]')" \
+      "after=$(jfield "$OUT/$t.json" 'r["after"]["orientation"]') $space"
+    case "$space" in *wide=yes) wide=$((wide + 1)) ;; esac
+    on "$t-back" 120 sim orientation portrait
+  done
+  M9_WIDE="$wide"
+}
+
+m9_orientations() {
+  m9_orientation turns rotating-enter
+  if [ "$M9_WIDE" -gt 0 ]; then
+    reading "M9-orientation control=the-page-that-turns-read-wide rounds=$M9_WIDE judged=yes"
+  else
+    unjudged "M9-orientation the page that turns never read a wide app frame in 5 rounds"
+  fi
+  m9_orientation portrait-only portrait-enter
+}
+
+# m9_push: ten pushes, each listed when `sim notification list` names its title
+m9_push() {
+  local i t
+  for i in $(seq 1 10); do
+    t="M9-push-r$i"
+    printf '{"aps":{"alert":{"title":"m9 push r%s","body":"listed"}}}' "$i" >"$OUT/$t.apns.json"
+    msmix "$t" 90 sim push --device "$UDID" --app "$MIOS_APP_ID" --payload "$OUT/$t.apns.json"
+    python3 "$MIOS_POLL" cmd "\"title\": *\"m9 push r$i\"" 100 5000 -- \
+      "$SMIX" sim notification list --device "$UDID" --app "$MIOS_APP_ID" --json >"$OUT/$t.poll" 2>&1
+    reading "M9-push round=$i exit=$RC took=$TOOK $(tail -1 "$OUT/$t.poll")"
+  done
+}
+
+# m9_settings_time: ten appearance changes, each with its read-back
+m9_settings_time() {
+  local i way was
+  msmix M9-settings-was 90 sim settings --device "$UDID"
+  was="$(jfield "$OUT/M9-settings-was.json" 'r["settings"]["appearance"]')"
+  for i in $(seq 1 10); do
+    way=dark; [ $((i % 2)) = 0 ] || way=light
+    msmix "M9-settings-r$i" 120 sim settings --device "$UDID" "appearance=$way"
+    reading "M9-settings-time round=$i appearance=$way exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-settings-r$i.json" 'r["verified"]')"
+  done
+  [ "$was" = - ] || msmix M9-settings-back 120 sim settings --device "$UDID" "appearance=$was"
+}
+
+# m9_log_count: /keyboard-state requests in the runner log so far
+m9_log_count() {
+  [ -f "$M9_RUNNER_LOG" ] || { echo 0; return; }
+  # grep -c prints 0 and exits 1 when no line matches
+  grep -c 'keyboard-state' "$M9_RUNNER_LOG" || true
+}
+
+# m9_hwkb: hardware-keyboard=on, the requests it made counted in the runner
+# log; leaves the keyboard on for the keys and HK_WAS set to put it back
+m9_hwkb() {
+  local a b c
+  M9_RUNNER_LOG="${SMIX_WORKSPACE:-$PWD}/.smix/runner/runner-$UDID.log"
+  msmix M9-hwkb-was 90 sim settings --device "$UDID"
+  HK_WAS="$(jfield "$OUT/M9-hwkb-was.json" '{True: "on", False: "off"}[r["settings"]["hardware-keyboard"]]')"
+  a="$(m9_log_count)"
+  curl -s -m 10 -H "App-Bundle-Id: $MIOS_APP_ID" "http://127.0.0.1:$PORT/keyboard-state" >"$OUT/M9-hwkb-control.json"
+  b="$(m9_log_count)"
+  msmix M9-hwkb 120 sim settings --device "$UDID" hardware-keyboard=on
+  c="$(m9_log_count)"
+  reading "M9-hwkb was=$HK_WAS exit=$RC verified=$(jfield "$OUT/M9-hwkb.json" 'r["verified"]') log-lines-for-the-setting=$((c - b)) log=$M9_RUNNER_LOG"
+  if [ "$b" -gt "$a" ]; then
+    reading "M9-hwkb control=a-request-of-this-script-is-in-the-log judged=yes"
+  else
+    unjudged "M9-hwkb one GET /keyboard-state sent by this script left no line naming it in $M9_RUNNER_LOG ($a -> $b)"
+  fi
+}
+
+# m9_key <key> <i>: the field focused, the key pressed while /keyboard-state
+# is read every 50 ms for three seconds from just before it
+m9_key() {
+  local t="M9-keys-$1-r$2" poller
+  on "$t-focus" 120 tap id:live-input
+  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 3000 >"$OUT/$t.poll" 2>&1 &
+  poller=$!
+  on "$t" 60 press-key "$1"
+  wait "$poller"
+  reading "M9-keys key=$1 round=$2 exit=$RC took=$TOOK verified=$(jfield "$OUT/$t.json" 'r["verified"]') $(tail -1 "$OUT/$t.poll")"
+}
+
+m9_keys() {
+  local key i
+  mios_launch M9-keys -- -live
+  mios_says M9-keys-up live-keyboard "keyboard hidden" 30 || reading "M9-keys the -live screen said \"$SAW\""
+  for key in tab left right up down return a; do
+    for i in $(seq 1 10); do m9_key "$key" "$i"; done
+  done
+}
+
+# measure_misc_ios: M9's iOS items; notifications are allowed first, which
+# is refused while a runner is up
+measure_misc_ios() {
+  mios_up M9 || return 0
+  mios_runner_down M9-grant
+  msmix M9-grant 180 sim permission --device "$UDID" --app "$MIOS_APP_ID" notifications grant
+  reading "M9 notifications grant exit=$RC"
+  mios_runner_up M9-again || return 0
+  m9_orientations
+  m9_push
+  m9_settings_time
+  m9_hwkb
+  m9_keys
+  [ "$HK_WAS" = - ] || msmix M9-hwkb-back 120 sim settings --device "$UDID" "hardware-keyboard=$HK_WAS"
+  mios_down M9
+}
