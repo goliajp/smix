@@ -25,7 +25,7 @@
 # shellcheck disable=SC2153  # SERIAL, UDID, SMIX and OUT are the job's
 
 ONCE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# reading, unjudged, msmix, free_port, runner_up_on and the guarded adb calls
+# reading, unjudged, msmix, free_port, runner_up_on and the guarded calls to the debug bridge
 # shellcheck source=SCRIPTDIR/read-back-measure-android.sh
 source "$ONCE_LIB/read-back-measure-android.sh"
 # popup_listed, until_ok, look and node, over $WORK, $DEV and $PORT
