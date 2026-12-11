@@ -26,26 +26,28 @@ pub(crate) fn nobody_listens() -> NobodyListens {
     }
 }
 
-/// A socket bound to loopback `port` (0 for one the system picks) with
-/// `SO_REUSEPORT`, so a listener of this process can share the port while
-/// the socket keeps it from everyone else, and the port it got.
+/// A socket bound to loopback `port` (0 for one the system picks), and the
+/// port it got. On Linux it is bound with `SO_REUSEPORT`, so a listener of
+/// this process can share the port while the socket keeps it from everyone
+/// else.
 fn bound_to(port: u16) -> (OwnedFd, u16) {
     let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-    let on: libc::c_int = 1;
     // SAFETY: `sockaddr_in` is plain data, valid when zeroed, and the calls
-    // read or fill exactly `size` bytes of it; the option is one `c_int`
+    // read or fill exactly `size` bytes of it
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
         assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
         let bound = OwnedFd::from_raw_fd(fd);
-        let reuse = std::ptr::addr_of!(on).cast::<libc::c_void>();
-        let reuse_size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        // a smix the test starts would otherwise inherit the socket, and a
+        // listener it inherited keeps taking connections after the test
+        // closed its own
         assert_eq!(
-            libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, reuse, reuse_size),
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC),
             0,
-            "SO_REUSEPORT: {}",
+            "FD_CLOEXEC: {}",
             std::io::Error::last_os_error()
         );
+        shared(fd);
         let mut addr: libc::sockaddr_in = std::mem::zeroed();
         addr.sin_family = libc::AF_INET as libc::sa_family_t;
         addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
@@ -67,6 +69,27 @@ fn bound_to(port: u16) -> (OwnedFd, u16) {
         (bound, u16::from_be(addr.sin_port))
     }
 }
+
+/// Lets a second socket of this process bind the port of `fd`.
+#[cfg(target_os = "linux")]
+fn shared(fd: std::os::fd::RawFd) {
+    let on: libc::c_int = 1;
+    // SAFETY: the option is one `c_int`, read for exactly its size
+    let set = unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_REUSEPORT,
+            std::ptr::addr_of!(on).cast::<libc::c_void>(),
+            std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+        )
+    };
+    assert_eq!(set, 0, "SO_REUSEPORT: {}", std::io::Error::last_os_error());
+}
+
+/// A Mac gives the port back (below), so a listener binds it alone.
+#[cfg(not(target_os = "linux"))]
+fn shared(_fd: std::os::fd::RawFd) {}
 
 /// Linux refuses a connection to a socket that is bound and does not
 /// listen, so the port is kept.
