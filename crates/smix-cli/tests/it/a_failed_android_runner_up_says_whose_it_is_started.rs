@@ -11,6 +11,7 @@ use super::a_failed_android_runner_up_says_whose_it_is::{
     a_current_apk, an_apk_older_than_its_sources, claimed, driven, up_with,
 };
 use super::a_runner_failure_says_whose_it_is::Row;
+use super::every_command_answers_in_json::EMULATOR;
 
 /// A line the platform writes when another UiAutomation client holds the
 /// device's accessibility connection.
@@ -39,6 +40,22 @@ fn a_port_that_answers() -> String {
         }
     });
     port.to_string()
+}
+
+/// `then`, once the ledger of the test's own machine directory names the
+/// runner this stand-in is.
+///
+/// smix records the host-side `am instrument` right after it starts it, and
+/// a stand-in that ends before that is a runner that could not be recorded,
+/// which is a row of its own. The ledger is polled, never slept on as a
+/// guess; a product that never records it makes the stand-in end with
+/// exit status 3 and say so, which no row expects.
+fn once_recorded(then: &str) -> String {
+    format!(
+        "n=0; until grep -q androidRunner \"$SMIX_MACHINE_DIR/leases/{EMULATOR}.json\" 2>/dev/null; do \
+         n=$((n+1)); if [ $n -gt 300 ]; then echo 'the ledger never named this runner'; exit 3; fi; \
+         sleep 0.1; done; {then}"
+    )
 }
 
 /// A bring-up whose stand-in `am instrument` runs `instrument`, waiting
@@ -75,19 +92,27 @@ fn the_log_directory_cannot_be_made() -> Output {
 }
 
 fn ended_with_another_client() -> Output {
-    started("up-ended-taken", &format!("echo '{TAKEN}'; exit 1"), "30")
+    started(
+        "up-ended-taken",
+        &once_recorded(&format!("echo '{TAKEN}'; exit 1")),
+        "30",
+    )
 }
 
 fn ended_unattached() -> Output {
     started(
         "up-ended-attach",
-        &format!("echo '{NOT_ATTACHED}'; exit 1"),
+        &once_recorded(&format!("echo '{NOT_ATTACHED}'; exit 1")),
         "30",
     )
 }
 
 fn ended_saying_nothing_known() -> Output {
-    started("up-ended", "echo 'INSTRUMENTATION_FAILED'; exit 1", "30")
+    started(
+        "up-ended",
+        &once_recorded("echo 'INSTRUMENTATION_FAILED'; exit 1"),
+        "30",
+    )
 }
 
 fn never_answered() -> Output {
@@ -143,7 +168,7 @@ const ROWS: [Row; 8] = [
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (ended, no cause named)",
         fails: "the instrumentation ended and its log names no cause smix knows",
         cause: "unknown",
-        says: "the runner's instrumentation ended (",
+        says: "the runner's instrumentation ended (exit status: 1) before it answered",
         drive: ended_saying_nothing_known,
     },
     Row {
