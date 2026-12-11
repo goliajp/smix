@@ -104,6 +104,20 @@ pub enum DeviceControlError {
         /// Parser-side detail.
         detail: String,
     },
+    /// `xcrun simctl list devices` exited non-zero, so there is no list to
+    /// read. Its message keeps the words this failure printed when it was
+    /// reported as [`Self::Malformed`], since scripts match on them.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{subcommand} returned malformed output: {stderr}")]
+    ListExited {
+        /// Subcommand name.
+        subcommand: String,
+        /// The exit code, or `None` when a signal ended the process.
+        code: Option<i32>,
+        /// What the tool wrote to stderr, trimmed.
+        stderr: String,
+    },
     /// The command exited 0, and reading the device back shows it did not
     /// do what it was asked to.
     #[error("{subcommand} exited 0, but {detail}")]
