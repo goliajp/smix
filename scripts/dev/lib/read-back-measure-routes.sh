@@ -279,8 +279,6 @@ sys.exit(0 if ok else 1)' "$M2_LINES" || unjudged "M2 no tap after hide-keyboard
 measure_routes_a() {
   local t0 setup
   t0="$(now_ms)"
-  # the boot reading another job kind owns, taken right after the boot when it is there
-  if declare -F measure_boot_services_once >/dev/null; then measure_boot_services_once; fi
   routes_up || return
   setup=$(($(now_ms) - t0))
   ROUND_MS=0

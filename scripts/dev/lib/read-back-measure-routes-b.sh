@@ -122,8 +122,6 @@ measure_m4_android() {
 measure_routes_b() {
   local t0 setup t2 m4
   t0="$(now_ms)"
-  # the boot reading another job kind owns, taken right after the boot when it is there
-  if declare -F measure_boot_services_once >/dev/null; then measure_boot_services_once; fi
   routes_up || return
   setup=$(($(now_ms) - t0))
   ROUND_MS=0

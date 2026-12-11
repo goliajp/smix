@@ -21,6 +21,7 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-routes-test
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-routes-b.sh")
+BOOT_LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
 # not shaped like a serial adb hands out: only the stand-in ever sees it
 SERIAL = "stand-in-serial-0733"
 
@@ -112,7 +113,7 @@ esac
 """
 
 
-def drive(world: str, fn: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+def drive(world: str, fn: str, boot_first: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
     w = tempfile.mkdtemp(dir=SCRATCH.name)
     with open(os.path.join(w, "world.sh"), "w") as f:
         f.write(WORLD_SH)
@@ -131,10 +132,15 @@ def drive(world: str, fn: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
                SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, MEASURE_ROUNDS="1")
     env.pop("ADB", None)
-    script = f'set -u\nsource "$1"\n{fn}\necho REACHED THE END\n'
-    out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True,
+    # boot_first: the job's own shape, the boot measurement sourced before
+    # the routes under `set -uo pipefail`
+    pre = 'set -uo pipefail\nsource "$2"\n' if boot_first else "set -u\n"
+    script = f'{pre}source "$1"\n{fn}\necho REACHED THE END\n'
+    out = subprocess.run(["bash", "-c", script, "drive", LIB, BOOT_LIB], capture_output=True, text=True,
                          env=env, timeout=300)
-    calls = open(os.path.join(w, "adb.log")).read().splitlines()
+    log = os.path.join(w, "adb.log")
+    # a job that dies before its first read leaves no log; the end line says so
+    calls = open(log).read().splitlines() if os.path.exists(log) else []
     return out, calls
 
 
@@ -143,8 +149,11 @@ def lines(out: subprocess.CompletedProcess, prefix: str) -> list[str]:
 
 
 def main() -> int:
-    out, calls = drive("bounce", "measure_routes_a")
+    out, calls = drive("bounce", "measure_routes_a", boot_first=True)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    assert "unbound variable" not in out.stderr, out.stderr
+    # the job takes the boot reading itself; a route function takes none
+    assert not lines(out, "MEASURE M6"), out.stdout
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     for rid, to in (("M3-2", "com.android.settings"), ("M3-8", "com.android.settings"), ("M3-3", "up")):
         control = lines(out, f"MEASURE {rid} run=control ")
@@ -171,8 +180,10 @@ def main() -> int:
 
     deaf = calls
 
-    out, calls = drive("bounce", "measure_routes_b")
+    out, calls = drive("bounce", "measure_routes_b", boot_first=True)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    assert "unbound variable" not in out.stderr, out.stderr
+    assert not lines(out, "MEASURE M6"), out.stdout
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     for rid, to in (("M3-4", "zq-held"), ("M3-5", "REWRITTEN"), ("M3-6", "bounds=[0,0][1080,2400]")):
         runs = lines(out, f"MEASURE {rid} run=")
