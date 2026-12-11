@@ -424,6 +424,8 @@ python3 scripts/dev/an-e2e-says-whether-it-judged.py
 python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
 # A serial adb no longer has reads as not there, not as a failed job.
 python3 scripts/dev/read-back-adb-state.test.py
+# The measurements' raw adb calls go out only to smix's own AVD.
+python3 scripts/dev/read-back-measure-adb.test.py
 bash scripts/release/device-e2e-tier.sh --selftest
 # The release perf gates compile, and what they and the device baseline decide.
 bash scripts/dev/perf-gate-release.sh --compile-only
