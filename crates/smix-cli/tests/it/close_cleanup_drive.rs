@@ -159,6 +159,11 @@ pub(super) fn drive(row: &Row, args: &[&str], (key, sentence): (&str, &str)) -> 
         .unwrap_or_else(|e| panic!("{}: stdout is not one JSON object ({e}): {all}", row.name));
     assert_eq!(result["ok"], false, "{}: {result}", row.name);
     let said = row.said.replace("{adb}", &adb_path);
+    // the close's line as the json run names its adb
+    let json_line = format!(
+        "{EMULATOR}: did not close {} — {said}",
+        kind_closed(row.left)
+    );
     let (line, all) = match (owner, row.left) {
         (Some(_), _) => {
             let (out, adb_path) = run(row, args, owner);
@@ -177,7 +182,7 @@ pub(super) fn drive(row: &Row, args: &[&str], (key, sentence): (&str, &str)) -> 
     if owner.is_some() {
         // with --json the close's line is not printed; it is the step's words
         let step = serde_json::json!([{
-            "step": kind_closed(row.left), "cause": row.cause, "message": line,
+            "step": kind_closed(row.left), "cause": row.cause, "message": json_line,
         }]);
         if result["steps"] != step {
             wrong.push(format!(

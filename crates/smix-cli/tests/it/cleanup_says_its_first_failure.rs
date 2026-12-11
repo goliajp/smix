@@ -25,12 +25,19 @@ fn a_ledger_cleanup_could_not_read_is_the_hosts() {
         "{said}"
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let line = stderr
-        .lines()
-        .find(|l| l.starts_with(&format!("{UNREADABLE}: its ledger could not be read")))
-        .unwrap_or_else(|| panic!("the ledger's line is not on stderr: {stderr}"));
-    let step = serde_json::json!([{ "step": "ledger", "cause": "host", "message": line }]);
-    assert_eq!(said["steps"], step, "{said}");
+    let steps = said["steps"].as_array().expect("a list of steps");
+    assert_eq!(steps.len(), 1, "{said}");
+    assert_eq!(
+        (&steps[0]["step"], &steps[0]["cause"]),
+        (&"ledger".into(), &"host".into())
+    );
+    let words = steps[0]["message"].as_str().expect("the step's words");
+    assert!(
+        words.starts_with(&format!("{UNREADABLE}: its ledger could not be read")),
+        "{said}"
+    );
+    // the same sentence as stderr says, whole, over all its lines
+    assert!(stderr.contains(&format!("{words}\n")), "{stderr}");
 }
 
 #[test]
