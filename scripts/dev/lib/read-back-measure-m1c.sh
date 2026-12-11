@@ -90,7 +90,9 @@ m1_c_cell() {
   python3 -c 'import re, sys
 f = dict(re.findall(r"(\w+)=(\S+)", sys.argv[1].split(" said=")[0]))
 b, a = f.get("before", "-"), f.get("after", "-")
-if not b.isdigit():
+if b == "gone":
+    print("gone")
+elif not b.isdigit():
     print("unread")
 elif a == "gone" or f.get("after_pid") != f.get("before_pid"):
     print("gone")

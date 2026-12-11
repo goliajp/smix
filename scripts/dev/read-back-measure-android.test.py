@@ -54,7 +54,13 @@ case "$*" in
     fi
     echo '{"ok":true}' ;;
   "tap "*)
-    if [ -e "$W/up" ]; then echo $(($(cat "$W/count") + 1)) > "$W/count"; logged "$(cat "$W/count")"; echo '{"ok":true}'; exit 0; fi
+    if [ -e "$W/up" ]; then echo $(($(cat "$W/count") + 1)) > "$W/count"; logged "$(cat "$W/count")"
+      if [ "$WORLD" = alivefails ]; then echo '{"ok":false,"code":"TAP_MISSED"}'; exit 1; fi
+      echo '{"ok":true}'; exit 0; fi
+    # a tap that reaches the app with no runner up: the none control must not be judged
+    if [ "$WORLD" = nonecounts ]; then echo $(($(cat "$W/count") + 1)) > "$W/count"; logged "$(cat "$W/count")"; fi
+    # an answer that is not exit 6 with no runner up: the none control must not be judged either
+    if [ "$WORLD" = noneanswers ]; then echo '{"ok":true}'; exit 0; fi
     echo '{"ok":false,"code":"RUNNER_UNREACHABLE"}'; exit 6 ;;
   *) echo '{"ok":false,"code":"RUNNER_UNREACHABLE"}'; exit 6 ;;
 esac
@@ -160,7 +166,22 @@ def main() -> int:
     assert " before=unread before_pid=4101 " in control(out, "alive"), out
     assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=unread " in out, out
 
+    # each half of each control is needed: a none round whose count went up,
+    # or an alive round that did not answer exit 0, leaves M1-c unjudged
+    out, _, _ = drive("measure_m1_c", "nonecounts")
+    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=counted " in out, out
+    assert " none=counted " in out and "offset=" not in out, out
+    out, _, _ = drive("measure_m1_c", "noneanswers")
+    assert "MEASURE M1-c control=none exit=0 " in out, out
+    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=counted " in out, out
+    assert " none=not-counted " in out and "offset=" not in out, out
+    out, _, _ = drive("measure_m1_c", "alivefails")
+    assert "MEASURE M1-c control=alive exit=1 " in out, out
+    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=counted " in out, out
+    assert "offset=" not in out, out
+
     # gone is its own cell: an ended or replaced process never reads as not-counted
+    assert cell("exit=0 before=gone before_pid=- after=gone after_pid=- said={}") == "gone"
     base = "exit=6 before=3 before_pid=4100 after=%s after_pid=%s said={}"
     assert cell(base % ("gone", "-")) == "gone"
     assert cell(base % ("0", "4200")) == "gone"
