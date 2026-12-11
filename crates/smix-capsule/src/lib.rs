@@ -35,6 +35,7 @@ pub mod left;
 pub mod progress;
 pub mod reconcile;
 mod reconcile_android;
+mod reconcile_failure;
 pub mod runner;
 pub mod runner_android;
 mod runner_log;

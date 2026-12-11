@@ -111,9 +111,7 @@ fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, (Option<Cause>, St
         // another process of this machine has the recorded pid, or another
         // run holds the device, or whose it is could not be read
         Outcome::Skipped(s) | Outcome::Refused(s) => Err((Some(Cause::Host), s.clone())),
-        // a sentence of reconcile's, which holds a signal, a read of the
-        // process table, a teardown, adb's or simctl's words alike
-        Outcome::Failed(s) => Err((None, s.clone())),
+        Outcome::Failed(why) => Err((failures::party_of(why), why.to_string())),
     }
 }
 
@@ -222,8 +220,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     match party {
         Some(cause) => Failure::said(cause, FailureCode::DriverError, said),
         None => Failure::unjudged(
-            "a type for the close reconcile reports failed, whose sentence holds a signal, \
-             a read of the process table, a teardown, adb's or simctl's words alike",
+            "a typed reason from simctl for a shutdown it refused, or a type for adb's \
+             words on a route or an emulator and for a setting not put back",
             FailureCode::DriverError,
             said,
         ),

@@ -40,14 +40,15 @@ pub(super) fn not_admitted(e: AdmissionError) -> CliError {
 /// The closes that did not leave the device clean, as the failure of a
 /// stop; `None` when every one did.
 pub(super) fn not_stopped(udid: &str, path: &str, outcomes: &[Outcome]) -> Option<CliError> {
-    let why: Vec<&str> = outcomes
+    let why: Vec<String> = outcomes
         .iter()
         .filter_map(|o| match o {
             Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => None,
             // the recorder is a process of this machine: it could not be
             // read, did not take the signal or did not end in its time;
             // a refusal is another session's run on the device
-            Outcome::Failed(line) | Outcome::Refused(line) => Some(line.as_str()),
+            Outcome::Failed(why) => Some(why.to_string()),
+            Outcome::Refused(line) => Some(line.clone()),
         })
         .collect();
     if why.is_empty() {

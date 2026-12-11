@@ -2,7 +2,7 @@
 //! adb server, the instrumentation runner, and an emulator smix booted.
 
 use crate::holder_gate::DownError;
-use crate::reconcile::Outcome;
+use crate::reconcile::{CloseFailure, Outcome};
 use smix_lease::ProcIdentity;
 
 /// `adb reverse --remove` the route the device was dialling.
@@ -24,7 +24,7 @@ pub(crate) fn remove_reverse_port(serial: &str, device_port: u16) -> Outcome {
         Ok(ReverseRemoval::DeviceGone) => Outcome::AlreadyGone(format!(
             "route {serial} tcp:{device_port} went with the device"
         )),
-        Err(why) => Outcome::Failed(why),
+        Err(why) => Outcome::Failed(CloseFailure::ReverseNotRemoved(why)),
     }
 }
 
@@ -39,7 +39,7 @@ pub(crate) fn shutdown_emulator(serial: &str) -> Outcome {
         Ok(Stop::AlreadyStopped) => {
             Outcome::AlreadyGone(format!("emulator {serial} was already stopped"))
         }
-        Err(why) => Outcome::Failed(why),
+        Err(why) => Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
     }
 }
 
@@ -64,9 +64,11 @@ fn stop_android_runner_with(
     let probe = match smix_lease::holder::probe_checked(proc) {
         Ok(p) => p,
         Err(e) => {
-            return Outcome::Failed(format!(
-                "android runner on {serial}:{port}: host-side process unreadable: {e}"
-            ));
+            return Outcome::Failed(CloseFailure::AndroidRunnerUnread {
+                serial: serial.to_string(),
+                port,
+                error: e,
+            });
         }
     };
     let how = if !probe.pid_exists {
@@ -81,9 +83,11 @@ fn stop_android_runner_with(
         Err(DownError::Refused(e)) => {
             Outcome::Refused(format!("android runner on {serial}:{port}: {e}"))
         }
-        Err(DownError::Failed(e)) => Outcome::Failed(format!(
-            "android runner on {serial}:{port} did not stop: {e}"
-        )),
+        Err(DownError::Failed(e)) => Outcome::Failed(CloseFailure::AndroidRunnerNotStopped {
+            serial: serial.to_string(),
+            port,
+            error: e,
+        }),
     }
 }
 
@@ -98,7 +102,7 @@ mod tests {
             Err(DownError::Failed("host port 22094 still forwarded".into()))
         });
         assert!(
-            matches!(&failed, Outcome::Failed(t) if t.contains("22094")),
+            matches!(&failed, Outcome::Failed(t) if t.to_string().contains("22094")),
             "expected Failed, got {failed:?}"
         );
         assert!(!failed.is_clean());
