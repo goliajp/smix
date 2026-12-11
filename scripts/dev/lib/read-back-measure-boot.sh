@@ -150,6 +150,11 @@ m7_three() {
       lock) msmix "M7-$r-$when-$c" 60 sim lock --device "$SMIX_E2E_ANDROID" ;;
       shutdown) msmix "M7-$r-$when-$c" 120 sim shutdown --device "$SMIX_E2E_ANDROID" ;;
     esac
+    # a command the job's wrapper refused never reached smix: not a reading
+    if grep -q '\[c10-wrapper\] refused' "$OUT/M7-$r-$when-$c.err" 2>/dev/null; then
+      unjudged "M7 round=$r when=$when command=$c refused by the job's wrapper, not smix's answer: $(grep -m1 'refused' "$OUT/M7-$r-$when-$c.err")"
+      continue
+    fi
     reading "M7 round=$r when=$when command=$c exit=$RC emulator_pid=$(emu_pid) adb=$(adb_state) said=$(one_line "$OUT/M7-$r-$when-$c.json")"
   done
 }
@@ -203,7 +208,7 @@ measure_reboot() {
   boot_pid job
   for r in $(seq 1 "$REBOOT_ROUNDS"); do
     if [ -z "$(emu_pid)" ]; then
-      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 0; }
+      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
       boot_pid "m7-$r"
     fi
     m7_round "$r"

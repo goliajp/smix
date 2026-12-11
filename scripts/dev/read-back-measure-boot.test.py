@@ -56,7 +56,8 @@ case "$*" in
   "sim boot"*) emu_up; echo "booted-$$" > "$D/boot_id"; echo '{"ok": true, "verified": true, "device": {"id": "'"$SERIAL"'"}}' ;;
   "sim shutdown"*) [ "$SHUTDOWN" = ignored-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo '{"ok": true, "verified": true}'; exit 0; }
     [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; echo '{"ok": true, "verified": true}' ;;
-  "sim launch"*) [ -e "$MEASURE_REBOOT_WINDOW" ] && echo "$(cat "$MEASURE_REBOOT_WINDOW.pid") $(cat "$D/emu.pid")" >> "$D/launch-in-window"
+  "sim launch"*) [ "$LAUNCH" = refused-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo "[c10-wrapper] refused: sim launch :: stand-in" >&2; exit 2; }
+    [ -e "$MEASURE_REBOOT_WINDOW" ] && echo "$(cat "$MEASURE_REBOOT_WINDOW.pid") $(cat "$D/emu.pid")" >> "$D/launch-in-window"
     [ "$LAUNCH" = fails ] && { echo '{"ok": false}'; exit 1; }; echo '{"ok": true, "verified": true}' ;;
   "sim lock"*) echo '{"ok": true, "verified": true}' ;;
   *) echo '{"ok": false}'; exit 1 ;;
@@ -173,6 +174,15 @@ def main() -> int:
     out, adb, _ = drive('m6_boot first; measure_reboot', LAUNCH="fails")
     un = lines(out, "MEASURE-UNJUDGED M7 round=")
     assert len(un) == 5 and all("the control: sim launch before the reboot" in l for l in un), out.stdout
+    every_adb_call_names_the_serial(adb)
+
+    # a launch the job's wrapper refuses in the window never reached smix:
+    # it is said unjudged, never written as smix's answer
+    out, adb, _ = drive('m6_boot first; REBOOT_ROUNDS=1; measure_reboot', LAUNCH="refused-in-window")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    un = lines(out, "MEASURE-UNJUDGED M7 round=1 when=absent command=launch refused")
+    assert len(un) == 1, out.stdout
+    assert not [l for l in lines(out, "MEASURE M7 round=1 when=absent command=launch")], out.stdout
     every_adb_call_names_the_serial(adb)
 
     # the rounds above end in the window, before user 0's state is read:
