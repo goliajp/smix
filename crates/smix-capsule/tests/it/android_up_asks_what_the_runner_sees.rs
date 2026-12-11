@@ -105,7 +105,8 @@ fn a_runner_that_sees_the_foreground_is_current() {
 #[test]
 fn a_runner_seeing_only_some_other_app_is_stale() {
     let (port, _seen) = stub(STALE_VIEW);
-    let Err(message) = runner_view_is_current(port, "dev.smix.fixture") else {
+    let Err(message) = runner_view_is_current(port, "dev.smix.fixture").map_err(|e| e.to_string())
+    else {
         panic!(
             "the runner listed com.other.app while \
              dev.smix.fixture was in front, and this said its view was \

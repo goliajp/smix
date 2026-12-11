@@ -14,21 +14,20 @@ fn command(serial: &str) -> Command {
 }
 
 /// Forward a TCP port on the host to the given port on the device.
-pub fn install(serial: &str, host: u16, device: u16) -> Result<(), String> {
-    let ports = endpoints(host, device);
+pub fn install(serial: &str, host: u16, device: u16) -> Result<(), crate::ForwardError> {
+    let [host, device] = endpoints(host, device);
     let out = command(serial)
-        .args(&ports)
+        .args([&host, &device])
         .output()
-        .map_err(|e| format!("adb forward: {e}"))?;
+        .map_err(crate::ForwardError::NotRun)?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "adb forward {} {} failed: {}",
-        ports[0],
-        ports[1],
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(crate::ForwardError::Refused {
+        host,
+        device,
+        stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+    })
 }
 
 /// Read the forward list, including adb's exit status and stderr.

@@ -28,12 +28,17 @@ pub use forwards::{ForwardReceipt, down_verdict, forward_receipt, settle_android
 mod apk;
 mod down;
 mod instrumentation;
+mod step_error;
 mod unfinished;
 mod up;
+mod up_error;
 pub(crate) use apk::*;
 pub use down::*;
+pub use instrumentation::EndedBecause;
 use instrumentation::*;
+pub use step_error::{ApkError, BuildError, StartError, TakenBack, ViewBehind};
 pub use up::*;
+pub use up_error::{AndroidUpError, NoAppScreen, no_app_screen};
 
 /// The Kotlin runner's HTTP port, by convention.
 pub const DEFAULT_ANDROID_PORT: u16 = smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT;
@@ -196,7 +201,7 @@ pub(crate) fn resumed_package(serial: &str) -> Option<String> {
 /// route, a transport hiccup, an unparseable body, or no foreground to
 /// compare against all return Ok — this exists to catch a runner shown
 /// to be behind, not to invent a verdict it could not reach.
-pub fn runner_view_is_current(port: u16, foreground_package: &str) -> Result<(), String> {
+pub fn runner_view_is_current(port: u16, foreground_package: &str) -> Result<(), ViewBehind> {
     if foreground_package.is_empty() {
         return Ok(());
     }
@@ -226,20 +231,14 @@ pub fn runner_view_is_current(port: u16, foreground_package: &str) -> Result<(),
     // face dead. Reading that as "cannot tell" is how the blindest
     // runner of all would pass.
     if seen.is_empty() {
-        return Err(format!(
-            "the runner sees no windows at all while {foreground_package} is \
-             resumed on the device. Its HTTP server answers and its \
-             accessibility connection does not — every tree it serves would \
-             be empty"
-        ));
+        return Err(ViewBehind::NoWindows {
+            foreground: foreground_package.to_string(),
+        });
     }
-    Err(format!(
-        "the runner does not see the app that is in front. \
-         {foreground_package} is resumed on the device; the runner's windows \
-         are {}. Its accessibility connection is behind the device — every \
-         tree it serves describes a screen nobody is looking at",
-        seen.join(", ")
-    ))
+    Err(ViewBehind::Elsewhere {
+        foreground: foreground_package.to_string(),
+        seen: seen.into_iter().map(str::to_string).collect(),
+    })
 }
 
 /// Does the runner's automation see any application window at all?

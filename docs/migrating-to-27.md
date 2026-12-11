@@ -929,6 +929,23 @@ matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
 (`SessionProbe::Gone` or `SessionProbe::Silent`); `ServedBy` is no longer
 `Copy`, so a value used twice is cloned.
 
+## Rust errors of the Android runner bring-up
+
+`smix_capsule::runner_android::up` and `up_with_options` return
+`AndroidUpError` where they returned `String`, and
+`BringUpError::Android` holds an `AndroidUpError`. `error.to_string()`
+gives the sentence the `String` held. A failure after the
+instrumentation was started is `AndroidUpError::TakenBack { error, back }`:
+`error` is the failure, `back` what the bring-up took back, and the
+`Display` is the failure's sentence followed by the one for `back`.
+`runner_view_is_current` returns `ViewBehind` where it returned
+`String`. In `smix_adb`, `packages::install_test_apk`,
+`forwarding::install` and `start_launcher_activity` return
+`InstallError`, `ForwardError` and `LaunchError` where they returned
+`String`; `to_string()` gives the same words. With `--json`, a failed
+`runner up` on Android says whose failure it is in `cause` where it said
+`"unknown"`; a script that read `"unknown"` there reads the cause.
+
 ## Errors of the native bindings
 
 The Swift and Kotlin SDKs' `DriveError.Transport` (Kotlin

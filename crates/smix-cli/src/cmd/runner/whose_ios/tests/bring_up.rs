@@ -40,7 +40,13 @@ fn a_bring_up_stopped_before_the_runner_says_whose_failure_it_is() {
         ),
         (BringUpError::NotPrepared("p".into()), None, Cause::Smix),
         (BringUpError::Runner(UpError::NoApp), None, Cause::Flow),
-        (BringUpError::Android("a".into()), None, Cause::Smix),
+        (
+            BringUpError::Android(smix_capsule::runner_android::AndroidUpError::Adb(
+                "a".into(),
+            )),
+            None,
+            Cause::Host,
+        ),
         // a simulator left booted does not change whose failure it is
         (
             booted(BringUpError::NoLedgers("n".into())),

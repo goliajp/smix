@@ -89,6 +89,32 @@ All notable changes to the `smix` workspace are documented here. The format foll
   before the devices it reclaims: `"host"` for a ledger or a holder of
   this machine, `"unknown"` for a list of running devices that could not
   be read or a close that failed.
+- **For the library crates: the Android runner bring-up fails with types,
+  not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
+  return `AndroidUpError` (new) where they returned `String`, and
+  `smix_capsule::bring_up::BringUpError::Android` holds it. Its variants
+  are the step that stopped the bring-up: `Adb`, `NotListed`, `Fenced`,
+  `NoLedgers`, `Held`, `Apk` (`ApkError`: `NotMarked`, `NoMachineDir`,
+  `Sources`, `LockNotOpened`, `LockNotWaited`, `Build` with `BuildError`:
+  `NoSdk`, `NotStarted`, `Failed`, `NoApk`), `App`
+  (`smix_capsule::app_unsettled::AppUnsettled`, new), `Covered`,
+  `Unsettled`, `Behind` (`ViewBehind`: `NoWindows`, `Elsewhere`),
+  `NotReplaced`, `Install`, `Forward`, `Start` (`StartError`: `LogDir`,
+  `Log`, `LogHandle`, `Spawn`, `NotRecorded`), `Ended` and `NotHealthy`
+  (with `EndedBecause`: `AnotherClient`, `DidNotAttach`), `NoApp` (read
+  with `no_app_screen`, giving `NoAppScreen`), and `TakenBack { error,
+  back }` for a failure after the instrumentation was started, `back`
+  (`TakenBack`) saying what was taken back. `runner_view_is_current`
+  returns `ViewBehind` where it returned `String`. In `smix_adb`,
+  `packages::install_test_apk` returns `InstallError`,
+  `forwarding::install` returns `ForwardError` and
+  `start_launcher_activity` returns `LaunchError` (all new), each keeping
+  apart an adb that did not run from one that refused. Each error's
+  `Display` is the sentence the `String` held. With `--json`, a failed
+  `runner up` on Android says the cause its error is judged with (it
+  said `cause: "unknown"` for every failure); the message and the exit
+  code are unchanged.
+
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

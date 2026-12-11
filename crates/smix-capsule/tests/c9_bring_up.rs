@@ -198,7 +198,9 @@ fn android_admission_requires_the_exact_ready_serial() {
             ("emulator-6554 device", true),
         ] {
             fs::write("devices", rows).unwrap();
-            let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1).unwrap_err();
+            let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1)
+                .unwrap_err()
+                .to_string();
             // A ready, unclaimed emulator reaches the ownership check.
             let expected = if ready {
                 "nobody has claimed it"

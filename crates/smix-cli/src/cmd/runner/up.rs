@@ -178,7 +178,14 @@ pub(crate) async fn up(
             |_| async { Ok(()) },
         )
         .await;
-        if let Err(why) = brought.map_err(|e| e.to_string()) {
+        if let Err(e) = brought {
+            let error = match e {
+                smix_capsule::bring_up::BringUpError::Android(up) => {
+                    super::whose_android::not_up(up, row.is_some())
+                }
+                other => super::whose_ios::not_brought_up(other, None),
+            };
+            let why = error.to_string();
             let left =
                 read_back::left::left(&was, read_back::runner::recorded_runner(&leases, &serial));
             eprintln!("error: {why}");
@@ -188,7 +195,7 @@ pub(crate) async fn up(
                      a runner is still recorded for {serial} is not known: {e}"
                 );
             }
-            read_back::left::runner_up_failed(&serial, why, &left).print();
+            read_back::left::runner_up_failed(&serial, why, error.whose(), &left).print();
             return Ok(ExitCode::from(1));
         }
         read_back::runner::runner_up(&serial, port).print();

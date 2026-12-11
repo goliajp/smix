@@ -85,7 +85,7 @@ crates/smix-capsule/src/runner.rs	serde_json::to_string(probe).ok()	optional	int
 crates/smix-capsule/src/runner.rs	serde_norway::from_str(&text).ok()	optional	.smix/config.yaml is optional, documented as None when not valid yaml
 crates/smix-capsule/src/runner_android.rs	.and_then(|(_, v)| v.trim().parse::<usize>().ok())	optional	a Content-Length that is not a number is treated as absent, and the body is then read to EOF
 crates/smix-adb/src/listing.rs	.ok()?;	optional	resumed_package answers None when dumpsys cannot run; callers treat it as not knowing what is in front, and the runner's /windows read is the primary source
-crates/smix-capsule/src/runner_android/apk.rs	.ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
+crates/smix-capsule/src/runner_android/apk.rs	looked: smix_adb::sdk_candidates(&|k| std::env::var(k).ok()),	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
 crates/smix-capsule/src/runner_android.rs	let text = std::str::from_utf8(head).ok()?;	optional	a header block that is not UTF-8 has no Content-Length, and the body is then read to EOF
 crates/smix-capsule/src/runner_android/forwards.rs	.then(|| host.strip_prefix("tcp:")?.parse().ok())	optional	adb forward --list also lists localabstract and other non-tcp forwards; a host side that is not a tcp port is not one of the runner's forwards
 crates/smix-capsule/src/runner_scheme.rs	.ok()	optional	simctl that cannot run means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone

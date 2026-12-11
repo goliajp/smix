@@ -59,7 +59,9 @@ fn a_machine_with_no_sdk_is_told_where_smix_looked() {
 
 #[test]
 fn a_taken_uiautomation_connection_is_named() {
-    let why = instrumentation_ended_because(TAKEN_LOG).expect("named");
+    let why = instrumentation_ended_because(TAKEN_LOG)
+        .expect("named")
+        .says();
     assert!(why.contains("Another UiAutomation client"), "{why}");
 }
 
@@ -70,11 +72,14 @@ const ATTACH_LOG: &str = "INSTRUMENTATION_RESULT: longMsg=Process ProcessRecord{
 
 #[test]
 fn a_process_that_did_not_attach_is_named() {
-    let why = instrumentation_ended_because(ATTACH_LOG).expect("named");
+    let why = instrumentation_ended_because(ATTACH_LOG)
+        .expect("named")
+        .says();
     assert!(why.contains("did not attach"), "{why}");
     assert!(
         !instrumentation_ended_because(TAKEN_LOG)
             .expect("named")
+            .says()
             .contains("attach"),
         "each log is named for its own cause"
     );

@@ -63,9 +63,9 @@ pub enum BringUpError {
     /// The iOS runner did not come up.
     #[error(transparent)]
     Runner(crate::runner::UpError),
-    /// The Android runner did not come up; the sentence.
-    #[error("{0}")]
-    Android(String),
+    /// The Android runner did not come up.
+    #[error(transparent)]
+    Android(crate::runner_android::AndroidUpError),
     /// A failure after this command booted the simulator, and what it
     /// leaves there; judged as `error` is.
     #[error("{error}{left}")]

@@ -35,15 +35,65 @@ pub fn unsettled_refusal(
     )
 }
 
+/// What the device's screen says about a runner whose automation sees no
+/// application, read from what the device said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoAppScreen {
+    /// The device's system UI has no process.
+    SystemUiDown,
+    /// A system "isn't responding" dialog names this package.
+    NotResponding(String),
+    /// The display is off.
+    Off(Wakefulness),
+    /// The lock screen is showing over the app.
+    Locked,
+    /// A window of this package holds the focus in front of the app.
+    Covered(String),
+    /// The display is on and unlocked and nothing covers the app.
+    OnAndUnlocked,
+    /// Whether the display is on or locked could not be read.
+    Unread,
+}
+
+/// [`NoAppScreen`] for what the device said.
+#[must_use]
+pub fn no_app_screen(screen: &ScreenState) -> NoAppScreen {
+    match screen {
+        ScreenState {
+            system_ui_running: Some(false),
+            ..
+        } => NoAppScreen::SystemUiDown,
+        ScreenState {
+            not_responding: Some(app),
+            ..
+        } => NoAppScreen::NotResponding(app.clone()),
+        ScreenState {
+            wakefulness: Some(w @ (Wakefulness::Asleep | Wakefulness::Dozing)),
+            ..
+        } => NoAppScreen::Off(*w),
+        ScreenState {
+            wakefulness: Some(Wakefulness::Awake),
+            keyguard_showing: Some(true),
+            ..
+        } => NoAppScreen::Locked,
+        ScreenState {
+            wakefulness: Some(Wakefulness::Awake),
+            keyguard_showing: Some(false),
+            ..
+        } => match screen.covering() {
+            Some(by) => NoAppScreen::Covered(by.to_string()),
+            None => NoAppScreen::OnAndUnlocked,
+        },
+        _ => NoAppScreen::Unread,
+    }
+}
+
 /// The refusal `runner up` gives when the automation sees no application.
 pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -> String {
     let head =
         format!("the runner answers /health on {port} but its automation is not usable: {why}");
-    match &screen {
-        ScreenState {
-            system_ui_running: Some(false),
-            ..
-        } => format!(
+    match no_app_screen(&screen) {
+        NoAppScreen::SystemUiDown => format!(
             "{head}\nThe device's system UI is not running: with no status bar, lock \
              screen or launcher surface there is nothing an app can be drawn under, \
              and the screen stays black. The runner was not at fault. Android does not bring \
@@ -53,58 +103,39 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
              smix sim shutdown --device {serial}\n  \
              smix sim boot --device <its alias> --cold"
         ),
-        ScreenState {
-            not_responding: Some(app),
-            ..
-        } => format!(
+        NoAppScreen::NotResponding(app) => format!(
             "{head}\nA system \"{app} isn't responding\" dialog is covering the \
              screen. The runner was not at fault. Answer the dialog on the device (Wait or \
              Close app) and bring the runner up again."
         ),
-        ScreenState {
-            wakefulness: Some(w @ (Wakefulness::Asleep | Wakefulness::Dozing)),
-            ..
-        } => format!(
+        NoAppScreen::Off(w) => format!(
             "{head}\nThe display is off ({w:?}): nothing is drawn, so there is no \
              application window to read. The runner was not at fault. Wake the device and \
              bring the runner up again:\n  smix sim wake --device {serial}\n\
              smix does not turn a device's screen on by itself."
         ),
-        ScreenState {
-            wakefulness: Some(Wakefulness::Awake),
-            keyguard_showing: Some(true),
-            ..
-        } => format!(
+        NoAppScreen::Locked => format!(
             "{head}\nThe lock screen is showing: the app is behind it, where the \
              automation cannot read it. The runner was not at fault. Unlock the device and bring \
              the runner up again:\n  smix sim boot --device {serial} --unlock-pin <pin>\n\
              enters its PIN (or SMIX_UNLOCK_PIN) and dismisses a lock screen without one; \
              it answers once the lock screen is gone."
         ),
-        ScreenState {
-            wakefulness: Some(Wakefulness::Awake),
-            keyguard_showing: Some(false),
-            ..
-        } if screen.covering().is_some() => format!(
-            "{head}\nA window of {} holds the focus (the platform's focused window: \
+        NoAppScreen::Covered(by) => format!(
+            "{head}\nA window of {by} holds the focus (the platform's focused window: \
              {}): a system dialog, or an input method's own screen, is in front of \
              the app, and the app's window cannot be read behind it. The runner was \
              not at fault. smix does not dismiss it: a BACK key would answer it for whoever \
              uses the device. Close it on the device and bring the runner up again.",
-            screen.covering().unwrap_or_default(),
             screen.focus.as_deref().unwrap_or("not read"),
         ),
-        ScreenState {
-            wakefulness: Some(Wakefulness::Awake),
-            keyguard_showing: Some(false),
-            ..
-        } => format!(
+        NoAppScreen::OnAndUnlocked => format!(
             "{head}\nThe display is on and unlocked, so this is what a \
              crashed-and-restarted instrumentation looks like — the server is up, \
              `getWindows()` is not. Bring the runner up again:\n  \
              smix runner up --platform android --device {serial}"
         ),
-        _ => format!(
+        NoAppScreen::Unread => format!(
             "{head}\nsmix could not read whether the display is on or locked \
              (dumpsys power / window gave no answer), so the cause is not known: a \
              screen that is off or locked looks the same as a crashed \

@@ -24,6 +24,7 @@ pub mod android_app_window;
 mod android_bring_back;
 pub mod android_foreground;
 mod android_screen_state;
+pub mod app_unsettled;
 pub mod bring_up;
 pub mod budget;
 mod device_build_log;

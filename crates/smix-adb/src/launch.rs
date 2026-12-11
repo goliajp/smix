@@ -28,7 +28,11 @@ pub enum Launched {
 
 /// Deliver the launcher's MAIN intent to an already resolved component.
 /// The runner reads its foreground windows to establish when the app arrives.
-pub fn start_launcher_activity(serial: &str, name: &str, activity: &str) -> Result<(), String> {
+pub fn start_launcher_activity(
+    serial: &str,
+    name: &str,
+    activity: &str,
+) -> Result<(), crate::LaunchError> {
     let component = format!("{name}/{activity}");
     let out = crate::device_command(serial)
         .args([
@@ -43,11 +47,17 @@ pub fn start_launcher_activity(serial: &str, name: &str, activity: &str) -> Resu
             &component,
         ])
         .output()
-        .map_err(|e| format!("adb shell am start {component}: {e}"))?;
+        .map_err(|error| crate::LaunchError::NotRun {
+            component: component.clone(),
+            error,
+        })?;
     let said = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if let Some(detail) = launch_refusal(out.status.success(), &said, &stderr) {
-        return Err(format!("am start {component} was refused: {detail}"));
+        return Err(crate::LaunchError::Refused {
+            component,
+            detail: detail.to_string(),
+        });
     }
     Ok(())
 }

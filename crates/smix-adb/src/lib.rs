@@ -36,6 +36,7 @@ pub mod listing;
 mod live;
 pub mod logcat;
 mod no_answer;
+mod one_shot;
 pub mod packages;
 mod parse;
 pub mod recording;
@@ -74,6 +75,7 @@ pub use launcher::{
 pub use launcher_lookup::{Launcher, Reading, lookup_launcher};
 pub use live::{AvdUnknown, ListedDevice, ready_serials};
 pub use no_answer::NoAnswer;
+pub use one_shot::{ForwardError, InstallError, LaunchError};
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
 };

@@ -52,10 +52,10 @@ pub(crate) fn runner_left(id: &str, left: &Left) -> Object {
 }
 
 /// The result of a `runner up` on `id` that failed with `why`.
-pub(crate) fn runner_up_failed(id: &str, why: String, left: &Left) -> Outcome {
+pub(crate) fn runner_up_failed(id: &str, why: String, cause: Cause, left: &Left) -> Outcome {
     changes::RUNNER_UP
         .done(device(id), Verified::No(why.clone()))
-        .failed(Cause::Unknown, why)
+        .failed(cause, why)
         .noted()
         .with(&runner_left(id, left))
 }
@@ -161,8 +161,9 @@ mod tests {
             for id in ["emulator-5998", ""] {
                 for why in ["adb: device offline", ""] {
                     let at = format!("{left:?} {id:?} {why:?}");
-                    let result =
-                        std::panic::catch_unwind(|| runner_up_failed(id, why.into(), left));
+                    let result = std::panic::catch_unwind(|| {
+                        runner_up_failed(id, why.into(), Cause::Host, left)
+                    });
                     let json =
                         serde_json::to_value(result.expect(&at)).expect("a result serializes");
                     let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));

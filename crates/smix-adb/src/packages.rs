@@ -95,17 +95,16 @@ impl crate::AdbClient {
 }
 
 /// Install a test APK, replacing any existing version on the named device.
-pub fn install_test_apk(serial: &str, apk: &Path) -> Result<(), String> {
+pub fn install_test_apk(serial: &str, apk: &Path) -> Result<(), crate::InstallError> {
     let install = crate::device_command(serial)
         .args(["install", "-r", "-t"])
         .arg(apk)
         .output()
-        .map_err(|e| format!("adb install: {e}"))?;
+        .map_err(crate::InstallError::NotRun)?;
     if !install.status.success() {
-        return Err(format!(
-            "adb install failed: {}",
-            String::from_utf8_lossy(&install.stderr).trim()
-        ));
+        return Err(crate::InstallError::Refused {
+            stderr: String::from_utf8_lossy(&install.stderr).trim().to_string(),
+        });
     }
     Ok(())
 }

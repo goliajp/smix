@@ -65,8 +65,6 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     assert_eq!(defining, ["error.rs"], "where {constructor} is defined");
     found.remove("error.rs");
     let expected: BTreeMap<String, usize> = [
-        // runner up that failed, in the result it prints
-        ("cmd/host_read_back/left.rs", 1),
         // the capture server's status answered in words only, the cause a
         // step of capsule down keeps in its steps list
         ("cmd/capsule/whose.rs", 1),
@@ -77,8 +75,8 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 3: the 4 before less cmd/machine.rs, whose first failure decides and
-    // a list of running devices or a close held as a sentence names what
-    // it lacks
-    assert_eq!(found.values().sum::<usize>(), 3);
+    // 2: the 3 before less cmd/host_read_back/left.rs, where a failed
+    // Android runner up now prints the cause its error's type is judged
+    // with
+    assert_eq!(found.values().sum::<usize>(), 2);
 }

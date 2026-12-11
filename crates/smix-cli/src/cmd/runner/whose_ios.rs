@@ -30,8 +30,9 @@ pub(crate) fn not_brought_up(e: BringUpError, prepared: Option<CliError>) -> Cli
             None => Cause::Smix,
         },
         BringUpError::Runner(up) => return not_up(up),
-        // an Apple request never reaches the Android bring-up
-        BringUpError::Android(_) => Cause::Smix,
+        // the device's registry row is not known here: judged as one
+        // the caller registered
+        BringUpError::Android(up) => return super::whose_android::not_up(up, true),
         // what the failure leaves is said after it; the failure decides
         BringUpError::Left { error, .. } => {
             return reworded(&not_brought_up(*error, prepared), said);

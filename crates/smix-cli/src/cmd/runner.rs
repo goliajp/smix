@@ -19,6 +19,7 @@ mod signed_as;
 mod up;
 mod up_ios;
 pub(crate) mod whose;
+mod whose_android;
 pub(crate) mod whose_ios;
 
 /// The platform of a device whose kind is known is always told: the

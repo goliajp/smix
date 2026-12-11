@@ -72,7 +72,7 @@ pub(crate) fn usbmux(e: smix_usbmux::UsbmuxError) -> CliError {
 
 /// What the pieces of an adb teardown say together: with none that adb
 /// itself ended in failure, every failure is this machine not running adb.
-fn adb_said_no<'a>(
+pub(crate) fn adb_said_no<'a>(
     parts: impl IntoIterator<Item = &'a smix_adb::NoAnswer>,
     said: String,
 ) -> CliError {

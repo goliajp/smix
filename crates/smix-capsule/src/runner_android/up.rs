@@ -3,7 +3,7 @@ use super::*;
 /// Bring the Kotlin runner up on `serial` and block until `/health`
 /// answers or `timeout_secs` elapses. A published entry point, kept at its
 /// original arity; the options live on [`up_with_options`].
-pub fn up(root: &Path, serial: &str, port: u16, timeout_secs: u64) -> Result<(), String> {
+pub fn up(root: &Path, serial: &str, port: u16, timeout_secs: u64) -> Result<(), AndroidUpError> {
     up_with_options(
         root,
         serial,
@@ -43,31 +43,30 @@ pub fn up_with_options(
     serial: &str,
     port: u16,
     opts: &UpOptions,
-) -> Result<(), String> {
+) -> Result<(), AndroidUpError> {
     // An adb that cannot start would hold every step below until its own
     // time limit; say so once, before anything is installed or forwarded.
-    smix_adb::adb_usable()?;
+    smix_adb::adb_usable().map_err(AndroidUpError::Adb)?;
     let UpOptions {
         force, take_over, ..
     } = *opts;
     if !device_present(serial) {
-        return Err(format!(
-            "adb has no ready device {serial:?}. Start the emulator with `smix \
-             sim boot --device <alias>`, or pass the serial of a running one."
-        ));
+        return Err(AndroidUpError::NotListed {
+            serial: serial.to_string(),
+        });
     }
     // an emulator smix neither booted nor was told to take on is refused;
     // a physical serial is registered on its own route
     if serial.starts_with("emulator-") {
-        crate::device_fence::check(serial)?;
+        crate::device_fence::check(serial).map_err(AndroidUpError::Fenced)?;
     }
 
     // Before anything is installed: is this device somebody else's right
     // now? `--force` cycles a runner of ours whose session stopped
     // working; it is not consent to take theirs.
-    let leases = crate::runner::machine_leases()?;
+    let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
     crate::holder_gate::android_gate(&leases, serial, take_over, "up")
-        .map_err(|e| e.to_string())?;
+        .map_err(AndroidUpError::Held)?;
 
     // Which APK we would serve has to be settled before "is something
     // already answering" can be read as "we are up".
@@ -78,9 +77,9 @@ pub fn up_with_options(
     // up" served it — on any port, indefinitely, including right after
     // a rebuild. The symptom was a runner reporting `not_implemented`
     // for a route whose Kotlin had already shipped and built.
-    let (apk, rebuilt) = match crate::test_apk::find_test_apk(root)? {
+    let (apk, rebuilt) = match crate::test_apk::find_test_apk(root).map_err(AndroidUpError::Apk)? {
         Some(found) => found,
-        None => ensure_installed_apk()?,
+        None => ensure_installed_apk().map_err(AndroidUpError::Apk)?,
     };
 
     // Already up on this port? Say so rather than stacking a second
@@ -153,12 +152,12 @@ pub fn up_with_options(
                     println!("[runner] {why}");
                     println!("[runner] --force: replacing it");
                 }
-                Err(why) => {
-                    return Err(format!(
-                        "port {port} answers /health, but {why}.\n\n\
-                         Bring it back in place:\n  \
-                         smix runner up --device {serial} --platform android --force"
-                    ));
+                Err(view) => {
+                    return Err(AndroidUpError::Behind {
+                        port,
+                        serial: serial.to_string(),
+                        view,
+                    });
                 }
             }
         }
@@ -173,13 +172,10 @@ pub fn up_with_options(
         }
         // nothing of this command's exists yet: what stays is the runner
         // that was there before it, and the failure says where
-        forwards::force_stop(serial).map_err(|why| {
-            format!(
-                "the runner being replaced was not stopped: {why}\nStill on {serial}: the \
-                 runner that answered on host port {port} before this command, which \
-                 installed, forwarded and recorded nothing. `smix runner down --device \
-                 {serial}` stops that runner."
-            )
+        forwards::force_stop(serial).map_err(|error| AndroidUpError::NotReplaced {
+            serial: serial.to_string(),
+            port,
+            error,
         })?;
     }
 
@@ -193,21 +189,25 @@ fn judge_running_runner(
     port: u16,
     opts: &UpOptions,
     force: bool,
-) -> Result<(bool, Result<(), String>), String> {
+) -> Result<(bool, Result<(), ViewBehind>), AndroidUpError> {
     let settled = match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), false)
     {
         Ok(()) => true,
-        Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
+        Err(crate::android_bring_back::Unsettled::App(why)) => {
+            return Err(AndroidUpError::App(why));
+        }
         // Not the runner's doing, so neither its replacement nor
         // `--force` is offered: the window in front stays there.
         Err(crate::android_bring_back::Unsettled::Covered(why)) => {
-            return Err(format!("port {port} answers /health, but {why}."));
+            return Err(AndroidUpError::Covered { port, why });
         }
         Err(crate::android_bring_back::Unsettled::Screen(why)) if !force => {
-            let locked = crate::android_screen_state::read(serial).keyguard_showing;
-            return Err(crate::android_screen_state::unsettled_refusal(
-                port, serial, &why, locked,
-            ));
+            return Err(AndroidUpError::Unsettled {
+                port,
+                serial: serial.to_string(),
+                why,
+                keyguard_showing: crate::android_screen_state::read(serial).keyguard_showing,
+            });
         }
         Err(crate::android_bring_back::Unsettled::Screen(why)) => {
             println!("[runner] {why}");
@@ -249,9 +249,13 @@ fn judge_running_runner(
     Ok((settled, verdict))
 }
 
-pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
+pub(super) fn install_and_forward(
+    serial: &str,
+    apk: &Path,
+    port: u16,
+) -> Result<(), AndroidUpError> {
     println!("[runner] android device: {serial}");
-    smix_adb::packages::install_test_apk(serial, apk)?;
+    smix_adb::packages::install_test_apk(serial, apk).map_err(AndroidUpError::Install)?;
 
     // Host:device port forward. Re-running is harmless; adb replaces.
     //
@@ -262,11 +266,11 @@ pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result
     // Android caller in this repo passed 28080 — `--runner-port 22093`
     // forwarded to a device port nothing was listening on, and the wait
     // for /health then timed out with the runner running perfectly.
-    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT).map_err(|why| {
-        format!(
-            "{why}\nNothing was started on {serial}. The runner's package this command \
-             installed stays there."
-        )
+    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT).map_err(|error| {
+        AndroidUpError::Forward {
+            serial: serial.to_string(),
+            error,
+        }
     })
 }
 
@@ -275,11 +279,17 @@ pub(super) fn spawn_instrumentation(
     serial: &str,
     port: u16,
     opts: &UpOptions,
-) -> Result<(std::process::Child, PathBuf), String> {
+) -> Result<(std::process::Child, PathBuf), StartError> {
     let log_dir = root.join(".smix/runner");
-    std::fs::create_dir_all(&log_dir).map_err(|e| format!("create {log_dir:?}: {e}"))?;
+    std::fs::create_dir_all(&log_dir).map_err(|error| StartError::LogDir {
+        dir: log_dir.clone(),
+        error,
+    })?;
     let log = log_dir.join(format!("runner-{serial}.log"));
-    let log_file = std::fs::File::create(&log).map_err(|e| format!("create {log:?}: {e}"))?;
+    let log_file = std::fs::File::create(&log).map_err(|error| StartError::Log {
+        path: log.clone(),
+        error,
+    })?;
 
     // `am instrument -w` blocks for the life of the server, so it is
     // spawned rather than awaited. Its stdout is the JUnit stream; the
@@ -287,13 +297,14 @@ pub(super) fn spawn_instrumentation(
     let mut child =
         smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
             .stdout(Stdio::from(
-                log_file.try_clone().map_err(|e| e.to_string())?,
+                log_file.try_clone().map_err(StartError::LogHandle)?,
             ))
             .stderr(Stdio::from(log_file))
             .spawn()
-            .map_err(|e| format!("adb shell am instrument: {e}"))?;
+            .map_err(StartError::Spawn)?;
     let pid = child.id();
-    record_or_abandon(serial, port, &mut child, opts.app.clone())?;
+    record_or_abandon(serial, port, &mut child, opts.app.clone())
+        .map_err(StartError::NotRecorded)?;
 
     println!(
         "runner starting: device={serial} port={port} pid={pid} — log: {}",
@@ -306,7 +317,7 @@ pub(super) fn confirm_android_ready(
     serial: &str,
     port: u16,
     opts: &UpOptions,
-) -> Result<(), String> {
+) -> Result<(), AndroidUpError> {
     match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
         // Judged below, with the device's own account of the screen.
         Ok(())
@@ -314,16 +325,20 @@ pub(super) fn confirm_android_ready(
             crate::android_bring_back::Unsettled::Screen(_)
             | crate::android_bring_back::Unsettled::Covered(_),
         ) => {}
-        Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
+        Err(crate::android_bring_back::Unsettled::App(why)) => {
+            return Err(AndroidUpError::App(why));
+        }
     }
     if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
-        let screen = crate::android_screen_state::ScreenState {
-            in_front,
-            ..crate::android_screen_state::read(serial)
-        };
-        return Err(crate::android_screen_state::no_app_refusal(
-            port, serial, &why, screen,
-        ));
+        return Err(AndroidUpError::NoApp {
+            port,
+            serial: serial.to_string(),
+            why,
+            screen: crate::android_screen_state::ScreenState {
+                in_front,
+                ..crate::android_screen_state::read(serial)
+            },
+        });
     }
     println!("runner up: http://localhost:{port}/health = 200");
     Ok(())
