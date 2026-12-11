@@ -124,27 +124,40 @@ m9_hwkb() {
   fi
 }
 
-# m9_key <key> <i>: the field focused, the key pressed while /keyboard-state
-# is read every 50 ms for three seconds from just before it
+# m9_key <key> <i> [<verb…>]: the field focused, the key pressed (or the
+# verb given asked) while /keyboard-state is read every 50 ms for three
+# seconds from just before it
 m9_key() {
-  local t="M9-keys-$1-r$2" poller mark
+  local key="$1" t="M9-keys-$1-r$2" poller mark
+  shift 2
+  [ $# -gt 0 ] || set -- press-key "$key"
   on "$t-focus" 120 tap id:live-input
   mark="$OUT/$t.first"
   python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 "$M9_KEY_POLL_MS" "$mark" >"$OUT/$t.poll" 2>&1 &
   poller=$!
   # the first read is the focus before the key
   until [ -e "$mark" ] || ! kill -0 "$poller" 2>/dev/null; do python3 -c 'import time; time.sleep(0.02)'; done
-  on "$t" 60 press-key "$1"
+  on "$t" 60 "$@"
   wait "$poller"
-  reading "M9-keys key=$1 round=$2 exit=$RC took=$TOOK verified=$(jfield "$OUT/$t.json" 'r["verified"]') $(tail -1 "$OUT/$t.poll")"
+  M9_KEY_SAID="$(tail -1 "$OUT/$t.poll")"
 }
 
 m9_keys() {
   local key i
   mios_launch M9-keys -- -live
   mios_says M9-keys-up live-keyboard "keyboard hidden" 30 || reading "M9-keys the -live screen said \"$SAW\""
+  # the control: the script itself taps the second field, and the reads
+  # must see the focus change
+  m9_key control 1 tap id:live-password
+  reading "M9-keys control round=1 exit=$RC $M9_KEY_SAID"
+  case "$M9_KEY_SAID" in
+    *" changed=0 "* | "") unjudged "M9-keys the control tapped the second field and the reads did not see the focus change: $M9_KEY_SAID"; return ;;
+  esac
   for key in tab left right up down return a; do
-    for i in $(seq 1 "$M9_KEY_ROUNDS"); do m9_key "$key" "$i"; done
+    for i in $(seq 1 "$M9_KEY_ROUNDS"); do
+      m9_key "$key" "$i"
+      reading "M9-keys key=$key round=$i exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-keys-$key-r$i.json" 'r["verified"]') $M9_KEY_SAID"
+    done
   done
 }
 
