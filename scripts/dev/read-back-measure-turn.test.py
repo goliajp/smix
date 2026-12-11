@@ -23,7 +23,7 @@ import tempfile
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-turn-test-")
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-turn.sh")
-SERIAL = "emulator-5572"
+SERIAL = "stand-in-serial-5572"
 
 ADB = r"""#!/usr/bin/env python3
 import os, struct, sys

@@ -20,7 +20,7 @@ import tempfile
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-boot-test-")
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
-SERIAL = "emulator-5570"
+SERIAL = "stand-in-serial-5570"
 
 ADB = r"""#!/bin/sh
 echo "$*" >> "$D/adb.asked"
