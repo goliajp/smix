@@ -67,10 +67,6 @@ impl NotRead<'_> {
     /// tool exited in failure and only its words say why.
     pub(crate) fn party(&self) -> Option<Cause> {
         match self.list {
-            // the list's reader gives simctl exiting in failure, with its
-            // words, the type of an answer it could not parse: the two are
-            // not apart in the type, and the first is simctl's words only
-            ListUnread::Simulators(DeviceControlError::Malformed { .. }) => None,
             ListUnread::Simulators(e) => crate::error::party(crate::error::simctl_cause(e)),
             ListUnread::Emulators(e) => crate::error::adb_whose(e),
         }
