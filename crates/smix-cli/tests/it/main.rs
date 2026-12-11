@@ -149,6 +149,7 @@ mod status_answers_for_one_device;
 mod status_spawns_nothing_per_process;
 mod swipe_cli;
 mod tap_then_screenshot_flag;
+mod the_measurement_names_the_runner_as_the_code_does;
 mod the_no_runner_sentence_is_written_once;
 mod the_smix_binary;
 mod timing_is_reported;
