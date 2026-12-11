@@ -147,6 +147,8 @@ LOCAL = {
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
     "every place that can panic on a result path says why it cannot": "a-result-path-does-not-panic.py",
     "the panic gate can still go red": "a-result-path-does-not-panic.test",
+    "no test reaches a port a real emulator can hold": "a-test-reaches-no-real-emulator-port.py",
+    "the emulator-port gate can still go red": "a-test-reaches-no-real-emulator-port.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",
     "the this-tree gate can still go red": "a-script-drives-this-tree.test",
     "a test leaves nothing in the temp directory": "a-test-leaves-nothing-in-the-temp-directory.py",

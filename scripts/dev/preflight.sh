@@ -293,6 +293,9 @@ python3 scripts/dev/a-status-is-read-from-the-command.test.py
 # Every place a result path could panic has a reason it cannot.
 python3 scripts/dev/a-result-path-does-not-panic.py
 python3 scripts/dev/a-result-path-does-not-panic.test.py
+# No test names a serial or dials a port a real emulator can hold.
+python3 scripts/dev/a-test-reaches-no-real-emulator-port.py
+python3 scripts/dev/a-test-reaches-no-real-emulator-port.test.py
 # A script drives the smix this tree builds, never the PATH's.
 python3 scripts/dev/a-script-drives-this-tree.py
 python3 scripts/dev/a-script-drives-this-tree.test.py

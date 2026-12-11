@@ -556,6 +556,12 @@ jobs:
         run: python3 scripts/dev/a-result-path-does-not-panic.py
       - name: the panic gate can still go red
         run: python3 scripts/dev/a-result-path-does-not-panic.test.py
+      # An emulator's console is reached by its port, and the emulator on
+      # 5554 can be another team's on a shared machine.
+      - name: no test reaches a port a real emulator can hold
+        run: python3 scripts/dev/a-test-reaches-no-real-emulator-port.py
+      - name: the emulator-port gate can still go red
+        run: python3 scripts/dev/a-test-reaches-no-real-emulator-port.test.py
       # A script drives the smix this tree builds. Six release gates took
       # the PATH's -- the last release installed -- when run by hand.
       - name: every script drives this tree's smix
