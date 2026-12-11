@@ -53,7 +53,7 @@ emu_up() {
   echo $! > "$D/emu.pid"
 }
 case "$*" in
-  "sim boot"*) emu_up; echo "booted-$$" > "$D/boot_id"; echo '{"ok": true, "verified": true, "device": {"id": "'"$SERIAL"'"}}' ;;
+  "sim boot"*) [ "$BOOT" = once ] && [ -e "$D/booted-once" ] && { echo '{"ok": false}'; exit 1; }; : > "$D/booted-once"; emu_up; echo "booted-$$" > "$D/boot_id"; echo '{"ok": true, "verified": true, "device": {"id": "'"$SERIAL"'"}}' ;;
   "sim shutdown"*) [ "$SHUTDOWN" = ignored-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo '{"ok": true, "verified": true}'; exit 0; }
     [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; echo '{"ok": true, "verified": true}' ;;
   "sim launch"*) [ "$LAUNCH" = refused-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo "[c10-wrapper] refused: sim launch :: stand-in" >&2; exit 2; }
@@ -76,7 +76,7 @@ def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, lis
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, AVD=avd, SERIAL=SERIAL,
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID=avd, MEASURE_KIND="measure-reboot",
                MEASURE_REBOOT_WINDOW=os.path.join(d, "reboot-window"),
-               **{"SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", **env_extra})
+               **{"SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", "BOOT": "always", **env_extra})
     env.pop("ADB", None)
     script = (f'set -uo pipefail\nsource "$1"\nBOOT_WATCH_MS=1200 BOOT_CONTROL_MS=1500 REBOOT_WATCH_S=20\n'
               f'{body}\necho REACHED THE END\n')
@@ -174,6 +174,13 @@ def main() -> int:
     out, adb, _ = drive('m6_boot first; measure_reboot', LAUNCH="fails")
     un = lines(out, "MEASURE-UNJUDGED M7 round=")
     assert len(un) == 5 and all("the control: sim launch before the reboot" in l for l in un), out.stdout
+    every_adb_call_names_the_serial(adb)
+
+    # a boot between rounds that fails ends the measurement non-zero, so the
+    # job cannot end as passed with rounds missing
+    out, adb, _ = drive('m6_boot first; measure_reboot; echo "returned=$?"', BOOT="once")
+    assert "returned=1\n" in out.stdout, (out.stdout[-800:], out.stderr[-800:])
+    assert len(lines(out, "MEASURE-UNJUDGED M7 round=2 sim boot before the round exit 1")) == 1, out.stdout
     every_adb_call_names_the_serial(adb)
 
     # a launch the job's wrapper refuses in the window never reached smix:
