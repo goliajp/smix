@@ -28,13 +28,19 @@ turn_adb() {
 # the app in front asks for and the user's rotation. TRACE is the readings;
 # WIDE, TALL and UNREAD count the screenshots, TURN_BOUNCES the times a
 # tall screenshot followed a wide one. A command given is run once, right
-# after the first look (a measurement's control turns the display back
-# with it).
+# after the first look that reads the display wide (a measurement's
+# control turns the display back with it: one look takes 0.5-1 s, so a
+# turn back at a fixed few hundred ms lands before the first look and is
+# never seen). TRACE_GAPS is the milliseconds between the starts of
+# successive looks: a wide-tall-wide shorter than one gap is not seen.
 # shellcheck disable=SC2120  # the turn measurement's control passes one
 turn_trace() {
-  local i shape wm acc usr wide_at=""
-  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0}))
+  local i shape wm acc usr wide_at="" acted="" at last=""
+  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS=""
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
+    at="$(perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000')"
+    [ -z "$last" ] || TRACE_GAPS="$TRACE_GAPS $((at - last))"
+    last="$at"
     MADB_AVD="$AND" madb_round "$SERIAL"
     shape=unread
     if turn_adb 20 exec-out screencap -p >"$WORK/trace.png" 2>/dev/null; then
@@ -64,9 +70,12 @@ print("%dx%d" % (w, h))' "$WORK/trace.png" 2>/dev/null)" || shape=unread
     usr="$(turn_adb 10 shell settings get system user_rotation 2>/dev/null | tr -d '\r\n')"
     [ -z "$wm$acc$usr" ] || wm="${wm}accelerometer_rotation=$acc user_rotation=$usr"
     TRACE="$TRACE | +${i}s $shape ${wm:-window manager unread}"
-    if [ "$i" = 0 ] && [ $# -gt 0 ]; then
+    if [ -z "$acted" ] && [ $# -gt 0 ] && shape_is wide "$shape"; then
+      acted=1
       "$@"
-      TRACE="$TRACE | after +0s ran: $*"
+      TRACE="$TRACE | after +${i}s (the first wide look) ran: $*"
+      # the gap that held the command is not a gap the instrument reads at
+      last=""
     fi
     [ "$i" = "$TURN_TRACE_LOOKS" ] || sleep 1
   done

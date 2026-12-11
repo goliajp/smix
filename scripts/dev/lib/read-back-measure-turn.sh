@@ -11,8 +11,12 @@
 # screenshot, the window manager's rotations and the rotation settings
 # once a second, and the window state and logcat kept whenever a tall
 # screenshot follows a wide one. The control turns the display back
-# itself 300 ms after a landscape answer; a trace that does not read that
-# as a turn back prints MEASURE-UNJUDGED.
+# itself right after the trace first reads it wide; a trace that does not
+# read that as a turn back prints MEASURE-UNJUDGED. One look takes 0.5-1 s,
+# so a turn back at a fixed 300 ms after the answer landed before the
+# first look and was never seen. Each round's reading carries the measured
+# gaps between looks: a wide-tall-wide shorter than one gap is not seen,
+# so "no round bounced" holds only for turns back longer than that.
 #
 # The job sets SMIX, OUT, SERIAL (from smix's answer when it booted the
 # AVD) and has installed the fixture; these functions bring the runner up.
@@ -27,7 +31,6 @@ source "$TURN_LIB/read-back-checks.sh"
 source "$TURN_LIB/read-back-android-turn.sh"
 
 TURN_ROUNDS=40
-TURN_BACK_MS=300
 PUSH_ROUNDS=10
 PUSH_WATCH_MS=30000
 
@@ -47,12 +50,18 @@ print("%dx%d" % struct.unpack(">II", sys.stdin.buffer.read(24)[16:24]))' 2>/dev/
   return 1
 }
 
-# turn_back_control <id>: `sim orientation portrait`, TURN_BACK_MS after
-# the landscape answer at TURN_ANSWERED_MS
+# turn_back_control <id>: `sim orientation portrait`, run by the trace
+# right after its first wide look
 turn_back_control() {
-  local wait_ms=$((TURN_ANSWERED_MS + TURN_BACK_MS - $(now_ms)))
-  [ "$wait_ms" -le 0 ] || sleep "0.$(printf '%03d' "$wait_ms")"
   msmix "$1-control-back" 60 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+}
+
+# turn_gaps_summary: the gaps between looks every round so far, as
+# gaps=<n> gap_ms_median=<ms> gap_ms_max=<ms>
+turn_gaps_summary() {
+  python3 -c 'import statistics, sys
+g = sorted(int(x) for x in sys.argv[1].split())
+print("gaps=%d gap_ms_median=%s gap_ms_max=%s" % (len(g), int(statistics.median(g)) if g else "-", g[-1] if g else "-"))' "$TURN_ALL_GAPS"
 }
 
 # turn_once <id> <round> [command…]: one turn to landscape, traced, then back
@@ -60,11 +69,11 @@ turn_once() {
   local id="$1" r="$2" rc verified b0
   shift 2
   msmix "$id-$r" 120 sim orientation landscape --device "$SERIAL" --runner-port "$TURN_PORT"
-  TURN_ANSWERED_MS="$(now_ms)" rc="$RC" b0="${TURN_BOUNCES:-0}"
+  rc="$RC" b0="${TURN_BOUNCES:-0}"
   verified="$(mfield "$id-$r" 'r["verified"]')"
   turn_trace "$@"
-  TURN_BOUNCED=$((TURN_BOUNCES - b0))
-  reading "$id round=$r exit=$rc verified=${verified:-none} wide=$WIDE tall=$TALL unread=$UNREAD bounced=$TURN_BOUNCED trace=\"$TRACE\""
+  TURN_BOUNCED=$((TURN_BOUNCES - b0)) TURN_ALL_GAPS="${TURN_ALL_GAPS:-}$TRACE_GAPS"
+  reading "$id round=$r exit=$rc verified=${verified:-none} wide=$WIDE tall=$TALL unread=$UNREAD bounced=$TURN_BOUNCED gaps_ms=\"${TRACE_GAPS# }\" trace=\"$TRACE\""
   msmix "$id-$r-back" 120 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
   turn_tall_within 15 || reading "$id round=$r back_exit=$RC no screenshot within 15 s is taller than wide"
 }
@@ -77,9 +86,9 @@ turn_series() {
   if [ "${4:-}" = control ]; then
     turn_once "$id" control turn_back_control "$id"
     if [ "$TURN_BOUNCED" -ge 1 ]; then
-      reading "$id-control turned back ${TURN_BACK_MS} ms after the answer: the trace read $TURN_BOUNCED turn(s) back"
+      reading "$id-control turned back right after the first wide look: the trace read $TURN_BOUNCED turn(s) back"
     else
-      unjudged "$id the control turned the display back ${TURN_BACK_MS} ms after the landscape answer and the trace did not read a turn back: $TRACE"
+      unjudged "$id the control turned the display back right after the first wide look and the trace did not read a turn back: $TRACE"
     fi
   fi
   for r in $(seq "$from" "$to"); do
@@ -87,7 +96,7 @@ turn_series() {
     [ "$TURN_BOUNCED" = 0 ] || bounced=$((bounced + 1))
     [ "$UNREAD" = 0 ] || unread=$((unread + 1))
   done
-  reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread"
+  reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread resolution: $(turn_gaps_summary); a wide-tall-wide shorter than one gap is not seen"
 }
 
 # turn_runner_up: the runner on a free port of this machine, as TURN_PORT

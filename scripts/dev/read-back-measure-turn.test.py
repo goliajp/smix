@@ -11,8 +11,10 @@ asked.
 
 Checked: the round readings and the count; a bounce leaves the window
 state and the logcat excerpt; the control (the script turning the display
-back itself) is read as a turn back, and a control the stand-in ignores
-prints MEASURE-UNJUDGED; the push readings; M8-again's steps go out in the
+back itself, right after the trace first reads it wide, also when that is
+not the first look) is read as a turn back, and a control the stand-in
+ignores prints MEASURE-UNJUDGED; the readings carry the gaps between looks
+and the series its resolution; the push readings; M8-again's steps go out in the
 device check's order; every stand-in adb call names the serial.
 """
 
@@ -46,6 +48,9 @@ elif rest == "exec-out screencap -p":
     if orient == "landscape" and after and seen > int(after):
         orient = "portrait"
         open(d + "/orient", "w").write(orient)
+    # the display reaches landscape only from the second screenshot on
+    if orient == "landscape" and os.environ.get("WIDE_LATE") and seen == 1:
+        orient = "portrait"
     w, h = (2400, 1080) if orient == "landscape" else (1080, 2400)
     sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", w, h))
 elif rest == "shell dumpsys window displays":
@@ -94,7 +99,7 @@ def drive(fn: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID="sim-smix-mini2-android", **env_extra)
     for k in ("ADB", "SMIX_E2E_EVIDENCE"):
         env.pop(k, None)
-    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=1 TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
+    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=${{LOOKS:-1}} TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
               f'{fn}\necho REACHED THE END\n')
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
                          timeout=240)
@@ -120,8 +125,13 @@ def main() -> int:
     rounds = [l for l in lines(out, "MEASURE M8 round=") if " exit=" in l]
     assert [l.split()[2] for l in rounds] == ["round=control", "round=1", "round=2"], rounds
     assert all(" bounced=0 " in l for l in rounds[1:]) and " bounced=1 " in rounds[0], rounds
-    assert lines(out, "MEASURE M8-control turned back 300 ms"), out.stdout
-    assert lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=0 "), out.stdout
+    assert lines(out, "MEASURE M8-control turned back right after the first wide look"), out.stdout
+    assert "after +0s (the first wide look) ran: turn_back_control M8" in rounds[0], rounds[0]
+    assert all(re.search(r' gaps_ms="\d+" trace=', l) for l in rounds[1:]), rounds
+    # the control round's gap held the command and is left out
+    assert ' gaps_ms="" trace=' in rounds[0], rounds[0]
+    summary = lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=0 ")
+    assert len(summary) == 1 and re.search(r" resolution: gaps=2 gap_ms_median=\d+ gap_ms_max=\d+; ", summary[0]), summary
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     assert not lines(out, "MEASURE M9-push"), out.stdout
     assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 1, adb
@@ -163,6 +173,22 @@ def main() -> int:
     assert len(un) == 1, out.stdout
     assert not lines(out, "MEASURE M8-control"), out.stdout
     every_adb_call_names_the_serial(adb)
+
+    # the display reads wide only from the second look: the control waits
+    # for that look, then the third look reads the turn back
+    out, adb, _, _ = drive("measure_turn_a", WIDE_LATE="1", LOOKS="2")
+    rounds = [l for l in lines(out, "MEASURE M8 round=") if " exit=" in l]
+    assert "after +1s (the first wide look) ran: turn_back_control M8" in rounds[0], rounds[0]
+    assert " bounced=1 " in rounds[0], rounds[0]
+    assert lines(out, "MEASURE M8-control turned back right after the first wide look"), out.stdout
+    assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
+
+    # the display never reads wide: the control never runs and the
+    # instrument is not judged
+    out, adb, smix, _ = drive("measure_turn_a", BOUNCE_AFTER="0")
+    portraits = [c for c in smix if c.startswith("sim orientation portrait")]
+    assert len(portraits) == 3 and not lines(out, "MEASURE M8-control"), smix
+    assert len(lines(out, "MEASURE-UNJUDGED M8 the control turned the display back")) == 1, out.stdout
 
     # M8-again: the device check's steps in its order, then the same
     # series, in two jobs that each take the steps the same way
