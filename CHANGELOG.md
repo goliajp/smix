@@ -138,7 +138,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`list devices returned malformed output: <stderr>`); `Malformed` is
   left for an answer that is not the device list. `cleanup --orphans
   --json` now says `"unknown"` for the first and `"smix"` for the second,
-  where it said `"unknown"` for both.
+  where it said `"unknown"` for both; `sim settings hardware-keyboard=…
+  --json` on a simulator says `"unknown"` for the first, where it said
+  `"smix"`.
 - **For the library crates: the Android runner bring-up fails with types,
   not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
   return `AndroidUpError` (new) where they returned `String`, and

@@ -1030,7 +1030,9 @@ gives the same setting. A script that read `"host"` there reads
 `to_string()` gives the same sentence. `code` is `None` when a signal
 ended simctl. With `--json`, `cleanup --orphans` whose list of running
 simulators could not be read says `"unknown"` for the exit and `"smix"`
-for an answer that is not the list, where it said `"unknown"` for both.
+for an answer that is not the list, where it said `"unknown"` for both;
+`sim settings hardware-keyboard=… --json` says `"unknown"` for the exit,
+where it said `"smix"`.
 
 ## Rust errors of a push
 
