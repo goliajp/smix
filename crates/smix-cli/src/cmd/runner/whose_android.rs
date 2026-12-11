@@ -96,44 +96,33 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         } => {
             return CliError::unjudged("a typed reason from adb for the refused forward", said);
         }
-        // a file of the workspace, adb or the device ledger of this machine
+        // a file of the workspace, adb, the device ledger of this machine,
+        // or its process table asked about a process it just started
         E::Start(
             StartError::LogDir { .. }
             | StartError::Log { .. }
             | StartError::LogHandle(_)
             | StartError::Spawn(_)
-            | StartError::Exited { .. }
             | StartError::Unwritable { .. }
             | StartError::Unreadable { .. },
         ) => Cause::Host,
+        // the instrumentation ended before it answered; whether smix saw
+        // that before or after it recorded the process is a race, and the
+        // log decides either way
+        E::Start(StartError::Exited { because, .. }) | E::Ended { because, .. } => {
+            return ended(because, said);
+        }
         // another UiAutomation client holds the accessibility connection;
         // or the runner's server, started from this machine, never answered
-        E::Ended {
-            because: EndedBecause::AnotherClient,
-            ..
-        }
-        | E::NotHealthy {
+        E::NotHealthy {
             because: EndedBecause::AnotherClient | EndedBecause::Unrecognised,
             ..
         } => Cause::Host,
         // the device's activity manager gave up on the starting process
-        E::Ended {
-            because: EndedBecause::DidNotAttach,
-            ..
-        }
-        | E::NotHealthy {
+        E::NotHealthy {
             because: EndedBecause::DidNotAttach,
             ..
         } => Cause::Device,
-        E::Ended {
-            because: EndedBecause::Unrecognised,
-            ..
-        } => {
-            return CliError::unjudged(
-                "a typed reason from the instrumentation for why it ended before the runner answered",
-                said,
-            );
-        }
         E::NoApp { screen, .. } => match no_app_screen(&screen) {
             NoAppScreen::SystemUiDown
             | NoAppScreen::NotResponding(_)
@@ -153,6 +142,24 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         // what was taken back is said after the failure; the failure decides
         E::TakenBack { error, .. } => {
             return super::whose_ios::reworded(&not_up(*error, registered), said);
+        }
+    };
+    CliError::said(cause, said)
+}
+
+/// An instrumentation that ended before the runner answered, by the cause
+/// its log names.
+fn ended(because: EndedBecause, said: String) -> CliError {
+    let cause = match because {
+        // another UiAutomation client holds the accessibility connection
+        EndedBecause::AnotherClient => Cause::Host,
+        // the device's activity manager gave up on the starting process
+        EndedBecause::DidNotAttach => Cause::Device,
+        EndedBecause::Unrecognised => {
+            return CliError::unjudged(
+                "a typed reason from the instrumentation for why it ended before the runner answered",
+                said,
+            );
         }
     };
     CliError::said(cause, said)
