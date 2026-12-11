@@ -65,28 +65,21 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     assert_eq!(defining, ["error.rs"], "where {constructor} is defined");
     found.remove("error.rs");
     let expected: BTreeMap<String, usize> = [
-        // wait-for's timeout, printed with code TIMEOUT as the changelog says
-        ("act/error.rs", 1),
         // a count of closes that each failed for a reason said on stderr
         ("cleanup_cmd.rs", 1),
-        // a capture server's status, then two arms that send it to the
-        // constructor
-        ("cmd/capsule/whose.rs", 3),
         // runner up that failed, in the result it prints
         ("cmd/host_read_back/left.rs", 1),
         // smix cleanup --left-behind with a count of failures
         ("cmd/machine.rs", 1),
-        // an arm that sends an unknown failure to the constructor
-        ("cmd/runner/whose_ios.rs", 1),
-        // the keyboard errors that read no state, and three arms that send
-        // a tool's or a lock button's words to the constructor
-        ("error/setting.rs", 4),
+        // the capture server's status answered in words only, the cause a
+        // step of capsule down keeps in its steps list
+        ("cmd/capsule/whose.rs", 1),
+        // the keyboard errors that read no state
+        ("error/setting.rs", 1),
         // a node whose failed flow named no cause
         ("federation/merge.rs", 1),
         // a node that reached no step, in the flow report it is given
         ("federation/unstarted.rs", 1),
-        // a finished result whose failure named no cause
-        ("outcome.rs", 1),
         // an element on screen with no frame to hover inside
         ("hover_cmd.rs", 1),
         // simctl's or adb's own words for a push they refused
@@ -96,8 +89,9 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 17: the 16 of the files above as the base read them, and the one of
-    // outcome.rs, read now that a test item in the middle of a file no
-    // longer hides the code after it
-    assert_eq!(found.values().sum::<usize>(), 17);
+    // 9: the 17 the base and the scan of the whole file read, less the
+    // wait-for timeout and a command's last word (now Failure::unjudged),
+    // two arms of capsule/whose.rs, the arm of whose_ios.rs and three arms
+    // of setting.rs (now CliError::unjudged_unless)
+    assert_eq!(found.values().sum::<usize>(), 9);
 }

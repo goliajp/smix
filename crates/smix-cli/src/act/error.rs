@@ -122,9 +122,13 @@ impl From<ActError> for crate::CliError {
             // the element did not come in time, and nothing read here says
             // whether the app never showed it or the selector names
             // something that is not on this screen
-            ActError::Timeout { read, .. } => {
-                Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone()).with(read)
-            }
+            ActError::Timeout { read, .. } => Failure::unjudged(
+                "whether the app never showed the element or the selector names \
+                     something not on this screen",
+                FailureCode::Timeout,
+                said.clone(),
+            )
+            .with(read),
         };
         let failure = Box::new(failure);
         if no_runner {

@@ -44,20 +44,11 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
                 error => error,
             };
             let inner = match (error, capture) {
-                (BringUpError::NotPrepared(why), Some(start)) => {
-                    match capture_cause(&start.error) {
-                        Cause::Unknown => CliError::unjudged(
-                            "a typed reason from the capture server for the status it answered the capture start with",
-                            why,
-                        ),
-                        cause @ (Cause::Flow
-                        | Cause::App
-                        | Cause::Device
-                        | Cause::Host
-                        | Cause::Smix
-                        | Cause::Server) => CliError::said(cause, why),
-                    }
-                }
+                (BringUpError::NotPrepared(why), Some(start)) => CliError::unjudged_unless(
+                    "a typed reason from the capture server for the status it answered the capture start with",
+                    crate::error::party(capture_cause(&start.error)),
+                    why,
+                ),
                 (error, _) => whose_ios::not_brought_up(error, None),
             };
             whose_ios::reworded(&inner, said)
@@ -76,7 +67,8 @@ fn capture_cause(e: &CaptureError) -> Cause {
         // an answer smix's own reading of the status line does not parse,
         // as a tool's answer that does not parse is
         CaptureError::MalformedStatus(_) => Cause::Smix,
-        // the server answered a failure and gave words for it
+        // the server answered a failure and gave words for it; a step of
+        // `capsule down` keeps this cause in the steps list
         CaptureError::Status { .. } => Cause::Unknown,
     }
 }
@@ -102,18 +94,11 @@ pub(crate) fn not_down(e: CapsuleDownError) -> CliError {
         // the steps run in order and the first that failed decides; every
         // step keeps its own cause and its own words in the steps list
         CapsuleDownError::Unfinished { first, later } => {
-            let judged = match step_cause(first) {
-                Cause::Unknown => CliError::unjudged(
-                    "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
-                    said,
-                ),
-                cause @ (Cause::Flow
-                | Cause::App
-                | Cause::Device
-                | Cause::Host
-                | Cause::Smix
-                | Cause::Server) => CliError::said(cause, said),
-            };
+            let judged = CliError::unjudged_unless(
+                "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
+                crate::error::party(step_cause(first)),
+                said,
+            );
             let steps: Vec<FailedStep> = std::iter::once(first)
                 .chain(later)
                 .map(|step| FailedStep {

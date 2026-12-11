@@ -130,6 +130,19 @@ impl CliError {
         }
     }
 
+    /// `said` as the failure of `party`, or, when no party is named, a
+    /// failure nothing at the place can judge for want of `lacking`.
+    pub(crate) fn unjudged_unless(
+        lacking: &'static str,
+        party: Option<Cause>,
+        said: impl Into<String>,
+    ) -> Self {
+        match party {
+            Some(cause) => Self::said(cause, said),
+            None => Self::unjudged(lacking, said),
+        }
+    }
+
     /// Whose failure this error is: the one judgement, wherever it is asked.
     pub(crate) fn whose(&self) -> Cause {
         match self {
@@ -212,6 +225,26 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::LockButton { source } => setting::keyboard_cause(source),
         // the enum is open: a variant added later is not judged here
         E::NonZeroExit { .. } | _ => Cause::Unknown,
+    }
+}
+
+/// The party `cause` names, and nothing for the unknown cause.
+pub(crate) fn party(cause: Cause) -> Option<Cause> {
+    match cause {
+        Cause::Unknown => None,
+        Cause::Flow | Cause::App | Cause::Device | Cause::Host | Cause::Smix | Cause::Server => {
+            Some(cause)
+        }
+    }
+}
+
+impl Failure {
+    /// A failure object nothing at the place can judge, for a place that
+    /// prints a code of its own or what it read: `lacking` names the
+    /// evidence that would say whose it is.
+    pub(crate) fn unjudged(lacking: &'static str, code: FailureCode, said: String) -> Self {
+        debug_assert!(!lacking.is_empty(), "what is lacking is named");
+        Failure::said(Cause::Unknown, code, said)
     }
 }
 

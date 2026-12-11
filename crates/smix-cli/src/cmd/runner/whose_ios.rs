@@ -180,18 +180,11 @@ pub(crate) fn not_supervised(e: SuperviseError) -> CliError {
 
 /// `said`, a sentence built around a failure judged as `inner`.
 pub(crate) fn reworded(inner: &CliError, said: String) -> CliError {
-    match inner.whose() {
-        Cause::Unknown => CliError::unjudged(
-            "a typed reason for the failure the sentence is built around, which gave words only",
-            said,
-        ),
-        cause @ (Cause::Flow
-        | Cause::App
-        | Cause::Device
-        | Cause::Host
-        | Cause::Smix
-        | Cause::Server) => CliError::said(cause, said),
-    }
+    CliError::unjudged_unless(
+        "a typed reason for the failure the sentence is built around, which gave words only",
+        crate::error::party(inner.whose()),
+        said,
+    )
 }
 
 #[cfg(test)]

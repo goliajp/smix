@@ -157,8 +157,8 @@ fn last_word(
     match (failure, done) {
         (Some(failure), _) => failed(failure),
         (None, true) => serde_json::json!({ "verb": verb, "ok": true }),
-        (None, false) => failed(&Failure::said(
-            Cause::Unknown,
+        (None, false) => failed(&Failure::unjudged(
+            "the failure the command ended in, which it said on stderr and did not hand over",
             smix_error::FailureCode::DriverError,
             UNSAID.into(),
         )),

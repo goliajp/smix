@@ -37,18 +37,11 @@ impl CliError {
 
     /// `said` for a failure of a device tool's, judged by what `e` is.
     pub(crate) fn tool_said(e: &smix_simctl::DeviceControlError, said: impl Into<String>) -> Self {
-        match super::simctl_cause(e) {
-            Cause::Unknown => CliError::unjudged(
-                "a typed reason from the device tool for the command that exited non-zero",
-                said,
-            ),
-            cause @ (Cause::Flow
-            | Cause::App
-            | Cause::Device
-            | Cause::Host
-            | Cause::Smix
-            | Cause::Server) => CliError::said(cause, said),
-        }
+        CliError::unjudged_unless(
+            "a typed reason from the device tool for the command that exited non-zero",
+            super::party(super::simctl_cause(e)),
+            said,
+        )
     }
 
     /// A failure of a simulator's keyboard in its own words, judged by
@@ -72,18 +65,11 @@ impl CliError {
 
     /// `said` for a failure of a simulator's keyboard, judged by what `e` is.
     fn keyboard_said(e: &smix_simctl::keyboard::KeyboardError, said: String) -> Self {
-        match keyboard_cause(e) {
-            Cause::Unknown => CliError::unjudged(
-                "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
-                said,
-            ),
-            cause @ (Cause::Flow
-            | Cause::App
-            | Cause::Device
-            | Cause::Host
-            | Cause::Smix
-            | Cause::Server) => CliError::said(cause, said),
-        }
+        CliError::unjudged_unless(
+            "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
+            super::party(keyboard_cause(e)),
+            said,
+        )
     }
 
     /// `said` for a record of a device smix made that was not written,
@@ -106,18 +92,11 @@ impl CliError {
     /// `said` for a failure that quotes `inner`: whose it is, is whose
     /// `inner` is.
     pub(crate) fn said_of(inner: &CliError, said: impl Into<String>) -> Self {
-        match inner.whose() {
-            Cause::Unknown => CliError::unjudged(
-                "a typed reason in the tool's error this sentence quotes",
-                said,
-            ),
-            cause @ (Cause::Flow
-            | Cause::App
-            | Cause::Device
-            | Cause::Host
-            | Cause::Smix
-            | Cause::Server) => CliError::said(cause, said),
-        }
+        CliError::unjudged_unless(
+            "a typed reason in the tool's error this sentence quotes",
+            super::party(inner.whose()),
+            said,
+        )
     }
 
     /// A failure of `adb`'s in its own words.

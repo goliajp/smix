@@ -79,16 +79,29 @@ fn bare(text: &str) -> usize {
         .count()
 }
 
-/// What each call of the constructor gives as the evidence lacking.
+/// What each call of a constructor of the unknown cause gives as the
+/// evidence lacking, in the order of the text.
 fn lacking(text: &str) -> Vec<Option<&str>> {
-    let call = ["CliError", "unjudged("].join("::");
-    text.match_indices(&call)
-        .map(|(at, _)| {
-            let argument = text[at + call.len()..].trim_start();
-            let literal = argument.strip_prefix('"')?;
-            literal.find('"').map(|end| &literal[..end])
+    let calls = [
+        ["CliError", "unjudged("],
+        ["CliError", "unjudged_unless("],
+        ["Failure", "unjudged("],
+    ]
+    .map(|call| call.join("::"));
+    let mut found: Vec<(usize, Option<&str>)> = calls
+        .iter()
+        .flat_map(|call| {
+            text.match_indices(call.as_str()).map(|(at, _)| {
+                let argument = text[at + call.len()..].trim_start();
+                let literal = argument
+                    .strip_prefix('"')
+                    .and_then(|l| l.find('"').map(|end| &l[..end]));
+                (at, literal)
+            })
         })
-        .collect()
+        .collect();
+    found.sort_by_key(|(at, _)| *at);
+    found.into_iter().map(|(_, literal)| literal).collect()
 }
 
 #[derive(Default)]
@@ -242,11 +255,17 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // act/error.rs, sentence_only: a wait that ran out of time, where
         //   nothing read says whether the app never showed the element or
         //   the selector names something not on this screen
+        // act/error.rs, From<ActError>: the same wait, printed with its
+        //   TIMEOUT code and what it read
+        // outcome.rs, last_word: the failure a command ended in, said on
+        //   stderr and not handed over
         // 10, one fewer than 11: cmd/sim_power.rs judged the emulator
         // program not starting unknown in an arm no error reached; starting
         // it fails three ways, and each is judged; 11 with act/error.rs's
-        // timeout, which printed unknown before without naming what it lacks
-        ("sim", 11),
+        // timeout, which printed unknown before without naming what it lacks;
+        // 13 with the two failure objects that named the unknown cause
+        // without the constructor
+        ("sim", 13),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(
@@ -282,4 +301,8 @@ fn a_pattern_and_a_test_are_not_places_that_build_one() {
         lacking(&named),
         vec![Some("the tool's exit status"), None, Some("")]
     );
+    let unless = ["CliError", "unjudged_unless("].join("::");
+    let failure = ["Failure", "unjudged("].join("::");
+    let others = format!("{failure}\"a read\", code, said)\n{unless}\"a code\", party, said)");
+    assert_eq!(lacking(&others), vec![Some("a read"), Some("a code")]);
 }
