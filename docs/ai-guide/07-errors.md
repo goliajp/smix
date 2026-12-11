@@ -450,10 +450,13 @@ closed it. Start a runner. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
-included) and then refused the connection or closed it before answering
-is exit 1 with `cause: "host"`: the message says the runner died
+included) and then refused the connection, reset it, or closed it before
+answering is exit 1 with `cause: "host"`: the message says the runner died
 mid-session, or that the request was sent and no answer came back, and an
-action it names may have happened on the device. The code comes from what
+action it names may have happened on the device. Whether the connection
+was refused or reset is read from the error the system gave, not from the
+words: a step of any command whose connection the runner refused or reset,
+or which found the runner gone after it had answered, is `cause: "host"`. The code comes from what
 was read from the port, not from the words of the message: a selector
 that holds the no-runner sentence does not turn a `TIMEOUT` into exit 6.
 

@@ -795,8 +795,14 @@ A port that takes the connection and closes it without the command ever
 having read an answer from it is 6 as well; for an action that is not sent
 twice the message ends `the request was sent once and not sent again`,
 and exit 6 does not show that the action did not happen. A runner that answered
-anything, its `/health` included, and then refused the connection or
-closed it before answering is 1 with `cause: host`: it was there.
+anything, its `/health` included, and then refused the connection, reset
+it, or closed it before answering is 1 with `cause: host`: it was there.
+In every command, a step whose connection the runner refused or reset
+after it had answered, or which found it gone (`runner died
+mid-session`), says `cause: host`. For the library crates: `RunnerTransportError::the_runner_reset_the_connection` is
+new, and `smix_driver::transport_cause` returns `Cause::Host` for
+`RunnerDied` and for a `FetchFailed` or `SentWithoutAnswer` whose
+connection was reset.
 
 `sim accessibility`, `sim settings`, `sim notification list` and `sim
 launch` ask a runner only when this machine records one for the device, and

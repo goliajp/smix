@@ -125,10 +125,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once is not said never to have answered.** No sentence can ask for exit
   6: a selector, an app's text or a runner's own answer that holds the
   words `SmixRunner never answered at` does not change the code. A runner
-  that answered `/health` and then refused the connection or closed it
-  before answering is exit 1 with `cause: "host"` (`smix run` exited 6 for
-  the first of the two in 26); the message says the runner died
-  mid-session, or that the request was sent and no answer came back. A
+  that answered `/health` and then refused the connection, reset it, or
+  closed it before answering is exit 1 with `cause: "host"` (`smix run`
+  exited 6 for the first of these in 26); the message says the runner died
+  mid-session, or that the request was sent and no answer came back. In
+  every command, a step whose connection the runner refused or reset after
+  it had answered, or which found it gone, says `cause: "host"`; a reset
+  is read from the error's kind, not its words. A
   port that takes the connection and closes it with nothing ever read
   from it has no runner behind it: exit 6 from every command that does its
   work through a runner, where the 26 commands other than `smix run`
@@ -143,6 +146,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SentWithoutAnswer` or `FetchFailed`), and `RunnerDied` for a refused
   connection after any answer, `/health` included (it returned
   `Unreachable` when only `/health` had answered);
+  `RunnerTransportError::the_runner_reset_the_connection()` is new, and
+  `smix_driver::transport_cause` returns `Cause::Host` for `RunnerDied`
+  (it returned `Cause::Smix`) and for a `FetchFailed` or
+  `SentWithoutAnswer` whose connection was reset (`Cause::Smix` and
+  `Cause::Unknown`);
   `smix_capsule::runner::ScreenshotError::NoRunner` begins its sentence
   with `SmixRunner never answered at http://127.0.0.1:<port>: `. No public
   error type gained a variant. `smix_adapter_maestro::StoppedAt` stays
@@ -1202,7 +1210,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   with exit 1 (`cause: "flow"`) instead of counting no emulator at all. For
   the library crates: `smix_capsule::budget::RoomError::BadAvdHomeOnly`,
   `smix_capsule::budget::RoomError::NoAvdHome` and
-  `smix_capsule::budget::avd_home_only` are new.
+  `smix_capsule::budget::avd_home_only` are new. `smix sim budget` says
+  when the variable is in effect and names the running emulators it left
+  out of the count: a line of its own in text, and `avdHomeOnly`,
+  `avdHome` and `notCounted` (each with `serial` and `avd`) with `--json`.
+  For the library crates: `smix_capsule::budget::weighed`, which returns
+  `smix_capsule::budget::Weighed` (what `running` returns, with
+  `avd_home_only: Option<AvdHomeOnly>`), and the structs
+  `smix_capsule::budget::AvdHomeOnly` (`home`, `not_counted`) and
+  `smix_capsule::budget::NotCounted` (`serial`, `avd`) are new.
 
 - `smix --version --json` prints one object and exits 0: `ok`, `version`,
   `commit` (`null` where the build does not know it), `wireSchema.supports`
