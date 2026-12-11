@@ -13,18 +13,22 @@
 //! only once it has that answer; the second is written when smix's own
 //! call reaches the stand-in, which smix sends only after a reading at
 //! which the count had reached ten seconds. Load can only lengthen the
-//! span. The one way it comes out short is the grain of a file's
-//! modification time, which `GRAIN` allows for.
+//! span. It comes out short only by how a file's modification time is
+//! taken, which `GRAIN` allows for, or by the wall clock being stepped back
+//! during the ten seconds (the stamps use the wall clock, smix a monotonic
+//! one), which this test accepts as a limit.
 
 /// How long smix has to see an emulator say it is booted before it makes a
 /// call of its own. Written here rather than read from smix, so a change to
 /// smix's rule is seen by these tests.
 pub(super) const HELD: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The step of a file's modification time: nanoseconds on APFS, one kernel
-/// tick (10 ms or less) on ext4 and tmpfs. Both stamps come from the same
-/// clock, so the span is off by less than one step.
-pub(super) const GRAIN: std::time::Duration = std::time::Duration::from_millis(20);
+/// How far a file's modification time can lag the moment it was written:
+/// nanoseconds on APFS; on ext4 and tmpfs a coarse clock that one CPU
+/// advances, which can go stale for longer than a tick when that CPU is
+/// descheduled on a loaded virtual machine. smix reads the device once a
+/// second, so a rule shortened by a whole reading still shows below this.
+pub(super) const GRAIN: std::time::Duration = std::time::Duration::from_millis(250);
 
 fn first_booted(gone: &str) -> String {
     format!("{gone}.first-booted")
