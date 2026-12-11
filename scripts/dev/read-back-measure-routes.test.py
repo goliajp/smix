@@ -168,6 +168,9 @@ def main() -> int:
         assert len(runs) == 2 and runs[1].startswith(f"MEASURE {rid} run=1 "), (rid, out.stdout)
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
         assert " said={" in runs[1], runs[1]
+        # the interval the watch kept, from its own stamps
+        kept = re.search(r" interval_ms_median=(\d+) interval_ms_max=(\d+) ", runs[1])
+        assert kept and 0 < int(kept[1]) <= int(kept[2]), runs[1]
     m2 = [l for l in lines(out, "MEASURE M2 round=") if " state=" in l]
     assert len(m2) == 2, out.stdout
     assert lines(out, "MEASURE M2 round=1 control=") == [

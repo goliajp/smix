@@ -76,7 +76,7 @@ measure_boot_services_once() {
     printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$state" "${id:-unread}" "$power" "$window" >>"$OUT/M6-$label.tsv"
     sleep "$BOOT_POLL_S"
   done
-  reading "M6 boot=$label polls=$n power_first_ms=$first_p window_first_ms=$first_w states=$(cut -f2 "$OUT/M6-$label.tsv" | sort -u | tr '\n' ',') boot_ids_read=$(cut -f3 "$OUT/M6-$label.tsv" | grep -vc unread) boot_ids_distinct=$(cut -f3 "$OUT/M6-$label.tsv" | grep -v unread | sort -u | grep -c .) raw=$OUT/M6-$label.tsv"
+  reading "M6 boot=$label polls=$n power_first_ms=$first_p window_first_ms=$first_w states=$(cut -f2 "$OUT/M6-$label.tsv" | sort -u | tr '\n' ',') boot_ids_read=$(cut -f3 "$OUT/M6-$label.tsv" | grep -vc unread) boot_ids_distinct=$(cut -f3 "$OUT/M6-$label.tsv" | grep -v unread | sort -u | grep -c .) $(tick_intervals "$OUT/M6-$label.tsv") raw=$OUT/M6-$label.tsv"
 }
 
 # measure_boot_services_control <label>: 30 s after that boot returned, both

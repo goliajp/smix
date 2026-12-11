@@ -62,3 +62,11 @@ try:
     print("-" if v is None else v if isinstance(v, str) else json.dumps(v, separators=(",", ":")))
 except (ValueError, KeyError, IndexError, TypeError):
     print("-")' "$1" "$2"; }
+
+# tick_intervals <file>: the median and the longest gap between the
+# millisecond stamps in the file's first column, the interval a poll
+# actually kept, which a slow read can stretch past the one it asked for
+tick_intervals() { python3 -c 'import sys
+t = [int(l.split()[0]) for l in open(sys.argv[1]) if l.strip()]
+d = sorted(b - a for a, b in zip(t, t[1:]))
+print("interval_ms_median=%s interval_ms_max=%s" % ((d[len(d) // 2], d[-1]) if d else ("-", "-")))' "$1"; }

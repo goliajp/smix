@@ -149,7 +149,7 @@ watch_after() {
     fi
     pause_ms $((start + n * every - $(now_ms)))
   done
-  WATCHED="first=${first:-none} asked=$asked asked_ms=${seen:-never} left_ms=$left left_to=$to reads=$n unread=$unread${turned:+ turned_back_ms=$turned}"
+  WATCHED="first=${first:-none} asked=$asked asked_ms=${seen:-never} left_ms=$left left_to=$to reads=$n unread=$unread${turned:+ turned_back_ms=$turned} $(tick_intervals "$OUT/$tag.ticks")"
   WATCH_LEFT="$left" WATCH_TURNED="$turned"
 }
 

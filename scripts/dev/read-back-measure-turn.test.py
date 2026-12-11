@@ -16,6 +16,7 @@ device check's order; every stand-in adb call names the serial.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,8 @@ def main() -> int:
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     pushes = lines(out, "MEASURE M9-push round=")
     assert len(pushes) == 2 and all("push_exit=0 listed_after_ms=" in l and "=none" not in l for l in pushes), pushes
+    assert all(re.search(r" reads=1 interval_ms_median=- interval_ms_max=-$| interval_ms_median=\d+ interval_ms_max=\d+$", l)
+               for l in pushes), pushes
     assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 1, adb
     every_adb_call_names_the_serial(adb)
 

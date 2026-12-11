@@ -13,6 +13,7 @@ the serial smix answered.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -100,6 +101,9 @@ def main() -> int:
     m6 = lines(out, "MEASURE M6 boot=")
     assert len(m6) == 6, out.stdout
     assert not [l for l in m6 if "power_first_ms=none" in l or "window_first_ms=none" in l], m6
+    # the interval the poll kept, read from its own stamps: never under the 200 ms it sleeps
+    kept = [re.search(r" interval_ms_median=(\d+) interval_ms_max=(\d+) ", l) for l in m6]
+    assert all(k and 200 <= int(k[1]) <= int(k[2]) for k in kept), m6
     assert len(lines(out, "MEASURE M6-control boot=")) == 6, out.stdout
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     assert len([c for c in smix if c.startswith("sim boot")]) == 6, smix

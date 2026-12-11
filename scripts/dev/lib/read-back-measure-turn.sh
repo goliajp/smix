@@ -167,11 +167,13 @@ measure_push() {
     printf '{"message":{"notification":{"title":"Measure %s","body":"one"},"data":{"kind":"measure"}}}' "$k" >"$OUT/M9-push-$k.payload.json"
     msmix "M9-push-$k" 90 sim push --device "$SERIAL" --app "$FIXTURE_PKG" --payload "$OUT/M9-push-$k.payload.json"
     rc="$RC" t0="$(now_ms)" listed=none n=0
+    : >"$OUT/M9-push-$k.ticks"
     while t=$(($(now_ms) - t0)) && [ "$t" -lt "$PUSH_WATCH_MS" ]; do
       n=$((n + 1))
+      echo "$t" >>"$OUT/M9-push-$k.ticks"
       if push_listed "Measure $k"; then listed=$t && break; fi
       sleep 0.1
     done
-    reading "M9-push round=$k push_exit=$rc listed_after_ms=$listed reads=$n"
+    reading "M9-push round=$k push_exit=$rc listed_after_ms=$listed reads=$n $(tick_intervals "$OUT/M9-push-$k.ticks")"
   done
 }
