@@ -101,7 +101,7 @@ fn device(
          *'settings put system font_scale 1.15') echo 1.15 > value ;;\n  \
          *'settings put system font_scale 1.0') touch restored; {} ;;\n  \
          *'settings get system font_scale') \
-         if [ -e restored ]; then {}; else cat value; grep -q 1.15 value && touch set; fi ;;\n  \
+         if [ -e restored ]; then {}; else cat value; if grep -q 1.15 value; then touch set; fi; fi ;;\n  \
          *) exit 64 ;;\nesac\n",
         dir.display(),
         row.on_restore,
@@ -143,8 +143,13 @@ async fn drive(row: &Row, serial: &str) {
         Err(other) => panic!("{}: the run failed with no structured failure: {other}", row.name),
         Ok(_) => panic!("{}: the setting was not put back and the run passed", row.name),
     };
+    // the script hears the put-back only where the adb after the set is it
+    let asked = match row.adb {
+        AdbAfterSet::Script => dir.path().join("restored").exists(),
+        AdbAfterSet::NotHad | AdbAfterSet::NotThere => dir.path().join("set").exists(),
+    };
     assert!(
-        dir.path().join("restored").exists(),
+        asked,
         "{}: putting the scale back was never asked: {}",
         row.name,
         failure.message
