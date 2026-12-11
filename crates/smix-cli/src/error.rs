@@ -271,6 +271,8 @@ pub(crate) use device::adb_whose;
 pub(crate) use steps::FailedStep;
 
 #[cfg(test)]
+mod shipped;
+#[cfg(test)]
 mod unjudged;
 #[cfg(test)]
 mod unknown_named;

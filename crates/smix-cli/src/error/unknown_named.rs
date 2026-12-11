@@ -42,7 +42,7 @@ fn named(dir: &Path, root: &Path, into: &mut BTreeMap<String, usize>, files: &mu
         }
         *files += 1;
         let text = std::fs::read_to_string(&path).expect("a source file reads");
-        let count = super::unjudged::shipped(&text).matches(&unknown()).count();
+        let count = super::shipped::shipped(&text).matches(&unknown()).count();
         if count > 0 {
             into.insert(relative, count);
         }
@@ -85,6 +85,8 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
         ("federation/merge.rs", 1),
         // a node that reached no step, in the flow report it is given
         ("federation/unstarted.rs", 1),
+        // a finished result whose failure named no cause
+        ("outcome.rs", 1),
         // an element on screen with no frame to hover inside
         ("hover_cmd.rs", 1),
         // simctl's or adb's own words for a push they refused
@@ -94,5 +96,8 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    assert_eq!(found.values().sum::<usize>(), 16);
+    // 17: the 16 of the files above as the base read them, and the one of
+    // outcome.rs, read now that a test item in the middle of a file no
+    // longer hides the code after it
+    assert_eq!(found.values().sum::<usize>(), 17);
 }

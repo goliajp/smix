@@ -15,6 +15,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::shipped::shipped;
+
 type ByFamily = BTreeMap<&'static str, usize>;
 
 /// The command families and the source paths each owns; a file none of
@@ -54,14 +56,6 @@ fn family(path: &str) -> &'static str {
         .iter()
         .find(|(_, owns)| owns.iter().any(|prefix| path.starts_with(prefix)))
         .map_or("sim", |(name, _)| name)
-}
-
-/// The code of a file that ships: what stands before its test module.
-pub(super) fn shipped(text: &str) -> &str {
-    // split so that a scanner of shipped code does not read this literal as
-    // the start of a test module
-    let marker = concat!("\n#[cfg", "(test)]");
-    text.find(marker).map_or(text, |at| &text[..at])
 }
 
 /// Whether the text after the variant's name binds it in a pattern: a
@@ -127,8 +121,8 @@ fn count(dir: &Path, root: &Path, into: &mut Counted) {
         let text = std::fs::read_to_string(&path).expect("a source file reads");
         let text = shipped(&text);
         let family = family(&relative);
-        *into.bare.entry(family).or_default() += bare(text);
-        for reason in lacking(text) {
+        *into.bare.entry(family).or_default() += bare(&text);
+        for reason in lacking(&text) {
             *into.unjudged.entry(family).or_default() += 1;
             if reason.is_none_or(|said| said.trim().is_empty()) {
                 into.unnamed.push(relative.clone());
@@ -279,7 +273,7 @@ fn a_pattern_and_a_test_are_not_places_that_build_one() {
     let arm = format!("Kind::Emulator => {variant}(why),\n");
     assert_eq!(bare(&arm), 1);
     let tested = format!("fn a() {{}}\n#[cfg(test)]\nmod tests {{ {variant}(x) }}\n");
-    assert_eq!(bare(shipped(&tested)), 0);
+    assert_eq!(bare(&shipped(&tested)), 0);
     let call = ["CliError", "unjudged("].join("::");
     let named = format!(
         "{call}\"the tool's exit status\", said)\n{call}\n    why, said)\n{call}\"\", said)"
