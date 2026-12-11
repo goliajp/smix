@@ -13,7 +13,9 @@ use std::path::PathBuf;
 use std::process::Output;
 
 use super::a_device_change_is_read_back::{Host, listed};
-use super::a_runner_failure_says_whose_it_is::{Row, driven, host, leases, registered, smix_on};
+use super::a_json_answer_is_one_object::object;
+use super::a_runner_failure_says_whose_it_is::{Row, host, leases, registered, smix_on};
+use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use smix_simctl::registry::DeviceKind;
 
