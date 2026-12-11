@@ -192,7 +192,9 @@ def the_decision() -> None:
 def android_a() -> None:
     # the command answers 600 ms after it was asked and the sticky process
     # is back 150 ms after the answer: counted from the answer that is
-    # under 600, counted from the ask it would be at least 750
+    # under 600, counted from the ask it would be at least 750. No lower
+    # bound: the stand-in's own exit and msmix's bookkeeping after it come
+    # before the stamp of the answer, so a look can read it back under 150
     run, logs = drive("measure_once_android_a", REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="150",
                       TERMINATE_TAKES_MS="600")
     out = run.stdout
@@ -206,7 +208,7 @@ def android_a() -> None:
     assert re.search(r"^MEASURE M11-android round=1 act_at_ms=200 act=\"and_push\" act_exit=0", out, re.M), out
     assert [r[1] for r in rounds(out, "M12-idle")] == ["no", "yes"], out
     s = summary(out, "M12")
-    assert s["rounds"] == "2" and s["back"] == "2" and 150 <= int(s["longest_back_ms"]) < 600, s
+    assert s["rounds"] == "2" and s["back"] == "2" and int(s["longest_back_ms"]) < 600, s
     answered = re.findall(r"^MEASURE M12-sticky round=\d+ counted-from=answer answered_ms=(\d+)$", out, re.M)
     assert len(answered) == 2 and all(int(ms) >= 600 for ms in answered), out
     every_adb_call_names_the_serial(logs)
