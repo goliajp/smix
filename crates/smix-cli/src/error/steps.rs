@@ -4,6 +4,7 @@
 use smix_error::Cause;
 
 /// One failed step: its name, whose failure it is, and its own sentence.
+#[derive(Debug)]
 pub(crate) struct FailedStep {
     pub(crate) step: &'static str,
     pub(crate) cause: Cause,
@@ -12,7 +13,7 @@ pub(crate) struct FailedStep {
 
 /// The `steps` field: one `{step, cause, message}` a failed step, in the
 /// order the steps ran.
-pub(super) fn listed(steps: &[FailedStep]) -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn listed(steps: &[FailedStep]) -> serde_json::Map<String, serde_json::Value> {
     let listed: Vec<serde_json::Value> = steps
         .iter()
         .map(|s| {

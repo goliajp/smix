@@ -2,6 +2,7 @@
 //! first one was. A failure built from several takes the cause of the
 //! first that failed.
 
+use crate::error::FailedStep;
 use smix_adb::forwarding::ReverseError;
 use smix_adb::shutdown::{InventoryError, StopError};
 use smix_capsule::reconcile::CloseFailure;
@@ -13,6 +14,8 @@ use smix_error::Cause;
 pub(crate) struct Failures {
     count: usize,
     first: Option<Option<Cause>>,
+    /// Those added with their own words, in the order they failed.
+    steps: Vec<FailedStep>,
 }
 
 impl Failures {
@@ -20,6 +23,22 @@ impl Failures {
     pub(crate) fn add(&mut self, party: Option<Cause>) {
         self.count += 1;
         self.first.get_or_insert(party);
+    }
+
+    /// One more that failed, for `party`, kept as a step with `said`.
+    pub(crate) fn said(&mut self, step: &'static str, party: Option<Cause>, said: String) {
+        self.add(party);
+        self.steps.push(FailedStep {
+            step,
+            // a party nobody named is the unknown cause the failure says
+            cause: party.unwrap_or(Cause::Unknown),
+            message: said,
+        });
+    }
+
+    /// Those that failed with their own words.
+    pub(crate) fn steps(&self) -> &[FailedStep] {
+        &self.steps
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -33,9 +52,12 @@ impl Failures {
 
     /// These, then `later`'s: the first of these decides when there is one.
     pub(crate) fn then(self, later: Failures) -> Failures {
+        let mut steps = self.steps;
+        steps.extend(later.steps);
         Failures {
             count: self.count + later.count,
             first: self.first.or(later.first),
+            steps,
         }
     }
 }

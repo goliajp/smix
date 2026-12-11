@@ -23,8 +23,9 @@ use smix_lease::{CleanupAction, HolderProbe, Lease, Resource, Row, owners};
 pub(crate) struct Selection {
     pub take: Vec<Resource>,
     pub keep: Vec<(String, String)>,
-    /// The owner's resources were kept because the holder could not be read.
-    pub unverified: bool,
+    /// The owner's resources were kept because the holder could not be
+    /// read: why, as their lines say it.
+    pub unverified: Option<String>,
 }
 
 /// Whether the holder is still running, or why that could not be read.
@@ -72,7 +73,7 @@ pub(crate) fn select(
         }
     }
     // the caller asks only about a device where the owner has something
-    let unverified = holder_alive.is_err();
+    let unverified = holder_alive.err().map(|why| unreadable_holder(lease, &why));
     Selection {
         take,
         keep,
@@ -148,8 +149,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
             crate::ledger_walk::Entry::Absent => continue,
             // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed.add(Some(Cause::Host));
                 eprintln!("{said}");
+                failed.said("ledger", Some(Cause::Host), said);
                 continue;
             }
         };
@@ -157,8 +158,9 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
             Ok(rows) => rows,
             // the file of this machine's that says whose the rows are
             Err(e) => {
-                failed.add(Some(Cause::Host));
-                eprintln!("{id}: whose rows these are could not be read: {e}");
+                let said = format!("{id}: whose rows these are could not be read: {e}");
+                eprintln!("{said}");
+                failed.said("owners", Some(Cause::Host), said);
                 continue;
             }
         };
@@ -167,9 +169,9 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let sel = select(&lease, &rows, owner, held);
-        if sel.unverified {
+        if let Some(why) = &sel.unverified {
             // the process table of this machine did not answer for the holder
-            failed.add(Some(Cause::Host));
+            failed.said("holder", Some(Cause::Host), format!("{id}: {why}"));
         }
         let mine = Lease {
             resources: sel.take.iter().cloned().map(Row::Known).collect(),
@@ -194,8 +196,9 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
                     }
                 }
                 Some(Err((party, said))) => {
-                    failed.add(party);
-                    println!("{id}: did not close {kind} — {said}");
+                    let said = format!("{id}: did not close {kind} — {said}");
+                    println!("{said}");
+                    failed.said(kind, party, said);
                 }
                 None => {}
             }
@@ -211,9 +214,10 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let Some(party) = failed.first() else {
         return ExitCode::SUCCESS;
     };
+    // with --json the lines above are not printed; the steps carry them
     let said = format!(
-        "{owner}: {count} resource(s) could not be closed; each is said on stderr \
-         (what stopped each close is not read into this object)"
+        "{owner}: {count} resource(s) could not be closed; each is listed in steps \
+         with its own cause and words"
     );
     // the first close that did not happen decides, as in every command that
     // fails for several reasons
@@ -226,6 +230,7 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
             said,
         ),
     }
+    .with(crate::error::steps_listed(failed.steps()))
     .print();
     ExitCode::from(1)
 }
@@ -436,7 +441,10 @@ mod tests {
             "resources were taken while the holder could not be read: {:?}",
             sel.take
         );
-        assert!(sel.unverified, "kept without counting as a failure");
+        assert!(
+            sel.unverified.is_some(),
+            "kept without counting as a failure"
+        );
         assert!(
             sel.keep
                 .iter()

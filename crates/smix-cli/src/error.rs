@@ -309,7 +309,7 @@ mod device;
 mod setting;
 mod steps;
 pub(crate) use device::adb_whose;
-pub(crate) use steps::FailedStep;
+pub(crate) use steps::{FailedStep, listed as steps_listed};
 
 #[cfg(test)]
 mod shipped;
