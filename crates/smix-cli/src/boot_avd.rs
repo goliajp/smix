@@ -68,8 +68,9 @@ fn no_avd_on_record(serial: &str) -> String {
 mod tests {
     use super::*;
 
-    // The rows at emulator-5554 on the day this went wrong.
-    const AT_5554: &[(&str, &str)] = &[
+    // The shape of the rows at one emulator serial on the day this went
+    // wrong, the serial moved to a port no emulator takes.
+    const AT_ONE_SERIAL: &[(&str, &str)] = &[
         ("android", "sim-smix-android-01"),
         ("emu5554", "sim-smix-android-01"),
         ("emulator-6554", "qip-consumer-36"),
@@ -78,7 +79,7 @@ mod tests {
 
     #[test]
     fn a_serial_several_avds_have_run_on_names_none_of_them() {
-        let err = avd_to_start("emulator-6554", "emulator-6554", None, AT_5554).unwrap_err();
+        let err = avd_to_start("emulator-6554", "emulator-6554", None, AT_ONE_SERIAL).unwrap_err();
         assert_eq!(err.whose(), Cause::Flow);
         let err = err.to_string();
         assert!(err.contains("2 AVDs"), "{err}");
@@ -108,7 +109,7 @@ mod tests {
                 "sim-smix-android-01",
                 "emulator-6554",
                 Some(Some("sim-smix-android-01")),
-                AT_5554
+                AT_ONE_SERIAL
             )
             .unwrap(),
             "sim-smix-android-01"
@@ -121,7 +122,7 @@ mod tests {
         assert_eq!(err.whose(), Cause::Flow);
         assert!(err.to_string().contains("no AVD name on record"), "{err}");
         // a row with no name is this machine's record, not the caller's writing
-        let err = avd_to_start("x", "emulator-6570", Some(None), AT_5554).unwrap_err();
+        let err = avd_to_start("x", "emulator-6570", Some(None), AT_ONE_SERIAL).unwrap_err();
         assert_eq!(err.whose(), Cause::Host);
         assert!(err.to_string().contains("no AVD name on record"), "{err}");
     }

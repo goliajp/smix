@@ -6,7 +6,7 @@
 use super::a_device_change_is_read_back::{Host, done};
 use super::a_scope_is_taken_in_turn::text;
 
-const OVER_TCP: &str = "192.168.1.20:5555";
+const OVER_TCP: &str = "192.168.1.20:6555";
 const ADB: &str = "devices*) echo 'List of devices attached'; exit 0;;";
 
 fn listed(host: &Host, alias: &str) -> Option<serde_json::Value> {

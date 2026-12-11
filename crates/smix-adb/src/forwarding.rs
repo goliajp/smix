@@ -140,8 +140,9 @@ fn device_is_gone(stderr: &str) -> bool {
 mod tests {
     use super::device_is_gone;
 
-    /// Verbatim from adb, 2026-09-23, `-s emulator-5554` with nothing
-    /// attached and with a route that was never opened.
+    /// The shape of what adb printed on 2026-09-23 for a serial with
+    /// nothing attached and for a route that was never opened; the serial
+    /// is moved to a port no emulator takes.
     #[test]
     fn only_a_missing_device_reads_as_a_close_that_already_happened() {
         assert!(device_is_gone("adb: device 'emulator-6554' not found\n"));

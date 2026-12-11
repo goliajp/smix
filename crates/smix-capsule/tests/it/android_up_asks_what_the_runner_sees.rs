@@ -109,7 +109,7 @@ fn a_runner_seeing_only_some_other_app_is_stale() {
         panic!(
             "the runner listed com.other.app while \
              dev.smix.fixture was in front, and this said its view was \
-             current — that is the emulator-6554 reproduction, and it is \
+             current — that is the reproduction on a real emulator, and it is \
              exactly what `automation_sees_an_app` cannot tell apart, \
              because the stale window is a readable application window"
         );

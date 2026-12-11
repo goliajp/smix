@@ -41,8 +41,8 @@ fn a_relay_on_the_port_is_asked_about_rather_than_refused() {
 
 #[test]
 fn adb_forwards_are_read_by_local_port_not_remote() {
-    // Verbatim from `adb forward --list` on the machine where this
-    // was found. Every row's remote is 28080, so a parser reading
+    // The shape of `adb forward --list` on the machine where this was
+    // found, the serials moved to ports no emulator takes. Every row's remote is 28080, so a parser reading
     // the wrong column agrees with everything.
     let text = "emulator-6556 tcp:28080 tcp:28080\n\
                     emulator-6556 tcp:22089 tcp:28080\n\

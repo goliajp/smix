@@ -24,8 +24,9 @@ fn an_avd_still_in_the_slot_it_was_registered_on_is_addressed_there() {
 
 #[test]
 fn an_avd_that_moved_slots_is_followed_not_looked_up_by_slot() {
-    // This machine, 2026-09-23: the row says 5554, the AVD is on
-    // 5556, and 5554 now hosts somebody else's emulator.
+    // The shape of this machine on 2026-09-23, every port moved up by
+    // 1000: the row says one slot, the AVD is on the next, and the
+    // first slot now hosts somebody else's emulator.
     let out = emulator_address(
         Some("a-01"),
         "emulator-6554",

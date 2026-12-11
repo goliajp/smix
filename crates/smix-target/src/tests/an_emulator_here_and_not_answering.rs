@@ -7,7 +7,7 @@ use smix_simctl::registry::{EmulatorAddress, Unanswering};
 
 use super::{Fake, host};
 
-/// What the alias `pixel` (AVD `pixel_avd`, registered on emulator-5554)
+/// What the alias `pixel` (AVD `pixel_avd`, registered on emulator-6554)
 /// is answered with.
 fn pixel(fake: &Fake) -> EmulatorAddress {
     let h = host(fake);
