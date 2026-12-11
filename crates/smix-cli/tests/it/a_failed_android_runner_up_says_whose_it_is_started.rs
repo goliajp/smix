@@ -22,6 +22,15 @@ const TAKEN: &str = "java.lang.IllegalStateException: UiAutomationService \
 /// attach in time.
 pub(super) const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed to attach";
 
+/// A stand-in's command that puts a directory where its own log is, so the
+/// log cannot be read as a file.
+fn a_directory_for_the_log() -> String {
+    format!("l=.smix/runner/runner-{EMULATOR}.log; rm -f \"$l\" && mkdir \"$l\"")
+}
+
+/// What the system says reading a directory as a file.
+const A_DIRECTORY: &str = "Is a directory (os error 21)";
+
 /// A port of the test's own that answers 200 to every request.
 fn a_port_that_answers() -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -145,6 +154,26 @@ fn ended_saying_nothing_known() -> Said {
     Said { out, says }
 }
 
+fn ended_with_an_unread_log() -> Said {
+    let (out, port) = started(
+        "up-ended-unread",
+        &once_recorded(&format!("{}; exit 1", a_directory_for_the_log())),
+        "30",
+    );
+    let says = sentence::ended(&port, &sentence::log_unread(A_DIRECTORY), "");
+    Said { out, says }
+}
+
+fn never_answered_with_an_unread_log() -> Said {
+    let (out, port) = started(
+        "up-timed-out-unread",
+        &format!("{}; exec sleep 30", a_directory_for_the_log()),
+        "1",
+    );
+    let says = sentence::not_healthy(&port, &sentence::log_unread(A_DIRECTORY), "");
+    Said { out, says }
+}
+
 fn never_answered() -> Said {
     let (out, port) = started("up-timed-out", "exec sleep 30", "1");
     let says = sentence::not_healthy(&port, "", "");
@@ -171,7 +200,7 @@ fn never_answered_unattached() -> Said {
     Said { out, says }
 }
 
-const ROWS: [Row; 8] = [
+const ROWS: [Row; 10] = [
     Row {
         origin: "smix-capsule runner_android/up.rs:up_with_options (replaced runner, adb exited)",
         fails: "adb ends `am force-stop` of the runner being replaced in failure",
@@ -203,10 +232,22 @@ const ROWS: [Row; 8] = [
         drive: ended_saying_nothing_known,
     },
     Row {
+        origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (ended, log unread)",
+        fails: "the instrumentation ended and its log could not be read",
+        cause: "unknown",
+        drive: ended_with_an_unread_log,
+    },
+    Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out)",
-        fails: "the runner's server did not answer /health in the time given",
-        cause: "host",
+        fails: "no answer in time, and the log names no cause smix knows",
+        cause: "unknown",
         drive: never_answered,
+    },
+    Row {
+        origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out, log unread)",
+        fails: "no answer in time, and the instrumentation's log could not be read",
+        cause: "unknown",
+        drive: never_answered_with_an_unread_log,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out, another client)",
@@ -225,7 +266,7 @@ const ROWS: [Row; 8] = [
 #[test]
 fn a_failed_android_runner_up_says_whose_failure_it_is_once_it_starts_something() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 8);
+    assert_eq!(ROWS.len(), 10);
 }
 
 /// The place and cause of each row, for the list of every place.

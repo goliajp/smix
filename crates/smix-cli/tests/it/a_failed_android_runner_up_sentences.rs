@@ -99,6 +99,12 @@ pub(super) const NOT_ATTACHED: &str = " Android gave up starting the runner's pr
      machine or device can exceed. Nothing is wrong with the runner; bring it up again once the \
      load has come down.";
 
+/// The words a sentence carries after it when the instrumentation's log
+/// could not be read; `words` are the system's.
+pub(super) fn log_unread(words: &str) -> String {
+    format!(" The instrumentation's log could not be read: {words}.")
+}
+
 /// The instrumentation ended with exit status 1 before the runner on `port`
 /// answered; `because` is one of the causes above or empty, `tail` its log.
 pub(super) fn ended(port: &str, because: &str, tail: &str) -> String {
