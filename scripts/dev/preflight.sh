@@ -426,6 +426,8 @@ python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
 python3 scripts/dev/read-back-adb-state.test.py
 # The measurements' raw adb calls go out only to smix's own AVD.
 python3 scripts/dev/read-back-measure-adb.test.py
+# The runner-death measurement reads the fixture's count only with no runner up.
+python3 scripts/dev/read-back-measure-android.test.py
 # The route measurements see a value turn back, and say when they cannot.
 python3 scripts/dev/read-back-measure-routes.test.py
 # The iOS measurements print their readings, and unjudged when a control cannot read.
