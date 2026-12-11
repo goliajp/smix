@@ -10,7 +10,11 @@
 # `get-state` (read-back-adb-state.sh), and "not there" is a reading.
 #
 # The job sets SMIX, OUT, SMIX_E2E_ANDROID (the AVD) and, for the kinds
-# that boot before they call in here, SERIAL from smix's own answer.
+# that boot before they call in here, SERIAL from smix's own answer. For
+# the reboots it also sets MEASURE_REBOOT_WINDOW, a file that exists only
+# while a guest reboot is under way, next to which the emulator process
+# read at each boot is kept (`.pid`): the wrapper the job runs smix
+# through lets `sim launch` reach an emulator adb does not list only then.
 # shellcheck disable=SC2153  # SERIAL, SMIX, OUT are the job's
 
 BOOT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -150,20 +154,31 @@ m7_three() {
   done
 }
 
-# m7_round <round>: one guest reboot under the three commands, read once a second
+# boot_pid <label>: the emulator process of the boot just made, kept for the wrapper
+boot_pid() {
+  emu_pid >"${MEASURE_REBOOT_WINDOW:?}.pid"
+  reading "M7 boot=$1 emulator_pid_at_boot=$(cat "$MEASURE_REBOOT_WINDOW.pid")"
+}
+
+# m7_round <round>: one guest reboot under the three commands, read once a
+# second; the window is open from right before the reboot until adb lists
+# the serial as a device again, or the round ends
 m7_round() {
-  local r="$1" id0 id t0 state user sent=0 end
+  local r="$1" id0 id t0 state user sent=0 away=0 end
   named_round
   id0="$(boot_id)"
   m7_three "$r" before
   if [ "$(mfield "M7-$r-before-launch" 'r["ok"]')" != True ]; then
     unjudged "M7 round=$r the control: sim launch before the reboot did not answer ok: $(one_line "$OUT/M7-$r-before-launch.json")"
   fi
+  : >"${MEASURE_REBOOT_WINDOW:?}"
   MADB_DEADLINE=30 madb_do "$SERIAL" reboot
   t0=$SECONDS end=$((SECONDS + REBOOT_WATCH_S))
   : >"$OUT/M7-$r.tsv"
   while [ "$SECONDS" -lt "$end" ]; do
     state="$(adb_state)" id=unread user=unread
+    [ "$state" = device ] || away=1
+    [ "$state" != device ] || [ "$away" = 0 ] || rm -f "${MEASURE_REBOOT_WINDOW:?}"
     if [ "$state" = device ]; then
       named_round
       id="$(boot_id)" user="$(user_state)"
@@ -176,6 +191,7 @@ m7_round() {
     [ "$state" != device ] || [ -z "$id" ] || [ "$id" = "$id0" ] || [ "$user" != RUNNING_UNLOCKED ] || break
     sleep 1
   done
+  rm -f "${MEASURE_REBOOT_WINDOW:?}"
   reading "M7 round=$r boot_id_before=$id0 seconds=$((SECONDS - t0)) window_seen=$sent emulator_pid=$(emu_pid) last=$(tail -1 "$OUT/M7-$r.tsv" | tr '\t' ',') raw=$OUT/M7-$r.tsv"
 }
 
@@ -184,9 +200,11 @@ m7_round() {
 # for the next, and the last one leaves it off
 measure_reboot() {
   local r
+  boot_pid job
   for r in $(seq 1 "$REBOOT_ROUNDS"); do
     if [ -z "$(emu_pid)" ]; then
       m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 0; }
+      boot_pid "m7-$r"
     fi
     m7_round "$r"
   done

@@ -9,7 +9,9 @@ emulator process named for this run alone. No device is asked.
 
 Checked: the readings appear for a scripted outcome; a control that reads
 the same outcome prints MEASURE-UNJUDGED; every stand-in adb call names
-the serial smix answered.
+the serial smix answered; the reboot window file exists from the reboot
+until adb lists the serial again or the round ends, and the emulator
+process kept next to it is the one running.
 """
 
 import os
@@ -34,11 +36,12 @@ case "$*" in
     fi
     [ -e "$D/emu.pid" ] || { echo "error: device '$2' not found" >&2; exit 1; }
     echo device ;;
-  *boot_id) cat "$D/boot_id" ;;
+  *boot_id) [ -e "$MEASURE_REBOOT_WINDOW" ] && echo open >> "$D/window-at-boot-id"; cat "$D/boot_id" ;;
   *"dumpsys power") [ "$SERVICES" = silent ] && echo "Can't find service: power" || echo "POWER MANAGER (dumpsys power)" ;;
   *"dumpsys window") [ "$SERVICES" = silent ] && echo "Can't find service: window" || echo "WINDOW MANAGER LAST ANR (dumpsys window lastanr)" ;;
   *"shell dumpsys user") echo "  UserInfo{0:Owner:c13} running"; echo "    State: RUNNING_UNLOCKED" ;;
-  *" reboot") echo 3 > "$D/down"; echo "booted-$(date +%s%N)" > "$D/boot_id" ;;
+  *" reboot") [ -e "$MEASURE_REBOOT_WINDOW" ] && echo open >> "$D/window-at-reboot"
+    echo 3 > "$D/down"; echo "booted-$(date +%s%N)" > "$D/boot_id" ;;
 esac
 """
 
@@ -51,8 +54,10 @@ emu_up() {
 }
 case "$*" in
   "sim boot"*) emu_up; echo "booted-$$" > "$D/boot_id"; echo '{"ok": true, "verified": true, "device": {"id": "'"$SERIAL"'"}}' ;;
-  "sim shutdown"*) [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; echo '{"ok": true, "verified": true}' ;;
-  "sim launch"*) [ "$LAUNCH" = fails ] && { echo '{"ok": false}'; exit 1; }; echo '{"ok": true, "verified": true}' ;;
+  "sim shutdown"*) [ "$SHUTDOWN" = ignored-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo '{"ok": true, "verified": true}'; exit 0; }
+    [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; echo '{"ok": true, "verified": true}' ;;
+  "sim launch"*) [ -e "$MEASURE_REBOOT_WINDOW" ] && echo "$(cat "$MEASURE_REBOOT_WINDOW.pid") $(cat "$D/emu.pid")" >> "$D/launch-in-window"
+    [ "$LAUNCH" = fails ] && { echo '{"ok": false}'; exit 1; }; echo '{"ok": true, "verified": true}' ;;
   "sim lock"*) echo '{"ok": true, "verified": true}' ;;
   *) echo '{"ok": false}'; exit 1 ;;
 esac
@@ -69,7 +74,8 @@ def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, lis
     avd = f"stand-in-avd-{os.getpid()}-{os.path.basename(d)}"
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, AVD=avd, SERIAL=SERIAL,
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID=avd, MEASURE_KIND="measure-reboot",
-               **{"SERVICES": "answer", "LAUNCH": "ok", **env_extra})
+               MEASURE_REBOOT_WINDOW=os.path.join(d, "reboot-window"),
+               **{"SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", **env_extra})
     env.pop("ADB", None)
     script = (f'set -uo pipefail\nsource "$1"\nBOOT_WATCH_MS=1200 BOOT_CONTROL_MS=1500 REBOOT_WATCH_S=20\n'
               f'{body}\necho REACHED THE END\n')
@@ -82,7 +88,18 @@ def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, lis
             subprocess.run(["kill", open(pid).read().strip()], check=False)
     adb = open(os.path.join(d, "adb.asked")).read().splitlines() if os.path.exists(os.path.join(d, "adb.asked")) else []
     smix = open(os.path.join(d, "smix.asked")).read().splitlines() if os.path.exists(os.path.join(d, "smix.asked")) else []
+    WINDOWS[out.stdout] = {n: read_lines(os.path.join(d, n)) for n in
+                           ("window-at-reboot", "window-at-boot-id", "launch-in-window")}
+    WINDOWS[out.stdout]["window-open-at-end"] = os.path.exists(os.path.join(d, "reboot-window"))
     return out, adb, smix
+
+
+# what each drive's stand-ins saw of the reboot window, by its output
+WINDOWS: dict[str, dict] = {}
+
+
+def read_lines(p: str) -> list[str]:
+    return open(p).read().splitlines() if os.path.exists(p) else []
 
 
 def lines(out: subprocess.CompletedProcess, head: str) -> list[str]:
@@ -129,6 +146,27 @@ def main() -> int:
     assert sum(c.endswith(" reboot") for c in adb) == 5, adb
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     assert lines(out, "MEASURE M7 end emulator_pid= "), out.stdout
+    every_adb_call_names_the_serial(adb)
+    # the window was open at each reboot, each launch in it saw the pid kept
+    # at that boot still running, and it is closed after the last round
+    w = WINDOWS[out.stdout]
+    assert w["window-at-reboot"] == ["open"] * 5, w
+    launched = w["launch-in-window"]
+    assert len(launched) == 5 and all(k.split()[0] == k.split()[1] for k in launched), launched
+    kept = [l for l in lines(out, "MEASURE M7 boot=") if " emulator_pid_at_boot=" in l]
+    assert len(kept) == 5 and all(re.search(r"emulator_pid_at_boot=\d+$", l) for l in kept), kept
+    assert not w["window-open-at-end"] and not w["window-at-boot-id"], w
+
+    # the shutdown in the window does nothing: adb lists the serial again,
+    # and the window is closed before the guest is read again
+    out, adb, _ = drive('m6_boot first; REBOOT_ROUNDS=1; measure_reboot', SHUTDOWN="ignored-in-window")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    w = WINDOWS[out.stdout]
+    assert w["window-at-reboot"] == ["open"] and len(w["launch-in-window"]) == 1, w
+    reads = [l for l in lines(out, "MEASURE M7 round=1 boot_id_before=")]
+    assert len(reads) == 1 and "window_seen=1" in reads[0], out.stdout
+    assert re.search(r"last=\d+,device,booted-", reads[0]), reads
+    assert not w["window-at-boot-id"] and not w["window-open-at-end"], w
     every_adb_call_names_the_serial(adb)
 
     # the control before the reboot does not answer ok: no round is judged
