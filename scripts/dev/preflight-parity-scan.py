@@ -147,6 +147,8 @@ LOCAL = {
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
     "every place that can panic on a result path says why it cannot": "a-result-path-does-not-panic.py",
     "the panic gate can still go red": "a-result-path-does-not-panic.test",
+    "google's groups are asked of google() only": "google-groups-are-asked-of-google-only.py",
+    "the google-groups gate can still go red": "google-groups-are-asked-of-google-only.test",
     "no test reaches a port a real emulator can hold": "a-test-reaches-no-real-emulator-port.py",
     "the emulator-port gate can still go red": "a-test-reaches-no-real-emulator-port.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",

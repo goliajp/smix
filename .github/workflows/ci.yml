@@ -556,6 +556,13 @@ jobs:
         run: python3 scripts/dev/a-result-path-does-not-panic.py
       - name: the panic gate can still go red
         run: python3 scripts/dev/a-result-path-does-not-panic.test.py
+      # Gradle asks the next repository only after a 404. Maven Central
+      # answered 429 for the Android plugin marker and the build stopped
+      # before google() was asked.
+      - name: google's groups are asked of google() only
+        run: python3 scripts/dev/google-groups-are-asked-of-google-only.py
+      - name: the google-groups gate can still go red
+        run: python3 scripts/dev/google-groups-are-asked-of-google-only.test.py
       # An emulator's console is reached by its port, and the emulator on
       # 5554 can be another team's on a shared machine.
       - name: no test reaches a port a real emulator can hold
