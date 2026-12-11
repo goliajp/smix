@@ -55,9 +55,11 @@ source "$MEASURE_LIB/read-back-measure-adb.sh"
 # shellcheck source=SCRIPTDIR/read-back-measure-common.sh
 source "$MEASURE_LIB/read-back-measure-common.sh"
 
-# the port the runner listens on inside the emulator
+# the port the runner listens on inside the emulator, never a host port: the
+# host side of the forward is asked of the OS (free_port); a test holds this
+# number to the runner wire constant
 # (smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT)
-RUNNER_DEVICE_PORT=28080
+RUNNER_LISTENS_IN_DEVICE_ON=28080
 FIXTURE_PKG=dev.smix.fixture
 
 # connect_once <port>: refused, closed-after-<ms>, or open-5s, for a client
@@ -105,7 +107,7 @@ route_of() {
 measure_m1_a_b() {
   local port i line n=0 r
   port="$(free_port)"
-  madb_do "$SERIAL" forward "tcp:$port" "tcp:$RUNNER_DEVICE_PORT"
+  madb_do "$SERIAL" forward "tcp:$port" "tcp:$RUNNER_LISTENS_IN_DEVICE_ON"
   for i in $(seq 1 10); do
     reading "M1-a round=$i port=$port connect=$(connect_once "$port")"
   done

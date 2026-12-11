@@ -66,7 +66,7 @@ fn the_packages_force_stop_may_name_are_the_runner_s_own() {
 #[test]
 fn the_port_the_measurement_forwards_to_is_the_runner_s() {
     let script = "scripts/dev/lib/read-back-measure-android.sh";
-    let port = the_one(&read(script), "RUNNER_DEVICE_PORT=", "", script);
+    let port = the_one(&read(script), "RUNNER_LISTENS_IN_DEVICE_ON=", "", script);
     assert_eq!(
         port,
         smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT.to_string(),
