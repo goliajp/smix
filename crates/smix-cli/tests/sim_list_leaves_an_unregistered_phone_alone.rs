@@ -16,6 +16,10 @@ use std::path::Path;
 use std::process::Command;
 
 #[path = "it/nobody_listens.rs"]
+#[expect(
+    dead_code,
+    reason = "this test takes a port nobody listens on and never a listener on it"
+)]
 mod nobody_listens;
 
 const PHONE: &str = "ZZ00FAKE0001";
