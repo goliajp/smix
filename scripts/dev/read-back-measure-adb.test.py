@@ -92,6 +92,11 @@ def main() -> int:
     assert out.returncode == 0, out.stderr
     assert calls == [name, f"-s {SERIAL} shell pidof dev.smix.fixture",
                      f"-s {SERIAL} shell dumpsys power"], calls
+    out, calls = drive('madb_read "$S" shell am stack list', OURS)
+    assert out.returncode == 0, out.stderr
+    assert calls == [name, f"-s {SERIAL} shell am stack list"], calls
+    out, calls = drive('madb_read "$S" shell am stack move-task 5 1', OURS)
+    refused(out, calls, "madb_read only reads: shell am stack move-task 5 1")
     out, calls = drive('x="$(madb_read "$S" shell input tap 1 1)"', OURS)
     refused(out, calls, "madb_read only reads: shell input tap 1 1")
     # inside a command substitution the refusal still ends the job

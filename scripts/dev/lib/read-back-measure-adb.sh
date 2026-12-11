@@ -68,6 +68,8 @@ madb_read() {
   local serial="$1"
   shift
   case "$*" in
+    # the one `am` form that only reads: the task list the runner's /window-size reads back
+    "shell am stack list") ;;
     "shell am "* | "shell input "* | "shell pm "* | "shell reboot"* | "shell svc "* | "shell settings put "*)
       madb_refuse "madb_read only reads: $*" ;;
     "shell "* | "exec-out screencap"* | get-state | "forward --list" | "logcat -d"*) ;;
