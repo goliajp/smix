@@ -11,10 +11,9 @@ code, `smix_driver::poll::Budget` in the driver, a `began` taken before the
 look where neither is in reach.
 
 So no Rust source compares the current time with a deadline. The language
-SDKs have no such helper in Kotlin and TypeScript: there the question may be
-asked in one place, as the first statement of the loop, bound to a name
-(`val last = deadline.hasPassedNow()`). In Swift the mark is `budget.look()`,
-and `spent(by:)` takes the one made before the look, never a fresh one.
+SDKs may ask in one place, as the first statement of the loop, bound to a
+name: `val last = deadline.hasPassedNow()` in Kotlin, the same in TypeScript,
+and in Swift the mark `let began = budget.look()` that `spent(by:)` takes.
 """
 
 from __future__ import annotations
@@ -50,15 +49,17 @@ SOURCES = {
         "swift-bridge/Sources/SmixSDK",
         ".swift",
         re.compile(
-            r"\.spent\(by:\s*(?:\w+\.look\(\)|Date\(\)|Date\.now|\.now)|"
+            r"\b\w+\.look\(\)|\.spent\(by:\s*(?:Date\(\)|Date\.now|\.now)|"
             + now_vs_deadline(r"(?:Date\(\)|(?:Date|ContinuousClock|SuspendingClock)\.now)")
         ),
     ),
 }
 
 # the one place the SDKs may ask: a name bound by the loop's first statement
-LOOP_OPENS = re.compile(r"\bwhile \(true\) \{$")
-BOUND = re.compile(r"^(?:val|const) \w+ = ")
+LOOP_OPENS = re.compile(r"\bwhile (?:\(true\)|true) \{$")
+BOUND = re.compile(r"^(?:val|const|let) \w+ = ")
+# a block comment's lines; a Rust line that opens with a dereference is not one
+COMMENT = re.compile(r"^(?:\*(?:$|[\s/])|/\*(?:(?!\*/).)*(?:\*/)?$)")
 
 
 def asks_too_late(path: str, asks: re.Pattern[str], may_bind: bool) -> list[tuple[int, str]]:
@@ -67,7 +68,7 @@ def asks_too_late(path: str, asks: re.Pattern[str], may_bind: bool) -> list[tupl
     with open(path, encoding="utf-8") as fh:
         for n, line in enumerate(fh, 1):
             code = line.split("//", 1)[0].strip()
-            if not code or code.startswith(("/*", "*")):
+            if not code or COMMENT.match(code):
                 continue
             if asks.search(code) and not (may_bind and LOOP_OPENS.search(before) and BOUND.match(code)):
                 found.append((n, line.strip()))
@@ -87,7 +88,7 @@ def main() -> int:
                 path = os.path.join(base, name)
                 read[language] += 1
                 rel = os.path.relpath(path, ROOT)
-                for n, line in asks_too_late(path, asks, language in ("Kotlin", "TypeScript")):
+                for n, line in asks_too_late(path, asks, language != "Rust"):
                     problems.append(f"{rel}:{n}: {line} — asks the clock about the deadline; judge by when the look began")
     for language, count in read.items():
         if count == 0:
