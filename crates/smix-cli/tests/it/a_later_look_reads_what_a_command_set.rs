@@ -246,7 +246,8 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
 #[cfg(debug_assertions)]
 #[test]
 fn a_keyboard_the_device_reports_a_look_after_it_was_connected_is_read_again() {
-    let reports = ["disconnected", "disconnected", "connected"];
+    use smix_runner_client::HardwareKeyboard::{Connected, NotConnected};
+    let reports = [NotConnected, NotConnected, Connected];
     let (said, _, reads) = switched_on("keyboard-arriving", &reports);
     assert_eq!(
         reads, 3,

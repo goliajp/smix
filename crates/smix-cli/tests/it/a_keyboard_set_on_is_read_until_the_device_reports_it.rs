@@ -12,13 +12,14 @@ use super::an_act_is_read_back::{json, ok};
 use super::plain_runner::runner;
 use serde_json::{Value, json as value};
 use smix_lease::Resource;
+use smix_runner_client::HardwareKeyboard;
 use std::time::Duration;
 
 /// What `sim settings hardware-keyboard=on` answered on a booted
 /// simulator whose runner reports `reports` at its reads of the keyboard
 /// in turn, the last one from then on; how long it took, and how many
 /// times the runner was read.
-pub(super) fn switched_on(tag: &str, reports: &[&str]) -> (Value, Duration, usize) {
+pub(super) fn switched_on(tag: &str, reports: &[HardwareKeyboard]) -> (Value, Duration, usize) {
     let host = Host::new(tag);
     host.xcrun(&simulator(&host));
     std::fs::write(host.at("on"), b"").expect("the temp dir is writable");
@@ -63,7 +64,7 @@ pub(super) fn switched_on(tag: &str, reports: &[&str]) -> (Value, Duration, usiz
 /// bound, and the change is not verified.
 #[test]
 fn a_keyboard_the_device_never_reports_connected_is_looked_for_until_the_bound() {
-    let (said, took, reads) = switched_on("keyboard-staying", &["disconnected"]);
+    let (said, took, reads) = switched_on("keyboard-staying", &[HardwareKeyboard::NotConnected]);
     read_back(
         &said,
         Err(
