@@ -28,9 +28,9 @@ impl IosDriver {
     /// a tap looks for its target, for as long as a tap looks, a match that
     /// takes text before any other, then tapped for focus, then typed into
     /// through the `focused` form. A field the screen does not hold fails
-    /// as not found, before anything is sent that could type. Only the form that names no field, and a plain
-    /// text selector under the key-events mode, type where focus already
-    /// is without looking.
+    /// as not found, before anything is sent that could type. Only the
+    /// form that names no field, and a plain text selector under the
+    /// key-events mode, type where focus already is without looking.
     pub async fn fill(
         &self,
         selector: &Selector,
