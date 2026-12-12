@@ -44,6 +44,7 @@ mod a_json_answer_is_one_object;
 mod a_json_answer_is_one_object_over_ssh;
 mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_keyboard_is_given_time_to_leave;
+mod a_keyboard_set_on_is_read_until_the_device_reports_it;
 mod a_later_look_reads_the_change;
 mod a_later_look_reads_what_a_command_set;
 mod a_ledger_settled_or_a_recording_started_is_read_back;
