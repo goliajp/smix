@@ -80,6 +80,7 @@ mod a_simulator_change_is_read_back;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
+mod a_notification_on_a_simulator_is_waited_for;
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written;
 #[cfg(target_os = "linux")]

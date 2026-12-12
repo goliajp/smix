@@ -213,7 +213,7 @@ pub(super) fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) 
     });
 }
 
-fn taps(asked: &Asked) -> usize {
+pub(super) fn taps(asked: &Asked) -> usize {
     asked.methods().iter().filter(|m| *m == TAP).count()
 }
 
@@ -280,7 +280,7 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
     assert_eq!(read, 4);
 }
 
-fn copy_tree(from: &Path, to: &Path) {
+pub(super) fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the temp dir is writable");
     for entry in std::fs::read_dir(from).expect("the fixture is there") {
         let entry = entry.expect("an entry");
@@ -295,11 +295,11 @@ fn copy_tree(from: &Path, to: &Path) {
 
 /// The app whose two delivered notifications the stores under
 /// `smix-simctl/tests/fixtures/notification-data` hold: `T2` and `T1`.
-const DELIVERED_TO: &str = "jp.golia.smix.fixture";
-const ITS_STORE: &str = "5216A654-A440-4B81-8F6C-D1BE3EE07E43";
+pub(super) const DELIVERED_TO: &str = "jp.golia.smix.fixture";
+pub(super) const ITS_STORE: &str = "5216A654-A440-4B81-8F6C-D1BE3EE07E43";
 
 /// A simulator's screen with one banner on it, or none.
-fn springboard(banner: Option<(&str, &str)>) -> Answer {
+pub(super) fn springboard(banner: Option<(&str, &str)>) -> Answer {
     let node = |raw: &str, id: &str, label: &str| {
         object!({
             "rawType": raw, "identifier": id, "label": label,
