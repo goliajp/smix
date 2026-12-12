@@ -15,11 +15,11 @@ pub(super) fn write_debug_output(
     dir: &Path,
     flow: &Path,
     result: &Result<crate::RunReport, crate::RunError>,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
     timing: &crate::RunTiming,
 ) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let mut summary = build_summary_json(flow, result.as_ref(), debug_records);
+    let mut summary = build_summary_json(flow, result.as_ref(), recorded);
     summary["timing"] = timing.to_json();
     let path = dir.join("run-summary.json");
     std::fs::write(
@@ -32,37 +32,62 @@ pub(super) fn write_debug_output(
 fn build_summary_json(
     flow: &Path,
     result: Result<&crate::RunReport, &crate::RunError>,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
 ) -> serde_json::Value {
     use serde_json::json;
     match result {
-        Ok(report) => json!({
-            "flow": flow.display().to_string(),
-            "runOutcome": "success",
-            "warnings": report.warnings,
-            // Per-step trace for post-mortem. Empty
-            // unless --debug-output was set.
-            "steps": debug_records,
-        }),
-        Err(e) => json!({
-            "flow": flow.display().to_string(),
-            "runOutcome": "failure",
-            "error": e.to_string(),
-            // Partial trace up to the failing step.
-            "steps": debug_records,
-        }),
+        Ok(report) => with_chains(
+            json!({
+                "flow": flow.display().to_string(),
+                "runOutcome": "success",
+                "warnings": report.warnings,
+                // Per-step trace for post-mortem. Empty
+                // unless --debug-output was set.
+                "steps": recorded.steps,
+            }),
+            smix_driver::chain::listed(&recorded.chains),
+        ),
+        Err(e) => with_chains(
+            json!({
+                "flow": flow.display().to_string(),
+                "runOutcome": "failure",
+                "error": e.to_string(),
+                // Partial trace up to the failing step.
+                "steps": recorded.steps,
+            }),
+            smix_driver::chain::listed(&recorded.chains),
+        ),
     }
+}
+
+/// What a run's steps left for its json: the per-step records and how each
+/// chain ended.
+#[derive(Default)]
+pub(crate) struct Recorded {
+    pub steps: Vec<crate::StepDebugRecord>,
+    pub chains: Vec<(usize, smix_driver::chain::Ended)>,
+}
+
+/// `payload` with the run's chains beside its other keys.
+fn with_chains(
+    mut payload: serde_json::Value,
+    chains: serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Value {
+    if let serde_json::Value::Object(o) = &mut payload {
+        o.extend(chains);
+    }
+    payload
 }
 
 pub(super) fn emit_json_success(
     flow: &Path,
     report: &crate::RunReport,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
     timing: &crate::RunTiming,
 ) {
     println!(
         "{}",
-        serde_json::to_string(&json_success_payload(flow, report, debug_records, timing))
+        serde_json::to_string(&json_success_payload(flow, report, recorded, timing))
             .unwrap_or_default()
     );
 }
@@ -70,10 +95,10 @@ pub(super) fn emit_json_success(
 pub(super) fn json_success_payload(
     flow: &Path,
     report: &crate::RunReport,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
     timing: &crate::RunTiming,
 ) -> serde_json::Value {
-    let mut payload = build_summary_json(flow, Ok(report), debug_records);
+    let mut payload = build_summary_json(flow, Ok(report), recorded);
     let (mut total, mut skipped, mut expanded) = (0, 0, 0);
     aggregate(report, &mut total, &mut skipped, &mut expanded);
     payload["ok"] = true.into();
@@ -87,10 +112,10 @@ pub(super) fn emit_json_failure(
     flow: &Path,
     err: &crate::RunError,
     failed_step: Option<usize>,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
     timing: &crate::RunTiming,
 ) {
-    let payload = json_failure_line(flow, err, failed_step, debug_records, timing);
+    let payload = json_failure_line(flow, err, failed_step, recorded, timing);
     println!("{}", serde_json::to_string(&payload).unwrap_or_default());
 }
 
@@ -100,10 +125,10 @@ pub(super) fn json_failure_line(
     flow: &Path,
     err: &crate::RunError,
     failed_step: Option<usize>,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
     timing: &crate::RunTiming,
 ) -> serde_json::Value {
-    let mut payload = json_failure_payload(flow, err, failed_step, debug_records);
+    let mut payload = json_failure_payload(flow, err, failed_step, recorded);
     payload["ok"] = false.into();
     payload["cause"] = cause_of(err).as_str().into();
     payload["timing"] = timing.to_json();
@@ -128,13 +153,13 @@ pub(super) fn json_failure_payload(
     flow: &Path,
     err: &crate::RunError,
     failed_step: Option<usize>,
-    debug_records: &[crate::StepDebugRecord],
+    recorded: &Recorded,
 ) -> serde_json::Value {
     use serde_json::json;
     // For SDK failures, surface the ExpectationFailure's own
     // structured form when we can. For parse/io/unknown, plain string.
     if let crate::RunError::Sdk(f) = err {
-        json!({
+        let payload = json!({
             "flow": flow.display().to_string(),
             "runOutcome": "failure",
             "failure": {
@@ -147,9 +172,10 @@ pub(super) fn json_failure_payload(
                 "suggestions": f.suggestions,
                 "visibleCount": f.visible_elements.len(),
             }
-        })
+        });
+        with_chains(payload, smix_driver::chain::listed(&recorded.chains))
     } else {
-        build_summary_json(flow, Err(err), debug_records)
+        build_summary_json(flow, Err(err), recorded)
     }
 }
 

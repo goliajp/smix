@@ -167,6 +167,10 @@ pub(crate) fn parse_fallback_chain(v: &Value, field: &str) -> Result<Vec<Selecto
     for (i, elem) in seq.iter().enumerate() {
         chain.push(parse_fallback_element(elem, &format!("{field}[{i}]"))?);
     }
+    smix_selector::chain_shape(&chain).map_err(|e| ParseError::InvalidValue {
+        field: field.into(),
+        reason: e.to_string(),
+    })?;
     Ok(chain)
 }
 

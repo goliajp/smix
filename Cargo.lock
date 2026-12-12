@@ -2971,6 +2971,7 @@ dependencies = [
 name = "smix-mcp"
 version = "27.0.0"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "criterion",
  "rmcp",
@@ -2978,6 +2979,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smix-capsule",
+ "smix-driver",
  "smix-input",
  "smix-lease",
  "smix-runner-wire",

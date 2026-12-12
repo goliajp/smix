@@ -28,7 +28,8 @@ mod gestures;
 mod idle_release;
 mod read_tools;
 mod stdio;
-mod tap_report;
+
+use smix_mcp::tap_report;
 
 use rmcp::ErrorData as McpError;
 use rmcp::ServiceExt;
@@ -124,36 +125,6 @@ struct PressKeyParams {
 /// — a Rust API an MCP caller cannot reach. Say the thing they can do.
 pub(crate) fn missing_udid_error() -> McpError {
     McpError::invalid_params(smix_mcp::UNBOUND_HINT, None)
-}
-
-/// Is any layer of a chain on screen, and which.
-///
-/// Every layer goes through the same split the single-selector path
-/// takes, because a layer may be an `ocrText` and that never matches in
-/// the tree. Not iterating — handing the chain to `App::find` — is one
-/// no instead of several tries, and it reads exactly like the thing not
-/// being there.
-pub(crate) async fn first_visible_layer(
-    app: &smix_sdk::App,
-    layers: &[smix_selector::Selector],
-) -> Result<Option<usize>, McpError> {
-    for (i, layer) in layers.iter().enumerate() {
-        let seen = match ocr_text_of(layer) {
-            Some(needle) => app
-                .find_by_text_ocr(needle, ocr_locales_of(layer))
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?
-                .is_some(),
-            None => app
-                .find(layer)
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?,
-        };
-        if seen {
-            return Ok(Some(i));
-        }
-    }
-    Ok(None)
 }
 
 #[tool_router]

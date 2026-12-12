@@ -23,19 +23,19 @@ GATE = os.path.join(HERE, "fact-scan.py")
 
 
 def pinned_file():
-    """The file fact-scan pins SMIX_TAP_OCR_POLL_MS's default to, read from fact-scan itself."""
+    """The file fact-scan pins `runner up`'s wait to, read from fact-scan itself."""
     spec = importlib.util.spec_from_file_location("fact_scan_here", GATE)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    files = [p[2] for p in mod.PINS if "SMIX_TAP_OCR_POLL_MS" in p[3]]
+    files = [p[2] for p in mod.PINS if "UP_TIMEOUT_SECS" in p[3]]
     if len(files) != 1:
-        raise SystemExit(f"fact-scan has {len(files)} pins on SMIX_TAP_OCR_POLL_MS, this test expects one")
+        raise SystemExit(f"fact-scan has {len(files)} pins on UP_TIMEOUT_SECS, this test expects one")
     return files[0]
 
 
 RUNTIME = pinned_file()
-DOC = "docs/ai-guide/04-actions.md"
-CLAIM = "- polled for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before failing\n"
+DOC = "docs/ai-guide/07-errors.md"
+CLAIM = "- `runner up` waits for the runner (default 300 s); a cold rebuild may need longer\n"
 
 
 def load(files):
@@ -108,25 +108,25 @@ def tool_case(name, claimed, want_agree):
 
 def main():
     ok = True
-    good_src = 'let p = std::env::var("SMIX_TAP_OCR_POLL_MS").ok().unwrap_or(3000);\n'
+    good_src = 'pub const IOS_UP_TIMEOUT_SECS: u64 = 300;\n'
     ok &= case("the claim and the literal agree",
                {DOC: CLAIM, RUNTIME: good_src},
                lambda m: [runtime_pin(m)], None)
     ok &= case("the pinned source file is gone",
                {DOC: CLAIM},
                lambda m: [runtime_pin(m)],
-               [f"{DOC}:1", "default 3000 ms", f"pinned to {RUNTIME}, no such file"])
+               [f"{DOC}:1", "default 300 s", f"pinned to {RUNTIME}, no such file"])
     other = ("first", "nodes", "swift-bridge/Sources/SmixSDK/App.swift", r"prefix\((\d+)\)")
     ok &= case("a pin no claim uses",
                {DOC: CLAIM, RUNTIME: good_src},
                lambda m: [runtime_pin(m), other],
                ["pin first nodes", "swift-bridge/Sources/SmixSDK/App.swift", "pins nothing"])
-    moved = ('let p = std::env::var("SMIX_TAP_OCR_POLL_MS").ok().unwrap_or(4000);\n'
-             "fn elsewhere() -> u64 { None.unwrap_or(3000) }\n")
-    ok &= case("the OCR poll literal changed and another 3000 is left in the file",
+    moved = ('pub const IOS_UP_TIMEOUT_SECS: u64 = 400;\n'
+             "fn elsewhere() -> u64 { 300 }\n")
+    ok &= case("the pinned literal changed and another 300 is left in the file",
                {DOC: CLAIM, RUNTIME: moved},
                lambda m: [runtime_pin(m)],
-               [f"{DOC}:1", "default 3000 ms", "4000"])
+               [f"{DOC}:1", "default 300 s", "400"])
     ok &= tool_case("tools split across the server's files, counted whole", 3, True)
     ok &= tool_case("a claim that counts only main.rs", 1, False)
     print("=== fact-scan.test:", "PASS" if ok else "FAIL", "===")

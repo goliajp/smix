@@ -57,7 +57,9 @@ impl SmixMcpService {
                     ));
                 }
             }
-            let hit = first_visible_layer(&app, &layers).await?;
+            let hit = smix_mcp::chain_look::first_visible_layer(&app, &layers)
+                .await
+                .map_err(|e| McpError::internal_error(e.failure.to_prompt(), None))?;
             return Ok(CallToolResult::success(vec![ContentBlock::text(
                 match hit {
                     Some(i) => format!(
@@ -119,21 +121,16 @@ impl SmixMcpService {
                     ));
                 }
             }
-            let hit = first_visible_layer(&app, &layers).await?;
-            return Ok(CallToolResult::success(vec![ContentBlock::text(
-                match hit {
-                    Some(i) => format!(
-                        "visible: fallback[{i}] {}",
-                        smix_selector::describe_selector(&layers[i])
-                    ),
-                    None => {
-                        return Err(McpError::internal_error(
-                            format!("all {} fallback layers missed", layers.len()),
-                            None,
-                        ));
-                    }
-                },
-            )]));
+            let bound = smix_driver::chain::usual();
+            let seen = smix_mcp::bounded::see_chain(&app, &layers, bound)
+                .await
+                .map_err(|failed| failed.into_error())?;
+            let said = format!("visible: {}", seen.hit.said());
+            return Ok(smix_mcp::chain_look::seen(
+                said,
+                &smix_driver::chain::Ended::Hit(seen.hit),
+                smix_sdk::target_looked::fields(bound, seen.spent),
+            ));
         }
         match ocr_text_of(&sel) {
             // Same budget and cadence as the tree path: `App::assert_visible`
@@ -209,7 +206,9 @@ impl SmixMcpService {
                     ));
                 }
             }
-            let hit = first_visible_layer(&app, &layers).await?;
+            let hit = smix_mcp::chain_look::first_visible_layer(&app, &layers)
+                .await
+                .map_err(|e| McpError::internal_error(e.failure.to_prompt(), None))?;
             return Ok(CallToolResult::success(vec![ContentBlock::text(
                 match hit {
                     Some(i) => {

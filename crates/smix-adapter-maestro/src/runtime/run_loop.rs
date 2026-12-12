@@ -264,6 +264,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 "failed".to_string()
             }
         };
+        // the chain's end as the run's list holds it, not written a second time
+        let chain_hit = self
+            .chains_walked
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == idx)
+            .map(|(_, e)| e.fields());
+        if let (Some(fields), serde_json::Value::Object(rec)) = (&chain_hit, &mut record) {
+            rec.extend(fields.clone());
+        }
         let json_path = base.with_extension("json");
         let mut warns: Vec<String> = Vec::new();
         let json_written = crate::output::write_yaml_output_lenient(
@@ -289,6 +299,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             tree_path: tree_path_rec,
             failure_kind: failure_kind_rec,
             failure_message: failure_message_rec,
+            chain_hit,
         })
     }
 

@@ -244,6 +244,11 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Where a step's warnings go as the step ends; stderr unless a test
     /// collects them.
     warn: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
+    /// How each `fallback:` chain the run walked ended, with the number of
+    /// the step that walked it, in the order walked.
+    chains_walked: Vec<(usize, smix_driver::chain::Ended)>,
+    /// How long a `fallback:` chain is walked.
+    chain_bound: Duration,
 }
 
 // Helper parsers

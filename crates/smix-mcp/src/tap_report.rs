@@ -1,16 +1,30 @@
 //! What `smix_tap` answers once the touch has gone.
 
+use crate::read_back::ReadBack;
 use rmcp::model::{CallToolResult, ContentBlock};
-use smix_mcp::read_back::ReadBack;
 use smix_sdk::{ActOutcome, ScreenAtTouch, Selector};
 
 /// The answer of a tool that changed something: its sentence and whether
 /// the change was read back, once as text and once as fields
 /// (`ok`, `verified`, `why`) for a client that reads the structured result.
-pub(crate) fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
+pub fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
     let text = read.text(said.as_ref());
     let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
     result.structured_content = Some(read.fields());
+    result
+}
+
+/// `result` with how the chain ended and how long it was walked added to its
+/// structured fields; `ok`, `verified` and `why` stay.
+pub fn with_chain(
+    mut result: CallToolResult,
+    ended: &smix_driver::chain::Ended,
+    looked: serde_json::Map<String, serde_json::Value>,
+) -> CallToolResult {
+    if let Some(serde_json::Value::Object(fields)) = &mut result.structured_content {
+        fields.extend(ended.fields());
+        fields.extend(looked);
+    }
     result
 }
 
@@ -26,11 +40,7 @@ pub(crate) fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
 /// doing when it went (`screen`), because a screen still arriving drops
 /// the touch and answers nothing. Whether the landing was confirmed is the
 /// caller's last line, from [`acted`].
-pub(crate) fn tapped(
-    sel: &Selector,
-    outcome: &ActOutcome,
-    screen: Option<ScreenAtTouch>,
-) -> String {
+pub fn tapped(sel: &Selector, outcome: &ActOutcome, screen: Option<ScreenAtTouch>) -> String {
     let mut report = format!("tapped: {}", smix_selector::describe_selector(sel));
     if !outcome.observed.is_empty() {
         let at: Vec<String> = outcome

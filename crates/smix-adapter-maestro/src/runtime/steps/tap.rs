@@ -1,6 +1,7 @@
 //! A tap on a selector of any form, and whether a selector is on screen.
 
 use crate::runtime::*;
+use smix_driver::chain::{self, Ended};
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// One-shot visibility probe. Returns Ok(true) if the
@@ -55,15 +56,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &mut self,
         selector: &Selector,
         optional: bool,
+        look_for: Duration,
     ) -> Result<RunStepReport, RunError> {
         // Fallback chain: try each sub-selector in order and tap the
         // first hit. Misses record a per-layer trace for an
         // AI-readable suggestion; an all-miss raises ElementNotFound
         // carrying that chain trace as a hint.
         //
-        // A chain with an `OcrText` layer goes round again within
-        // `SMIX_TAP_OCR_POLL_MS` (default 3000): OCR reads a frame and can
-        // read one taken before the text arrived. Without one, one pass.
+        // The chain is walked as a whole within one bound: every layer is
+        // looked at once a pass, and a trailing point is touched only when
+        // the bound is spent with no other layer there.
         if let Selector::Fallback { fallback } = selector {
             return self.run_tap_fallback(selector, fallback, optional).await;
         }
@@ -79,7 +81,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // anchor's centre plus (dx, dy) — refused when that is off screen.
         if let Selector::AnchorRelative { anchor, .. } = selector {
             let target = crate::drag::Through(self.app);
-            return match smix_driver::locate_for(&target, selector, Duration::ZERO).await {
+            return match smix_driver::locate_for(&target, selector, look_for).await {
                 Ok((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
@@ -112,8 +114,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             };
         }
-        // OcrText dispatches straight through App::find_by_text_ocr →
-        // tap_at_norm_coord (IOHID synthesize, same as the
+        // OcrText is read off the pixels and touched at the middle of the
+        // frame it reads (IOHID synthesize, same as the
         // /tap-at-norm-coord path). It bypasses the resolver and is
         // NOT desugared into Selector::Text, because an element OCR
         // can see may not exist in the a11y tree at all. Empty
@@ -127,13 +129,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             } else {
                 locales.clone()
             };
-            return match self
-                .app
-                .find_by_text_ocr(ocr_text, &effective_locales)
-                .await?
-            {
-                Some(frame) => {
-                    self.app.tap_at_coord(frame.mid_x(), frame.mid_y()).await?;
+            return match self.point_for_unreadable(selector, look_for).await? {
+                Some((nx, ny)) => {
+                    self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
                 }
                 None => {
@@ -217,7 +215,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Err(e) => Err(RunError::Sdk(e)),
             };
         }
-        let result = self.app.tap(selector, TargetLook::usual()).await;
+        let result = self.app.tap(selector, look_for).await;
         match result {
             Ok(()) => Ok(RunStepReport::Ok),
             Err(e) if optional && e.code == FailureCode::ElementNotFound => {
@@ -238,97 +236,173 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         fallback: &[Selector],
         optional: bool,
     ) -> Result<RunStepReport, RunError> {
-        fn contains_ocr(sel: &Selector) -> bool {
-            match sel {
-                Selector::OcrText { .. } => true,
-                Selector::Fallback { fallback } => fallback.iter().any(contains_ocr),
-                _ => false,
-            }
-        }
-        let has_ocr = fallback.iter().any(contains_ocr);
-        let poll_budget: Duration = if has_ocr {
-            Duration::from_millis(
-                std::env::var("SMIX_TAP_OCR_POLL_MS")
-                    .ok()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(3000),
-            )
-        } else {
-            // No OCR anywhere: budget = 0 ⇒ single pass.
-            Duration::from_millis(0)
-        };
-        use tokio::time::sleep;
-        const POLL: Duration = Duration::from_millis(250);
-        let budget = smix_driver::poll::Budget::new(poll_budget);
-        let mut trace: Vec<String> = Vec::with_capacity(fallback.len());
-        let (began, mut passes) = (std::time::Instant::now(), 0u32);
-        loop {
-            passes += 1;
-            let look = budget.look();
-            trace.clear();
-            for (i, sub) in fallback.iter().enumerate() {
-                let layer = format!("L{}", i + 1);
-                // Recursively dispatch sub-selector through run_tap. Each
-                // sub-selector handles its own miss; we treat
-                // ElementNotFound as "this layer missed, try next" but
-                // propagate other errors immediately.
-                let sub_result = Box::pin(self.run_tap(sub, true /* optional */)).await;
-                match sub_result {
-                    Ok(RunStepReport::Ok) => {
-                        return Ok(RunStepReport::Ok);
-                    }
-                    Ok(RunStepReport::Skipped { reason }) => {
-                        trace.push(format!(
-                            "{layer} {} MISS: {}",
-                            smix_sdk::describe_selector(sub),
-                            fallback_report::layer_miss(&reason)
-                        ));
-                    }
-                    Err(e) => return Err(e),
-                    _ => {
-                        trace.push(format!(
-                            "{layer} {} unexpected report",
-                            smix_sdk::describe_selector(sub)
-                        ));
-                    }
-                }
-            }
-            if budget.spent_by(look) {
-                break;
-            }
-            sleep(POLL).await;
-        }
-        if optional {
-            return Ok(RunStepReport::Skipped {
-                reason: format!(
-                    "optional tapOn fallback chain: all {} layers missed in {}; trace=[{}]",
-                    fallback.len(),
-                    fallback_report::chain_took(began, passes),
-                    trace.join("; ")
-                ),
-            });
-        }
-        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::ElementNotFound),
-            message: format!(
-                "tapOn fallback chain: all {} layers missed in {}",
-                fallback.len(),
-                fallback_report::chain_took(began, passes)
-            ),
-            selector: Some(selector.clone()),
-            hint: Some(format!(
-                "Per-layer trace (AI-readable): [{}]. \
-                 Suggested fixes: 1) push upstream lib to set \
-                 accessibilityIdentifier (L1 hit, fastest+stable); \
-                 2) if multi-locale, add localized_text table (L4); \
-                 3) if visible text varies, use ocrText (L5). \
-                 Avoid L7 absolute coord as default. \
-                 v1.0.23 poll budget (SMIX_TAP_OCR_POLL_MS, default 3000 ms) \
-                 activates automatically when Fallback contains OCR — bump it \
-                 if your post-transition mount is slower than 3 s.",
-                trace.join("; ")
-            )),
-            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-        })))
+        let bound = self.chain_bound;
+        self.run_tap_chain(selector, fallback, optional, bound)
+            .await
     }
+
+    /// Walk `chain` within `bound`, then touch a trailing point if no other
+    /// layer was there; every walk is listed and said, however it ended.
+    async fn run_tap_chain(
+        &mut self,
+        selector: &Selector,
+        chain: &[Selector],
+        optional: bool,
+        bound: Duration,
+    ) -> Result<RunStepReport, RunError> {
+        let (layers, last) = chain::layers_and_last_resort(chain);
+        let mut pass = TapPass {
+            runner: self,
+            layers,
+            trace: Vec::new(),
+        };
+        // a chain that is one point has nothing to look for: it is touched at once
+        let walk = if layers.is_empty() {
+            Ok(chain::Walked {
+                hit: None,
+                passes: 1,
+                spent: Duration::ZERO,
+            })
+        } else {
+            chain::walked(bound, &mut pass).await
+        };
+        let trace = pass.trace;
+        let said = |i: usize| smix_sdk::describe_selector(&chain[i]);
+        let (ended, outcome): (Ended, Result<RunStepReport, RunError>) = match walk {
+            // a layer failed in a way that is not "not there": the chain ended on it
+            Err(stopped) => (
+                Ended::Failed {
+                    layer: stopped.layer,
+                    selector: said(stopped.layer),
+                    pass: stopped.pass,
+                },
+                Err(stopped.failure),
+            ),
+            Ok(walked) => match (walked.hit, last) {
+                (Some(hit), _) => (Ended::Hit(hit), Ok(RunStepReport::Ok)),
+                (None, Some((i, (nx, ny)))) => match self.app.tap_at_coord(nx, ny).await {
+                    Ok(_) => (
+                        Ended::Hit(chain::Hit {
+                            layer: i,
+                            selector: said(i),
+                            pass: walked.passes,
+                        }),
+                        Ok(RunStepReport::Ok),
+                    ),
+                    Err(e) => (
+                        Ended::Failed {
+                            layer: i,
+                            selector: said(i),
+                            pass: walked.passes,
+                        },
+                        Err(RunError::Sdk(e)),
+                    ),
+                },
+                (None, None) => (
+                    Ended::Missed {
+                        passes: walked.passes,
+                    },
+                    chain_missed(
+                        selector,
+                        chain.len(),
+                        optional,
+                        bound,
+                        (walked.passes, walked.spent),
+                        &trace,
+                    ),
+                ),
+            },
+        };
+        eprintln!("{}", ended.line());
+        self.chains_walked.push((self.step_index, ended));
+        outcome
+    }
+}
+
+/// One pass over a chain's layers in a flow: each layer is a tap that looks
+/// once.
+struct TapPass<'r, 'a, A: AppLike + ?Sized> {
+    runner: &'r mut Adapter<'a, A>,
+    layers: &'r [Selector],
+    trace: Vec<String>,
+}
+
+#[async_trait]
+impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
+    type Hit = chain::Hit;
+    type Failure = RunError;
+
+    async fn look(
+        &mut self,
+        pass: u32,
+    ) -> Result<Option<chain::Hit>, chain::LayerFailed<RunError>> {
+        self.trace.clear();
+        for (i, layer) in self.layers.iter().enumerate() {
+            let said = smix_sdk::describe_selector(layer);
+            match Box::pin(self.runner.run_tap(layer, true, Duration::ZERO)).await {
+                Ok(RunStepReport::Ok) => {
+                    return Ok(Some(chain::Hit {
+                        layer: i,
+                        selector: said,
+                        pass,
+                    }));
+                }
+                Ok(RunStepReport::Skipped { reason }) => self.trace.push(format!(
+                    "fallback[{i}] {said} MISS: {}",
+                    fallback_report::layer_miss(&reason)
+                )),
+                // a layer under something is not there for this pass
+                Err(RunError::Sdk(e)) if e.code == FailureCode::NotVisible => {
+                    self.trace.push(format!(
+                        "fallback[{i}] {said} MISS: covered ({})",
+                        fallback_report::layer_miss(&e.message)
+                    ))
+                }
+                Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
+                Ok(RunStepReport::Set(_) | RunStepReport::ExpandedSubflow { .. }) => self
+                    .trace
+                    .push(format!("fallback[{i}] {said} unexpected report")),
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// What a chain no layer of which was there says: skipped when optional,
+/// else not found, with the last pass's trace.
+fn chain_missed(
+    selector: &Selector,
+    layers: usize,
+    optional: bool,
+    bound: Duration,
+    (passes, spent): (u32, Duration),
+    trace: &[String],
+) -> Result<RunStepReport, RunError> {
+    let took = format!(
+        "{} ({})",
+        fallback_report::chain_took(spent, passes),
+        smix_sdk::target_looked::for_how_long(bound)
+    );
+    if optional {
+        return Ok(RunStepReport::Skipped {
+            reason: format!(
+                "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
+                trace.join("; ")
+            ),
+        });
+    }
+    Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::ElementNotFound),
+        message: format!("tapOn fallback chain: all {layers} layers missed in {took}"),
+        selector: Some(selector.clone()),
+        hint: Some(format!(
+            "Per-layer trace (AI-readable): [{}]. Suggested fixes: 1) have the app set an \
+             accessibility identifier and put id: first in the chain; 2) for several locales \
+             use a localized text table; 3) where the visible text varies use ocrText:. Keep a \
+             point only as the chain's last layer. The whole chain was walked for the bound \
+             above, every layer looked at once per pass.",
+            trace.join("; ")
+        )),
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+    })))
 }

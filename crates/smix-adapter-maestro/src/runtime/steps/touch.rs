@@ -119,7 +119,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         }
                     }
                     None => {
-                        let tapped = self.run_tap(selector, *optional).await;
+                        let look_for = smix_driver::TargetLook::of(selector)
+                            .map_or(Duration::ZERO, smix_driver::TargetLook::default_bound);
+                        let tapped = self.run_tap(selector, *optional, look_for).await;
                         let named = self.desugar_localized_text(selector);
                         crate::popup_tap::or_a_popup_button(self.app, &named, tapped, warnings)
                             .await

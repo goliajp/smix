@@ -99,6 +99,10 @@ pub struct StepDebugRecord {
     /// On failure: `err.to_string()` for grep-friendly display.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_message: Option<String>,
+    /// How the step's `fallback:` chain ended, under its one name; absent
+    /// for a step that walked no chain.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub chain_hit: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// Aggregate report for one [`Adapter::run`] invocation.

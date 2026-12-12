@@ -1,17 +1,17 @@
 //! What a fallback chain that found nothing says about how long it looked.
 
 /// How long a fallback chain looked, said so a reader can tell a chain that
-/// waited from one that gave up: each layer is a tap that waits for its
-/// target, and a chain with an OCR layer goes round again.
-pub(super) fn chain_took(began: std::time::Instant, passes: u32) -> String {
+/// waited from one that gave up: the chain goes round within one bound, each
+/// layer looked at once a pass.
+pub(super) fn chain_took(spent: std::time::Duration, passes: u32) -> String {
     let rounds = if passes == 1 {
         "one pass".to_string()
     } else {
         format!("{passes} passes")
     };
     format!(
-        "{} ms, {rounds}, each layer waiting as a tapOn does",
-        began.elapsed().as_millis()
+        "{} ms, {rounds}, each layer looked at once a pass",
+        spent.as_millis()
     )
 }
 
@@ -27,12 +27,12 @@ pub(super) fn layer_miss(reason: &str) -> &str {
 mod tests {
     #[test]
     fn a_single_pass_is_said_as_one() {
-        let s = super::chain_took(std::time::Instant::now(), 1);
+        let s = super::chain_took(std::time::Duration::from_millis(7), 1);
         assert!(
-            s.contains("one pass") && s.contains("each layer waiting as a tapOn does"),
+            s.contains("7 ms, one pass") && s.contains("each layer looked at once a pass"),
             "{s}"
         );
-        assert!(super::chain_took(std::time::Instant::now(), 3).contains("3 passes"));
+        assert!(super::chain_took(std::time::Duration::ZERO, 3).contains("3 passes"));
     }
 
     #[test]

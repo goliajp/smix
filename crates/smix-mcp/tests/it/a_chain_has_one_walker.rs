@@ -1,0 +1,173 @@
+//! A `fallback` chain is walked by one walker, on every surface: the flow's
+//! `tapOn` and the MCP tools call `smix_driver::chain::walked` and loop on
+//! nothing of their own; how a chain ended is answered through one function
+//! per kind of tool, and the name `chainHit` is spelled in one file.
+
+use super::source_tree;
+use super::tool_bodies::{code_only, tools};
+use std::path::{Path, PathBuf};
+
+fn crates_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates")
+        .to_path_buf()
+}
+
+fn read(rel: &str) -> String {
+    let path = crates_dir().join(rel);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `text` without its `#[cfg(test)] mod name { .. }` blocks, those whose
+/// closing brace is at the start of a line.
+fn without_test_blocks(text: &str) -> String {
+    let mut out = String::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line == "#[cfg(test)]" {
+            while lines.peek().is_some_and(|l| l.starts_with("#[")) {
+                lines.next();
+            }
+            if lines
+                .peek()
+                .is_some_and(|l| l.starts_with("mod ") && l.ends_with('{'))
+            {
+                lines.by_ref().find(|l| *l == "}");
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// `text` without `//` comments, strings kept: a `//` after an even number
+/// of quotes on its line starts a comment.
+fn without_comments(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let cut = line
+                .match_indices("//")
+                .map(|(at, _)| at)
+                .find(|at| line[..*at].matches('"').count() % 2 == 0);
+            cut.map_or(line, |at| &line[..at])
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The production source of every crate: test files and test blocks left
+/// out, comments removed, strings kept; by path under `crates/`.
+fn production() -> Vec<(String, String)> {
+    let root = crates_dir();
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&root).expect("crates") {
+        let src = entry.expect("a crate").path().join("src");
+        if !src.is_dir() {
+            continue;
+        }
+        for (path, text) in source_tree::files(&src, "rs") {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name == "tests.rs" || name.ends_with("_tests.rs") {
+                continue;
+            }
+            let rel = path.strip_prefix(&root).expect("under crates");
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            out.push((rel, without_comments(&without_test_blocks(&text))));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
+    let tap = code_only(&read("smix-adapter-maestro/src/runtime/steps/tap.rs"));
+    assert_eq!(tap.matches("chain::walked(").count(), 1);
+    assert_eq!(tap.matches("Budget::new").count(), 0);
+
+    let files = ["act_tools.rs", "frames.rs", "read_tools.rs", "bounded.rs"];
+    let code: String = files
+        .iter()
+        .map(|f| code_only(&read(&format!("smix-mcp/src/{f}"))))
+        .collect();
+    assert_eq!(code.matches("chain::walked(").count(), 3);
+    assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
+    assert_eq!(code.matches("Failed::chain_failed(").count(), 4);
+
+    let mcp = source_tree::files(&crates_dir().join("smix-mcp/src"), "rs");
+    assert!(mcp.len() > files.len(), "{} files", mcp.len());
+    for (path, text) in &mcp {
+        let code = code_only(text);
+        assert_eq!(code.matches("Budget::new").count(), 0, "{}", path.display());
+        if !path.ends_with("bounded.rs") {
+            for built in ["Ended::Missed", "Ended::Failed"] {
+                assert!(!code.contains(built), "{} builds {built}", path.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn each_tool_answers_a_chain_through_its_one_function() {
+    let tools = tools();
+    assert_eq!(tools.len(), 21, "{:?}", tools.keys().collect::<Vec<_>>());
+    let tapping = ["smix_tap", "smix_tap_then_screenshot"];
+    for (name, body) in &tools {
+        let with_chain = usize::from(tapping.contains(&name.as_str()));
+        assert_eq!(
+            body.matches("tap_report::with_chain(").count(),
+            with_chain,
+            "{name}: tap_report::with_chain("
+        );
+        let seen = usize::from(name == "smix_assert_visible");
+        assert_eq!(
+            body.matches("chain_look::seen(").count(),
+            seen,
+            "{name}: chain_look::seen("
+        );
+    }
+    for name in [
+        "smix_tap",
+        "smix_tap_then_screenshot",
+        "smix_assert_visible",
+    ] {
+        assert_eq!(
+            tools[name].matches(".into_error()").count(),
+            1,
+            "{name} answers its chain's failure through Failed::into_error once"
+        );
+    }
+}
+
+#[test]
+fn a_run_lists_its_chains_in_three_places_and_the_name_is_spelled_once() {
+    let files = production();
+    assert!(files.len() > 100, "{} files walked", files.len());
+    let report = "smix-adapter-maestro/src/entry/report.rs";
+    let chain = "smix-driver/src/chain.rs";
+    let mut walked = 0;
+    for (rel, code) in &files {
+        let listed = code.matches("chain::listed(").count();
+        let expected = if rel == report { 3 } else { 0 };
+        if rel != chain {
+            assert_eq!(listed, expected, "{rel}: chain::listed(");
+        }
+        walked += usize::from(rel == report || rel == "smix-mcp/src/tap_report.rs");
+    }
+    assert_eq!(
+        walked, 2,
+        "report.rs and tap_report.rs are among the files walked"
+    );
+    let spelling: Vec<&str> = files
+        .iter()
+        .filter(|(_, code)| code.contains("chainHit"))
+        .map(|(rel, _)| rel.as_str())
+        .collect();
+    assert_eq!(spelling, [chain]);
+}

@@ -267,7 +267,13 @@ pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
 #[cfg(test)]
 mod json_failure {
     use super::*;
+    use smix_driver::chain::{Ended, FIELD, listed};
     use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
+
+    /// The run's list of chains, empty when no step walked one.
+    fn no_chains(said: &serde_json::Value) {
+        assert_eq!(said[FIELD], serde_json::json!([]), "{said}");
+    }
 
     fn payload(code: FailureCode) -> serde_json::Value {
         let f = ExpectationFailure::new(FailureInit {
@@ -275,13 +281,19 @@ mod json_failure {
             message: "m".to_string(),
             ..FailureInit::caused_by(code.usual_cause())
         });
-        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), Some(3), &[])
+        json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            Some(3),
+            &Recorded::default(),
+        )
     }
 
     /// The step a run stopped in is named the way every other field is.
     #[test]
     fn a_failure_names_its_step_in_camel_case() {
         let said = payload(FailureCode::ElementNotFound);
+        no_chains(&said);
         assert_eq!(said["failure"]["stepIndex"], 3, "{said}");
         assert!(said["failure"].get("step_index").is_none(), "{said}");
     }
@@ -294,7 +306,13 @@ mod json_failure {
             message: "m".to_string(),
             ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         });
-        let said = json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), None, &[]);
+        let said = json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            None,
+            &Recorded::default(),
+        );
+        no_chains(&said);
         assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);
         assert!(said["failure"].get("stepIndex").is_some(), "{said}");
 
@@ -332,7 +350,9 @@ mod json_failure {
             teardown_ms: 0,
             steps: Vec::new(),
         };
-        let said = json_success_payload(Path::new("f.yaml"), &report, &[], &timing);
+        let said =
+            json_success_payload(Path::new("f.yaml"), &report, &Recorded::default(), &timing);
+        no_chains(&said);
         assert_eq!(said["ok"], true, "{said}");
         assert_eq!(said["expandedSubflows"], 1, "{said}");
         assert_eq!(said["skipped"], 0, "{said}");
@@ -375,7 +395,14 @@ mod json_failure {
             (crate::RunError::RunFlowCycle("a.yaml".into()), "flow"),
             (crate::RunError::Io("a.yaml: gone".into()), "host"),
         ] {
-            let said = json_failure_line(Path::new("f.yaml"), &err, Some(1), &[], &timing);
+            let said = json_failure_line(
+                Path::new("f.yaml"),
+                &err,
+                Some(1),
+                &Recorded::default(),
+                &timing,
+            );
+            no_chains(&said);
             assert_eq!(said["ok"], false, "{said}");
             assert_eq!(said["cause"], cause, "{said}");
             if let crate::RunError::Sdk(_) = err {
@@ -384,5 +411,29 @@ mod json_failure {
             walked += 1;
         }
         assert_eq!(walked, 4);
+    }
+
+    /// A step's failure line lists the chains the run walked beside its
+    /// failure, a miss included.
+    #[test]
+    fn a_failed_step_lists_the_chains_walked() {
+        let chains = vec![(1, Ended::Missed { passes: 2 })];
+        let f = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "m".to_string(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        });
+        let said = json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            Some(1),
+            &Recorded {
+                steps: vec![],
+                chains: chains.clone(),
+            },
+        );
+        let list = said[FIELD].as_array().expect("a list");
+        assert_eq!(list.len(), 1, "{said}");
+        assert_eq!(list[0], listed(&chains)[FIELD][0], "{said}");
     }
 }

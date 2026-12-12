@@ -140,7 +140,16 @@ fn every_selector_tool_answers_for_a_chain() {
 fn at_least_one_tool_walks_the_chain() {
     let walkers: Vec<String> = tool_bodies()
         .into_iter()
-        .filter(|(_, b)| b.contains("first_visible_layer") || b.contains("for (i, layer)"))
+        .filter(|(_, b)| {
+            [
+                "first_visible_layer",
+                "for (i, layer)",
+                "chain::walked(",
+                "_chain(",
+            ]
+            .iter()
+            .any(|walk| b.contains(walk))
+        })
         .map(|(n, _)| n)
         .collect();
     assert!(

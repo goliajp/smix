@@ -7,12 +7,15 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod bounded;
+pub mod chain_look;
 pub mod idle;
 pub mod read_again;
 pub mod read_back;
 mod selector_params;
 pub mod session;
 mod swipe;
+pub mod tap_report;
 
 pub use selector_params::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
 pub use session::{

@@ -200,8 +200,8 @@ before it acts.
 ```
 
 - Each tier is probed in order; first hit taps. OCR taps at the recognized text's bounding-box center via native event synthesize.
-- When the chain contains any `ocrText`, the whole chain is **polled** for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms, 250 ms cadence) before failing — this closes the race where the tap fires while the target is still mounting and a one-shot OCR would snapshot too early. Chains without OCR keep single-pass semantics (no perf change).
-- On full miss the failure hint carries a per-layer trace (`L1 …: MISS; L2 …: MISS; L3 …: MISS`) naming exactly which tiers were probed.
+- The whole chain is walked within one 5 s bound: each pass looks at every layer once, in order, and the first layer that is there is tapped. When two layers are there at the same look the earlier one wins; the earlier one gets no more time than the later one. A `point` may only be the chain's last layer and is touched only when the bound is spent with no other layer there.
+- On full miss the failure hint carries the last pass's per-layer trace (`fallback[0] …: MISS; fallback[1] …: MISS; fallback[2] …: MISS`) naming exactly which tiers were probed.
 - One OCR call is ~500 ms on-sim; keep at least one cheap tree tier ahead of `ocrText`.
 
 ### Double tap

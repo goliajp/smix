@@ -74,9 +74,10 @@ pub struct SelectorParams {
     /// caller looking first and choosing. Nesting a chain inside a chain
     /// is allowed and means the same as writing it flat.
     ///
-    /// `point` may only be the last entry. A coordinate always hits, so
-    /// anything after it is unreachable, and a chain with a dead tail is
-    /// worse than no chain: it looks like a plan and is not one.
+    /// `point` may only be the last entry. It is the chain's last resort,
+    /// touched only when no other layer was there within the bound, so
+    /// anything after it could never be reached, and a chain with a dead
+    /// tail is worse than no chain: it looks like a plan and is not one.
     #[serde(default)]
     pub fallback: Option<Vec<SelectorParams>>,
 }
@@ -264,22 +265,10 @@ impl SelectorParams {
                 let sel = entry.to_selector().map_err(|e| {
                     McpError::invalid_params(format!("fallback[{i}]: {}", e.message), None)
                 })?;
-                // A coordinate always hits, so a layer after one is
-                // unreachable. Taking the chain anyway would hand back
-                // something that reads as a plan and has a dead tail.
-                if matches!(sel, Selector::Point { .. }) && i + 1 < chain.len() {
-                    return Err(McpError::invalid_params(
-                        format!(
-                            "fallback[{i}] is a point and {} layer(s) follow it. A \
-                             coordinate always hits, so nothing after it is ever \
-                             tried — put the point last, or drop it",
-                            chain.len() - i - 1
-                        ),
-                        None,
-                    ));
-                }
                 out.push(sel);
             }
+            smix_selector::chain_shape(&out)
+                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
             return Ok(Selector::Fallback { fallback: out });
         }
         if let Some(p) = &self.point {

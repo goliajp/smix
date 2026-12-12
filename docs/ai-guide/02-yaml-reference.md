@@ -1155,7 +1155,7 @@ what to write instead; none of them quietly matches nothing.
 The verbs that fire OCR, and what they do with it:
 
 - `extendedWaitUntil.visible` — polls tree + OCR per iteration until timeout.
-- `tapOn` with `fallback: [..., ocrText]` — polls the whole chain within `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before failing, closing tap-vs-mount races.
+- `tapOn` with `fallback: [..., ocrText]` — walks the whole chain within one 5 s bound, every layer looked at once a pass, before failing, closing tap-vs-mount races.
 - `scrollUntilVisible` — every look reads the tree first, then each `ocrText` the selector names, in the chain's order (off-screen items dropped from a degraded a11y tree are still found by OCR once scrolled into view).
 - `runFlow.when.visible` / `when.notVisible` — the gate check fires OCR.
 

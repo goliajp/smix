@@ -47,7 +47,24 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ai_cfg: smix_ai_tier::AiTierConfig::default(),
             quiescence: smix_sdk::quiescence::QuiescenceParams::default(),
             warn: std::sync::Arc::new(|w| eprintln!("WARN: {w}")),
+            chains_walked: Vec::new(),
+            chain_bound: smix_driver::chain::usual(),
         }
+    }
+
+    /// How long a `fallback:` chain is walked. For tests; a run uses the
+    /// usual bound.
+    #[doc(hidden)]
+    pub fn with_chain_bound(mut self, bound: Duration) -> Self {
+        self.chain_bound = bound;
+        self
+    }
+
+    /// How each `fallback:` chain the run walked ended, with the number of
+    /// the step that walked it, in the order walked: a hit, a miss and a
+    /// chain a layer's failure ended alike.
+    pub fn chains_walked(&self) -> &[(usize, smix_driver::chain::Ended)] {
+        &self.chains_walked
     }
 
     /// Send each step's warnings to `warn` as the step ends.

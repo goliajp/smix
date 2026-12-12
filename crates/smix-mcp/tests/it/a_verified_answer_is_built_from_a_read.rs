@@ -6,12 +6,12 @@
 //! to what it was bound to, so the request itself or a verdict another
 //! crate made of its own read passes here.
 
-use super::a_change_says_whether_it_was_read_back::code_only;
 use super::source_tree;
+use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
-// 16 with the reads that are made again (read_again.rs)
-const FILES: usize = 16;
+// 18 with the chain's walk (bounded.rs) and its one look (chain_look.rs)
+const FILES: usize = 18;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.

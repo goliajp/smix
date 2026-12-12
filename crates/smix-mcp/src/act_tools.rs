@@ -1,4 +1,5 @@
 use crate::*;
+use smix_mcp::bounded;
 use smix_mcp::read_again;
 use smix_mcp::read_back::{self, FieldRead, ReadBack};
 
@@ -17,52 +18,26 @@ impl SmixMcpService {
         // OcrText bypasses the tree resolver: find the text's frame via
         // Apple Vision OCR and tap its normalized center (IOHID
         // synthesize), the same dispatch the maestro adapter uses.
-        // A chain is tried a layer at a time, first hit wins — the shape
-        // `fallback:` has in a flow. Handing the whole chain to the
-        // resolver is one no instead of several tries.
+        // A chain is walked as a whole within one bound, every layer looked
+        // at once a pass, first hit wins — the shape `fallback:` has in a
+        // flow. Handing the whole chain to the resolver is one no instead
+        // of several tries.
         if let Some(layers) = chain_of(&sel) {
-            let failed =
-                |e: smix_sdk::ExpectationFailure| McpError::internal_error(e.to_prompt(), None);
-            for (i, layer) in layers.iter().enumerate() {
-                // a layer the tree resolves has its landing checked like any
-                // other tap; a point or an OCR hit has nothing to compare
-                let read = match (point_of(layer), ocr_text_of(layer)) {
-                    (Some((nx, ny)), _) => {
-                        app.tap_at_coord(nx, ny).await.map_err(failed)?;
-                        Some(ReadBack::unverified(read_back::NO_TARGET))
-                    }
-                    (_, Some(needle)) => {
-                        let found = app.find_by_text_ocr(needle, ocr_locales_of(layer)).await;
-                        match found.map_err(failed)? {
-                            Some(f) => {
-                                app.tap_at_coord(f.mid_x(), f.mid_y())
-                                    .await
-                                    .map_err(failed)?;
-                                Some(ReadBack::unverified(read_back::NO_TARGET))
-                            }
-                            None => None,
-                        }
-                    }
-                    _ if app.find(layer).await.map_err(failed)? => {
-                        let outcome = app
-                            .tap(layer, smix_sdk::TargetLook::usual())
-                            .await
-                            .map_err(failed)?;
-                        Some(ReadBack::of_touch(&outcome.verdict))
-                    }
-                    _ => None,
-                };
-                if let Some(read) = read {
-                    let said = format!(
-                        "tapped: fallback[{i}] {}",
-                        smix_selector::describe_selector(layer)
-                    );
-                    return Ok(tap_report::acted(said, &read));
-                }
-            }
-            return Err(McpError::internal_error(
-                format!("all {} fallback layers missed", layers.len()),
-                None,
+            let bound = smix_driver::chain::usual();
+            let t = bounded::tap_chain(&app, &layers, bound)
+                .await
+                .map_err(|failed| failed.into_error())?;
+            // a layer the tree resolves has its landing checked like any
+            // other tap; a point or an OCR hit has nothing to compare
+            let read = match &t.verdict {
+                Some(verdict) => ReadBack::of_touch(verdict),
+                None => ReadBack::unverified(read_back::NO_TARGET),
+            };
+            let said = format!("tapped: {}", t.hit.said());
+            return Ok(tap_report::with_chain(
+                tap_report::acted(said, &read),
+                &smix_driver::chain::Ended::Hit(t.hit),
+                smix_sdk::target_looked::fields(bound, t.spent),
             ));
         }
         let mut screen = None;

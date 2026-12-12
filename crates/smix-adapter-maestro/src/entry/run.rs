@@ -158,7 +158,10 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     // Snapshot per-step trace records BEFORE dropping
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
-    let debug_records: Vec<crate::StepDebugRecord> = adapter.debug_records().to_vec();
+    let recorded = Recorded {
+        steps: adapter.debug_records().to_vec(),
+        chains: adapter.chains_walked().to_vec(),
+    };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
     let steps_ended = std::time::Instant::now();
@@ -178,7 +181,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         result,
         last_step,
         interrupted_by,
-        debug_records,
+        recorded,
         timing,
     )
 }
@@ -247,7 +250,7 @@ fn exit_code_of(
     result: Result<RunReport, RunError>,
     last_step: Option<usize>,
     interrupted_by: Option<&'static str>,
-    debug_records: Vec<crate::StepDebugRecord>,
+    recorded: Recorded,
     timing: crate::RunTiming,
 ) -> u8 {
     // debug-output + json format handling. debug_output writes a
@@ -255,8 +258,7 @@ fn exit_code_of(
     // Both work together (debug_output for the on-disk artifact,
     // format=Json for pipe consumption).
     if let Some(dir) = &args.debug_output
-        && let Err(e) =
-            write_debug_output(dir, args.flow.as_path(), &result, &debug_records, &timing)
+        && let Err(e) = write_debug_output(dir, args.flow.as_path(), &result, &recorded, &timing)
     {
         eprintln!("WARN: debug-output write failed: {e}");
     }
@@ -269,9 +271,7 @@ fn exit_code_of(
             // summary line (which was already JSON-shaped but under a
             // different schema).
             match args.format {
-                OutputFormat::Json => {
-                    emit_json_success(&args.flow, &report, &debug_records, &timing)
-                }
+                OutputFormat::Json => emit_json_success(&args.flow, &report, &recorded, &timing),
                 OutputFormat::Junit => {
                     *junit = Some(crate::junit::testsuite(
                         &args.flow,
@@ -287,7 +287,7 @@ fn exit_code_of(
             eprintln!("error: {e}");
             match args.format {
                 OutputFormat::Json => {
-                    emit_json_failure(&args.flow, &e, last_step, &debug_records, &timing)
+                    emit_json_failure(&args.flow, &e, last_step, &recorded, &timing)
                 }
                 OutputFormat::Junit => {
                     *junit = Some(crate::junit::testsuite(

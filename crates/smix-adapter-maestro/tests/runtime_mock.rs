@@ -261,6 +261,12 @@ struct MockApp {
     app_frame_unknown: Mutex<bool>,
     /// How long each `tap` was told to look for its target, in order.
     tap_look_fors: Mutex<Vec<Duration>>,
+    /// When set, `tap_at_coord` fails with this code.
+    tap_at_coord_failure: Mutex<Option<FailureCode>>,
+    /// When set, the tree holds `cut`, a 400-wide row whose box runs from
+    /// x 900 past the 1000-wide screen's right edge: 100 of it shows, and
+    /// the middle of its box is off the screen.
+    cut_by_the_edge: Mutex<bool>,
 }
 
 impl MockApp {
@@ -300,6 +306,8 @@ impl MockApp {
             tree_reads: Mutex::new(0),
             app_frame_unknown: Mutex::new(false),
             tap_look_fors: Mutex::new(Vec::new()),
+            tap_at_coord_failure: Mutex::new(None),
+            cut_by_the_edge: Mutex::new(false),
         }
     }
 
@@ -426,6 +434,11 @@ impl MockApp {
             .lock()
             .unwrap()
             .insert(sel_key.to_string(), ());
+        self
+    }
+
+    fn with_tap_at_coord_failure(self, code: FailureCode) -> Self {
+        *self.tap_at_coord_failure.lock().unwrap() = Some(code);
         self
     }
 
@@ -564,6 +577,13 @@ impl AppLike for MockApp {
             .lock()
             .unwrap()
             .push(MockCall::TapAtCoord(nx, ny));
+        if let Some(code) = *self.tap_at_coord_failure.lock().unwrap() {
+            return Err(ExpectationFailure::new(FailureInit {
+                code: Some(code),
+                message: format!("mock tap_at_coord failure {code:?}"),
+                ..FailureInit::caused_by(code.usual_cause())
+            }));
+        }
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
     async fn double_tap_at_coord(
@@ -1011,6 +1031,12 @@ impl AppLike for MockApp {
             let x = if made.elapsed() < after { 880.0 } else { 940.0 };
             children.push(node(Some("fab"), r(x, 800.0, 100.0, 100.0), vec![]));
         }
+        if *self.cut_by_the_edge.lock().unwrap() {
+            // a runner reports the part that shows beside the box
+            let mut cut = node(Some("cut"), r(900.0, 400.0, 400.0, 100.0), vec![]);
+            cut.visible_bounds = Some(r(900.0, 400.0, 100.0, 100.0));
+            children.push(cut);
+        }
         let side = if *self.app_frame_unknown.lock().unwrap() {
             0.0
         } else {
@@ -1224,6 +1250,11 @@ fn fixtures_dir() -> PathBuf {
 fn parse_inline(yaml: &str) -> smix_adapter_maestro::Flow {
     parse_flow_yaml(yaml).expect("parse_flow_yaml")
 }
+
+#[path = "runtime_mock_chain/point.rs"]
+mod chain_point;
+#[path = "runtime_mock_chain/walk.rs"]
+mod chain_walk;
 
 // --------------------------------------------------------------------
 // 13 fixture/mock-driven cases
@@ -4822,6 +4853,34 @@ async fn drag_from_an_element_to_a_point_sends_one_touch_with_its_timing() {
     assert!((0.0..=1.0).contains(&d.from.0) && (0.0..=1.0).contains(&d.from.1));
     assert_eq!(d.to, (0.5, 0.08));
     assert_eq!((d.hold_ms, d.duration_ms, d.release_ms), (600, 800, 0));
+}
+
+/// An element more than half past the screen's edge is dragged from the
+/// middle of the part that shows, not from the middle of its box, which
+/// is off the screen.
+#[tokio::test]
+async fn a_drag_from_an_element_cut_by_the_edge_starts_inside_what_shows() {
+    let app = MockApp::new();
+    *app.cut_by_the_edge.lock().unwrap() = true;
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- drag: { from: { id: \"cut\" }, to: \"50%,8%\" }\n")
+            .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let sent = drags(&app);
+    assert_eq!(sent.len(), 1, "one drag: {:?}", app.calls.lock().unwrap());
+    let (x, y) = sent[0].from;
+    assert!(
+        (0.9..1.0).contains(&x),
+        "inside the 0.9..1.0 that shows: {x}"
+    );
+    assert!(
+        (x - 0.95).abs() < 1e-9 && (y - 0.45).abs() < 1e-9,
+        "{:?}",
+        sent[0].from
+    );
 }
 
 #[tokio::test]

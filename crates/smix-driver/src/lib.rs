@@ -127,6 +127,7 @@ mod android_notes;
 mod android_point;
 mod app_away;
 pub mod binding;
+pub mod chain;
 mod ios_space;
 mod landing;
 mod locate;

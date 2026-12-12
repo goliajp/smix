@@ -779,6 +779,32 @@ fn fallback_empty_chain_rejected() {
 }
 
 #[test]
+fn a_point_before_another_layer_is_refused_and_a_last_point_is_taken() {
+    let refused = parse_flow_yaml(
+        "appId: com.test.app\n---\n- tapOn:\n    fallback:\n      - point: \"50%,50%\"\n      - id: submit\n",
+    )
+    .expect_err("a point before another layer");
+    match refused {
+        ParseError::InvalidValue { field, reason } => {
+            assert!(field.contains("fallback"), "field={field}");
+            assert!(
+                reason.contains("fallback[0] is a point and 1 layer(s) follow it"),
+                "{reason}"
+            );
+            assert!(reason.contains("last resort"), "{reason}");
+        }
+        other => panic!("expected InvalidValue, got: {other:?}"),
+    }
+    for taken in [
+        "      - id: submit\n      - point: \"50%,50%\"\n",
+        "      - point: \"50%,50%\"\n",
+    ] {
+        let yaml = format!("appId: com.test.app\n---\n- tapOn:\n    fallback:\n{taken}");
+        parse_flow_yaml(&yaml).expect("a last point parses");
+    }
+}
+
+#[test]
 fn fallback_element_unknown_shape_rejected() {
     let yaml = r#"appId: com.test.app
 ---

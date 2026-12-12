@@ -133,12 +133,6 @@ PINS = [
         "crates/smix-adapter-maestro/src/parser/steps/assert.rs",
         r"ceiling_ms: (\d+)",
     ),
-    (
-        "default",
-        "ms",
-        "crates/smix-adapter-maestro/src/runtime/steps/tap.rs",
-        r"(?s)SMIX_TAP_OCR_POLL_MS.{0,200}?unwrap_or\((\d+)\)",
-    ),
     # `runner up`'s wait, which the errors guide names when it tells a
     # reader a cold rebuild may need longer than it.
     (

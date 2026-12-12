@@ -7,8 +7,6 @@ crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_AUTO_OCR_FALLBACK"
 crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_ENABLE_AI_ASSERTIONS").ok().as_deref(),	optional	SMIX_ENABLE_AI_ASSERTIONS is an opt-in switch; unset means off
 crates/smix-adapter-maestro/src/parser/video.rs	n.trim().parse::<f64>().ok()?	optional	a duration string that does not parse is not a duration and the caller reports it
 crates/smix-adapter-maestro/src/parser/video.rs	s.strip_suffix('s')?.trim().parse::<f64>().ok()? * 1000.0	optional	a duration string that does not parse is not a duration and the caller reports it
-crates/smix-adapter-maestro/src/runtime/steps/tap.rs	.and_then(|s| s.parse::<u64>().ok())	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset or non-numeric uses the 3000 ms default
-crates/smix-adapter-maestro/src/runtime/steps/tap.rs	.ok()	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset uses the 3000 ms default
 crates/smix-adapter-maestro/src/runtime/steps/media.rs	.ok()	optional	an unreadable working directory falls back to the machine root for capture output
 crates/smix-adapter-maestro/src/runtime/steps/media.rs	.ok()	optional	an unreadable working directory falls back to the machine root for the timeout dump
 crates/smix-adapter-maestro/src/runtime/adapter.rs	.or_else(|| std::env::var(name).ok())	optional	the secret may come from --env instead of the process environment; absent in both becomes the named failure below
