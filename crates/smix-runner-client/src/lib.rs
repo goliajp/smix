@@ -347,7 +347,8 @@ pub enum InputDispatchMode {
     /// Covers the RN hidden-input case where a11y-focus lookup returns
     /// nothing.
     KeyEvents,
-    /// Try a11y first; on ElementNotFound fall back to key-events.
+    /// As `A11y` for a named field: one the screen does not hold is
+    /// answered not found, and nothing is typed in its place.
     Auto,
 }
 

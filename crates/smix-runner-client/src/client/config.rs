@@ -137,8 +137,8 @@ impl HttpRunnerClient {
     ///   XCUIElement.typeText
     /// - `key-events` — skip a11y-focus resolution, send raw key events
     ///   via IOHID / daemon
-    /// - `auto` — try a11y first, fall back to key-events on
-    ///   ElementNotFound
+    /// - `auto` — as `a11y` for a named field: one the screen does not
+    ///   hold is answered not found and nothing is typed in its place
     ///
     /// `--force-key-events` on `smix run` sets this to `key-events`.
     #[must_use]
