@@ -13,10 +13,10 @@
 
 use smix_driver::Driver;
 use smix_screen::{A11yNode, Rect};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::a_fill_whose_field_is_absent_types_nothing::{asked, count, ios, node, ok_body, text};
+use super::a_fill_whose_field_is_absent_types_nothing::{
+    Runner, asked, count, ios, node, runner_showing, text,
+};
 
 const HEADING: Rect = Rect {
     x: 40.0,
@@ -48,35 +48,20 @@ fn heading_above_field() -> A11yNode {
 
 /// A runner showing [`heading_above_field`]; a tap anywhere reports the
 /// field as what it landed in, so the judgment below is the aim alone.
-async fn runner() -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(heading_above_field()))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/tap-at-norm-coord"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+fn runner() -> Runner {
+    runner_showing(
+        &heading_above_field(),
+        serde_json::json!({
             "ok": true,
             "chain": [{"identifier": "email", "label": "Email",
                        "frame": {"x": FIELD.x, "y": FIELD.y, "w": FIELD.w, "h": FIELD.h}}]
-        })))
-        .mount(&server)
-        .await;
-    for route in ["/fill", "/clear"] {
-        Mock::given(method("POST"))
-            .and(path(route))
-            .respond_with(ok_body())
-            .mount(&server)
-            .await;
-    }
-    server
+        }),
+    )
 }
 
 /// The height, in the screen's normalised space, of the one tap sent.
-async fn tapped_at(server: &MockServer) -> f64 {
-    let asked = asked(server).await;
+fn tapped_at(server: &Runner) -> f64 {
+    let asked = asked(server);
     assert_eq!(count(&asked, "/tap-at-norm-coord"), 1, "{asked:?}");
     let (_, body) = asked
         .iter()
@@ -92,12 +77,12 @@ fn inside(ny: f64, r: Rect) -> bool {
 
 #[tokio::test]
 async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
-    let server = runner().await;
+    let server = runner();
     ios(&server)
         .fill(&text("Email"), "ada@example.com", None, true)
         .await
         .expect("the field is on screen");
-    let ny = tapped_at(&server).await;
+    let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
         "tapped at y={}, not the field",
@@ -107,12 +92,12 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
 
 #[tokio::test]
 async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
-    let server = runner().await;
+    let server = runner();
     ios(&server)
         .clear(&text("Email"), None)
         .await
         .expect("the field is on screen");
-    let ny = tapped_at(&server).await;
+    let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
         "tapped at y={}, not the field",
@@ -122,7 +107,7 @@ async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
 
 #[tokio::test]
 async fn a_fill_by_id_in_key_events_mode_taps_the_field_then_types_where_focus_is() {
-    let server = runner().await;
+    let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
     let id = smix_selector::Selector::Id {
@@ -132,13 +117,13 @@ async fn a_fill_by_id_in_key_events_mode_taps_the_field_then_types_where_focus_i
     d.fill(&id, "ada@example.com", None, true)
         .await
         .expect("key-events fill by id");
-    let ny = tapped_at(&server).await;
+    let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
         "tapped at y={}, not the field",
         ny * 844.0
     );
-    let asked = asked(&server).await;
+    let asked = asked(&server);
     let fills: Vec<_> = asked.iter().filter(|(p, _)| p == "/fill").collect();
     assert_eq!(fills.len(), 1, "{asked:?}");
     assert_eq!(fills[0].1["selector"], serde_json::json!({"focused": true}));
