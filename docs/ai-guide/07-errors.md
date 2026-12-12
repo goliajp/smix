@@ -145,6 +145,10 @@ or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the same in
 ### NOT_VISIBLE
 
 **Trigger**: element exists in tree but is occluded / off-screen / has 0 width-height / `isHidden=true`.
+From `smix tap`, when the element was found and something was still drawn
+over it at the last touch, the message ends with how long it looked, `(looked
+once)` or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the
+same in `--json`; `--timeout-ms` changes how long.
 
 **Fix**:
 - Element may be covered by a system popup → `smix system-popups` to check

@@ -2594,7 +2594,10 @@ other selector the tree resolves is looked for for 5 s, as a flow's
 `tapOn` is, and an `ocrText:` selector is looked for once. With
 `--timeout-ms <ms>` either kind is looked for at most that long and touched
 as soon as it is there; `0` looks once. The meaning is the same on iOS and
-Android. A tap whose element was not there when the looking ended fails
+Android. The bound is all the looking a tap does: finding the element, and
+aiming at it again when it had moved, left or been covered by the moment of
+the touch. Waiting for an element that is still moving to stop is not
+counted in it. A tap whose element was not there when the looking ended fails
 with a `message` that ends `(looked once)` or `(looked for up to <ms> ms)`, and
 with `lookedMs` (how long it looked) and `lookedOnce` beside it; an
 `ocrText:` miss is a `TIMEOUT` with the same two fields. A `point:` is

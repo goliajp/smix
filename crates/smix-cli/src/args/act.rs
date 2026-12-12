@@ -73,6 +73,10 @@ pub(crate) struct TapArgs {
     /// role or any other selector the tree resolves is looked for for 5 s,
     /// as a flow's `tapOn` is; an `ocrText:` selector is looked for once.
     /// A point is touched where it is and takes no timeout.
+    ///
+    /// The bound covers finding the element and aiming at it again when it
+    /// had moved, left or been covered by the touch; waiting for an element
+    /// still moving to stop is not counted in it.
     #[arg(long = "timeout-ms")]
     pub(crate) timeout_ms: Option<u64>,
 }
