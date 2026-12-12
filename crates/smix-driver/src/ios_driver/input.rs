@@ -1,5 +1,7 @@
 use crate::*;
 
+mod field_first;
+
 impl IosDriver {
     /// Rotate sim via swift `XCUIDevice.shared.orientation`. Routes to
     /// the runner-client `set_orientation` → POST /set-orientation.
@@ -23,11 +25,12 @@ impl IosDriver {
     /// [`smix_runner_client::FILL_PACE`] keystrokes a second.
     ///
     /// **where it types**: a named field is looked for in the tree the way
-    /// a tap looks for its target, for as long as a tap looks, then tapped
-    /// for focus, then typed into through the `focused` form. A field the
-    /// screen does not hold fails as not found, before anything is sent
-    /// that could type. Only the form that names no field, and the
-    /// key-events mode, type where focus already is without looking.
+    /// a tap looks for its target, for as long as a tap looks, a match that
+    /// takes text before any other, then tapped for focus, then typed into
+    /// through the `focused` form. A field the screen does not hold fails
+    /// as not found, before anything is sent that could type. Only the form that names no field, and a plain
+    /// text selector under the key-events mode, type where focus already
+    /// is without looking.
     pub async fn fill(
         &self,
         selector: &Selector,
@@ -42,7 +45,7 @@ impl IosDriver {
             self.paced_fill_runner(&focused, text, include, clear_first)
                 .await
         } else {
-            self.tap(selector, include).await?;
+            self.tap_the_field(selector, include).await?;
             // The runner waits for some element to hold focus, not for
             // this one: with a keyboard already up for another field it
             // proceeds at its first look, and typing sent while focus is
@@ -130,7 +133,7 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        self.tap(selector, include).await?;
+        self.tap_the_field(selector, include).await?;
         sleep(Duration::from_millis(300)).await;
         let focused = Selector::Focused {
             focused: True(true),
@@ -140,13 +143,31 @@ impl IosDriver {
         Ok(())
     }
 
+    /// Tap the field `selector` names for focus, a match that takes text
+    /// before any other.
+    async fn tap_the_field(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        let Some(tapped) = field_first::field_first(selector) else {
+            return self.tap(selector, include).await.map(|_| ());
+        };
+        self.tap(&tapped, include)
+            .await
+            .map(|_| ())
+            .map_err(|e| field_first::said_of(e, &tapped, selector))
+    }
+
     /// A fill that types where focus is and looks for nothing: the form
-    /// that names no field, or any selector under the key-events mode,
-    /// which exists for fields the tree cannot address.
+    /// that names no field, or a plain text selector under the key-events
+    /// mode, which exists for fields the tree cannot address. Every other
+    /// named form is still tapped first under that mode, as it always was.
     fn types_where_focus_is(&self, selector: &Selector) -> bool {
         matches!(selector, Selector::Focused { .. })
-            || self.runner.input_dispatch_mode()
-                == Some(smix_runner_client::InputDispatchMode::KeyEvents)
+            || (can_use_find_route(selector)
+                && self.runner.input_dispatch_mode()
+                    == Some(smix_runner_client::InputDispatchMode::KeyEvents))
     }
 
     /// Press a named key, sent where the device's keyboard state says.

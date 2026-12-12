@@ -22,7 +22,12 @@ use smix_selector_resolver::failure::ExpectationFailure;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-fn node(label: Option<&str>, raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
+pub(crate) fn node(
+    label: Option<&str>,
+    raw: &str,
+    bounds: Rect,
+    children: Vec<A11yNode>,
+) -> A11yNode {
     A11yNode {
         visible_bounds: None,
         touch_bounds: None,
@@ -48,8 +53,16 @@ fn node(label: Option<&str>, raw: &str, bounds: Rect, children: Vec<A11yNode>) -
     }
 }
 
-/// A screen with one text field, labelled "Password".
+/// A screen with one text field, labelled "Password", under a heading
+/// spelled near enough to "Email" to be suggested for it.
 fn screen_with_password() -> A11yNode {
+    let near = Rect {
+        x: 40.0,
+        y: 100.0,
+        w: 300.0,
+        h: 30.0,
+    };
+    let heading = node(Some("E-mail"), "staticText", near, vec![]);
     let field = node(
         Some("Password"),
         "textField",
@@ -70,11 +83,11 @@ fn screen_with_password() -> A11yNode {
             w: 390.0,
             h: 844.0,
         },
-        vec![field],
+        vec![heading, field],
     )
 }
 
-fn text(t: &str) -> Selector {
+pub(crate) fn text(t: &str) -> Selector {
     Selector::Text {
         text: Pattern::text(t),
         modifiers: Modifiers::default(),
@@ -87,7 +100,7 @@ fn focused() -> Selector {
     }
 }
 
-fn ok_body() -> ResponseTemplate {
+pub(crate) fn ok_body() -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(serde_json::json!({"tree": null, "stages": null}))
 }
 
@@ -120,7 +133,7 @@ async fn runner() -> MockServer {
 }
 
 /// Every request the runner received, as `(path, body)`.
-async fn asked(server: &MockServer) -> Vec<(String, serde_json::Value)> {
+pub(crate) async fn asked(server: &MockServer) -> Vec<(String, serde_json::Value)> {
     server
         .received_requests()
         .await
@@ -133,11 +146,11 @@ async fn asked(server: &MockServer) -> Vec<(String, serde_json::Value)> {
         .collect()
 }
 
-fn count(asked: &[(String, serde_json::Value)], route: &str) -> usize {
+pub(crate) fn count(asked: &[(String, serde_json::Value)], route: &str) -> usize {
     asked.iter().filter(|(p, _)| p == route).count()
 }
 
-fn ios(server: &MockServer) -> SimctlDriver {
+pub(crate) fn ios(server: &MockServer) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
 }
 
@@ -154,6 +167,11 @@ fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
     assert!(
         labels.contains(&"Password"),
         "the failure does not carry the screen: {labels:?}"
+    );
+    assert!(
+        f.suggestions.iter().any(|s| s.contains("E-mail")),
+        "the near miss is not suggested: {:?}",
+        f.suggestions
     );
     let bound = TapLook::Tree.default_bound();
     assert!(

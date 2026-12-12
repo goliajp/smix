@@ -36,6 +36,7 @@ pub use summaries::collect_visible_summaries_with;
 
 mod describe;
 mod node;
+mod text_input;
 mod visibility;
 
 pub use describe::{
