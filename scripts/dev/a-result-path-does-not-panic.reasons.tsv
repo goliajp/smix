@@ -148,6 +148,7 @@ crates/smix-mcp/src/idle.rs	Activity::touch	expect	*self.last_command.lock().exp
 crates/smix-mcp/src/idle.rs	Activity::idle	expect	self.last_command.lock().expect("activity lock").elapsed()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/idle.rs	Activity::beat_due	expect	let mut last = self.last_beat.lock().expect("activity lock");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/idle.rs	Activity::reset_beat	expect	*self.last_beat.lock().expect("activity lock") = None;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/read_tools.rs	<top>	assert!	const _: () = assert!(smix_sdk::TargetLook::USUAL_MS.is_multiple_of(1000));	a const assertion: it fails the build, never a running command
 crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_find	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
 crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_assert_visible	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
 crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_assert_not_visible	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
