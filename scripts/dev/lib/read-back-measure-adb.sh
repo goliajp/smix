@@ -46,8 +46,35 @@
 # MADB_DEADLINE=<secs>, set for one call, sends it under with_deadline
 # (scripts/lib/deadline.sh): a device mid-boot or mid-reboot can hold a
 # call that never answers.
+#
+# The name itself is read under MADB_NAME_BOUND_S: a console that does not
+# answer `emu avd name` held a job for 21 minutes once. Past the bound the
+# adb call is ended and the look is recorded unread, a reading and not a
+# refusal: one `MEASURE madb-unread …` line (on the job's own stdout, also
+# from inside a command substitution or a redirected call) with what else
+# answered at that moment: `get-state` of the serial, the state of the
+# emulator process whose pid the job wrote into MADB_EMULATOR_PID_FILE, and
+# the runner's /health on MADB_RUNNER_PORT. The call that asked is not
+# sent (status 4), and the reads after it within the same bound are not
+# sent either, without asking the name again. A pid whose command line no
+# longer names `-avd <MADB_AVD>` is said to be no longer the emulator, its
+# state not read: a pid can be reused.
+#
+# Every name read is timed (avd-name-read.sh): one `AVD-NAME-READ ms=…`
+# line each, into the file AVD_NAME_READS_LOG names.
+
+# shellcheck source=SCRIPTDIR/../../lib/deadline.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../lib/deadline.sh"
+# shellcheck source=SCRIPTDIR/../../lib/avd-name-read.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../lib/avd-name-read.sh"
 
 MADB_AVD=sim-smix-mini2-android
+MADB_NAME_BOUND_S=10
+# what answers besides the console, read when the name did not come
+MADB_PEER_BOUND_S=5
+MADB_UNREAD_AT=""
+# fd 8 is the stdout of the shell that sourced this file
+exec 8>&1
 # the runner's two packages: the only ones force-stop may name
 MADB_RUNNER_PKGS="dev.smix.runner dev.smix.runner.test"
 MADB_REBOOTS=0
@@ -70,13 +97,48 @@ madb_on_term() {
 }
 trap madb_on_term TERM
 
-# madb_ours <serial>: the serial is our AVD, read now
+# madb_unanswered <serial>: the reading of a look whose name did not come
+madb_unanswered() {
+  local state pid=unrecorded stat=- health=no-port
+  state="$(with_deadline "$MADB_PEER_BOUND_S" "${ADB:-adb}" -s "$1" get-state 2>&1 | tr -d '\r' | head -1 | tr ' ' '_')"
+  if [ -s "${MADB_EMULATOR_PID_FILE:-}" ]; then
+    pid="$(head -1 "$MADB_EMULATOR_PID_FILE")"
+    stat="$(ps -o stat= -p "$pid" | tr -d ' ')"
+    if [ -z "$stat" ]; then
+      stat=gone
+    elif ! printf '%s \n' "$(ps -o command= -p "$pid")" | grep -qF -- " -avd $MADB_AVD "; then
+      stat='"pid no longer the emulator"'
+    fi
+  fi
+  if [ -n "${MADB_RUNNER_PORT:-}" ]; then
+    health="$(with_deadline "$MADB_PEER_BOUND_S" curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$MADB_RUNNER_PORT/health")"
+    [ "${health:-000}" != 000 ] || health="no answer"
+  fi
+  printf 'MEASURE madb-unread serial=%s console did not answer emu avd name within %s s; get_state=%s emulator_pid=%s emulator_stat=%s runner_health=%s\n' \
+    "$1" "$MADB_NAME_BOUND_S" "${state:-none}" "$pid" "$stat" "$health" >&8
+}
+
+# madb_ours <serial>: the serial is our AVD, read now; 4 when the console
+# did not answer within the bound
 madb_ours() {
-  local name
+  local name rc=0
   [ -n "$1" ] || madb_refuse "no serial"
-  name="$("${ADB:-adb}" -s "$1" emu avd name 2>/dev/null | head -1 | tr -d '\r')"
+  name="$(avd_name_timed "$1" /dev/null with_deadline "$MADB_NAME_BOUND_S" "${ADB:-adb}" -s "$1" emu avd name)" || rc=$?
+  if [ "$rc" = "$DEADLINE_STATUS" ]; then
+    MADB_NAMED_AT="" MADB_UNREAD_AT=$SECONDS
+    madb_unanswered "$1"
+    return 4
+  fi
   [ "$name" = "$MADB_AVD" ] || madb_refuse "$1 is not $MADB_AVD: emu avd name says '${name}'"
-  MADB_NAMED_AT=$SECONDS
+  MADB_NAMED_AT=$SECONDS MADB_UNREAD_AT=""
+}
+
+# madb_named <serial>: the name read when the last read is 10 s old,
+# unless a look within the bound already went unanswered; 4 when not read
+madb_named() {
+  [ -z "$MADB_NAMED_AT" ] || [ $((SECONDS - MADB_NAMED_AT)) -ge 10 ] || return 0
+  if [ -n "$MADB_UNREAD_AT" ] && [ $((SECONDS - MADB_UNREAD_AT)) -lt "$MADB_NAME_BOUND_S" ]; then return 4; fi
+  madb_ours "$1"
 }
 
 madb_round() { madb_ours "$1"; }
@@ -131,7 +193,7 @@ madb_do() {
     "shell input "* | "shell pm "*) ;;
     *) madb_refuse "not a call madb_do sends: $*" ;;
   esac
-  madb_ours "$serial"
+  madb_ours "$serial" || return 4
   ${MADB_DEADLINE:+with_deadline "$MADB_DEADLINE"} "${ADB:-adb}" -s "$serial" "$@"
 }
 
@@ -157,8 +219,6 @@ madb_read() {
   shift
   madb_words "$@"
   madb_reads "$@" || madb_refuse "madb_read only reads, and only the forms it lists: $*"
-  if [ -z "$MADB_NAMED_AT" ] || [ $((SECONDS - MADB_NAMED_AT)) -ge 10 ]; then
-    madb_ours "$serial"
-  fi
+  madb_named "$serial" || return 4
   ${MADB_DEADLINE:+with_deadline "$MADB_DEADLINE"} "${ADB:-adb}" -s "$serial" "$@"
 }

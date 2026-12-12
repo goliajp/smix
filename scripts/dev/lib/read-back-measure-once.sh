@@ -42,18 +42,17 @@ now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'; }
 # wait_until <ms>: sleep until the clock reads <ms>; at once when it already has
 wait_until() { perl -MTime::HiRes=time,sleep -e 'my $d = $ARGV[0] / 1000 - time(); sleep($d) if $d > 0' "$1"; }
 
-# answer <tag>: the last object the command printed, on one line
+# answer <tag>: what the command printed, read whole as one object (smix
+# prints one, indented over many lines) and put on one line; anything else
+# is the raw text, quoted, after `no-object:`
 answer() {
   python3 -c 'import json, sys
-lines = open(sys.argv[1]).read().splitlines()
-for l in reversed(lines):
-    try:
-        o = json.loads(l)
-    except ValueError:
-        continue
-    if isinstance(o, dict):
-        print(json.dumps(o, separators=(",", ":"))); sys.exit()
-print("no-object:" + " ".join(lines)[:300])' "$OUT/$1.json"
+text = open(sys.argv[1]).read()
+try:
+    o = json.loads(text)
+except ValueError:
+    o = None
+print(json.dumps(o, separators=(",", ":")) if isinstance(o, dict) else "no-object:" + json.dumps(text))' "$OUT/$1.json"
 }
 
 # answered <tag>: the command exited 0 with ok and verified true
@@ -114,7 +113,8 @@ look_after() {
     wait "$act_pid" || act_rc=$?
     reading "$id round=$round act_at_ms=$at act_ran_ms=$(sed -n 's/^act-ran-ms //p' "$OUT/$id-r$round-act.at" 2>/dev/null) act=\"$*\" act_exit=$act_rc act_said=$(tail -c 300 "$OUT/$id-r$round-act.out" | tr '\n' ' ')"
   fi
-  reading "$id round=$round back=$([ -n "$BACK_MS" ] && echo yes || echo no) back_ms=${BACK_MS:--} looks=$looks"
+  # the window is the bound of what was looked for: a change back after it is not seen
+  reading "$id round=$round back=$([ -n "$BACK_MS" ] && echo yes || echo no) back_ms=${BACK_MS:--} looks=$looks window_ms=$span"
 }
 
 # summary <id> <how> <back_ms of each counted round, `-` for none…>: the

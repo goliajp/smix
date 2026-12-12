@@ -24,6 +24,8 @@ LIB = os.path.join(HERE, "lib", "read-back-measure-routes-b.sh")
 BOOT_LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
 # not shaped like a serial adb hands out: only the stand-in ever sees it
 SERIAL = "stand-in-serial-0733"
+# smix's real answers from an emulator, printed by the stand-in smix
+FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
 # a field is `value at later after` in $W/f_<id>: it reads `later` from
 # `after` ms past `at`; `_` is empty
@@ -60,6 +62,10 @@ esac
 
 SMIX = r"""#!/bin/sh
 echo "$*" >> "$W/smix.log"
+# a command whose first word matches a line of $W/mute does not answer: nothing on stdout
+if [ -s "$W/mute" ]; then
+  while read -r p; do case "$1" in $p) echo "stand-in: $1 does not answer" >&2; exit 1 ;; esac; done < "$W/mute"
+fi
 . "$W/world.sh"
 verified=true
 case "$*" in
@@ -93,6 +99,9 @@ case "$*" in
     if [ "$k" = down ]; then echo $(( $(cat "$W/count") + 1 )) > "$W/count"; fi ;;
 esac
 case "$WORLD $1" in "deaf fill") verified=false ;; esac
+# the verbs a device run kept an answer for print that answer (FIXTURES), the serial made the test's own
+real() { sed "s/emulator-5610/$SERIAL/" "$FIXTURES/$1.json"; exit 0; }
+case "$1 $2" in "hide-keyboard "*) real hide-keyboard ;; "tap "*) real tap ;; "sim launch") real sim-launch ;; esac
 echo "{\"ok\":true,\"verb\":\"stand-in\",\"verified\":$verified,\"why\":null}"
 """
 
@@ -122,7 +131,8 @@ def drive(world: str, fn: str, boot_first: bool = False, **extra: str) -> tuple[
     w = tempfile.mkdtemp(dir=SCRATCH.name)
     with open(os.path.join(w, "world.sh"), "w") as f:
         f.write(WORLD_SH)
-    for name, body in (("adb", ADB), ("smix", SMIX), ("curl", CURL)):
+    for name, body in (("adb", ADB), ("smix", SMIX), ("curl", CURL),
+                       ("sysctl", '#!/bin/sh\necho "{ ${LOAD1:-1.00} 1.00 1.00 }"\n')):  # load1 as the test sets it
         path = os.path.join(w, name)
         with open(path, "w") as f:
             f.write(body)
@@ -134,7 +144,7 @@ def drive(world: str, fn: str, boot_first: bool = False, **extra: str) -> tuple[
             f.write(body + "\n")
     out_dir = os.path.join(w, "out")
     os.mkdir(out_dir)
-    env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
+    env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world, FIXTURES=FIXTURES,
                SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, **{"MEASURE_ROUNDS": "1", **extra})
     env.pop("ADB", None)
     # boot_first: the job's own shape, the boot measurement sourced before
@@ -153,7 +163,44 @@ def lines(out: subprocess.CompletedProcess, prefix: str) -> list[str]:
     return [l for l in out.stdout.splitlines() if l.startswith(prefix)]
 
 
+def tallied() -> None:
+    # every run and round the readings print is tallied once, and here all count
+    for fn, rounds, extra in (
+            ("measure_routes_a", r"^MEASURE (?:M3-\d run=\d+ |M2 round=\d+ control=)", {}),
+            ("measure_routes_b", r"^MEASURE (?:M3-\d run=\d+ |M4 field=\S+ (?:d=\d+ )?run=\d+ )", {})):
+        out, _ = drive("bounce", fn + '\nmeasure_tally k; echo "tally-rc=$?"', boot_first=True, **extra)
+        n = len(re.findall(rounds, out.stdout, re.M))
+        got = re.findall(r"^MEASURE-TALLY kind=k (.*)\ntally-rc=(\d+)$", out.stdout, re.M)
+        assert n > 0 and got == [(f"started={n} counted={n} not_counted=0 unjudged=0", "0")], (fn, n, got)
+
+
+def muted_rounds(verbs: str, *starts: str) -> str:
+    # the stand-in stops answering <verbs> once a control was judged, and answers again when one of <starts>
+    # (a function that runs a control of its own) begins
+    hooks = "".join(f'eval "kept_$(declare -f {f})"\n{f}() {{ rm -f "$W/mute"; kept_{f} "$@"; }}\n' for f in starts)
+    return (f'eval "kept_$(declare -f control_judged)"\n'
+            f'control_judged() {{ kept_control_judged; printf "%s\\n" {verbs} > "$W/mute"; }}\n{hooks}')
+
+
+def stops_answering() -> None:
+    # a run counts only when the route it asked answered: every run after a control whose route then stops
+    # answering is not counted; the M2 rounds, whose control is the round, still count
+    for fn, verbs, starts, runs, counted in (
+            ("measure_routes_a", "sim run hide-keyboard", ("m3_route", "measure_m2_android"),
+             r"^MEASURE M3-\d run=\d+ (?:armed=\S+ )?exit=1 ", r"^MEASURE M2 round=\d+ control=counted "),
+            ("measure_routes_b", "fill window-size", ("m3_route", "measure_m4_android", "fixture_fresh"),
+             r"^MEASURE (?:M3-\d run=\d+(?: size=\S+)?|M4 field=\S+ (?:d=\d+ )?run=\d+) exit=1 ", None)):
+        out, _ = drive("bounce", muted_rounds(verbs, *starts) + fn + '\nmeasure_tally k; echo "tally-rc=$?"', boot_first=True)
+        n = len(re.findall(runs, out.stdout, re.M))
+        c = len(re.findall(counted, out.stdout, re.M)) if counted else 0
+        got = re.findall(r"^MEASURE-TALLY kind=k (.*)\ntally-rc=(\d+)$", out.stdout, re.M)
+        want = (f"started={n + c} counted={c} not_counted={n} unjudged=0", "0" if c else "77")
+        assert n > 0 and got == [want], (fn, n, c, got, out.stdout[-2000:])
+
+
 def main() -> int:
+    tallied()
+    stops_answering()
     out, calls = drive("bounce", "measure_routes_a", boot_first=True)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     assert "unbound variable" not in out.stderr, out.stderr

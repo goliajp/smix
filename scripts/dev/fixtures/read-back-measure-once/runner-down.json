@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "device": {
+    "id": "E428EBF9-A246-4D68-A368-E561DB6B4079",
+    "kind": "simulator"
+  },
+  "verb": "runner down",
+  "before": {
+    "forward": null
+  },
+  "after": {
+    "answers": false,
+    "forward": null,
+    "port": 53652,
+    "recorded": false
+  },
+  "verified": true,
+  "why": null
+}

@@ -207,6 +207,7 @@ m3_launch() {
     route_ask "$id-$n" 60 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
   fi
   local rc="$RC"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   watch_after "$ASKED" 2000 "$every" "$FIXTURE_PKG" read_resumed
   reading "$id run=$n armed=$ARMED exit=$rc $WATCHED$(route_said ok verified)"
 }
@@ -217,6 +218,7 @@ m3_hide() {
   route_ask "M3-3-$1-raise" 30 tap id:fixture_rw_refocus --device "$SERIAL" --runner-port "$PORT"
   route_ask "M3-3-$1" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   watch_after "$ASKED" 2000 50 down read_ime
   reading "M3-3 run=$1 exit=$rc $WATCHED$(route_said ok verified)"
 }
@@ -230,7 +232,9 @@ on_rewriting() {
 }
 
 # m3_route <id> <one-run…>: the control, then ROUTE_RUNS runs; the control
-# is one run whose value the script turns back with CONTROL
+# is one run whose value the script turns back with CONTROL. Each one-run
+# function leaves ROUND_RC and ROUND_TAG naming the route it asked: a run
+# counts when that route answered (tally_answered)
 m3_route() {
   local id="$1" back="$2" t0 i
   shift 2
@@ -238,8 +242,15 @@ m3_route() {
   "$@" control
   TURN_BACK=""
   control_seen || { unjudged "$id the control did not read its own turn back and a leave after it: $WATCHED"; return; }
+  control_judged
   t0="$(now_ms)"
-  for i in $(seq 1 "$ROUTE_RUNS"); do "$@" "$i"; done
+  # each run is a reading of its own, kept whatever the watch read after an answer
+  for i in $(seq 1 "$ROUTE_RUNS"); do
+    measure_next "$id" "$i" "$ROUTE_RUNS"
+    ROUND_RC="" ROUND_TAG=""
+    "$@" "$i"
+    tally_answered "${ROUND_RC:-unset}" "${ROUND_TAG:-unset}"
+  done
   ROUND_MS=$((ROUND_MS + $(now_ms) - t0))
 }
 

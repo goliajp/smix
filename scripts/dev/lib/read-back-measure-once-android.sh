@@ -96,8 +96,11 @@ m10_android() {
     return
   fi
   until_ok 10 popup_listed "don|deny" && msmix M10-control-clear 60 system-popup-action "$POPUP" "$BUTTON" --device "$SERIAL" --runner-port "$PORT"
+  control_judged
   for r in $(seq 1 "$M10_ROUNDS"); do
-    m10_android_round "$r" fixture_ask_camera_again "$M10_WINDOW_MS" || continue
+    measure_next M10-android "$r" "$M10_ROUNDS"
+    m10_android_round "$r" fixture_ask_camera_again "$M10_WINDOW_MS"
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
     # the entry asks again once: a popup it raised is answered before the next round
     ! popup_listed "don|deny" || msmix "M10-r$r-clear" 60 system-popup-action "$POPUP" "$BUTTON" --device "$SERIAL" --runner-port "$PORT"
@@ -124,8 +127,11 @@ m11_android() {
     unjudged "M11-android the control did not read the process come back after the script launched the app"
     return
   fi
+  control_judged
   for r in $(seq 1 "$M11_ROUNDS"); do
-    m11_android_round "$r" 200 and_push || continue
+    measure_next M11-android "$r" "$M11_ROUNDS"
+    m11_android_round "$r" 200 and_push
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
   done
   summary M11-android decides ${backs[@]+"${backs[@]}"}
@@ -165,6 +171,7 @@ m12() {
   # the controls before the service is ever started: with no service the
   # process stays away, and launched by the script it is read coming back
   for r in $(seq 1 "$M12_IDLE_ROUNDS"); do
+    measure_next M12-idle "$r" "$M12_IDLE_ROUNDS" control
     m12_round "idle-$r" idle || continue
     idle=$((idle + 1))
     [ -z "$BACK_MS" ] || idle_back=$((idle_back + 1))
@@ -177,8 +184,11 @@ m12() {
     unjudged "M12 the control did not read the process come back after the script launched the app"
     return
   fi
+  control_judged
   for r in $(seq 1 "$M12_ROUNDS"); do
-    m12_round "$r" sticky || continue
+    measure_next M12 "$r" "$M12_ROUNDS"
+    m12_round "$r" sticky
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
   done
   summary M12 decides ${backs[@]+"${backs[@]}"}

@@ -36,6 +36,7 @@ print("|".join(seen).replace(" ", "_"))' "$1"
 m4_fill() {
   local tag="$1" field="$2" text="$3" first typed later=no
   on "$tag" 120 fill "id:$field" --text "$text"
+  M4_RC="$RC"
   python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /tree "value:$field" 100 "$M4_POLL_MS" >"$OUT/$tag.poll" 2>&1
   typed="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$text")"
   first="$(sed -n '1s/.*said=//p' "$OUT/$tag.poll")"
@@ -71,17 +72,29 @@ m4_fills() {
   m4_fill M4-control rw-delayed "typed m4 control" "field=delayed d=0 held=empty round=control"
   if [ "$M4_LAST_VERIFIED" = true ]; then
     reading "M4 control=verified-on-a-field-that-keeps-its-text judged=yes"
+    control_judged
   else
     unjudged "M4 the control fill (d=0, nothing held) did not answer verified: true"
     return 0
   fi
-  mios_launch M4-upper -- -rewriting
-  mios_says M4-upper-up rw-delay "delay 0 ms" 30 || { unjudged "M4 the -rewriting screen did not come up: $SAW"; return 0; }
-  for i in $(seq 1 "$M4_ROUNDS"); do m4_fill "M4-upper-r$i" rw-upper "m4 lower r$i" "field=upper round=$i"; done
+  # the app is launched again before every round: a round starts from the
+  # screen as it comes up, not from the text the round before left. A round
+  # counts when its fill answered (tally_answered); what it read is the reading
+  for i in $(seq 1 "$M4_ROUNDS"); do
+    round_started
+    mios_launch "M4-upper-r$i" -- -rewriting
+    mios_says "M4-upper-r$i-up" rw-delay "delay 0 ms" 30 || { unjudged "M4 upper round=$i the -rewriting screen did not come up: $SAW"; tally_round 2; continue; }
+    m4_fill "M4-upper-r$i" rw-upper "m4 lower r$i" "field=upper round=$i"
+    tally_answered "$M4_RC" "M4-upper-r$i"
+  done
   for d in $M4_DELAYS; do
-    mios_launch "M4-d$d" -- -rewriting -rewriting-delay-ms "$d"
-    mios_says "M4-d$d-up" rw-delay "delay $d ms" 30 || { unjudged "M4 d=$d the screen did not come up: $SAW"; continue; }
-    for i in $(seq 1 "$M4_ROUNDS"); do m4_fill "M4-d$d-r$i" rw-delayed "typed m4 r$i" "field=delayed d=$d held=not-empty round=$i"; done
+    for i in $(seq 1 "$M4_ROUNDS"); do
+      round_started
+      mios_launch "M4-d$d-r$i" -- -rewriting -rewriting-delay-ms "$d"
+      mios_says "M4-d$d-r$i-up" rw-delay "delay $d ms" 30 || { unjudged "M4 d=$d round=$i the screen did not come up: $SAW"; tally_round 2; continue; }
+      m4_fill "M4-d$d-r$i" rw-delayed "typed m4 r$i" "field=delayed d=$d held=not-empty round=$i"
+      tally_answered "$M4_RC" "M4-d$d-r$i"
+    done
   done
 }
 

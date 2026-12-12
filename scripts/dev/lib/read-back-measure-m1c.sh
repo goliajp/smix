@@ -106,7 +106,7 @@ else:
 # with the two controls first: alive must read exit 0 and the count up by
 # one, none exit 6 and the count unchanged, each in one live process
 measure_m1_c() {
-  local port off r alive none ca cn cells=""
+  local port off r r1 alive none ca cn cells=""
   port="$(free_port)"
   alive="$(m1_c_round "$port" alive)"
   none="$(m1_c_round "$port" none)"
@@ -118,9 +118,14 @@ measure_m1_c() {
     unjudged "M1-c the controls did not read both outcomes: alive=$ca [$alive] none=$cn [$none]"
     return
   fi
+  control_judged
   for off in 0 50 100 150 200 250 300 350 400 450 500 550; do
+    round_started
     r="$(m1_c_round "$port" "$off")"
     reading "M1-c offset=${off}ms $r"
+    # the round's command is its tap: the exit it read and the object it printed
+    r1="${r%% *}"
+    tally_answered "${r1#exit=}" "M1-c-$off"
     cells="$cells
 ${r%% *},$(m1_c_cell "$r")"
   done

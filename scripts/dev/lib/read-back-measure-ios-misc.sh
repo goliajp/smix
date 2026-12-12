@@ -34,6 +34,7 @@ m9_orientation() {
   local i t space wide=0
   for i in $(seq 1 "$M9_ROUNDS"); do
     t="M9-orientation-$1-r$i"
+    round_started
     mios_launch "$t"
     on "$t-open" 120 tap "id:$2"
     on "$t" 120 sim orientation landscapeLeft
@@ -41,6 +42,7 @@ m9_orientation() {
     reading "M9-orientation page=$1 round=$i exit=$RC verified=$(jfield "$OUT/$t.json" 'r["verified"]')" \
       "after=$(jfield "$OUT/$t.json" 'r["after"]["orientation"]') $space"
     case "$space" in *wide=yes) wide=$((wide + 1)) ;; esac
+    tally_answered "$RC" "$t"
     on "$t-back" 120 sim orientation portrait
   done
   M9_WIDE="$wide"
@@ -50,6 +52,7 @@ m9_orientations() {
   m9_orientation turns rotating-enter
   if [ "$M9_WIDE" -gt 0 ]; then
     reading "M9-orientation control=the-page-that-turns-read-wide rounds=$M9_WIDE judged=yes"
+    control_judged
   else
     unjudged "M9-orientation the page that turns never read a wide app frame in $M9_ROUNDS rounds"
   fi
@@ -61,11 +64,14 @@ m9_push() {
   local i t
   for i in $(seq 1 "$M9_PUSHES"); do
     t="M9-push-r$i"
+    round_started
     printf '{"aps":{"alert":{"title":"m9 push r%s","body":"listed"}}}' "$i" >"$OUT/$t.apns.json"
     msmix "$t" 90 sim push --device "$UDID" --app "$MIOS_APP_ID" --payload "$OUT/$t.apns.json"
+    local rc="$RC"
     python3 "$MIOS_POLL" cmd "\"title\": *\"m9 push r$i\"" 100 "$M9_PUSH_POLL_MS" -- \
       "$SMIX" sim notification list --device "$UDID" --app "$MIOS_APP_ID" --json >"$OUT/$t.poll" 2>&1
-    reading "M9-push round=$i exit=$RC took=$TOOK $(tail -1 "$OUT/$t.poll")"
+    reading "M9-push round=$i exit=$rc took=$TOOK $(tail -1 "$OUT/$t.poll")"
+    tally_answered "$rc" "$t"
   done
 }
 
@@ -76,8 +82,10 @@ m9_settings_time() {
   was="$(jfield "$OUT/M9-settings-was.json" 'r["settings"]["appearance"]')"
   for i in $(seq 1 "$M9_SETTINGS"); do
     way=dark; [ $((i % 2)) = 0 ] || way=light
+    round_started
     msmix "M9-settings-r$i" 120 sim settings --device "$UDID" "appearance=$way"
     reading "M9-settings-time round=$i appearance=$way exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-settings-r$i.json" 'r["verified"]')"
+    tally_answered "$RC" "M9-settings-r$i"
   done
   [ "$was" = - ] || msmix M9-settings-back 120 sim settings --device "$UDID" "appearance=$was"
 }
@@ -119,6 +127,7 @@ m9_hwkb() {
   reading "M9-hwkb was=$HK_WAS exit=$RC verified=$(jfield "$OUT/M9-hwkb.json" 'r["verified"]') log-lines-for-the-setting=$((c - b)) log=$M9_RUNNER_LOG"
   if [ "$b" -gt "$a" ]; then
     reading "M9-hwkb control=a-request-of-this-script-is-in-the-log judged=yes"
+    control_judged
   else
     unjudged "M9-hwkb one GET /keyboard-state sent by this script left no line naming it in $M9_RUNNER_LOG ($a -> $b)"
   fi
@@ -153,10 +162,13 @@ m9_keys() {
   case "$M9_KEY_SAID" in
     *" changed=0 "* | "") unjudged "M9-keys the control tapped the second field and the reads did not see the focus change: $M9_KEY_SAID"; return ;;
   esac
+  control_judged
   for key in tab left right up down return a; do
     for i in $(seq 1 "$M9_KEY_ROUNDS"); do
+      round_started
       m9_key "$key" "$i"
       reading "M9-keys key=$key round=$i exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-keys-$key-r$i.json" 'r["verified"]') $M9_KEY_SAID"
+      tally_answered "$RC" "M9-keys-$key-r$i"
     done
   done
 }

@@ -92,7 +92,7 @@ judge() {
     || { tail -15 "$WORK/err.log" >&2; fail "$PLATFORM: the flow did not pass"; }
   python3 - "$WORK/out.json" "$WORK/debug/run-summary.json" "$PLATFORM" <<'PY' || fail "$PLATFORM: the timing does not hold (above)"
 import json, sys
-out = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+out = json.loads(open(sys.argv[1]).read())
 summary = json.load(open(sys.argv[2]))
 platform = sys.argv[3]
 def no(msg):

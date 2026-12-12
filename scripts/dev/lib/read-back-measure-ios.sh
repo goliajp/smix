@@ -170,9 +170,9 @@ m2_round() {
   msmix "$t-revoke" 180 sim permission --device "$UDID" --app "$MIOS_APP_ID" notifications revoke
   msmix "$t-reset" 180 sim permission --device "$UDID" --app "$MIOS_APP_ID" notifications reset
   mios_launch "$t"
-  mios_runner_up "$t" || return 0
+  mios_runner_up "$t" || { tally_round 2; return 0; }
   mios_says "$t-fresh" fixture-ask-count "asks 0 unanswered" 30 \
-    || { unjudged "M2 round=$i the first screen did not say asks 0 unanswered: $SAW"; return 0; }
+    || { unjudged "M2 round=$i the first screen did not say asks 0 unanswered: $SAW"; tally_round 2; return 0; }
   for k in 1 2 3; do on "$t-fill-$k" 120 fill id:fixture-input --text "m2 round $i fill $k"; done
   mios_tree "$t-before" --keyboard
   msmix "$t-shot" 60 sim screenshot --device "$UDID" "$OUT/$t-before.png"
@@ -205,8 +205,11 @@ m2_round() {
   reading "M2 round=$i keyboard-up $up text $text keyboard-down $down"
   if [ -n "$a3" ] && [ -n "$a4" ] && [ "$a4" = $((a3 + 1)) ]; then
     reading "M2 round=$i control=counted judged=yes counted-under-keyboard=$([ -n "$a1" ] && [ "$a1" -gt "${a0:-0}" ] && echo yes || echo no)"
+    control_judged
+    tally_round 0
   else
     unjudged "M2 round=$i the tap after hide-keyboard was not counted once: asks $a3->$a4"
+    tally_round 2
   fi
 }
 
@@ -214,7 +217,7 @@ m2_round() {
 measure_keyboard_ios() {
   local i
   mios_up M2 || return 0
-  for i in $(seq 1 "$M2_ROUNDS"); do m2_round "$i"; done
+  for i in $(seq 1 "$M2_ROUNDS"); do round_started; m2_round "$i"; done
   mios_down M2
 }
 
@@ -243,12 +246,17 @@ m3_round() {
 m3_screen() {
   local screen="${1#-}" i
   mios_launch "M3-1-$screen" -- "$1"
-  for i in $(seq 1 "$4"); do m3_round "$screen" "$2" "$3" "$i" "$M3_POLL_MS"; done
+  for i in $(seq 1 "$4"); do
+    round_started
+    m3_round "$screen" "$2" "$3" "$i" "$M3_POLL_MS"
+    tally_round $? || true
+  done
   [ "$5" = judged ] || return 0
   if m3_round "$screen" "$2" "$3" control "$M3_CONTROL_POLL_MS" control \
     && tail -1 "$OUT/M3-1-$screen-rcontrol.poll" | grep -Eq "changed=[1-9]" \
     && grep -q "said=$2\$" "$OUT/M3-1-$screen-rcontrol.poll"; then
     reading "M3-1 screen=$screen control=read-the-focus-come-back judged=yes"
+    control_judged
   else
     unjudged "M3-1 screen=$screen the control's reads did not see the focus come back: $(tail -1 "$OUT/M3-1-$screen-rcontrol.poll" 2>/dev/null)"
   fi

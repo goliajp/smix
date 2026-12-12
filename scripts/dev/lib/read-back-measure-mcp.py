@@ -29,21 +29,30 @@ class Server:
 
     def ask(self, method: str, params: dict) -> dict:
         self.next_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params})
+        if not self.send({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}):
+            return {"error": {"message": "the server had ended: the call could not be sent"}, "unanswered": True}
         while True:
             line = self.p.stdout.readline()
             if not line:
-                return {"error": {"message": "the server closed its output"}}
+                return {"error": {"message": "the server closed its output"}, "unanswered": True}
             msg = json.loads(line)
             if msg.get("id") == self.next_id:
                 return msg
 
-    def send(self, msg: dict) -> None:
-        self.p.stdin.write(json.dumps(msg) + "\n")
-        self.p.stdin.flush()
+    def send(self, msg: dict) -> bool:
+        # a server that ended takes no more calls: the round it was asked in is not answered
+        try:
+            self.p.stdin.write(json.dumps(msg) + "\n")
+            self.p.stdin.flush()
+        except BrokenPipeError:
+            return False
+        return True
 
     def close(self) -> None:
-        self.p.stdin.close()
+        try:
+            self.p.stdin.close()
+        except BrokenPipeError:
+            pass
         self.p.wait(timeout=30)
 
 
@@ -93,6 +102,10 @@ def main(argv: list) -> int:
         server.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         control = None
         for n in list(range(1, int(rounds) + 1)) + ["control"]:
+            if n != "control":
+                # started apart from its class: the job holds the rounds started to the rounds tallied
+                with open(os.path.join(out, "tally"), "a") as f:
+                    f.write("round\n")
             subprocess.run(stop, capture_output=True, stdin=subprocess.DEVNULL)
             t0 = time.monotonic()
             got = server.ask("tools/call", {"name": "smix_launch_app", "arguments": {"bundleId": bundle}})
@@ -108,9 +121,16 @@ def main(argv: list) -> int:
                   flush=True)
             if n == "control":
                 control = said
+            else:
+                # a round of its own, counted when the server answered the call with
+                # one reply (a result or an error of its own), whatever the reads saw
+                with open(os.path.join(out, "tally"), "a") as f:
+                    f.write("not_counted\n" if got.get("unanswered") else "counted\n")
         server.close()
     if control and any(s == "stopped" for _, s in control[1:]) and control[0][1] == "running":
         print("MEASURE M3-7 control=read-the-app-go judged=yes")
+        with open(os.path.join(out, "tally"), "a") as f:
+            f.write("control\n")
     else:
         print(f"MEASURE-UNJUDGED M3-7 the control's reads did not see the app go after it was ended: "
               f"{summary(control) if control else 'no reads'}")

@@ -101,8 +101,11 @@ m10_ios() {
     return ;;
   esac
   msmix M10-ios-c2-action 60 system-popup-action "$POPUP" "$BUTTON" --device "$UDID" --runner-port "$PORT"
+  control_judged
   for r in $(seq 1 "$M10_IOS_ROUNDS"); do
-    m10_ios_round "$r" || continue
+    measure_next M10-ios "$r" "$M10_IOS_ROUNDS"
+    m10_ios_round "$r"
+    tally_round $? || continue
     backs+=("$M10_BACK")
   done
   summary M10-ios decides ${backs[@]+"${backs[@]}"}
@@ -124,21 +127,29 @@ m11_ios() {
     unjudged "M11-ios the control did not read the process come back after the script launched the app"
     return
   fi
+  control_judged
   for r in $(seq 1 "$M11_ROUNDS"); do
-    m11_ios_round "$r" 200 ios_push || continue
+    measure_next M11-ios "$r" "$M11_ROUNDS"
+    m11_ios_round "$r" 200 ios_push
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
   done
   summary M11-ios decides ${backs[@]+"${backs[@]}"}
 }
 
 # m13_ios_round <round>: the home button through the runner opens a
-# simulator with no passcode; sim lock from there, a push 300 ms after
+# simulator with no passcode, read back as lockstate 0; sim lock from
+# there, a push 300 ms after. An unlock that does not read 0 makes the
+# round unjudged, said with what was read
 m13_ios_round() {
   local r="$1" pre
   msmix "M13-ios-r$r-home" 60 press-key home --device "$UDID" --runner-port "$PORT"
   pre="$(ios_lock_probe)"
   reading "M13-ios round=$r before $pre"
-  case "$pre" in back*) ;; *) return 1 ;; esac
+  case "$pre" in back*) ;; *)
+    unjudged "M13-ios round=$r the unlock before the lock did not read it open: $pre"
+    return 2 ;;
+  esac
   msmix "M13-ios-r$r" 60 sim lock --device "$UDID"
   T0="$(now_ms)"
   answered "M13-ios-r$r" || { reading "M13-ios round=$r not-counted exit=$RC said=$(answer "M13-ios-r$r")"; return 1; }
@@ -149,7 +160,11 @@ m13_ios_round() {
 m13_ios() {
   local r backs=()
   for r in $(seq 1 "$M13_ROUNDS"); do
-    m13_ios_round "$r" || continue
+    measure_next M13-ios "$r" "$M13_ROUNDS"
+    m13_ios_round "$r"
+    # a round that counted read the simulator open before and locked after: its own control
+    tally_round $? || continue
+    control_judged
     backs+=("${BACK_MS:--}")
   done
   if [ ${#backs[@]} = 0 ]; then
@@ -186,8 +201,11 @@ m14_ios() {
     unjudged "M14-ios the control did not read an app see reduce motion off after the script switched it off"
     return
   fi
+  control_judged
   for r in $(seq 1 "$M14_ROUNDS"); do
-    m14_ios_round "$r" || continue
+    measure_next M14-ios "$r" "$M14_ROUNDS"
+    m14_ios_round "$r"
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
   done
   summary M14-ios decides ${backs[@]+"${backs[@]}"}

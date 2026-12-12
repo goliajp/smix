@@ -1,0 +1,14 @@
+{
+  "cause": "device",
+  "code": "DRIVER_ERROR",
+  "device": null,
+  "hint": null,
+  "message": "sim-smix-mini2-android names the AVD `sim-smix-mini2-android`, whose emulator is on this machine and is not answering adb: adb lists emulator-5610 as `offline`, not `device`. It is still starting, restarting or shutting down. Run the command again once `adb devices` lists emulator-5610 as `device`.",
+  "ok": false,
+  "stepIndex": null,
+  "suggestions": [],
+  "verb": "sim launch",
+  "visibleElements": null,
+  "visibleTotal": null,
+  "windows": null
+}

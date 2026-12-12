@@ -432,6 +432,8 @@ python3 scripts/dev/read-back-measure-adb.test.py
 python3 scripts/dev/read-back-measure-android.test.py
 # The stay-awake check changes the setting only on the AVD it booted.
 python3 scripts/dev/read-back-android-awake.test.py
+# Every read of an emulator's AVD name is timed and written down.
+python3 scripts/dev/avd-name-reads.test.py
 # The route measurements see a value turn back, and say when they cannot.
 python3 scripts/dev/read-back-measure-routes.test.py
 # The iOS measurements print their readings, and unjudged when a control cannot read.
@@ -442,6 +444,8 @@ python3 scripts/dev/read-back-measure-once.test.py
 python3 scripts/dev/read-back-measure-boot.test.py
 python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
+# A turn series stops cleanly on load, time or an unanswered runner or console.
+python3 scripts/dev/read-back-measure-turn-stop.test.py
 # The device check's capitals field passes only on the settled answer.
 python3 scripts/dev/read-back-rewrites.test.py
 # CI's wait for the simulator list to answer within smix's bound, against a stand-in xcrun.

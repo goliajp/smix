@@ -25,6 +25,34 @@ with_deadline() {
     "$secs" "$@"
 }
 
+# with_group_deadline SECS cmd args...: the same, for a command that
+# starts processes of its own (smix starts adb): the command runs in a
+# process group of its own, and at the deadline the whole group gets TERM,
+# then KILL after GROUP_GRACE_S, so no child is left behind holding a
+# device. A perl process of this script's keeps the time and is ended as
+# soon as the command ends, so the command's own time is not stretched by a
+# poll. The command's stdin is /dev/null, as for any background command of
+# a script.
+GROUP_GRACE_S=3
+with_group_deadline() {
+  local secs="$1" pid watch rc=0
+  shift
+  perl -e 'setpgrp(0, 0); exec @ARGV or die "with_group_deadline: cannot run $ARGV[0]: $!\n"' "$@" &
+  pid=$!
+  # the watch exits 9 when told (USR1) before the deadline; past it, it
+  # sends TERM to the group, KILL to whatever is left after the grace, and
+  # exits 0 whatever it is told
+  perl -e '($s, $g, $p) = @ARGV; $f = 0; $SIG{USR1} = sub { exit 9 unless $f };
+    sleep $s; $f = 1; kill "TERM", -$p;
+    for (1 .. $g * 5) { last unless kill 0, -$p; select undef, undef, undef, 0.2 }
+    kill "KILL", -$p; exit 0' "$secs" "$GROUP_GRACE_S" "$pid" </dev/null >/dev/null 2>&1 &
+  watch=$!
+  wait "$pid" || rc=$?
+  kill -USR1 "$watch" 2>/dev/null
+  wait "$watch" && return "$DEADLINE_STATUS"
+  return "$rc"
+}
+
 # `--selftest`: prove the deadline bites and that it does not bite early.
 if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == "--selftest" ]]; then
   set -u

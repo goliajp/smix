@@ -60,9 +60,20 @@ def logged(name):
         f.write(" ".join(sys.argv[1:]) + "\\n")
 """
 
-SMIX = PRELUDE + """
+# a call whose first two words match a line of <home>/mute does not answer: nothing on stdout
+MUTED = """
+import fnmatch
+def muted(words):
+    p = os.path.join(HOME, "mute")
+    return os.path.exists(p) and any(fnmatch.fnmatch(words, m) for m in open(p).read().splitlines() if m)
+"""
+
+SMIX = PRELUDE + MUTED + """
 logged("smix")
 a = [w for w in sys.argv[1:] if w != "--json"]
+if muted(" ".join(a[:2])):
+    print("stand-in: %s does not answer" % " ".join(a[:2]), file=sys.stderr)
+    sys.exit(1)
 s = load()
 verb = " ".join(a[:2])
 out = {"ok": True, "verified": True}
@@ -148,12 +159,15 @@ ADB = PRELUDE + """
 logged("adb")
 """
 
-MCP = PRELUDE + """
+MCP = PRELUDE + MUTED + """
 for line in sys.stdin:
     msg = json.loads(line)
     if "id" not in msg:
         continue
     result = {}
+    # a muted server ends without an answer, as a server that crashed does
+    if msg["method"] == "tools/call" and muted("mcp"):
+        sys.exit(1)
     if msg["method"] == "tools/call":
         s = load()
         s["running"] = True

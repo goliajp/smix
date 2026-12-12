@@ -79,7 +79,7 @@ except Exception:
 LAST_OUT: list[str] = []
 
 
-def drive(**env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+def drive(body: str = "measure_made", **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     for name, text in (("smix", SMIX), ("xcrun", XCRUN), ("plutil", PLUTIL)):
         with open(os.path.join(d, name), "w") as f:
@@ -102,7 +102,7 @@ def drive(**env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
                SMIX_E2E_IOS="sim-ios", SMIX_E2E_ANDROID="driven", **env_extra)
     for k in ("SMIX_E2E_MAKES_NO_SIMULATOR", "SMIX_E2E_EVIDENCE"):
         env.pop(k, None)
-    script = 'set -uo pipefail\nsource "$1"\nmeasure_made\necho REACHED THE END\n'
+    script = f'set -uo pipefail\nsource "$1"\n{body}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
                          timeout=120)
     return out, open(os.path.join(d, "smix.asked")).read().splitlines()
@@ -113,8 +113,11 @@ def lines(out: subprocess.CompletedProcess, head: str) -> list[str]:
 
 
 def main() -> int:
-    out, asked = drive()
+    out, asked = drive('measure_made\nmeasure_tally k; echo "tally-rc=$?"')
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    # the two platforms' readings are the two rounds, each tallied once
+    n = len(lines(out, "MEASURE M5 platform="))
+    assert n == 2 and lines(out, "MEASURE-TALLY ") == [f"MEASURE-TALLY kind=k started={n} counted={n} not_counted=0 unjudged=0"], out.stdout
     creates = [c for c in asked if c.startswith("sim create --android")]
     assert len(creates) == 1, asked
     assert creates[0].startswith("sim create --android --image system-images;android-37.0;default;arm64-v8a "
@@ -129,9 +132,12 @@ def main() -> int:
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
 
     # the delete answers and leaves the record: the control reads "there" both times
-    out, asked = drive(DELETE_LEAVES="1")
+    out, asked = drive('measure_made\nmeasure_tally k; echo "tally-rc=$?"', DELETE_LEAVES="1")
     un = lines(out, "MEASURE-UNJUDGED M5 platform=")
     assert len(un) == 2 and all("not read there after the create and gone after the delete" in l for l in un), out.stdout
+    # both rounds unjudged: none counted, said by the status
+    assert lines(out, "MEASURE-TALLY ") + lines(out, "tally-rc=") == [
+        "MEASURE-TALLY kind=k started=2 counted=0 not_counted=0 unjudged=2", "tally-rc=77"], out.stdout
     assert not lines(out, "MEASURE M5 platform="), out.stdout
 
     # no room: neither platform makes a device, and each says why

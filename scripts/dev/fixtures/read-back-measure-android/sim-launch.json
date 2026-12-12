@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5610",
+    "kind": "emulator"
+  },
+  "verb": "sim launch",
+  "before": null,
+  "after": {
+    "readThrough": "the runner's window list",
+    "running": "dev.smix.fixture"
+  },
+  "verified": true,
+  "why": null
+}

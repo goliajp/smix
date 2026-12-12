@@ -42,6 +42,7 @@ m3_clear() {
   route_ask "M3-4-$1-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
   route_ask "M3-4-$1" 30 fill id:fixture_rw_delayed --text "" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   # the value asked for is the empty field: a first read still holding the
   # text is the clear not yet applied, and the clear arriving is not a leave
   watch_after "$ASKED" 1000 50 "<empty>" node_of fixture_rw_delayed text
@@ -53,6 +54,7 @@ m3_clear() {
 m3_input() {
   route_ask "M3-5-$1" 30 fill id:fixture_rw_upper --text "abc$1" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   watch_after "$ASKED" 1000 50 @first node_of fixture_rw_upper text
   reading "M3-5 run=$1 exit=$rc $WATCHED$(route_said ok verified why)"
 }
@@ -67,6 +69,7 @@ m3_size() {
   esac
   route_ask "M3-6-$1" 30 window-size "$size" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC" tag="$ASKED"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   watch_after "$ASKED" "$span" 100 @first read_bounds
   # the control's own resize is an route_ask of its own
   ASKED="$tag"
@@ -85,6 +88,7 @@ m4_fill() {
   route_ask "$1" 30 fill "id:$2" --text "$3" --device "$SERIAL" --runner-port "$PORT"
   ms=$(($(now_ms) - t0))
   rc="$RC"
+  ROUND_RC="$rc" ROUND_TAG="$ASKED"
   watch_after "$ASKED" 1500 100 @first node_of "$2" text
   tick="$(awk -v t="$3" '$2 == t { print $1; exit }' "$OUT/$ASKED.ticks")"
   [ -z "$tick" ] || arrived=$((WATCH_START + tick - t0))
@@ -104,16 +108,27 @@ measure_m4_android() {
   reading "M4 control d=0 empty $FILLED$(route_said verified why)"
   [[ "$FILLED" == "exit=0 "* ]] && [[ "$(route_said verified)" == " verified=true "* ]] \
     || { unjudged "M4 d=0 into an empty field did not answer verified: true"; return; }
+  control_judged
+  # a run counts when its fill answered (tally_answered); what it read back is the reading
   for i in $(seq 1 "$n"); do
+    measure_next M4-capitals "$i" "$n"
     m4_fill "M4-upper-$i" fixture_rw_upper "lower$i"
     reading "M4 field=capitals run=$i $FILLED$(route_said verified why)"
+    tally_answered "$ROUND_RC" "$ROUND_TAG"
   done
   for d in 0 50 100 200 400 800; do
-    set_delay "$d" || { reading "M4 field=late d=$d delay-not-set label=$(node_of fixture_rw_delay text)"; continue; }
+    if ! set_delay "$d"; then
+      # the d's runs are not run: each is a round started and not counted
+      reading "M4 field=late d=$d delay-not-set label=$(node_of fixture_rw_delay text)"
+      for i in $(seq 1 "$n"); do round_started; tally_round 1; done
+      continue
+    fi
     for i in $(seq 1 "$n"); do
+      measure_next "M4-late-$d" "$i" "$n"
       route_ask "M4-late-$d-$i-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
       m4_fill "M4-late-$d-$i" fixture_rw_delayed "late$i"
       reading "M4 field=late d=$d run=$i $FILLED$(route_said verified why)"
+      tally_answered "$ROUND_RC" "$ROUND_TAG"
     done
   done
   route_ask M4-text-size 60 sim settings --device "$SERIAL" text-size=3

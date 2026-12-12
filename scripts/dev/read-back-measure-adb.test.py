@@ -8,10 +8,14 @@ otherwise nothing is sent and the job ends with exit 3. Driven against a
 stand-in adb written into a temporary directory; no device is asked.
 """
 
+import http.server
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 # everything this script makes goes under one directory, removed when it ends
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-adb-test-")
@@ -25,15 +29,18 @@ OURS = "sim-smix-mini2-android"
 ADB = """#!/bin/sh
 echo "$*" >> "$ADB_ASKED"
 case "$*" in
-  *"emu avd name") printf '%s\\r\\nOK\\r\\n' "$AVD_NAME" ;;
+  # NAME_HANGS: the console never answers; this process becomes the sleep, so its pid is the adb call's
+  *"emu avd name") [ -z "${NAME_HANGS:-}" ] || { echo $$ > "$OUT/hung.pid"; exec sleep 1000; }
+    printf '%s\\r\\nOK\\r\\n' "$AVD_NAME" ;;
+  *get-state) echo device ;;
   # a read that does not answer, as a device mid-boot can leave it
   *"shell getprop sys.boot_completed") sleep 5 ;;
 esac
 """
 
 
-def drive(body: str, avd: str, kind: str = "", **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
-    d = tempfile.mkdtemp(dir=SCRATCH.name)
+def drive(body: str, avd: str, kind: str = "", d: str = "", **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    d = d or tempfile.mkdtemp(dir=SCRATCH.name)
     adb = os.path.join(d, "adb")
     with open(adb, "w") as f:
         f.write(ADB)
@@ -45,8 +52,16 @@ def drive(body: str, avd: str, kind: str = "", **env_extra: str) -> tuple[subpro
     if "MADB_REBOOT_LEDGER" not in env_extra:
         env.pop("MADB_REBOOT_LEDGER", None)
     script = f'set -uo pipefail\nsource "$1"\nS="$2"\n{body}\necho REACHED THE END\n'
-    out = subprocess.run(["bash", "-c", script, "drive", LIB, SERIAL],
-                         capture_output=True, text=True, env=env)
+    p = subprocess.Popen(["bash", "-c", script, "drive", LIB, SERIAL], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
+    try:
+        stdout, stderr = p.communicate(timeout=40)
+    except subprocess.TimeoutExpired:
+        # the whole group the calls started ends with it, the stand-in's sleep included
+        os.killpg(p.pid, 9)
+        p.communicate()
+        raise AssertionError(f"the calls were still waiting after 40 s: {body!r}") from None
+    out = subprocess.CompletedProcess(p.args, p.returncode, stdout, stderr)
     calls = open(asked).read().splitlines() if os.path.exists(asked) else []
     return out, calls
 
@@ -109,8 +124,97 @@ def reads_and_refusals(name: str) -> None:
     assert seen == 20, seen
 
 
+class Health(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200 if self.path == "/health" else 404)
+        self.end_headers()
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+def gone(pid: int) -> bool:
+    return subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0
+
+
+def console_that_never_answers(name: str) -> None:
+    # the look is recorded unread within the bound, what else answers is read at that moment, the
+    # job goes on, nothing past the name is sent, and the adb call that hung is ended
+    # the stand-in emulator's command line names an AVD of this run only, as the job's recorded pid's would
+    avd = f"stand-in-avd-{os.getpid()}"
+    emulator = subprocess.Popen(["bash", "-c", f'exec -a "qemu-stand-in -avd {avd} -port 5999" sleep 1000'])
+    server = http.server.HTTPServer(("127.0.0.1", 0), Health)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        d = tempfile.mkdtemp(dir=SCRATCH.name)
+        with open(os.path.join(d, "emulator.pid"), "w") as f:
+            f.write(f"{emulator.pid}\n")
+        t0 = time.monotonic()
+        out, calls = drive('MADB_AVD="$AVD_NAME"\nmadb_round "$S"; echo "round=$?"\nx="$(madb_read "$S" shell pidof x)"; echo "read=$?"\n'
+                           'madb_read "$S" shell pidof x; echo "again=$?"', avd, d=d, NAME_HANGS="1",
+                           MADB_EMULATOR_PID_FILE=os.path.join(d, "emulator.pid"),
+                           MADB_RUNNER_PORT=str(server.server_address[1]))
+        took = time.monotonic() - t0
+        unread = [l for l in out.stdout.splitlines() if l.startswith("MEASURE madb-unread ")]
+        assert len(unread) == 1, (out.stdout, out.stderr)
+        assert re.fullmatch(rf"MEASURE madb-unread serial={SERIAL} console did not answer emu avd name within 10 s; "
+                            rf"get_state=device emulator_pid={emulator.pid} emulator_stat=[A-Z][a-zA-Z+<]* runner_health=200",
+                            unread[0]), unread[0]
+        assert "round=4" in out.stdout and "read=4" in out.stdout and "again=4" in out.stdout, out.stdout
+        assert "REACHED THE END" in out.stdout and out.returncode == 0, (out.returncode, out.stderr)
+        # one name asked for the whole look, then get-state; the read itself never went out
+        assert calls == [name, f"-s {SERIAL} get-state"], calls
+        assert 10 <= took < 20, took
+        hung = int(open(os.path.join(d, "hung.pid")).read())
+        assert gone(hung), f"the adb call {hung} that did not answer is still running"
+    finally:
+        emulator.kill()
+        emulator.wait()
+        server.shutdown()
+    # the recorded pid is now another process, or none: said so, its state not read as the emulator's
+    other = subprocess.Popen(["sleep", "1000"])
+    try:
+        d = tempfile.mkdtemp(dir=SCRATCH.name)
+        for pid, said in ((other.pid, '"pid no longer the emulator"'), (2 ** 22 + 7, "gone")):
+            with open(os.path.join(d, "emulator.pid"), "w") as f:
+                f.write(f"{pid}\n")
+            out, _ = drive('madb_round "$S"', OURS, d=d, NAME_HANGS="1", MADB_EMULATOR_PID_FILE=os.path.join(d, "emulator.pid"))
+            assert f" emulator_pid={pid} emulator_stat={said} runner_health=no-port" in out.stdout, out.stdout
+    finally:
+        other.kill()
+        other.wait()
+    # nothing records the emulator and no runner port is named: said so, not guessed
+    out, calls = drive('madb_do "$S" forward tcp:40001 tcp:22087; echo "do=$?"', OURS, NAME_HANGS="1")
+    assert re.search(r"get_state=device emulator_pid=unrecorded emulator_stat=- runner_health=no-port$",
+                     out.stdout.splitlines()[0]), out.stdout
+    assert "do=4" in out.stdout and calls == [name, f"-s {SERIAL} get-state"], (out.stdout, calls)
+
+
+def group_deadline() -> None:
+    # smix starts adb: at the deadline the whole group ends, a child that ignores TERM included
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
+    deadline = os.path.join(HERE, "..", "lib", "deadline.sh")
+    body = ('source "$1"; t=$SECONDS\n'
+            'with_group_deadline 2 sh -c \'trap "" TERM; sleep 60 & echo $! > child; echo $$ > leader; wait\' >/dev/null 2>&1; '
+            'echo "rc=$? took=$((SECONDS - t))"\n'
+            'with_group_deadline 5 sh -c "exit 7"; echo "own=$?"\n'
+            'echo "said=$(with_group_deadline 5 echo hi)"')
+    out = subprocess.run(["bash", "-c", body, "drive", deadline], capture_output=True, text=True, cwd=d, timeout=30)
+    took = int(re.search(r"rc=142 took=(\d+)", out.stdout).group(1))
+    assert 2 <= took <= 6, out.stdout
+    assert "own=7" in out.stdout and "said=hi" in out.stdout, out.stdout
+    pids = [int(open(os.path.join(d, n)).read()) for n in ("leader", "child")]
+    left = subprocess.run(["pgrep", "-g", str(pids[0])], capture_output=True, text=True).stdout.split()
+    for p in pids:
+        if not gone(p):
+            os.kill(p, 9)
+    assert left == [], f"still running in the group {pids[0]} after its deadline: {left}"
+
+
 def main() -> int:
     name = f"-s {SERIAL} emu avd name"
+    group_deadline()
+    console_that_never_answers(name)
     out, calls = drive('madb_do "$S" forward tcp:40001 tcp:22087', OURS)
     assert out.returncode == 0 and "REACHED THE END" in out.stdout, (out.returncode, out.stderr)
     assert calls == [name, f"-s {SERIAL} forward tcp:40001 tcp:22087"], calls

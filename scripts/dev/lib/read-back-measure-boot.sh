@@ -113,10 +113,14 @@ measure_boot_services_control() {
     named_round
     power="$(answers power)" window="$(answers window)"
   fi
+  # M6_JUDGED: whether this boot's readings are judged, for the tally
+  M6_JUDGED=0
   if [ "$power" = answered ] && [ "$window" = answered ]; then
     reading "M6-control boot=$label at_ms=$(($(now_ms) - t0)) state=$state power=$power window=$window"
+    control_judged
   else
     unjudged "M6 boot=$label the control 30 s after the boot did not read both services answering: state=$state power=$power window=$window"
+    M6_JUDGED=2
   fi
 }
 
@@ -140,13 +144,16 @@ m6_off() {
 measure_boot() {
   local k
   for k in 1 2 3 4 5 6; do
+    round_started
     if ! m6_boot "m6-$k"; then
       unjudged "M6 boot=m6-$k sim boot exit $RC named '${SERIAL}': $(one_line "$OUT/boot-m6-$k.json")"
+      tally_round 2
       m6_off "m6-$k"
       continue
     fi
     measure_boot_services_once "m6-$k"
     measure_boot_services_control "m6-$k"
+    tally_round "$M6_JUDGED" || true
     m6_off "m6-$k"
   done
 }
@@ -158,9 +165,11 @@ user_state() {
 
 # m7_three <round> <when>: `sim launch`, `sim lock` and (in the window
 # only) `sim shutdown`, each with the emulator process and adb's state
-# at the moment it returned
+# at the moment it returned. M7_UNANSWERED counts the commands of this call
+# that did not answer (command_answered), a refused one among them
 m7_three() {
   local r="$1" when="$2" c
+  M7_UNANSWERED=0
   for c in launch lock shutdown; do
     [ "$c" != shutdown ] || [ "$when" = absent ] || continue
     case "$c" in
@@ -171,8 +180,10 @@ m7_three() {
     # a command the job's wrapper refused never reached smix: not a reading
     if grep -q '\[c10-wrapper\] refused' "$OUT/M7-$r-$when-$c.err" 2>/dev/null; then
       unjudged "M7 round=$r when=$when command=$c refused by the job's wrapper, not smix's answer: $(grep -m1 'refused' "$OUT/M7-$r-$when-$c.err")"
+      M7_UNANSWERED=$((M7_UNANSWERED + 1))
       continue
     fi
+    command_answered "$RC" "M7-$r-$when-$c" || M7_UNANSWERED=$((M7_UNANSWERED + 1))
     reading "M7 round=$r when=$when command=$c exit=$RC emulator_pid=$(emu_pid) adb=$(adb_state) said=$(one_line "$OUT/M7-$r-$when-$c.json")"
   done
 }
@@ -193,14 +204,20 @@ boot_pid() {
 
 # m7_round <round>: one guest reboot under the three commands, read once a
 # second; the window is open from right before the reboot until adb lists
-# the serial as a device again, or the round ends
+# the serial as a device again, or the round ends. M7_ROUND_STATUS is the
+# round's tally: unjudged (2) when the control before the reboot did not
+# answer ok, counted (0) when the commands were sent in the window and every
+# one answered, not counted (1) otherwise
 m7_round() {
-  local r="$1" id0 id t0 state user sent=0 away=0 end rb
+  local r="$1" id0 id t0 state user sent=0 away=0 end rb absent=0 control=0
   named_round
   id0="$(boot_id)"
   m7_three "$r" before
   if [ "$(mfield "M7-$r-before-launch" 'r["ok"]')" != True ]; then
     unjudged "M7 round=$r the control: sim launch before the reboot did not answer ok: $(one_line "$OUT/M7-$r-before-launch.json")"
+    control=2
+  else
+    control_judged
   fi
   : >"${MEASURE_REBOOT_WINDOW:?}"
   MADB_DEADLINE=30 madb_do "$SERIAL" reboot
@@ -217,6 +234,7 @@ m7_round() {
     elif [ "$sent" = 0 ] && [ -n "$(emu_pid)" ]; then
       sent=1
       m7_three "$r" absent
+      absent="$M7_UNANSWERED"
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' $((SECONDS - t0)) "$state" "${id:-unread}" "${user:-unread}" "$(emu_pid)" >>"$OUT/M7-$r.tsv"
     [ -n "$(emu_pid)" ] || break
@@ -224,6 +242,9 @@ m7_round() {
     sleep 1
   done
   rm -f "${MEASURE_REBOOT_WINDOW:?}"
+  M7_ROUND_STATUS=1
+  [ "$sent" = 0 ] || [ "$absent" != 0 ] || M7_ROUND_STATUS=0
+  [ "$control" = 0 ] || M7_ROUND_STATUS=2
   reading "M7 round=$r boot_id_before=$id0 reboot_exit=$rb back=$M7_BACK seconds=$((SECONDS - t0)) window_seen=$sent emulator_pid=$(emu_pid) last=$(tail -1 "$OUT/M7-$r.tsv" | tr '\t' ',') raw=$OUT/M7-$r.tsv"
 }
 
@@ -273,18 +294,20 @@ measure_reboot() {
   boot_pid job
   M7_BACK=1 M7_OFF_DONE=""
   for r in $(seq "$1" "$2"); do
+    round_started
     if [ "$M7_BACK" = 0 ] && [ -n "$(emu_pid)" ]; then
       reading "M7 round=$r the guest did not come back in the round before: turned off and booted again first"
-      m7_off || { unjudged "M7 round=$r the emulator left from the round before is not read off"; return 1; }
+      m7_off || { unjudged "M7 round=$r the emulator left from the round before is not read off"; tally_round 2; return 1; }
     fi
     if [ -z "$(emu_pid)" ]; then
       # cleared before the boot: a boot that fails may still leave an emulator up
       # shellcheck disable=SC2034  # read by the job's exit path
       M7_OFF_DONE=""
-      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
+      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; tally_round 2; return 1; }
       boot_pid "m7-$r"
     fi
     m7_round "$r"
+    tally_round "$M7_ROUND_STATUS" || true
   done
   m7_off
 }

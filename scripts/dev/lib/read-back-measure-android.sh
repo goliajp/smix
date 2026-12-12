@@ -97,14 +97,19 @@ route_of() {
 # measure_m1_a_b: a real port forward to the runner's device port with no
 # runner behind it; ten bare connections, then the 26 command lines
 measure_m1_a_b() {
-  local port i line n=0 r
+  local port i line n=0 r c
   port="$(free_port)"
   madb_do "$SERIAL" forward "tcp:$port" "tcp:$RUNNER_LISTENS_IN_DEVICE_ON"
   for i in $(seq 1 10); do
-    reading "M1-a round=$i port=$port connect=$(connect_once "$port")"
+    round_started
+    c="$(connect_once "$port")"
+    reading "M1-a round=$i port=$port connect=$c"
+    # the round's answer is what the bare connection read, one of its words
+    case "$c" in refused | closed-after-*ms | open-5s | sent-bytes | reset-after-*ms) tally_round 0 ;; *) tally_round 1 ;; esac
   done
   for line in "${NO_HEALTH_LINES[@]}"; do
     n=$((n + 1))
+    round_started
     line="${line//@AVD@/$SERIAL}"
     line="${line//@OUT@/$OUT}"
     [ -s "$OUT/baseline.json" ] || printf '%s' '{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0.0,"y":0.0,"w":1080.0,"h":2400.0},"children":[]}' >"$OUT/baseline.json"
@@ -112,6 +117,7 @@ measure_m1_a_b() {
     SMIX_DEVICE="$SERIAL" msmix "M1-b-$n" 15 $line --runner-port "$port"
     r="$(one_line "$OUT/M1-b-$n.json")"
     reading "M1-b line=$n exit=$RC$(route_of "$line") command=\"$line\" said=$r"
+    tally_answered "$RC" "M1-b-$n"
   done
   reading "M1-b lines=$n"
   madb_do "$SERIAL" forward --remove "tcp:$port"

@@ -28,8 +28,11 @@ free_port() {
 
 # msmix <tag> <secs> <args…>: smix with --json, its object kept as
 # $OUT/<tag>.json, its exit code in RC and the milliseconds it took in
-# TOOK; a command still running at the bound is RC=timeout. `--json` goes
-# before a `--`, whose words after it are the app's
+# TOOK; a command still running at the bound is RC=timeout, and the adb
+# calls it started end with it. Each call adds a line to
+# $OUT/msmix-commands with its start and how long it took: a job log that
+# has only the end of each command cannot say which one was slow. `--json`
+# goes before a `--`, whose words after it are the app's
 msmix() {
   local tag="$1" secs="$2" argv=() put=0 a t0
   shift 2
@@ -40,10 +43,32 @@ msmix() {
   [ "$put" = 1 ] || argv+=(--json)
   RC=0
   t0="$(now_ms)"
-  with_deadline "$secs" "$SMIX" "${argv[@]}" >"$OUT/$tag.json" 2>"$OUT/$tag.err" </dev/null || RC=$?
+  with_group_deadline "$secs" "$SMIX" "${argv[@]}" >"$OUT/$tag.json" 2>"$OUT/$tag.err" </dev/null || RC=$?
   TOOK=$(($(now_ms) - t0))
-  # perl's alarm ends the command with SIGALRM
-  [ "$RC" != 142 ] || RC="timeout"
+  [ "$RC" != "$DEADLINE_STATUS" ] || RC="timeout"
+  printf 'start=%s start_ms=%s took_ms=%s rc=%s tag=%s smix %s\n' "$(perl -e '@t = localtime(shift); printf "%02d:%02d:%02d", @t[2, 1, 0]' $((t0 / 1000)))" \
+    "$t0" "$TOOK" "$RC" "$tag" "$*" >>"$OUT/msmix-commands"
+}
+
+# load1 at or above this stops a series between two rounds
+MEASURE_LOAD_STOP=16
+
+# measure_room <rounds done> <of> <longest round ms>: 0 when another
+# round fits; otherwise one `MEASURE-STOP reason=load|time …` line and 1.
+# The job's end point is MEASURE_END_AT (epoch seconds), less
+# MEASURE_TEARDOWN_RESERVE_S for the job's own teardown; a job that names
+# no end point is stopped by load only (left_s=-)
+measure_room() {
+  local load left=- why=""
+  load="$(sysctl -n vm.loadavg | awk '{print $2}')"
+  if [ -n "${MEASURE_END_AT:-}" ]; then
+    left=$((MEASURE_END_AT - $(date +%s) - ${MEASURE_TEARDOWN_RESERVE_S:?the job names its teardown reserve with its end point}))
+    [ $((left * 1000)) -ge "$3" ] || why="time"
+  fi
+  ! awk -v l="$load" -v m="$MEASURE_LOAD_STOP" 'BEGIN {exit !(l >= m)}' || why="load"
+  [ -n "$why" ] || return 0
+  printf 'MEASURE-STOP reason=%s rounds_done=%s of=%s load1=%s left_s=%s\n' "$why" "$1" "$2" "$load" "$left"
+  return 1
 }
 
 # one_line <file>: the object a command printed, on one line
@@ -70,3 +95,129 @@ tick_intervals() { python3 -c 'import sys
 t = [int(l.split()[0]) for l in open(sys.argv[1]) if l.strip()]
 d = sorted(b - a for a, b in zip(t, t[1:]))
 print("interval_ms_median=%s interval_ms_max=%s" % ((d[len(d) // 2], d[-1]) if d else ("-", "-")))' "$1"; }
+
+# measure_next <id> <round> <of> [control]: the first line of each round of
+# a loop. From round 2 on, the round before is timed (since the last call)
+# and the next must fit by the longest round so far (measure_room); one that
+# does not leaves `MEASURE <id> rounds=1-<done> of=<of> partial=yes` and ends
+# the job's shell with 75, the readings so far already printed. A round that
+# fits is started (round_started); a control's loop, whose turns are not
+# rounds of the measurement and are never tallied, says so with `control`
+MEASURE_ROUND_AT=0
+MEASURE_LONGEST_MS=0
+measure_next() {
+  local now
+  now="$(now_ms)"
+  if [ "$2" = 1 ]; then
+    MEASURE_LONGEST_MS=0
+  else
+    [ $((now - MEASURE_ROUND_AT)) -le "$MEASURE_LONGEST_MS" ] || MEASURE_LONGEST_MS=$((now - MEASURE_ROUND_AT))
+    if ! measure_room $(($2 - 1)) "$3" "$MEASURE_LONGEST_MS"; then
+      reading "$1 rounds=1-$(($2 - 1)) of=$3 partial=yes"
+      exit 75
+    fi
+  fi
+  MEASURE_ROUND_AT=$now
+  [ "${4:-}" = control ] || round_started
+}
+
+# round_started: one `round` line in $OUT/tally, written when a round of a
+# measurement begins and apart from its class: measure_tally holds the
+# rounds started to the rounds tallied, so a round that ends without a class
+# is seen
+round_started() { printf 'round\n' >>"$OUT/tally"; }
+
+# control_judged: one `control` line in $OUT/tally, written when a
+# measurement's control read the other outcome. A job ended from outside
+# (MEASURE-RECLAIMED) is partly counted only when a control was judged
+# before it ended
+control_judged() { printf 'control\n' >>"$OUT/tally"; }
+
+# command_answered <rc> <tag>: 0 when the command msmix ran as <tag> answered: it
+# ended inside its bound (<rc> is not `timeout`) and what it printed is one
+# JSON object
+command_answered() {
+  [ "$1" != timeout ] && python3 -c 'import json, sys
+try:
+    sys.exit(0 if isinstance(json.load(open(sys.argv[1])), dict) else 1)
+except (OSError, ValueError):
+    sys.exit(1)' "$OUT/$2.json"
+}
+
+# tally_answered <rc> <tag>: a round whose command is its reading, tallied
+# counted when that command answered (command_answered) and not counted otherwise
+tally_answered() {
+  if command_answered "$1" "$2"; then tally_round 0; else tally_round 1; fi
+}
+
+# tally_round <status of one round>: the round written to $OUT/tally as
+# counted (0), unjudged (2) or not counted (any other); 0 only for a round
+# that counts. measure_tally adds them up against the rounds started
+tally_round() {
+  case "$1" in
+    0)
+      printf 'counted\n' >>"$OUT/tally"
+      return 0
+      ;;
+    2) printf 'unjudged\n' >>"$OUT/tally" ;;
+    *) printf 'not_counted\n' >>"$OUT/tally" ;;
+  esac
+  return 1
+}
+
+# a job whose rounds were all dropped is not a measurement: its exit, apart
+# from 0 (counted) and 75 (stopped between rounds, run again)
+MEASURE_NOT_COUNTED_RC=77
+# a tally whose rounds started are not the counted, not counted and unjudged
+# rounds added up: a round went unclassified, the job's readings are not read
+MEASURE_TALLY_WRONG_RC=78
+# a job ended from outside in the middle (TERM): its finished rounds are
+# kept, the round under way is unjudged, and the job is partly counted when a
+# control was judged before the end and some round counted (79), otherwise
+# not counted (80)
+MEASURE_RECLAIMED_PARTLY_RC=79
+MEASURE_RECLAIMED_NONE_RC=80
+
+# tally_count <line>: how many lines of $OUT/tally are that word; 0 when no
+# round or control has written the file yet
+tally_count() {
+  [ -e "$OUT/tally" ] || { echo 0; return; }
+  grep -cx "$1" "$OUT/tally" || true
+}
+
+# measure_tally <kind>: `MEASURE-TALLY kind=<kind> started=<n> counted=<a>
+# not_counted=<b> unjudged=<c>`; MEASURE_TALLY_WRONG_RC when n is not
+# a+b+c, MEASURE_NOT_COUNTED_RC when rounds were started and none counted
+measure_tally() {
+  local n a b c
+  n="$(tally_count round)" a="$(tally_count counted)" b="$(tally_count not_counted)" c="$(tally_count unjudged)"
+  printf 'MEASURE-TALLY kind=%s started=%s counted=%s not_counted=%s unjudged=%s\n' "$1" "${n:-0}" "${a:-0}" "${b:-0}" "${c:-0}"
+  [ "${n:-0}" = $((${a:-0} + ${b:-0} + ${c:-0})) ] || return "$MEASURE_TALLY_WRONG_RC"
+  [ "${n:-0}" = 0 ] || [ "${a:-0}" != 0 ] || return "$MEASURE_NOT_COUNTED_RC"
+}
+
+# measure_reclaimed <kind>: the tally of a job ended from outside. The
+# round started and not yet tallied (the one under way when the job was
+# ended; one at most) is tallied unjudged, then `MEASURE-RECLAIMED
+# kind=<kind> in_flight=<n> control=<yes|no> class=<partly-counted|not-counted>`
+# and the MEASURE-TALLY line; the status is MEASURE_RECLAIMED_PARTLY_RC or
+# MEASURE_RECLAIMED_NONE_RC. More than one round untallied, or more rounds
+# tallied than started, is a tally that does not add up: nothing is tallied
+# for it, the class is tally-wrong and the status MEASURE_TALLY_WRONG_RC
+measure_reclaimed() {
+  local n a b c left ctl=no class=not-counted rc="$MEASURE_RECLAIMED_NONE_RC"
+  n="$(tally_count round)" a="$(tally_count counted)" b="$(tally_count not_counted)" c="$(tally_count unjudged)"
+  left=$((${n:-0} - ${a:-0} - ${b:-0} - ${c:-0}))
+  printf 'MEASURE-RECLAIMED kind=%s in_flight=%s' "$1" "$left"
+  [ "$(tally_count control)" = 0 ] || ctl=yes
+  if [ "$left" != 0 ] && [ "$left" != 1 ]; then
+    printf ' control=%s class=tally-wrong\n' "$ctl"
+    measure_tally "$1" || true
+    return "$MEASURE_TALLY_WRONG_RC"
+  fi
+  [ "$left" = 0 ] || tally_round 2 || true
+  if [ "$ctl" = yes ] && [ "${a:-0}" != 0 ]; then class=partly-counted rc="$MEASURE_RECLAIMED_PARTLY_RC"; fi
+  printf ' control=%s class=%s\n' "$ctl" "$class"
+  measure_tally "$1" || true
+  return "$rc"
+}

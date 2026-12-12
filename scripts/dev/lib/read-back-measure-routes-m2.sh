@@ -29,8 +29,11 @@ m2_round() {
   if [ -n "$b" ] && [ -n "$a" ] && [ "$a" = $((b + 1)) ]; then
     b="$(m2_count "$up_before")" a="$(m2_count "$up_after")"
     reading "M2 round=$1 control=counted judged=yes counted-under-keyboard=$([ -n "$b" ] && [ -n "$a" ] && [ "$a" -gt "$b" ] && echo yes || echo no)"
+    control_judged
+    tally_round 0
   else
     unjudged "M2 round=$1 the tap after hide-keyboard did not add one to the covered button's count: $before -> $after"
+    tally_round 2
   fi
 }
 
@@ -39,5 +42,5 @@ measure_m2_android() {
   local i n=5
   [ "$ROUTE_RUNS" -ge 5 ] || n="$ROUTE_RUNS"
   on_rewriting M2
-  for i in $(seq 1 "$n"); do m2_round "$i"; done
+  for i in $(seq 1 "$n"); do measure_next M2 "$i" "$n"; m2_round "$i"; done
 }

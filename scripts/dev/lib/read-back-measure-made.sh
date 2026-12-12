@@ -29,8 +29,11 @@ m5_reading() {
   local lines="$OUT/M5-$1.lines"
   if grep -q "^C11 $2-CREATE-WITNESS-DISK PASS" "$lines" && grep -q "^C11 $2-DELETE-WITNESS-DISK PASS" "$lines"; then
     reading "M5 platform=$1 create=$(one_line "$WORK/$2-CREATE.json") delete=$(one_line "$WORK/$2-DELETE.json") lines=$lines"
+    control_judged
+    tally_round 0
   else
     unjudged "M5 platform=$1 the record on disk was not read there after the create and gone after the delete: $(grep -E "^C11 $2-(CREATE|DELETE)" "$lines" | cut -c1-300 | tr '\n' '|')"
+    tally_round 2
   fi
 }
 
@@ -40,7 +43,9 @@ measure_made() {
   UDID="$("$SMIX" sim resolve --device "$SMIX_E2E_IOS" 2>/dev/null | tail -1)"
   ios_made >"$OUT/M5-ios.lines"
   android_made >"$OUT/M5-android.lines"
+  round_started
   m5_reading ios IOS
+  round_started
   m5_reading android AND
   reading "M5 left made_ios='${MADE:-}' made_avd='${MADE_AVD:-}'"
 }

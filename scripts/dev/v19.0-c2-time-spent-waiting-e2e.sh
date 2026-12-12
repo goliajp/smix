@@ -101,7 +101,7 @@ log "fill of ${#TEXT} characters: $sent POST /fill, the field holds \"$held\""
 settle_ms() { # the settle phase of the last tapOn, from --json
   python3 - "$WORK/out" <<'PY'
 import json, sys
-out = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+out = json.loads(open(sys.argv[1]).read())
 taps = [s for s in out["timing"]["steps"] if s["summary"].startswith("tapOn")]
 ph = {p["name"]: p["ms"] for p in taps[-1]["phases"]}
 print(ph.get("settle", -1))

@@ -1,0 +1,14 @@
+{
+  "cause": "flow",
+  "code": "DRIVER_ERROR",
+  "device": null,
+  "hint": null,
+  "message": "app dev.smix.fixture is not installed on emulator-5610 — install it (`smix sim install --device <device> /path/to/YourApp.app`) or check the flow's `appId:` matches what is actually installed",
+  "ok": false,
+  "stepIndex": null,
+  "suggestions": [],
+  "verb": "sim launch",
+  "visibleElements": null,
+  "visibleTotal": null,
+  "windows": null
+}

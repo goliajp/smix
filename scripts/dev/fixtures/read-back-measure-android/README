@@ -1,0 +1,24 @@
+What `smix … --json` printed on an Android emulator (API 37, 2026-12-12), kept
+byte for byte: the stand-in smix of read-back-measure-boot.test.py (reboot),
+read-back-measure-turn.test.py and read-back-measure-routes.test.py prints
+these, with the emulator's serial swapped for the test's own, so the
+measurements read the answers' real shape (one object indented over many
+lines), not a shape a test made up.
+
+  reboot measurement, its first round:
+  sim-boot.json                  sim boot
+  sim-lock.json                  sim lock before the reboot
+  sim-launch-not-installed.json  sim launch before the reboot, the app not installed
+  sim-launch-offline.json        sim launch while adb lists the emulator offline
+  sim-shutdown.json              sim shutdown while the guest reboots
+  turn measurement, its first round:
+  sim-launch.json                sim launch
+  sim-orientation-landscape.json sim orientation landscape
+  sim-orientation-portrait.json  sim orientation portrait (the turn back)
+  route measurement, the first run of the hide-keyboard route:
+  hide-keyboard.json             hide-keyboard
+  tap.json                       tap (raising the keyboard before it)
+
+The route runs repeat these verbs: the first run of each verb is the one kept,
+one file per verb and outcome. No fill or window-size answer was kept: no
+run of the route measurement with them reached its rounds.

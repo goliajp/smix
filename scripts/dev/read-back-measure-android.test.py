@@ -44,6 +44,10 @@ esac
 # a fixture process writes its count to the log the way the fixture does
 SMIX = r"""#!/bin/sh
 echo "$*" >> "$W/smix.log"
+# a command whose first word matches a line of $W/mute does not answer: nothing on stdout
+if [ -s "$W/mute" ]; then
+  while read -r p; do case "$1" in $p) echo "stand-in: $1 does not answer" >&2; exit 1 ;; esac; done < "$W/mute"
+fi
 logged() { printf '12-12 05:31:59.123  %s  %s I smix-fixture-submits: submits %s\r\n' "$(cat "$W/pid")" "$(cat "$W/pid")" "$1" >> "$W/logcat"; }
 case "$*" in
   "runner up "*)
@@ -125,7 +129,42 @@ def cell(line: str) -> str:
     return run.stdout.strip()
 
 
+def tallied() -> None:
+    # every round the readings print is tallied once, and each counts: these readings drop none
+    tally = '\nmeasure_tally k; echo "tally-rc=$?"'
+    for fn, heads in (("measure_m1_a_b", ("MEASURE M1-a round=", "MEASURE M1-b line=")), ("measure_m1_c", ("MEASURE M1-c offset=",))):
+        out, _, _ = drive(fn + tally, "relaunching")
+        n = sum(l.startswith(heads) for l in out.splitlines())
+        got = [l for l in out.splitlines() if l.startswith("MEASURE-TALLY ") or l.startswith("tally-rc=")]
+        assert n >= 10 and got == [f"MEASURE-TALLY kind=k started={n} counted={n} not_counted=0 unjudged=0", "tally-rc=0"], (fn, n, got)
+
+
+# the stand-in stops answering the named commands once a control was judged
+MUTE_AFTER_CONTROL = ('eval "kept_$(declare -f control_judged)"\n'
+                      'control_judged() { kept_control_judged; printf "%s\\n" "$MUTE" > "$W/mute"; }\n')
+
+
+def stops_answering() -> None:
+    # a round counts only when its command answered: a stand-in that stops answering leaves every round it
+    # stopped answering not counted, and a job none of whose rounds counted says so by its status
+    tally = '\nmeasure_tally k; echo "tally-rc=$?"'
+    # forward has no control: the commands go silent from the start; the bare connections are not commands
+    out, _, _ = drive('echo "*" > "$W/mute"\nmeasure_m1_a_b' + tally, "relaunching")
+    a = len(re.findall(r"^MEASURE M1-a round=", out, re.M))
+    b = len(re.findall(r"^MEASURE M1-b line=\d+ exit=1 .* said=no-object", out, re.M))
+    got = [l for l in out.splitlines() if l.startswith("MEASURE-TALLY ") or l.startswith("tally-rc=")]
+    assert (a, b) == (10, 26) and got == [
+        "MEASURE-TALLY kind=k started=36 counted=10 not_counted=26 unjudged=0", "tally-rc=0"], (a, b, got, out[-1500:])
+    # dies: the tap goes silent after the two controls; every offset is not counted, and none counted is 77
+    out, _, _ = drive(f'export MUTE=tap\n{MUTE_AFTER_CONTROL}measure_m1_c' + tally, "relaunching")
+    n = len(re.findall(r"^MEASURE M1-c offset=\d+ms exit=1 ", out, re.M))
+    got = [l for l in out.splitlines() if l.startswith("MEASURE-TALLY ") or l.startswith("tally-rc=")]
+    assert n == 12 and got == ["MEASURE-TALLY kind=k started=12 counted=0 not_counted=12 unjudged=0", "tally-rc=77"], (n, got, out[-1500:])
+
+
 def main() -> int:
+    tallied()
+    stops_answering()
     out, _, out_dir = drive("measure_m1_c", "relaunching")
     alive = control(out, "alive")
     assert ("exit=0 before=0 before_pid=4101 after=1 after_pid=4101 after_dump=1 "

@@ -28,6 +28,8 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-turn-test-"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-turn.sh")
 SERIAL = "stand-in-serial-5572"
+# smix's real answers from an emulator, printed by the stand-in smix
+FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
 ADB = r"""#!/usr/bin/env python3
 import os, struct, sys
@@ -38,7 +40,9 @@ rest = " ".join(a[2:])
 def read(n, dflt=""):
     try: return open(d + "/" + n).read().strip()
     except OSError: return dflt
-if rest == "emu avd name":
+if rest == "emu avd name" and os.path.exists(d + "/console-hangs"):
+    import time; time.sleep(1000)
+elif rest == "emu avd name":
     # NAME_SLOW_MS: the name read before each screenshot takes this long
     import time; time.sleep(int(os.environ.get("NAME_SLOW_MS", "0")) / 1000)
     print("sim-smix-mini2-android\r\nOK\r")
@@ -71,14 +75,34 @@ d = os.environ["D"]
 a = sys.argv[1:]
 open(d + "/smix.asked", "a").write(" ".join(a) + "\n")
 ok = {"ok": True, "verified": True, "why": None}
+def real(name):
+    # what smix printed on the emulator (FIXTURES), the serial it names (read from the answer) made the test's own
+    text = open(os.path.join(os.environ["FIXTURES"], name + ".json")).read()
+    sys.stdout.write(text.replace(json.loads(text)["device"]["id"], os.environ["SERIAL"]))
+    sys.exit()
+if a[:3] == ["sim", "orientation", "landscape"]:
+    n = int(open(d + "/landscapes").read()) + 1 if os.path.exists(d + "/landscapes") else 1
+    open(d + "/landscapes", "w").write(str(n))
+    if str(n) == os.environ.get("NO_ANSWER_AT"):
+        sys.stderr.write("runner http://127.0.0.1:1: the request was sent and no answer came back — timed out\n")
+        print(json.dumps({"ok": False, "error": "the request was sent and no answer came back"})); sys.exit(1)
+    if os.environ.get("LANDSCAPE_FAILS") and n > 1:
+        print(json.dumps({"ok": False, "error": "the display did not turn"}, indent=2)); sys.exit(1)
+    if str(n) == os.environ.get("CONSOLE_HANGS_AT"):
+        open(d + "/console-hangs", "w").write("")
 if a[:2] == ["sim", "orientation"]:
     if a[2] == "portrait":
         n = int(open(d + "/portraits").read()) + 1 if os.path.exists(d + "/portraits") else 1
         open(d + "/portraits", "w").write(str(n))
+        if str(n) == os.environ.get("CONSOLE_HANGS_AT_PORTRAIT"):
+            open(d + "/console-hangs", "w").write("")
         if os.environ.get("IGNORE_FIRST_PORTRAIT") and n == 1:
             print(json.dumps(ok)); sys.exit()
     open(d + "/orient", "w").write(a[2])
     open(d + "/seen", "w").write("0")
+    real("sim-orientation-" + a[2])
+elif a[:2] == ["sim", "launch"]:
+    real("sim-launch")
 elif a[:2] == ["sim", "push"]:
     title = json.load(open(a[a.index("--payload") + 1]))["message"]["notification"]["title"]
     open(d + "/notifications", "a").write(title + "\n")
@@ -91,16 +115,25 @@ print(json.dumps(ok))
 """
 
 
+# load1 as the stand-in machine has it: LOAD1, or 20.00 from the LOAD_HIGH_FROM-th read on
+SYSCTL = r"""#!/bin/sh
+n=$(($(cat "$D/sysctl.n" 2>/dev/null || echo 0) + 1)); echo "$n" > "$D/sysctl.n"
+l="${LOAD1:-1.00}"; [ -z "${LOAD_HIGH_FROM:-}" ] || [ "$n" -lt "$LOAD_HIGH_FROM" ] || l=20.00
+echo "{ $l 1.00 1.00 }"
+"""
+
+
 def drive(fn: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str], list[str], str]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
-    for name, text in (("adb", ADB), ("smix", SMIX)):
+    for name, text in (("adb", ADB), ("smix", SMIX), ("sysctl", SYSCTL)):
         with open(os.path.join(d, name), "w") as f:
             f.write(text)
         os.chmod(os.path.join(d, name), 0o755)
-    env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, SERIAL=SERIAL,
+    env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, SERIAL=SERIAL, FIXTURES=FIXTURES,
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID="sim-smix-mini2-android", **env_extra)
-    for k in ("ADB", "SMIX_E2E_EVIDENCE"):
-        env.pop(k, None)
+    for k in ("ADB", "SMIX_E2E_EVIDENCE", "MEASURE_END_AT", "MEASURE_TEARDOWN_RESERVE_S"):
+        if k not in env_extra:
+            env.pop(k, None)
     script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=${{LOOKS:-1}} TURN_LOOK_PAUSE_S=0.1 TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
               f'{fn}\necho REACHED THE END\n')
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
@@ -129,6 +162,8 @@ def main() -> int:
     assert all(" bounced=0 " in l for l in rounds[1:]) and " bounced=1 " in rounds[0], rounds
     assert lines(out, "MEASURE M8-control turned back right after the first wide look"), out.stdout
     assert "after +0s (the first wide look) ran: turn_back_control M8" in rounds[0], rounds[0]
+    # the control's own turn back is kept apart from the round's turn back after it
+    assert os.path.exists(os.path.join(d, "M8-control-turned-back.json")) and os.path.exists(os.path.join(d, "M8-control-back.json"))
     assert all(re.search(r' answer_to_first_look_ms=\d+ gaps_ms="\d+" trace=', l) for l in rounds[1:]), rounds
     # the control round's gap held the command and is left out
     assert ' gaps_ms="" trace=' in rounds[0], rounds[0]
@@ -204,6 +239,14 @@ def main() -> int:
     out, adb, smix, _ = drive("measure_turn_a", IGNORE_FIRST_PORTRAIT="1", LOOKS="2")
     portraits = [c for c in smix if c.startswith("sim orientation portrait")]
     assert len(portraits) == 4, smix
+
+    # every round after the control is tallied: counted when its turn answered and a screenshot was
+    # read, and a job whose rounds all failed to turn counts none and says so by its status
+    for env, tally in (({}, "started=2 counted=2 not_counted=0 unjudged=0 rc=0"),
+                       ({"LANDSCAPE_FAILS": "1"}, "started=2 counted=0 not_counted=2 unjudged=0 rc=77")):
+        out, _, _, _ = drive('measure_turn_a\nmeasure_tally k; echo "rc=$?"', **env)
+        got = re.findall(r"^MEASURE-TALLY kind=k (.*)\n(rc=\d+)$", out.stdout, re.M)
+        assert [" ".join(g) for g in got] == [tally], (got, out.stdout[-800:])
 
     # M8-again: the device check's steps in its order, then the same
     # series, in two jobs that each take the steps the same way

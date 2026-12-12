@@ -758,6 +758,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-android.test.py
       - name: the stay-awake check changes the setting only on the avd it booted
         run: python3 scripts/dev/read-back-android-awake.test.py
+      - name: every read of an avd name is timed and written down
+        run: python3 scripts/dev/avd-name-reads.test.py
       - name: a route measurement sees a value turn back
         run: python3 scripts/dev/read-back-measure-routes.test.py
       - name: an ios measurement says unjudged when its control cannot read
@@ -770,6 +772,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-made.test.py
       - name: the turn measurement reads a turn back only when there is one
         run: python3 scripts/dev/read-back-measure-turn.test.py
+      - name: a turn series stops cleanly when it must
+        run: python3 scripts/dev/read-back-measure-turn-stop.test.py
       - name: the capitals field check passes only on the settled answer
         run: python3 scripts/dev/read-back-rewrites.test.py
       # Against a stand-in xcrun; the script itself runs in portable-corpus.

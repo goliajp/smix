@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5610",
+    "kind": "emulator"
+  },
+  "verb": "sim orientation",
+  "before": null,
+  "after": {
+    "orientation": "landscapeLeft"
+  },
+  "verified": true,
+  "why": null
+}

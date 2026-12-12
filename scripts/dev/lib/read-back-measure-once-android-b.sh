@@ -13,12 +13,16 @@ awake_and_open() {
 
 # m13_android_round <round>: sim lock from an awake, open screen, a push
 # 300 ms after the answer; counted only when the screen read open before
-# and the first look after read it locked
+# and the first look after read it locked. An unlock that does not read
+# the screen open makes the round unjudged, said with what was read
 m13_android_round() {
   local r="$1" pre
   pre="$(awake_and_open "M13-r$r")"
   reading "M13-android round=$r before $pre"
-  case "$pre" in "back wakefulness=Awake keyguard=false") ;; *) return 1 ;; esac
+  case "$pre" in "back wakefulness=Awake keyguard=false") ;; *)
+    unjudged "M13-android round=$r the unlock before the lock did not read it open: $pre"
+    return 2 ;;
+  esac
   msmix "M13-r$r" 60 sim lock --device "$SERIAL"
   T0="$(now_ms)"
   answered "M13-r$r" || { reading "M13-android round=$r not-counted exit=$RC said=$(answer "M13-r$r")"; return 1; }
@@ -30,7 +34,11 @@ m13_android_round() {
 m13_android() {
   local r backs=()
   for r in $(seq 1 "$M13_ROUNDS"); do
-    m13_android_round "$r" || continue
+    measure_next M13-android "$r" "$M13_ROUNDS"
+    m13_android_round "$r"
+    # a round that counted read the screen open before and locked after: its own control
+    tally_round $? || continue
+    control_judged
     backs+=("${BACK_MS:--}")
   done
   # the control: a round counts only when the instrument read the screen
@@ -48,10 +56,12 @@ m13_wake() {
   reading "M13-wake screen_off_timeout=$(madb_read "$SERIAL" shell settings get system screen_off_timeout 2>&1 | tr -d '\r')"
   reading "M13-wake stay_on_while_plugged_in=$(madb_read "$SERIAL" shell settings get global stay_on_while_plugged_in 2>&1 | tr -d '\r')"
   for r in $(seq 1 "$M13_WAKE_ROUNDS"); do
+    measure_next M13-wake "$r" "$M13_WAKE_ROUNDS"
     msmix "M13-wake-r$r-lock" 60 sim lock --device "$SERIAL"
     msmix "M13-wake-r$r" 60 sim wake --device "$SERIAL"
     T0="$(now_ms)"
-    answered "M13-wake-r$r" || { reading "M13-wake round=$r not-counted exit=$RC said=$(answer "M13-wake-r$r")"; continue; }
+    answered "M13-wake-r$r" || { reading "M13-wake round=$r not-counted exit=$RC said=$(answer "M13-wake-r$r")"; tally_round 1; continue; }
+    tally_round 0
     madb_round "$SERIAL"
     look_after M13-wake "$r" "$M13_WAKE_EVERY_MS" "$M13_WAKE_WINDOW_MS" and_wake_probe
     backs+=("${BACK_MS:--}")
@@ -89,8 +99,11 @@ m14_android() {
     unjudged "M14-android the control did not read an app see the screen reader off after the script switched it off"
     return
   fi
+  control_judged
   for r in $(seq 1 "$M14_ROUNDS"); do
-    m14_android_round "$r" || continue
+    measure_next M14-android "$r" "$M14_ROUNDS"
+    m14_android_round "$r"
+    tally_round $? || continue
     backs+=("${BACK_MS:--}")
   done
   summary M14-android decides ${backs[@]+"${backs[@]}"}

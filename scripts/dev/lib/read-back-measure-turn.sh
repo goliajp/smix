@@ -39,11 +39,12 @@ PUSH_WATCH_MS=30000
 
 load1() { sysctl -n vm.loadavg | awk '{print $2}'; }
 
-# turn_tall_within <secs>: a screenshot taller than wide within that long
+# turn_tall_within <secs>: a screenshot taller than wide within that long;
+# TURN_ON_UNANSWERED, when set, runs when a look's console did not answer
 turn_tall_within() {
   local end=$((SECONDS + $1)) shape
   while [ "$SECONDS" -lt "$end" ]; do
-    MADB_AVD="$AND" madb_round "$SERIAL"
+    MADB_AVD="$AND" madb_round "$SERIAL" || ${TURN_ON_UNANSWERED:-:}
     shape="$(turn_adb 20 exec-out screencap -p 2>/dev/null | python3 -c '
 import struct, sys
 print("%dx%d" % struct.unpack(">II", sys.stdin.buffer.read(24)[16:24]))' 2>/dev/null)"
@@ -54,9 +55,25 @@ print("%dx%d" % struct.unpack(">II", sys.stdin.buffer.read(24)[16:24]))' 2>/dev/
 }
 
 # turn_back_control <id>: `sim orientation portrait`, run by the trace
-# right after its first wide look
+# right after its first wide look; kept apart from the round's own turn
+# back after the trace (<id>-control-back)
 turn_back_control() {
-  msmix "$1-control-back" 60 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix "$1-control-turned-back" 60 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+}
+
+# turn_stop_unanswered <step>: the series stops with exit 75 (no retry);
+# armed only after the control, inside a round, which is not counted
+turn_stop_unanswered() {
+  printf 'MEASURE-STOP reason=after-control-unanswered step=%s\n' "$1"
+  tally_round 1 || true
+  exit 75
+}
+
+# turn_answered <tag>: after the control, a turn the runner did not answer
+# stops the series
+turn_answered() {
+  [ -n "${TURN_ARMED:-}" ] && [ "$RC" != 0 ] || return 0
+  ! grep -qs "no answer came back" "$OUT/$1.json" "$OUT/$1.err" || turn_stop_unanswered "$1"
 }
 
 # turn_gaps_summary: the gaps between screenshots every round so far, and
@@ -72,44 +89,70 @@ print("gaps=%d gap_ms_median=%s gap_ms_max=%s answer_to_first_look_ms_max=%s" % 
 
 # turn_once <id> <round> [command…]: one turn to landscape, traced, then back
 turn_once() {
-  local id="$1" r="$2" rc verified b0
+  local id="$1" r="$2" rc verified b0 t0
   shift 2
+  t0="$(now_ms)"
   msmix "$id-$r" 120 sim orientation landscape --device "$SERIAL" --runner-port "$TURN_PORT"
+  turn_answered "$id-$r"
   TURN_ANSWERED_MS="$(now_ms)" rc="$RC" b0="${TURN_BOUNCES:-0}"
   verified="$(mfield "$id-$r" 'r["verified"]')"
+  # after the control, a look whose console did not answer stops the series
+  TURN_ON_UNANSWERED="${TURN_ARMED:+turn_stop_unanswered console-$id-$r}"
   turn_trace "$@"
+  TURN_ON_UNANSWERED=""
   TURN_BOUNCED=$((TURN_BOUNCES - b0)) TURN_ALL_GAPS="${TURN_ALL_GAPS:-}$TRACE_GAPS" TURN_ALL_FIRST="${TURN_ALL_FIRST:-} $TRACE_FIRST_MS"
   reading "$id round=$r exit=$rc verified=${verified:-none} wide=$WIDE tall=$TALL unread=$UNREAD bounced=$TURN_BOUNCED answer_to_first_look_ms=$TRACE_FIRST_MS gaps_ms=\"${TRACE_GAPS# }\" trace=\"$TRACE\""
   msmix "$id-$r-back" 120 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+  turn_answered "$id-$r-back"
+  TURN_ON_UNANSWERED="${TURN_ARMED:+turn_stop_unanswered console-$id-$r-back}"
   turn_tall_within 15 || reading "$id round=$r back_exit=$RC no screenshot within 15 s is taller than wide"
+  TURN_ON_UNANSWERED=""
+  # a round counts when the turn answered 0 and at least one screenshot was read
+  TURN_ROUND_COUNTS=1
+  [ "$rc" != 0 ] || [ $((WIDE + TALL)) = 0 ] || TURN_ROUND_COUNTS=0
+  TURN_ROUND_MS=$(($(now_ms) - t0))
+  [ "$TURN_ROUND_MS" -le "${TURN_LONGEST_MS:-0}" ] || TURN_LONGEST_MS=$TURN_ROUND_MS
+  reading "$id round=$r round_ms=$TURN_ROUND_MS"
 }
 
 # turn_series <id> <from> <to> [control]: the control when asked for, then
 # turns <from> to <to>, then how many of them bounced. The forty turns run
 # in two jobs of twenty; the executor adds the two counts
 turn_series() {
-  local id="$1" from="$2" to="$3" r bounced=0 unread=0
+  local id="$1" from="$2" to="$3" r bounced=0 unread=0 done=0
+  TURN_ARMED="" TURN_LONGEST_MS=0
   if [ "${4:-}" = control ]; then
     turn_once "$id" control turn_back_control "$id"
     if [ "$TURN_BOUNCED" -ge 1 ]; then
       reading "$id-control turned back right after the first wide look: the trace read $TURN_BOUNCED turn(s) back"
+      control_judged
     elif [[ "$TRACE" == *"ran: turn_back_control"* ]]; then
       unjudged "$id the control turned the display back right after the first wide look and the trace did not read a turn back: $TRACE"
     else
       unjudged "$id the display never read wide in the control round, so the control did not run: $TRACE"
     fi
   fi
+  TURN_ARMED=1
   for r in $(seq "$from" "$to"); do
+    # between two rounds: the next one must fit, estimated by the longest so far
+    if [ "$TURN_LONGEST_MS" != 0 ] && ! measure_room "$done" $((to - from + 1)) "$TURN_LONGEST_MS"; then
+      reading "$id rounds=$from-$((from + done - 1)) of=$TURN_ROUNDS partial=yes bounced=$bounced rounds_with_unread_screenshots=$unread resolution: $(turn_gaps_summary)"
+      exit 75
+    fi
+    round_started
     turn_once "$id" "$r"
+    tally_round "$TURN_ROUND_COUNTS" || true
+    done=$((done + 1))
     [ "$TURN_BOUNCED" = 0 ] || bounced=$((bounced + 1))
     [ "$UNREAD" = 0 ] || unread=$((unread + 1))
   done
+  TURN_ARMED=""
   reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread resolution: $(turn_gaps_summary); a turn back shorter than one gap may be missed, one longer than gap_ms_max is seen"
 }
 
 # turn_runner_up: the runner on a free port of this machine, as TURN_PORT
 turn_runner_up() {
-  TURN_PORT="$(free_port)"
+  TURN_PORT="$(free_port)" MADB_RUNNER_PORT="$TURN_PORT"
   runner_up_on "$TURN_PORT" || { unjudged "$1 runner up exit $RC on port $TURN_PORT"; return 1; }
 }
 

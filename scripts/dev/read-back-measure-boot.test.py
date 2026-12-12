@@ -26,6 +26,8 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-boot-test-"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
 SERIAL = "stand-in-serial-5570"
+# smix's real answers from an emulator, printed by the stand-in smix
+FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
 ADB = r"""#!/bin/sh
 echo "$*" >> "$D/adb.asked"
@@ -69,6 +71,12 @@ wait
 
 SMIX = r"""#!/bin/sh
 echo "$*" >> "$D/smix.asked"
+# a command whose first two words match a line of $D/mute does not answer: nothing on stdout
+if [ -s "$D/mute" ]; then
+  while read -r p; do case "$1 $2" in $p) echo "stand-in: $1 $2 does not answer" >&2; exit 1 ;; esac; done < "$D/mute"
+fi
+# what smix printed on the emulator (FIXTURES), the serial made the test's own
+real() { sed "s/emulator-5610/$SERIAL/" "$FIXTURES/$1.json"; }
 emu_up() {
   [ -e "$D/emu.pid" ] && return
   # the launcher stays up as the parent of the qemu process, as `emulator` does
@@ -76,14 +84,14 @@ emu_up() {
   until [ -s "$D/emu.pid" ]; do sleep 0.05; done
 }
 case "$*" in
-  "sim boot"*) [ "$BOOT" = once ] && [ -e "$D/booted-once" ] && { echo '{"ok": false}'; exit 1; }; : > "$D/booted-once"; emu_up; echo "booted-$$" > "$D/boot_id"; echo '{"ok": true, "verified": true, "device": {"id": "'"$SERIAL"'"}}' ;;
+  "sim boot"*) [ "$BOOT" = once ] && [ -e "$D/booted-once" ] && { echo '{"ok": false}'; exit 1; }; : > "$D/booted-once"; emu_up; echo "booted-$$" > "$D/boot_id"; real sim-boot ;;
   "sim shutdown"*) [ "$SHUTDOWN" = ignored ] && { echo '{"ok": false}'; exit 1; }
     [ "$SHUTDOWN" = ignored-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo '{"ok": true, "verified": true}'; exit 0; }
-    [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; echo '{"ok": true, "verified": true}' ;;
+    [ -e "$D/emu.pid" ] && kill "$(cat "$D/emu.pid")" && rm -f "$D/emu.pid"; real sim-shutdown ;;
   "sim launch"*) [ "$LAUNCH" = refused-in-window ] && [ -e "$MEASURE_REBOOT_WINDOW" ] && { echo "[c10-wrapper] refused: sim launch :: stand-in" >&2; exit 2; }
     [ -e "$MEASURE_REBOOT_WINDOW" ] && echo "$(cat "$MEASURE_REBOOT_WINDOW.pid") $(cat "$D/emu.pid")" >> "$D/launch-in-window"
-    [ "$LAUNCH" = fails ] && { echo '{"ok": false}'; exit 1; }; echo '{"ok": true, "verified": true}' ;;
-  "sim lock"*) echo '{"ok": true, "verified": true}' ;;
+    [ "$LAUNCH" = fails ] && { real sim-launch-not-installed; exit 1; }; real sim-launch ;;
+  "sim lock"*) real sim-lock ;;
   *) echo '{"ok": false}'; exit 1 ;;
 esac
 """
@@ -104,7 +112,7 @@ def drive(body: str, others: tuple[str, ...] = (), **env_extra: str) -> tuple[su
         os.chmod(os.path.join(d, name), 0o755)
     open(os.path.join(d, "boot_id"), "w").write("first\n")
     avd = f"stand-in-avd-{os.getpid()}-{os.path.basename(d)}"
-    env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, AVD=avd, SERIAL=SERIAL,
+    env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, AVD=avd, SERIAL=SERIAL, FIXTURES=FIXTURES,
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID=avd,
                MEASURE_REBOOT_WINDOW=os.path.join(d, "reboot-window"),
                **{"MEASURE_KIND": "measure-reboot-a", "SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", "BOOT": "always", **env_extra})
@@ -156,10 +164,36 @@ def every_adb_call_names_the_serial(adb: list[str]) -> None:
     assert not [c for c in adb if not c.startswith(f"-s {SERIAL} ")], adb
 
 
+# after the body: the tally of its rounds and the status measure_tally gave it
+TALLY = '\nmeasure_tally k; echo "tally-rc=$?"'
+
+
+def tallied(out: subprocess.CompletedProcess, counts: str, rc: int) -> None:
+    got = [l for l in out.stdout.splitlines() if l.startswith(("MEASURE-TALLY ", "tally-rc="))]
+    assert got == [f"MEASURE-TALLY kind=k {counts}", f"tally-rc={rc}"], (got, out.stdout[-800:])
+
+
+def stops_answering() -> None:
+    # a reboot round counts only when the commands sent in its window answered: with launch and lock silent
+    # after each round's control, every round is not counted and the job, none counted, says so by its status.
+    # Each round's own control (launch before the reboot) is asked with the commands answering again
+    hook = ('eval "kept_$(declare -f control_judged)"\n'
+            'control_judged() { kept_control_judged; printf "%s\\n" "sim launch" "sim lock" > "$D/mute"; }\n'
+            'eval "kept_$(declare -f m7_round)"\nm7_round() { rm -f "$D/mute"; kept_m7_round "$@"; }\n')
+    out, _, _ = drive(hook + 'm6_boot first; measure_reboot 1 2' + TALLY)
+    rounds = [l for l in lines(out, "MEASURE M7 round=") if " boot_id_before=" in l and " window_seen=1 " in l]
+    silent = lines(out, "MEASURE M7 round=")
+    silent = [l for l in silent if " when=absent " in l and " exit=1 " in l and "said=no-object" in l]
+    assert len(rounds) == 2 and len(silent) == 4, (rounds, silent, out.stdout[-1500:])
+    tallied(out, "started=2 counted=0 not_counted=2 unjudged=0", 77)
+
+
 def main() -> int:
+    stops_answering()
     # six boots, both services answering at once
-    out, adb, smix = drive("measure_boot")
+    out, adb, smix = drive("measure_boot" + TALLY)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    tallied(out, "started=6 counted=6 not_counted=0 unjudged=0", 0)
     m6 = lines(out, "MEASURE M6 boot=")
     assert len(m6) == 6, out.stdout
     assert not [l for l in m6 if "power_first_ms=none" in l or "window_first_ms=none" in l], m6
@@ -173,7 +207,9 @@ def main() -> int:
     every_adb_call_names_the_serial(adb)
 
     # the services never answer: the control reads the same, so no boot is judged
-    out, adb, _ = drive("measure_boot", SERVICES="silent")
+    out, adb, _ = drive("measure_boot" + TALLY, SERVICES="silent")
+    # every boot unjudged by its control: rounds answered, none counted
+    tallied(out, "started=6 counted=0 not_counted=0 unjudged=6", 77)
     m6 = lines(out, "MEASURE M6 boot=")
     assert len(m6) == 6 and all("power_first_ms=none window_first_ms=none" in l for l in m6), m6
     un = lines(out, "MEASURE-UNJUDGED M6 boot=")
@@ -185,7 +221,8 @@ def main() -> int:
     # shutdown there ends the round
     total = {"rounds": 0, "absent": 0, "reboots": 0, "at_reboot": 0, "launched": 0, "kept": 0}
     for kind, first, last in (("measure-reboot-a", 1, 2), ("measure-reboot-b", 3, 4), ("measure-reboot-c", 5, 5)):
-        out, adb, smix = drive(f'm6_boot first; measure_reboot {first} {last}', MEASURE_KIND=kind)
+        out, adb, smix = drive(f'm6_boot first; measure_reboot {first} {last}' + TALLY, MEASURE_KIND=kind)
+        tallied(out, f"started={last - first + 1} counted={last - first + 1} not_counted=0 unjudged=0", 0)
         assert "REACHED THE END" in out.stdout, (kind, out.returncode, out.stderr[-800:])
         rounds = [l for l in lines(out, "MEASURE M7 round=") if " boot_id_before=" in l]
         assert [l.split()[2] for l in rounds] == [f"round={r}" for r in range(first, last + 1)], rounds

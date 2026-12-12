@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "device": {
+    "id": "E428EBF9-A246-4D68-A368-E561DB6B4079",
+    "kind": "simulator"
+  },
+  "verb": "runner up",
+  "before": null,
+  "after": {
+    "answers": true,
+    "port": 53652,
+    "recorded": true
+  },
+  "verified": true,
+  "why": null,
+  "runnerBundlePrefix": "dev.smix"
+}

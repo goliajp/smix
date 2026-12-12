@@ -43,7 +43,8 @@ turn_trace() {
   local i shape wm acc usr wide_at="" acted="" at last=""
   TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS="" TRACE_FIRST_MS=-
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
-    MADB_AVD="$AND" madb_round "$SERIAL"
+    # TURN_ON_UNANSWERED, when set, runs when the look's console did not answer its name
+    MADB_AVD="$AND" madb_round "$SERIAL" || ${TURN_ON_UNANSWERED:-:}
     # the screenshot's moment, right before it is asked for
     at="$(perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000')"
     [ -z "$last" ] || TRACE_GAPS="$TRACE_GAPS $((at - last))"

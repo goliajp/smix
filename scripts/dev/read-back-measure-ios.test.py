@@ -15,6 +15,7 @@ or emulator is asked; every call names the one UDID; adb is never called.
 import http.server
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -81,7 +82,7 @@ def put(d: str, name: str, body: str) -> None:
     os.chmod(p, 0o755)
 
 
-def drive(function: str, scenario: str) -> tuple[str, dict]:
+def drive(function: str, scenario: str, more: str = "") -> tuple[str, dict]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(d, "bin"))
     os.makedirs(os.path.join(d, "out"))
@@ -97,10 +98,11 @@ def drive(function: str, scenario: str) -> tuple[str, dict]:
     env = dict(os.environ, PATH=f"{d}/bin:{os.environ['PATH']}", HOME_OF_STAND_INS=d,
                SMIX=f"{d}/bin/smix", OUT=f"{d}/out", SMIX_E2E_IOS=UDID, SMIX_MCP=f"{d}/bin/smix-mcp",
                RUNNER_PORT=str(port), STAND_INS_DIR=LIB, PYTHONDONTWRITEBYTECODE="1")
-    lib = os.path.join(LIB, "read-back-measure-ios-fill.sh" if function == "measure_fill_ios" else
-                       "read-back-measure-ios-misc.sh" if function == "measure_misc_ios" else
+    first = function.split()[0]
+    lib = os.path.join(LIB, "read-back-measure-ios-fill.sh" if first == "measure_fill_ios" else
+                       "read-back-measure-ios-misc.sh" if first == "measure_misc_ios" else
                        "read-back-measure-ios.sh")
-    script = f'set -uo pipefail\nsource "$1"\n{SHORT}\nfree_port() {{ echo {port}; }}\n{function}\necho REACHED THE END\n'
+    script = f'set -uo pipefail\nsource "$1"\n{SHORT}\n{more}\nfree_port() {{ echo {port}; }}\n{function}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", lib], capture_output=True, text=True, env=env,
                          cwd=d, timeout=600)
     server.shutdown()
@@ -142,6 +144,43 @@ def check(function: str, ok_lines: dict, unjudged: str) -> None:
     device_named_once(calls)
     want = unjudged.split(" ", 1)[1]
     assert [line for line in lines(out, "MEASURE-UNJUDGED") if line.startswith(want)], (function, want, out[-3000:])
+
+
+# after the function: the tally of its rounds
+TALLY = '\nmeasure_tally k'
+
+
+def tallied() -> None:
+    # every round each family's readings print is tallied once; on a device that answers, all count
+    for function, rounds in (
+            ("measure_keyboard_ios", r"^MEASURE M2 round=\d+ control=counted "),
+            ("measure_hide_ios", r"^MEASURE M3-1 screen=\S+ round=\d+ "),
+            ("measure_fill_ios", r"^MEASURE M4 field=\S+ (?:d=\d+ held=\S+ )?round=\d+ |^MEASURE M3-7 round=\d+ "),
+            ("measure_misc_ios", r"^MEASURE M9-(?:orientation page=\S+|push|settings-time|keys key=\S+) round=\d+ ")):
+        out, _ = drive(function + TALLY, "device")
+        n = len(re.findall(rounds, out, re.M))
+        got = re.findall(r"^MEASURE-TALLY kind=k (.*)$", out, re.M)
+        assert n > 0 and got == [f"started={n} counted={n} not_counted=0 unjudged=0"], (function, n, got)
+
+
+# the stand-ins stop answering the calls the lines of <home>/mute match, from the start or once a control was judged
+MUTE_AT_START = 'printf "%s\\n" "$@" > "$HOME_OF_STAND_INS/mute"'
+MUTE_AFTER_CONTROL = ('eval "kept_$(declare -f control_judged)"\n'
+                      'control_judged() { kept_control_judged; printf "%s\\n" $MUTED > "$HOME_OF_STAND_INS/mute"; }')
+
+
+def stops_answering() -> None:
+    # a round counts only when its command answered: rounds whose command stops answering are not counted,
+    # and a job that counted none says so by its status
+    for function, more, rounds in (
+            ("measure_fill_ios", 'MUTED="fill* mcp"\n' + MUTE_AFTER_CONTROL,
+             r"^MEASURE M4 field=\S+ (?:d=\d+ held=\S+ )?round=\d+ exit=1 |^MEASURE M3-7 round=\d+ took=\d+ error=yes .*(?:closed its output|had ended)"),
+            ("measure_misc_ios", f'set -- "sim orientation" "sim push" "sim settings" "press-key *"\n{MUTE_AT_START}',
+             r"^MEASURE M9-(?:orientation page=\S+|push|settings-time|keys key=\S+) round=\d+ (?:appearance=\S+ )?exit=1 ")):
+        out, _ = drive(function + '\nmeasure_tally k; echo "tally-rc=$?"', "device", more)
+        n = len(re.findall(rounds, out, re.M))
+        got = re.findall(r"^MEASURE-TALLY kind=k (.*)\ntally-rc=(\d+)$", out, re.M)
+        assert n > 0 and got == [(f"started={n} counted=0 not_counted={n} unjudged=0", "77")], (function, n, got, out[-3000:])
 
 
 def main() -> int:
@@ -190,6 +229,11 @@ def main() -> int:
     out, _ = drive("measure_fill_ios", "device")
     m4 = [l for l in lines(out, "MEASURE M4 field=")]
     assert m4 and all(l.endswith(" source=runner-tree") for l in m4), m4
+    # the app is launched again before every fill round, so no round starts from what the one before left
+    out, calls = drive("measure_fill_ios", "device", "M4_ROUNDS=2")
+    steps = [c.split()[0] if c.startswith("fill ") else "launch" for c in calls["smix"]
+             if c.startswith("fill ") or (c.startswith("sim launch ") and "-rewriting" in c)]
+    assert steps == ["launch", "fill"] * 7, steps
     # the focus is never read: the keys' control does not see its own tap,
     # and no key is judged
     out, _ = drive("measure_misc_ios", "blind")
@@ -199,10 +243,16 @@ def main() -> int:
     out, calls = drive("measure_misc_ios", "no-ledger-log")
     assert lines(out, "MEASURE-UNJUDGED M9-hwkb no runner log to count in: smix lease status names no runner"), out[-3000:]
     assert lines(out, "MEASURE M9-hwkb was=off exit=0 verified=true log-lines-for-the-setting=unread"), out[-3000:]
+    tallied()
+    stops_answering()
     print("read-back-measure-ios.test: ok")
     return 0
 
 
 if __name__ == "__main__":
     socket.setdefaulttimeout(30)
+    # one check alone when named: `stops_answering`, `tallied`
+    if len(sys.argv) > 1:
+        globals()[sys.argv[1]]()
+        sys.exit(0)
     sys.exit(main())
