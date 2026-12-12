@@ -90,6 +90,7 @@ LOCAL = {
     "every cell is declared": "every-cell-is-declared",
     "the cell-dispatch gate can still go red": "every-cell-is-declared.test",
     "runner ports match the wire contract": "gen-runner-ports",
+    "the language SDKs' usual look is the Rust table's": "gen-target-look",
     "selector matrix in the guide": "gen-selector-matrix",
     "fact scan": "fact-scan",
     "the published swift package builds what the repo builds": "two-swift-manifests-agree",

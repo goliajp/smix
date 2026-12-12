@@ -34,6 +34,7 @@ async-trait.workspace = true
 png.workspace = true
 
 [dev-dependencies]
+regex.workspace = true
 wiremock.workspace = true
 # The transport errors this crate translates are reqwest's, and telling a
 # refused connection from a slow one means constructing both.

@@ -20,7 +20,7 @@ public actor Locator {
     private let selector: Selector
 
     /// Poll tick — 250ms matches Rust smix-sdk default + Playwright.
-    private static let pollTick: Duration = .milliseconds(250)
+    static let pollTick: Duration = .milliseconds(250)
 
     public init(app: App, selector: Selector) {
         self.app = app
@@ -33,7 +33,7 @@ public actor Locator {
     ///
     /// Throws [`ExpectationFailure`] with `code: .timeout` on deadline
     /// (populates `visibleElements` from the last polled tree).
-    public func toBeVisible(timeout: Duration = .seconds(5)) async throws {
+    public func toBeVisible(timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in
@@ -45,7 +45,7 @@ public actor Locator {
 
     /// Expect the element to contain `text` as a substring of either
     /// its `label`, `title`, or `text` field within `timeout`.
-    public func toContainText(_ text: String, timeout: Duration = .seconds(5)) async throws {
+    public func toContainText(_ text: String, timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in
@@ -59,7 +59,7 @@ public actor Locator {
     }
 
     /// Expect the resolver to find exactly `n` matches within `timeout`.
-    public func toHaveCount(_ n: Int, timeout: Duration = .seconds(5)) async throws {
+    public func toHaveCount(_ n: Int, timeout: Duration = TargetLook.usual) async throws {
         let budget = PollBudget(limit: timeout.seconds)
         var lastTree = try await app.snapshotForLocator()
         var lastCount = 0
@@ -87,7 +87,7 @@ public actor Locator {
     }
 
     /// Expect the matched element's `label` to equal the given string.
-    public func toHaveLabel(_ label: String, timeout: Duration = .seconds(5)) async throws {
+    public func toHaveLabel(_ label: String, timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in

@@ -2880,6 +2880,7 @@ dependencies = [
  "async-trait",
  "criterion",
  "png",
+ "regex",
  "reqwest",
  "serde_json",
  "smix-error",

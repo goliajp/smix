@@ -7,6 +7,7 @@
 
 import Foundation
 import SmixCoreFFIBindings
+import SmixRunnerCore
 
 /// A handle to a running app on the simulator. All methods are async
 /// + Sendable to interop with Swift Concurrency.
@@ -35,20 +36,27 @@ public actor App {
     /// snapshot via the driver, resolves the selector via the Rust FFI
     /// core, picks the first match, and taps it by accessibility id.
     ///
+    /// The target is looked for until `timeout` is over; `.zero` looks once.
+    ///
     /// Throws [`ExpectationFailure`] with `code: .elementNotFound` when the
-    /// resolver returns zero matches — populates `visibleElements`
+    /// last look still has zero matches — populates `visibleElements`
     /// with the first 20 nodes from the current tree for AI agent
     /// diagnosis.
-    public func tap(_ selector: Selector, timeout: Duration = .seconds(5)) async throws {
-        let id = try await resolveFirstOrThrow(selector: selector)
+    public func tap(_ selector: Selector, timeout: Duration = TargetLook.usual) async throws {
+        let id = try await lookForFirst(selector, timeout: timeout)
         _ = try await session.tapById(id: id, cancel: nil)
     }
 
     /// Type text into a selector. Element must be a text input.
     /// Snapshots the tree, resolves the selector, taps the target to
     /// focus it, then sends the string via the session's keyboard path.
-    public func fill(_ selector: Selector, _ text: String) async throws {
-        let id = try await resolveFirstOrThrow(selector: selector)
+    /// The field is looked for until `timeout` is over; `.zero` looks once.
+    public func fill(
+        _ selector: Selector,
+        _ text: String,
+        timeout: Duration = TargetLook.usual
+    ) async throws {
+        let id = try await lookForFirst(selector, timeout: timeout)
         _ = try await session.tapById(id: id, cancel: nil)
         try await session.inputText(text: text, cancel: nil)
     }
@@ -56,6 +64,22 @@ public actor App {
     /// Press a hardware-like key.
     public func pressKey(_ key: KeyName) async throws {
         try await session.pressKey(key: key.wireName, cancel: nil)
+    }
+
+    /// Looks for `selector` again while it is not there, until a look that
+    /// began after `timeout` still misses. Any other failure ends the look.
+    private func lookForFirst(_ selector: Selector, timeout: Duration) async throws -> String {
+        let budget = PollBudget(limit: timeout.seconds)
+        while true {
+            let began = budget.look()
+            do {
+                return try await resolveFirstOrThrow(selector: selector)
+            } catch let miss as ExpectationFailure
+                where miss.code == .elementNotFound && !budget.spent(by: began)
+            {
+                try await Task.sleep(for: Locator.pollTick)
+            }
+        }
     }
 
     /// Shared snapshot + resolve + first-match-or-throw helper used by

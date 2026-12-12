@@ -9,9 +9,9 @@ import {
   encodeSelectorJson,
   type Selector,
 } from './Selector.js'
+import { TARGET_LOOK_USUAL_MS } from './targetLook.js'
 
-const POLL_INTERVAL_MS = 250
-const DEFAULT_TIMEOUT_MS = 5_000
+export const POLL_INTERVAL_MS = 250
 
 export class Locator {
   constructor(
@@ -25,7 +25,7 @@ export class Locator {
    */
   async toBeVisible(opts: { timeoutMs?: number } = {}): Promise<void> {
     return this.pollUntil({
-      timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
       wrongStatePredicate: node => node !== null && node.visible !== true,
       successPredicate: node => node !== null && node.visible === true,
       timeoutMessage: 'element never became visible',
@@ -38,7 +38,7 @@ export class Locator {
    */
   async toContainText(text: string, opts: { timeoutMs?: number } = {}): Promise<void> {
     return this.pollUntil({
-      timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
       wrongStatePredicate: () => false,
       successPredicate: node =>
         node !== null && (
@@ -57,7 +57,7 @@ export class Locator {
    */
   async toHaveLabel(label: string, opts: { timeoutMs?: number } = {}): Promise<void> {
     return this.pollUntil({
-      timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
       wrongStatePredicate: () => false,
       successPredicate: node => node !== null && node.label === label,
       timeoutMessage: `element label never equaled "${label}"`,
@@ -70,7 +70,7 @@ export class Locator {
    * index modifier — counting asks about all matches, as in Playwright.
    */
   async toHaveCount(n: number, opts: { timeoutMs?: number } = {}): Promise<void> {
-    const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const timeoutMs = opts.timeoutMs ?? TARGET_LOOK_USUAL_MS
     const deadline = Date.now() + timeoutMs
     let lastCount = 0
     let lastTree: A11yNode | null = null
@@ -173,7 +173,7 @@ export class Locator {
   }
 }
 
-function delay(ms: number): Promise<void> {
+export function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 

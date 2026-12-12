@@ -318,6 +318,8 @@ jobs:
         run: |
           python3 scripts/dev/gen-runner-ports.py --check
           python3 scripts/dev/gen-runner-ports.test.py
+      - name: the language SDKs' usual look is the Rust table's
+        run: python3 scripts/sdk/gen-target-look.py --check
       - name: selector matrix in the guide
         run: python3 scripts/dev/gen-selector-matrix.py --check
       - name: fact scan

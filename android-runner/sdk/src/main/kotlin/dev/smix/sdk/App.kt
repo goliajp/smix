@@ -8,10 +8,11 @@
 
 package dev.smix.sdk
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A handle to a running app on the emulator. All methods are suspend
@@ -35,21 +36,25 @@ class App internal constructor(
      * snapshot via the driver, resolves the selector via the Rust FFI
      * core, picks the first match, and taps it by accessibility id.
      *
+     * The target is looked for until [timeout] is over; `Duration.ZERO`
+     * looks once.
+     *
      * Throws [ExpectationFailure] with `code = ELEMENT_NOT_FOUND` when the
-     * resolver returns zero matches — populates `visibleElements` with
+     * last look still has zero matches — populates `visibleElements` with
      * the first 20 nodes from the current tree for AI agent diagnosis.
      */
-    suspend fun tap(selector: Selector, timeout: Duration = 5.seconds) {
-        val id = resolveFirstOrThrow(selector)
+    suspend fun tap(selector: Selector, timeout: Duration = TargetLook.usual) {
+        val id = lookForFirst(selector, timeout)
         session.tapById(id)
     }
 
     /**
      * Resolve [selector], tap to focus, then type [text]. Mirrors
-     * Swift `App.fill`.
+     * Swift `App.fill`. The field is looked for until [timeout] is over;
+     * `Duration.ZERO` looks once.
      */
-    suspend fun fill(selector: Selector, text: String) {
-        val id = resolveFirstOrThrow(selector)
+    suspend fun fill(selector: Selector, text: String, timeout: Duration = TargetLook.usual) {
+        val id = lookForFirst(selector, timeout)
         session.tapById(id)
         session.inputText(text)
     }
@@ -92,6 +97,22 @@ class App internal constructor(
 
     suspend fun relaunch() {
         session.relaunchApp()
+    }
+
+    /**
+     * Looks for [selector] again while it is not there, until [timeout] is
+     * over. Any other failure ends the look.
+     */
+    private suspend fun lookForFirst(selector: Selector, timeout: Duration): String {
+        val deadline = TimeSource.Monotonic.markNow() + timeout
+        while (true) {
+            try {
+                return resolveFirstOrThrow(selector)
+            } catch (e: ExpectationFailure) {
+                if (e.code != FailureCode.ELEMENT_NOT_FOUND || deadline.hasPassedNow()) throw e
+            }
+            delay(POLL_TICK)
+        }
     }
 
     /**

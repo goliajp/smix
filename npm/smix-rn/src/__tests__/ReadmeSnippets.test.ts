@@ -123,8 +123,8 @@ describe('the README\'s throw-warning is true', () => {
     const app = makeApp()
     // Empty resolver -> tap fails ELEMENT_NOT_FOUND, a real failure, NOT
     // SmixNotImplementedError; snapshotTree drives and resolves.
-    await expect(app.tap(Selector.id('x'))).rejects.not.toBeInstanceOf(SmixNotImplementedError)
-    await expect(app.fill(Selector.id('x'), 't')).rejects.not.toBeInstanceOf(
+    await expect(app.tap(Selector.id('x'), { timeoutMs: 0 })).rejects.not.toBeInstanceOf(SmixNotImplementedError)
+    await expect(app.fill(Selector.id('x'), 't', { timeoutMs: 0 })).rejects.not.toBeInstanceOf(
       SmixNotImplementedError,
     )
     await expect(app.snapshotTree()).resolves.toBeDefined()

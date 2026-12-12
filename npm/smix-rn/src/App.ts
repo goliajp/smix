@@ -1,10 +1,11 @@
 import { type A11yNode, flatten } from './A11yNode.js'
 import { ExpectationFailure } from './ExpectationFailure.js'
-import { Locator, SmixNotImplementedError } from './Locator.js'
+import { Locator, POLL_INTERVAL_MS, SmixNotImplementedError, delay } from './Locator.js'
 import type { NodeDriver, NodeSession } from './NodeDriver.js'
 import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 import type { SystemPopup } from './SystemPopup.js'
+import { TARGET_LOOK_USUAL_MS } from './targetLook.js'
 
 type KeyName =
   | 'return'
@@ -71,12 +72,32 @@ export class App {
     return first
   }
 
-  async tap(selector: Selector, _opts: { timeoutMs?: number } = {}): Promise<void> {
-    await this.driver.tapById(await this.resolveFirstOrThrow(selector))
+  /**
+   * Looks for `selector` again while it is not there, until `timeoutMs` is
+   * over. Any other failure ends the look.
+   */
+  private async lookForFirst(selector: Selector, timeoutMs: number): Promise<string> {
+    const deadline = Date.now() + timeoutMs
+    while (true) {
+      try {
+        return await this.resolveFirstOrThrow(selector)
+      } catch (e) {
+        const absent = e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
+        if (!absent || Date.now() >= deadline) throw e
+      }
+      await delay(POLL_INTERVAL_MS)
+    }
   }
 
-  async fill(selector: Selector, text: string): Promise<void> {
-    const id = await this.resolveFirstOrThrow(selector)
+  /** Tap the first match, looking for it until `timeoutMs` is over; `0` looks once. */
+  async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
+    const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
+    await this.driver.tapById(id)
+  }
+
+  /** Tap the field, then type; the field is looked for until `timeoutMs` is over, `0` looks once. */
+  async fill(selector: Selector, text: string, opts: { timeoutMs?: number } = {}): Promise<void> {
+    const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
     await this.driver.tapById(id)
     await this.driver.inputText(text)
   }

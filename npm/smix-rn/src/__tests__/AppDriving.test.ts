@@ -58,7 +58,7 @@ describe('App act verbs (C3)', () => {
 
   it('tap throws ELEMENT_NOT_FOUND with visibleElements when nothing resolves', async () => {
     const { app } = makeApp()
-    await expect(app.tap(Selector.id('missing'))).rejects.toSatisfy(
+    await expect(app.tap(Selector.id('missing'), { timeoutMs: 0 })).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof ExpectationFailure &&
         e.code === 'ELEMENT_NOT_FOUND' &&
@@ -135,6 +135,73 @@ describe('App act verbs (C3)', () => {
     await app.relaunch()
     const verbs = driver.session.calls.map((c) => c.verb)
     expect(verbs).toEqual(['terminateApp', 'relaunchApp'])
+  })
+})
+
+/** A screen that shows `late` from the third time it is read. */
+class LateDriver extends MockNodeDriver {
+  override async snapshotTree(): Promise<string> {
+    const bare = await super.snapshotTree()
+    return this.count('snapshotTree') < 3
+      ? bare
+      : JSON.stringify({ ...JSON.parse(bare), identifier: 'late' })
+  }
+
+  count(verb: string): number {
+    return this.calls.filter((c) => c.verb === verb).length
+  }
+}
+
+function lateApp() {
+  const driver = new LateDriver()
+  const resolve = async (treeJson: string) =>
+    JSON.parse(treeJson).identifier === 'late' ? ['late'] : []
+  return { driver, app: new App('bid', driver, driver.session, resolve) }
+}
+
+const isNotFound = (e: unknown) => e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
+
+describe('App.tap and App.fill look as long as they are told', () => {
+  const target = Selector.id('late')
+
+  it('tap with 0 looks once and taps nothing', async () => {
+    const { app, driver } = lateApp()
+    await expect(app.tap(target, { timeoutMs: 0 })).rejects.toSatisfy(isNotFound)
+    expect(driver.count('snapshotTree')).toBe(1)
+    expect(driver.count('tapById')).toBe(0)
+  })
+
+  it('tap waits for a target that comes late and taps it once', async () => {
+    const { app, driver } = lateApp()
+    await app.tap(target, { timeoutMs: 2000 })
+    expect(driver.count('snapshotTree')).toBe(3)
+    expect(driver.count('tapById')).toBe(1)
+  })
+
+  it('fill with 0 looks once and types nothing', async () => {
+    const { app, driver } = lateApp()
+    await expect(app.fill(target, 'hello', { timeoutMs: 0 })).rejects.toSatisfy(isNotFound)
+    expect(driver.count('snapshotTree')).toBe(1)
+    expect(driver.count('tapById')).toBe(0)
+    expect(driver.count('inputText')).toBe(0)
+  })
+
+  it('fill waits for a field that comes late and types into it once', async () => {
+    const { app, driver } = lateApp()
+    await app.fill(target, 'hello', { timeoutMs: 2000 })
+    expect(driver.count('snapshotTree')).toBe(3)
+    expect(driver.count('tapById')).toBe(1)
+    expect(driver.count('inputText')).toBe(1)
+  })
+
+  it('a failure that is not a missing element ends the look', async () => {
+    const driver = new LateDriver()
+    const resolve = async () => {
+      throw new Error('resolver raised')
+    }
+    const app = new App('bid', driver, driver.session, resolve)
+    await expect(app.tap(target, { timeoutMs: 2000 })).rejects.toThrow('resolver raised')
+    expect(driver.count('snapshotTree')).toBe(1)
   })
 })
 

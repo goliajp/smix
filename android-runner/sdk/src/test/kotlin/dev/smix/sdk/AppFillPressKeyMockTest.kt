@@ -5,6 +5,8 @@ package dev.smix.sdk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class AppFillPressKeyMockTest {
 
@@ -35,6 +37,35 @@ class AppFillPressKeyMockTest {
 
         // tap-to-focus by resolved id, then a single inputText
         assertEquals(listOf("input-username"), session.tapByIdCalls)
+        assertEquals(listOf("alice"), session.inputTextCalls)
+    }
+
+    @Test
+    fun fillWithZeroLooksOnceAndTypesNothing() = runBlocking {
+        val session = MockSession()
+        val resolver = LateSelectorResolver("late", from = 3)
+        val app = mockApp(session = session, resolver = resolver)
+        try {
+            app.fill(Selector.Id("late"), "alice", Duration.ZERO)
+            fail("a field that is not there is a failure")
+        } catch (e: ExpectationFailure) {
+            assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
+        }
+        assertEquals(1, resolver.calls)
+        assertEquals(emptyList<String>(), session.tapByIdCalls)
+        assertEquals(emptyList<String>(), session.inputTextCalls)
+    }
+
+    @Test
+    fun fillWaitsForAFieldThatComesLate() = runBlocking {
+        val session = MockSession()
+        val resolver = LateSelectorResolver("late", from = 3)
+        val app = mockApp(session = session, resolver = resolver)
+
+        app.fill(Selector.Id("late"), "alice", 2.seconds)
+
+        assertEquals(3, resolver.calls)
+        assertEquals(listOf("late"), session.tapByIdCalls)
         assertEquals(listOf("alice"), session.inputTextCalls)
     }
 
@@ -92,7 +123,7 @@ class AppFillPressKeyMockTest {
         val session = MockSession()
         val app = mockApp(session = session, resolver = MockSelectorResolver())  // returns []
         try {
-            app.fill(Selector.Id("missing"), "text")
+            app.fill(Selector.Id("missing"), "text", Duration.ZERO)
             fail("fill with missing selector must throw ExpectationFailure.ELEMENT_NOT_FOUND")
         } catch (e: ExpectationFailure) {
             assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
