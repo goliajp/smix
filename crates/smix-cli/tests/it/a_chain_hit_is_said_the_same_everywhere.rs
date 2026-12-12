@@ -61,7 +61,7 @@ pub(super) fn landed(id: &str) -> Answer {
 }
 
 /// `smix run <flow> --json` and `extra` on the runner at `port`.
-fn run(host: &Host, flow: &str, port: u16, extra: &[&str]) -> Output {
+pub(super) fn run(host: &Host, flow: &str, port: u16, extra: &[&str]) -> Output {
     let path = host.at("flow.yaml");
     std::fs::write(&path, flow).expect("write the flow");
     let port = port.to_string();

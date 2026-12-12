@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 pub(super) const TOUCH: &str = "POST /tap-at-norm-coord";
 pub(super) const TREE: &str = "GET /tree";
-const OCR: &str = "POST /find-text-by-ocr";
+pub(super) const OCR: &str = "POST /find-text-by-ocr";
 
 /// An Android runner that answers `route` `absent` times with `without`,
 /// then with `with` from then on, and takes a touch.

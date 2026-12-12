@@ -200,11 +200,16 @@ fn a_push_am_delivered_says_the_table_s_reason() {
 /// Runs `then` once the runner has been asked for a touch, or gives up
 /// after a minute.
 pub(super) fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) {
+    once_asked(asked, TAP, then);
+}
+
+/// [`once_touched`] for any request, as `GET /tree`.
+pub(super) fn once_asked(asked: &Asked, what: &'static str, then: impl FnOnce() + Send + 'static) {
     let asked = std::sync::Arc::clone(asked);
     std::thread::spawn(move || {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(60) {
-            if asked.methods().iter().any(|m| m == TAP) {
+            if asked.methods().iter().any(|m| m == what) {
                 then();
                 return;
             }
@@ -329,8 +334,7 @@ pub(super) fn springboard(banner: Option<(&str, &str)>) -> Answer {
 }
 
 /// On a simulator a notification that left the app's delivered list was
-/// opened; a banner kept in no list only left the screen, which it does
-/// by itself, and the result says that is no evidence.
+/// opened.
 #[test]
 fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() {
     let host = Host::new("notification-ios");
@@ -370,29 +374,6 @@ fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() 
             ],
         )
     };
-
-    // shown as a banner and in no list: it is touched and leaves the screen
-    let (port, asked) = runner(
-        &[
-            ("/tree", springboard(Some(("Kept nowhere", "B")))),
-            ("/tree", springboard(None)),
-            ("/tap-at-norm-coord", ok()),
-        ],
-        ok(),
-    );
-    let banner = tap("Kept nowhere", port);
-    assert_eq!(banner["device"], device, "{banner}");
-    assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
-    read_back(&banner, Err("whether or not it was opened"));
-    assert_eq!(
-        banner["after"],
-        object!({ "bannerOnScreen": false }),
-        "{banner}"
-    );
-    assert!(
-        delivered.is_file(),
-        "a banner's touch removed {delivered:?}"
-    );
 
     let (port, asked) = runner(
         &[

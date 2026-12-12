@@ -18,8 +18,6 @@ pub(super) enum Read {
     /// iOS: the notification is no longer among the app's delivered ones.
     /// Nothing says which app is in front on a simulator.
     LeftTheDeliveredList,
-    /// iOS: a banner kept in no list was touched and is off the screen.
-    BannerLeft,
     /// Android: the package `adb dumpsys activity` names as resumed at the
     /// last look after the tap had seen the notification opened, and
     /// whether the app stayed the one it named.
@@ -33,14 +31,6 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
         Read::LeftTheDeliveredList => (
             Verified::read_as_asked(&opened.read),
             fields!({ "opened": title, "readThrough": "the app's delivered notifications" }),
-        ),
-        Read::BannerLeft => (
-            Verified::No(format!(
-                "the banner {title:?} was touched and is off the screen, which a banner is \
-                 a few seconds after it shows whether or not it was opened; it is kept in \
-                 no list, so nothing else was read"
-            )),
-            fields!({ "bannerOnScreen": false }),
         ),
         Read::Front(Ok((front, looked::Stayed::Stayed))) => (
             Verified::read_as_asked(front),
@@ -120,7 +110,6 @@ mod tests {
         let reads = || {
             let reads = [
                 (Read::LeftTheDeliveredList, true),
-                (Read::BannerLeft, false),
                 (front(APP, Stayed::Stayed), true),
                 (front("com.example.other", Stayed::Never), false),
                 (front("com.example.other", Stayed::Lost(1)), false),
@@ -132,7 +121,7 @@ mod tests {
             for (read, _) in &reads {
                 // a read added to the enum stops this compiling
                 match read {
-                    Read::LeftTheDeliveredList | Read::BannerLeft | Read::Front(_) => {}
+                    Read::LeftTheDeliveredList | Read::Front(_) => {}
                 }
             }
             reads
@@ -155,7 +144,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, 5 * 2 * 9);
+        assert_eq!(built, 5 * 2 * 8);
         assert_eq!(as_asked, 5 * 2 * 2);
     }
 
@@ -208,16 +197,10 @@ mod tests {
     }
 
     #[test]
-    fn on_ios_the_delivered_list_is_what_was_read_and_a_banner_leaving_is_no_evidence() {
+    fn on_ios_the_delivered_list_is_what_was_read() {
         let (verified, after) = read(Read::LeftTheDeliveredList);
         assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after["readThrough"], "the app's delivered notifications");
         assert!(!after.contains_key("front"), "{after:?}");
-        let (verified, after) = read(Read::BannerLeft);
-        assert!(why(verified).contains("whether or not it was opened"));
-        assert_eq!(
-            serde_json::Value::Object(after),
-            serde_json::json!({ "bannerOnScreen": false })
-        );
     }
 }

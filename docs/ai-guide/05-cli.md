@@ -334,7 +334,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app at every look for 0.5 s (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
 | `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
-| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
+| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A same-title banner without a delivery record for the specified app fails without a touch | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
 | `sim unregister` | the registry, read again from disk, no longer has the alias. The files kept by the id of a device whose last alias this was are removed and looked for again before the result is printed | — |
@@ -949,7 +949,7 @@ smix sim push --device <DEVICE> --app <BUNDLE> --payload push.json   # or `--pay
 smix sim notification list --device <DEVICE> --app <BUNDLE> [--json]
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped"
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --index 0 # 0 is the newest in `list`
-smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped" --timeout-ms 3000   # right after `sim push`
+smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped" --timeout-ms 3000   # set a shorter delivery wait
 ```
 
 Simulators and emulators. A phone's are its owner's; on a phone a flow can
@@ -991,17 +991,18 @@ still `tapOn` a banner that is on screen.
   group, or on the lock screen with the screen off; the app may be in the
   background or not running. It returns once the notification is gone from
   the app's list, and fails naming the ones there are when none has that
-  title. It reads the list once, or with `--timeout-ms <ms>` every 100 ms
-  until the notification is in it or that time has passed, and then goes
-  on with the last list read: a script that has just pushed a notification
-  gives it `--timeout-ms` (one second after `sim push` the list did not yet
-  have it on an emulator). Several alike are told apart by `--index` only when all of them are
-  on screen. A screen locked with a PIN has to be unlocked first. What its
+  title. By default it waits up to 5 s for the notification to appear in
+  the specified app's list, looking every 100 ms. Use `--timeout-ms <ms>`
+  to change the wait, or `--timeout-ms 0` to read the list once. Several
+  alike are told apart by `--index` only when all of them are on screen.
+  A screen locked with a PIN has to be unlocked first. What its
   result reads differs by platform: on Android, `adb dumpsys activity`
   afterwards, which has to name the app as resumed; on iOS, the app's
   delivered notifications, which the one tapped has to have left (nothing
-  says which app is in front on a simulator). An iOS banner that is kept
-  in no list is tapped and reported as not verified.
+  says which app is in front on a simulator). On iOS, if only a same-title
+  banner is visible at the end of the wait, without a delivery record for
+  the specified app, the command fails without a touch. To tap a banner
+  by title, use the [YAML `tapOn` step](02-yaml-reference.md#notifications).
 
 ### A simulator's hardware keyboard (`smix sim keyboard`)
 

@@ -45,7 +45,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let notice =
             crate::retired::notice(std::env::var_os(crate::retired::TAP_OCR_POLL_MS).as_deref());
         if let Some(n) = &notice {
-            (self.warn)(n);
+            // a retry and a second flow file are runs of their own
+            crate::retired::SAID.call_once(|| (self.warn)(n));
         }
         let mut ran = self.run_steps(&flow.steps).await;
         if let Ok(report) = &mut ran {

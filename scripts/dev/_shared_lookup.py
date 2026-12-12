@@ -114,7 +114,7 @@ def why_sdk_cannot_read_ocr(root: str):
 def why_not_read(root: str, form: str, entry: str):
     """What breaks between the entry to the lookup and the reading of `form`, or None."""
     lookup = production(root, LOCATE)
-    links = [(PASS, "one")]
+    links = [(PASS, "locate_all"), ("locate_all", "one")]
     if entry == ENTRY:
         links.insert(0, (ENTRY, PASS))
     for caller, callee in links:

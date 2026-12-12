@@ -1,5 +1,6 @@
 //! `SMIX_TAP_OCR_POLL_MS` is no longer read. A run started with it set says
-//! so once, however many subflows it runs and however it ends.
+//! so once on stderr, however many subflows, attempts and flow files it runs
+//! and however it ends; each flow that passes lists it in its `warnings`.
 
 use super::a_26_spelling_is_refused_by_name::walk;
 use super::a_chain_hit_is_said_the_same_everywhere::{ios_runner, landed, said, screen, stderr};
@@ -16,6 +17,11 @@ const SUBFLOW: &str = "appId: jp.example.app\n---\n- tapOn: { id: ok }\n";
 /// on `last`; the variable is `set` or taken away. The `runFlow` has a
 /// condition because one without is read in place, its steps the flow's own.
 fn run(tag: &str, last: &str, set: Option<&str>) -> Output {
+    run_with(tag, last, set, 1, &[])
+}
+
+/// [`run`] of the flow named `files` times, with `extra` arguments.
+fn run_with(tag: &str, last: &str, set: Option<&str>, files: usize, extra: &[&str]) -> Output {
     let host = Host::new(tag);
     let flow = format!(
         "appId: jp.example.app\n---\n- runFlow: {{ when: {{ visible: {{ id: ok }} }}, file: sub.yaml }}\n- tapOn: {{ id: {last} }}\n"
@@ -25,15 +31,9 @@ fn run(tag: &str, last: &str, set: Option<&str>) -> Output {
     let (port, _) = ios_runner(vec![screen(&["ok"])], vec![landed("ok")]);
     let port = port.to_string();
     let flow = host.at("flow.yaml");
-    let line = [
-        "run",
-        "--platform",
-        "ios",
-        "--runner-port",
-        &port,
-        "--json",
-        &flow,
-    ];
+    let mut line = vec!["run", "--platform", "ios", "--runner-port", &port, "--json"];
+    line.extend(extra);
+    line.extend(vec![flow.as_str(); files]);
     let mut command = host.command(&line);
     command.env_remove("SMIX_RUNNER_PORT");
     match set {
@@ -74,6 +74,36 @@ fn a_run_that_fails_says_it_once_on_stderr() {
     let said = said(&out);
     assert_eq!(said["runOutcome"], "failure", "{said}");
     assert!(said.get("warnings").is_none(), "{said}");
+}
+
+#[test]
+fn a_flow_tried_twice_says_it_once_on_stderr() {
+    let out = run_with(
+        "retired-retry",
+        "nothing",
+        Some("9000"),
+        1,
+        &["--retry", "2"],
+    );
+    let err = stderr(&out);
+    assert_ne!(out.status.code(), Some(0), "{err}");
+    let failed = err.matches("→ FAILED (").count();
+    assert_eq!(failed, 2, "the flow was to be tried twice: {err}");
+    assert_eq!(err.matches(SENTENCE).count(), 1, "{err}");
+}
+
+#[test]
+fn two_flow_files_say_it_once_on_stderr_and_each_in_its_warnings() {
+    let out = run_with("retired-two", "ok", Some("9000"), 2, &[]);
+    let err = stderr(&out);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert_eq!(err.matches(SENTENCE).count(), 1, "{err}");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let flows: Vec<usize> = printed
+        .lines()
+        .map(|l| warned(&serde_json::from_str(l).expect("one object a line")))
+        .collect();
+    assert_eq!(flows, [1, 1], "{printed}");
 }
 
 #[test]

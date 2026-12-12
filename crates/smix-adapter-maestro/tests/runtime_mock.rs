@@ -257,7 +257,7 @@ struct MockApp {
     /// without it.
     input_from_read: Mutex<usize>,
     /// When set, the tree's root has no area: the app frame is unknown.
-    app_frame_unknown: Mutex<bool>,
+    app_frame_from_read: Mutex<usize>,
     /// How long each `tap` was told to look for its target, in order.
     tap_look_fors: Mutex<Vec<Duration>>,
     /// When set, `tap_at_coord` fails with this code.
@@ -304,7 +304,7 @@ impl MockApp {
             scroll_failure: Mutex::new(None),
             tree_reads: Mutex::new(0),
             input_from_read: Mutex::new(1),
-            app_frame_unknown: Mutex::new(false),
+            app_frame_from_read: Mutex::new(1),
             tap_look_fors: Mutex::new(Vec::new()),
             tap_at_coord_failure: Mutex::new(None),
             cut_by_the_edge: Mutex::new(false),
@@ -1023,7 +1023,7 @@ impl AppLike for MockApp {
             cut.visible_bounds = Some(r(900.0, 400.0, 100.0, 100.0));
             children.push(cut);
         }
-        let side = if *self.app_frame_unknown.lock().unwrap() {
+        let side = if read < *self.app_frame_from_read.lock().unwrap() {
             0.0
         } else {
             1000.0
@@ -4755,6 +4755,7 @@ async fn pinch_over_waits_for_an_element_that_comes_at_the_third_read() {
 #[tokio::test]
 async fn pinch_over_a_chain_meets_at_the_layer_that_is_there() {
     let app = MockApp::new();
+    *app.app_frame_from_read.lock().unwrap() = 2;
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- pinch: { over: { fallback: [ { id: \"gone\" }, { id: \"fixture-input\" } ] }, from: 1, to: 3 }\n",
     )
@@ -4763,7 +4764,10 @@ async fn pinch_over_a_chain_meets_at_the_layer_that_is_there() {
         .run(&flow)
         .await
         .expect("run ok");
-    assert_eq!(pinches(&app).len(), 1);
+    assert_eq!(*app.tree_reads.lock().unwrap(), 2);
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].centre, (0.5, 0.4));
 }
 
 /// An element cut by the screen's edge is pinched about the middle of the
@@ -4872,7 +4876,7 @@ async fn drag_from_a_missing_element_sends_nothing() {
 #[tokio::test]
 async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_bound() {
     let app = MockApp::new();
-    *app.app_frame_unknown.lock().unwrap() = true;
+    *app.app_frame_from_read.lock().unwrap() = usize::MAX;
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- drag: { from: { id: \"fixture-input\" }, to: \"50%,8%\" }\n",
     )
@@ -4907,31 +4911,20 @@ async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_b
     assert!(drags(&app).is_empty());
 }
 
-/// An anchored end over a tree without an app frame is not waited for: the
-/// first read's own failure is the step's.
 #[tokio::test]
-async fn an_anchored_drag_over_a_tree_without_an_app_frame_fails_at_the_first_read() {
+async fn an_anchored_drag_waits_for_the_app_frame() {
     let app = MockApp::new();
-    *app.app_frame_unknown.lock().unwrap() = true;
+    *app.app_frame_from_read.lock().unwrap() = 2;
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- drag: { from: { anchored: { anchor: { id: fixture-input }, dx: 0.1, dy: 0.05 } }, to: \"50%,8%\" }\n",
     )
     .unwrap();
-    let err = Adapter::new(&app, fixtures_dir())
-        .run(&flow)
-        .await
-        .unwrap_err();
-    let RunError::Sdk(failure) = err else {
-        panic!("an sdk failure, got {err:?}");
-    };
-    assert_eq!(
-        (failure.code, failure.cause),
-        (FailureCode::DriverError, smix_sdk::Cause::Unknown),
-        "{}",
-        failure.message
-    );
-    assert_eq!(*app.tree_reads.lock().unwrap(), 1);
-    assert!(drags(&app).is_empty());
+    Adapter::new(&app, fixtures_dir()).run(&flow).await.unwrap();
+    assert_eq!(*app.tree_reads.lock().unwrap(), 2);
+    let sent = drags(&app);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].from, (0.6, 0.45));
+    assert_eq!(sent[0].to, (0.5, 0.08));
 }
 
 /// Two `ocrText` ends are looked for for the usual bound, as before the

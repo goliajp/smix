@@ -58,6 +58,7 @@ pub struct Answer {
     body: String,
     cut_short: bool,
     held: std::time::Duration,
+    before_file_exists: Option<(std::path::PathBuf, Box<Self>)>,
 }
 
 impl Answer {
@@ -67,6 +68,7 @@ impl Answer {
             body: body.into(),
             cut_short: false,
             held: std::time::Duration::ZERO,
+            before_file_exists: None,
         }
     }
 
@@ -85,6 +87,19 @@ impl Answer {
     pub fn held_for(mut self, held: std::time::Duration) -> Self {
         self.held = held;
         self
+    }
+
+    #[allow(dead_code)] // shared by path with crates whose tests need no file condition
+    pub fn before_file_exists(mut self, file: std::path::PathBuf, answer: Self) -> Self {
+        self.before_file_exists = Some((file, Box::new(answer)));
+        self
+    }
+
+    fn answer_now(&self) -> &Self {
+        match &self.before_file_exists {
+            Some((file, answer)) if !file.exists() => answer,
+            _ => self,
+        }
     }
 }
 
@@ -174,7 +189,8 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             .get(earlier)
             .or(listed.last())
             .copied()
-            .unwrap_or(otherwise);
+            .unwrap_or(otherwise)
+            .answer_now();
         let sent = if answer.cut_short {
             &answer.body[..answer.body.len() / 2]
         } else {

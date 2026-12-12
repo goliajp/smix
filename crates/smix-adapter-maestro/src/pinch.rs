@@ -210,26 +210,29 @@ pub(crate) async fn run<A: AppLike + ?Sized>(
 ) -> Result<(), ExpectationFailure> {
     let centre = match at {
         PinchAt::Point(p) => *p,
-        PinchAt::Over(selector) => crate::placed::in_tree(app, |tree| {
-            smix_host_coord_resolver::resolve_to_norm_coord(tree, selector)
-        })
-        .await?
-        .map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!(
-                    "pinch over {}: {e:?}",
-                    smix_sdk::describe_selector(selector)
-                ),
-                selector: Some(selector.clone()),
-                hint: Some(
+        PinchAt::Over(selector) => smix_driver::locate_tree_centre_for(
+            &crate::drag::Through(app),
+            selector,
+            smix_driver::TargetLook::usual(),
+        )
+        .await
+        .map_err(|mut failure| {
+            if failure.code == FailureCode::ElementNotFound
+                && failure.selector.as_ref() == Some(selector)
+            {
+                failure.message = format!(
+                    "pinch over {}: {}",
+                    smix_sdk::describe_selector(selector),
+                    failure.message
+                );
+                failure.hint = Some(
                     "`over:` pinches about the named element's centre, so it needs that \
-                             element on screen. A screen with nothing nameable there takes \
-                             `at: \"50%,50%\"` instead."
+                     element on screen. A screen with nothing nameable there takes \
+                     `at: \"50%,50%\"` instead."
                         .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            })
+                );
+            }
+            failure
         })?,
     };
     let (from_span, to_span) = spans.resolve().map_err(|why| {

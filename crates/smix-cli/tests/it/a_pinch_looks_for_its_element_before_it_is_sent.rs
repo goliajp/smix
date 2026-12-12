@@ -63,18 +63,28 @@ fn an_element_that_never_comes_sends_no_pinch() {
     assert_eq!(said["cause"], "flow", "{said}");
 }
 
-/// A tree without an app frame gives no element a place, and waiting gives
-/// it none: the pinch ends at the first read.
-#[test]
-fn a_tree_without_an_app_frame_is_not_waited_on() {
-    let frameless = json(value!({
+fn frameless() -> Answer {
+    json(value!({
         "rawType": "hierarchy", "enabled": true, "selected": false, "hasFocus": false,
         "visible": true, "bounds": { "x": 0, "y": 0, "w": 0, "h": 0 },
         "children": [button()],
-    }));
-    let (code, said, asked) = pinch("pinch-frameless", &[frameless]);
+    }))
+}
+
+#[test]
+fn an_app_frame_that_comes_at_the_second_read_is_waited_for() {
+    let framed = android_screen(value!([button()]));
+    let (code, said, asked) = pinch("pinch-frame-recovered", &[frameless(), framed]);
+    assert_eq!(count(&asked, PINCH), 1, "{said} {asked:?}");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(count(&asked, TREE), 2, "{asked:?}");
+}
+
+#[test]
+fn an_app_frame_that_never_comes_sends_no_pinch() {
+    let (code, said, asked) = pinch("pinch-frameless", &[frameless()]);
     assert_eq!(count(&asked, PINCH), 0, "{said}");
-    assert_eq!(count(&asked, TREE), 1, "{asked:?}");
+    assert!(count(&asked, TREE) > 1, "{asked:?}");
     assert_ne!(code, Some(0), "{said}");
     assert_eq!(said["cause"], "flow", "{said}");
     let message = said["message"].as_str().expect("a message");

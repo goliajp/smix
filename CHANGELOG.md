@@ -6,6 +6,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`smix sim notification tap --app` waits for the specified app's delivery
+  record on an iOS simulator.** When only a same-title banner is visible,
+  the command fails without touching it because SpringBoard does not
+  identify its app. Use the YAML `tapOn` step to tap a screen banner by title.
+
 - **`--force-key-events` changes how the characters are sent, never which
   field they go to.** A named field is looked for and tapped first in both
   modes, and one the screen does not hold fails as `ELEMENT_NOT_FOUND`

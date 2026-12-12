@@ -306,25 +306,17 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
             let (port, _) =
                 crate::runner_target::runner_dial_target(*port, Some(args.device()), None)?;
             let (title, index) = (title.as_deref(), *index);
-            // the notification is looked for in the list until the caller's time is up
-            let named = |all: &Vec<Notice>| which(all, title, index, bundle).is_ok();
+            // the notification is looked for until the caller's time is up
             let waited = wait.timeout_ms;
+            let named = |all: &Vec<Notice>| which(all, title, index, bundle).is_ok();
             let opened = if is_ios {
                 let read = || ios::delivered(simctl, &device, bundle);
-                let all = crate::act::target_wait::target(waited, read, &named).await?;
-                ios::tap(
-                    simctl,
-                    &ios::Screen::on(port),
-                    &device,
-                    bundle,
-                    all,
-                    title,
-                    index,
-                )
-                .await?
+                let all = crate::act::target_wait::target(waited, read, named).await?;
+                let i = ios::delivery_at(&all, title, index, bundle)?;
+                ios::tap(simctl, &ios::Screen::on(port), &device, bundle, &all, i).await?
             } else {
                 let read = || android::posted(&device, bundle);
-                let all = crate::act::target_wait::target(waited, read, &named).await?;
+                let all = crate::act::target_wait::target(waited, read, named).await?;
                 let i = which(&all, title, index, bundle).map_err(not_among)?;
                 android::tap(
                     &android::Screen::on(port, &device),

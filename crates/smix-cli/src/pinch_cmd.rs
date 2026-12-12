@@ -105,7 +105,7 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
     })?;
     let d = driver_for(platform, port);
     let bound = smix_driver::TargetLook::for_all(&[&selector]);
-    let [centre] = smix_driver::locate_all_for(d.as_ref(), [&selector], bound)
+    let centre = smix_driver::locate_pinch_for(d.as_ref(), &selector, bound)
         .await
         .map_err(|e| match e.no_app_frame {
             true => bad("no centre to pinch about: UnknownAppFrame".into()),

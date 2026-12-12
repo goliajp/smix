@@ -135,20 +135,32 @@ impl Screen {
     }
 }
 
-/// Open one, and return it with what was read afterwards.
+pub(super) fn delivery_at(
+    all: &[Notice],
+    title: Option<&str>,
+    index: Option<usize>,
+    bundle: &str,
+) -> Result<usize, crate::CliError> {
+    which(all, title, index, bundle).map_err(|why| {
+        not_among(match title {
+            Some(_) => format!(
+                "{why}. A banner title alone cannot establish which app sent it. \
+                 No notification was touched."
+            ),
+            None => why,
+        })
+    })
+}
+
+/// Open the one a look found, and return it with what was read afterwards.
 pub(super) async fn tap(
     simctl: &SimctlClient,
     screen: &Screen,
     udid: &str,
     bundle: &str,
-    all: Vec<Notice>,
-    title: Option<&str>,
-    index: Option<usize>,
+    all: &[Notice],
+    i: usize,
 ) -> Result<Opened, crate::CliError> {
-    let i = match which(&all, title, index, bundle) {
-        Ok(i) => i,
-        Err(why) => return banner_only(screen, title, why).await,
-    };
     let id = all[i].id.clone();
     let opened = |most: Duration| {
         let id = id.clone();
@@ -164,7 +176,7 @@ pub(super) async fn tap(
     let mut nudges = 0;
     for _ in 0..LOOKS {
         let now = screen.look().await?;
-        if let Some(row) = row_of(&all, i, &now.rows) {
+        if let Some(row) = row_of(all, i, &now.rows) {
             screen.open(row).await?;
             if opened(Duration::from_secs(4)).await? {
                 return Ok(Opened {
@@ -212,38 +224,6 @@ pub(super) async fn tap(
              {udid} to open; `smix sim screenshot --device {udid} <file>` shows what is in front",
             all[i].title
         ),
-    ))
-}
-
-/// A notification shown as a banner and kept nowhere else, as an app in
-/// front may ask for.
-async fn banner_only(
-    screen: &Screen,
-    title: Option<&str>,
-    why: String,
-) -> Result<Opened, crate::CliError> {
-    let Some(title) = title else {
-        return Err(not_among(why));
-    };
-    let shown = |rows: &[Row]| rows.iter().find(|r| r.banner && r.title == title).cloned();
-    let Some(row) = shown(&screen.look().await?.rows) else {
-        return Err(not_among(why));
-    };
-    screen.open(&row).await?;
-    let gone = until(Duration::from_secs(3), || async {
-        Ok(shown(&screen.look().await?.rows).is_none())
-    })
-    .await?;
-    if gone {
-        return Ok(Opened {
-            title: title.to_string(),
-            read: Read::BannerLeft,
-        });
-    }
-    // the touch went out and the device's screen reads as before
-    Err(CliError::said(
-        Cause::Device,
-        format!("the banner {title:?} was touched and is still there"),
     ))
 }
 

@@ -140,7 +140,9 @@ pub mod poll;
 mod system_ui;
 pub(crate) use aim::{RunnerFrame, aim_in, element_not_found, hit_element, settle_reading};
 pub use landing::{Aimed, ChainCoverage, landing_outcome, tap_landed_within, verdict_reader};
-pub use locate::{NotThere, Places, locate_all_for, locate_for};
+pub use locate::{
+    NotThere, Places, locate_all_for, locate_for, locate_pinch_for, locate_tree_centre_for,
+};
 mod ios;
 mod ios_point;
 mod refusal_hint;

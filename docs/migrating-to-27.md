@@ -148,6 +148,18 @@ a typed port has nothing to be checked against: nothing on it is asked
 or stopped, the command exits 0, and a `note:` line on stderr says the
 port was not used.
 
+### Notification tap on iOS requires an app delivery record
+
+`smix sim notification tap --app <bundle> --title <title>` now waits for the
+specified app's delivered list to contain the notification. An iOS simulator
+banner can show without a delivery record, and SpringBoard does not identify
+the banner's bundle. If only a same-title banner is visible when the wait
+ends, the command exits 1 with `cause: "flow"` and sends no touch. It
+previously touched the banner and reported `after.bannerOnScreen: false`
+when the banner went away. To tap a visible banner by title, use the
+[YAML `tapOn` step](ai-guide/02-yaml-reference.md#notifications), for example
+`- tapOn: "Order shipped"`.
+
 ### Durations say their unit, and the unit is milliseconds
 
 Each of these was renamed, and all but the last also changed unit, so the
@@ -167,9 +179,9 @@ number has to be converted, not only the flag:
 
 `smix lease acquire --wait` is a switch, not a duration, and keeps its name.
 
-`smix sim notification tap` and `smix system-popup-action` gained
-`--timeout-ms`: how long to look for the notification or the popup before
-acting, every 100 ms. Without it each reads its list once, as in 26. `smix
+`smix sim notification tap` and `smix system-popup-action` look every
+100 ms for up to 5 s by default before acting. Use `--timeout-ms` to
+change the wait or `--timeout-ms 0` to read the list once, as in 26. `smix
 find` looks once and refuses `--timeout-ms` with exit 2 and the sentence
 ``find looks once and takes no --timeout-ms; to wait for an element use
 `smix wait-for <selector> --timeout-ms <ms>` ``; a script that wants to wait

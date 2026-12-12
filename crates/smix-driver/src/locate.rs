@@ -9,11 +9,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use smix_error::FailureCode;
-use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_runner_client::OcrFrame;
 use smix_screen::A11yNode;
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+
+mod tree;
+use tree::{centre, tree_centre};
+pub use tree::{locate_pinch_for, locate_tree_centre_for};
 
 use crate::poll::Budget;
 use crate::{Driver, OCR_RECOGNITION_LEVEL, anchored, element_not_found, ocr_locales};
@@ -113,8 +116,24 @@ pub async fn locate_all_for<P: Places + ?Sized, const N: usize>(
     targets: [&Selector; N],
     bound: Duration,
 ) -> Result<[(f64, f64); N], NotThere> {
+    locate_all(p, targets, bound, LocateAs::Gesture).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LocateAs {
+    Gesture,
+    Pinch,
+    TreeCentre,
+}
+
+async fn locate_all<P: Places + ?Sized, const N: usize>(
+    p: &P,
+    targets: [&Selector; N],
+    bound: Duration,
+    as_: LocateAs,
+) -> Result<[(f64, f64); N], NotThere> {
     for (which, target) in targets.iter().enumerate() {
-        if let Selector::Fallback { .. } = target {
+        if as_ != LocateAs::TreeCentre && matches!(target, Selector::Fallback { .. }) {
             return Err(NotThere {
                 which,
                 no_app_frame: false,
@@ -132,26 +151,34 @@ pub async fn locate_all_for<P: Places + ?Sized, const N: usize>(
         let mut found = [None; N];
         let mut missed = None;
         for (which, target) in targets.iter().enumerate() {
-            match one(p, target, &mut tree, last)
-                .await
-                .map_err(|failure| NotThere {
-                    which,
-                    // a tree without a frame ends the pass it was read in,
-                    // at the first target read from it
-                    no_app_frame: tree
-                        .as_ref()
-                        .is_some_and(|t| t.bounds.w <= 0.0 || t.bounds.h <= 0.0),
-                    failure,
-                })? {
-                Pass::At(at) => found[which] = Some(at),
-                Pass::NotYet => {}
-                Pass::Missed(failure) => {
-                    missed.get_or_insert(NotThere {
+            let placed = if as_ == LocateAs::TreeCentre {
+                tree_centre(p, target, &mut tree, last).await
+            } else {
+                one(p, target, &mut tree, last).await
+            };
+            let no_app_frame = tree
+                .as_ref()
+                .is_some_and(|t| t.bounds.w <= 0.0 || t.bounds.h <= 0.0);
+            match placed {
+                Err(_) if no_app_frame && as_ == LocateAs::Pinch && !last => {}
+                Err(failure) => {
+                    return Err(NotThere {
                         which,
-                        no_app_frame: false,
-                        failure: *failure,
+                        no_app_frame,
+                        failure,
                     });
                 }
+                Ok(pass) => match pass {
+                    Pass::At(at) => found[which] = Some(at),
+                    Pass::NotYet => {}
+                    Pass::Missed(failure) => {
+                        missed.get_or_insert(NotThere {
+                            which,
+                            no_app_frame: false,
+                            failure: *failure,
+                        });
+                    }
+                },
             }
         }
         if let Some(not_there) = missed {
@@ -225,34 +252,6 @@ async fn one<P: Places + ?Sized>(
             Err(read) => missed(last, || element_not_found(read, target)),
         },
     })
-}
-
-/// The centre of what `target` names in the pass's tree, or that tree
-/// when it cannot place the target yet.
-async fn centre<'t, P: Places + ?Sized>(
-    p: &P,
-    target: &Selector,
-    tree: &'t mut Option<A11yNode>,
-) -> Result<Result<(f64, f64), &'t A11yNode>, ExpectationFailure> {
-    let read: &'t A11yNode = match tree {
-        Some(read) => read,
-        None => tree.insert(p.tree().await?),
-    };
-    // the centre of what shows, so a control cut by its row's edge is
-    // reached where it shows
-    match resolve_to_norm_coord(read, target) {
-        Err(HostResolveError::UnknownAppFrame) => Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "locate: tree bounds w/h ≤ 0 (unknown app frame)".into(),
-            ..FailureInit::caused_by(smix_error::Cause::Unknown)
-        })),
-        placed @ (Ok(_)
-        | Err(
-            HostResolveError::NotFound
-            | HostResolveError::EmptyMatchedFrame
-            | HostResolveError::CentroidOutOfFrame { .. },
-        )) => Ok(placed.map_err(|_| read)),
-    }
 }
 
 fn a_chain(target: &Selector) -> ExpectationFailure {

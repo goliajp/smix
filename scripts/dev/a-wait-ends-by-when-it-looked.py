@@ -18,6 +18,7 @@ and in Swift the mark `let began = budget.look()` that `spent(by:)` takes.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 import os
 import re
 import sys
@@ -30,7 +31,9 @@ DEADLINE = r"\b\w*[dD]eadline\b"
 
 
 def now_vs_deadline(now: str) -> str:
-    return rf"{now}\s*(?:<=?|>=?)\s*{DEADLINE}|{DEADLINE}\s*(?:<=?|>=?)\s*{now}"
+    at = rf"(?:\*\s*)*{DEADLINE}"
+    op = r"\s*[<>]=?\s*"
+    return rf"{now}{op}{at}|{at}{op}{now}"
 
 
 # language: (where its sources are, their suffix, what asks the clock about a deadline)
@@ -56,23 +59,78 @@ SOURCES = {
 }
 
 # the one place the SDKs may ask: a name bound by the loop's first statement
-LOOP_OPENS = re.compile(r"\bwhile (?:\(true\)|true) \{$")
-BOUND = re.compile(r"^(?:val|const|let) \w+ = ")
-# a block comment's lines; a Rust line that opens with a dereference is not one
-COMMENT = re.compile(r"^(?:\*(?:$|[\s/])|/\*(?:(?!\*/).)*(?:\*/)?$)")
+LOOP_BIND = r"\bwhile (?:\(true\)|true) \{\s*(?:val|const|let) \w+\s*"
+BIND_VALUE = r"=\s*(?:!\s*)?(?:\(\s*)*"
+NON_CODE = re.compile(
+    r'//[^\n]*|/\*|\*/|\b(?:br?|r)(?P<hashes>\#*)"(?s:.*?)"(?P=hashes)'
+    r'|"""(?s:.*?)"""|"(?:[^"\\]|\\.)*"|\x27(?:[^\x27\\\n]|\\.)*\x27'
+    r'|`(?:[^`\\]|\\.)*`'
+)
+BLOCK_MARK = re.compile(r"/\*|\*/")
+TS_NON_CODE = re.compile(NON_CODE.pattern + r"|/")
+TS_REGEX_START = re.compile(r"(?<![\w$.])return$|(?:=>|[=([{,:?;])$")
+TS_REGEX = re.compile(r"/(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\[\\\n])+/[a-zA-Z]*")
 
 
-def asks_too_late(path: str, asks: re.Pattern[str], may_bind: bool) -> list[tuple[int, str]]:
-    found = []
-    before = ""
-    with open(path, encoding="utf-8") as fh:
-        for n, line in enumerate(fh, 1):
-            code = line.split("//", 1)[0].strip()
-            if not code or COMMENT.match(code):
+def code_only(source: str, language: str) -> str:
+    """Mask comments and literals at their real boundaries, keeping offsets."""
+    is_typescript = language == "TypeScript"
+    tokens = TS_NON_CODE if is_typescript else NON_CODE
+    parts = []
+    end = 0
+    preceding = ""
+    while (token := tokens.search(source, end)) is not None:
+        start = token.start()
+        gap = source[end:start]
+        parts.append(gap)
+        preceding = gap.rstrip() or preceding
+        end = token.end()
+        if token[0] == "/":
+            literal = TS_REGEX.match(source, start) if (
+                not preceding or TS_REGEX_START.search(preceding)
+            ) else None
+            if literal is None:
+                parts.append("/")
+                preceding = "/"
                 continue
-            if asks.search(code) and not (may_bind and LOOP_OPENS.search(before) and BOUND.match(code)):
-                found.append((n, line.strip()))
-            before = code
+            end = literal.end()
+        if token[0] == "/*":
+            depth = 1
+            for mark in BLOCK_MARK.finditer(source, end):
+                if mark[0] == "*/":
+                    depth -= 1
+                elif not is_typescript:
+                    depth += 1
+                if depth == 0:
+                    end = mark.end()
+                    break
+            else:
+                end = len(source)
+        # a literal still occupies an expression's place
+        marker = " " if token[0].startswith(("//", "/*")) else "@"
+        parts.append(re.sub(r"[^\n]", marker, source[start:end]))
+        if marker == "@":
+            preceding = marker
+    return "".join([*parts, source[end:]])
+
+
+def asks_too_late(path: str, asks: re.Pattern[str], language: str) -> list[tuple[int, str]]:
+    with open(path, encoding="utf-8") as fh:
+        source = fh.read()
+    code = code_only(source, language)
+    allowed = set()
+    if language != "Rust":
+        annotation = r"(?::\s*boolean\s*)?" if language == "TypeScript" else ""
+        binds = re.compile(LOOP_BIND + annotation + BIND_VALUE + rf"(?P<ask>{asks.pattern})")
+        allowed = {m.start("ask") for m in binds.finditer(code)}
+
+    lines = source.splitlines()
+    breaks = [m.start() for m in re.finditer("\n", source)]
+    found = []
+    for m in asks.finditer(code):
+        if m.start() not in allowed:
+            i = bisect_right(breaks, m.start())
+            found.append((i + 1, lines[i].strip()))
     return found
 
 
@@ -88,7 +146,7 @@ def main() -> int:
                 path = os.path.join(base, name)
                 read[language] += 1
                 rel = os.path.relpath(path, ROOT)
-                for n, line in asks_too_late(path, asks, language != "Rust"):
+                for n, line in asks_too_late(path, asks, language):
                     problems.append(f"{rel}:{n}: {line} — asks the clock about the deadline; judge by when the look began")
     for language, count in read.items():
         if count == 0:

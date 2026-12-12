@@ -716,12 +716,12 @@ code stays `DRIVER_ERROR`; the hint is the same on both platforms.
 
 ### "… has no notification titled …; it has none" right after `sim push`
 
-`sim notification tap` read the app's notification list before the pushed
-notification had reached it. Without `--timeout-ms` it reads the list once:
-on an emulator, a tap one second after `sim push` exited 1 this way and the
-same pair 2.3 s apart opened it. `system-popup-action` reads the popup list
-once before the press in the same way. **Fix**: give the command how long to
-look, and it reads the list every 100 ms until the target is in it:
+`sim notification tap` waited for the notification to appear in the
+app's delivered list. The notification and popup commands look every
+100 ms for up to 5 s by default. Use `--timeout-ms` to set the wait your
+script needs. On iOS a banner with the requested title can appear while
+the list has no delivery for the app. To act on the visible banner by
+title, use [YAML `tapOn`](02-yaml-reference.md#notifications).
 
 ```bash
 smix sim notification tap --device <device> --app <bundle> --title "Order shipped" --timeout-ms 3000
