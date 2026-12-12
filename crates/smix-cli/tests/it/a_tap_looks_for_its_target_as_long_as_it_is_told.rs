@@ -12,8 +12,8 @@ use super::an_act_is_read_back::{
 use super::plain_runner::{Answer, Asked};
 use serde_json::{Value, json};
 
-const TOUCH: &str = "POST /tap-at-norm-coord";
-const TREE: &str = "GET /tree";
+pub(super) const TOUCH: &str = "POST /tap-at-norm-coord";
+pub(super) const TREE: &str = "GET /tree";
 const OCR: &str = "POST /find-text-by-ocr";
 
 /// An Android runner that answers `route` `absent` times with `without`,
@@ -44,7 +44,12 @@ fn text_at_third_read() -> (u16, Asked) {
 
 /// `smix tap <target> --platform android` and `extra` with `--json`
 /// against `port`, expected to fail: its object, and its exit code.
-fn failed_tap(tag: &str, target: &str, extra: &[&str], port: u16) -> (Value, Option<i32>) {
+pub(super) fn failed_tap(
+    tag: &str,
+    target: &str,
+    extra: &[&str],
+    port: u16,
+) -> (Value, Option<i32>) {
     let m = machine(tag);
     let port = port.to_string();
     let line = [
@@ -75,7 +80,7 @@ fn tap(tag: &str, target: &str, extra: &[&str], port: u16) -> Value {
     said
 }
 
-fn count(asked: &[String], what: &str) -> usize {
+pub(super) fn count(asked: &[String], what: &str) -> usize {
     asked.iter().filter(|a| *a == what).count()
 }
 

@@ -15,8 +15,6 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{Aimed, HitElement, poll};
 
-/// How long a tap keeps aiming again at a target that keeps leaving.
-const AIM_AGAIN_FOR: Duration = Duration::from_millis(5000);
 /// How long between two aims at a target that had left.
 const AIM_AGAIN_AFTER: Duration = Duration::from_millis(100);
 
@@ -36,7 +34,11 @@ pub(crate) fn tap_target(h: &HitElement) -> TapTarget {
 
 /// Aim with `aim`, touch with `touch`; when the runner answers that the
 /// target had left the point before the touch, nothing was touched — aim
-/// again, until a look begun after [`AIM_AGAIN_FOR`] still finds it gone.
+/// again, until a look begun after `look_for` still finds it gone.
+///
+/// `look_for` is the most the whole tap looks for its target: each aim is
+/// given what is left of it, so finding the target and aiming again at it
+/// share one bound, and zero is one aim and one touch.
 ///
 /// A consumer's player took its "go live" pill away by itself between the
 /// aim and the touch; the touch went to the overlay under it, and the tap
@@ -44,6 +46,7 @@ pub(crate) fn tap_target(h: &HitElement) -> TapTarget {
 /// point the target has already left.
 pub(crate) async fn touch_where_aimed<A, AF, T, TF, X, XF>(
     selector: &Selector,
+    look_for: Duration,
     mut aim: A,
     mut touch: T,
     transport: X,
@@ -51,15 +54,15 @@ pub(crate) async fn touch_where_aimed<A, AF, T, TF, X, XF>(
 where
     X: Fn(RunnerTransportError) -> XF,
     XF: Future<Output = ExpectationFailure>,
-    A: FnMut() -> AF,
+    A: FnMut(Duration) -> AF,
     AF: Future<Output = Result<Aimed, ExpectationFailure>>,
     T: FnMut(f64, f64, smix_runner_wire::TreeReader, Option<TapTarget>) -> TF,
     TF: Future<Output = Result<TapAtCoordResult, RunnerTransportError>>,
 {
-    let budget = poll::Budget::new(AIM_AGAIN_FOR);
+    let budget = poll::Budget::new(look_for);
     loop {
         let look = budget.look();
-        let aimed = aim().await?;
+        let aimed = aim(look_for.saturating_sub(budget.elapsed())).await?;
         let (nx, ny, target, reader) = &aimed;
         match crate::phases::time(
             "touch",
@@ -84,9 +87,9 @@ where
                 };
                 if budget.spent_by(look) {
                     return Err(match refusal {
-                        Refusal::Gone(saw) => gone(selector, target.as_ref(), &saw),
-                        Refusal::Covered(saw) => under(selector, target.as_ref(), &saw),
-                        Refusal::Moved(saw) => moving(selector, &saw),
+                        Refusal::Gone(saw) => gone(selector, target.as_ref(), &saw, look_for),
+                        Refusal::Covered(saw) => under(selector, target.as_ref(), &saw, look_for),
+                        Refusal::Moved(saw) => moving(selector, &saw, look_for),
                     });
                 }
                 // A target leaving answers at once; without a pause the
@@ -104,16 +107,25 @@ enum Refusal {
     Moved(String),
 }
 
+/// How long the aiming went on, as the end of a sentence.
+fn aimed_for(look_for: Duration) -> String {
+    if look_for.is_zero() {
+        "on the one look it was given".into()
+    } else {
+        format!("for {} ms", look_for.as_millis())
+    }
+}
+
 /// The runner found the target somewhere other than where the tree had it,
 /// every time, until the time to aim again ran out: it never held still.
-fn moving(selector: &Selector, saw: &str) -> ExpectationFailure {
+fn moving(selector: &Selector, saw: &str, look_for: Duration) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::Timeout),
         message: format!(
             "{} kept moving: each time it was aimed at, it had moved by the moment before \
-             the touch, for {} s; nothing was touched. Last: {saw}",
+             the touch, {}; nothing was touched. Last: {saw}",
             smix_selector::describe_selector(selector),
-            AIM_AGAIN_FOR.as_secs()
+            aimed_for(look_for)
         ),
         selector: Some(selector.clone()),
         hint: Some("wait for what moves it to finish first".to_string()),
@@ -121,7 +133,12 @@ fn moving(selector: &Selector, saw: &str) -> ExpectationFailure {
     })
 }
 
-fn gone(selector: &Selector, target: Option<&HitElement>, saw: &str) -> ExpectationFailure {
+fn gone(
+    selector: &Selector,
+    target: Option<&HitElement>,
+    saw: &str,
+    look_for: Duration,
+) -> ExpectationFailure {
     let what = target.map_or_else(
         || smix_selector::describe_selector(selector),
         crate::landing::describe_hit,
@@ -130,9 +147,9 @@ fn gone(selector: &Selector, target: Option<&HitElement>, saw: &str) -> Expectat
         code: Some(FailureCode::ElementNotFound),
         message: format!(
             "{what} was found each time it was aimed at and had left the point by the \
-             time the touch would have gone in, for {} s; nothing was touched. Under \
+             time the touch would have gone in, {}; nothing was touched. Under \
              the point the runner found: {saw}",
-            AIM_AGAIN_FOR.as_secs()
+            aimed_for(look_for)
         ),
         selector: Some(selector.clone()),
         hint: Some(
@@ -145,7 +162,12 @@ fn gone(selector: &Selector, target: Option<&HitElement>, saw: &str) -> Expectat
     })
 }
 
-fn under(selector: &Selector, target: Option<&HitElement>, saw: &str) -> ExpectationFailure {
+fn under(
+    selector: &Selector,
+    target: Option<&HitElement>,
+    saw: &str,
+    look_for: Duration,
+) -> ExpectationFailure {
     let what = target.map_or_else(
         || smix_selector::describe_selector(selector),
         crate::landing::describe_hit,
@@ -154,9 +176,9 @@ fn under(selector: &Selector, target: Option<&HitElement>, saw: &str) -> Expecta
         code: Some(FailureCode::NotVisible),
         message: format!(
             "{what} is on the screen and something drawn over it would take a touch at \
-             every part of it the runner tried, for {} s; nothing was touched. What would \
+             every part of it the runner tried, {}; nothing was touched. What would \
              take it: {saw}",
-            AIM_AGAIN_FOR.as_secs()
+            aimed_for(look_for)
         ),
         selector: Some(selector.clone()),
         hint: Some(
@@ -173,6 +195,9 @@ mod tests {
     use super::*;
     use smix_runner_wire::TreeReader;
     use std::cell::{Cell, RefCell};
+
+    /// A tap's usual bound.
+    const AIM_FOR: Duration = Duration::from_millis(5000);
 
     fn aimed() -> Aimed {
         (
@@ -217,7 +242,8 @@ mod tests {
         let sent = RefCell::new(Vec::new());
         let (_, landed) = touch_where_aimed(
             &selector(),
-            || {
+            AIM_FOR,
+            |_| {
                 aims.set(aims.get() + 1);
                 async { Ok(aimed()) }
             },
@@ -251,7 +277,8 @@ mod tests {
     async fn a_target_that_keeps_leaving_is_not_found_and_nothing_is_touched() {
         let e = touch_where_aimed(
             &selector(),
-            || async { Ok(aimed()) },
+            AIM_FOR,
+            |_| async { Ok(aimed()) },
             |_, _, _, _| async { Err(gone_error()) },
             |e| std::future::ready(failed(e)),
         )
@@ -270,7 +297,8 @@ mod tests {
     async fn a_target_covered_everywhere_is_not_visible_and_the_cover_is_named() {
         let e = touch_where_aimed(
             &selector(),
-            || async { Ok(aimed()) },
+            AIM_FOR,
+            |_| async { Ok(aimed()) },
             |_, _, _, _| async {
                 Err(RunnerTransportError::NonSuccessStatus {
                     endpoint: "/tap-at-norm-coord".into(),
@@ -305,7 +333,8 @@ mod tests {
         let touches = Cell::new(0);
         touch_where_aimed(
             &selector(),
-            || {
+            AIM_FOR,
+            |_| {
                 aims.set(aims.get() + 1);
                 async { Ok(aimed()) }
             },
@@ -331,7 +360,8 @@ mod tests {
     async fn a_target_that_never_holds_still_is_a_timeout_naming_where_it_went() {
         let e = touch_where_aimed(
             &selector(),
-            || async { Ok(aimed()) },
+            AIM_FOR,
+            |_| async { Ok(aimed()) },
             |_, _, _, _| async { Err(moved_error()) },
             |e| std::future::ready(failed(e)),
         )
@@ -343,6 +373,60 @@ mod tests {
             "{}",
             e.message
         );
+    }
+
+    /// A target covered at every touch, with `look_for`: the failure, the
+    /// look time each aim was given, and how long it took on the paused
+    /// clock.
+    async fn covered_for(look_for: Duration) -> (ExpectationFailure, Vec<Duration>, Duration) {
+        let given = RefCell::new(Vec::new());
+        let began = tokio::time::Instant::now();
+        let e = touch_where_aimed(
+            &selector(),
+            look_for,
+            |left| {
+                given.borrow_mut().push(left);
+                async { Ok(aimed()) }
+            },
+            |_, _, _, _| async {
+                Err(RunnerTransportError::NonSuccessStatus {
+                    endpoint: "/tap-at-norm-coord".into(),
+                    status: 409,
+                    body: r#"{"error":"target_covered_before_touch","saw":"id=toast"}"#.into(),
+                })
+            },
+            |e| std::future::ready(failed(e)),
+        )
+        .await
+        .expect_err("a covered target was reported touched");
+        (e, given.into_inner(), began.elapsed())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bound_of_zero_aims_once_and_says_so() {
+        let (e, given, took) = covered_for(Duration::ZERO).await;
+        assert_eq!(given, vec![Duration::ZERO], "{}", e.message);
+        assert_eq!(took, Duration::ZERO);
+        assert!(
+            e.message.contains("on the one look it was given"),
+            "{}",
+            e.message
+        );
+    }
+
+    /// Finding and aiming again share the bound: each aim is given what is
+    /// left of it, and the tap ends at the first look begun after it.
+    #[tokio::test(start_paused = true)]
+    async fn aiming_again_stops_at_the_bound_given_not_a_fixed_one() {
+        for (ms, aims) in [(300u64, 4u32), (8000, 81)] {
+            let look_for = Duration::from_millis(ms);
+            let (e, given, took) = covered_for(look_for).await;
+            assert_eq!(given.len(), aims as usize, "{ms} ms: {given:?}");
+            assert_eq!(given[0], look_for);
+            assert!(given.windows(2).all(|w| w[1] < w[0]), "{given:?}");
+            assert_eq!((took, took), (look_for, AIM_AGAIN_AFTER * (aims - 1)));
+            assert!(e.message.contains(&format!("for {ms} ms")), "{}", e.message);
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -358,7 +442,8 @@ mod tests {
             serde_json::json!({"ok": false, "error": "coordinate_space_mismatch", "space": space});
         let e = touch_where_aimed(
             &selector(),
-            || async { Ok(aimed()) },
+            AIM_FOR,
+            |_| async { Ok(aimed()) },
             |_, _, _, _| {
                 let body = body.to_string();
                 async move {
@@ -381,7 +466,8 @@ mod tests {
     async fn any_other_runner_error_is_the_transport_s() {
         let e = touch_where_aimed(
             &selector(),
-            || async { Ok(aimed()) },
+            AIM_FOR,
+            |_| async { Ok(aimed()) },
             |_, _, _, _| async {
                 Err(RunnerTransportError::NonSuccessStatus {
                     endpoint: "/tap-at-norm-coord".into(),

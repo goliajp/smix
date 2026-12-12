@@ -26,7 +26,8 @@ impl IosDriver {
     ) -> Result<ActOutcome, ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include, look_for),
+            look_for,
+            |left| self.resolve_aimed(selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -237,7 +238,8 @@ impl IosDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include, TREE.default_bound()),
+            TREE.default_bound(),
+            |left| self.resolve_aimed(selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(

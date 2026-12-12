@@ -12,7 +12,8 @@ impl AndroidDriver {
         // the same judgement the iOS tap gets.
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || resolve_aimed(self, selector, include, look_for),
+            look_for,
+            |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -42,14 +43,8 @@ impl AndroidDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || {
-                resolve_aimed(
-                    self,
-                    selector,
-                    include,
-                    crate::TapLook::Tree.default_bound(),
-                )
-            },
+            crate::TapLook::Tree.default_bound(),
+            |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
