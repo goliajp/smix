@@ -86,7 +86,7 @@ iOS-Simulator runner conventions: `rawType`, `placeholderValue`,
 `hasFocus`. `children: Vec<A11yNode>` is recursive; terminal nodes
 may omit the field (serde `default = "..."`).
 
-The `Role` enum mirrors `XCUIElement.ElementType` literals (29 variants)
+The `Role` enum mirrors `XCUIElement.ElementType` literals
 with a stable camelCase wire name accessor (`Role::Button.as_str()` →
 `"button"`).
 

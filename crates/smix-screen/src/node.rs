@@ -21,7 +21,7 @@ pub struct Rect {
 /// Downstream code may prefer one name or the other.
 pub type Bounds = Rect;
 
-/// Accessibility role enum (29 variants).
+/// Accessibility role enum.
 ///
 /// `serde(rename_all = "camelCase")` keeps the JSON wire identical to the
 /// Swift-side `/tree` route output ("staticText" not "static_text").
