@@ -125,6 +125,7 @@ crates/smix-cli/src/settings_cmd/key.rs	Key::parse	index	Some(i) => Ok(Value::Te
 crates/smix-cli/src/settings_cmd/mod.rs	print	index	app["id"].as_str().unwrap_or("the app")	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
 crates/smix-cli/src/sim_create.rs	image_dir	index	&& parts[0] == "system-images"	the && short-circuits on parts.len() == 4
 crates/smix-cli/src/sim_guard.rs	sim_verb_supports	unreachable!	| SimAction::Openurl { .. } => unreachable!("answered by the platform table"),	table_action_of answers Some for these variants, so the platform-table branch above returned before this match
+crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["avdUnread"] = why.into();	row is the json object built a few lines above; a missing key is added, never read
 crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["formFactor"] = form.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
 crates/smix-cli/src/sim_list.rs	cmd_sim_list_registered	index	row["runnerBundlePrefix"] = prefix.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 's')) => span(&t[..i], 1),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
