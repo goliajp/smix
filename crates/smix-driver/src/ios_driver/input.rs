@@ -22,13 +22,12 @@ impl IosDriver {
     /// whole text goes in one request, which the runner types at
     /// [`smix_runner_client::FILL_PACE`] keystrokes a second.
     ///
-    /// **selector-type dispatch** (mirrors `find()`): runner `/fill`
-    /// only accepts text selectors (`selector.text` field or the
-    /// `_focused_` magic). For Id / Label / Role / Anchor /
-    /// Text-with-modifiers selectors, host-resolve + tap the target
-    /// first to give it keyboard focus, then fill via the `_focused_`
-    /// magic. Text-without-modifiers selectors take the fast path
-    /// (direct paced fill).
+    /// **where it types**: a named field is looked for in the tree the way
+    /// a tap looks for its target, for as long as a tap looks, then tapped
+    /// for focus, then typed into through the `focused` form. A field the
+    /// screen does not hold fails as not found, before anything is sent
+    /// that could type. Only the form that names no field, and the
+    /// key-events mode, type where focus already is without looking.
     pub async fn fill(
         &self,
         selector: &Selector,
@@ -36,19 +35,11 @@ impl IosDriver {
         include: Option<IncludeScope>,
         clear_first: bool,
     ) -> Result<(), ExpectationFailure> {
-        if can_use_find_route(selector) {
-            self.paced_fill_runner(selector, text, include, clear_first)
-                .await
-        } else if matches!(selector, Selector::Focused { .. }) {
-            // When the caller passes a Focused selector (e.g. via
-            // `Step::InputText` → `App::fill(&focused(), text)`), skip
-            // the pre-tap: `Focused` doesn't need a specific element,
-            // it's routing intent = "type into whatever is active,
-            // via key-event dispatch". The runner's `/fill` handler
-            // routes `_focused_` selector to daemon-level key event
-            // sending regardless of a11y-focus state — exactly the
-            // RN hidden-input case.
-            self.paced_fill_runner(selector, text, include, clear_first)
+        if self.types_where_focus_is(selector) {
+            let focused = Selector::Focused {
+                focused: True(true),
+            };
+            self.paced_fill_runner(&focused, text, include, clear_first)
                 .await
         } else {
             self.tap(selector, include).await?;
@@ -130,31 +121,32 @@ impl IosDriver {
 
     /// Clear the focused / matched input.
     ///
-    /// Selector-type dispatch (mirrors `fill()`).
-    ///
-    /// The runner `/clear` route only accepts text selectors (`selector.text`
-    /// field) or the `_focused_` magic. For Id / Label / Role / Anchor /
-    /// Text-with-modifiers selectors, host-resolve + tap the target first
-    /// so it owns keyboard focus, then clear via the `_focused_` magic
-    /// (single round-trip).
+    /// Every selector, `focused` included, is looked for and tapped the
+    /// way [`Self::fill`] looks for a named field, then the field that took
+    /// focus is cleared in one request. A field the screen does not hold
+    /// fails as not found and nothing is cleared.
     pub async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        if can_use_find_route(selector) {
-            self.told(self.runner.clear(selector, include).await)
-                .await?;
-        } else {
-            self.tap(selector, include).await?;
-            sleep(Duration::from_millis(300)).await;
-            let focused = Selector::Focused {
-                focused: True(true),
-            };
-            self.told(self.runner.clear(&focused, include).await)
-                .await?;
-        }
+        self.tap(selector, include).await?;
+        sleep(Duration::from_millis(300)).await;
+        let focused = Selector::Focused {
+            focused: True(true),
+        };
+        self.told(self.runner.clear(&focused, include).await)
+            .await?;
         Ok(())
+    }
+
+    /// A fill that types where focus is and looks for nothing: the form
+    /// that names no field, or any selector under the key-events mode,
+    /// which exists for fields the tree cannot address.
+    fn types_where_focus_is(&self, selector: &Selector) -> bool {
+        matches!(selector, Selector::Focused { .. })
+            || self.runner.input_dispatch_mode()
+                == Some(smix_runner_client::InputDispatchMode::KeyEvents)
     }
 
     /// Press a named key, sent where the device's keyboard state says.

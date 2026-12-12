@@ -47,6 +47,7 @@ fn arriving(then: &[&str]) -> Vec<(&'static str, super::plain_runner::Answer)> {
         .iter()
         .chain(then)
         .map(|value| ("/tree", field(serde_json::json!({ "value": value }))))
+        .chain([super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email()])
         .collect()
 }
 

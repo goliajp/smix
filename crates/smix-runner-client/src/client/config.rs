@@ -152,6 +152,12 @@ impl HttpRunnerClient {
         self.input_dispatch_mode = Some(mode);
     }
 
+    /// The input dispatch mode set on this client; `None` sends no header.
+    #[must_use]
+    pub fn input_dispatch_mode(&self) -> Option<InputDispatchMode> {
+        self.input_dispatch_mode
+    }
+
     /// Accessor for the current target bundle. Used by callers
     /// that want to log or diagnose.
     pub fn target_bundle_id(&self) -> Option<&str> {

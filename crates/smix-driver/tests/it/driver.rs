@@ -61,6 +61,12 @@ fn text_sel(t: &str) -> Selector {
     }
 }
 
+fn focused() -> Selector {
+    Selector::Focused {
+        focused: smix_selector::True(true),
+    }
+}
+
 fn driver_for(server: &MockServer) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
 }
@@ -246,7 +252,7 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
     Mock::given(method("POST"))
         .and(path("/fill"))
         .and(body_json(serde_json::json!({
-            "selector": {"text": "Email"},
+            "selector": {"focused": true},
             "text": "u@x.com",
             "clearFirst": true,
             "typingFrequency": smix_runner_client::FILL_PACE
@@ -258,9 +264,7 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&text_sel("Email"), "u@x.com", None, true)
-        .await
-        .unwrap();
+    d.fill(&focused(), "u@x.com", None, true).await.unwrap();
 }
 
 #[tokio::test]
@@ -299,26 +303,6 @@ async fn fill_with_id_selector_focus_taps_then_fills_focused() {
     d.fill(&id_sel("login-btn"), "Hello", None, true)
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn clear_with_text_selector_takes_fast_path() {
-    // Pure Text selector hits /clear directly (mirroring fill
-    // fast path). No /tree, no /tap.
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/clear"))
-        .and(body_partial_json(serde_json::json!({
-            "selector": {"text": "Email"}
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "tree": null, "stages": null
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let d = driver_for(&server);
-    d.clear(&text_sel("Email"), None).await.unwrap();
 }
 
 #[tokio::test]
@@ -1005,7 +989,7 @@ async fn clear_first_is_asked_once_for_the_whole_text() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&text_sel("Email"), "abc", None, true).await.unwrap();
+    d.fill(&focused(), "abc", None, true).await.unwrap();
 }
 
 /// A live confirmation that could not be asked is not a confirmation.

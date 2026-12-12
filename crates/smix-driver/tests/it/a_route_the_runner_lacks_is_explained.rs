@@ -237,6 +237,7 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
     let mut said = Vec::new();
     // a device button: a keyboard key asks /keyboard-state first
     said.push(driver.press_key(KeyName::Home).await.unwrap_err());
+    // a named field is looked for in the tree before anything is typed
     said.push(driver.clear(&selector, None).await.unwrap_err());
     said.push(driver.fill(&selector, "a", None, false).await.unwrap_err());
     for failure in &said {
@@ -258,9 +259,11 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         [
             "/press-key",
             "/health",
-            "/clear",
+            "/tree",
+            "/probe/tree",
             "/health",
-            "/fill",
+            "/tree",
+            "/probe/tree",
             "/health"
         ]
     );

@@ -1,7 +1,9 @@
 //! The act commands that are read back from the tree: a scroll, a fill, a
 //! system popup, and a setting `adb` reads.
 
+use super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email;
 use super::a_json_answer_is_one_object::object;
+use super::a_read_back_looks_until_the_bound::looks_after;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::an_act_is_read_back::*;
 use super::every_command_answers_in_json::{EMULATOR, executable};
@@ -104,7 +106,7 @@ fn a_read_back_that_fails_is_not_taken_as_verified() {
     ];
     let mut read = 0;
     for (after, verified, why) in cases {
-        let (port, asked) = runner(&[("/tree", after)], ok());
+        let (port, asked) = runner(&[("/tree", after), tap_lands_on_email()], ok());
         let said = result_of(&m, &args, port);
         let asked = asked.methods();
         let at = |what: &str| asked.iter().position(|a| a == what);
@@ -162,12 +164,12 @@ fn a_fill_is_verified_by_the_field_read_after_typing() {
     ];
     let mut read = 0;
     for (after, why, chars) in cases {
-        let (port, asked) = runner(&[("/tree", after)], ok());
+        let (port, asked) = runner(&[("/tree", after), tap_lands_on_email()], ok());
         let said = result_of(&m, &args, port);
         let asked = asked.methods();
-        let at = |what: &str| asked.iter().position(|a| a == what);
+        let looks = looks_after(&asked, "POST /fill", "GET /tree");
         assert!(
-            at("POST /fill").is_some() && at("POST /fill") < at("GET /tree"),
+            looks > 0,
             "the field was not read after the typing: {asked:?}"
         );
         assert_eq!(said["verified"], why.is_none(), "{said}");

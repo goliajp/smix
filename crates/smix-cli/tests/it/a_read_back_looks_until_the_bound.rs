@@ -8,6 +8,7 @@
 //! dismissed popup leave a moment after the call that asked for it.
 
 use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
+use super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email;
 use super::a_scope_is_taken_in_turn::machine;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok, result_of};
@@ -202,7 +203,11 @@ fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
     let part = || ("/tree", field(serde_json::json!({ "value": "ad" })));
     let whole = ("/tree", field(serde_json::json!({ "value": "ada" })));
     // more partial reads than the fill makes before it types
-    let (port, asked) = runner(&[part(), part(), part(), part(), part(), whole], ok());
+    let tap = tap_lands_on_email;
+    let (port, asked) = runner(
+        &[part(), part(), part(), part(), part(), whole, tap()],
+        ok(),
+    );
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], true, "{said}");
     assert_eq!(said["after"], serde_json::json!({ "chars": 3 }), "{said}");
@@ -212,7 +217,7 @@ fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
         "the field was read once after the typing: {asked:?}"
     );
 
-    let (port, _) = runner(&[part()], ok());
+    let (port, _) = runner(&[part(), tap()], ok());
     let began = Instant::now();
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], false, "{said}");

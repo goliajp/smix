@@ -13,6 +13,16 @@ use std::time::{Duration, Instant};
 
 const FILL: [&str; 6] = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
 
+/// The tap a named field is given before the typing, landed on `Email`.
+pub(super) fn tap_lands_on_email() -> (&'static str, Answer) {
+    let chain = serde_json::json!({ "ok": true, "chain": [{ "identifier": "", "label": "Email",
+        "frame": { "x": 20.0, "y": 100.0, "w": 360.0, "h": 40.0 } }] });
+    (
+        "/tap-at-norm-coord",
+        Answer::new("200 OK", chain.to_string()),
+    )
+}
+
 /// `count` reads of the field, each holding other text than the one
 /// before it and none of them the start of what is typed.
 fn changing(count: usize) -> Vec<(&'static str, Answer)> {
@@ -30,6 +40,7 @@ fn text_that_changes_and_then_is_the_text_typed_is_verified() {
     // more changing reads than the fill makes before it types
     let mut reads = changing(5);
     reads.push(("/tree", field(serde_json::json!({ "value": "ada" }))));
+    reads.push(tap_lands_on_email());
     let (port, asked) = runner(&reads, ok());
     let said = result_of(&m, &FILL, port);
     assert_eq!(said["verified"], true, "{said}");
@@ -46,7 +57,7 @@ fn text_that_changes_and_then_is_the_text_typed_is_verified() {
 fn other_text_read_the_same_at_two_looks_is_the_answer_at_once() {
     let m = machine("fill-settled");
     let upper = ("/tree", field(serde_json::json!({ "value": "ADA" })));
-    let (port, asked) = runner(&[upper], ok());
+    let (port, asked) = runner(&[upper, tap_lands_on_email()], ok());
     let began = Instant::now();
     let said = result_of(&m, &FILL, port);
     let took = began.elapsed();
@@ -76,7 +87,8 @@ fn other_text_read_the_same_at_two_looks_is_the_answer_at_once() {
 fn text_that_changes_at_every_look_is_looked_at_for_the_bound() {
     let m = machine("fill-never-settling");
     // more reads than the bound has room for, so no two looks read the same
-    let reads = changing(400);
+    let mut reads = changing(400);
+    reads.push(tap_lands_on_email());
     let (port, asked) = runner(&reads, ok());
     let began = Instant::now();
     let said = result_of(&m, &FILL, port);

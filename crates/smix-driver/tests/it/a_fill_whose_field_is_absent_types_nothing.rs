@@ -223,6 +223,23 @@ async fn an_ios_fill_of_a_field_on_screen_taps_it_then_types_where_focus_is() {
 }
 
 #[tokio::test]
+async fn an_ios_clear_of_a_field_on_screen_taps_it_then_clears_where_focus_is() {
+    let server = runner().await;
+    ios(&server)
+        .clear(&text("Password"), None)
+        .await
+        .expect("the field is on screen");
+    let asked = asked(&server).await;
+    assert_eq!(count(&asked, "/tap-at-norm-coord"), 1, "{asked:?}");
+    let clears: Vec<_> = asked.iter().filter(|(p, _)| p == "/clear").collect();
+    assert_eq!(clears.len(), 1, "{asked:?}");
+    assert_eq!(
+        clears[0].1["selector"],
+        serde_json::json!({"focused": true})
+    );
+}
+
+#[tokio::test]
 async fn an_ios_fill_that_names_no_field_types_where_focus_is_and_looks_for_nothing() {
     let server = runner().await;
     ios(&server)
