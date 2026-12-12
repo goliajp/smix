@@ -49,7 +49,7 @@ impl IosDriver {
     /// at — the half of a tap that double-tap and long-press share, so
     /// all three are delivered by one route and judged by one
     /// [`landing_outcome`].
-    async fn resolve_aimed(
+    pub(super) async fn resolve_aimed(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
@@ -280,39 +280,5 @@ impl IosDriver {
         .await;
         let landed = self.told(landed).await?;
         self.landed(selector, aim, &landed).await.map(drop)
-    }
-
-    /// [`Self::long_press`], with what the hit check said of the press.
-    pub async fn long_press_judged(
-        &self,
-        selector: &Selector,
-        duration: Duration,
-        include: Option<IncludeScope>,
-    ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
-        let aim = self
-            .resolve_aimed(selector, include, TargetLook::usual())
-            .await?;
-        let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
-        let sent_ms = host_now_ms();
-        let landed = phases::time(
-            "touch",
-            self.runner
-                .tap_at_norm_coord_aimed(aim.0, aim.1, 1, None, Some(hold_ms), Some(aim.3)),
-        )
-        .await;
-        let landed = self.told(landed).await?;
-        let received_ms = host_now_ms();
-        let verdict = self.landed(selector, aim, &landed).await?.verdict;
-        let timing = match landed.press() {
-            Some(p) => PressTiming {
-                sent_ms,
-                received_ms,
-                latest_down_offset_ms: p.latest_down_offset_ms,
-                earliest_up_offset_ms: p.earliest_up_offset_ms,
-                handler_wall_ms: p.handler_wall_ms,
-            },
-            None => PressTiming::unplaceable(),
-        };
-        Ok((timing, verdict))
     }
 }

@@ -50,7 +50,7 @@ pub struct MockApp {
     /// `describe_selector`. "Yes to everything" answers `find` with
     /// "it is there" so a `when: { visible }` block runs; for a
     /// `neverVisible` target the yes is "it stayed away", as
-    /// `assert_not_visible` already answers — otherwise the mock would
+    /// `wait_for_not_visible` already answers — otherwise the mock would
     /// answer a negative question with a positive one.
     pub absent: std::collections::HashSet<String>,
 }

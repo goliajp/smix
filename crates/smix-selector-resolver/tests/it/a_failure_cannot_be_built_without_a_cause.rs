@@ -301,9 +301,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // without one
     // 184: one more when a place typed into and not there became a failure
     // of its own
+    // 178: eight unsupported-driver literals moved into one helper, and
+    // waiting for an element to vanish gained one not-visible failure
     assert_eq!(
         (named, spread),
-        (1, 184),
+        (1, 178),
         "literals that name the cause, and that spread it"
     );
     assert!(

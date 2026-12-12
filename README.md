@@ -89,9 +89,9 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
 app.launch("com.example.app").await?;
 app.wait_for(&text("Dashboard"), Duration::from_secs(5)).await?;
 app.tap(&text("Sign In"), TargetLook::usual()).await?;
-app.fill(&text("Email"), "user@example.com").await?;
+app.fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
 app.press_key(KeyName::Return).await?;
-app.assert_visible(&text("Dashboard")).await?;
+app.assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 ```
 
 The TypeScript package declares the same shape and drives through the

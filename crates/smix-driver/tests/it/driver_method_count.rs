@@ -24,6 +24,9 @@ const ROSTER: &[&str] = &[
     // screen or launcher needs before an item comes loose.
     "drag",
     "fill",
+    // `fill` and `long_press` with how long to look for the target said by
+    // the caller, as `tap_for` is for `tap`.
+    "fill_for",
     "find",
     "find_all",
     "find_norm_coord",
@@ -34,6 +37,7 @@ const ROSTER: &[&str] = &[
     "hide_keyboard_saying",
     "long_press",
     "long_press_at_norm_coord",
+    "long_press_for",
     // Mouse events, not touches (v20.0-C3): a desktop window's hover and
     // menus. Defaulted to a refusal, so a driver without a pointer says so.
     "mouse",

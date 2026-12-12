@@ -173,14 +173,16 @@ fn rust_text_selector_uses_ergonomic_factory() {
 }
 
 #[test]
-fn rust_fill_emits_two_args() {
+fn rust_fill_emits_its_bound() {
     let actions = vec![IRAction::Fill {
         selector: text_sel("Email"),
         text: "u@x.com".into(),
         timestamp_ms: 1.0,
     }];
     let rs = generate_rust(&actions, "f", "com.x").unwrap();
-    assert!(rs.contains("app.fill(&text(\"Email\"), \"u@x.com\").await?;"));
+    assert!(rs.contains(
+        "app.fill(&text(\"Email\"), \"u@x.com\", smix_sdk::TargetLook::usual()).await?;"
+    ));
 }
 
 #[test]

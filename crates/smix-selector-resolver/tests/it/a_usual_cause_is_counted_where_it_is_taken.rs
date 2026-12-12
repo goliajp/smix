@@ -52,7 +52,7 @@ const TAKEN: [(&str, usize); 41] = [
     ("smix-sdk/src/app/device.rs", 2),
     ("smix-sdk/src/app/gesture.rs", 1),
     ("smix-sdk/src/app/touch.rs", 2),
-    ("smix-sdk/src/app/wait.rs", 3),
+    ("smix-sdk/src/app/wait.rs", 4),
     ("smix-sdk/src/failure_of_device.rs", 5),
     ("smix-sdk/src/png_gray.rs", 2),
     ("smix-sdk/src/screenshot_assert.rs", 1),

@@ -121,7 +121,9 @@ impl<'a> RecordingApp<'a> {
             text: text.to_string(),
             timestamp_ms: now_ms(),
         });
-        self.app.fill(selector, text).await
+        self.app
+            .fill(selector, text, smix_sdk::TargetLook::usual())
+            .await
     }
 
     pub async fn clear(&self, selector: &Selector) -> Result<(), ExpectationFailure> {

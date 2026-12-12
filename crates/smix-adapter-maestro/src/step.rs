@@ -61,8 +61,8 @@ pub enum Step {
     /// Type literal text into the focused field. Maps to `App::fill` (chunked).
     InputText(String),
     /// Type into a specific field: yaml `inputText: { id, text }`.
-    /// Maps to `App::fill(selector, text)` — targeted where
-    /// [`Step::InputText`] types into whatever holds focus.
+    /// Maps to `App::fill(selector, text, look_for)` with the usual 5 s
+    /// bound — targeted where [`Step::InputText`] types into whatever holds focus.
     InputTextInto(InputTextIntoArgs),
     /// Put text in a field without the keyboard: yaml
     /// `inputText: { text, method: setText }`, with a target beside them
@@ -209,7 +209,7 @@ pub enum Step {
     /// Maps to `App::hide_keyboard`.
     HideKeyboard,
     /// Assert selector is NOT visible. maestro `assertNotVisible`.
-    /// Maps to `App::assert_not_visible`.
+    /// Maps to `App::wait_for_not_visible` with the 5 s bound.
     AssertNotVisible(AssertNotVisibleArgs),
     /// Terminate an explicitly-specified app by bundle id.
     /// maestro `killApp: "com.x"` (independent from launchApp). Maps to

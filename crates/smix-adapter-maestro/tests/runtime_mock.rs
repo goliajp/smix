@@ -77,10 +77,6 @@ enum MockCall {
     KeyCombo(smix_input::KeyCombo),
     /// `App::scroll_screen(direction)`.
     ScrollScreen(SwipeDirection),
-    /// `App::assert_not_visible(selector)`. Adapter only records
-    /// the call; the per-selector pass/fail is injected via
-    /// `with_assert_not_visible_failure`.
-    AssertNotVisible(Selector),
     /// `App::hide_keyboard`.
     HideKeyboard,
     /// `App::screenshot`.
@@ -99,7 +95,7 @@ enum MockCall {
     DoubleTap(Selector),
     /// `App::tap_burst(selector, times, intervalMs, holdMs)`.
     TapBurst(Selector, u32, Option<u32>, Option<u32>),
-    /// `App::long_press(selector, duration)`.
+    /// `AppLike::long_press(selector, duration)`.
     LongPress(Selector, Duration),
     LongPressCapturing(Selector, Duration),
     /// `App::set_location(lat, lng)`.
@@ -186,7 +182,7 @@ struct MockApp {
     /// target_fail_count, current_call_count). tap() returns fail while
     /// current < target, then success. Used to model retry semantics.
     tap_failures_n_times: Mutex<HashMap<String, (FailureCode, u32, u32)>>,
-    /// Describe_selector-keyed: if present, assert_not_visible
+    /// Describe_selector-keyed: if present, wait_for_not_visible
     /// raises AssertionFailed for that selector. Missing key = Ok.
     assert_not_visible_failures: Mutex<HashMap<String, ()>>,
     /// `wait_for` on these selectors (by description) times out this many
@@ -919,27 +915,6 @@ impl AppLike for MockApp {
             .push(MockCall::ScrollScreen(direction));
         Ok(())
     }
-    async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(MockCall::AssertNotVisible(selector.clone()));
-        let key = smix_sdk::describe_selector(selector);
-        if self
-            .assert_not_visible_failures
-            .lock()
-            .unwrap()
-            .contains_key(&key)
-        {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::AssertionFailed),
-                message: format!("mock assert_not_visible failure for {key}"),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-            }));
-        }
-        Ok(())
-    }
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
         self.calls.lock().unwrap().push(MockCall::HideKeyboard);
         Ok(())
@@ -1266,6 +1241,8 @@ fn parse_inline(yaml: &str) -> smix_adapter_maestro::Flow {
 mod chain_point;
 #[path = "runtime_mock_chain/walk.rs"]
 mod chain_walk;
+#[path = "runtime_mock/swipe_over.rs"]
+mod swipe_over;
 
 // --------------------------------------------------------------------
 // 13 fixture/mock-driven cases
@@ -3633,123 +3610,6 @@ async fn a_capture_error_that_is_not_backpressure_still_fails_the_step() {
 
 // --- swipe over an element ---------------------------------------------
 //
-// A consumer with a nameable timeline still had to measure it: 45.3–50.5%
-// of screen height on Android, 47.7–53.2% on iOS, 49% taken as the
-// overlap, and a note that a device of a different shape would need
-// measuring again. `swipe --from/--to` is documented as the hatch for
-// screens with nothing nameable to swipe between; theirs had a name and
-// no way to use it.
-
-#[tokio::test]
-async fn swipe_over_lands_inside_the_named_element() {
-    let app = MockApp::new();
-    let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"fixture-input\" }, from: 0.3, to: 0.8 }\n",
-    )
-    .unwrap();
-
-    let mut adapter = Adapter::new(&app, fixtures_dir());
-    adapter.run(&flow).await.expect("run ok");
-
-    let calls = app.calls.lock().unwrap().clone();
-    let swipes: Vec<_> = calls
-        .iter()
-        .filter_map(|c| match c {
-            MockCall::SwipeAtCoord(from, to) => Some((*from, *to)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(swipes.len(), 1, "one swipe: {calls:?}");
-    let (from, to) = swipes[0];
-    // The mock's tree puts `fixture-input` somewhere; whatever its box,
-    // both ends must sit inside it and in the order asked for.
-    assert!(from.1 < to.1, "0.3 → 0.8 runs downward: {from:?} → {to:?}");
-    assert!(
-        (0.0..=1.0).contains(&from.0) && (0.0..=1.0).contains(&from.1),
-        "start is on the screen: {from:?}"
-    );
-}
-
-#[tokio::test]
-async fn swipe_over_something_that_is_not_there_refuses_rather_than_sweeping_the_screen() {
-    // The failure that matters. Falling back to shares of the display
-    // would swipe across the middle of whatever is showing and report
-    // the step done — which is the form `over:` exists to replace.
-    let app = MockApp::new();
-    let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"no-such-thing\" }, from: 0.3, to: 0.8 }\n",
-    )
-    .unwrap();
-
-    let mut adapter = Adapter::new(&app, fixtures_dir());
-    let err = adapter
-        .run(&flow)
-        .await
-        .expect_err("must not report a swipe it did not aim");
-
-    let calls = app.calls.lock().unwrap().clone();
-    assert!(
-        !calls
-            .iter()
-            .any(|c| matches!(c, MockCall::SwipeAtCoord(..))),
-        "it swiped anyway: {calls:?}"
-    );
-    let text = format!("{err:?}");
-    assert!(
-        text.contains("no-such-thing"),
-        "the refusal names what could not be found: {text}"
-    );
-    let RunError::Sdk(failure) = err else {
-        panic!("an sdk failure, got {err:?}");
-    };
-    assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
-    let reads = *app.tree_reads.lock().unwrap();
-    assert!(reads > 1, "looked again before giving up: {reads}");
-}
-
-/// The box is looked for like any element, and both ends come from the
-/// tree it was first in: 0.3 and 0.8 down a box at y 200..600 of 1000.
-#[tokio::test]
-async fn swipe_over_waits_for_an_element_that_comes_at_the_third_read() {
-    let app = MockApp::new();
-    *app.input_from_read.lock().unwrap() = 3;
-    let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"fixture-input\" }, from: 0.3, to: 0.8 }\n",
-    )
-    .unwrap();
-    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
-    let swipes: Vec<_> = app
-        .calls()
-        .into_iter()
-        .filter_map(|c| match c {
-            MockCall::SwipeAtCoord(from, to) => Some((from, to)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(swipes.len(), 1, "one swipe: {ran:?}");
-    let (from, to) = swipes[0];
-    assert!(
-        (from.1 - 0.32).abs() < 1e-9 && (to.1 - 0.52).abs() < 1e-9,
-        "{from:?} {to:?}"
-    );
-    assert_eq!(*app.tree_reads.lock().unwrap(), 3);
-}
-
-#[tokio::test]
-async fn a_percent_string_is_refused_because_it_means_the_other_thing() {
-    // `"30%"` of an element and `"30%"` of the screen are exactly what
-    // this form exists to keep apart.
-    let e = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"x\" }, from: \"30%\", to: \"80%\" }\n",
-    )
-    .expect_err("must not parse");
-    let text = format!("{e:?}");
-    assert!(
-        text.contains("share"),
-        "says which spelling belongs where: {text}"
-    );
-}
-
 // --------------------------------------------------------------------
 // Conditions (`runFlow.when`, `repeat.while`) and block options
 // (`env` / `label` / `optional`). Order and falsy rules follow maestro's

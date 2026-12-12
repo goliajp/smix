@@ -14,6 +14,18 @@ impl IosDriver {
         Ok(())
     }
 
+    /// Fill the named or focused field with the usual target lookup bound.
+    pub async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+    ) -> Result<(), ExpectationFailure> {
+        self.fill_for(selector, text, include, clear_first, TargetLook::usual())
+            .await
+    }
+
     /// Fill text into the focused / matched input.
     ///
     /// **paced fill**: the swift runner's daemon `_XCT_sendString`
@@ -25,19 +37,20 @@ impl IosDriver {
     /// [`smix_runner_client::FILL_PACE`] keystrokes a second.
     ///
     /// **where it types**: a named field is looked for in the tree the way
-    /// a tap looks for its target, for as long as a tap looks, a match that
+    /// a tap looks for its target, for `look_for` (zero is one look), a match that
     /// takes text before any other, then tapped for focus, then typed into
     /// through the `focused` form. A field the screen does not hold fails
     /// as not found, before anything is sent that could type. Only the
     /// form that names no field types where focus already is without
     /// looking; the key-events mode changes how the runner sends the
     /// characters, never where.
-    pub async fn fill(
+    pub async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         if matches!(selector, Selector::Focused { .. }) {
             let focused = Selector::Focused {
@@ -46,7 +59,7 @@ impl IosDriver {
             self.paced_fill_runner(&focused, text, include, clear_first)
                 .await
         } else {
-            self.tap_the_field(selector, include).await?;
+            self.tap_the_field(selector, include, look_for).await?;
             // The runner waits for some element to hold focus, not for
             // this one: with a keyboard already up for another field it
             // proceeds at its first look, and typing sent while focus is
@@ -126,7 +139,7 @@ impl IosDriver {
     /// Clear the focused / matched input.
     ///
     /// Every selector, `focused` included, is looked for and tapped the
-    /// way [`Self::fill`] looks for a named field, then the field that took
+    /// way [`Self::fill_for`] looks for a named field, then the field that took
     /// focus is cleared in one request. A field the screen does not hold
     /// fails as not found and nothing is cleared.
     pub async fn clear(
@@ -134,7 +147,8 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        self.tap_the_field(selector, include).await?;
+        self.tap_the_field(selector, include, TargetLook::usual())
+            .await?;
         sleep(Duration::from_millis(300)).await;
         let focused = Selector::Focused {
             focused: True(true),
@@ -145,16 +159,17 @@ impl IosDriver {
     }
 
     /// Tap the field `selector` names for focus, a match that takes text
-    /// before any other.
+    /// before any other, looked for for `look_for`.
     async fn tap_the_field(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let Some(tapped) = field_first::field_first(selector) else {
-            return self.tap(selector, include).await.map(|_| ());
+            return self.tap_for(selector, include, look_for).await.map(|_| ());
         };
-        self.tap(&tapped, include)
+        self.tap_for(&tapped, include, look_for)
             .await
             .map(|_| ())
             .map_err(|e| field_first::said_of(e, &tapped, selector))

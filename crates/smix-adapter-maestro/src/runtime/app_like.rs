@@ -193,8 +193,6 @@ pub trait AppLike: Send + Sync {
     /// Viewport scroll one swipe in the given direction. Mirrors
     /// [`App::scroll_screen`].
     async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure>;
-    /// Assert selector is NOT visible. Mirrors [`App::assert_not_visible`].
-    async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Dismiss the on-screen keyboard. Mirrors [`App::hide_keyboard`].
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure>;
     /// Capture a screenshot. Mirrors [`App::screenshot`].

@@ -1,24 +1,10 @@
 //! `Driver` trait: cross-platform sense + act abstraction.
 //!
-//! Two-trait architecture:
-//!
-//! - `Driver` (this trait) — sense + act, backed by an HTTP runner
-//!   client (XCUITest server for iOS, ktor/UIAutomator2 for Android)
-//! - `DeviceControl` (in smix-sdk) — sim/host control, backed by
-//!   simctl (iOS) / adb (Android)
-//!
-//! Methods NOT on this trait (App-layer aggregation or platform-specific
-//! getter):
-//! - `App::describe()` — calls `Driver::tree()` + `collect_visible_summaries()`
-//! - `IosDriver::runner()` — typed HttpRunnerClient getter, iOS-internal
-//!   (Android uses a different runner client type)
-//! - `IosDriver::dispose()` — runner cleanup, internal
-//! - `App::screenshot()` — calls `DeviceControl::screenshot()` (simctl-backed)
-//! - `App::mark_fixture_action()` — pure ledger record, no platform dispatch
+//! A `Driver` senses and acts through the iOS or Android runner.
+//! The SDK's `DeviceControl` handles the simulator or host through simctl
+//! or adb. The SDK combines these capabilities at the app layer.
 
 use async_trait::async_trait;
-use smix_error::FailureCode;
-use smix_selector_resolver::failure::FailureInit;
 use std::time::Duration;
 
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
@@ -31,6 +17,7 @@ use crate::Orientation;
 
 mod crown_turn;
 mod not_visible;
+mod unsupported;
 pub use crown_turn::crown_turn_check;
 
 /// Platform identifier for cross-platform dispatch.
@@ -268,14 +255,10 @@ pub trait Driver: Send + Sync {
         _nx: f64,
         _ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "double_tap_at_norm_coord: this driver has no coordinate \
-                      double-tap. The caller resolved a point and there is no way \
-                      to act on it here."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::at_coordinate(
+            "double_tap_at_norm_coord",
+            "double-tap",
+        ))
     }
 
     /// Long-press at a viewport-normalized coordinate. Defaulted for
@@ -286,14 +269,10 @@ pub trait Driver: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "long_press_at_norm_coord: this driver has no coordinate \
-                      long press. The caller resolved a point and there is no way \
-                      to act on it here."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::at_coordinate(
+            "long_press_at_norm_coord",
+            "long press",
+        ))
     }
 
     /// Tap by accessibility identifier via the swift `/tap-by-id`
@@ -319,19 +298,54 @@ pub trait Driver: Send + Sync {
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+    ) -> Result<crate::PressTiming, ExpectationFailure> {
+        self.long_press_for(selector, duration, include, crate::TargetLook::usual())
+            .await
+    }
+
+    /// [`Self::long_press`], looking for the target for `look_for`
+    /// instead of the table's default; zero is one look.
+    async fn long_press_for(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure>;
 
-    /// Fill text into a focused / matched input.
-    ///
-    /// `clear_first` empties the field before typing, as "fill" means;
-    /// false appends, as maestro's `inputText` does, so a ported flow that
-    /// types twice into one field continues the first.
+    /// Fill text into a focused / matched input: [`Self::fill_for`] with
+    /// the table's default.
     async fn fill(
         &self,
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+    ) -> Result<(), ExpectationFailure> {
+        self.fill_for(
+            selector,
+            text,
+            include,
+            clear_first,
+            crate::TargetLook::usual(),
+        )
+        .await
+    }
+
+    /// Fill text into a matched input, looked for for `look_for` (zero is
+    /// one look), or into the focused one, which is not looked for. A
+    /// field that was not found fails before anything types or clears.
+    ///
+    /// `clear_first` empties the field before typing, as "fill" means;
+    /// false appends, as maestro's `inputText` does, so a ported flow that
+    /// types twice into one field continues the first.
+    async fn fill_for(
+        &self,
+        selector: &Selector,
+        text: &str,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Put `text` in a focused / matched input without the keyboard:
@@ -391,25 +405,19 @@ pub trait Driver: Send + Sync {
     /// One finger pressed and held, moved, rested and lifted, in one touch.
     /// Refused by default, as [`Driver::double_tap_at_norm_coord`] is.
     async fn drag(&self, _drag: &Drag) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "drag: this driver cannot hold a touch down while it moves".into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::action(
+            "drag: this driver cannot hold a touch down while it moves".into(),
+        ))
     }
 
     /// A mouse pointer resting over a point or leaving the app: events a
     /// desktop window's hover styles and menus answer and a touch does not.
     /// A platform with no pointer refuses by name, turning nothing into a touch.
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "mouse {}: this driver has no mouse pointer to move",
-                mouse.kind()
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::action(format!(
+            "mouse {}: this driver has no mouse pointer to move",
+            mouse.kind()
+        )))
     }
 
     /// Resize the desktop window of `app` (the app in front when `None`)
@@ -421,32 +429,26 @@ pub trait Driver: Send + Sync {
         _app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!("setWindowSize {size}: this driver has no app window to resize"),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::action(format!(
+            "setWindowSize {size}: this driver has no app window to resize"
+        )))
     }
 
     /// Where the desktop window of `app` (the app in front when `None`)
     /// sits on its display, in px, its caption bar included. A platform
     /// whose apps have no window of their own refuses by name.
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "window screenshot: this driver has no app window of its own".into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::action(
+            "window screenshot: this driver has no app window of its own".into(),
+        ))
     }
 
     /// Press a key with modifiers held — a keyboard shortcut. A platform
     /// that cannot send one refuses by name.
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!("pressKey {combo}: this driver sends no key combinations"),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::action(format!(
+            "pressKey {combo}: this driver sends no key combinations"
+        )))
     }
 
     /// Dismiss the keyboard.
@@ -474,13 +476,11 @@ pub trait Driver: Send + Sync {
         _rotations: f64,
         _velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "rotateCrown: this device has no Digital Crown; only an Apple Watch or \
+        Err(unsupported::action(
+            "rotateCrown: this device has no Digital Crown; only an Apple Watch or \
                       Apple Vision Pro has one"
                 .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        ))
     }
 
     /// Bring app to foreground.

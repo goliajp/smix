@@ -9,11 +9,12 @@
 //! miss is a not-found failure that carries the screen — before any
 //! request that could type.
 //!
-//! The form that names no field (`focused`) is the one that types where
-//! focus is, and so is the key-events mode; neither looks for anything.
+//! A fill of `focused` types where focus already is. Key-events mode
+//! changes how characters are sent and still looks for a named field.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use smix_driver::settle::Settle;
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_screen::{A11yNode, Rect};
@@ -291,4 +292,121 @@ async fn an_android_fill_of_an_absent_field_fails_the_same_way() {
     let asked = asked(&server);
     assert_eq!(count(&asked, "/input-text"), 0, "{asked:?}");
     assert_eq!(count(&asked, "/tap-at-norm-coord"), 0, "{asked:?}");
+}
+
+/// A runner whose screen has no password field for two reads and holds it
+/// from the third on.
+fn runner_with_a_late_field() -> Runner {
+    let mut before = screen_with_password();
+    before.children.truncate(1);
+    let tree = |t: &A11yNode| Answer::new("200 OK", serde_json::to_string(t).expect("a tree"));
+    let ok = |body: &str| Answer::new("200 OK", body);
+    let paths = [
+        ("/tree", tree(&before)),
+        ("/tree", tree(&before)),
+        ("/tree", tree(&screen_with_password())),
+        (
+            "/display",
+            ok(r#"{"width":390,"height":844,"pixelsPerPoint":1.0}"#),
+        ),
+        (
+            "/tap-at-norm-coord",
+            ok(
+                r#"{"ok":true,"chain":[{"identifier":"","label":"Password","frame":{"x":40.0,"y":200.0,"w":300.0,"h":44.0}}]}"#,
+            ),
+        ),
+        ("/fill", ok_body()),
+        ("/input-text", ok(r#"{"ok":true,"status":"ok"}"#)),
+        ("/clear-text", ok(r#"{"ok":true,"status":"ok"}"#)),
+    ];
+    crate::plain_runner::runner(&paths, Answer::new("404 Not Found", ""))
+}
+
+/// In key-events mode a fill given its bound looks once when told zero and
+/// types nothing, and types once into a field that comes within it.
+async fn a_key_events_fill_looks_for_its_bound(
+    driving: impl Fn(&Runner) -> Box<dyn Driver>,
+    typing: &str,
+) -> Vec<(String, serde_json::Value)> {
+    let server = runner_with_a_late_field();
+    let began = Instant::now();
+    let f = driving(&server)
+        .fill_for(&text("Password"), "secret", None, true, Duration::ZERO)
+        .await
+        .expect_err("not there at the first look");
+    assert_eq!(f.code, FailureCode::ElementNotFound, "{}", f.message);
+    assert!(began.elapsed() < Duration::from_secs(2));
+    let sent = asked(&server);
+    assert_eq!(count(&sent, "/tree"), 1, "{sent:?}");
+    assert_eq!(count(&sent, typing), 0, "{sent:?}");
+    assert_eq!(count(&sent, "/tap-at-norm-coord"), 0, "{sent:?}");
+    assert_eq!(
+        count(&sent, "/clear-text") + count(&sent, "/clear"),
+        0,
+        "{sent:?}"
+    );
+
+    let server = runner_with_a_late_field();
+    driving(&server)
+        .fill_for(
+            &text("Password"),
+            "secret",
+            None,
+            true,
+            Duration::from_secs(2),
+        )
+        .await
+        .expect("there from the third read");
+    let sent = asked(&server);
+    assert_eq!(count(&sent, typing), 1, "{sent:?}");
+    let typed_at = sent.iter().position(|(p, _)| p == typing).expect("typed");
+    assert_eq!(count(&sent, "/tree"), 3, "{sent:?}");
+    assert_eq!(count(&sent[..typed_at], "/tree"), 3, "{sent:?}");
+    let tapped_at = sent
+        .iter()
+        .position(|(p, _)| p == "/tap-at-norm-coord")
+        .expect("tapped");
+    assert!(tapped_at < typed_at, "{sent:?}");
+    let modes = server.1.modes();
+    assert_eq!(modes[typed_at].as_deref(), Some("key-events"), "{modes:?}");
+    sent
+}
+
+#[tokio::test]
+async fn an_ios_key_events_fill_looks_for_its_bound() {
+    let driving = |server: &Runner| -> Box<dyn Driver> {
+        let mut d = ios(server);
+        d.set_force_key_events(true);
+        d.set_settle(Settle::new(Duration::ZERO, 1));
+        Box::new(d)
+    };
+    a_key_events_fill_looks_for_its_bound(driving, "/fill").await;
+}
+
+#[tokio::test]
+async fn an_android_key_events_fill_looks_for_its_bound() {
+    let driving = |server: &Runner| -> Box<dyn Driver> {
+        let mut d = AndroidDriver::new(HttpRunnerClient::with_base(base(server)));
+        d.set_force_key_events(true);
+        d.set_settle(Settle::new(Duration::ZERO, 1));
+        Box::new(d)
+    };
+    let sent = a_key_events_fill_looks_for_its_bound(driving, "/input-text").await;
+    let body = |route| &sent.iter().find(|(p, _)| p == route).expect(route).1;
+    let close = |actual: &serde_json::Value, wanted: f64| {
+        assert!((actual.as_f64().expect("a coordinate") - wanted).abs() < 1e-9);
+    };
+    let tap = body("/tap-at-norm-coord");
+    close(&tap["nx"], 190.0 / 390.0);
+    close(&tap["ny"], 222.0 / 844.0);
+    for route in ["/clear-text", "/input-text"] {
+        let rect = body(route)["focusRect"].as_array().expect("a focus rect");
+        assert_eq!(rect.len(), 4);
+        for (actual, wanted) in
+            rect.iter()
+                .zip([40.0 / 390.0, 200.0 / 844.0, 300.0 / 390.0, 44.0 / 844.0])
+        {
+            close(actual, wanted);
+        }
+    }
 }

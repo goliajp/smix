@@ -201,7 +201,9 @@ async fn app_assert_visible_passes_on_hit() {
         .mount(&server)
         .await;
     let app = mk_app_for(&server);
-    app.assert_visible(&text("Login")).await.expect("visible");
+    app.assert_visible(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .expect("visible");
 }
 
 #[tokio::test]

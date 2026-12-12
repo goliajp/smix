@@ -74,15 +74,32 @@ impl App {
         failure
     }
 
-    /// Assert that the selector matches a visible element. Re-uses
-    /// `wait_for` semantics ([`TargetLook::usual`] budget) with `NotVisible`
-    /// failure code.
-    pub async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        match self
-            .driving()?
-            .wait_for(selector, smix_driver::TargetLook::usual(), None)
-            .await
-        {
+    /// Assert that the selector matches a visible element, looked for for
+    /// `look_for`, zero being one look. Re-uses `wait_for` semantics with
+    /// the `NotVisible` failure code; an `ocrText` is read off the pixels
+    /// and the tree is not asked.
+    pub async fn assert_visible(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        if let Selector::OcrText { .. } = selector {
+            return match smix_driver::locate_for(self.driving()?, selector, look_for).await {
+                Err(e) if e.code == FailureCode::ElementNotFound => {
+                    Err(ExpectationFailure::new(FailureInit {
+                        code: Some(FailureCode::NotVisible),
+                        message: format!(
+                            "expect.toBeVisible: not visible — {}",
+                            describe_selector(selector)
+                        ),
+                        selector: Some(selector.clone()),
+                        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
+                    }))
+                }
+                read => read.map(|_| ()),
+            };
+        }
+        match self.driving()?.wait_for(selector, look_for, None).await {
             Ok(_) => Ok(()),
             Err(e) if e.code == FailureCode::Timeout => Err(self
                 .with_keyboard_setting(
@@ -147,6 +164,7 @@ impl App {
     /// Assert that some element's text, label or other text field matches
     /// the literal: a "page rendered" check without a selector tree.
     pub async fn assert_text(&self, literal: &str) -> Result<(), ExpectationFailure> {
-        self.assert_visible(&text(literal)).await
+        self.assert_visible(&text(literal), TargetLook::usual())
+            .await
     }
 }

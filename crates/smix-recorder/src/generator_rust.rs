@@ -80,7 +80,7 @@ fn emit_action(out: &mut String, action: &IRAction) {
         }
         IRAction::Fill { selector, text, .. } => {
             out.push_str(&format!(
-                "    app.fill(&{}, {}).await?;\n",
+                "    app.fill(&{}, {}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector),
                 emit_rust_str_literal(text)
             ));

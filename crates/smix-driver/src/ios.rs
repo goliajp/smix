@@ -210,23 +210,25 @@ impl Driver for IosDriver {
         IosDriver::double_tap(self, selector, include).await
     }
 
-    async fn long_press(
+    async fn long_press_for(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
-        IosDriver::long_press(self, selector, duration, include).await
+        IosDriver::long_press_for(self, selector, duration, include, look_for).await
     }
 
-    async fn fill(
+    async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::fill(self, selector, text, include, clear_first).await
+        IosDriver::fill_for(self, selector, text, include, clear_first, look_for).await
     }
 
     async fn set_text(

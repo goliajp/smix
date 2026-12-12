@@ -52,7 +52,7 @@ impl SmixMcpService {
             // An OCR hit is a text frame, not a resolved element, so
             // there is nothing to have missed.
             (_, Some(needle)) => app
-                .tap_by_text_ocr(needle, ocr_locales_of(&sel))
+                .tap_by_text_ocr(needle, ocr_locales_of(&sel), smix_sdk::TargetLook::usual())
                 .await
                 .map(|()| smix_sdk::ActOutcome::unjudged()),
             _ => app.tap(&sel, smix_sdk::TargetLook::usual()).await,
@@ -99,7 +99,7 @@ impl SmixMcpService {
             ));
         }
         let app = self.bound_app().await?;
-        app.fill(&sel, &params.text)
+        app.fill(&sel, &params.text, smix_sdk::TargetLook::usual())
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let field = || async {

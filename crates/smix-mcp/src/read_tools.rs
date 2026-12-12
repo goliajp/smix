@@ -164,7 +164,7 @@ impl SmixMcpService {
                 }
             }
             None => {
-                app.assert_visible(&sel)
+                app.assert_visible(&sel, smix_sdk::TargetLook::usual())
                     .await
                     .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
             }
@@ -244,7 +244,7 @@ impl SmixMcpService {
                 }
             }
             None => {
-                app.assert_not_visible(&sel)
+                app.assert_not_visible(&sel, Duration::ZERO)
                     .await
                     .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
             }

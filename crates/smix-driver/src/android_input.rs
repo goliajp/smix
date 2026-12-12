@@ -1,5 +1,7 @@
 //! Typing on Android: into the field that holds focus, and emptying it.
 
+use std::time::Duration;
+
 use smix_error::FailureCode;
 use smix_runner_client::{IncludeScope, RunnerTransportError};
 use smix_selector::Selector;
@@ -29,7 +31,8 @@ impl Entry {
 const NO_FOCUSED_FIELD: &str = "no_focused_field";
 
 impl AndroidDriver {
-    /// Put `text` in the field `selector` names, the one way `entry` says.
+    /// Put `text` in the field `selector` names, the one way `entry` says,
+    /// looking for that field for `look_for`.
     ///
     /// Host-resolve → tap to focus → `/input-text`, naming the field by
     /// its box. The key-events mode is the runner's to honour, through
@@ -42,12 +45,14 @@ impl AndroidDriver {
         include: Option<IncludeScope>,
         clear_first: bool,
         entry: Entry,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let verb = entry.verb();
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(text, clear_first, entry).await;
         }
-        let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
+        let ((nx, ny), rect) =
+            resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
         let tapped = self.runner().tap_at_norm_coord(nx, ny).await;
         self.told(&format!("{verb}: focus tap failed"), tapped)
             .await?;

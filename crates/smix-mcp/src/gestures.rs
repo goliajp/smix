@@ -181,13 +181,20 @@ impl SmixMcpService {
         let ms = params.duration_ms.unwrap_or(500);
         let app = self.bound_app().await?;
         let read = if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
-            let (nx, ny) = app.locate(&sel).await.map_err(failed)?;
+            let (nx, ny) = app
+                .locate(&sel, smix_sdk::TargetLook::for_all(&[&sel]))
+                .await
+                .map_err(failed)?;
             app.long_press_at_coord(nx, ny, ms).await.map_err(failed)?;
             ReadBack::unverified(read_back::NO_TARGET)
         } else {
-            app.long_press(&sel, Duration::from_millis(ms))
-                .await
-                .map_err(failed)?;
+            app.long_press(
+                &sel,
+                Duration::from_millis(ms),
+                smix_sdk::TargetLook::usual(),
+            )
+            .await
+            .map_err(failed)?;
             ReadBack::unverified(read_back::LONG_PRESS)
         };
         let said = format!(
@@ -219,6 +226,7 @@ impl SmixMcpService {
                 params
                     .release_ms
                     .unwrap_or(smix_input::DRAG_DEFAULT_RELEASE_MS),
+                smix_sdk::TargetLook::for_all(&[&from, &to]),
             )
             .await
             .map_err(failed)?;

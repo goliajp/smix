@@ -85,14 +85,29 @@ impl App {
     /// the rule is that you can only replace a field you named. That is
     /// also maestro's behaviour for those verbs, so a ported flow that
     /// types twice into one field still means what it meant.
-    pub async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
-        self.ledger
-            .record_fill(now_ms(), Some(format!("{selector:?}")));
+    ///
+    /// A named field is looked for for `look_for`, zero being one look; one
+    /// that was not found had nothing typed: no ledger record. `focused` is
+    /// not looked for, so the bound says nothing there.
+    pub async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        let at = now_ms();
         let names_a_field = !matches!(selector, Selector::Focused { .. });
-        let out = self
-            .driving()?
-            .fill(selector, text, None, names_a_field)
-            .await;
+        let out = match self.driving() {
+            Ok(driver) => {
+                driver
+                    .fill_for(selector, text, None, names_a_field, look_for)
+                    .await
+            }
+            Err(failure) => Err(failure),
+        };
+        if !names_a_field || !matches!(&out, Err(e) if e.code.ends_a_look()) {
+            self.ledger.record_fill(at, Some(format!("{selector:?}")));
+        }
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {
@@ -198,23 +213,28 @@ impl App {
 
     /// Find by OCR + tap at frame center via IOHID synthesize.
     /// Convenience for the common OCR fallback path (OCR keyword → tap).
-    /// Reads the screen once, and returns `ElementNotFound` when that read
-    /// finds no match.
+    /// The text is looked for for `look_for`, zero being one read of the
+    /// screen; `ElementNotFound` when no read finds it.
     pub async fn tap_by_text_ocr(
         &self,
         text: &str,
         locales: &[String],
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        match self.find_by_text_ocr(text, locales).await? {
-            Some(frame) => {
+        let target = Selector::OcrText {
+            ocr_text: text.to_string(),
+            locales: locales.to_vec(),
+            modifiers: Modifiers::default(),
+        };
+        let driver = self.driving()?;
+        match smix_driver::locate_for(driver, &target, look_for).await {
+            Ok((nx, ny)) => {
                 self.ledger
                     .record_tap(now_ms(), Some(format!("tap_by_text_ocr text={text}")));
-                self.driver
-                    .tap_at_norm_coord(frame.mid_x(), frame.mid_y())
-                    .await
-                    .map(|_| ())
+                driver.tap_at_norm_coord(nx, ny).await.map(|_| ())
             }
-            None => Err(ExpectationFailure::new(FailureInit {
+            Err(e) if e.code != FailureCode::ElementNotFound => Err(e),
+            Err(_) => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("tap_by_text_ocr: OCR found no match for \"{text}\""),
                 hint: Some(

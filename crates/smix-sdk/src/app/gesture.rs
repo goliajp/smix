@@ -21,13 +21,6 @@ impl App {
         .map(|()| None)
     }
 
-    /// Assert that the selector is NOT visible. Dual of
-    /// [`Self::assert_visible`]. Maps to maestro yaml `assertNotVisible:`.
-    ///
-    /// Assertion is a core sense+assertion primitive, not an
-    /// adapter-only synthesis. Uses a single non-waiting
-    /// [`Self::find`] probe; if the selector matches, raise
-    /// `AssertionFailed`.
     /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`].
     /// Polls [`Self::find`] at 250ms intervals; returns Ok the first instant
     /// the element is absent. Returns `AssertionFailed` if the element is
@@ -80,21 +73,34 @@ impl App {
         assert_screenshot_inner(&png, check, strict)
     }
 
-    pub async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    /// Assert that the selector is NOT visible: `Ok` at the first look that
+    /// does not find it, `AssertionFailed` when it is still there at the
+    /// end of `look_for`, zero being one look. Dual of
+    /// [`Self::assert_visible`].
+    pub async fn assert_not_visible(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         absence_must_be_looked_for("expect.toNotBeVisible", selector)?;
-        if self.find(selector).await? {
-            Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::AssertionFailed),
-                message: format!(
-                    "expect.toNotBeVisible: element is visible — {}",
-                    describe_selector(selector)
-                ),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-            }))
-        } else {
-            Ok(())
-        }
+        self.driving()?
+            .wait_for_not_visible(selector, look_for)
+            .await
+            .map_err(|e| {
+                if e.code != FailureCode::AssertionFailed {
+                    return e;
+                }
+                ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::AssertionFailed),
+                    message: format!(
+                        "expect.toNotBeVisible: element is visible — {} ({})",
+                        describe_selector(selector),
+                        target_looked::for_how_long(look_for)
+                    ),
+                    selector: Some(selector.clone()),
+                    ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
+                })
+            })
     }
 
     /// Write `text` to the device's general pasteboard. Maps to maestro
@@ -140,7 +146,7 @@ impl App {
             }
             None => self.get_clipboard().await?,
         };
-        self.fill(&focused(), &to_type).await
+        self.fill(&focused(), &to_type, Duration::ZERO).await
     }
 
     /// Double-tap an element. Maps to maestro yaml
@@ -156,12 +162,13 @@ impl App {
 
     /// Long-press an element for `duration`. Maps to maestro yaml
     /// `longPressOn` (optional `duration:` ms, default 500 on the
-    /// adapter side). Backed by XCUIElement.press(forDuration:) on
-    /// the swift sim side.
+    /// adapter side). The element is looked for for `look_for`, zero
+    /// being one look.
     pub async fn long_press(
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger.record_tap(
             now_ms(),
@@ -176,7 +183,7 @@ impl App {
         // where it becomes usable — paired with frames, in
         // `long_press_capturing`.
         self.driving()?
-            .long_press(selector, duration, None)
+            .long_press_for(selector, duration, None, look_for)
             .await
             .map(|_timing| ())
     }

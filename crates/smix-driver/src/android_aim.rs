@@ -5,16 +5,15 @@ use std::time::Duration;
 use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_runner_client::IncludeScope;
+use smix_screen::{A11yNode, Rect, Role};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
-use crate::Driver;
 
-/// Host-resolve loop that waits up to the usual bound ([`crate::TargetLook::usual`]) + 250ms poll.
-/// Returns viewport-normalized centroid coord. Shared by tap / double_tap
-/// / long_press / fill / clear.
-/// The element's own box, viewport-normalized, alongside its centre.
+/// The element's own box, viewport-normalized, alongside its centre, once
+/// the element is there: looked for for `look_for`, zero being one look.
 ///
 /// A fill needs the box, not just the point. A field named by the
 /// layout around it — a consumer's views carry the contentDescription
@@ -26,39 +25,33 @@ pub(super) async fn resolve_rect_with_implicit_wait(
     driver: &AndroidDriver,
     selector: &Selector,
     include: Option<IncludeScope>,
+    look_for: Duration,
 ) -> Result<((f64, f64), (f64, f64, f64, f64)), ExpectationFailure> {
-    let coord = resolve_with_implicit_wait(driver, selector, include).await?;
-    let tree = driver.tree(include).await?;
-    let frame = tree.bounds;
-    let Some(named) = smix_selector_resolver::resolve_selector(&tree, selector)
-        .filter(|_| frame.w > 0.0 && frame.h > 0.0)
-    else {
-        return Ok((coord, (coord.0, coord.1, 0.0, 0.0)));
-    };
+    let ((nx, ny, _), (frame, bounds, field), _) =
+        resolve_with(driver, selector, include, look_for, fill_geometry).await?;
     let rect = (
-        (named.bounds.x - frame.x) / frame.w,
-        (named.bounds.y - frame.y) / frame.h,
-        named.bounds.w / frame.w,
-        named.bounds.h / frame.h,
+        (bounds.x - frame.x) / frame.w,
+        (bounds.y - frame.y) / frame.h,
+        bounds.w / frame.w,
+        bounds.h / frame.h,
     );
-    // Aim at the field, not at the middle of what names it. A layout
-    // whose contentDescription names the field it wraps has its centre
-    // wherever its tallest child is — often a label — and tapping a
-    // label focuses nothing, so the fill that followed had no field to
-    // type into. If what was named is not itself typeable and holds
-    // exactly one thing that is, that is what the caller meant.
-    let aim = if named.role == Some(smix_screen::Role::TextField) {
-        coord
-    } else {
-        match sole_text_field(named) {
-            Some(field) => (
-                (field.bounds.x + field.bounds.w / 2.0 - frame.x) / frame.w,
-                (field.bounds.y + field.bounds.h / 2.0 - frame.y) / frame.h,
-            ),
-            None => coord,
-        }
-    };
+    let aim = field.map_or((nx, ny), |field| {
+        (
+            (field.x + field.w / 2.0 - frame.x) / frame.w,
+            (field.y + field.h / 2.0 - frame.y) / frame.h,
+        )
+    });
     Ok((aim, rect))
+}
+
+// a wrapper can name a field even when the wrapper's centre hits a label
+fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> (Rect, Rect, Option<Rect>) {
+    let field = if named.role == Some(Role::TextField) {
+        None
+    } else {
+        sole_text_field(named).map(|field| field.bounds)
+    };
+    (tree.bounds, named.bounds, field)
 }
 
 /// The one typeable descendant, when there is exactly one.
@@ -66,11 +59,11 @@ pub(super) async fn resolve_rect_with_implicit_wait(
 /// Exactly one on purpose: with two, which the caller meant is a guess,
 /// and a guess that types into the wrong field is the defect this whole
 /// line of work is about. They can name the field itself.
-fn sole_text_field(node: &smix_screen::A11yNode) -> Option<&smix_screen::A11yNode> {
-    let mut found: Option<&smix_screen::A11yNode> = None;
-    let mut stack: Vec<&smix_screen::A11yNode> = node.children.iter().collect();
+fn sole_text_field(node: &A11yNode) -> Option<&A11yNode> {
+    let mut found: Option<&A11yNode> = None;
+    let mut stack: Vec<&A11yNode> = node.children.iter().collect();
     while let Some(n) = stack.pop() {
-        if n.role == Some(smix_screen::Role::TextField) {
+        if n.role == Some(Role::TextField) {
             if found.is_some() {
                 return None;
             }
@@ -79,16 +72,6 @@ fn sole_text_field(node: &smix_screen::A11yNode) -> Option<&smix_screen::A11yNod
         stack.extend(n.children.iter());
     }
     found
-}
-
-pub(super) async fn resolve_with_implicit_wait(
-    driver: &AndroidDriver,
-    selector: &Selector,
-    include: Option<IncludeScope>,
-) -> Result<(f64, f64), ExpectationFailure> {
-    resolve_aimed(driver, selector, include, crate::TargetLook::usual())
-        .await
-        .map(|(nx, ny, _, _)| (nx, ny))
 }
 
 /// The point to touch, and the element it is aimed at — read from the
@@ -100,6 +83,32 @@ pub(super) async fn resolve_aimed(
     include: Option<IncludeScope>,
     look_for: Duration,
 ) -> Result<crate::Aimed, ExpectationFailure> {
+    let ((nx, ny, aimed), (), read_by) =
+        resolve_with(driver, selector, include, look_for, |_, _| ()).await?;
+    Ok((nx, ny, aimed, read_by))
+}
+
+fn aimed_with<T>(
+    tree: &A11yNode,
+    selector: &Selector,
+    extras: impl Fn(&A11yNode, &A11yNode) -> T,
+) -> Result<Option<(crate::settle::Aim, T)>, ExpectationFailure> {
+    let Some(node) = resolve_selector(tree, selector) else {
+        return Ok(None);
+    };
+    Ok(
+        crate::aim::aim_at_node(tree, selector, crate::RunnerFrame::Shown, node)?
+            .map(|aim| (aim, extras(tree, node))),
+    )
+}
+
+async fn resolve_with<T>(
+    driver: &AndroidDriver,
+    selector: &Selector,
+    include: Option<IncludeScope>,
+    look_for: Duration,
+    extras: impl Fn(&A11yNode, &A11yNode) -> T,
+) -> Result<(crate::settle::Aim, T, smix_runner_wire::TreeReader), ExpectationFailure> {
     let budget = crate::poll::Budget::new(look_for);
     let began = std::time::Instant::now();
     let mut away = crate::app_away::Away::default();
@@ -107,7 +116,6 @@ pub(super) async fn resolve_aimed(
     loop {
         let look = budget.look();
         let perceived = driver.perceive(include).await?;
-        let read_by = std::sync::Mutex::new(perceived.source);
         let tree = perceived.root;
         match resolve_to_norm_coord(&tree, selector) {
             Ok(_) => {
@@ -115,7 +123,7 @@ pub(super) async fn resolve_aimed(
                 // its centre can be under the status bar, which takes it.
                 // Read by the same rule as every re-reading below: a target
                 // that shows nowhere is not on screen yet.
-                let Some(first) = crate::aim_in(&tree, selector, crate::RunnerFrame::Shown)? else {
+                let Some(first) = aimed_with(&tree, selector, &extras)? else {
                     if budget.spent_by(look) {
                         return Err(crate::element_not_found(&tree, selector));
                     }
@@ -132,17 +140,19 @@ pub(super) async fn resolve_aimed(
                 crate::phases::mark("find", began);
                 let wait = crate::settle::with_runner_check(
                     driver.settle(),
-                    &first,
+                    &first.0,
                     driver.runner().aim_checks().frame(),
                 );
-                let (nx, ny, aimed) = crate::phases::time(
+                let (aim, (data, source)) = crate::phases::time(
                     "settle",
-                    crate::settle::until_settled(
-                        first,
+                    crate::settle::until_settled_with(
+                        (first.0, (first.1, perceived.source)),
                         || async {
                             let t = driver.perceive(include).await?;
-                            *read_by.lock().expect("never poisoned") = t.source;
-                            crate::settle_reading(&t.root, selector, crate::RunnerFrame::Shown)
+                            Ok(match aimed_with(&t.root, selector, &extras)? {
+                                Some((aim, data)) => Ok((aim, (data, t.source))),
+                                None => Err(Box::new(crate::element_not_found(&t.root, selector))),
+                            })
                         },
                         ppp,
                         crate::settle::POLL,
@@ -150,12 +160,7 @@ pub(super) async fn resolve_aimed(
                     ),
                 )
                 .await?;
-                return Ok((
-                    nx,
-                    ny,
-                    aimed,
-                    crate::verdict_reader(*read_by.lock().expect("never poisoned")),
-                ));
+                return Ok((aim, data, crate::verdict_reader(source)));
             }
             Err(HostResolveError::NotFound) => {
                 let app = driver.runner().target_bundle_id();

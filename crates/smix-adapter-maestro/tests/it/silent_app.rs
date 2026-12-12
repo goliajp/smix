@@ -181,9 +181,6 @@ impl AppLike for SilentMockApp {
     async fn scroll_screen(&self, _: SwipeDirection) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn assert_not_visible(&self, _: &Selector) -> Result<(), ExpectationFailure> {
-        Ok(())
-    }
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
         Ok(())
     }

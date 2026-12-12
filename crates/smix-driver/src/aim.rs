@@ -61,6 +61,15 @@ pub(crate) fn aim_in(
     let Some(node) = resolve_selector(tree, selector) else {
         return Ok(None);
     };
+    aim_at_node(tree, selector, frame, node)
+}
+
+pub(crate) fn aim_at_node(
+    tree: &A11yNode,
+    selector: &Selector,
+    frame: RunnerFrame,
+    node: &A11yNode,
+) -> Result<Option<settle::Aim>, ExpectationFailure> {
     match touch_point(tree, node) {
         Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, Some(hit_element(node, frame))))),
         Ok(Touchable::Covered(covers)) => Err(covered(tree, selector, &covers)),

@@ -250,13 +250,16 @@ impl Driver for AndroidDriver {
         self.double_tap_inner(selector, include).await
     }
 
-    async fn long_press(
+    async fn long_press_for(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
-        self.long_press_inner(selector, duration, include).await
+        self.long_press_judged_for(selector, duration, include, look_for)
+            .await
+            .map(|(timing, _)| timing)
     }
 
     fn set_settle(&mut self, settle: crate::settle::Settle) {
@@ -278,14 +281,15 @@ impl Driver for AndroidDriver {
         }
     }
 
-    async fn fill(
+    async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Type)
+        self.enter_text(selector, text, include, clear_first, Entry::Type, look_for)
             .await
     }
 
@@ -296,8 +300,15 @@ impl Driver for AndroidDriver {
         include: Option<IncludeScope>,
         clear_first: bool,
     ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Set)
-            .await
+        self.enter_text(
+            selector,
+            text,
+            include,
+            clear_first,
+            Entry::Set,
+            crate::TargetLook::usual(),
+        )
+        .await
     }
 
     async fn clear(
@@ -307,7 +318,9 @@ impl Driver for AndroidDriver {
     ) -> Result<(), ExpectationFailure> {
         // Host-resolve → tap to focus → the runner's one-request clear,
         // the same one `fill` reaches once it already holds focus.
-        let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
+        let ((nx, ny), rect) =
+            resolve_rect_with_implicit_wait(self, selector, include, crate::TargetLook::usual())
+                .await?;
         let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
         self.told("clear: focus tap failed", tapped).await?;
         self.clear_focused_field("clear", Some(rect)).await

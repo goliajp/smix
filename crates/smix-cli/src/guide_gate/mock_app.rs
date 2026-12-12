@@ -238,9 +238,6 @@ impl AppLike for MockApp {
     async fn assert_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn assert_not_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
-        Ok(())
-    }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         Ok(!self.absent.contains(&smix_sdk::describe_selector(selector)))
     }

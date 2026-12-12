@@ -1329,7 +1329,7 @@ what to write instead; none of them quietly matches nothing.
 The verbs that fire OCR, and what they do with it:
 
 - `extendedWaitUntil.visible` — polls tree + OCR per iteration until timeout.
-- `tapOn` with `fallback: [..., ocrText]` — polls the whole chain within `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before failing, closing tap-vs-mount races.
+- `tapOn` with `fallback: [..., ocrText]` — walks the whole chain within one 5 s bound, every layer looked at once a pass, before failing, closing tap-vs-mount races.
 - `scrollUntilVisible` — every look reads the tree first, then each `ocrText` the selector names, in the chain's order (off-screen items dropped from a degraded a11y tree are still found by OCR once scrolled into view).
 - `runFlow.when.visible` / `when.notVisible` — the gate check fires OCR.
 
@@ -2369,8 +2369,8 @@ before it acts.
 ```
 
 - Each tier is probed in order; first hit taps. OCR taps at the recognized text's bounding-box center via native event synthesize.
-- When the chain contains any `ocrText`, the whole chain is **polled** for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms, 250 ms cadence) before failing — this closes the race where the tap fires while the target is still mounting and a one-shot OCR would snapshot too early. Chains without OCR keep single-pass semantics (no perf change).
-- On full miss the failure hint carries a per-layer trace (`L1 …: MISS; L2 …: MISS; L3 …: MISS`) naming exactly which tiers were probed.
+- The whole chain is walked within one 5 s bound: each pass looks at every layer once, in order, and the first layer that is there is tapped. When two layers are there at the same look the earlier one wins; the earlier one gets no more time than the later one. A `point` may only be the chain's last layer and is touched only when the bound is spent with no other layer there.
+- On full miss the failure hint carries the last pass's per-layer trace (`fallback[0] …: MISS; fallback[1] …: MISS; fallback[2] …: MISS`) naming exactly which tiers were probed.
 - One OCR call is ~500 ms on-sim; keep at least one cheap tree tier ahead of `ocrText`.
 
 ### Double tap
@@ -3540,7 +3540,6 @@ Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 |---|---|---|
 | `SMIX_WEBVIEW_BRIDGE_PORT` | `28080` | Port of the in-app `SmixWebViewBridge` that `webviewEval` posts to on iOS. Infrastructure port like `SMIX_RUNNER_PORT`, not one of the behaviour switches below — it has no `.smix/config.yaml` equivalent |
 | `SMIX_AUTO_OCR_FALLBACK` | (off) | `1`/`true`/`yes` — auto-lift bare-string selectors to `fallback: [text, ocrText]` at parse time; `A\|B` regex-OR strings split per alternative on the OCR tiers |
-| `SMIX_TAP_OCR_POLL_MS` | `3000` | Poll budget for `tapOn` fallback chains that contain `ocrText` (250 ms cadence) |
 
 ### Exit codes
 
@@ -9175,7 +9174,7 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `tapOn` / `tap` | ✅ | ✅ | Selectors resolved via a11y tree; native tap dispatch; `fallback:` chains containing `ocrText` poll for `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) |
+| `tapOn` / `tap` | ✅ | ✅ | Selectors resolved via a11y tree; native tap dispatch; `fallback:` chains are walked within one 5 s bound, every layer looked at once a pass |
 | `doubleTapOn` / `doubleTap` | ✅ | ✅ | Resolved on the host and judged like `tapOn`: a double tap delivered to something else fails `TAP_MISSED`. iOS sends both touches in one synthesised event, 80 ms apart; Android two clicks 150 ms apart |
 | `repeatTap` / `tapOn: { repeat }` | ✅ | ✅ | Found once and held still, then every touch goes in one request, so the interval is the number you state (on iOS no shorter than one touch takes to deliver, about 280 ms). The first touch is judged like `tapOn` (a miss fails `TAP_MISSED`); the later ones are not, since the screen may change after the first |
 | `longPressOn` / `longPress` | ✅ | ✅ | 500 ms by default (maestro's documented 0.5s); `{ duration: N }` sets it. Resolved on the host and judged like `tapOn` on both platforms |

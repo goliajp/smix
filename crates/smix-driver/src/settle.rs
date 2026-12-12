@@ -176,13 +176,46 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<Reading, ExpectationFailure>>,
 {
+    until_settled_with(
+        (first, ()),
+        || {
+            let reading = reread();
+            async move {
+                Ok(match reading.await? {
+                    Reading::At(aim) => Ok((aim, ())),
+                    Reading::Gone(failure) => Err(failure),
+                })
+            }
+        },
+        pixels_per_point,
+        poll,
+        settle,
+    )
+    .await
+    .map(|(aim, ())| aim)
+}
+
+pub(crate) type ReadingWith<T> = Result<(Aim, T), Box<ExpectationFailure>>;
+
+/// Return the data carried by the same read as the settled aim.
+pub(crate) async fn until_settled_with<T, F, Fut>(
+    first: (Aim, T),
+    mut reread: F,
+    pixels_per_point: f64,
+    poll: Duration,
+    settle: Settle,
+) -> Result<(Aim, T), ExpectationFailure>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<ReadingWith<T>, ExpectationFailure>>,
+{
     if settle.readings <= 1 {
         return Ok(first);
     }
     let limit = settle.limit;
     let budget = crate::poll::Budget::new(limit);
     let mut last = first;
-    let mut before: Option<Aim> = None;
+    let mut before = None;
     // readings in a row that agree with `last`, counting `last`
     let mut agreeing = 1;
     loop {
@@ -190,8 +223,8 @@ where
         let look = budget.look();
         // The latest reading's failure, when it found the target gone.
         let gone = match reread().await? {
-            Reading::At(now) => {
-                if aims_agree(&last, &now, pixels_per_point) {
+            Ok(now) => {
+                if aims_agree(&last.0, &now.0, pixels_per_point) {
                     agreeing += 1;
                     if agreeing >= settle.readings {
                         return Ok(now);
@@ -199,11 +232,11 @@ where
                     last = now;
                 } else {
                     agreeing = 1;
-                    before = Some(std::mem::replace(&mut last, now));
+                    before = Some(std::mem::replace(&mut last, now).0);
                 }
                 None
             }
-            Reading::Gone(failure) => {
+            Err(failure) => {
                 agreeing = 1;
                 Some(*failure)
             }
@@ -211,7 +244,7 @@ where
         if !budget.spent_by(look) {
             continue;
         }
-        let target = describe_target(&last);
+        let target = describe_target(&last.0);
         // Gone at the end: it left, it did not move. `before` is only ever
         // set by two present readings that differ, so without this a target
         // seen once and then gone for the rest of the wait was reported as
@@ -220,7 +253,7 @@ where
             failure.message = format!(
                 "{target} was on screen and then gone: last seen at {}, absent from the \
                  latest reading after {} ms of waiting for it to hold still. {}",
-                describe(&last),
+                describe(&last.0),
                 limit.as_millis(),
                 failure.message
             );
@@ -232,7 +265,7 @@ where
                 message: format!(
                     "{target} had held still at {} for {agreeing} readings in a row when \
                      the {} ms ran out, and {} were asked for.",
-                    describe(&last),
+                    describe(&last.0),
                     limit.as_millis(),
                     settle.readings
                 ),
@@ -252,7 +285,7 @@ where
                  not hold still between two readings in {} ms. A touch aimed at where it \
                  was would land where it no longer is.",
                 describe(&before),
-                describe(&last),
+                describe(&last.0),
                 limit.as_millis()
             ),
             hint: Some(

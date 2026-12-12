@@ -223,7 +223,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Ok(RunStepReport::Ok)
             }
             Step::SwipeOver(crate::SwipeOverArgs { selector, from, to }) => {
-                let over = self.desugar_localized_text(selector);
+                let over = self.with_session_locale(&self.desugar_localized_text(selector));
                 let (a, b) = crate::placed::swipe_ends(self.app, &over, *from, *to).await?;
                 self.app.swipe_at_coord(a, b).await?;
                 Ok(RunStepReport::Ok)

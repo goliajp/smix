@@ -13,7 +13,7 @@
 //! app.launch("com.example.app").await?;
 //! app.wait_for(&text("Login"), Duration::from_secs(5)).await?;
 //! app.tap(&text("Login"), TargetLook::usual()).await?;
-//! app.fill(&text("Email"), "user@example.com").await?;
+//! app.fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
 //! app.press_key(smix_sdk::KeyName::Return).await?;
 //! # Ok(())
 //! # }

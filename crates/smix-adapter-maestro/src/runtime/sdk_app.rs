@@ -49,7 +49,7 @@ impl AppLike for App {
         App::clear_user_defaults(self, bundle_id, keys).await
     }
     async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
-        App::fill(self, selector, text).await
+        App::fill(self, selector, text, smix_driver::TargetLook::usual()).await
     }
     async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
         App::set_text(self, selector, text).await
@@ -86,7 +86,7 @@ impl AppLike for App {
         App::wait_for_not_visible(self, selector, timeout).await
     }
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        App::assert_visible(self, selector).await
+        App::assert_visible(self, selector, smix_driver::TargetLook::usual()).await
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         App::find(self, selector).await
@@ -176,9 +176,6 @@ impl AppLike for App {
     async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
         App::scroll_screen(self, direction).await
     }
-    async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        App::assert_not_visible(self, selector).await
-    }
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
         App::hide_keyboard(self).await
     }
@@ -253,7 +250,7 @@ impl AppLike for App {
         selector: &Selector,
         duration: Duration,
     ) -> Result<(), ExpectationFailure> {
-        App::long_press(self, selector, duration).await
+        App::long_press(self, selector, duration, smix_driver::TargetLook::usual()).await
     }
     async fn long_press_capturing(
         &self,

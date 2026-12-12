@@ -1,5 +1,7 @@
-//! Places read from the tree alone, looked for as long as any element is:
+//! Places looked for as long as any element is:
 //! the two ends of a swipe inside a box, the centre a pinch is about.
+
+use std::future::Future;
 
 use smix_driver::Places;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_point_in_box};
@@ -15,10 +17,19 @@ pub(crate) async fn in_tree<A: AppLike + ?Sized, T>(
     app: &A,
     place: impl Fn(&A11yNode) -> Result<T, HostResolveError>,
 ) -> Result<Result<T, HostResolveError>, ExpectationFailure> {
+    look_until_placed(|| async { Ok(place(&Through(app).tree().await?)) }).await
+}
+
+async fn look_until_placed<T, F>(
+    mut read: impl FnMut() -> F,
+) -> Result<Result<T, HostResolveError>, ExpectationFailure>
+where
+    F: Future<Output = Result<Result<T, HostResolveError>, ExpectationFailure>>,
+{
     let budget = smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
     loop {
         let look = budget.look();
-        let placed = place(&Through(app).tree().await?);
+        let placed = read().await?;
         if placed.is_ok() || budget.spent_by(look) {
             return Ok(placed);
         }
@@ -28,27 +39,41 @@ pub(crate) async fn in_tree<A: AppLike + ?Sized, T>(
 
 /// The two ends of `swipe: { over: .. }`, as shares of the screen.
 ///
-/// Both come from one reading of the tree. Resolving twice would let the
-/// element move between them and swipe from one place to somewhere else's
-/// four fifths.
+/// Both come from one reading. Resolving twice could put the endpoints
+/// in different boxes if the element moved between reads.
 pub(crate) async fn swipe_ends<A: AppLike + ?Sized>(
     app: &A,
     over: &Selector,
     from: (f64, f64),
     to: (f64, f64),
 ) -> Result<((f64, f64), (f64, f64)), ExpectationFailure> {
-    in_tree(app, |tree| {
-        Ok((
-            resolve_to_norm_point_in_box(tree, over, from)?,
-            resolve_to_norm_point_in_box(tree, over, to)?,
-        ))
-    })
-    .await?
-    // Not a fall back to shares of the screen. That is the form this one
-    // exists to replace, and silently swiping across the middle of the
-    // display instead would do something the flow did not ask for and
-    // report it as done.
-    .map_err(|e| {
+    let placed = if let Selector::OcrText {
+        ocr_text, locales, ..
+    } = over
+    {
+        look_until_placed(|| async {
+            let frame = app
+                .find_by_text_ocr(ocr_text, locales)
+                .await?
+                .ok_or(HostResolveError::NotFound);
+            Ok(frame.map(|frame| {
+                let at = |share: (f64, f64)| {
+                    (frame.nx + frame.w * share.0, frame.ny + frame.h * share.1)
+                };
+                (at(from), at(to))
+            }))
+        })
+        .await?
+    } else {
+        in_tree(app, |tree| {
+            Ok((
+                resolve_to_norm_point_in_box(tree, over, from)?,
+                resolve_to_norm_point_in_box(tree, over, to)?,
+            ))
+        })
+        .await?
+    };
+    placed.map_err(|e| {
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::ElementNotFound),
             message: format!("swipe over {}: {e:?}", smix_sdk::describe_selector(over)),

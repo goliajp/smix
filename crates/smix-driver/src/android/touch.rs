@@ -83,26 +83,29 @@ impl AndroidDriver {
         self.landed(selector, aim, &landed).await.map(drop)
     }
 
-    pub(super) async fn long_press_inner(
-        &self,
-        selector: &Selector,
-        duration: Duration,
-        include: Option<IncludeScope>,
-    ) -> Result<crate::PressTiming, ExpectationFailure> {
-        let pressed = self.long_press_judged(selector, duration, include).await;
-        pressed.map(|(timing, _)| timing)
-    }
-
-    /// A long press, with what the hit check said of it.
+    /// A long press with the usual target lookup bound and its hit verdict.
     pub async fn long_press_judged(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
+        self.long_press_judged_for(selector, duration, include, crate::TargetLook::usual())
+            .await
+    }
+
+    /// A long press on a target looked for for `look_for`, with what the
+    /// hit check said of it.
+    pub(crate) async fn long_press_judged_for(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(self, selector, include, crate::TargetLook::usual()).await?;
+        let aim = resolve_aimed(self, selector, include, look_for).await?;
         let duration_ms = duration.as_millis() as u64;
         // The runner reports nothing about when the touch was down, so
         // the bounds are unavailable rather than guessed —

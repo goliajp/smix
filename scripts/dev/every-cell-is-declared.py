@@ -23,8 +23,9 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _shared_lookup  # noqa: E402
 import _step_arms  # noqa: E402
-from _rust_production import without_test_items  # noqa: E402
+from _rust_production import strip_comments, without_test_items  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 def read_table(root: str = ROOT) -> str:
@@ -40,47 +41,37 @@ def read_table(root: str = ROOT) -> str:
 # the SDK's; the two layers read the same thing under names that differ by
 # one word, and a slot whose loop moved down a layer reads the lower one.
 READS = {
-    "OcrText": ("find_by_text_ocr", "find_text_by_ocr", "wait_for_visible_with_ocr"),
+    "OcrText": ("find_by_text_ocr", "find_text_by_ocr"),
     "LocalizedText": ("desugar_localized_text",),
-    "AnchorRelative": ("find_norm_coord",),
+    # read by the shared lookup only (`_shared_lookup`)
+    "AnchorRelative": (),
 }
 
 # Which run_step arm serves which slot. The runtime dispatches by Step,
 # the table decides by slot, and this is the join — kept here because
 # neither side can derive it: a slot is a position inside a verb.
-# A slot's dispatch can live one call down: `Step::TapOn`'s arm calls
-# `run_tap`, which is where the OCR and the anchor shift are read. So
-# the join names whatever actually serves the slot — arm or helper —
-# and a scanner that only read arms reported TapOn as claiming a
-# dispatch it does not perform, which is a false alarm that teaches
-# people to ignore the check.
+# A slot's dispatch can live some calls down: `Step::TapOn`'s arm calls
+# `run_tap`, which hands what the tree cannot read to the shared lookup.
+# A helper counts only when the arm's calls arrive at it.
 SLOT_HELPERS = {
-    "TapOnTarget": ("run_tap",),
-    "DoubleTapTarget": ("point_for_unreadable", "point_for_unreadable_once"),
-    "LongPressTarget": ("point_for_unreadable", "point_for_unreadable_once"),
-    "FillTarget": ("point_for_unreadable", "point_for_unreadable_once"),
-    "AssertVisibleTarget": ("point_for_unreadable", "point_for_unreadable_once"),
-    "AnnotationAnchor": ("point_for_unreadable", "point_for_unreadable_once"),
-    "RepeatTapTarget": ("point_for_unreadable", "point_for_unreadable_once"),
+    "TapOnTarget": ("run_tap", "point_for_unreadable"),
+    "DoubleTapTarget": ("point_for_unreadable",),
+    "LongPressTarget": ("point_for_unreadable",),
+    "FillTarget": ("input_text", "place_then_target", "point_for_unreadable"),
+    "AssertVisibleTarget": ("point_for_unreadable",),
+    "DragEnd": ("ends_at",),
+    "ShownTarget": ("run_stays", "wait_until_shown"),
+    "StaysNotVisibleTarget": ("run_stays",),
+    "StaysVisibleTarget": ("run_stays",),
+    "SwipeOverTarget": ("swipe_ends",),
     "WaitVisibleTarget": ("wait_for_visible_with_ocr",),
-    "RunFlowGate": ("check_selector_visible", "evaluate_condition"),
+    "RunFlowGate": ("evaluate_optional_condition", "evaluate_condition", "check_selector_visible"),
 }
 
-# A slot whose reading left this crate, with the file it left for.
-#
-# `scrollUntilVisible` used to run an OCR-aware loop of its own in the
-# adapter, beside two more in the drivers; one loop now serves all three
-# and lives in `smix_driver::scroll_until`. So the arm names a driver
-# call and the reading happens a crate away, and a scan that only read
-# this crate saw a cell claiming a dispatch nothing here performs.
-#
-# Following the call rather than widening the reader list is the
-# difference between checking the chain and checking a word: naming
-# `scroll` a reader of OCR would go on agreeing after that loop stopped
-# looking at any, which is the shape this whole file exists against.
-#
-# The production half of the file, not all of it: a reader named only in
-# that file's own tests would satisfy this while the loop read nothing.
+# Helpers next to the action they serve, outside the runtime module.
+PLACEMENT_SOURCES = ("drag.rs", "placed.rs")
+
+# Scroll's reading lives in the driver's loop.
 SLOT_READS_IN = {
     "ScrollTarget": (os.path.join("crates", "smix-driver", "src", "scroll_until.rs"),),
 }
@@ -98,6 +89,16 @@ SLOT_ARMS = {
     "ScrollTarget": ("ScrollUntilVisible",),
     "RunFlowGate": ("RunFlowInline", "RunFlowConditional"),
     "AnnotationAnchor": ("TakeScreenshot",),
+    "BoundsTarget": ("RememberBounds", "AssertBoundsUnchanged", "AssertVideo"),
+    "DragEnd": ("Drag",),
+    "HoverTarget": ("HoverOn",),
+    "MouseTarget": ("RightClickOn", "MouseWheel", "MouseDrag"),
+    "NeverVisibleTarget": ("NeverVisible",),
+    "PinchTarget": ("Pinch",),
+    "ShownTarget": ("ExtendedWaitUntilShown", "Stays"),
+    "StaysNotVisibleTarget": ("Stays",),
+    "StaysVisibleTarget": ("Stays",),
+    "SwipeOverTarget": ("SwipeOver",),
 }
 CELL_ARMS = {
     (slot, form): arms
@@ -134,24 +135,6 @@ def block(src: str, header: str, opener: str = "{") -> str:
         j += 1
 
 
-def fn_body(src: str, name: str) -> str:
-    """The body of a method by name, or empty when it is gone."""
-    m = re.search(rf"(async )?fn {re.escape(name)}\s*[(<]", src)
-    if not m:
-        return ""
-    depth, j = 0, src.index("{", m.start())
-    start = j
-    while j < len(src):
-        if src[j] == "{":
-            depth += 1
-        elif src[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : j + 1]
-        j += 1
-    return ""
-
-
 def production_half(rel: str, root: str = ROOT) -> str:
     """A file's production text (each `#[cfg(test)]` item blanked), or empty when it is gone."""
     try:
@@ -160,24 +143,7 @@ def production_half(rel: str, root: str = ROOT) -> str:
         return ""
 
 
-def claims_dispatch(table: str, slot: str, form: str) -> bool:
-    """Does the table's `support` say this cell is dispatched?
-
-    Read by asking the compiled table rather than by parsing arms: the
-    match arms group slots and forms with `|`, and a parser that read
-    them one pair at a time would answer about pairs that are not
-    written down anywhere.
-    """
-    import subprocess
-
-    key = f"{slot}:{form}"
-    return key in _dispatched_cells(table)
-
-
-_CELLS_CACHE = {}
-
-
-def _dispatched_cells(table: str) -> set:
+def _dispatched_cells() -> set[tuple[str, str]]:
     """Every dispatched cell, evaluated by the Rust that owns the table.
 
     No cells is not "no cell claims a dispatch": it is this scan having
@@ -190,8 +156,6 @@ def _dispatched_cells(table: str) -> set:
     about a table it had never read. So the reading either produces
     cells or is a failure with the compiler's own words.
     """
-    if "cells" in _CELLS_CACHE:
-        return _CELLS_CACHE["cells"]
     import subprocess
 
     r = subprocess.run(
@@ -199,8 +163,8 @@ def _dispatched_cells(table: str) -> set:
          "--nocapture", "--exact", "every_cell_is_a_decision::print_the_table"],
         cwd=ROOT, capture_output=True, text=True,
     )
-    cells = {f"{a}:{b}" for a, b in re.findall(r"CELL (\S+):(\S+) DISPATCHED", r.stdout)}
-    if not cells:
+    cells = set(re.findall(r"CELL (\S+):(\S+) DISPATCHED", r.stdout))
+    if r.returncode != 0 or not cells:
         said = (r.stderr or r.stdout).strip().splitlines()
         tail = "\n      ".join(said[-6:]) if said else "(it said nothing at all)"
         print("every-cell-is-declared: FAIL")
@@ -211,14 +175,18 @@ def _dispatched_cells(table: str) -> set:
             f"      {tail}"
         )
         sys.exit(1)
-    _CELLS_CACHE["cells"] = cells
     return cells
 
 
 def read_runtime(root: str):
-    """(arms, helper source, problems): runtime.rs and every file under runtime/, production half."""
+    """(arms, helper source, problems), from the production code."""
     arms, _, problems = _step_arms.arms(root)
-    helpers_src = "".join("\n" + production_half(rel, root) for rel in _step_arms.files(root))
+    files = _step_arms.files(root) + [
+        os.path.join(_step_arms.SRC, name) for name in PLACEMENT_SOURCES
+    ]
+    helpers_src = strip_comments(
+        "".join("\n" + production_half(rel, root) for rel in files)
+    )
     for slot, names in sorted(SLOT_ARMS.items()):
         for a in names:
             if a not in arms:
@@ -227,7 +195,7 @@ def read_runtime(root: str):
                     f"for it. A missing arm reads as an empty one and excuses the cell."
                 )
     # The join names helpers and files, and a name that means nothing
-    # reads exactly like a name that is satisfied: `fn_body` returns ""
+    # reads exactly like a name that is satisfied: `body_of` returns ""
     # for a helper that has been renamed away, and the cell then passes
     # on whatever its sibling helper happens to contain. Both of these
     # had gone stale within one version — `evaluate_run_flow_gate` was
@@ -235,13 +203,47 @@ def read_runtime(root: str):
     # scan went on printing clean.
     for slot, helpers in sorted(SLOT_HELPERS.items()):
         for helper in helpers:
-            if not fn_body(helpers_src, helper):
+            if not _shared_lookup.body_of(helpers_src, helper):
                 problems.append(
                     f"the join says {slot} is served by `{helper}` and neither runtime.rs "
                     f"nor runtime/ has such a function. A helper that is gone excuses the cell "
                     f"instead of checking it."
                 )
     return arms, helpers_src, problems
+
+
+def cell_problems(root: str, arms: dict, helpers_src: str, claimed) -> list:
+    """Every joined cell `claimed(slot, form)` says is dispatched and nothing reads."""
+    out = []
+    for (slot, form), arm_names in CELL_ARMS.items():
+        if not claimed(slot, form):
+            continue
+        helpers = SLOT_HELPERS.get(slot, ())
+        text = _shared_lookup.reached(
+            strip_comments("\n".join(arms.get(a, "") for a in arm_names)), helpers, helpers_src, form
+        )
+        rels = SLOT_READS_IN.get(slot, ())
+        text += "".join("\n" + strip_comments(production_half(rel, root)) for rel in rels)
+        entry = next(
+            (e for e in (_shared_lookup.ENTRY, _shared_lookup.PASS) if _shared_lookup.calls(text, e)),
+            None,
+        )
+        if form == "OcrText" and _shared_lookup.calls(text, "find_by_text_ocr"):
+            why = _shared_lookup.why_sdk_cannot_read_ocr(root)
+        elif any(_shared_lookup.calls(text, r) for r in READS[form]):
+            why = None
+        elif form in _shared_lookup.FORM_READS and entry:
+            why = _shared_lookup.why_not_read(root, form, entry)
+        else:
+            why = "no direct read or call to the shared lookup"
+        if why is None:
+            continue
+        out.append(
+            f"the table says {slot} reads `{form}`, and {[*arm_names, *helpers, *rels]} "
+            f"cannot read it: {why}. A cell that claims a dispatch "
+            f"nothing performs is the table agreeing with itself."
+        )
+    return out
 
 
 def main() -> int:
@@ -262,14 +264,8 @@ def main() -> int:
             f"nothing."
         )
 
-    # Per cell, not per form. Asking "does runtime.rs read OCR
-    # anywhere" passed a table that claimed five dispatches it did not
-    # have — one reader in one verb made the answer yes for all of
-    # them. That is the same shape as the defect the table exists for,
-    # committed while building the table.
-    #
-    # A cell claims a dispatch; the arm that serves its slot has to
-    # contain a reader for that form.
+    # Per cell, not per form: one reader in one verb would answer "does the
+    # runtime read OCR anywhere" for every cell.
     for slot, rels in sorted(SLOT_READS_IN.items()):
         for rel in rels:
             if not production_half(rel).strip():
@@ -278,24 +274,10 @@ def main() -> int:
                     f"all test code. An empty file agrees with every cell."
                 )
 
-    for (slot, form), arm_names in CELL_ARMS.items():
-        if not claims_dispatch(table, slot, form):
-            continue
-        readers = READS[form]
-        bodies = "\n".join(arms.get(a, "") for a in arm_names)
-        for helper in SLOT_HELPERS.get(slot, ()):
-            bodies += "\n" + fn_body(helpers_src, helper)
-        for rel in SLOT_READS_IN.get(slot, ()):
-            bodies += "\n" + production_half(rel)
-        if not any(re.search(rf"\b{re.escape(r)}\b", bodies) for r in readers):
-            looked = list(arm_names) + list(SLOT_HELPERS.get(slot, ())) + list(
-                SLOT_READS_IN.get(slot, ())
-            )
-            problems.append(
-                f"the table says {slot} reads `{form}`, and none of {looked} "
-                f"calls any of {list(readers)}. A cell that claims a dispatch "
-                f"nothing performs is the table agreeing with itself."
-            )
+    dispatched = _dispatched_cells()
+    for slot, form in sorted(dispatched - CELL_ARMS.keys()):
+        problems.append(f"the table dispatches {slot}:{form}, and the runtime join omits it")
+    problems += cell_problems(ROOT, arms, helpers_src, lambda s, f: (s, f) in dispatched)
 
     if problems:
         print("every-cell-is-declared: FAIL")
