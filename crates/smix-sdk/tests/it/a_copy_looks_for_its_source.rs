@@ -50,7 +50,7 @@ async fn copy_text_from_copies_the_source_that_arrives_at_the_third_look() {
     let methods = asked.methods();
     assert_eq!(methods.len(), 7, "{methods:?}");
     assert_eq!(methods[6], "POST /find");
-    for look in methods[..6].chunks_exact(2) {
+    for look in methods[..6].as_chunks::<2>().0 {
         assert!(look.iter().any(|m| m == "GET /tree"), "{look:?}");
         assert!(look.iter().any(|m| m == "GET /probe/tree"), "{look:?}");
     }
