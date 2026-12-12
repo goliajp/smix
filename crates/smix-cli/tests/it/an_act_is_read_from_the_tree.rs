@@ -106,7 +106,7 @@ fn a_read_back_that_fails_is_not_taken_as_verified() {
     ];
     let mut read = 0;
     for (after, verified, why) in cases {
-        let (port, asked) = runner(&[("/tree", after), tap_lands_on_email()], ok());
+        let (port, asked) = runner(&[("/tree", after)], ok());
         let said = result_of(&m, &args, port);
         let asked = asked.methods();
         let at = |what: &str| asked.iter().position(|a| a == what);
@@ -167,17 +167,13 @@ fn a_fill_is_verified_by_the_field_read_after_typing() {
         let (port, asked) = runner(&[("/tree", after), tap_lands_on_email()], ok());
         let said = result_of(&m, &args, port);
         let asked = asked.methods();
-        let looks = looks_after(&asked, "POST /fill", "GET /tree");
         assert!(
-            looks > 0,
+            looks_after(&asked, "POST /fill", "GET /tree") > 0,
             "the field was not read after the typing: {asked:?}"
         );
         assert_eq!(said["verified"], why.is_none(), "{said}");
-        assert_eq!(
-            said["after"],
-            serde_json::json!({ "chars": chars }),
-            "{said}"
-        );
+        let typed = serde_json::json!({ "chars": chars });
+        assert_eq!(said["after"], typed, "{said}");
         match why {
             Some(part) => {
                 let said_why = said["why"].as_str().expect("a reason");

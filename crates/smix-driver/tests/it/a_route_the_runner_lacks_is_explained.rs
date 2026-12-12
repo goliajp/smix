@@ -237,9 +237,12 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
     let mut said = Vec::new();
     // a device button: a keyboard key asks /keyboard-state first
     said.push(driver.press_key(KeyName::Home).await.unwrap_err());
-    // a named field is looked for in the tree before anything is typed
+    // a clear reads the tree for its field first; a focused fill asks /fill
     said.push(driver.clear(&selector, None).await.unwrap_err());
-    said.push(driver.fill(&selector, "a", None, false).await.unwrap_err());
+    let focused = smix_selector::Selector::Focused {
+        focused: smix_selector::True(true),
+    };
+    said.push(driver.fill(&focused, "a", None, false).await.unwrap_err());
     for failure in &said {
         assert_eq!(failure.code, FailureCode::DriverError);
         let hint = failure.hint.as_deref().expect("a hint");
@@ -255,16 +258,11 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
     }
     assert_eq!(said.len(), 3);
     let mut asked = paths(&asked);
-    // the two reads of the tree a named field is looked for in go out
-    // together, in either order
-    for look in [2, 5] {
-        asked[look..look + 2].sort();
-    }
+    // the clear's two reads of the tree go out together, in either order
+    asked[2..4].sort();
+    let key = ["/press-key", "/health"];
     let tree = ["/probe/tree", "/tree", "/health"];
-    assert_eq!(
-        asked,
-        [&["/press-key", "/health"][..], &tree, &tree].concat()
-    );
+    assert_eq!(asked, [&key[..], &tree, &["/fill", "/health"]].concat());
 }
 
 #[tokio::test]
