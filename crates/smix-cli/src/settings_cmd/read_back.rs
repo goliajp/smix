@@ -132,8 +132,9 @@ mod tests {
 
     /// A keyboard asked on that came to rest off, with what the device
     /// said beside it: the note and the two looks both in the sentence.
-    /// Judged here, not driven end to end: the command connects the
-    /// keyboard through CoreSimulator itself, which no stand-in reaches.
+    /// Judged here, not driven end to end: the command writes the keyboard
+    /// down as set on before it reads back, so no read after a change to on
+    /// finds the record off as this one does.
     /// The guide: "Two reads in a row of the same other value are the
     /// answer, and `why` says `<setting> was set to <value> and reads
     /// <read>, and read the same at two looks in a row`".
@@ -164,7 +165,10 @@ mod tests {
     /// false` and its `why` carries the sentence": the keyboard set on
     /// through smix, its recorded runner refusing the connection, and the
     /// result built from what that read came to. Judged on the functions
-    /// the command runs, not driven end to end, for the reason above.
+    /// the command runs, not driven end to end: on a Mac the port nobody
+    /// listens on is given back (see `nobody_listens`), the fake runner of
+    /// a test beside this one can take it, and a command reads the runner
+    /// at every look for up to 3 s, where this reads it once at once.
     #[tokio::test]
     async fn a_keyboard_set_on_beside_a_runner_that_does_not_answer_is_unverified() {
         use hardware_keyboard::{Asked, connected, said};
