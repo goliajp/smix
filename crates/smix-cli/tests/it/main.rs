@@ -84,6 +84,7 @@ mod close_cleanup_drive;
 mod a_stdout_that_cannot_be_written;
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written_stops_what_it_started;
+mod a_tap_looks_for_its_target_as_long_as_it_is_told;
 mod a_target_is_waited_for_when_the_caller_says;
 mod a_team_is_for_a_physical_iphone;
 mod a_turn_is_read_until_it_stays;
