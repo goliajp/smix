@@ -100,16 +100,17 @@ class App internal constructor(
     }
 
     /**
-     * Looks for [selector] again while it is not there, until [timeout] is
-     * over. Any other failure ends the look.
+     * Looks for [selector] again while it is not there, until a look that
+     * began after [timeout] still misses. Any other failure ends the look.
      */
     private suspend fun lookForFirst(selector: Selector, timeout: Duration): String {
         val deadline = TimeSource.Monotonic.markNow() + timeout
         while (true) {
+            val last = deadline.hasPassedNow()
             try {
                 return resolveFirstOrThrow(selector)
             } catch (e: ExpectationFailure) {
-                if (e.code != FailureCode.ELEMENT_NOT_FOUND || deadline.hasPassedNow()) throw e
+                if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
             }
             delay(POLL_TICK)
         }

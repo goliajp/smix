@@ -73,17 +73,18 @@ export class App {
   }
 
   /**
-   * Looks for `selector` again while it is not there, until `timeoutMs` is
-   * over. Any other failure ends the look.
+   * Looks for `selector` again while it is not there, until a look that began
+   * after `timeoutMs` still misses. Any other failure ends the look.
    */
   private async lookForFirst(selector: Selector, timeoutMs: number): Promise<string> {
     const deadline = Date.now() + timeoutMs
     while (true) {
+      const last = !(Date.now() < deadline) // a NaN timeout looks once
       try {
         return await this.resolveFirstOrThrow(selector)
       } catch (e) {
         const absent = e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
-        if (!absent || Date.now() >= deadline) throw e
+        if (!absent || last) throw e
       }
       await delay(POLL_INTERVAL_MS)
     }

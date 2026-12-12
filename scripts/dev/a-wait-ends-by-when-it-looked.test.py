@@ -1,51 +1,91 @@
 #!/usr/bin/env python3
 """The gate refuses each spelling of "now against the deadline" it exists
 for, passes a wait that judges by when its look began, and does not call
-an empty tree clean."""
+a tree clean when it read no source of one of the languages."""
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "a-wait-ends-by-when-it-looked.py")
 
+FILES = {
+    "Rust": "crates/x/src/lib.rs",
+    "Kotlin": "android-runner/sdk/src/main/kotlin/App.kt",
+    "TypeScript": "npm/smix-rn/src/App.ts",
+    "Swift": "swift-bridge/Sources/SmixSDK/App.swift",
+}
+
 CASES = [
-    ("checks the clock after the look", "if std::time::Instant::now() >= deadline { return false; }\n", True),
-    ("checks the clock before the look", "while Instant::now() < deadline { look(); }\n", True),
-    ("the deadline on the left", "if deadline <= Instant::now() { break; }\n", True),
-    ("a named deadline", "if Instant::now() >= settle_deadline { break; }\n", True),
-    ("judges by when the look began", "let look = deadline.look();\nif deadline.passed_by(look) { break; }\n", False),
-    ("a began taken before the look", "let began = Instant::now();\nif began >= deadline { break; }\n", False),
-    ("only in a comment", "// once Instant::now() >= deadline the old code gave up\n", False),
+    ("Rust", "checks the clock after the look", "if std::time::Instant::now() >= deadline { return false; }\n", True),
+    ("Rust", "checks the clock before the look", "while Instant::now() < deadline { look(); }\n", True),
+    ("Rust", "the deadline on the left", "if deadline <= Instant::now() { break; }\n", True),
+    ("Rust", "a named deadline", "if Instant::now() >= settle_deadline { break; }\n", True),
+    ("Rust", "judges by when the look began", "let look = deadline.look();\nif deadline.passed_by(look) { break; }\n", False),
+    ("Rust", "a began taken before the look", "let began = Instant::now();\nif began >= deadline { break; }\n", False),
+    ("Rust", "only in a comment", "// once Instant::now() >= deadline the old code gave up\n", False),
+    ("Kotlin", "asks after the look", "while (true) {\n    look()\n    if (deadline.hasPassedNow()) break\n}\n", True),
+    ("Kotlin", "binds the answer after the look",
+     "while (true) {\n    look()\n    val last = deadline.hasPassedNow()\n    if (last) break\n}\n", True),
+    ("Kotlin", "asks as the loop's condition", "while (deadline.hasNotPassedNow()) {\n    look()\n}\n", True),
+    ("Kotlin", "binds the answer before the look",
+     "while (true) {\n    val last = deadline.hasPassedNow()\n    look()\n    if (last) break\n}\n", False),
+    ("Kotlin", "only in a doc comment", "/**\n * once deadline.hasPassedNow() it gave up\n */\n", False),
+    ("TypeScript", "asks after the look", "while (true) {\n  await look()\n  if (Date.now() >= deadline) break\n}\n", True),
+    ("TypeScript", "asks in the catch",
+     "while (true) {\n  try {\n    return await look()\n  } catch (e) {\n    if (!absent || Date.now() >= deadline) throw e\n  }\n}\n", True),
+    ("TypeScript", "binds the answer before the look",
+     "while (true) {\n  const last = !(Date.now() < deadline) // why\n  await look()\n  if (last) break\n}\n", False),
+    ("Swift", "marks a look after it", "while true {\n    look()\n    if budget.spent(by: budget.look()) { break }\n}\n", True),
+    ("Swift", "compares the clock", "while Date() < deadline {\n    look()\n}\n", True),
+    ("Swift", "marks the look before it",
+     "while true {\n    let began = budget.look()\n    look()\n    if budget.spent(by: began) { break }\n}\n", False),
 ]
 
-failures = []
-for name, body, must_refuse in CASES:
+
+def run_on(sources: dict[str, str]) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as tmp:
-        src = os.path.join(tmp, "crates", "x", "src")
-        os.makedirs(src)
-        with open(os.path.join(src, "lib.rs"), "w") as fh:
-            fh.write(body)
+        for rel, body in sources.items():
+            path = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as fh:
+                fh.write(body)
         r = subprocess.run([sys.executable, GATE], env={**os.environ, "SMIX_GATE_ROOT": tmp},
                            capture_output=True, text=True)
-        said = r.stdout + r.stderr
-        if (r.returncode != 0) != must_refuse or "Traceback" in said:
-            failures.append(f"{name}: expected {'a refusal' if must_refuse else 'a pass'}\n{said}")
-        else:
-            print(f"  {name} → {'refused' if must_refuse else 'allowed'}")
+        return r.returncode, r.stdout + r.stderr
 
-with tempfile.TemporaryDirectory() as tmp:
-    r = subprocess.run([sys.executable, GATE], env={**os.environ, "SMIX_GATE_ROOT": tmp},
-                       capture_output=True, text=True)
-    if r.returncode == 0:
-        failures.append(f"a tree with no Rust source passed:\n{r.stdout}")
+
+failures = []
+passed = 0
+
+
+def expect(name: str, ok: bool, said: str) -> None:
+    global passed
+    if ok:
+        passed += 1
+        print(f"  {name}")
     else:
-        print("  a tree with no Rust source → refused (reading air)")
+        failures.append(f"{name}\n{said}")
+
+
+for language, name, body, must_refuse in CASES:
+    code, said = run_on({**dict.fromkeys(FILES.values(), "\n"), FILES[language]: body})
+    if must_refuse:
+        ok = code == 1 and f"- {FILES[language]}:" in said and "read nothing" not in said
+    else:
+        ok = code == 0 and "1 Rust, 1 Kotlin, 1 TypeScript, 1 Swift files" in said
+    expect(f"{language}: {name} → {'refused' if must_refuse else 'allowed'}", ok, said)
+
+for language, rel in FILES.items():
+    code, said = run_on({other: "\n" for other in FILES.values() if other != rel})
+    expect(f"a tree with no {language} source → refused (reading air)",
+           code == 1 and re.findall(r"no (\w+) source under", said) == [language], said)
 
 if failures:
     print("a-wait-ends-by-when-it-looked.test: FAIL")
     for f in failures:
         print(f"  - {f}")
     sys.exit(1)
-print(f"a-wait-ends-by-when-it-looked.test: {len(CASES) + 1} cases pass")
+print(f"a-wait-ends-by-when-it-looked.test: {passed} cases pass")

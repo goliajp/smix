@@ -76,6 +76,7 @@ export class Locator {
     let lastTree: A11yNode | null = null
     const selectorJson = encodeSelectorJson(this.selector)
     while (true) {
+      const last = !(Date.now() < deadline) // a NaN timeout looks once
       const tree = await this.app.snapshotTree()
       lastTree = tree
       let labels: readonly string[]
@@ -91,7 +92,7 @@ export class Locator {
       }
       lastCount = labels.length
       if (lastCount === n) return
-      if (Date.now() >= deadline) break
+      if (last) break
       await delay(POLL_INTERVAL_MS)
     }
     throw new ExpectationFailure({
@@ -126,6 +127,7 @@ export class Locator {
     let lastTree: A11yNode | null = null
 
     while (true) {
+      const last = !(Date.now() < deadline) // a NaN timeout looks once
       const tree = await this.app.snapshotTree()
       lastTree = tree
       const selectorJson = encodeSelectorJson(this.selector)
@@ -156,7 +158,7 @@ export class Locator {
       }
       if (opts.successPredicate(node)) return
 
-      if (Date.now() >= deadline) break
+      if (last) break
       await delay(POLL_INTERVAL_MS)
     }
 

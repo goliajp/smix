@@ -94,6 +94,7 @@ class Locator internal constructor(
         var lastCount = 0
         var lastTree: A11yNode? = null
         while (true) {
+            val last = deadline.hasPassedNow()
             val tree = app.runtimeSnapshot()
             lastTree = tree
             val labels = try {
@@ -107,7 +108,7 @@ class Locator internal constructor(
             }
             lastCount = labels.size
             if (lastCount == n) return
-            if (deadline.hasPassedNow()) break
+            if (last) break
             delay(POLL_TICK)
         }
         throw ExpectationFailure(
@@ -144,6 +145,7 @@ class Locator internal constructor(
         var lastTree: A11yNode? = null
 
         while (true) {
+            val last = deadline.hasPassedNow()
             val tree = app.runtimeSnapshot()
             lastTree = tree
             val selectorJson = encodeSelectorJson(selector)
@@ -171,7 +173,7 @@ class Locator internal constructor(
             }
             if (successPredicate(node)) return
 
-            if (deadline.hasPassedNow()) break
+            if (last) break
             delay(POLL_TICK)
         }
 
