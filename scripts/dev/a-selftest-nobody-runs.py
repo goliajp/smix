@@ -65,6 +65,8 @@ MIN_SELFTESTS = 10
 # action, so it has to appear in a `uses:`.
 CI_REQUIRED = {
     "three-readers-agree.test.py": "run",
+    # a standalone selftest script this scan does not discover on its own
+    "simctl-list-answers-in-time.selftest.sh": "run",
     "plugin-structure.test.py": "run",
     "plugin-capability-parity.test.py": "run",
     "discard-ledger.py": "run",

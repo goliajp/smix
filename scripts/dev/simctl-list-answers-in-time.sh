@@ -39,6 +39,8 @@ else
   said="a ${bound} s bound (smix's is ${smix_bound} s)"
 fi
 
+# xcrun's own stderr goes to the step log, not into the timing file
+exec 3>&2
 timing="$(mktemp)"
 trap 'rm -f "${timing:?}"' EXIT
 TIMEFORMAT=%3R
@@ -46,7 +48,8 @@ took=""
 n=0
 while [ "$n" -lt "$MAX_READS" ]; do
   n=$((n + 1))
-  { time xcrun simctl list devices -j >/dev/null 2>&1; } 2>"$timing"
+  echo "read $n: asking"
+  { time xcrun simctl list devices -j >/dev/null 2>&3; } 2>"$timing"
   rc=$?
   secs="$(tail -n 1 "$timing")"
   took="${took:+$took, }${secs} s"
