@@ -66,6 +66,9 @@ const ROSTER: &[&str] = &[
     "tap_at_norm_coord",
     "tap_burst",
     "tap_by_id",
+    // `tap` with how long to look for the target said by the caller;
+    // `tap` itself looks for the table's default and calls this.
+    "tap_for",
     "tap_with_mode",
     "tree",
     "wait_for",
