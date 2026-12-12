@@ -147,6 +147,13 @@ begun 2 s in still sees neither, then answers `404 { ok: false, error:
 "not_found", selector, saw }`, `saw` being what the looks found: `nothing
 took keyboard focus and no keyboard came up in 14 looks over 2.1 s`.
 
+A selector that names a field focuses the typable element it matches
+and types there. When nothing typable matches, the runner answers
+`404 { ok: false, error: "not_found", selector }` and types nothing; it
+does not focus some other field in its place. The host looks for a named
+field in the tree and taps it before it sends `/fill`, so it sends the
+`_focused_` selector, and a missing field fails on the host first.
+
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
 a11y-focus lookup. On iOS the header reaches the runner, which skips
 its focus-tap; on Android there is no header to send — `/input-text`
@@ -157,6 +164,11 @@ mode by not resolving. Different mechanics, same guarantee.
 
 Body: `{ selector: Selector | "_focused_", include?: IncludeScope }`
 Response: `{ ok: bool }`
+
+A selector that names a field clears the typable element it matches;
+when nothing typable matches, the runner answers `404 { ok: false,
+error: "not_found", selector }` and clears nothing. `_focused_` clears
+the field that holds focus.
 
 iOS only. The Android runner has `/clear-text` instead, because the
 work is different: there is no selector to resolve runner-side, and

@@ -314,6 +314,13 @@ To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
 
 - iOS: XCUI `typeText` after explicit field tap (focus + type).
+- A named field is looked for the way `tapOn` looks for its target, for
+  as long as `tapOn` looks, on both platforms. When it is not on screen
+  the step fails as `ELEMENT_NOT_FOUND` with the elements on screen and
+  nothing is typed anywhere. `smix fill`, MCP `smix_fill` and the SDK's
+  `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
+  selector that matched no field typed into the first text field on
+  screen instead.
 - iOS, typing into the focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks

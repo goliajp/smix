@@ -699,6 +699,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   propose` reports the first as `cause: "flow"` and a selector the proposal
   brought in as `cause: "host"`; the message is the same `propose:
   Emit(…)` sentence for both.
+- **An iOS fill or clear of a field that is not on screen fails instead
+  of typing into another field.** A `text:` selector (`smix fill`,
+  `smix_fill`, the SDK's `fill` / `clear`, `inputText` with
+  `localizedText:`) that matched no text field focused the first text
+  field on screen and typed there, answering ok. Every named field is now looked for as long as `tap` looks for its
+  target, and a miss is `ELEMENT_NOT_FOUND` with the elements on screen,
+  as on Android. A flow that relied on it names the field it means, or
+  taps it and then types with the scalar `inputText`.
 
 - **For the library crates: `Driver::tap_for` is the method an
   implementation writes, and `tap` is provided.** `tap_for(selector,

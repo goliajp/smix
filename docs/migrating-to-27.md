@@ -728,6 +728,14 @@ A directional swipe is the same gesture on iOS and Android now, from 70% to
 which travels further and faster; a list that moved a screenful in 26 moves
 less in 27. Use `scroll` to stop at an element.
 
+### A fill names the field it types into
+
+On iOS, `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` with a
+`text:` selector, and `inputText` with `localizedText:`, typed into the
+first text field on screen when no text field matched. In 27 they fail as
+`ELEMENT_NOT_FOUND`, as Android always did: name the field that is there,
+or tap it and type with the scalar `inputText: "…"`.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A
