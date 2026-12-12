@@ -2,7 +2,7 @@ use crate::*;
 
 impl IosDriver {
     /// Turn the watch's crown `rotations` times.
-    pub async fn rotate_crown(
+    pub(crate) async fn rotate_crown(
         &self,
         rotations: f64,
         velocity: Option<f64>,
