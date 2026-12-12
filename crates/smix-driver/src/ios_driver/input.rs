@@ -136,26 +136,23 @@ impl IosDriver {
             .map(|_| ())
     }
 
-    /// Clear the focused / matched input.
-    ///
-    /// Every selector, `focused` included, is looked for and tapped the
-    /// way [`Self::fill_for`] looks for a named field, then the field that took
-    /// focus is cleared in one request. A field the screen does not hold
-    /// fails as not found and nothing is cleared.
+    /// Clear the focused input, or look for and tap the named field first.
     pub async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        self.tap_the_field(selector, include, TargetLook::usual())
-            .await?;
-        sleep(Duration::from_millis(300)).await;
+        if !matches!(selector, Selector::Focused { .. }) {
+            self.tap_the_field(selector, include, TargetLook::usual())
+                .await?;
+            sleep(Duration::from_millis(300)).await;
+        }
         let focused = Selector::Focused {
             focused: True(true),
         };
         self.told(self.runner.clear(&focused, include).await)
-            .await?;
-        Ok(())
+            .await
+            .map(|_| ())
     }
 
     /// Tap the field `selector` names for focus, a match that takes text

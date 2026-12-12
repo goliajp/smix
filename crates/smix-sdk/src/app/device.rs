@@ -172,23 +172,27 @@ impl App {
         Ok(())
     }
 
-    /// Read text content from the matched element and write it to the
-    /// device pasteboard. Maps to maestro yaml `copyTextFrom:
+    /// Look for a matching element within the usual bound and write its
+    /// text to the device pasteboard. Maps to maestro yaml `copyTextFrom:
     /// <selector>`. Field priority follows the maestro iOS driver:
     /// `value → text → label`. All three empty raises
     /// `AssertionFailed` — no silent no-op.
     pub async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        let node = self.find_one(selector).await?.ok_or_else(|| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!(
-                    "copy_text_from: no element matched — {}",
-                    describe_selector(selector)
-                ),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            })
-        })?;
+        let node = self
+            .driving()?
+            .wait_for(selector, TargetLook::usual(), None)
+            .await
+            .map_err(|mut e| {
+                if e.code == FailureCode::Timeout || e.code == FailureCode::ElementNotFound {
+                    e.code = FailureCode::ElementNotFound;
+                    e.cause = e.code.usual_cause();
+                    e.message = format!(
+                        "copy_text_from: no element matched — {}",
+                        describe_selector(selector)
+                    );
+                }
+                e
+            })?;
         let extracted = node
             .value
             .clone()

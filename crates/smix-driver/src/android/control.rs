@@ -162,8 +162,6 @@ impl Driver for AndroidDriver {
         self.wait_for_inner(selector, timeout, include).await
     }
 
-    // === Act ===
-
     async fn tap_for(
         &self,
         selector: &Selector,
@@ -316,8 +314,9 @@ impl Driver for AndroidDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        // Host-resolve → tap to focus → the runner's one-request clear,
-        // the same one `fill` reaches once it already holds focus.
+        if matches!(selector, Selector::Focused { .. }) {
+            return self.clear_focused_field("clear", None).await;
+        }
         let ((nx, ny), rect) =
             resolve_rect_with_implicit_wait(self, selector, include, crate::TargetLook::usual())
                 .await?;

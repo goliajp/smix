@@ -25,12 +25,12 @@ type Calls = Arc<Mutex<Vec<String>>>;
 /// `assert_screenshot_inner` never decodes them on the strict-error or
 /// auto-record paths, so any bytes suffice. Call log is shared via `Arc`
 /// so the test keeps a handle after the device moves into the `App`.
-struct RecordingDevice {
+pub(crate) struct RecordingDevice {
     calls: Calls,
 }
 
 impl RecordingDevice {
-    fn new() -> (Self, Calls) {
+    pub(crate) fn new() -> (Self, Calls) {
         let calls: Calls = Arc::new(Mutex::new(Vec::new()));
         (
             Self {
@@ -110,8 +110,9 @@ impl DeviceControl for RecordingDevice {
         self.record("screenshot");
         Ok(b"opaque-not-a-real-png".to_vec())
     }
-    async fn pasteboard_set(&self, _udid: &str, _text: &str) -> Result<(), DeviceControlError> {
-        unimplemented!()
+    async fn pasteboard_set(&self, udid: &str, text: &str) -> Result<(), DeviceControlError> {
+        self.record(&format!("pasteboard_set {udid} {text}"));
+        Ok(())
     }
     async fn pasteboard_get(&self, _udid: &str) -> Result<String, DeviceControlError> {
         unimplemented!()
