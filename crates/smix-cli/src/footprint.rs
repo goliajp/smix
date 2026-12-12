@@ -32,19 +32,13 @@ fn simulator_pids(rows: &[ProcRow], udid: &str) -> Vec<u32> {
     out
 }
 
-/// The `qemu` process serving `emulator-<port>`.
+/// The `qemu` process serving `emulator-<port>`: the emulator itself,
+/// not a forked child still under its command line.
 fn emulator_pid(rows: &[ProcRow], serial: &str) -> Option<u32> {
-    let port = serial.strip_prefix("emulator-")?;
-    rows.iter()
-        .find(|r| {
-            r.cmd.contains("qemu-system")
-                && r.cmd
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .windows(2)
-                    .any(|w| w == ["-port", port])
-        })
-        .map(|r| r.pid)
+    smix_adb::emulators_of(rows)
+        .into_iter()
+        .find(|e| e.serial().as_deref() == Some(serial))
+        .map(|e| e.pid)
 }
 
 /// Bytes each running device holds, read from one look at the process
@@ -78,6 +72,8 @@ mod tests {
             (200, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/BBBB-2/data/var/run/launchd_bootstrap.plist"),
             (201, 200, "SpringBoard"),
             (300, 1, "qemu-system-aarch64-headless -avd phone -port 6554 -no-window"),
+            // a child of the tab's emulator before its exec, listed first
+            (302, 301, "qemu-system-aarch64-headless -avd tab -port 6584 -no-window"),
             (301, 1, "qemu-system-aarch64-headless -avd tab -port 6584 -no-window"),
         ]
         .into_iter()

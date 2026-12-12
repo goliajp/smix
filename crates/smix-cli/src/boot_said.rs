@@ -9,7 +9,7 @@
 //! after one more reading that has to come from the kernel the wait saw.
 
 use crate::CliError;
-use crate::outcome::{Device, Verified, changes, fields};
+use crate::outcome::{Device, Outcome, Verified, changes, fields};
 use smix_error::Cause;
 use std::process::ExitCode;
 
@@ -62,30 +62,43 @@ fn own_call_failed(id: &str, what: &str, e: &dyn std::fmt::Display) -> String {
     )
 }
 
+/// What the boot of an emulator left to say once it is up.
+pub(crate) struct Booted {
+    /// The boot id it answered with, or why it did not come up.
+    pub(crate) seen: Result<String, CliError>,
+    /// Why the process of an emulator smix started was not recorded.
+    pub(crate) unrecorded: Option<String>,
+}
+
 /// Do what smix does to an emulator once it is up, then read it once more
 /// and say `booted:` only if the kernel `seen` still answers as booted.
 pub(crate) async fn finish_emulator(
     simctl: &smix_simctl::SimctlClient,
     device: &str,
     serial: &str,
-    seen: Result<String, CliError>,
+    booted: Booted,
     unlock_pin: Option<&str>,
 ) -> Result<ExitCode, CliError> {
     let acted_on = crate::sim_read_back::device(device, serial);
+    let Booted { seen, unrecorded } = booted;
+    // said before any call below can fail: the process is outside smix's
+    // reach whether or not the boot is said
+    if let Some(why) = &unrecorded {
+        warn_unrecorded(why);
+    }
+    let unrecorded = unrecorded.as_deref();
     let seen = match seen {
         Ok(id) => id,
-        Err(e) => return Err(not_said(acted_on, e)),
+        Err(e) => return Err(not_said(acted_on, e, unrecorded)),
     };
     if let Err(e) = crate::boot_unlock::leave_unlocked(serial, unlock_pin).await {
         let why = own_call_failed(serial, "its lock screen is still in the way", &e);
-        return Err(not_said(
-            acted_on,
-            crate::boot_unlock::still_locked(&e, why),
-        ));
+        let locked = crate::boot_unlock::still_locked(&e, why);
+        return Err(not_said(acted_on, locked, unrecorded));
     }
     if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
         let why = own_call_failed(serial, SETTINGS, &e);
-        return Err(not_said(acted_on, CliError::said_of(&e, why)));
+        return Err(not_said(acted_on, CliError::said_of(&e, why), unrecorded));
     }
     let again = |why: String| {
         format!(
@@ -108,14 +121,31 @@ pub(crate) async fn finish_emulator(
     match held {
         Ok(reading) => {
             println!("booted: {serial}");
-            changes::SIM_BOOT
+            let result = changes::SIM_BOOT
                 .done(acted_on, Verified::read_as_asked(reading))
-                .after(&fields!({ "bootId": seen }))
-                .print();
+                .after(&fields!({ "bootId": seen }));
+            with_unrecorded(result, unrecorded).print();
             Ok(ExitCode::SUCCESS)
         }
-        Err(e) => Err(not_said(acted_on, e)),
+        Err(e) => Err(not_said(acted_on, e, unrecorded)),
     }
+}
+
+/// A boot whose emulator process was not recorded says why in its result,
+/// said or not: smix will not end that process by its pid.
+fn with_unrecorded(result: Outcome, unrecorded: Option<&str>) -> Outcome {
+    match unrecorded {
+        Some(why) => result.with(&fields!({ "processNotRecorded": why })),
+        None => result,
+    }
+}
+
+/// Say on stderr why the emulator's process was not recorded; the line
+/// written is returned.
+fn warn_unrecorded(why: &str) -> String {
+    let line = format!("warning: {why}");
+    eprintln!("{line}");
+    line
 }
 
 const SETTINGS: &str = "its settings were not read, or did not take this machine's defaults";
@@ -130,11 +160,11 @@ pub(crate) async fn finish_simulator(
     let acted_on = crate::sim_read_back::device(device, udid);
     if let Err(e) = crate::boot_record::enforce_registered_locale(simctl, device, udid).await {
         let why = own_call_failed(udid, "its registered locale was not put in place", &e);
-        return Err(not_said(acted_on, CliError::said_of(&e, why)));
+        return Err(not_said(acted_on, CliError::said_of(&e, why), None));
     }
     if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, udid).await {
         let why = own_call_failed(udid, SETTINGS, &e);
-        return Err(not_said(acted_on, CliError::said_of(&e, why)));
+        return Err(not_said(acted_on, CliError::said_of(&e, why), None));
     }
     let verified = crate::sim_read_back::simulator_booted(simctl, udid).await;
     println!("booted: {udid}");
@@ -143,13 +173,37 @@ pub(crate) async fn finish_simulator(
 }
 
 /// The boot is not said: the result carries why and whose failure
-/// `error` is, and the command fails with the same sentence.
-fn not_said(device: Option<Device>, error: CliError) -> CliError {
+/// `error` is, and the command fails with the same sentence. An emulator
+/// process that was not recorded is in it too.
+fn not_said(device: Option<Device>, error: CliError, unrecorded: Option<&str>) -> CliError {
     let why = error.to_string();
-    changes::SIM_BOOT
+    let result = changes::SIM_BOOT
         .done(device, Verified::No(why.clone()))
-        .failed(error.whose(), why)
-        .noted()
-        .print();
+        .failed(error.whose(), why);
+    with_unrecorded(result, unrecorded).noted().print();
     error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Verified, changes, warn_unrecorded, with_unrecorded};
+
+    #[test]
+    fn a_process_not_recorded_is_warned_of_with_its_reason() {
+        assert_eq!(
+            warn_unrecorded("which process emulator-6562 is was not recorded"),
+            "warning: which process emulator-6562 is was not recorded"
+        );
+    }
+
+    #[test]
+    fn a_process_not_recorded_is_in_the_boot_s_result() {
+        let result = changes::SIM_BOOT.done(None, Verified::No("not read".into()));
+        let said = with_unrecorded(result, Some("which process emulator-6562 is"));
+        let json = serde_json::to_value(&said).expect("a result serializes");
+        assert_eq!(json["processNotRecorded"], "which process emulator-6562 is");
+        let result = changes::SIM_BOOT.done(None, Verified::No("not read".into()));
+        let json = serde_json::to_value(with_unrecorded(result, None)).expect("serializes");
+        assert_eq!(json.get("processNotRecorded"), None);
+    }
 }

@@ -100,41 +100,77 @@ pub(crate) fn found_running(udid: &str, avd: String) -> Option<smix_lease::Resou
 
 /// Write down which process the emulator smix just started is: the one
 /// whose command line names the AVD and the port, with its start time.
-/// Only a process recorded here may later be ended by its pid.
-pub(crate) fn record_emulator_process(udid: &str, avd: &str, console: &std::path::Path) {
-    let Some(started) = identity_of(&smix_adb::emulator_processes(), avd, udid) else {
-        return;
-    };
-    let Ok(leases) = smix_capsule::runner::machine_leases() else {
-        return;
-    };
-    let row = smix_lease::Resource::Emulator {
-        avd: avd.to_string(),
-        console_log: Some(console.display().to_string()),
-        proc: Some(started),
-    };
-    if let Err(e) = smix_lease::store::add_resource(&leases, udid, row) {
-        eprintln!("warning: which process {udid} is was not recorded in the device ledger: {e}");
-    }
+/// Only a process recorded here may later be ended by its pid. `None` when
+/// it was recorded; otherwise the sentence saying which device's process
+/// was not recorded and why, for the boot's result.
+pub(crate) fn record_emulator_process(
+    udid: &str,
+    avd: &str,
+    console: &std::path::Path,
+) -> Option<String> {
+    let recorded = identity_of(&smix_adb::emulator_processes(), avd, udid).and_then(|started| {
+        let leases = smix_capsule::runner::machine_leases()?;
+        let row = smix_lease::Resource::Emulator {
+            avd: avd.to_string(),
+            console_log: Some(console.display().to_string()),
+            proc: Some(started),
+        };
+        smix_lease::store::add_resource(&leases, udid, row).map_err(|e| e.to_string())
+    });
+    recorded.err().map(|why| not_recorded(udid, &why))
+}
+
+/// The sentence for a process that was not recorded. A ledger error can
+/// end in its own full stop (a malformed ledger's does), which is not
+/// doubled.
+fn not_recorded(udid: &str, why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!(
+        "which process {udid} is was not recorded in the device ledger: {why}. \
+         smix will not end that process by its pid"
+    )
 }
 
 /// The identity of the emulator `running` lists for this AVD and serial,
 /// read from the process table, when the command line read with it names
 /// the same emulator: a pid listed a moment ago may be a child still under
 /// its parent's command line, or a pid since taken by another process.
+/// Otherwise why it is not that emulator's.
 fn identity_of(
     running: &[smix_adb::EmulatorProcess],
     avd: &str,
     udid: &str,
-) -> Option<smix_lease::ProcIdentity> {
-    let pid = started_for(running, avd, udid)?;
-    let read = smix_lease::holder::identify_checked(pid).ok().flatten()?;
+) -> Result<smix_lease::ProcIdentity, String> {
+    let of = format!("the emulator of {avd} on {udid}'s port");
+    let pid = started_for(running, avd, udid)
+        .ok_or_else(|| format!("no process in the process table is {of}"))?;
+    let read = match smix_lease::holder::identify_checked(pid) {
+        Ok(Some(read)) => read,
+        Ok(None) => {
+            return Err(format!(
+                "process {pid}, listed as {of}, had ended when read again"
+            ));
+        }
+        Err(e) => {
+            return Err(format!(
+                "process {pid}, listed as {of}, could not be read again: {e}"
+            ));
+        }
+    };
     let row = smix_lease::procinfo::ProcRow {
         pid,
         ppid: 0,
         cmd: read.cmd.clone(),
     };
-    started_for(&[smix_adb::emulator_process(&row)?], avd, udid).map(|_| read)
+    smix_adb::emulator_process(&row)
+        .and_then(|again| started_for(&[again], avd, udid))
+        .map(|_| read.clone())
+        .ok_or_else(|| {
+            format!(
+                "process {pid}, listed as {of}, read again runs `{}`, which is not that emulator",
+                read.cmd
+            )
+        })
 }
 
 /// The emulator process whose command line names exactly this AVD and the
@@ -148,7 +184,7 @@ fn started_for(running: &[smix_adb::EmulatorProcess], avd: &str, udid: &str) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{identity_of, started_for};
+    use super::{identity_of, not_recorded, record_emulator_process, started_for};
     use smix_lease::procinfo::ProcRow;
     use std::time::{Duration, Instant};
 
@@ -165,8 +201,20 @@ mod tests {
             avd: avd.clone(),
             port: Some("6560".into()),
         }];
+        let own = smix_lease::holder::identify_checked(std::process::id())
+            .expect("this process is readable")
+            .expect("this process runs")
+            .cmd;
         let read = identity_of(&before_exec, &avd, "emulator-6560");
-        assert_eq!(read, None, "an identity was read before the exec");
+        assert_eq!(
+            read,
+            Err(format!(
+                "process {}, listed as the emulator of {avd} on emulator-6560's port, \
+                 read again runs `{own}`, which is not that emulator",
+                std::process::id()
+            )),
+            "an identity was read before the exec"
+        );
 
         let dir = tempfile::tempdir().expect("a temp dir is available in tests");
         // read by the shell, never executed itself: its path is what makes
@@ -180,8 +228,7 @@ mod tests {
             .expect("sh runs");
         let until = Instant::now() + Duration::from_secs(10);
         let read = loop {
-            if let Some(read) = identity_of(&smix_adb::emulator_processes(), &avd, "emulator-6560")
-            {
+            if let Ok(read) = identity_of(&smix_adb::emulator_processes(), &avd, "emulator-6560") {
                 break read;
             }
             assert!(Instant::now() < until, "the stand-in was never listed");
@@ -194,6 +241,44 @@ mod tests {
             read.cmd.contains("qemu-system-stand-in") && read.cmd.contains(&avd),
             "the identity is not the stand-in's after its exec: {read:?}"
         );
+    }
+
+    /// A boot whose emulator is not in the process table under its AVD and
+    /// port says so in its result, naming the device: nothing is recorded,
+    /// and the ledger is not reached for.
+    #[test]
+    fn a_process_that_was_not_recorded_is_said_with_its_device() {
+        let avd = format!("never-started-{}-avd", std::process::id());
+        let said = record_emulator_process("emulator-6562", &avd, std::path::Path::new("console"));
+        assert_eq!(
+            said.as_deref(),
+            Some(
+                format!(
+                    "which process emulator-6562 is was not recorded in the device ledger: \
+                     no process in the process table is the emulator of {avd} on \
+                     emulator-6562's port. smix will not end that process by its pid"
+                )
+                .as_str()
+            )
+        );
+    }
+
+    /// A malformed ledger's error ends in a full stop of its own; the
+    /// sentence has one, not two.
+    #[test]
+    fn a_ledger_error_ending_in_a_full_stop_is_not_given_a_second() {
+        let error = smix_lease::store::LeaseError::Malformed {
+            path: "ledger.json".into(),
+            detail: "expected value".into(),
+        };
+        let why = error.to_string();
+        assert!(why.ends_with("start clean."), "{why}");
+        let said = not_recorded("emulator-6562", &why);
+        assert!(
+            said.ends_with("start clean. smix will not end that process by its pid"),
+            "{said}"
+        );
+        assert!(!said.contains(".."), "{said}");
     }
 
     #[test]

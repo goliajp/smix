@@ -10,6 +10,7 @@ use super::a_boot_is_held_before_smix_s_own_calls::{
     assert_held, readings_before_own_call, stamp_first_booted, stamp_first_own_call,
 };
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
+use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{LIST_FAILS, SIMULATOR, simulator};
 use super::every_command_answers_in_json::{EMULATOR, executable};
@@ -151,8 +152,12 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
         !stdout.contains("booted:"),
         "`booted:` was printed for an emulator that had left adb: {stdout}"
     );
-    let said = result(&out, "smix sim boot --json");
+    // the stand-in emulator exits at once, so its process is not recorded
+    let said = object(&out, "smix sim boot --json");
+    assert!(said["processNotRecorded"].is_string(), "{said}");
     assert_eq!(said["ok"], false, "{said}");
+    // a failed result carries its cause, whichever it is
+    assert!(said["cause"].is_string(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert!(
         said["why"]

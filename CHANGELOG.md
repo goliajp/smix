@@ -1509,6 +1509,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An emulator forking a child is counted once.** While an emulator had
+  forked a child that had not yet started another program, the process
+  table held two rows with the emulator's command line and smix read both
+  as emulators: `sim boot` / `sim budget` added the emulator's memory twice
+  and could refuse a boot that fits; `sim budget`'s `notCounted` could list
+  one emulator twice; `smix status`'s memory column could read the child
+  instead of the emulator and under-report. A process-table row whose
+  parent has the identical command line is that child and is left out.
+  smix-adb has `emulators_of`.
+
+- **`sim boot` says when it did not record an emulator's process.** When
+  the emulator `sim boot` started could not be found again in the process
+  table under its AVD and port (or the device ledger could not be written),
+  the boot said nothing and smix could later not end that process by its
+  pid. The result now has `processNotRecorded`, naming the device and why,
+  and the same sentence goes to stderr.
+
 - **A stdout that cannot be written ends smix with exit 1 and a sentence.**
   A write to stdout that fails for a reason other than a reader that
   stopped reading (a full disk, `/dev/full`) panicked, exit 101 with a

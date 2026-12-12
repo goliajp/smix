@@ -65,7 +65,7 @@ pub use boot_wait::{BootReading, same_boot};
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
-pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes};
+pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes, emulators_of};
 pub use emulator_start::EmulatorStartError;
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{

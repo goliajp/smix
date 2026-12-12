@@ -167,6 +167,8 @@ pub(crate) async fn boot_sim(
         } else {
             EmulatorState::WasOff
         });
+        // why the process of an emulator smix started was not recorded
+        let mut unrecorded = None;
         // the kernel that answered as booted, before any call of smix's own
         let seen = if !already {
             let book = load_registry().registry;
@@ -218,7 +220,7 @@ pub(crate) async fn boot_sim(
                 .await;
             match ready {
                 Ok(boot_id) => {
-                    boot_record::record_emulator_process(&udid, &avd, &console);
+                    unrecorded = boot_record::record_emulator_process(&udid, &avd, &console);
                     Ok(boot_id)
                 }
                 Err(e) => {
@@ -255,7 +257,8 @@ pub(crate) async fn boot_sim(
             boot_record::record_emulator_boot(&udid, claim, identity);
             boot_said::boot_id_now(&udid).await
         };
-        return boot_said::finish_emulator(&simctl, &device, &udid, seen, unlock_pin.as_deref())
+        let booted = boot_said::Booted { seen, unrecorded };
+        return boot_said::finish_emulator(&simctl, &device, &udid, booted, unlock_pin.as_deref())
             .await;
     }
     // Wait for the device to finish booting, not just to accept
