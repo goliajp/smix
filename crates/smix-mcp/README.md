@@ -35,6 +35,10 @@ smix runner up --device <udid> --soft
 
 ## Tools
 
+For the [selector tools that accept `timeoutMs`](../../docs/ai-guide/11-mcp.md#target-lookup-with-timeoutms),
+the default is 5 s for a named element and 20 s for scroll, and zero means
+one look. `smix_find` always looks once and refuses `timeoutMs`.
+
 **Look**
 
 | | |

@@ -52,6 +52,9 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
 
 ### Assertions (read-only checks; do not change app state)
 
+`assertNotVisible` waits up to 5 s for the element to leave. It passes
+on the first look that finds it absent.
+
 ```yaml
 - assertVisible: "Welcome"               # text literal
 - assertVisible:
@@ -224,6 +227,10 @@ one that stops.
 
 ### Tap / touch actions
 
+A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
+anchored `tapOn` gives its anchor the same time to appear. An explicit
+point is used directly.
+
 ```yaml
 - tapOn: "Submit"                        # text literal
 - tapOn:
@@ -332,6 +339,11 @@ one that stops.
 - hideKeyboard                           # dismiss soft keyboard
 ```
 
+`copyTextFrom` waits up to 5 s for its source to appear. A secret
+with an `ocrText:` target uses the same lookup and focus path as plain
+`inputText`. For `inputText`, `inputSecret` and `setText`, a missing OCR
+or anchored target fails as not found and sends no text.
+
 A secret is named, not written: `secret:` takes the name of an environment
 variable (`--env NAME=…` first, then the process environment), and the
 value never enters the flow. Wherever smix writes anything — a failure, its
@@ -407,6 +419,10 @@ otherwise put it in the next failure's saved tree.
     to: { x: 0.8, y: 0.5 }
 ```
 
+`scrollUntilVisible` with `timeout: 0` looks once and sends no swipe.
+With the default visibility settings it succeeds only when the element
+is already wholly in view.
+
 A swipe is one fixed gesture and takes no `duration`; the slow, held move
 is `drag`.
 
@@ -425,9 +441,9 @@ that ran and did the wrong thing.
 of the screen are the two things this form exists to keep apart, and one
 spelling meaning both is how a flow ends up measuring the display again.
 
-**It does not fall back to the screen.** If the element is not there, the
-step fails and says so — swiping across the middle of whatever is showing
-would do something the flow did not ask for and report it as done.
+A swipe with `over:` waits up to 5 s for that element. For an
+`ocrText:` target, both ends use the box from the same OCR read. If the
+element is absent at the end of the lookup, the step fails without a swipe.
 
 Reported by a consumer who had a nameable timeline and still had to
 measure it: 45.3–50.5% of screen height on Android, 47.7–53.2% on iOS,
@@ -470,7 +486,8 @@ gesture.
 ```
 
 - Give exactly one of `over:` or `at:`, and exactly one pair of `from`/`to`
-  or `fromSpan`/`toSpan`.
+  or `fromSpan`/`toSpan`. With `over:`, the pinch waits up to 5 s for
+  the named element.
 - With `from`/`to`, the larger factor puts the fingers 0.6 of the
   screen's shorter side apart and the other end is scaled down from it:
   `from: 1, to: 3` is 0.2 → 0.6.
@@ -855,6 +872,9 @@ the device in front of you is a no-op there, not an error.
   screen's tree, and a tap into it waits until it has been on screen for
   0.7 s, since one that is still sliding in drops the touch. Tapping it
   brings the app forward with whatever the notification opens.
+  For a title-only tap on a visible banner, use this `tapOn` form.
+  The [CLI notification tap](05-cli.md#pushes-and-notifications-smix-sim-push-smix-sim-notification)
+  waits for a delivery record for the specified app on iOS.
 - **Asserting it**: `assertVisible: "Your parcel is on its way"` passes on
   the words of an iOS banner (title, body) when the app's tree has none,
   and says so in the run's warnings; on Android the heads-up's words are
@@ -1155,7 +1175,13 @@ what to write instead; none of them quietly matches nothing.
 The verbs that fire OCR, and what they do with it:
 
 - `extendedWaitUntil.visible` — polls tree + OCR per iteration until timeout.
-- `tapOn` with `fallback: [..., ocrText]` — walks the whole chain within one 5 s bound, every layer looked at once a pass, before failing, closing tap-vs-mount races.
+- `tapOn` walks a [fallback chain](03-selectors.md#11-fallback-chain)
+  within a single 5 s lookup bound, with or without `ocrText:`. Each
+  pass looks at the layers in order and stops at the first present one.
+  A point goes last and is used only after the bound expires with no
+  other hit. At a zero bound it follows the first pass. A point before
+  another layer is a parse error. The [run report](05-cli.md#output-formats)
+  and console show `chainHit` on a hit, miss or failure.
 - `scrollUntilVisible` — every look reads the tree first, then each `ocrText` the selector names, in the chain's order (off-screen items dropped from a degraded a11y tree are still found by OCR once scrolled into view).
 - `runFlow.when.visible` / `when.notVisible` — the gate check fires OCR.
 

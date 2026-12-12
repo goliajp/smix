@@ -125,8 +125,12 @@ A command that checks the screen against something the caller supplied fails whe
 
 **Trigger**: a selector matched zero elements after implicit-wait timeout.
 From `smix tap` the message ends with how long it looked, `(looked once)`
-or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the same in
-`--json`; `--timeout-ms` changes how long.
+or `(looked for up to <ms> ms)`. The CLI puts `lookedMs` and
+`lookedOnce` in `--json`. Bounded MCP selector tools put the same
+fields in error `data` when the target lookup ends without a match.
+A flow's fallback chain reports `chainHit` and its pass count in the
+[run report](05-cli.md#output-formats). A chain miss also says how long
+it was looked for.
 
 **Common causes**:
 1. Typo in the testid/text
@@ -720,8 +724,10 @@ code stays `DRIVER_ERROR`; the hint is the same on both platforms.
 app's delivered list. The notification and popup commands look every
 100 ms for up to 5 s by default. Use `--timeout-ms` to set the wait your
 script needs. On iOS a banner with the requested title can appear while
-the list has no delivery for the app. To act on the visible banner by
-title, use [YAML `tapOn`](02-yaml-reference.md#notifications).
+the list has no delivery for the app. If the list still has no matching
+delivery at the deadline, the command fails without a touch, even if the
+banner disappeared. To tap the visible banner by title, use
+[YAML `tapOn`](02-yaml-reference.md#notifications).
 
 ```bash
 smix sim notification tap --device <device> --app <bundle> --title "Order shipped" --timeout-ms 3000
@@ -735,6 +741,10 @@ included, and exits 2 without asking the runner anything when it is given
 `--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
 <selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
 look once, drop the flag.
+
+`smix_find` and YAML `runFlow.when` also make a single check.
+`smix_find` refuses `timeoutMs` and points to `smix_assert_visible`.
+For a YAML wait, use `extendedWaitUntil` before evaluating the condition.
 
 ## Common failure patterns + fixes
 

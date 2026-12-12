@@ -151,12 +151,15 @@ port was not used.
 ### Notification tap on iOS requires an app delivery record
 
 `smix sim notification tap --app <bundle> --title <title>` now waits for the
-specified app's delivered list to contain the notification. An iOS simulator
-banner can show without a delivery record, and SpringBoard does not identify
-the banner's bundle. If only a same-title banner is visible when the wait
-ends, the command exits 1 with `cause: "flow"` and sends no touch. It
+specified app's delivered list to contain the notification. It waits up to
+5 s by default. Use `--timeout-ms` to set the delivery deadline, or zero
+for one lookup. An iOS simulator banner can show without a delivery
+record, and SpringBoard does not identify the banner's bundle. If only
+a same-title banner appears and no matching delivery arrives before the
+deadline, the command exits 1 with `cause: "flow"` and sends no touch. It
 previously touched the banner and reported `after.bannerOnScreen: false`
-when the banner went away. To tap a visible banner by title, use the
+when the banner went away. A title-only banner disappearing does not
+count as success in 27. To tap a visible banner by title, use the
 [YAML `tapOn` step](ai-guide/02-yaml-reference.md#notifications), for example
 `- tapOn: "Order shipped"`.
 
@@ -187,12 +190,48 @@ find` looks once and refuses `--timeout-ms` with exit 2 and the sentence
 `smix wait-for <selector> --timeout-ms <ms>` ``; a script that wants to wait
 for an element uses `wait-for`.
 
-`smix tap` gained `--timeout-ms` too, for every selector. Without it
-nothing changes: an id, text, label or role is looked for for 5 s and an
-`ocrText:` selector once, as in 26. A tap whose element was not there now
-ends its `message` with `(looked once)` or `(looked for up to <ms> ms)` and has
-`lookedMs` and `lookedOnce` beside it in `--json`; a script that matched
-the whole message matches its start instead.
+`smix tap` gained `--timeout-ms` for named targets. Tree and `ocrText:`
+selectors now use the same 5 s default. To keep the previous single OCR
+look, pass `--timeout-ms 0`. Point taps refuse the flag. A tap that
+missed now ends its `message` with `(looked once)` or
+`(looked for up to <ms> ms)`, with `lookedMs` and `lookedOnce` beside
+it in `--json`. Scripts that matched the whole message can match its
+start instead.
+
+### Fallback chains share one wait
+
+A `tapOn` chain used to run each layer as an ordinary tap, which could
+spend 5 s per layer. A chain without OCR made only one pass. In 27, the
+chain has one 5 s target lookup bound. Every pass tries the layers in
+order and stops at the first one present. When two layers are present
+on that pass, the earlier one wins. A covered target counts as absent.
+
+Place a point at the end of the list. A point before another layer is
+a parse error. The last point is used when the bound expires and no
+element was found, or after the first pass if the bound is zero. A
+chain with only a point taps it immediately.
+
+Readers of `smix run --json` and `run-summary.json` can use
+[`chainHit`](ai-guide/05-cli.md#output-formats) for every walked
+chain, on successful and failed runs. The console trace now names
+layers as `fallback[0]`, `fallback[1]` and so on, replacing `L1`,
+`L2` and the following labels.
+
+### `SMIX_TAP_OCR_POLL_MS` is gone
+
+Remove this environment variable. A run that sees it set says that it
+has no effect. OCR and tree layers share the fixed chain lookup bound
+and polling cadence. Use `timeoutMs` to change the bound for a chain
+tap in MCP, or `--timeout-ms` for a single-selector CLI tap. A YAML
+`tapOn` step does not yet expose a `timeout:` key. To wait longer for
+a target before tapping in a flow, use `extendedWaitUntil`.
+
+### Scroll with a zero timeout
+
+`scrollUntilVisible: { timeout: 0, … }` and a `smix_scroll` target
+with `timeoutMs: 0` look once and send no swipe. With the default
+visibility settings an element already wholly in view succeeds.
+Otherwise the failure says it looked once and did not swipe.
 
 ### Commands merged, renamed and removed
 
@@ -763,7 +802,9 @@ whatever held focus; tap the hidden field and type with `inputText: "…"`
 instead, and send `Input-Dispatch-Mode` as `a11y` or `key-events` only
 (`InputDispatchMode::Auto` is gone, and both runners answer an unknown value
 `400`).
-On Android, `--force-key-events` now refuses an `inputText` step with
+On Android, the tap point and the bounds used to check focus come from
+the same tree read that found the field. `--force-key-events` now
+refuses an `inputText` step with
 `method: setText`, and any text that is not plain ASCII, with `400` and
 enters nothing, where it set such text on the field; drop the flag for such
 text.
@@ -924,6 +965,50 @@ was done, so nothing was read. `smix_press_key` is verified by the focused
 element being another one after the key, where the runner reports the
 keyboard state, and takes a combination such as `shift+tab`.
 
+Eight MCP selector tools now honour a caller's `timeoutMs`.
+`smix_find` refuses it by name and tells callers to use
+`smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)
+for where to put the field and each default. `smix_assert_not_visible`
+now waits up to 5 s for the element to leave and succeeds on the first
+look if it is already absent. Use `timeoutMs: 0` for the old single
+look. A fallback-chain tap shares one 5 s default wait, and the result
+or error carries `chainHit`.
+
+## Rust SDK methods now take a target lookup duration
+
+Pass a final `look_for: Duration` argument to these `smix_sdk::App`
+methods. `smix_sdk::TargetLook::usual()` gives the usual 5 s target
+lookup. `Duration::ZERO` makes a single look, including when preserving
+the old single-look absence check.
+
+| Method | Arguments after `&self` |
+|---|---|
+| `tap` | `selector, look_for` |
+| `tap_then_capture` | `selector, look_for` |
+| `tap_by_text_ocr` | `text, locales, look_for` |
+| `long_press` | `selector, duration, look_for` |
+| `fill` | `selector, text, look_for` |
+| `locate` | `target, look_for` |
+| `drag_between` | `from, to, hold_ms, duration_ms, release_ms, look_for` |
+| `assert_visible` | `selector, look_for` |
+| `assert_not_visible` | `selector, look_for` |
+
+An absence assertion succeeds at the first look where the target is
+absent. The issued-action ledger omits taps and fills that failed
+because their named target was never found.
+
+## Swift, Kotlin and TypeScript target lookup
+
+The existing tap timeout now controls how long the SDK looks for a
+target. Fill gains an optional timeout. All three SDKs default to 5 s
+and treat zero as one look. Calls that omit the timeout still compile.
+
+| SDK | Tap | Fill |
+|---|---|---|
+| Swift | `app.tap(selector, timeout: .seconds(2))` | `app.fill(selector, value, timeout: .seconds(2))` |
+| Kotlin | `app.tap(selector, timeout = 2.seconds)` | `app.fill(selector, value, timeout = 2.seconds)` |
+| TypeScript | `app.tap(selector, { timeoutMs: 2000 })` | `app.fill(selector, value, { timeoutMs: 2000 })` |
+
 ## Maestro steps in Rust
 
 The 61 named-field variants of `smix_adapter_maestro::Step` now each wrap a
@@ -960,6 +1045,14 @@ and takes a third argument, `look_for: Duration`, how long to look for the
 element; `tap` is provided and passes `TargetLook::usual()`. A caller of
 `smix_sdk::tap_then_capture_with` passes the same bound as its third
 argument.
+
+Implement `long_press_for(selector, duration, include, look_for)` and
+`fill_for(selector, text, include, clear_first, look_for)` in place of
+`long_press` and `fill`. The trait provides the old caller methods
+with `TargetLook::usual()`. Use
+`smix_driver::locate_for(places, target, look_for)` in place of
+`smix_driver::locate`. For drag, both ends share one lookup, and the
+centre of the visible part of a clipped tree element is used.
 
 ## Rust clients that check the identity of a runner
 

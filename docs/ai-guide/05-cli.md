@@ -2,6 +2,20 @@
 
 > Every subcommand + flag of the `smix` binary. Reference, not tutorial — for tutorial see [01-quickstart.md](01-quickstart.md).
 
+## Looking for a target
+
+An action that names an element looks for it first. Tree selectors and
+`ocrText:` have a 5 s default target lookup. Set `--timeout-ms` on `tap`,
+`sim notification tap` or `system-popup-action`, `timeoutMs` on the
+[MCP selector tools](11-mcp.md#target-lookup-with-timeoutms), a duration on
+the [SDK methods](09-sessions.md#rust-sdk), or `timeout:` on YAML steps
+that expose it, such as `scrollUntilVisible`. A bound of zero means one
+look. An explicit point is used directly. When a tap or text target is
+absent, the action fails without tapping or typing elsewhere. A scroll
+can swipe while looking for its target. For a snapshot
+of the current screen, `smix find`, `smix_find` and `runFlow.when` look
+once and refuse a supplied lookup bound by name.
+
 ## `--json` on every command
 
 Every command takes `--json` and then prints one JSON object on stdout
@@ -334,7 +348,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app at every look for 0.5 s (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
 | `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
-| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A same-title banner without a delivery record for the specified app fails without a touch | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
+| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. The command waits up to `--timeout-ms` (5 s by default) for the specified app's delivery. A same-title banner alone fails without a touch at the deadline, even if the banner disappears | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
 | `sim unregister` | the registry, read again from disk, no longer has the alias. The files kept by the id of a device whose last alias this was are removed and looked for again before the result is printed | — |
@@ -594,7 +608,7 @@ codes of its own.
   runner answering, a device somebody else holds) prints `ok`, `flow`,
   `runOutcome`, `cause` (whose failure it is: `flow` for a file that is
   written wrong, `host` for one that could not be read or a runner that did
-  not answer) and `error`, so several flows always give one object each.
+  not answer), `error` and `chainHit: []`. Each flow gets one object.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.
@@ -603,6 +617,29 @@ codes of its own.
   the path of the flow that stopped the run, as it was given. It did not
   fail, so it has no `ok` and no `cause`: the failed flow's object and the
   exit code carry the failure. Read `runOutcome` before `ok`.
+- A successful or failed flow has a top-level `chainHit` list in
+  `--json` and in any `run-summary.json` it writes. A failure before
+  the first step has `chainHit: []`. A `notRun` entry has no such field. Each entry names
+  the step that walked a fallback chain, its zero-based layer, the
+  selector as shown in failure messages, the one-based pass and the
+  outcome. The list is empty if no step walked a chain. A miss records
+  how many passes were walked and has a null layer and selector, even
+  if an optional step skipped. When a layer failure ends the chain,
+  the entry names that layer and the run's failure explains the error.
+  Step numbers may repeat in `repeat` or `retry`. With `--debug-output`,
+  read `steps[].chainHit` in `run-summary.json`. It omits `step` and
+  gives the last chain result for that step number. The top-level list
+  keeps every occurrence. On an SDK step failure stdout has the list
+  but no `steps` array.
+
+  ```json
+  [
+    {"step": 2, "layer": 1, "selector": "{ id=\"b\" }", "pass": 3, "outcome": "hit"},
+    {"step": 4, "layer": null, "selector": null, "pass": 24, "outcome": "missed"},
+    {"step": 5, "layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}
+  ]
+  ```
+
 - `--junit` with `--parallel` exits 2: each device's run would print a
   document of its own.
 - `--junit` prints one JUnit XML document once every flow has run. A flow
@@ -947,13 +984,14 @@ installed: app-debug.apk on emulator-5554
 smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow      # no prompt; deny, reset
 smix sim push --device <DEVICE> --app <BUNDLE> --payload push.json   # or `--payload -` for standard input
 smix sim notification list --device <DEVICE> --app <BUNDLE> [--json]
-smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped"
+smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped" # wait for this app's delivery
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --index 0 # 0 is the newest in `list`
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped" --timeout-ms 3000   # set a shorter delivery wait
 ```
 
-Simulators and emulators. A phone's are its owner's; on a phone a flow can
-still `tapOn` a banner that is on screen.
+These shell commands target simulators and emulators. To tap a visible
+banner by title in a flow, use [YAML `tapOn`](02-yaml-reference.md#notifications)
+with its title, including on a phone.
 
 - **`push`** delivers the whole payload as it is, nested keys included. On a
   simulator it is an APNs payload (`aps` and the app's own keys, 4096 bytes
@@ -1001,8 +1039,10 @@ still `tapOn` a banner that is on screen.
   delivered notifications, which the one tapped has to have left (nothing
   says which app is in front on a simulator). On iOS, if only a same-title
   banner is visible at the end of the wait, without a delivery record for
-  the specified app, the command fails without a touch. To tap a banner
-  by title, use the [YAML `tapOn` step](02-yaml-reference.md#notifications).
+  the specified app, the command fails without a touch. The disappearance
+  of that banner does not count as opening the notification. To tap a
+  visible banner by title, use the [YAML `tapOn` step](02-yaml-reference.md#notifications),
+  for example `- tapOn: "Order shipped"`.
 
 ### A simulator's hardware keyboard (`smix sim keyboard`)
 
@@ -2545,8 +2585,9 @@ legally contain any character. Left out, the recogniser decides for itself.
 `ocrText:` reads the screen with Apple Vision instead of the accessibility
 tree — for a canvas, an image of text, anything the tree cannot see. It
 costs a vision pass, so reach for it after the others. `tap`, `find` and
-`wait-for` take one; `fill` and `scroll` refuse it, because an OCR hit is
-where text was one look ago, not a field or an anchor.
+`wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
+it because an OCR hit describes pixels on screen and has no input field
+to read back.
 
 `point:` is the last resort — `point:50%,80%`, or the same point written
 `point:0.5,0.8`. A fraction of the viewport, never pixels, because a flow
@@ -2563,7 +2604,7 @@ smix tap id:home-increment-btn
 smix tap "text:Submit"
 smix tap id:play-btn --then-screenshot /tmp/bar.png   # tap and frame, one command
 smix tap id:submit --timeout-ms 2000       # look for it at most 2 s; 0 looks once
-smix tap "ocrText:Continue" --timeout-ms 3000   # OCR looks once unless given a time
+smix tap "ocrText:Continue" --timeout-ms 3000   # override OCR's 5 s default
 
 smix find id:home-counter-label            # prints exists=<bool>, exits 0 either way; one look
 smix wait-for id:loading-spinner --timeout-ms 5000    # milliseconds
@@ -2605,25 +2646,36 @@ smix system-popup-action <popup-id> <button-id>
 smix system-popup-action <popup-id> <button-id> --timeout-ms 2000   # a popup still on its way
 ```
 
-`tap` looks for the element before it touches it. Left out,
-`--timeout-ms` depends on the selector: an id, text, label, role or any
-other selector the tree resolves is looked for for 5 s, as a flow's
-`tapOn` is, and an `ocrText:` selector is looked for once. With
-`--timeout-ms <ms>` either kind is looked for at most that long and touched
-as soon as it is there; `0` looks once. The meaning is the same on iOS and
-Android. The bound is all the looking a tap does: finding the element, and
-aiming at it again when it had moved, left or been covered by the moment of
-the touch. Waiting for an element that is still moving to stop is not
-counted in it. A tap whose element was not there when the looking ended fails
-with a `message` that ends `(looked once)` or `(looked for up to <ms> ms)`, and
-with `lookedMs` (how long it looked) and `lookedOnce` beside it; an
-`ocrText:` miss is a `TIMEOUT` with the same two fields. A `point:` is
-touched where it is and refuses `--timeout-ms`.
+`tap` looks for tree and `ocrText:` targets for up to 5 s by default on
+both iOS and Android. With `--timeout-ms <ms>`, a touch starts as soon as
+the target is there. The bound covers finding it and aiming again if it
+moved, left, or was covered as the touch was about to go out. A last read
+can finish after the bound, and waiting for a moving element to settle
+has its own limit. A miss carries a `message` ending in `(looked once)`
+or `(looked for up to <ms> ms)`, plus `lookedMs` and `lookedOnce` in
+JSON. An `ocrText:` tap miss is a `TIMEOUT` with the same two fields.
+A `point:` is touched where it is and refuses `--timeout-ms`.
 
-`system-popup-action` reads the popup list once before the press, or with
-`--timeout-ms <ms>` every 100 ms until the popup is in it or that time has
-passed, and presses either way; a popup the runner does not have fails as
-before.
+`drag` looks for both endpoints within one 5 s bound when either is an
+element, including `ocrText:`. It aims at the centre of the visible part
+of a partly off-screen tree element. `long-press` looks for a named
+target, including `ocrText:`, for up to 5 s before pressing.
+
+On iOS, smix retries a tree read whose runner did not answer for up to
+5 s, even with a one-look target lookup. This is a transport retry
+within one read.
+
+A flow tap with `dispatch: xcui` or `dispatch: daemonProxy` can still
+take about 12 s or 8 s respectively. Those iOS dispatches can spend time
+looking or sending the touch inside the runner, beyond the host's lookup
+bound. The extra time is up to about 7 s for `xcui` and 3 s for
+`daemonProxy`.
+
+`system-popup-action` reads the popup list every 100 ms for up to 5 s by
+default. Use `--timeout-ms <ms>` to change the wait or `--timeout-ms 0`
+to read once. The runner makes the press attempt when that wait ends or
+the popup is found. If the runner has no such popup or button, it fails
+naming both ids.
 
 With `--device`, each of these first checks that the runner port reaches
 that device, and refuses before sending anything when it reaches another:

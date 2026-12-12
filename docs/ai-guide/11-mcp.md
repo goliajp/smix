@@ -99,7 +99,7 @@ What driving actually looks like:
 ```
 smix_launch_app { "bundleId": "com.example.app" }
 smix_describe                                        → what's on screen
-smix_tap        { "id": "tab-form" }
+smix_tap        { "id": "tab-form", "timeoutMs": 2000 }
 smix_tap        { "id": "form-email-input" }
 smix_fill       { "target": { "id": "form-email-input" }, "text": "alice@example.com" }
 smix_press_key  { "key": "return" }
@@ -126,8 +126,8 @@ Every element-facing tool takes the same shape. Exactly one of:
 | `{ "role": "button", "name": "Reload" }` | Kind, optionally narrowed. |
 | `{ "ocrText": "Submit" }` | Read off the pixels. Slower than the tree. |
 | `{ "ocrText": "Zulassen", "locales": ["de"] }` | Which languages to read it in. |
-| `{ "fallback": [ … ] }` | Ways to name the same thing, tried in order, first hit wins. |
-| `{ "point": "50%,80%" }` | A place, not a thing. Only `smix_tap` takes one. |
+| `{ "fallback": [ … ] }` | Ways to name the same thing. In each pass, the first present layer wins. |
+| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_long_press` or either end of `smix_drag`. |
 
 `locales` is worth naming whenever the text is not English. Left out, the
 recogniser works out the language itself; told the wrong one it does not fail,
@@ -136,17 +136,24 @@ word is plainly on. Android refuses a
 script it cannot read rather than reporting the screen: its recogniser ships
 the Latin package only.
 
-`fallback` is the one to reach for when a name might not hold: each entry is a
-whole selector, so `[{"id":"submit"},{"text":"Send"},{"point":"50%,90%"}]`
-survives a missing testID and a copy edit without you looking first and
-choosing. `point` may only be last — a coordinate always hits, so anything
-after it would never be tried, and a chain with a dead tail reads as a plan
-and is not one.
+Put `timeoutMs` beside the selector keys in the slot shown below. It sets
+the wait for the tool and does not help identify the element.
 
-`point` is a fraction of the viewport, never pixels: `"50%,80%"`, or the same
-place written `"0.5,0.8"`. Only tapping takes one — nothing is named at a
-coordinate, so `smix_find`, the asserts, `smix_fill` and `smix_scroll` refuse
-it and say so rather than answering about somewhere you did not ask.
+A tap or visible assertion walks a `fallback` chain within one bound, 5 s
+by default. Each pass looks at the layers in order and stops at the first
+hit. If two layers are present on that pass, the earlier one wins. No
+layer gets its own wait. For `smix_tap`, a point must come last, even in a
+nested chain. The tap uses it only after the bound is spent with no other
+hit, or after one pass with `timeoutMs: 0`. A chain of only a point taps it
+immediately. The assertions refuse points, including point layers.
+`smix_tap_then_screenshot` requires a tree element. A point or an
+`ocrText` selector on its own is invalid. In a chain, reaching a point
+or matching an OCR layer returns `INVALID_PARAMS` without error data.
+
+`point` is a fraction of the viewport, as in `"50%,80%"` or `"0.5,0.8"`.
+A bare point takes no wait. `smix_tap` and `smix_long_press` refuse
+`timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
+points and applies it to the element end when the other end is a point.
 
 Ids survive copy edits and translation. Text does not — a flow written against
 `{"text": "Submit"}` breaks when someone changes the button to "Send", and
@@ -206,12 +213,63 @@ what it did before 4.3.
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
 **Device** — `smix_devices` · `smix_use` · `smix_release`
 
-`smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
-decide what to do next, `assert` when absence is a problem. `smix_find`
-looks once and takes no `timeoutMs` (`smix_find` refuses a parameter it
-does not know), as the CLI's `find` refuses `--timeout-ms`. The CLI's
-`sim notification tap` and `system-popup-action`, which take `--timeout-ms`,
-have no MCP tool.
+### Target lookup with `timeoutMs`
+
+| Tool | `timeoutMs` | Default | Use instead |
+|---|---|---|---|
+| `smix_assert_not_visible` | Honours | 5 s | — |
+| `smix_assert_visible` | Honours | 5 s | — |
+| `smix_drag` | Honours | 5 s | — |
+| `smix_fill` | Honours | 5 s | — |
+| `smix_find` | Refuses | One look | `smix_assert_visible` |
+| `smix_long_press` | Honours | 5 s | — |
+| `smix_scroll` | Honours | 20 s | — |
+| `smix_tap` | Honours | 5 s | — |
+| `smix_tap_then_screenshot` | Honours | 5 s | — |
+
+Give `timeoutMs` at the root for the tap tools and the assertions, inside
+`target` for fill, long press and scroll, and inside `from` or `to` for
+drag. Drag shares one bound across both ends. If you set it on both ends,
+the values must match. Zero means one look. For scroll, that look succeeds
+if the element is wholly in view and fails as not found otherwise. It sends
+no swipe. An already absent element passes `smix_assert_not_visible` on
+the first look, even with a positive bound. Use `smix_find` for a true/false
+answer about what's on screen now.
+
+For a fallback chain, `smix_tap`, `smix_tap_then_screenshot` and
+`smix_assert_visible` name the hit in their text and include `chainHit`
+beside `lookedMs` and `lookedOnce` in the structured result. `lookedMs`
+is the total time spent looking. For a chain that missed or stopped on a
+layer failure, `chainHit` goes in the error's `data`. A miss also carries
+`lookedMs` and `lookedOnce`. The object
+always includes `outcome` and uses zero-based layer indices:
+
+```json
+[
+  {"layer": 1, "selector": "{ id=\"b\" }", "pass": 3, "outcome": "hit"},
+  {"layer": null, "selector": null, "pass": 11, "outcome": "missed"},
+  {"layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}
+]
+```
+
+For example, a single pass with no match returns this error `data`:
+
+```json
+{"chainHit": {"layer": null, "selector": null, "pass": 1, "outcome": "missed"}, "lookedMs": 28, "lookedOnce": true}
+```
+
+A runner error on the first layer returns this `data`:
+
+```json
+{"chainHit": {"layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}}
+```
+
+On a miss, `pass` is the number of passes walked. On a failure, the
+object names the layer that failed. An invalid selector or unsupported
+point layer is refused as a parameter error. A successful single-selector
+`smix_assert_visible` answers with text only. `smix_assert_not_visible`
+reports absence without `chainHit`. The CLI's `sim notification tap`
+and `system-popup-action` have no MCP equivalent.
 
 ### What a tool that changes something answers
 
@@ -238,7 +296,8 @@ read in the CLI guide, under "The result of a command that changes something".
 
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
-| `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
+| `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
+| `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |

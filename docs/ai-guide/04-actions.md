@@ -199,10 +199,26 @@ before it acts.
       - ocrText: "Skip"           # tier 3 — Vision (iOS) / ML Kit (Android)
 ```
 
-- Each tier is probed in order; first hit taps. OCR taps at the recognized text's bounding-box center via native event synthesize.
-- The whole chain is walked within one 5 s bound: each pass looks at every layer once, in order, and the first layer that is there is tapped. When two layers are there at the same look the earlier one wins; the earlier one gets no more time than the later one. A `point` may only be the chain's last layer and is touched only when the bound is spent with no other layer there.
-- On full miss the failure hint carries the last pass's per-layer trace (`fallback[0] …: MISS; fallback[1] …: MISS; fallback[2] …: MISS`) naming exactly which tiers were probed.
-- One OCR call is ~500 ms on-sim; keep at least one cheap tree tier ahead of `ocrText`.
+Each pass tries the layers in order and stops at its first hit, even
+when the chain has only tree selectors. The whole `tapOn` chain has
+one 5 s lookup bound. A covered layer counts as absent. An OCR hit
+uses the centre of the recognized text's box. A layer that uses the
+iOS `tap_xcui` route can also wait inside the runner, up to about 7 s
+in a pass. Put a point last. It is used only when the lookup ends with
+no other hit, or after the first pass at a zero bound. The flow parser
+refuses a point before any other layer.
+
+The [run report](05-cli.md#output-formats) records every walked chain
+as `chainHit` with a zero-based `layer`, the displayed `selector`, a
+one-based `pass` and an `outcome`:
+
+- A hit names the layer, such as `chainHit: fallback[1] { id="b" }, pass 3`
+- A miss has null `layer` and `selector`, including on an optional skip.
+  The console says `chainHit: no layer after N passes`. The failure hint
+  gives the last pass's per-layer trace, such as `fallback[0] …: MISS`
+- A layer failure, such as a runner error, a touch that misses or a
+  failed last-resort touch, names the layer on the console:
+  `chainHit: failed at fallback[0] { id="a" }, pass 1`
 
 ### Double tap
 
@@ -321,6 +337,10 @@ already have: `tapOn` it, then the scalar form.
   `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
   selector that matched no field typed into the first text field on
   screen instead.
+- `inputSecret` into an `ocrText:` target uses the same lookup and focus
+  path as `inputText`. If the OCR or anchored target is absent, those
+  steps and `setText` fail before typing. `copyTextFrom` waits up to 5 s
+  for the source element.
 - iOS, typing into the focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks
@@ -333,6 +353,9 @@ already have: `tapOn` it, then the scalar form.
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
   step fails as nothing to type into. `tapOn` the field first.
+- Android, with a named field: the tree read that finds the field also
+  supplies the tap point and the bounds used to check focus. Key-events
+  dispatch changes how the characters are sent after that lookup.
 - Android read-back: the runner checks that the characters arrived
   before answering. A field that masks its contents cannot be asked
   that question — its accessibility node reports one bullet per
@@ -626,6 +649,8 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - The scroll also waits for the content to stop: a list is still gliding
   after a swipe, and a tap sent into the glide is spent stopping it.
 - `timeout` (default 20 s) is the only limit. There is no swipe count.
+  With `timeout: 0` the step looks once without a swipe. With the default
+  visibility settings it succeeds only if the element is wholly in view.
 - Failure says how much of the element the last look saw, and what was asked
   for — or that it never appeared.
 - `speed` and `waitToSettleTimeoutMs` (maestro) are **refused by name**: one

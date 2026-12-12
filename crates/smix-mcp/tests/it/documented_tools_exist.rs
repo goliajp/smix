@@ -179,3 +179,53 @@ fn the_tools_section_lists_every_tool_the_server_offers_once() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+#[test]
+fn the_documented_target_lookup_rules_match_the_tool_table() {
+    use smix_mcp::timeout::{Row, TABLE};
+
+    let section = tools_section(MCP_GUIDE)
+        .split_once("\n### Target lookup with `timeoutMs`\n")
+        .expect("11-mcp.md has a target lookup section")
+        .1;
+    let documented: Vec<_> = section
+        .trim_start()
+        .lines()
+        .take_while(|line| line.starts_with('|'))
+        .skip(2)
+        .map(|line| {
+            line.trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(
+        documented.len(),
+        9,
+        "the guide must document nine timeout rules"
+    );
+    assert_eq!(TABLE.len(), 9, "the code must describe nine timeout rules");
+
+    for (cells, row) in documented.into_iter().zip(TABLE) {
+        let (tool, rule, default, instead) = match row {
+            Row::Honours(row) => (
+                row.tool,
+                "Honours",
+                format!("{} s", row.usual().as_secs()),
+                "—".to_string(),
+            ),
+            Row::Refuses(row) => (
+                row.tool,
+                "Refuses",
+                "One look".to_string(),
+                format!("`{}`", row.instead.tool),
+            ),
+        };
+        assert_eq!(
+            cells,
+            [format!("`{tool}`").as_str(), rule, &default, &instead],
+            "timeout rule for {tool}"
+        );
+    }
+}

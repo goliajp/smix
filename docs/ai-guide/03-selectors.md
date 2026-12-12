@@ -350,17 +350,21 @@ being moved to the edge.
       - point: "50%,75%"                # last resort
 ```
 
-- An entry is any selector — `label`, `role` with `name`, a modifier
-  such as `below:`, two keys at once — plus `point`, which only makes
-  sense as a last resort. A chain inside a chain is refused: it says
-  nothing a flat chain does not.
-- Iterates entries in order; uses the first that resolves. Order is a
-  promise, not a tiebreak: `[id, text]` prefers the id even when both
-  match, so a chain keeps picking the same element as an app's copy
-  changes.
-- Works in any selector position, in every verb that takes a selector —
-  `assertVisible`, `tapOn`, `extendedWaitUntil`, `fill`, and the rest —
-  and on both platforms.
+- An entry can be a selector such as `label` or a named `role`, with
+  modifiers such as `below:`. YAML refuses a chain inside a chain.
+- A `tapOn` uses one 5 s lookup bound for its whole chain, whether or
+  not it includes `ocrText:`. Each pass tries the layers in order and
+  stops at the first hit. When two layers are present on that pass,
+  the earlier one wins. No layer gets its own wait. A covered target
+  counts as absent on that pass.
+- A `point` can only be the last layer. The parser rejects a point
+  followed by another layer. When the bound expires with no other
+  hit, the tap uses the point. With a zero bound this happens after
+  one pass, and a chain of only a point taps it immediately.
+- A walked tap chain reports `chainHit` in the [run report](05-cli.md#output-formats)
+  and on the console. The outcome is `hit`, `missed` or `failed`.
+- Selector positions on both platforms accept chains, subject to the
+  per-verb selector rules below.
 - Where a verb returns every match rather than one, a chain gives you
   the first layer that matched, not the union of the layers.
 - A layer whose pattern cannot compile is skipped; the layers after it

@@ -22,7 +22,7 @@ Sessions are mandatory on iOS in v2 — the legacy per-request rebind path is go
 ## Rust SDK
 
 ```rust
-use smix_sdk::{App, text};
+use smix_sdk::{App, TargetLook, text};
 
 let udid = std::env::var("SMIX_UDID").expect("SMIX_UDID env var required");
 let app = App::connect_to_runner(22087, Some(&udid)).await?
@@ -30,9 +30,9 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
 
 let mut session = app.open_session("com.example.app", true).await?;
 // Every call below carries `Session-Id` — no activation storm.
-session.app_mut().tap(&text("Sign In")).await?;
-session.app_mut().fill(&text("Email"), "user@example.com").await?;
-session.app_mut().assert_visible(&text("Dashboard")).await?;
+session.app_mut().tap(&text("Sign In"), TargetLook::usual()).await?;
+session.app_mut().fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
+session.app_mut().assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 
 // Explicit drift recovery (optional; rate-limited to 1 / 2 s).
 if some_drift_condition {

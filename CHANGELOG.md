@@ -7,9 +7,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Breaking
 
 - **`smix sim notification tap --app` waits for the specified app's delivery
-  record on an iOS simulator.** When only a same-title banner is visible,
-  the command fails without touching it because SpringBoard does not
-  identify its app. Use the YAML `tapOn` step to tap a screen banner by title.
+  record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by
+  default. When only a same-title banner appears, the command fails at
+  the deadline without a touch. The banner disappearing no longer counts
+  as success. Use the YAML `tapOn` step to tap a visible banner by title.
 
 - **`--force-key-events` changes how the characters are sent, never which
   field they go to.** A named field is looked for and tapped first in both
@@ -17,7 +18,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   with nothing typed; the flag made Android skip that look for every
   selector, and iOS for a plain `text:` one, and type into whatever held
   focus. To type into a field the tree cannot address, tap it and use the
-  scalar `inputText: "…"`. The Android runner now reads
+  scalar `inputText: "…"`. On Android, the tap point and field bounds
+  come from the tree read that found the field. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
@@ -744,7 +746,32 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_sdk::tap_then_capture_with(driver, selector, look_for)` takes the
   same bound as its third argument.
 
+- **`SMIX_TAP_OCR_POLL_MS` is gone.** A run that sees it set reports that it has no effect. The chain has one fixed default lookup bound and cadence.
+- **A point in a fallback chain must come last.** A point before another layer is refused at parse time. The last point is touched only if the bound ends without a named match, or after one pass with a zero bound. A chain with only a point taps it immediately.
+- **Nine Rust SDK methods take a lookup duration.** Pass a final `look_for: Duration` to `App::tap`, `tap_then_capture`, `tap_by_text_ocr`, `long_press`, `fill`, `locate`, `drag_between`, `assert_visible` and `assert_not_visible`. `TargetLook::usual()` is the 5 s bound, and `Duration::ZERO` looks once.
+- **`Driver` implementations provide `long_press_for` and `fill_for`.** Both take a final lookup duration. The trait's `long_press` and `fill` use `TargetLook::usual()`.
+- **`smix_driver::locate_for` replaces `smix_driver::locate`.** Pass a lookup duration as the last argument.
+
 ### Changed
+
+- **`ocrText:` targets get the same 5 s default lookup as tree selectors**, including in taps that used to look once.
+- **Fallback chains share one 5 s lookup bound.** Previously, each layer in a flow tap could spend 5 s and a chain without OCR made only one pass. Now every pass tries the layers in order and stops at the first present layer.
+- **A covered layer counts as absent on that pass** when the tap walks a fallback chain.
+- **Drag looks for both ends together within one bound**, including OCR ends, and uses the centre of the visible part of a partly off-screen tree element.
+- **An anchored `tapOn` waits up to 5 s for its anchor.**
+- **A swipe over an element waits up to 5 s for it.** With an OCR target, both endpoints come from the same OCR read.
+- **A pinch about an element waits up to 5 s for it.**
+- **Clearing the focused field does not tap.** `App::clear` can clear the current focus directly.
+- **`inputSecret` with an `ocrText:` target uses the same lookup and focus path as `inputText`.**
+- **`smix_assert_not_visible` waits up to 5 s for a target to leave**, and `App::assert_not_visible` takes a caller-supplied duration for that wait. An already absent target passes on the first look.
+- **`copyTextFrom` waits up to 5 s for its source.**
+- **`App::swipe_from` waits up to 5 s for the starting element.**
+- **Swift `App.tap` honours its `timeout` and `App.fill` takes one**, with a 5 s default and zero for one look.
+- **Kotlin `App.tap` honours its `timeout` and `App.fill` takes one**, with a 5 s default and zero for one look.
+- **TypeScript `App.tap` honours its `timeoutMs` option and `App.fill` takes one**, with a 5 s default and zero for one look.
+- **The Rust SDK's issued-action ledger omits taps and fills whose named targets were never found.**
+- **`inputText`, `setText` and `inputSecret` fail as not found for a missing `ocrText:` or anchored target.** Before, the step could pass the unresolved target on to the typing operation. Now it types nothing.
+
 
 - A failed `runner up` on iOS, `capsule up` or `runner cycle` that
   started something adds a line after its own words naming what it
@@ -1345,6 +1372,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`chainHit` records every walked fallback chain** in `smix run --json` and `run-summary.json`, on success or failure. A run that fails before its first step has an empty list. Each item has `step`, `layer`, `selector`, `pass` and `outcome` (`hit`, `missed` or `failed`). Hits and layer failures name the layer, selector and pass. Misses, including optional skips, have null layer and selector and the number of passes walked. The console reports each outcome, and `--debug-output` includes the object in `steps[]` without `step`. Chain taps and `smix_assert_visible` return it in structured MCP results or error `data`.
+- **Eight MCP selector tools honour `timeoutMs`.** Use zero for one look. `smix_find` looks once and refuses the field, pointing to `smix_assert_visible`.
+
+
 - **Rust API: `smix_screen::Role::takes_text`, `Role::text_inputs` and
   `Role::ALL`.** Whether a role is a field text is typed into is decided
   once, on the role (text, secure text and search fields); `ALL` lists
@@ -1354,7 +1385,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   second after `sim push` exited 1 with "it has none" while the same pair
   2.3 s apart passed. With `--timeout-ms <ms>` the list is read every
   100 ms until the notification or the popup is in it or the time has
-  passed; without it, or with 0, the list is read once as before. `find`
+  passed. Both default to 5 s. Set `--timeout-ms 0` to read the list once
+  as before. `find`
   looks once and refuses `--timeout-ms` by name: exit 2, nothing asked of
   the runner, and the sentence ``find looks once and takes no --timeout-ms;
   to wait for an element use `smix wait-for <selector> --timeout-ms <ms>` ``.
@@ -1364,12 +1396,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   they printed clap's "required arguments were not provided"; `find --help`
   shows the selector as `[SELECTOR]`, and `find` with neither still exits
   2 asking for it.
-- **`tap` takes `--timeout-ms` for every selector.** An id, text, label or
-  role selector was looked for for 5 s and an `ocrText:` one once, with no
-  way to say otherwise. `--timeout-ms <ms>` is now the most either kind is
-  looked for, `0` one look, the same on iOS and Android; left out, each
-  keeps the wait it had. A tap whose element was not there says how long it
-  looked: its `message` ends `(looked once)` or `(looked for up to <ms> ms)`, and
+- **`tap` takes `--timeout-ms` for named selectors.** It sets the lookup
+  bound for tree and `ocrText:` targets on both iOS and Android. Zero
+  looks once. A tap whose element was not there says how long it looked: its `message` ends `(looked once)` or `(looked for up to <ms> ms)`, and
   `--json` has `lookedMs` and `lookedOnce`. A `point:` refuses the flag.
   A daemonProxy tap (`TapMode::DaemonProxySynthesize`, `tapOn: { dispatch:
   daemonProxy }`) still looks for its target for `TargetLook::usual()` (5 s),
@@ -1513,6 +1542,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
 
 ### Fixed
+
+- **A zero-time scroll succeeds when the first look finds the target wholly in view.** Previously `smix_scroll` with `timeoutMs: 0` and `scrollUntilVisible` with `timeout: 0` required a second look even when the first found the whole target. Both now look once and send no swipe. If the target falls short of the required visibility, the failure says it looked once and did not swipe.
+
 
 - **An emulator forking a child is counted once.** While an emulator had
   forked a child that had not yet started another program, the process
