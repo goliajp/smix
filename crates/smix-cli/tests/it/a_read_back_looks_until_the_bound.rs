@@ -47,7 +47,7 @@ pub(super) fn took_the_bound(said: &serde_json::Value, took: Duration) {
     );
 }
 
-fn popups(listed: &[(&str, &str)]) -> Answer {
+pub(super) fn popups(listed: &[(&str, &str)]) -> Answer {
     let popups: Vec<serde_json::Value> = listed
         .iter()
         .map(|(id, title)| {

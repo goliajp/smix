@@ -1,0 +1,171 @@
+//! A command that has to find what it acts on looks for it once, or for as
+//! long as its caller says with `--timeout-ms`. `find` answers what one look
+//! read and refuses `--timeout-ms` by name.
+//!
+//! `sim notification tap` one second after `sim push` read the list once,
+//! before the notification had reached it, and exited 1 with "it has none";
+//! the same pair 2.3 s apart passed.
+
+use super::a_json_answer_is_one_object::object;
+use super::a_later_look_reads_the_change::{NOTIFICATION_TAP, notification_on_android};
+use super::a_push_or_an_opened_notification_is_read_back::{TAP, said};
+use super::a_read_back_looks_until_the_bound::popups;
+use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::an_act_is_read_back::{android_runner, android_screen, button, ok, result_of};
+use super::plain_runner::runner;
+use serde_json::{Value, json};
+
+const PRESS: &str = "POST /system-popup-action";
+const REFUSED: &str = "find looks once and takes no --timeout-ms; to wait for an element use \
+                       `smix wait-for <selector> --timeout-ms <ms>`";
+
+/// `system-popup-action popup-1 allow` and `extra`, on a runner that lists
+/// the popup from its third list on and no more after that: the result,
+/// and how often the list was read before the press.
+fn popup_action(tag: &str, extra: &[&str]) -> (Value, usize) {
+    let m = machine(tag);
+    let camera = [("popup-1", "Allow camera?")];
+    let (port, asked) = runner(
+        &[
+            ("/system-popups", popups(&[])),
+            ("/system-popups", popups(&[])),
+            ("/system-popups", popups(&camera)),
+            ("/system-popups", popups(&[])),
+        ],
+        ok(),
+    );
+    let args = [&["system-popup-action", "popup-1", "allow"], extra].concat();
+    let said = result_of(&m, &args, port);
+    let asked = asked.methods();
+    let pressed = asked
+        .iter()
+        .position(|a| a == PRESS)
+        .unwrap_or_else(|| panic!("the button was not pressed: {asked:?}"));
+    let before = asked[..pressed]
+        .iter()
+        .filter(|a| *a == "GET /system-popups")
+        .count();
+    std::fs::remove_dir_all(&m).unwrap();
+    (said, before)
+}
+
+#[test]
+fn a_popup_action_without_a_timeout_reads_the_list_once() {
+    let (said, before) = popup_action("popup-once", &[]);
+    assert_eq!(
+        before, 1,
+        "the list was to be asked 1 time before the press: {said}"
+    );
+}
+
+#[test]
+fn a_popup_action_with_a_timeout_reads_the_list_until_the_popup_is_in_it() {
+    let (said, before) = popup_action("popup-waited", &["--timeout-ms", "1000"]);
+    assert_eq!(
+        before, 3,
+        "the list was to be asked 3 times before the press: {said}"
+    );
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(said["before"]["popups"][0]["id"], "popup-1", "{said}");
+}
+
+/// The app's notification reaches the list at the third read; the app is
+/// in front once it is opened.
+fn notification(
+    absent_looks: u32,
+) -> (
+    super::a_device_change_is_read_back::Host,
+    u16,
+    super::plain_runner::Asked,
+) {
+    let front = format!(
+        "echo '    ResumedActivity: ActivityRecord{{27c287f u0 {}/.Main t12}}'; exit 0",
+        super::a_device_change_is_read_back::APP
+    );
+    notification_on_android(&front, absent_looks)
+}
+
+fn reads_before_the_touch(host: &super::a_device_change_is_read_back::Host) -> u32 {
+    let count = std::fs::read_to_string(host.at("before")).expect("the list was read");
+    count.trim().parse().expect("a count")
+}
+
+#[test]
+fn a_notification_tap_without_a_timeout_reads_the_list_once() {
+    let (host, port, asked) = notification(2);
+    let port = port.to_string();
+    let mut line = NOTIFICATION_TAP.to_vec();
+    line.extend(["--runner-port", &port, "--json"]);
+    let out = host
+        .command(&line)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "sim notification tap");
+    let message = said["message"].as_str().expect("a message");
+    assert!(message.ends_with("it has none"), "{said}");
+    let reads = reads_before_the_touch(&host);
+    assert_eq!(reads, 1, "the list was to be asked 1 time: {said}");
+    assert!(!asked.methods().iter().any(|m| m == TAP), "{said}");
+}
+
+#[test]
+fn a_notification_tap_with_a_timeout_reads_the_list_until_the_notification_is_in_it() {
+    let (host, port, asked) = notification(2);
+    let port = port.to_string();
+    let mut line = NOTIFICATION_TAP.to_vec();
+    line.extend(["--runner-port", &port, "--timeout-ms", "1000"]);
+    let said = said(&host, &line);
+    let reads = reads_before_the_touch(&host);
+    assert_eq!(
+        reads, 3,
+        "the list was to be asked 3 times before the touch: {said}"
+    );
+    let taps = asked.methods().iter().filter(|m| *m == TAP).count();
+    assert_eq!(taps, 1, "{said}");
+    assert_eq!(said["verified"], true, "{said}");
+}
+
+/// `find id:fixture-submit` and `extra` on an Android runner: its output,
+/// and every request the runner got.
+fn find(tag: &str, extra: &[&str]) -> (std::process::Output, Vec<String>) {
+    let m = machine(tag);
+    let (port, asked) = android_runner(&[("/tree", android_screen(json!([button()])))]);
+    let port = port.to_string();
+    let line = [
+        &["find", "id:fixture-submit", "--platform", "android"],
+        extra,
+        &["--runner-port", &port, "--json"],
+    ]
+    .concat();
+    let out = smix(&m, &line)
+        .env_remove("SMIX_RUNNER_PORT")
+        .env_remove("SMIX_DEVICE")
+        .output()
+        .expect("smix runs");
+    std::fs::remove_dir_all(&m).unwrap();
+    (out, asked.methods())
+}
+
+#[test]
+fn find_refuses_a_timeout_by_naming_wait_for_and_asks_nothing() {
+    let (out, asked) = find("find-timeout", &["--timeout-ms", "1"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let said = object(&out, "smix find --timeout-ms 1");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["message"], REFUSED, "{said}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stderr.trim(), format!("error: {REFUSED}"));
+    assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
+}
+
+#[test]
+fn find_without_a_timeout_reads_the_screen_once() {
+    let (out, asked) = find("find-once", &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let said = object(&out, "smix find");
+    assert_eq!(said["exists"], false, "{said}");
+    let trees = asked.iter().filter(|a| *a == "GET /tree").count();
+    assert_eq!(trees, 1, "the screen was to be read 1 time: {asked:?}");
+}

@@ -85,7 +85,34 @@ fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for(
 /// is touched, on an emulator whose `dumpsys activity` answers with the
 /// shell line `front`.
 pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
+    let (host, port, asked) = notification_on_android(front, 0);
+    let port = port.to_string();
+    let mut line = NOTIFICATION_TAP.to_vec();
+    line.extend(["--runner-port", &port]);
+    let said = said(&host, &line);
+    (host, said, asked)
+}
+
+/// `sim notification tap` on the emulator below, the runner's port aside.
+pub(super) const NOTIFICATION_TAP: [&str; 9] = [
+    "sim",
+    "notification",
+    "tap",
+    "--device",
+    EMULATOR,
+    "--app",
+    APP,
+    "--title",
+    TITLE,
+];
+
+/// An emulator and its runner for `sim notification tap`: the app's
+/// notification is posted from the list read `absent_looks + 1` on and
+/// leaves it when it is touched; `host.at("before")` counts the reads of
+/// the list made before the touch.
+pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, u16, Asked) {
     let host = Host::new("notification-android");
+    let before = host.at("before");
     let posted = host.at("posted.txt");
     std::fs::write(
         &posted,
@@ -102,7 +129,9 @@ pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
     host.adb(&format!(
         "{}\n\
          *dumpsys\\ notification*) if [ -e '{touched}' ]; then echo '  Notification List:'; \
-         else cat '{posted}'; fi; exit 0;;\n\
+         else n=$(cat '{before}' 2>/dev/null || echo 0); echo $((n + 1)) > '{before}'; \
+         if [ \"$n\" -lt {absent_looks} ]; then echo '  Notification List:'; \
+         else cat '{posted}'; fi; fi; exit 0;;\n\
          *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
          echo '  isKeyguardShowing=false'; exit 0;;\n\
          *dumpsys\\ power*) echo '  mWakefulness=Awake'; exit 0;;\n\
@@ -116,24 +145,7 @@ pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
     once_touched(&asked, move || {
         std::fs::write(&touched, b"").expect("the temp dir is writable");
     });
-    let port = port.to_string();
-    let said = said(
-        &host,
-        &[
-            "sim",
-            "notification",
-            "tap",
-            "--device",
-            EMULATOR,
-            "--app",
-            APP,
-            "--title",
-            TITLE,
-            "--runner-port",
-            &port,
-        ],
-    );
-    (host, said, asked)
+    (host, port, asked)
 }
 
 #[test]
