@@ -20,9 +20,23 @@ use std::time::Duration;
 /// in turn, the last one from then on; how long it took, and how many
 /// times the runner was read.
 pub(super) fn switched_on(tag: &str, reports: &[HardwareKeyboard]) -> (Value, Duration, usize) {
+    switched_on_over(tag, reports, false)
+}
+
+/// [`switched_on`], on a machine that has already written down the
+/// keyboard as set on through smix when `already_on`.
+fn switched_on_over(
+    tag: &str,
+    reports: &[HardwareKeyboard],
+    already_on: bool,
+) -> (Value, Duration, usize) {
     let host = Host::new(tag);
     host.xcrun(&simulator(&host));
     std::fs::write(host.at("on"), b"").expect("the temp dir is writable");
+    if already_on {
+        smix_lease::owners::keyboard::record_set(&host.machine, SIMULATOR)
+            .expect("write down the keyboard as set on");
+    }
     let reports: Vec<_> = reports
         .iter()
         .map(|keyboard| {
@@ -65,18 +79,39 @@ pub(super) fn switched_on(tag: &str, reports: &[HardwareKeyboard]) -> (Value, Du
 #[test]
 fn a_keyboard_the_device_never_reports_connected_is_looked_for_until_the_bound() {
     let (said, took, reads) = switched_on("keyboard-staying", &[HardwareKeyboard::NotConnected]);
-    read_back(
-        &said,
-        Err(
+    read_back(&said, Err("hardware-keyboard was set to on"));
+    assert_eq!(
+        said["why"],
+        format!(
             "hardware-keyboard was set to on and was not read back: hardware-keyboard was set \
-             on for",
+             on for {SIMULATOR} through smix and the device now reports none connected; set it \
+             again with `smix sim settings --device {SIMULATOR} hardware-keyboard=on`, after \
+             looking for 3 s"
         ),
+        "{said}"
     );
-    read_back(&said, Err("the device now reports none connected"));
     assert!(
         took >= Duration::from_secs(3),
         "it returned after {took:?}: {said}"
     );
     // one read before the change, and more than two after it
     assert!(reads > 3, "the runner was read {reads} times: {said}");
+}
+
+/// A keyboard already written down as set on, which the device reports
+/// as not connected before the change and at the first two looks after
+/// it, is read again until the device reports it: setting it again is
+/// what the command's own sentence for that state tells the caller to do.
+#[test]
+fn a_keyboard_already_set_on_is_read_until_the_device_reports_it() {
+    use HardwareKeyboard::{Connected, NotConnected};
+    let reports = [NotConnected, NotConnected, NotConnected, Connected];
+    let (said, _, reads) = switched_on_over("keyboard-again", &reports, true);
+    read_back(&said, Ok(()));
+    assert_eq!(
+        said["after"]["settings"]["hardware-keyboard"], true,
+        "{said}"
+    );
+    // one read before the change, then three looks after it
+    assert_eq!(reads, 4, "the runner was read {reads} times: {said}");
 }
