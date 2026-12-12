@@ -29,7 +29,7 @@ pub fn with_chain(
 }
 
 /// What the touch landed on, not just that one was sent. This used to
-/// answer "tapped: <selector>" — a claim about the selector, made on the
+/// answer `tapped: <selector>` — a claim about the selector, made on the
 /// evidence that a touch had been synthesised somewhere, which is the
 /// reading a consumer found out the hard way was not the same thing.
 ///
