@@ -69,10 +69,9 @@ pub(crate) struct TapArgs {
     /// How long to look for the element before tapping, in milliseconds;
     /// it taps as soon as the element is there. 0 looks once.
     ///
-    /// Left out, the default depends on the selector: an id, text, label,
-    /// role or any other selector the tree resolves is looked for for 5 s,
-    /// as a flow's `tapOn` is; an `ocrText:` selector is looked for once.
-    /// A point is touched where it is and takes no timeout.
+    /// Left out, an element is looked for for 5 s whatever names it: an id,
+    /// text, label, role, or `ocrText:`. A point is touched where it is and
+    /// takes no timeout.
     ///
     /// The bound covers finding the element and aiming at it again when it
     /// had moved, left or been covered by the touch; waiting for an element
@@ -85,9 +84,9 @@ pub(crate) struct TapArgs {
 #[derive(clap::Args, Debug)]
 pub(crate) struct TargetWait {
     /// How long to look for what this acts on, in milliseconds, a look
-    /// every 100 ms; it acts as soon as it is there. 0, the default, looks
-    /// once.
-    #[arg(long = "timeout-ms", default_value_t = 0)]
+    /// every 100 ms; it acts as soon as it is there. 0 looks once. Left out,
+    /// it is looked for for 5 s.
+    #[arg(long = "timeout-ms", default_value_t = smix_driver::TargetLook::USUAL_MS)]
     pub(crate) timeout_ms: u64,
 }
 

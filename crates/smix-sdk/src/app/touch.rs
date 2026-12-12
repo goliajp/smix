@@ -198,7 +198,8 @@ impl App {
 
     /// Find by OCR + tap at frame center via IOHID synthesize.
     /// Convenience for the common OCR fallback path (OCR keyword → tap).
-    /// Returns `ElementNotFound` when OCR finds no match.
+    /// Reads the screen once, and returns `ElementNotFound` when that read
+    /// finds no match.
     pub async fn tap_by_text_ocr(
         &self,
         text: &str,

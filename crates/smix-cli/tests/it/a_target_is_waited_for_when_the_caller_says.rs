@@ -1,6 +1,6 @@
-//! A command that has to find what it acts on looks for it once, or for as
-//! long as its caller says with `--timeout-ms`. `find` answers what one look
-//! read and refuses `--timeout-ms` by name.
+//! A command that has to find what it acts on looks for it for the usual
+//! bound, or for as long as its caller says with `--timeout-ms`, 0 being one
+//! look. `find` answers what one look read and refuses `--timeout-ms` by name.
 //!
 //! `sim notification tap` one second after `sim push` read the list once,
 //! before the notification had reached it, and exited 1 with "it has none";
@@ -50,8 +50,18 @@ fn popup_action(tag: &str, extra: &[&str]) -> (Value, usize) {
 }
 
 #[test]
-fn a_popup_action_without_a_timeout_reads_the_list_once() {
-    let (said, before) = popup_action("popup-once", &[]);
+fn a_popup_action_without_a_timeout_is_waited_for() {
+    let (said, before) = popup_action("popup-default", &[]);
+    assert_eq!(
+        before, 3,
+        "the list was to be asked 3 times before the press: {said}"
+    );
+    assert_eq!(said["verified"], true, "{said}");
+}
+
+#[test]
+fn a_popup_action_with_a_timeout_of_0_reads_the_list_once() {
+    let (said, before) = popup_action("popup-once", &["--timeout-ms", "0"]);
     assert_eq!(
         before, 1,
         "the list was to be asked 1 time before the press: {said}"
@@ -115,8 +125,8 @@ fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, u32, usize) {
 }
 
 #[test]
-fn a_notification_tap_without_a_timeout_reads_the_list_once() {
-    let (out, reads, again, taps) = notification_tap(&[]);
+fn a_notification_tap_with_a_timeout_of_0_reads_the_list_once() {
+    let (out, reads, again, taps) = notification_tap(&["--timeout-ms", "0"]);
     assert_eq!(reads, 1, "the list was to be asked 1 time: {}", text(&out));
     assert_eq!(again, 0, "{}", text(&out));
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
@@ -127,8 +137,19 @@ fn a_notification_tap_without_a_timeout_reads_the_list_once() {
 }
 
 #[test]
+fn a_notification_tap_without_a_timeout_is_waited_for() {
+    opened_at_the_third_read(&[]);
+}
+
+#[test]
 fn a_notification_tap_with_a_timeout_reads_the_list_until_the_notification_is_in_it() {
-    let (out, reads, again, taps) = notification_tap(&["--timeout-ms", "1000"]);
+    opened_at_the_third_read(&["--timeout-ms", "1000"]);
+}
+
+/// `sim notification tap` and `extra` opens a notification that reaches the
+/// list at the third read, with one touch.
+fn opened_at_the_third_read(extra: &[&str]) {
+    let (out, reads, again, taps) = notification_tap(extra);
     assert_eq!(
         reads,
         3,

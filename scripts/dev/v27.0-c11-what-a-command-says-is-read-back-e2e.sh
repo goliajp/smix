@@ -321,8 +321,8 @@ android_leg() {
     ask AND-PUSH 90 sim push --device "$SERIAL" --app "$AND_APPID" --payload "$WORK/fcm.json"
     unverified AND-PUSH "sim push" "sim push"
     # the app posts the notification some time after the push was accepted,
-    # and `sim notification tap` reads the list once: it is asked only once
-    # the list has the notification
+    # and `sim notification tap` looks for it for 5 s: it is asked only once
+    # the list has the notification, so a late post is not read as a failed tap
     witness AND-PUSH-LISTED same-source "sim notification list has the notification the push posted" 30 notification_listed "Read back"
     if notification_listed "Read back"; then
       ask AND-NOTIFICATION-TAP 120 sim notification tap --device "$SERIAL" --app "$AND_APPID" --title "Read back" --runner-port "$AND_PORT"

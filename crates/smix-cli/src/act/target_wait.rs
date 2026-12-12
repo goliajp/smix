@@ -1,5 +1,5 @@
-//! Looking for what a command acts on before it acts: once, or for as long
-//! as the caller said with `--timeout-ms`.
+//! Looking for what a command acts on before it acts, for as long as its
+//! `--timeout-ms` says.
 
 use std::time::Duration;
 
@@ -39,7 +39,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn no_timeout_is_one_look_whatever_was_read() {
+    async fn a_timeout_of_0_is_one_look_whatever_was_read() {
         assert_eq!(looked(0, 3).await, (1, 1));
         assert_eq!(looked(0, 1).await, (1, 1));
     }

@@ -163,8 +163,8 @@ mod tests {
         assert!(own.is_empty(), "{own:?}");
     }
 
-    /// `smix tap --help` says the default in words; it is read from the
-    /// table so the two cannot drift.
+    /// `smix tap --help` says one default for every selector; it is read
+    /// from each row of the table so the two cannot drift.
     #[test]
     fn the_help_states_the_table_s_defaults() {
         let mut cmd = <crate::Cli as clap::CommandFactory>::command();
@@ -172,13 +172,7 @@ mod tests {
         let help = tap.render_long_help().to_string();
         let mut rows = 0;
         for look in TargetLook::ALL {
-            let said = match look {
-                TargetLook::Tree => format!("{} s", look.default_bound().as_secs()),
-                TargetLook::Ocr => {
-                    assert!(look.default_bound().is_zero());
-                    "looked for once".to_string()
-                }
-            };
+            let said = format!("{} s", look.default_bound().as_secs());
             assert!(
                 help.contains(&said),
                 "`tap --help` does not say {said:?}: {help}"
@@ -186,6 +180,7 @@ mod tests {
             rows += 1;
         }
         assert_eq!(rows, 2);
+        assert!(!help.contains("looked for once"), "{help}");
     }
 
     /// Whether `help` states `n` on its own: not as part of a longer number
@@ -201,10 +196,13 @@ mod tests {
 
     /// Every command whose help states the usual bound, and the words it
     /// states it in, read from `TargetLook::USUAL_MS`.
-    fn the_bound_said() -> [(&'static str, String); 2] {
+    fn the_bound_said() -> [(&'static str, String); 4] {
         let ms = TargetLook::USUAL_MS;
+        let secs = format!("{} s", ms / 1000);
         [
-            ("smix tap", format!("{} s", ms / 1000)),
+            ("smix tap", secs.clone()),
+            ("smix system-popup-action", secs.clone()),
+            ("smix sim notification tap", secs),
             ("smix wait-for", format!("[default: {ms}]")),
         ]
     }

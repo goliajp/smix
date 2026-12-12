@@ -41,7 +41,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if self.launch_activity.is_none() {
             self.launch_activity = flow.launch_activity.clone();
         }
-        let ran = self.run_steps(&flow.steps).await;
+        // here and not in `run_steps`, which every subflow runs through
+        let notice =
+            crate::retired::notice(std::env::var_os(crate::retired::TAP_OCR_POLL_MS).as_deref());
+        if let Some(n) = &notice {
+            (self.warn)(n);
+        }
+        let mut ran = self.run_steps(&flow.steps).await;
+        if let Ok(report) = &mut ran {
+            report.warnings.extend(notice);
+        }
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
         self.failed_after_the_steps = after_the_steps;

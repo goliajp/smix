@@ -1,6 +1,6 @@
-//! `sim notification tap` on a simulator reads the app's delivered list
-//! once, or with `--timeout-ms` until the notification is in it: one a
-//! moment late is opened only when the caller said to wait.
+//! `sim notification tap` on a simulator reads the app's delivered list until
+//! the notification is in it, so one a moment late is opened; with
+//! `--timeout-ms 0` it reads the list once.
 
 use super::a_device_change_is_read_back::{Host, read_back};
 use super::a_push_or_an_opened_notification_is_read_back::{
@@ -43,13 +43,13 @@ fn fixture() -> PathBuf {
 }
 
 #[test]
-fn without_a_timeout_a_notification_not_yet_delivered_is_not_there() {
+fn with_a_timeout_of_0_a_notification_not_yet_delivered_is_not_there() {
     let host = Host::new("notification-ios-once");
     host.xcrun(&simulator(&host));
     // no banner either: one on the screen would be touched in its place
     let (port, asked) = runner(&[("/tree", springboard(None))], ok());
     let port = port.to_string();
-    let line = [line(&port, &[]), vec!["--json"]].concat();
+    let line = line(&port, &["--timeout-ms", "0", "--json"]);
     let out = host
         .command(&line)
         .env_remove("SMIX_RUNNER_PORT")
@@ -60,11 +60,20 @@ fn without_a_timeout_a_notification_not_yet_delivered_is_not_there() {
     assert_eq!(taps(&asked), 0, "{:?}", asked.methods());
 }
 
-/// The store is written half a second after the command starts; with a
-/// bound it is read again until the notification is in it.
 #[test]
 fn with_a_timeout_a_notification_delivered_a_moment_late_is_opened() {
-    let host = Host::new("notification-ios-waited");
+    late_and_opened("notification-ios-waited", &["--timeout-ms", "10000"]);
+}
+
+#[test]
+fn without_a_timeout_a_notification_delivered_a_moment_late_is_opened() {
+    late_and_opened("notification-ios-default", &[]);
+}
+
+/// The store is written two seconds after the command starts, well after its
+/// first read and well within its default bound; it is read again until the notification is in it.
+fn late_and_opened(tag: &str, extra: &[&str]) {
+    let host = Host::new(tag);
     host.xcrun(&simulator(&host));
     let data = data_of(&host);
     let delivered = data
@@ -83,11 +92,11 @@ fn with_a_timeout_a_notification_delivered_a_moment_late_is_opened() {
         std::fs::remove_file(&gone).expect("the fixture's copy is this test's");
     });
     let late = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::thread::sleep(std::time::Duration::from_secs(2));
         copy_tree(&fixture(), &data);
     });
     let port = port.to_string();
-    let opened = said(&host, &line(&port, &["--timeout-ms", "10000"]));
+    let opened = said(&host, &line(&port, extra));
     late.join().expect("the store was written");
     assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
     read_back(&opened, Ok(()));

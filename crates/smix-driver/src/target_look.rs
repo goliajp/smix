@@ -1,7 +1,7 @@
 //! How long a command looks for its target when its caller does not say.
 //!
-//! One table for both platforms: a selector the tree resolves is looked for
-//! for [`TargetLook::USUAL_MS`], an `ocrText:` one is looked for once. A
+//! One table for both platforms: an element is looked for for
+//! [`TargetLook::USUAL_MS`] whatever names it, an `ocrText:` included. A
 //! caller that says how long passes its own bound instead, with the same
 //! meaning on either platform. Every other place that waits the usual time
 //! for an element reads it from here.
@@ -21,8 +21,8 @@ pub enum TargetLook {
 
 impl TargetLook {
     /// How long an element is looked for when the caller does not say, in
-    /// milliseconds: the [`TargetLook::Tree`] row, as a constant so a
-    /// default written at compile time can read it.
+    /// milliseconds: every row of the table, as a constant so a default
+    /// written at compile time can read it.
     pub const USUAL_MS: u64 = 5000;
 
     /// Every row of the table.
@@ -33,8 +33,7 @@ impl TargetLook {
     #[must_use]
     pub fn default_bound(self) -> Duration {
         match self {
-            TargetLook::Tree => Duration::from_millis(Self::USUAL_MS),
-            TargetLook::Ocr => Duration::ZERO,
+            TargetLook::Tree | TargetLook::Ocr => Duration::from_millis(Self::USUAL_MS),
         }
     }
 
@@ -92,7 +91,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "ocrText": "Go" })).expect("ocrText");
         let point = Selector::Point { nx: 0.5, ny: 0.5 };
         assert_eq!(TargetLook::for_all(&[&point, &point]), Duration::ZERO);
-        assert_eq!(TargetLook::for_all(&[&ocr, &point]), Duration::ZERO);
+        assert_eq!(TargetLook::for_all(&[&ocr, &point]), TargetLook::usual());
         assert_eq!(TargetLook::for_all(&[&point, &id]), TargetLook::usual());
         assert_eq!(TargetLook::for_all(&[&ocr, &id]), TargetLook::usual());
     }

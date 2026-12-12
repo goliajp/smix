@@ -1,8 +1,7 @@
 //! `smix tap --timeout-ms <n>` looks for the element for at most `n` ms,
-//! 0 being one look, whatever the selector; without it an element the tree
-//! resolves is looked for for the driver's usual wait and an `ocrText:`
-//! one is looked for once. A tap whose element was not there says how long
-//! it looked.
+//! 0 being one look, whatever the selector; without it an element is looked
+//! for for the driver's usual wait, an `ocrText:` one included. A tap whose
+//! element was not there says how long it looked.
 
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
@@ -155,9 +154,18 @@ fn an_ocr_text_tap_with_a_timeout_taps_text_that_comes_at_the_third_look() {
 }
 
 #[test]
-fn an_ocr_text_tap_without_a_timeout_looks_once() {
+fn an_ocr_text_tap_without_a_timeout_is_looked_for() {
     let (port, asked) = text_at_third_read();
-    let (said, _) = failed_tap("ocr-once", "ocrText:Continue", &[], port);
+    let said = tap("ocr-default", "ocrText:Continue", &[], port);
+    let asked = asked.methods();
+    assert_eq!(count(&asked, OCR), 3, "{asked:?}");
+    assert_eq!(count(&asked, TOUCH), 1, "{said}");
+}
+
+#[test]
+fn an_ocr_text_tap_with_a_timeout_of_0_looks_once() {
+    let (port, asked) = text_at_third_read();
+    let (said, _) = failed_tap("ocr-once", "ocrText:Continue", &["--timeout-ms", "0"], port);
     let asked = asked.methods();
     assert_eq!(count(&asked, OCR), 1, "{asked:?}");
     assert_eq!(count(&asked, TOUCH), 0, "{said}");

@@ -24,7 +24,7 @@ fn node(raw_type: &str, id: Option<&str>, y: f64, children: Vec<Value>) -> Value
 }
 
 /// A screen holding the buttons named, one under the other.
-fn screen(ids: &[&str]) -> Answer {
+pub(super) fn screen(ids: &[&str]) -> Answer {
     let children = ids
         .iter()
         .enumerate()
@@ -38,7 +38,7 @@ fn screen(ids: &[&str]) -> Answer {
 
 /// An iOS runner whose `/tree` gives `trees` in order, the last from then on,
 /// and whose touch route gives `touches` the same way.
-fn ios_runner(trees: Vec<Answer>, touches: Vec<Answer>) -> (u16, Asked) {
+pub(super) fn ios_runner(trees: Vec<Answer>, touches: Vec<Answer>) -> (u16, Asked) {
     let health = json!({ "ok": true, "runnerVersion": env!("CARGO_PKG_VERSION") });
     let session = json!({ "sessionId": "S1", "activatedOnce": true });
     let mut paths: Vec<(&str, Answer)> = vec![
@@ -52,7 +52,7 @@ fn ios_runner(trees: Vec<Answer>, touches: Vec<Answer>) -> (u16, Asked) {
 }
 
 /// The runner's word that a touch landed on `id`.
-fn landed(id: &str) -> Answer {
+pub(super) fn landed(id: &str) -> Answer {
     let landed = json!({
         "ok": true,
         "chain": [{"identifier": id, "label": "", "frame": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}}]
@@ -109,7 +109,7 @@ fn hit(step: usize, layer: usize, id: &str, pass: u32) -> (usize, Ended) {
 }
 
 /// The one object on stdout.
-fn said(out: &Output) -> Value {
+pub(super) fn said(out: &Output) -> Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "not one object ({e}): {}",
@@ -118,7 +118,7 @@ fn said(out: &Output) -> Value {
     })
 }
 
-fn stderr(out: &Output) -> String {
+pub(super) fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
