@@ -176,10 +176,13 @@ pub(crate) struct FillArgs {
 #[derive(clap::Args, Debug)]
 pub(crate) struct FindArgs {
     /// Which element to look for, in `<kind>:<value>` shorthand.
-    pub(crate) selector: String,
+    #[arg(required_unless_present = "timeout_ms")]
+    pub(crate) selector: Option<String>,
     /// Refused by name: `find` looks once, and `wait-for` is the command
     /// that waits. Any value, or none, is taken so that every spelling
-    /// reaches the refusal rather than a parse error.
+    /// reaches the refusal rather than a parse error; the selector is
+    /// optional beside it because `--timeout-ms id:x` takes the selector
+    /// as the flag's value.
     #[arg(long = "timeout-ms", hide = true, num_args = 0..=1, default_missing_value = "")]
     pub(crate) timeout_ms: Option<String>,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,

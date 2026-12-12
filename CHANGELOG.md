@@ -1330,6 +1330,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   looks once and refuses `--timeout-ms` by name: exit 2, nothing asked of
   the runner, and the sentence ``find looks once and takes no --timeout-ms;
   to wait for an element use `smix wait-for <selector> --timeout-ms <ms>` ``.
+  That holds wherever the flag stands and whatever follows it: `find
+  --timeout-ms id:x`, which reads `id:x` as the flag's value, and `find
+  --timeout-ms` with no selector are refused with the same sentence, where
+  they printed clap's "required arguments were not provided"; `find --help`
+  shows the selector as `[SELECTOR]`, and `find` with neither still exits
+  2 asking for it.
 - **`tap` takes `--timeout-ms` for every selector.** An id, text, label or
   role selector was looked for for 5 s and an `ocrText:` one once, with no
   way to say otherwise. `--timeout-ms <ms>` is now the most either kind is

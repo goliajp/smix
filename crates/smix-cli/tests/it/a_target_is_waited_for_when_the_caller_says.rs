@@ -143,16 +143,16 @@ fn a_notification_tap_with_a_timeout_reads_the_list_until_the_notification_is_in
     assert_eq!(taps, 1, "{said}");
 }
 
-/// `find id:fixture-submit` and `extra` on an Android runner: its output,
-/// and every request the runner got.
-fn find(tag: &str, extra: &[&str]) -> (std::process::Output, Vec<String>) {
+/// `find` with `words` on an Android runner: its output, and every request
+/// the runner got.
+fn find(tag: &str, words: &[&str]) -> (std::process::Output, Vec<String>) {
     let m = machine(tag);
     let (port, asked) = android_runner(&[("/tree", android_screen(json!([button()])))]);
     let port = port.to_string();
     let line = [
-        &["find", "id:fixture-submit", "--platform", "android"],
-        extra,
-        &["--runner-port", &port, "--json"],
+        &["find"],
+        words,
+        &["--platform", "android", "--runner-port", &port, "--json"],
     ]
     .concat();
     let out = smix(&m, &line)
@@ -164,33 +164,61 @@ fn find(tag: &str, extra: &[&str]) -> (std::process::Output, Vec<String>) {
     (out, asked.methods())
 }
 
-/// A number, a value that is not one, and no value are each refused with
-/// the same sentence, not a parse error.
+/// `find` with `words` exits 2 with the sentence naming `wait-for`, on
+/// stderr and in the JSON object, and asks the runner nothing.
+fn refused(words: &[&str]) {
+    let (out, asked) = find("find-timeout", words);
+    assert_eq!(out.status.code(), Some(2), "{words:?}: {}", text(&out));
+    let said = object(&out, &format!("smix find {}", words.join(" ")));
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["message"], REFUSED, "{said}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stderr.trim(), format!("error: {REFUSED}"));
+    assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
+}
+
+/// A number, a value that is not one, and no value after the selector are
+/// each refused with the same sentence, not a parse error.
 #[test]
 fn find_refuses_a_timeout_by_naming_wait_for_and_asks_nothing() {
     let spellings: [&[&str]; 3] = [
-        &["--timeout-ms", "1"],
-        &["--timeout-ms", "5s"],
-        &["--timeout-ms"],
+        &["id:fixture-submit", "--timeout-ms", "1"],
+        &["id:fixture-submit", "--timeout-ms", "5s"],
+        &["id:fixture-submit", "--timeout-ms"],
     ];
-    let mut refused = 0;
-    for extra in spellings {
-        let (out, asked) = find("find-timeout", extra);
-        assert_eq!(out.status.code(), Some(2), "{extra:?}: {}", text(&out));
-        let said = object(&out, &format!("smix find {}", extra.join(" ")));
-        assert_eq!(said["ok"], false, "{said}");
-        assert_eq!(said["message"], REFUSED, "{said}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(stderr.trim(), format!("error: {REFUSED}"));
-        assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
-        refused += 1;
+    let mut refused_lines = 0;
+    for words in spellings {
+        refused(words);
+        refused_lines += 1;
     }
-    assert_eq!(refused, 3);
+    assert_eq!(refused_lines, 3);
+}
+
+/// The flag before the selector takes the selector as its value; the line
+/// is still refused by name, not searched with nothing or a parse error.
+#[test]
+fn find_refuses_a_timeout_that_took_the_selector_as_its_value() {
+    refused(&["--timeout-ms", "id:fixture-submit"]);
+}
+
+#[test]
+fn find_refuses_a_timeout_with_no_value_and_no_selector() {
+    refused(&["--timeout-ms"]);
+}
+
+#[test]
+fn find_refuses_a_timeout_that_is_not_a_number_and_no_selector() {
+    refused(&["--timeout-ms", "5s"]);
+}
+
+#[test]
+fn find_refuses_a_timeout_before_the_selector() {
+    refused(&["--timeout-ms", "5s", "id:fixture-submit"]);
 }
 
 #[test]
 fn find_without_a_timeout_reads_the_screen_once() {
-    let (out, asked) = find("find-once", &[]);
+    let (out, asked) = find("find-once", &["id:fixture-submit"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let said = object(&out, "smix find");
     assert_eq!(said["exists"], false, "{said}");

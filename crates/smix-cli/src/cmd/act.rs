@@ -51,15 +51,16 @@ pub(crate) async fn find(
         platform,
     }: FindArgs,
 ) -> Result<ExitCode, CliError> {
-    // before the runner is dialled: a refused line asks nothing
-    if timeout_ms.is_some() {
+    // before the runner is dialled: a refused line asks nothing. clap
+    // requires a selector whenever --timeout-ms is absent
+    let (Some(selector), None) = (selector, timeout_ms) else {
         crate::outcome::failure::say(
             smix_error::Cause::Flow,
             "error: find looks once and takes no --timeout-ms; to wait for an element use \
              `smix wait-for <selector> --timeout-ms <ms>`",
         );
         return Ok(ExitCode::from(2));
-    }
+    };
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_find(selector, p, plat, ocr_locale)
         .await
