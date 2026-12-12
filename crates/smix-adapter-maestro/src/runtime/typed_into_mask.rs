@@ -7,9 +7,9 @@
 //! by its role, or by showing only bullets — so the run can tell without
 //! being told.
 
-use smix_sdk::{A11yNode, Role};
+use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Role};
 
-use super::{Adapter, RunError, RunStepReport};
+use super::{Adapter, RunError, RunStepReport, names_a_point_off_the_tree};
 use crate::AppLike;
 use smix_sdk::Selector;
 
@@ -31,10 +31,41 @@ pub(super) fn focus_masks(tree: &A11yNode) -> bool {
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
-    /// `inputText` and `setText`: into the focused field, or into `into`.
+    /// The selector to type into for a step that names `into`, or nothing.
     ///
     /// A target the tree cannot read is a place rather than an element:
-    /// tapped to take the focus, then typed where the focus went.
+    /// tapped to take the focus, then typed where the focus went. One that
+    /// is not there by the bound ends the step with nothing typed; the
+    /// focus may be in any other field.
+    pub(super) async fn place_then_target(
+        &mut self,
+        into: Option<&Selector>,
+        verb: &str,
+    ) -> Result<Selector, RunError> {
+        let Some(named) = into else {
+            return Ok(smix_sdk::focused());
+        };
+        if !names_a_point_off_the_tree(named) {
+            return Ok(named.clone());
+        }
+        let bound = smix_driver::TargetLook::usual();
+        let Some((nx, ny)) = self.point_for_unreadable(named, bound).await? else {
+            return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::ElementNotFound),
+                message: format!(
+                    "{verb}: {} was not found ({}); nothing was typed",
+                    smix_sdk::describe_selector(named),
+                    smix_sdk::target_looked::for_how_long(bound)
+                ),
+                selector: Some(named.clone()),
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+            })));
+        };
+        self.app.tap_at_coord(nx, ny).await?;
+        Ok(smix_sdk::focused())
+    }
+
+    /// `inputText` and `setText`: into the focused field, or into `into`.
     pub(super) async fn input_text(
         &mut self,
         text: &str,
@@ -42,21 +73,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         set: bool,
     ) -> Result<RunStepReport, RunError> {
         let expanded = self.expand_template(text)?;
-        let target = into.cloned();
-        let place = match &target {
-            Some(t) => {
-                self.point_for_unreadable(t, smix_driver::TargetLook::usual())
-                    .await?
-            }
-            None => None,
-        };
-        if let Some((nx, ny)) = place {
-            self.app.tap_at_coord(nx, ny).await?;
-        }
-        let at = match (target, place) {
-            (Some(t), None) => t,
-            _ => smix_sdk::focused(),
-        };
+        let verb = if set { "setText" } else { "inputText" };
+        let at = self.place_then_target(into, verb).await?;
         let done = if set {
             self.app.set_text(&at, &expanded).await
         } else {

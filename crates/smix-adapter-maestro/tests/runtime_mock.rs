@@ -257,6 +257,9 @@ struct MockApp {
     scroll_failure: Mutex<Option<FailureCode>>,
     /// How many times `tree` was read.
     tree_reads: Mutex<usize>,
+    /// The read of `tree` `fixture-input` is first in; earlier ones are
+    /// without it.
+    input_from_read: Mutex<usize>,
     /// When set, the tree's root has no area: the app frame is unknown.
     app_frame_unknown: Mutex<bool>,
     /// How long each `tap` was told to look for its target, in order.
@@ -304,6 +307,7 @@ impl MockApp {
             last_screenshot_check: Mutex::new(None),
             scroll_failure: Mutex::new(None),
             tree_reads: Mutex::new(0),
+            input_from_read: Mutex::new(1),
             app_frame_unknown: Mutex::new(false),
             tap_look_fors: Mutex::new(Vec::new()),
             tap_at_coord_failure: Mutex::new(None),
@@ -982,7 +986,11 @@ impl AppLike for MockApp {
     /// backend", which says the mock is thin rather than that the verb
     /// is wrong. The two look the same from a red test.
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
-        *self.tree_reads.lock().unwrap() += 1;
+        let read = {
+            let mut reads = self.tree_reads.lock().unwrap();
+            *reads += 1;
+            *reads
+        };
         fn node(
             id: Option<&str>,
             b: smix_sdk::Rect,
@@ -1027,6 +1035,9 @@ impl AppLike for MockApp {
             ),
             vec![],
         )];
+        if read < *self.input_from_read.lock().unwrap() {
+            children.clear();
+        }
         if let Some((made, after)) = *self.fab_docks_after.lock().unwrap() {
             let x = if made.elapsed() < after { 880.0 } else { 940.0 };
             children.push(node(Some("fab"), r(x, 800.0, 100.0, 100.0), vec![]));
@@ -3688,6 +3699,40 @@ async fn swipe_over_something_that_is_not_there_refuses_rather_than_sweeping_the
         text.contains("no-such-thing"),
         "the refusal names what could not be found: {text}"
     );
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
+    let reads = *app.tree_reads.lock().unwrap();
+    assert!(reads > 1, "looked again before giving up: {reads}");
+}
+
+/// The box is looked for like any element, and both ends come from the
+/// tree it was first in: 0.3 and 0.8 down a box at y 200..600 of 1000.
+#[tokio::test]
+async fn swipe_over_waits_for_an_element_that_comes_at_the_third_read() {
+    let app = MockApp::new();
+    *app.input_from_read.lock().unwrap() = 3;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- swipe: { over: { id: \"fixture-input\" }, from: 0.3, to: 0.8 }\n",
+    )
+    .unwrap();
+    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let swipes: Vec<_> = app
+        .calls()
+        .into_iter()
+        .filter_map(|c| match c {
+            MockCall::SwipeAtCoord(from, to) => Some((from, to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(swipes.len(), 1, "one swipe: {ran:?}");
+    let (from, to) = swipes[0];
+    assert!(
+        (from.1 - 0.32).abs() < 1e-9 && (to.1 - 0.52).abs() < 1e-9,
+        "{from:?} {to:?}"
+    );
+    assert_eq!(*app.tree_reads.lock().unwrap(), 3);
 }
 
 #[tokio::test]
@@ -4814,10 +4859,69 @@ async fn pinch_over_a_missing_element_sends_nothing() {
         "appId: com.t\n---\n- pinch: { over: { id: \"no-such-thing\" }, from: 1, to: 3 }\n",
     )
     .unwrap();
-    assert!(Adapter::new(&app, fixtures_dir()).run(&flow).await.is_err());
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
     assert!(
         pinches(&app).is_empty(),
         "no pinch at the middle of the screen instead"
+    );
+    let reads = *app.tree_reads.lock().unwrap();
+    assert!(reads > 1, "looked again before giving up: {reads}");
+}
+
+#[tokio::test]
+async fn pinch_over_waits_for_an_element_that_comes_at_the_third_read() {
+    let app = MockApp::new();
+    *app.input_from_read.lock().unwrap() = 3;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- pinch: { over: { id: \"fixture-input\" }, from: 1, to: 3 }\n",
+    )
+    .unwrap();
+    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1, "one pinch: {ran:?}");
+    assert_eq!(sent[0].centre, (0.5, 0.4));
+    assert_eq!(*app.tree_reads.lock().unwrap(), 3);
+}
+
+/// A chain is resolved in the tree, layer by layer, as it was before the
+/// centre was waited for.
+#[tokio::test]
+async fn pinch_over_a_chain_meets_at_the_layer_that_is_there() {
+    let app = MockApp::new();
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- pinch: { over: { fallback: [ { id: \"gone\" }, { id: \"fixture-input\" } ] }, from: 1, to: 3 }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    assert_eq!(pinches(&app).len(), 1);
+}
+
+/// An element cut by the screen's edge is pinched about the middle of the
+/// part that shows.
+#[tokio::test]
+async fn pinch_over_an_element_cut_by_the_edge_meets_inside_what_shows() {
+    let app = MockApp::new();
+    *app.cut_by_the_edge.lock().unwrap() = true;
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- pinch: { over: { id: \"cut\" }, from: 1, to: 3 }\n")
+            .unwrap();
+    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1, "one pinch: {ran:?}");
+    let (x, y) = sent[0].centre;
+    assert!(
+        (x - 0.95).abs() < 1e-9 && (y - 0.45).abs() < 1e-9,
+        "{x} {y}"
     );
 }
 
@@ -4940,6 +5044,33 @@ async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_b
         began.elapsed()
     );
     assert!(*app.tree_reads.lock().unwrap() > 1);
+    assert!(drags(&app).is_empty());
+}
+
+/// An anchored end over a tree without an app frame is not waited for: the
+/// first read's own failure is the step's.
+#[tokio::test]
+async fn an_anchored_drag_over_a_tree_without_an_app_frame_fails_at_the_first_read() {
+    let app = MockApp::new();
+    *app.app_frame_unknown.lock().unwrap() = true;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { anchored: { anchor: { id: fixture-input }, dx: 0.1, dy: 0.05 } }, to: \"50%,8%\" }\n",
+    )
+    .unwrap();
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(
+        (failure.code, failure.cause),
+        (FailureCode::DriverError, smix_sdk::Cause::Unknown),
+        "{}",
+        failure.message
+    );
+    assert_eq!(*app.tree_reads.lock().unwrap(), 1);
     assert!(drags(&app).is_empty());
 }
 
@@ -5216,6 +5347,123 @@ async fn a_secret_is_typed_and_never_said() {
     assert!(!said.contains("hunter2"), "{said}");
     assert!(!said.contains("unter2-secret"), "{said}");
     assert!(said.contains("***"), "{said}");
+}
+
+/// What was typed, as the selector each was typed into, and where was
+/// touched first.
+fn typed_and_touched(app: &MockApp) -> (Vec<Selector>, usize) {
+    let calls = app.calls();
+    let typed = calls
+        .iter()
+        .filter_map(|c| match c {
+            MockCall::Fill(into, _) | MockCall::SetText(into, _) => Some(into.clone()),
+            _ => None,
+        })
+        .collect();
+    let touched = calls
+        .iter()
+        .filter(|c| matches!(c, MockCall::TapAtCoord(..)))
+        .count();
+    (typed, touched)
+}
+
+fn with_password() -> std::collections::BTreeMap<String, String> {
+    [("E2E_PW".to_string(), "hunter2-secret".to_string())].into()
+}
+
+/// A secret typed into words the tree cannot read: the words are touched,
+/// then the value goes where the focus went, as `inputText` does it.
+#[tokio::test]
+async fn a_secret_into_words_read_by_ocr_is_typed_where_the_touch_put_the_focus() {
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- inputText: { ocrText: \"Password\", secret: E2E_PW }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .with_env(with_password())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let (typed, touched) = typed_and_touched(&app);
+    assert_eq!(touched, 1);
+    assert_eq!(typed, [smix_sdk::focused()]);
+}
+
+/// A named place that is not there by the bound ends the step: nothing is
+/// typed into it or into whatever holds the focus, and nothing is touched.
+#[tokio::test]
+async fn typing_into_words_that_never_come_types_nothing() {
+    let mut ran = 0;
+    for (step, verb) in [
+        (
+            "inputText: { ocrText: \"hunter2-secret\", secret: E2E_PW }",
+            "inputSecret: ",
+        ),
+        (
+            "inputText: { ocrText: \"Email\", text: \"a@b.test\" }",
+            "inputText: ",
+        ),
+        (
+            "inputText: { ocrText: \"Email\", text: \"a@b.test\", method: setText }",
+            "setText: ",
+        ),
+    ] {
+        let app = MockApp::new();
+        let flow = parse_flow_yaml(&format!("appId: com.t\n---\n- {step}\n")).unwrap();
+        let err = Adapter::new(&app, fixtures_dir())
+            .with_env(with_password())
+            .run(&flow)
+            .await
+            .expect_err("the words never come");
+        let RunError::Sdk(failure) = err else {
+            panic!("an sdk failure, got {err:?}");
+        };
+        assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
+        assert!(
+            failure.message.contains(verb) && failure.message.ends_with("nothing was typed"),
+            "{}",
+            failure.message
+        );
+        assert!(
+            !failure.message.contains("hunter2-secret"),
+            "{}",
+            failure.message
+        );
+        assert_eq!(typed_and_touched(&app), (Vec::new(), 0), "{step}");
+        ran += 1;
+    }
+    assert_eq!(ran, 3);
+}
+
+/// An element the tree resolves is typed into by its own selector, with no
+/// text recognition and no touch first.
+#[tokio::test]
+async fn a_secret_into_an_element_is_typed_into_that_element() {
+    let app = MockApp::new();
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- inputText: { id: pw, secret: E2E_PW }\n").unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .with_env(with_password())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let (typed, touched) = typed_and_touched(&app);
+    assert_eq!(touched, 0);
+    assert!(
+        matches!(&typed[..], [Selector::Id { id, .. }] if id == "pw"),
+        "{typed:?}"
+    );
+    assert!(
+        !app.calls()
+            .iter()
+            .any(|c| matches!(c, MockCall::FindByTextOcr(..)))
+    );
 }
 
 #[tokio::test]

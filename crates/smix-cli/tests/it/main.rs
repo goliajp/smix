@@ -87,6 +87,7 @@ mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
 mod a_drag_looks_for_both_ends_within_one_bound;
 mod a_notification_on_a_simulator_is_waited_for;
+mod a_pinch_looks_for_its_element_before_it_is_sent;
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written;
 #[cfg(target_os = "linux")]

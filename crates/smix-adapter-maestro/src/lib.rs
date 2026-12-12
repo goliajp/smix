@@ -27,6 +27,7 @@ mod mouse;
 mod output;
 mod parser;
 mod pinch;
+mod placed;
 mod popup_tap;
 mod preview;
 mod retired;

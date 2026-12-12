@@ -12,6 +12,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_norway::{Mapping, Value};
+use smix_driver::Places;
 use smix_input::Drag;
 use smix_selector::Selector;
 
@@ -95,7 +96,7 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
 pub(crate) struct Through<'a, A: AppLike + ?Sized>(pub(crate) &'a A);
 
 #[async_trait::async_trait]
-impl<A: AppLike + ?Sized> smix_driver::Places for Through<'_, A> {
+impl<A: AppLike + ?Sized> Places for Through<'_, A> {
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
         self.0.place_tree().await
     }
@@ -110,16 +111,16 @@ impl<A: AppLike + ?Sized> smix_driver::Places for Through<'_, A> {
 
 /// Where a flow drag's two ends are, looked for together.
 ///
-/// A tree without an app frame is looked at again until the bound is
-/// spent and then said as that end not found, as a flow drag always has;
-/// `locate_all_for` fails on such a tree at once, which the other callers
-/// of a place keep.
+/// For an end read from the tree itself, a tree without an app frame is
+/// looked at again until the bound is spent and then said as that end not
+/// found. An anchored end fails on such a tree at once with the read's own
+/// failure, as `locate_all_for` does for every caller of a place.
 pub(crate) async fn ends_at<A: AppLike + ?Sized>(
     app: &A,
     ends: &[Selector; 2],
 ) -> Result<[(f64, f64); 2], ExpectationFailure> {
     let framed = Framed {
-        app,
+        through: Through(app),
         unframed: AtomicBool::new(false),
     };
     let budget = smix_driver::poll::Budget::new(looked_for(ends));
@@ -143,29 +144,31 @@ pub(crate) async fn ends_at<A: AppLike + ?Sized>(
 /// A flow's app read for a drag, noting whether the latest tree it read
 /// had no app frame.
 struct Framed<'a, A: AppLike + ?Sized> {
-    app: &'a A,
+    through: Through<'a, A>,
     unframed: AtomicBool,
 }
 
 impl<A: AppLike + ?Sized> Framed<'_, A> {
-    /// Whether `failure`, for `end`, is the latest tree having no app frame.
-    /// A tree end fails this way only on a tree read in the same pass; a
-    /// read that failed, an anchor's shift off the screen (only on a tree
-    /// with a frame) and a chain (refused before any read) leave the note
-    /// unset.
+    /// Whether `failure`, for `end`, is the latest tree having no app frame,
+    /// `end` being read from the tree itself: never for an anchored one.
+    /// Such an end fails this way only on a tree read in the same pass; a
+    /// read that failed and a chain (refused before any read) leave the
+    /// note unset.
     fn had_no_frame(&self, end: &Selector, failure: &ExpectationFailure) -> bool {
-        matches!(
-            smix_driver::TargetLook::of(end),
-            Some(smix_driver::TargetLook::Tree)
-        ) && failure.code == FailureCode::DriverError
+        !matches!(end, Selector::AnchorRelative { .. })
+            && matches!(
+                smix_driver::TargetLook::of(end),
+                Some(smix_driver::TargetLook::Tree)
+            )
+            && failure.code == FailureCode::DriverError
             && self.unframed.load(Ordering::Relaxed)
     }
 }
 
 #[async_trait::async_trait]
-impl<A: AppLike + ?Sized> smix_driver::Places for Framed<'_, A> {
+impl<A: AppLike + ?Sized> Places for Framed<'_, A> {
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
-        let read = self.app.place_tree().await;
+        let read = self.through.tree().await;
         let unframed = read.as_ref().is_ok_and(|t| {
             matches!(
                 smix_host_coord_resolver::norm_box(t.bounds, t.bounds),
@@ -180,7 +183,7 @@ impl<A: AppLike + ?Sized> smix_driver::Places for Framed<'_, A> {
         text: &str,
         locales: &[String],
     ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
-        self.app.find_by_text_ocr(text, locales).await
+        self.through.text_by_ocr(text, locales).await
     }
 }
 

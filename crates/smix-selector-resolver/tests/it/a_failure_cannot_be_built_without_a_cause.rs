@@ -299,9 +299,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // 183: one fewer when a place missed in the last pass is built where
     // the pass holds the tree it read, so no arm is left for a tree target
     // without one
+    // 184: one more when a place typed into and not there became a failure
+    // of its own
     assert_eq!(
         (named, spread),
-        (1, 183),
+        (1, 184),
         "literals that name the cause, and that spread it"
     );
     assert!(

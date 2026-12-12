@@ -80,10 +80,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 if !self.secrets.contains(&value) {
                     self.secrets.push(value.clone());
                 }
-                let target = match selector {
-                    Some(sel) => self.desugar_localized_text(sel).into_owned(),
-                    None => smix_sdk::focused(),
-                };
+                let into = selector
+                    .as_ref()
+                    .map(|sel| self.desugar_localized_text(sel).into_owned());
+                let target = self
+                    .place_then_target(into.as_ref(), "inputSecret")
+                    .await
+                    .map_err(|e| match e {
+                        RunError::Sdk(e) => RunError::Sdk(e.without_secret(&value)),
+                        other => other,
+                    })?;
                 let done = if *set {
                     self.app.set_text(&target, &value).await
                 } else {

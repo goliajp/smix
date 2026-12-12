@@ -210,27 +210,27 @@ pub(crate) async fn run<A: AppLike + ?Sized>(
 ) -> Result<(), ExpectationFailure> {
     let centre = match at {
         PinchAt::Point(p) => *p,
-        PinchAt::Over(selector) => {
-            let tree = app.tree().await?;
-            smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, selector, (0.5, 0.5))
-                .map_err(|e| {
-                    ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: format!(
-                            "pinch over {}: {e:?}",
-                            smix_sdk::describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(
-                            "`over:` pinches about the named element's centre, so it needs that \
+        PinchAt::Over(selector) => crate::placed::in_tree(app, |tree| {
+            smix_host_coord_resolver::resolve_to_norm_coord(tree, selector)
+        })
+        .await?
+        .map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::ElementNotFound),
+                message: format!(
+                    "pinch over {}: {e:?}",
+                    smix_sdk::describe_selector(selector)
+                ),
+                selector: Some(selector.clone()),
+                hint: Some(
+                    "`over:` pinches about the named element's centre, so it needs that \
                              element on screen. A screen with nothing nameable there takes \
                              `at: \"50%,50%\"` instead."
-                                .into(),
-                        ),
-                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                    })
-                })?
-        }
+                        .into(),
+                ),
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+            })
+        })?,
     };
     let (from_span, to_span) = spans.resolve().map_err(|why| {
         ExpectationFailure::new(FailureInit {

@@ -56,6 +56,9 @@ impl<D: Driver + ?Sized> Places for D {
 pub struct NotThere {
     /// Its index among the targets.
     pub which: usize,
+    /// Whether the looking ended because the tree had no app frame, so
+    /// nothing in it has a place.
+    pub no_app_frame: bool,
     pub failure: ExpectationFailure,
 }
 
@@ -114,6 +117,7 @@ pub async fn locate_all_for<P: Places + ?Sized, const N: usize>(
         if let Selector::Fallback { .. } = target {
             return Err(NotThere {
                 which,
+                no_app_frame: false,
                 failure: a_chain(target),
             });
         }
@@ -130,13 +134,21 @@ pub async fn locate_all_for<P: Places + ?Sized, const N: usize>(
         for (which, target) in targets.iter().enumerate() {
             match one(p, target, &mut tree, last)
                 .await
-                .map_err(|failure| NotThere { which, failure })?
-            {
+                .map_err(|failure| NotThere {
+                    which,
+                    // a tree without a frame ends the pass it was read in,
+                    // at the first target read from it
+                    no_app_frame: tree
+                        .as_ref()
+                        .is_some_and(|t| t.bounds.w <= 0.0 || t.bounds.h <= 0.0),
+                    failure,
+                })? {
                 Pass::At(at) => found[which] = Some(at),
                 Pass::NotYet => {}
                 Pass::Missed(failure) => {
                     missed.get_or_insert(NotThere {
                         which,
+                        no_app_frame: false,
                         failure: *failure,
                     });
                 }

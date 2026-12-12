@@ -14,11 +14,12 @@
 use crate::workspace_sources::{Source, enclosing_fn, mentions, production};
 
 /// Calls of `usual_cause()` in each file's production code.
-const TAKEN: [(&str, usize); 40] = [
+const TAKEN: [(&str, usize); 41] = [
     ("smix-adapter-maestro/src/drag.rs", 1),
     ("smix-adapter-maestro/src/hover.rs", 1),
     ("smix-adapter-maestro/src/mouse.rs", 1),
     ("smix-adapter-maestro/src/pinch.rs", 1),
+    ("smix-adapter-maestro/src/placed.rs", 1),
     ("smix-adapter-maestro/src/runtime/bounds.rs", 1),
     ("smix-adapter-maestro/src/runtime/never_visible.rs", 1),
     ("smix-adapter-maestro/src/runtime/not_visible.rs", 1),
@@ -27,7 +28,7 @@ const TAKEN: [(&str, usize); 40] = [
     ("smix-adapter-maestro/src/runtime/steps/assert.rs", 5),
     ("smix-adapter-maestro/src/runtime/steps/signals.rs", 3),
     ("smix-adapter-maestro/src/runtime/steps/tap.rs", 3),
-    ("smix-adapter-maestro/src/runtime/steps/touch.rs", 1),
+    ("smix-adapter-maestro/src/runtime/typed_into_mask.rs", 1),
     ("smix-adapter-maestro/src/runtime/video.rs", 1),
     ("smix-adapter-maestro/src/until_effect.rs", 1),
     ("smix-driver/src/aim.rs", 2),

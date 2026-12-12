@@ -2,7 +2,6 @@
 
 use smix_driver::Platform;
 use smix_input::{Pan, Pinch, PinchSpans, RunUp};
-use smix_selector::Selector;
 
 use crate::act::{ActError, driver_for, parse_selector};
 use crate::platform::RunPlatform;
@@ -105,14 +104,13 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
         ))
     })?;
     let d = driver_for(platform, port);
-    let centre = match &selector {
-        Selector::Point { nx, ny } => (*nx, *ny),
-        _ => {
-            let tree = d.tree(None).await.map_err(ActError::prompt)?;
-            smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, &selector, (0.5, 0.5))
-                .map_err(|e| bad(format!("no centre to pinch about: {e:?}")))?
-        }
-    };
+    let bound = smix_driver::TargetLook::for_all(&[&selector]);
+    let [centre] = smix_driver::locate_all_for(d.as_ref(), [&selector], bound)
+        .await
+        .map_err(|e| match e.no_app_frame {
+            true => bad("no centre to pinch about: UnknownAppFrame".into()),
+            false => ActError::prompt(e.failure),
+        })?;
     let pinch = Pinch::new(centre, from_span, to_span)
         .with_duration_ms(args.duration_ms)
         .with_pan(pan)
