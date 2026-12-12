@@ -1,16 +1,8 @@
 use crate::*;
 
-impl IosDriver {
-    // ---- act -----------------------------------------------------------
+const TREE: TapLook = TapLook::Tree;
 
-    /// Tap a selector. Host-side resolve → centroid →
-    /// `runner.tap_at_norm_coord` (Apple native event chain), with a
-    /// 5s implicit wait + retry loop.
-    ///
-    /// The resolve+centroid+normalize pipeline lives in the
-    /// [`smix_host_coord_resolver`] stone; this method orchestrates the
-    /// smix-specific 5s implicit-wait loop plus AI-readable failure
-    /// rendering + runner injection.
+impl IosDriver {
     /// Tap a selector, and report what the touch landed on.
     ///
     /// Returns an outcome rather than unit: "the touch was synthesised"
@@ -21,9 +13,20 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<ActOutcome, ExpectationFailure> {
+        self.tap_for(selector, include, TREE.default_bound()).await
+    }
+
+    /// [`Self::tap`], looking for the target for `look_for`; zero is one
+    /// look.
+    pub async fn tap_for(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<ActOutcome, ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include),
+            || self.resolve_aimed(selector, include, look_for),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -51,8 +54,9 @@ impl IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<Aimed, ExpectationFailure> {
-        let budget = poll::Budget::new(Duration::from_millis(TOTAL_TIMEOUT_MS));
+        let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
 
         // Before aiming: if the point this is about to compute will be read
@@ -233,7 +237,7 @@ impl IosDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include),
+            || self.resolve_aimed(selector, include, TREE.default_bound()),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -310,7 +314,9 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include).await?;
+        let aim = self
+            .resolve_aimed(selector, include, TREE.default_bound())
+            .await?;
         let landed = phases::time(
             "touch",
             self.runner
@@ -328,7 +334,9 @@ impl IosDriver {
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include).await?;
+        let aim = self
+            .resolve_aimed(selector, include, TREE.default_bound())
+            .await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();
         let landed = phases::time(

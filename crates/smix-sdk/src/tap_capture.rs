@@ -16,12 +16,13 @@ use super::*;
 pub async fn tap_then_capture_with(
     driver: &dyn smix_driver::Driver,
     selector: &Selector,
+    look_for: std::time::Duration,
 ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
     // Tap first, and let a failed tap end it here. A frame taken after a
     // tap that did not land is the most misleading thing in this kind of
     // debugging: it looks like evidence, and it is a picture of the
     // screen nothing happened on.
-    let outcome = driver.tap(selector, None).await?;
+    let outcome = driver.tap_for(selector, None, look_for).await?;
     let tapped_at = std::time::Instant::now();
     let runner = driver.runner_client().ok_or_else(|| {
         ExpectationFailure::new(FailureInit {

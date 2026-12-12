@@ -86,9 +86,14 @@ pub(super) async fn resolve_with_implicit_wait(
     selector: &Selector,
     include: Option<IncludeScope>,
 ) -> Result<(f64, f64), ExpectationFailure> {
-    resolve_aimed(driver, selector, include)
-        .await
-        .map(|(nx, ny, _, _)| (nx, ny))
+    resolve_aimed(
+        driver,
+        selector,
+        include,
+        crate::TapLook::Tree.default_bound(),
+    )
+    .await
+    .map(|(nx, ny, _, _)| (nx, ny))
 }
 
 /// The point to touch, and the element it is aimed at — read from the
@@ -98,8 +103,9 @@ pub(super) async fn resolve_aimed(
     driver: &AndroidDriver,
     selector: &Selector,
     include: Option<IncludeScope>,
+    look_for: Duration,
 ) -> Result<crate::Aimed, ExpectationFailure> {
-    let budget = crate::poll::Budget::new(Duration::from_millis(5000));
+    let budget = crate::poll::Budget::new(look_for);
     let began = std::time::Instant::now();
     let mut away = crate::app_away::Away::default();
     let mut entering = crate::system_ui::Entering::default();

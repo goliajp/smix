@@ -164,12 +164,13 @@ impl Driver for AndroidDriver {
 
     // === Act ===
 
-    async fn tap(
+    async fn tap_for(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        self.tap_inner(selector, include).await
+        self.tap_inner(selector, include, look_for).await
     }
 
     /// Found once — read and held still, as a tap is — then touched
@@ -249,7 +250,13 @@ impl Driver for AndroidDriver {
         // Host-resolve + /double-tap-at-norm-coord (Kotlin
         // side dispatches 2 clicks 150ms apart), judged like a tap. The
         // trait has no outcome to return here, so a miss is the error.
-        let aim = resolve_aimed(self, selector, include).await?;
+        let aim = resolve_aimed(
+            self,
+            selector,
+            include,
+            crate::TapLook::Tree.default_bound(),
+        )
+        .await?;
         let sent = crate::phases::time(
             "touch",
             self.runner

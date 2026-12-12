@@ -15,6 +15,7 @@ pub async fn cmd_tap_then_screenshot(
     port: u16,
     platform: Platform,
     out: &std::path::Path,
+    timeout_ms: Option<u64>,
 ) -> Result<(), ActError> {
     let selector = parse_selector(&selector_str)
         .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
@@ -28,10 +29,12 @@ pub async fn cmd_tap_then_screenshot(
                 .to_string(),
         ));
     }
+    let bound = tap_look::bound(&selector_str, &selector, timeout_ms)?;
     let d = driver_for(platform, port);
-    let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector)
+    let began = std::time::Instant::now();
+    let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector, bound)
         .await
-        .map_err(ActError::prompt)?;
+        .map_err(|e| tap_look::not_there(ActError::prompt(e), bound, began.elapsed()))?;
     // Only now: a tap that failed returned above, so nothing on disk can
     // be mistaken for a picture of something that happened.
     std::fs::write(out, &captured.png).map_err(|e| {
@@ -58,39 +61,23 @@ pub async fn cmd_tap(
     port: u16,
     platform: Platform,
     ocr_locales: Vec<String>,
+    timeout_ms: Option<u64>,
 ) -> Result<(), ActError> {
     let selector = parse_selector(&selector_str)
         .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
+    let bound = tap_look::bound(&selector_str, &selector, timeout_ms)?;
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
-        return match ocr_frame(d.as_ref(), needle, &ocr_locales).await? {
-            Some(f) => {
-                d.tap_at_norm_coord(f.mid_x(), f.mid_y())
-                    .await
-                    .map_err(ActError::prompt)?;
-                println!(
-                    "tapped: ocrText={needle} at ({:.3}, {:.3}) — not verified: an OCR hit is a text frame, not a resolved element",
-                    f.mid_x(),
-                    f.mid_y()
-                );
-                let unresolved = "an OCR hit is a text frame, not a resolved element";
-                changes::TAP
-                    .done(acted_on(), Verified::No(unresolved.into()))
-                    .noted()
-                    .print();
-                Ok(())
-            }
-            None => Err(ActError::Timeout {
-                selector: format!("ocrText:{needle}"),
-                timeout_ms: 0,
-                read: serde_json::Map::new(),
-            }),
-        };
+        return tap_look::tap_ocr(d.as_ref(), needle, &ocr_locales, bound).await;
     }
+    let began = std::time::Instant::now();
     if let Selector::Point { nx, ny } = selector {
         return crate::drag_cmd::tap_point(d.as_ref(), nx, ny).await;
     }
-    let outcome = d.tap(&selector, None).await.map_err(ActError::line)?;
+    let outcome = d
+        .tap_for(&selector, None, bound)
+        .await
+        .map_err(|e| tap_look::not_there(ActError::line(e), bound, began.elapsed()))?;
     // Say what the touch landed on, not just that one was sent.
     //
     // A consumer hit "the step is green and the app did nothing" three

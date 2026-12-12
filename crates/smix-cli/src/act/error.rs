@@ -17,6 +17,8 @@ pub enum ActError {
         failure: Box<ExpectationFailure>,
         /// What the command read after it failed.
         after: Option<Object>,
+        /// The command's own fields, beside the failure's.
+        own: Object,
     },
     /// A failure no driver built, and whose it is.
     #[error("{message}")]
@@ -37,6 +39,7 @@ impl ActError {
             said: format!("runner transport: {failure}"),
             failure: Box::new(failure),
             after: None,
+            own: Object::new(),
         }
     }
 
@@ -48,6 +51,7 @@ impl ActError {
             said: format!("runner transport: {e}"),
             failure: Box::new(smix_driver::transport_to_failure(e)),
             after: None,
+            own: Object::new(),
         }
     }
 
@@ -81,6 +85,7 @@ impl ActError {
             said: format!("runner transport: {}", failure.to_prompt()),
             failure: Box::new(failure),
             after: None,
+            own: Object::new(),
         }
     }
 
@@ -88,9 +93,12 @@ impl ActError {
     /// is followed by a read.
     pub(crate) fn read_after<T: Fields>(self, read: Option<&T>) -> Self {
         match self {
-            ActError::Failed { said, failure, .. } => ActError::Failed {
+            ActError::Failed {
+                said, failure, own, ..
+            } => ActError::Failed {
                 said,
                 failure,
+                own,
                 after: read.map(|fields| {
                     match serde_json::to_value(fields).expect("a command's fields serialize") {
                         serde_json::Value::Object(object) => object,
@@ -115,7 +123,12 @@ impl From<ActError> for crate::CliError {
             ActError::BadSelector(..) => {
                 Failure::said(Cause::Flow, FailureCode::DriverError, said.clone())
             }
-            ActError::Failed { failure, after, .. } => Failure::from(*failure).after(after),
+            ActError::Failed {
+                failure,
+                after,
+                own,
+                ..
+            } => Failure::from(*failure).after(after).with(own),
             ActError::Said { cause, .. } => {
                 Failure::said(cause, FailureCode::DriverError, said.clone())
             }

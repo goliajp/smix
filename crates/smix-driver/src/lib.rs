@@ -141,6 +141,8 @@ mod scroll_until;
 pub mod settle;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
+mod tap_look;
+pub use tap_look::TapLook;
 mod touch_aimed;
 mod traits;
 

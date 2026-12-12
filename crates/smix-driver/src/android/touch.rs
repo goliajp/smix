@@ -5,13 +5,14 @@ impl AndroidDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
         // Host-resolve + tap_at_norm_coord (mirrors IosDriver Path B),
         // judged by what the runner says the touch was delivered to —
         // the same judgement the iOS tap gets.
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || resolve_aimed(self, selector, include),
+            || resolve_aimed(self, selector, include, look_for),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -41,7 +42,14 @@ impl AndroidDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || resolve_aimed(self, selector, include),
+            || {
+                resolve_aimed(
+                    self,
+                    selector,
+                    include,
+                    crate::TapLook::Tree.default_bound(),
+                )
+            },
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -80,7 +88,13 @@ impl AndroidDriver {
     ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(self, selector, include).await?;
+        let aim = resolve_aimed(
+            self,
+            selector,
+            include,
+            crate::TapLook::Tree.default_bound(),
+        )
+        .await?;
         let duration_ms = duration.as_millis() as u64;
         // The runner reports nothing about when the touch was down, so
         // the bounds are unavailable rather than guessed —

@@ -145,12 +145,13 @@ impl Driver for IosDriver {
 
     // === Act ===
 
-    async fn tap(
+    async fn tap_for(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        IosDriver::tap(self, selector, include).await
+        IosDriver::tap_for(self, selector, include, look_for).await
     }
 
     async fn tap_burst(

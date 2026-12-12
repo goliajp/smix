@@ -30,6 +30,7 @@ use smix_selector_resolver::failure::ExpectationFailure;
 use crate::Orientation;
 
 mod crown_turn;
+mod not_visible;
 pub use crown_turn::crown_turn_check;
 
 /// Platform identifier for cross-platform dispatch.
@@ -188,28 +189,7 @@ pub trait Driver: Send + Sync {
         selector: &Selector,
         timeout: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let budget = crate::poll::Budget::new(timeout);
-        loop {
-            let look = budget.look();
-            if !self.find(selector, None).await? {
-                return Ok(());
-            }
-            if budget.spent_by(look) {
-                return Err(ExpectationFailure::new(
-                    smix_selector_resolver::failure::FailureInit {
-                        code: Some(smix_error::FailureCode::AssertionFailed),
-                        message: format!(
-                            "wait_for_not_visible: element still visible after {}ms — {}",
-                            timeout.as_millis(),
-                            smix_selector::describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-                    },
-                ));
-            }
-            tokio::time::sleep(budget.pause()).await;
-        }
+        not_visible::wait(self, selector, timeout).await
     }
 
     // === Act (17) ============================================================
@@ -246,6 +226,18 @@ pub trait Driver: Send + Sync {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+    ) -> Result<crate::ActOutcome, ExpectationFailure> {
+        let look_for = crate::TapLook::Tree.default_bound();
+        self.tap_for(selector, include, look_for).await
+    }
+
+    /// [`Self::tap`], looking for the target for `look_for` instead of
+    /// the table's default; zero is one look.
+    async fn tap_for(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure>;
 
     /// Tap with explicit mode (Path A vs Path B).

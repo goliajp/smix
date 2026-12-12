@@ -26,14 +26,15 @@ pub(crate) async fn tap(
         device,
         platform,
         then_screenshot,
+        timeout_ms,
     }: TapArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     match then_screenshot {
-        Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out)
+        Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out, timeout_ms)
             .await
             .map_err(CliError::from)?,
-        None => act::cmd_tap(selector, p, plat, ocr_locale)
+        None => act::cmd_tap(selector, p, plat, ocr_locale, timeout_ms)
             .await
             .map_err(CliError::from)?,
     }

@@ -66,6 +66,15 @@ pub(crate) struct TapArgs {
     /// screen nothing happened on.
     #[arg(long = "then-screenshot", value_name = "OUT")]
     pub(crate) then_screenshot: Option<PathBuf>,
+    /// How long to look for the element before tapping, in milliseconds;
+    /// it taps as soon as the element is there. 0 looks once.
+    ///
+    /// Left out, the default depends on the selector: an id, text, label,
+    /// role or any other selector the tree resolves is looked for for 5 s,
+    /// as a flow's `tapOn` is; an `ocrText:` selector is looked for once.
+    /// A point is touched where it is and takes no timeout.
+    #[arg(long = "timeout-ms")]
+    pub(crate) timeout_ms: Option<u64>,
 }
 
 /// How long a command looks for what it acts on before acting.
