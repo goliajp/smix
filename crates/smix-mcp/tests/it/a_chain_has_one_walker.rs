@@ -161,7 +161,7 @@ fn each_tool_answers_a_chain_through_its_one_function() {
 }
 
 #[test]
-fn a_run_lists_its_chains_in_three_places_and_the_name_is_spelled_once() {
+fn a_run_lists_its_chains_in_four_places_and_the_name_is_spelled_once() {
     let files = production();
     assert!(files.len() > 100, "{} files walked", files.len());
     let report = "smix-adapter-maestro/src/entry/report.rs";
@@ -169,7 +169,7 @@ fn a_run_lists_its_chains_in_three_places_and_the_name_is_spelled_once() {
     let mut walked = 0;
     for (rel, code) in &files {
         let listed = code.matches("chain::listed(").count();
-        let expected = if rel == report { 3 } else { 0 };
+        let expected = if rel == report { 4 } else { 0 };
         if rel != chain {
             assert_eq!(listed, expected, "{rel}: chain::listed(");
         }

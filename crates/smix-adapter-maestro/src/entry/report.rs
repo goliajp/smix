@@ -224,6 +224,7 @@ pub fn unstarted_report(
     ]
     .into_iter()
     .map(|(name, value): (&str, serde_json::Value)| (name.to_string(), value))
+    .chain(smix_driver::chain::listed(&[]))
     .collect()
 }
 

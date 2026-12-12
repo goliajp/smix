@@ -329,6 +329,7 @@ mod json_failure {
                 "runOutcome": "failure",
                 "cause": "flow",
                 "error": "parse f.yaml: bad",
+                (FIELD): [],
             })
         );
     }
