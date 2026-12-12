@@ -163,12 +163,14 @@ pub mod key_route;
 pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 mod ios_driver {
+    mod crown;
     mod focus_not_taken;
     mod input;
     pub(crate) mod keyboard_record;
     pub(crate) mod keys;
     mod long_press;
     mod read;
+    mod tap_mode;
     mod touch;
     mod wait;
 }

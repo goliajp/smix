@@ -32,6 +32,13 @@ impl TapLook {
         }
     }
 
+    /// How long a tap on an element the tree resolves looks for it when
+    /// its caller does not say: the [`TapLook::Tree`] row.
+    #[must_use]
+    pub fn usual() -> Duration {
+        TapLook::Tree.default_bound()
+    }
+
     /// Where a tap on `selector` looks for it; `None` for a point, which is
     /// touched where it is and not looked for.
     #[must_use]

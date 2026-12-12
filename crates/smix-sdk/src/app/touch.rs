@@ -23,8 +23,7 @@ impl App {
         &self,
         selector: &Selector,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
-        let look_for = smix_driver::TapLook::Tree.default_bound();
-        tap_then_capture_with(self.driving()?, selector, look_for).await
+        tap_then_capture_with(self.driving()?, selector, smix_driver::TapLook::usual()).await
     }
 
     pub async fn tap(&self, selector: &Selector) -> Result<ActOutcome, ExpectationFailure> {

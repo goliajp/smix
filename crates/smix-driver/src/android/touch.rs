@@ -43,7 +43,7 @@ impl AndroidDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            crate::TapLook::Tree.default_bound(),
+            crate::TapLook::usual(),
             |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -62,6 +62,25 @@ impl AndroidDriver {
         )
         .await?;
         self.landed(selector, aimed, &landed).await.map(|_| ())
+    }
+
+    pub(super) async fn double_tap_inner(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        // Host-resolve + /double-tap-at-norm-coord (Kotlin
+        // side dispatches 2 clicks 150ms apart), judged like a tap. The
+        // trait has no outcome to return here, so a miss is the error.
+        let aim = resolve_aimed(self, selector, include, crate::TapLook::usual()).await?;
+        let sent = crate::phases::time(
+            "touch",
+            self.runner
+                .double_tap_at_norm_coord_aimed(aim.0, aim.1, Some(aim.3)),
+        )
+        .await;
+        let landed = self.told("double_tap", sent).await?;
+        self.landed(selector, aim, &landed).await.map(drop)
     }
 
     pub(super) async fn long_press_inner(
@@ -83,13 +102,7 @@ impl AndroidDriver {
     ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(
-            self,
-            selector,
-            include,
-            crate::TapLook::Tree.default_bound(),
-        )
-        .await?;
+        let aim = resolve_aimed(self, selector, include, crate::TapLook::usual()).await?;
         let duration_ms = duration.as_millis() as u64;
         // The runner reports nothing about when the touch was down, so
         // the bounds are unavailable rather than guessed —

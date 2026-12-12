@@ -1,7 +1,5 @@
 use crate::*;
 
-const TREE: TapLook = TapLook::Tree;
-
 impl IosDriver {
     /// Tap a selector, and report what the touch landed on.
     ///
@@ -13,7 +11,7 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<ActOutcome, ExpectationFailure> {
-        self.tap_for(selector, include, TREE.default_bound()).await
+        self.tap_for(selector, include, TapLook::usual()).await
     }
 
     /// [`Self::tap`], looking for the target for `look_for`; zero is one
@@ -238,7 +236,7 @@ impl IosDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            TREE.default_bound(),
+            TapLook::usual(),
             |left| self.resolve_aimed(selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -259,51 +257,6 @@ impl IosDriver {
         self.landed(selector, aimed, &landed).await.map(|_| ())
     }
 
-    /// Tap a selector via an explicit dispatch mode. Used to opt into
-    /// the runner-side `daemonProxySynthesize` path for RN Pressable
-    /// buttons whose `RCTTouchHandler` gesture recognizer does not fire
-    /// `onPress` when the host-side `tap_at_norm_coord` Apple native
-    /// event chain is used.
-    ///
-    /// `TapMode::DaemonProxySynthesize` routes through `POST /tap`
-    /// (runner resolves selector + synthesizes via
-    /// `XCTRunnerDaemonSession.daemonProxy
-    /// ._XCT_synthesizeEvent:completion:`). The existing
-    /// [`SimctlDriver::tap`] method keeps the host-resolve +
-    /// `tap_at_norm_coord` default for callers that don't need the
-    /// daemonProxy alternative.
-    pub async fn tap_with_mode(
-        &self,
-        selector: &Selector,
-        mode: TapMode,
-        include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure> {
-        require_runner_resolvable_selector(selector, "/tap")?;
-        let start = Instant::now();
-        let timeout = Duration::from_millis(TOTAL_TIMEOUT_MS);
-
-        loop {
-            match self.runner.tap(selector, mode, include).await {
-                Ok(_result) => return Ok(()),
-                Err(e) => {
-                    // a 4xx refuses the request's shape and a runner without
-                    // the route has none: neither answers otherwise next time
-                    let permanent = crate::absent_route::route(&e).is_some()
-                        || matches!(
-                            &e,
-                            RunnerTransportError::NonSuccessStatus { status, .. }
-                                if (400..500).contains(status) && *status != 404
-                        );
-                    if permanent || start.elapsed() > timeout {
-                        return Err(self.failed(e).await);
-                    }
-                    sleep(poll::pause_after(start.elapsed())).await;
-                    continue;
-                }
-            }
-        }
-    }
-
     /// Double-tap a selector: two touches in one synthesise on the tap
     /// route, judged like a tap. Same as Maestro `doubleTapOn`. A burst
     /// of two separate taps would arrive too far apart to be one gesture.
@@ -317,7 +270,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, TREE.default_bound())
+            .resolve_aimed(selector, include, TapLook::usual())
             .await?;
         let landed = phases::time(
             "touch",
@@ -337,7 +290,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, TREE.default_bound())
+            .resolve_aimed(selector, include, TapLook::usual())
             .await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();

@@ -86,14 +86,9 @@ pub(super) async fn resolve_with_implicit_wait(
     selector: &Selector,
     include: Option<IncludeScope>,
 ) -> Result<(f64, f64), ExpectationFailure> {
-    resolve_aimed(
-        driver,
-        selector,
-        include,
-        crate::TapLook::Tree.default_bound(),
-    )
-    .await
-    .map(|(nx, ny, _, _)| (nx, ny))
+    resolve_aimed(driver, selector, include, crate::TapLook::usual())
+        .await
+        .map(|(nx, ny, _, _)| (nx, ny))
 }
 
 /// The point to touch, and the element it is aimed at — read from the

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use smix_error::FailureCode;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode};
+use smix_runner_client::{IncludeScope, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
@@ -362,24 +362,7 @@ impl Driver for IosDriver {
         rotations: f64,
         velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        // the device says what it is when it has no crown; that sentence is
-        // the whole answer
-        let Err(e) = self.runner.rotate_crown(rotations, velocity).await else {
-            return Ok(());
-        };
-        let failed = |e| match e {
-            RunnerTransportError::RefusedNaming { kind, saw, .. }
-                if kind == "unsupported_on_platform" =>
-            {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: format!("rotateCrown: {saw}"),
-                    ..FailureInit::caused_by(smix_error::Cause::Flow)
-                })
-            }
-            e => crate::transport_to_failure(e),
-        };
-        Err(self.failed_as(e, failed).await)
+        IosDriver::rotate_crown(self, rotations, velocity).await
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
