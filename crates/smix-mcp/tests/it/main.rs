@@ -1,6 +1,7 @@
 mod a_bound_reaches_the_device;
 mod a_chain_has_one_walker;
 mod a_chain_is_walked_within_one_bound;
+mod a_chain_tap_then_screenshot;
 mod a_change_says_whether_it_was_read_back;
 mod a_handler_goes_through_its_row;
 mod a_read_is_made_again_until_the_bound;
