@@ -197,7 +197,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
 
     /// A tap's usual bound.
-    const AIM_FOR: Duration = Duration::from_millis(5000);
+    const AIM_FOR: Duration = Duration::from_millis(crate::TargetLook::USUAL_MS);
 
     fn aimed() -> Aimed {
         (

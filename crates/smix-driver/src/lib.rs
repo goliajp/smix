@@ -12,9 +12,10 @@
 //!
 //! # Implicit wait
 //!
-//! `tap` includes a 5s poll-and-retry loop: if the first
+//! `tap` includes a poll-and-retry loop: if the first
 //! `resolve_selector` returns None, sleep 250 ms then re-fetch tree +
-//! re-resolve, up to a 5s total budget. Once a candidate is found we
+//! re-resolve, up to [`TargetLook::usual`] in total (`tap_for` takes the
+//! caller's bound instead). Once a candidate is found we
 //! tap **the same frame** to avoid a split-fetch race.
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-driver")]
@@ -47,7 +48,11 @@ pub use smix_target::port_owner::{self, OwnerProbe};
 
 use smix_runner_client::TouchVerdict;
 
-const TOTAL_TIMEOUT_MS: u64 = 5000;
+/// How long a read that failed in transport is asked again (a runner still
+/// starting, re-attaching): `find`'s `/find` and `/tree` reads and
+/// `perceived_with_retry`'s `/tree`. Nothing else waits on it; a wait for a
+/// target, a daemonProxy tap included, reads [`TargetLook::usual`].
+const TRANSPORT_RETRY_FOR: Duration = Duration::from_millis(5000);
 
 /// Driver wrapping `HttpRunnerClient` with host-side resolve dispatch.
 ///
@@ -141,8 +146,8 @@ mod scroll_until;
 pub mod settle;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
-mod tap_look;
-pub use tap_look::TapLook;
+mod target_look;
+pub use target_look::TargetLook;
 mod touch_aimed;
 mod traits;
 

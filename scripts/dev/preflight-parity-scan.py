@@ -113,6 +113,7 @@ LOCAL = {
     "every discarded result is on the ledger": "discard-ledger",
     "files and functions over the size limit only shrink": "sizes-only-shrink",
     "wiremock only shrinks": "wiremock-only-shrinks",
+    "one source for the target bound": "one-source-for-the-target-bound",
     "the schedule says what it runs": "the-schedule-says-what-it-runs",
     "fuzz lockfiles are usable": "fuzz-lockfiles-are-usable",
     "the fuzz-lockfile gate can still go red": "fuzz-lockfiles-are-usable.test",

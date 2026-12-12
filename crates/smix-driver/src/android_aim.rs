@@ -11,7 +11,7 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use super::AndroidDriver;
 use crate::Driver;
 
-/// Host-resolve loop with 5s implicit-wait + 250ms poll.
+/// Host-resolve loop that waits up to the usual bound ([`crate::TargetLook::usual`]) + 250ms poll.
 /// Returns viewport-normalized centroid coord. Shared by tap / double_tap
 /// / long_press / fill / clear.
 /// The element's own box, viewport-normalized, alongside its centre.
@@ -86,7 +86,7 @@ pub(super) async fn resolve_with_implicit_wait(
     selector: &Selector,
     include: Option<IncludeScope>,
 ) -> Result<(f64, f64), ExpectationFailure> {
-    resolve_aimed(driver, selector, include, crate::TapLook::usual())
+    resolve_aimed(driver, selector, include, crate::TargetLook::usual())
         .await
         .map(|(nx, ny, _, _)| (nx, ny))
 }

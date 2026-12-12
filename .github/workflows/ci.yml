@@ -391,6 +391,10 @@ jobs:
         run: |
           python3 scripts/dev/wiremock-only-shrinks.py
           python3 scripts/dev/wiremock-only-shrinks.test.py
+      - name: one source for the target bound
+        run: |
+          python3 scripts/dev/one-source-for-the-target-bound.py
+          python3 scripts/dev/one-source-for-the-target-bound.test.py
       - name: the schedule says what it runs
         run: |
           python3 scripts/dev/the-schedule-says-what-it-runs.py

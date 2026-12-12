@@ -84,7 +84,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 if matches!(&*desugared, Selector::OcrText { .. }) {
                     // OCR answers "are these words on screen"; the tree cannot
                     if self
-                        .point_for_unreadable(&desugared, IMPLICIT_WAIT)
+                        .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
                         .await?
                         .is_none()
                     {
@@ -107,12 +107,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }) => {
                 let desugared = self.desugar_localized_text(selector);
-                // Match maestro CLI implicit retry semantics: wait up
-                // to 5s for the element to disappear. SwiftUI sheet/alert/
+                // Match maestro CLI implicit retry semantics: wait the
+                // usual bound for the element to disappear. SwiftUI sheet/alert/
                 // confirmation-dialog dismiss animations take 200-700ms, and
                 // a bare one-shot assert_not_visible races them.
                 self.app
-                    .wait_for_not_visible(&desugared, Duration::from_secs(5))
+                    .wait_for_not_visible(&desugared, smix_driver::TargetLook::usual())
                     .await?;
                 Ok(RunStepReport::Ok)
             }

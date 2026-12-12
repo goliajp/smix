@@ -3,7 +3,7 @@
 
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
-use super::{Adapter, IMPLICIT_WAIT, RunError};
+use super::{Adapter, RunError};
 use crate::AppLike;
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
@@ -29,7 +29,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         selector: &Selector,
         what: &str,
     ) -> Result<(smix_sdk::Rect, smix_sdk::Rect), RunError> {
-        let budget = smix_driver::poll::Budget::new(IMPLICIT_WAIT);
+        let budget = smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
         loop {
             let look = budget.look();
             let tree = self.app.tree().await?;

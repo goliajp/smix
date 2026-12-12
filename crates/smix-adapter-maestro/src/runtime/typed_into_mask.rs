@@ -9,7 +9,7 @@
 
 use smix_sdk::{A11yNode, Role};
 
-use super::{Adapter, IMPLICIT_WAIT, RunError, RunStepReport};
+use super::{Adapter, RunError, RunStepReport};
 use crate::AppLike;
 use smix_sdk::Selector;
 
@@ -44,7 +44,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let expanded = self.expand_template(text)?;
         let target = into.cloned();
         let place = match &target {
-            Some(t) => self.point_for_unreadable(t, IMPLICIT_WAIT).await?,
+            Some(t) => {
+                self.point_for_unreadable(t, smix_driver::TargetLook::usual())
+                    .await?
+            }
             None => None,
         };
         if let Some((nx, ny)) = place {

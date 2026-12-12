@@ -11,10 +11,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         end: &str,
     ) -> Result<(f64, f64), RunError> {
         let sel = self.desugar_localized_text(sel).into_owned();
-        if let Some(at) = self.point_for_unreadable(&sel, IMPLICIT_WAIT).await? {
+        if let Some(at) = self
+            .point_for_unreadable(&sel, smix_driver::TargetLook::usual())
+            .await?
+        {
             return Ok(at);
         }
-        Ok(crate::drag::element_centre(self.app, &sel, end, IMPLICIT_WAIT).await?)
+        Ok(
+            crate::drag::element_centre(self.app, &sel, end, smix_driver::TargetLook::usual())
+                .await?,
+        )
     }
 
     /// Where on screen a selector the tree cannot read points to, waited
@@ -117,7 +123,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         // sliding away keeps the element out of the query for
                         // a moment, and the first look failing in 64 ms is not
                         // an element that is not there.
-                        let budget = smix_driver::poll::Budget::new(IMPLICIT_WAIT);
+                        let budget =
+                            smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
                         let tapped = loop {
                             let look = budget.look();
                             // Not while something covers it: a sheet still
@@ -186,7 +193,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             Step::DoubleTapOn(crate::DoubleTapOnArgs { selector }) => {
                 let desugared = self.desugar_localized_text(selector);
-                if let Some((nx, ny)) = self.point_for_unreadable(&desugared, IMPLICIT_WAIT).await?
+                if let Some((nx, ny)) = self
+                    .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
+                    .await?
                 {
                     self.app.double_tap_at_coord(nx, ny).await?;
                 } else {
@@ -218,8 +227,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let duration = Duration::from_millis(*duration_ms);
                 if !*capture_during {
                     let desugared = self.desugar_localized_text(selector);
-                    if let Some((nx, ny)) =
-                        self.point_for_unreadable(&desugared, IMPLICIT_WAIT).await?
+                    if let Some((nx, ny)) = self
+                        .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
+                        .await?
                     {
                         self.app
                             .long_press_at_coord(nx, ny, duration.as_millis() as u64)

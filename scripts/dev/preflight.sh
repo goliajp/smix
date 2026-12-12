@@ -248,6 +248,7 @@ SOURCE_GATES=(
   discard-ledger
   sizes-only-shrink sizes-only-shrink.test
   wiremock-only-shrinks wiremock-only-shrinks.test
+  one-source-for-the-target-bound one-source-for-the-target-bound.test
   the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test
 )
 

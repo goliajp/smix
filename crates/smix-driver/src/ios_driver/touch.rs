@@ -11,7 +11,7 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<ActOutcome, ExpectationFailure> {
-        self.tap_for(selector, include, TapLook::usual()).await
+        self.tap_for(selector, include, TargetLook::usual()).await
     }
 
     /// [`Self::tap`], looking for the target for `look_for`; zero is one
@@ -236,7 +236,7 @@ impl IosDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            TapLook::usual(),
+            TargetLook::usual(),
             |left| self.resolve_aimed(selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -270,7 +270,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, TapLook::usual())
+            .resolve_aimed(selector, include, TargetLook::usual())
             .await?;
         let landed = phases::time(
             "touch",
@@ -290,7 +290,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, TapLook::usual())
+            .resolve_aimed(selector, include, TargetLook::usual())
             .await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();

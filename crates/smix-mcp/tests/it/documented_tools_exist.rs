@@ -17,14 +17,14 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 const MCP_GUIDE: &str = include_str!("../../../../docs/ai-guide/11-mcp.md");
 const MCP_README: &str = include_str!("../../README.md");
 
-struct Server {
+pub(super) struct Server {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
 }
 
 impl Server {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
             // nothing listens on port 1 and the only adb fails: no adb server
             // of the machine is asked, and none is started
@@ -46,7 +46,7 @@ impl Server {
         }
     }
 
-    fn call(&mut self, req: serde_json::Value) -> serde_json::Value {
+    pub(super) fn call(&mut self, req: serde_json::Value) -> serde_json::Value {
         writeln!(self.stdin, "{req}").expect("write");
         self.stdin.flush().expect("flush");
         let mut line = String::new();
@@ -54,7 +54,7 @@ impl Server {
         serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON-RPC: {line:?} ({e})"))
     }
 
-    fn notify(&mut self, req: serde_json::Value) {
+    pub(super) fn notify(&mut self, req: serde_json::Value) {
         writeln!(self.stdin, "{req}").expect("write");
         self.stdin.flush().expect("flush");
     }

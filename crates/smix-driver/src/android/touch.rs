@@ -43,7 +43,7 @@ impl AndroidDriver {
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            crate::TapLook::usual(),
+            crate::TargetLook::usual(),
             |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -72,7 +72,7 @@ impl AndroidDriver {
         // Host-resolve + /double-tap-at-norm-coord (Kotlin
         // side dispatches 2 clicks 150ms apart), judged like a tap. The
         // trait has no outcome to return here, so a miss is the error.
-        let aim = resolve_aimed(self, selector, include, crate::TapLook::usual()).await?;
+        let aim = resolve_aimed(self, selector, include, crate::TargetLook::usual()).await?;
         let sent = crate::phases::time(
             "touch",
             self.runner
@@ -102,7 +102,7 @@ impl AndroidDriver {
     ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(self, selector, include, crate::TapLook::usual()).await?;
+        let aim = resolve_aimed(self, selector, include, crate::TargetLook::usual()).await?;
         let duration_ms = duration.as_millis() as u64;
         // The runner reports nothing about when the touch was down, so
         // the bounds are unavailable rather than guessed —

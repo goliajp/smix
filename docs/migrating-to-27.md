@@ -941,7 +941,7 @@ can continue using their existing YAML and serialized steps.
 
 A type that implements `smix_driver::Driver` renames its `tap` to `tap_for`
 and takes a third argument, `look_for: Duration`, how long to look for the
-element; `tap` is provided and passes `TapLook::usual()`. A caller of
+element; `tap` is provided and passes `TargetLook::usual()`. A caller of
 `smix_sdk::tap_then_capture_with` passes the same bound as its third
 argument.
 

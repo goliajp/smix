@@ -3,6 +3,7 @@ mod a_read_is_made_again_until_the_bound;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;
+mod a_tool_states_the_usual_bound_from_the_table;
 mod a_verified_answer_is_built_from_a_read;
 mod documented_tools_exist;
 mod no_adb_sdk;

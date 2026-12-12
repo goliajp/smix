@@ -107,7 +107,7 @@ pub(crate) struct WaitForArgs {
     /// Which element to wait for, in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
     /// How long to wait, in milliseconds.
-    #[arg(long = "timeout-ms", default_value_t = 5000)]
+    #[arg(long = "timeout-ms", default_value_t = smix_driver::TargetLook::USUAL_MS)]
     pub(crate) timeout_ms: u64,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser

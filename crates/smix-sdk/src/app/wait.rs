@@ -75,12 +75,12 @@ impl App {
     }
 
     /// Assert that the selector matches a visible element. Re-uses
-    /// `wait_for` semantics (5s default budget) with `NotVisible`
+    /// `wait_for` semantics ([`TargetLook::usual`] budget) with `NotVisible`
     /// failure code.
     pub async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         match self
             .driving()?
-            .wait_for(selector, Duration::from_secs(5), None)
+            .wait_for(selector, smix_driver::TargetLook::usual(), None)
             .await
         {
             Ok(_) => Ok(()),

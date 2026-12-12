@@ -14,7 +14,7 @@
 
 use std::time::Instant;
 
-use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver, TapLook};
+use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector, True};
@@ -168,7 +168,7 @@ pub(crate) fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
         "the near miss is not suggested: {:?}",
         f.suggestions
     );
-    let bound = TapLook::Tree.default_bound();
+    let bound = TargetLook::Tree.default_bound();
     assert!(
         began.elapsed() >= bound,
         "gave up after {:?}, before the tap table's {bound:?}",

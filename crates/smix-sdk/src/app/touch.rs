@@ -23,7 +23,7 @@ impl App {
         &self,
         selector: &Selector,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
-        tap_then_capture_with(self.driving()?, selector, smix_driver::TapLook::usual()).await
+        tap_then_capture_with(self.driving()?, selector, smix_driver::TargetLook::usual()).await
     }
 
     pub async fn tap(&self, selector: &Selector) -> Result<ActOutcome, ExpectationFailure> {

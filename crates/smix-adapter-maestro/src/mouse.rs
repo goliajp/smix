@@ -9,8 +9,6 @@
 //! - mouseDrag: { from: { id: divider }, by: { x: 96, y: 0 } }   # dp
 //! ```
 
-use std::time::Duration;
-
 use serde_norway::Value;
 use smix_input::Mouse;
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
@@ -18,9 +16,6 @@ use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 use crate::parser::{nested_keys, selector_under};
 use crate::runtime::AppLike;
 use crate::{MouseDragTo, ParseError, Step};
-
-/// How long each element waits to appear, as `hoverOn` waits.
-const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 
 pub(crate) fn parse_right_click(v: &Value) -> Result<Step, ParseError> {
     match v {
@@ -164,7 +159,8 @@ async fn centre<A: AppLike + ?Sized>(
     verb: &str,
     selector: &Selector,
 ) -> Result<(f64, f64), ExpectationFailure> {
-    app.wait_for(selector, APPEAR_WITHIN).await?;
+    app.wait_for(selector, smix_driver::TargetLook::usual())
+        .await?;
     let tree = app.tree().await?;
     smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, selector, (0.5, 0.5)).map_err(
         |e| {

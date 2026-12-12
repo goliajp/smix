@@ -228,7 +228,7 @@ pub trait Driver: Send + Sync {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        self.tap_for(selector, include, crate::TapLook::usual())
+        self.tap_for(selector, include, crate::TargetLook::usual())
             .await
     }
 

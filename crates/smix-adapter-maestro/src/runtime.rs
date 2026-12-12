@@ -20,14 +20,6 @@ use crate::{Flow, FlowCondition, ParseError, Step, parse_flow_file};
 /// read-only during a flow, so an expression-driven repeat whose
 /// condition never changes would run forever. Hitting this cap
 /// surfaces an explicit DriverError naming the condition expression.
-/// How long a verb waits for a form the tree cannot read.
-///
-/// The same five seconds the tree-based path already waits — a step
-/// should not become flakier for having been given a spelling this
-/// layer can read. Measured on emulator-5554: a single snapshot missed
-/// text that a polling verb found on the same screen.
-const IMPLICIT_WAIT: Duration = Duration::from_secs(5);
-
 const MAX_REPEAT_ITERATIONS: u32 = 1000;
 use async_trait::async_trait;
 use smix_driver::ScreenAtTouch;

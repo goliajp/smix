@@ -1,5 +1,15 @@
 use crate::*;
 
+// the description states the bound in whole seconds
+const _: () = assert!(smix_sdk::TargetLook::USUAL_MS.is_multiple_of(1000));
+
+fn assert_visible_description() -> String {
+    let secs = smix_sdk::TargetLook::USUAL_MS / 1000;
+    format!(
+        "Assert an element is on screen, waiting up to {secs}s. Fails with the visible elements and near-miss suggestions when it is not — paste that failure back to yourself to see what the screen actually had. An ocrText selector polls Apple Vision OCR on the same {secs}s budget. Needs smix_use, then the session smix_launch_app opens."
+    )
+}
+
 #[tool_router(router = read_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
@@ -79,7 +89,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Assert an element is on screen, waiting up to 5s. Fails with the visible elements and near-miss suggestions when it is not — paste that failure back to yourself to see what the screen actually had. An ocrText selector polls Apple Vision OCR on the same 5s budget. Needs smix_use, then the session smix_launch_app opens."
+        description = assert_visible_description()
     )]
     /// CLI: smix wait-for
     async fn smix_assert_visible(
@@ -127,9 +137,9 @@ impl SmixMcpService {
         }
         match ocr_text_of(&sel) {
             // Same budget and cadence as the tree path: `App::assert_visible`
-            // waits 5 s at the driver's 250 ms poll interval.
+            // waits the usual bound at the driver's 250 ms poll interval.
             Some(needle) => {
-                let timeout = Duration::from_secs(5);
+                let timeout = smix_sdk::TargetLook::usual();
                 let start = std::time::Instant::now();
                 loop {
                     // judged by when this look began: one OCR pass takes seconds

@@ -2,7 +2,7 @@
 //! was not there when the looking ended says about the looking.
 
 use super::ActError;
-use smix_driver::TapLook;
+use smix_driver::TargetLook;
 use smix_selector::Selector;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ pub(crate) fn bound(
     selector: &Selector,
     given: Option<u64>,
 ) -> Result<Duration, ActError> {
-    match (TapLook::of(selector), given) {
+    match (TargetLook::of(selector), given) {
         (Some(_), Some(ms)) => Ok(Duration::from_millis(ms)),
         (Some(look), None) => Ok(look.default_bound()),
         // a point is not looked for at all
@@ -190,10 +190,10 @@ mod tests {
         let tap = cmd.find_subcommand_mut("tap").expect("a tap command");
         let help = tap.render_long_help().to_string();
         let mut rows = 0;
-        for look in TapLook::ALL {
+        for look in TargetLook::ALL {
             let said = match look {
-                TapLook::Tree => format!("{} s", look.default_bound().as_secs()),
-                TapLook::Ocr => {
+                TargetLook::Tree => format!("{} s", look.default_bound().as_secs()),
+                TargetLook::Ocr => {
                     assert!(look.default_bound().is_zero());
                     "looked for once".to_string()
                 }
@@ -205,5 +205,77 @@ mod tests {
             rows += 1;
         }
         assert_eq!(rows, 2);
+    }
+
+    /// Whether `help` states `n` on its own: not as part of a longer number
+    /// or a range such as `3-5s`.
+    fn states(help: &str, n: &str) -> bool {
+        help.match_indices(n).any(|(at, _)| {
+            let before = help[..at].chars().next_back();
+            let after = help[at + n.len()..].chars().next();
+            !before.is_some_and(|c| c.is_ascii_digit() || c == '.' || c == '-')
+                && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+        })
+    }
+
+    /// Every command whose help states the usual bound, and the words it
+    /// states it in, read from `TargetLook::USUAL_MS`.
+    fn the_bound_said() -> [(&'static str, String); 2] {
+        let ms = TargetLook::USUAL_MS;
+        [
+            ("smix tap", format!("{} s", ms / 1000)),
+            ("smix wait-for", format!("[default: {ms}]")),
+        ]
+    }
+
+    fn bound_helps(cmd: &mut clap::Command, path: &str, out: &mut Vec<(String, String)>) {
+        out.push((path.to_string(), cmd.render_long_help().to_string()));
+        for sub in cmd.get_subcommands_mut() {
+            let name = format!("{path} {}", sub.get_name());
+            bound_helps(sub, &name, out);
+        }
+    }
+
+    /// A help that states the usual bound says the number `USUAL_MS` holds,
+    /// and the commands that state it are exactly the listed ones: a new
+    /// sentence with the number is checked here or it is red.
+    #[test]
+    fn every_help_that_states_the_bound_reads_it_from_the_table() {
+        let mut helps = Vec::new();
+        let mut cli = <crate::Cli as clap::CommandFactory>::command();
+        bound_helps(&mut cli, "smix", &mut helps);
+        let ms = TargetLook::USUAL_MS;
+        let secs = ms / 1000;
+        // every spelling a help could use for the bound, in seconds or ms;
+        // the bare number is how clap renders a `[default: ..]`
+        let spellings = [
+            format!("{secs}s"),
+            format!("{secs} s"),
+            format!("{secs} seconds"),
+            format!("{ms}ms"),
+            format!("{ms} ms"),
+            ms.to_string(),
+        ];
+        let mut stating: Vec<&str> = helps
+            .iter()
+            .filter(|(_, h)| spellings.iter().any(|w| states(h, w)))
+            .map(|(p, _)| p.as_str())
+            .collect();
+        stating.sort_unstable();
+        let said = the_bound_said();
+        let mut listed: Vec<&str> = said.iter().map(|(p, _)| *p).collect();
+        listed.sort_unstable();
+        assert_eq!(stating, listed, "the helps that state {ms} ms");
+        for (path, words) in &said {
+            let (_, help) = helps
+                .iter()
+                .find(|(p, _)| p == path)
+                .expect("a listed command");
+            assert!(
+                help.contains(words.as_str()),
+                "`{path} --help` does not say {words:?}: {help}"
+            );
+        }
+        assert!(helps.len() > 50, "{} helps read", helps.len());
     }
 }
