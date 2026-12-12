@@ -129,6 +129,26 @@ impl FailureCode {
         }
     }
 
+    /// Whether a target looked for until a bound failed with this code
+    /// because the bound ran out: it was not there, or still under
+    /// something, at the last look.
+    pub fn ends_a_look(self) -> bool {
+        match self {
+            FailureCode::ElementNotFound | FailureCode::NotVisible => true,
+            FailureCode::NotEnabled
+            | FailureCode::Ambiguous
+            | FailureCode::Timeout
+            | FailureCode::AssertionFailed
+            | FailureCode::AppNotRunning
+            | FailureCode::SimulatorNotBooted
+            | FailureCode::TapMissed
+            | FailureCode::CoordinateSpaceMismatch
+            | FailureCode::DriverError
+            | FailureCode::CaptureBackpressure
+            | FailureCode::AppNotInForeground => false,
+        }
+    }
+
     /// Whether this code is a verdict about the screen, as opposed to
     /// smix being unable to look at it. An `optional` step skips only a
     /// verdict, and an end-to-end check judges a flow by its own rule only

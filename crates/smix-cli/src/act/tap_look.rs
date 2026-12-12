@@ -3,7 +3,6 @@
 
 use super::ActError;
 use smix_driver::TapLook;
-use smix_error::FailureCode;
 use smix_selector::Selector;
 use std::time::Duration;
 
@@ -58,11 +57,7 @@ pub(crate) fn not_there(e: ActError, bound: Duration, spent: Duration) -> ActErr
             mut failure,
             after,
             mut own,
-        } if matches!(
-            failure.code,
-            FailureCode::ElementNotFound | FailureCode::NotVisible
-        ) =>
-        {
+        } if failure.code.ends_a_look() => {
             let how_long = for_how_long(bound);
             failure.message = format!("{} ({how_long})", failure.message);
             own.extend(looked(bound, spent));
