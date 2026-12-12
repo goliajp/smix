@@ -700,6 +700,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   brought in as `cause: "host"`; the message is the same `propose:
   Emit(…)` sentence for both.
 
+- **For the library crates: `Driver::tap_for` is the method an
+  implementation writes, and `tap` is provided.** `tap_for(selector,
+  include, look_for)` is `tap` with how long to look for the element; the
+  provided `tap` calls it with `TapLook::usual()`. A type implementing
+  `Driver` renames its `tap` to `tap_for` and takes the bound.
+  `smix_sdk::tap_then_capture_with(driver, selector, look_for)` takes the
+  same bound as its third argument.
+
 ### Changed
 
 - A failed `runner up` on iOS, `capsule up` or `runner cycle` that
@@ -1317,6 +1325,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   keeps the wait it had. A tap whose element was not there says how long it
   looked: its `message` ends `(looked once)` or `(looked for up to <ms> ms)`, and
   `--json` has `lookedMs` and `lookedOnce`. A `point:` refuses the flag.
+  For the library crates: `smix_driver::TapLook`, the table of how long a
+  tap looks by kind of selector (`default_bound`, `of`, `usual`),
+  `IosDriver::tap_for`, and `smix_error::FailureCode::ends_a_look`, which
+  says whether a failure with that code is one where the looking ran out.
 
 - **`smix sim log` reads a registered physical Android device's logcat.**
   A phone registered with `smix sim register --kind physical-android` is
