@@ -209,6 +209,7 @@ SOURCE_GATES=(
   fuzz-lockfiles-are-usable fuzz-lockfiles-are-usable.test
   probe-source-since-is-current probe-source-since-is-current.test
   android-a4-verdict.test
+  android-a1-verdict.test
   a-verdict-answers-in-sentences a-verdict-answers-in-sentences.test
   a-gate-without-its-subject a-gate-without-its-subject.test
   known-unstable-scan known-unstable-scan.test

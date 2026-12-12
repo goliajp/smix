@@ -19,19 +19,10 @@ final class FillTargetPolicyTests: XCTestCase {
     XCTAssertEqual(FillTargetPolicy.decide(.behindAModal), .type)
   }
 
-  func testEveryDispatchThatResolvesLooksForANamedField() {
-    let looking: [FillFocusPolicy.Dispatch] = [.a11y, .auto]
-    for dispatch in looking {
-      XCTAssertTrue(
-        FillTargetPolicy.looksForTheField(selectorText: "Email", dispatch: dispatch),
-        "\(dispatch)")
-    }
-    XCTAssertEqual(looking.count, 2)
-  }
-
-  func testKeyEventsTypesWhereFocusIsAndLooksForNothing() {
-    XCTAssertFalse(
-      FillTargetPolicy.looksForTheField(selectorText: "Email", dispatch: .keyEvents))
+  func testANamedFieldIsLookedForWhateverTheDispatchMode() {
+    // The mode is not an argument: key-events once looked for nothing and
+    // typed a named field's text into whatever held focus.
+    XCTAssertTrue(FillTargetPolicy.looksForTheField(selectorText: "Email"))
   }
 
   func testTheFormsThatNameNoFieldLookForNothing() {
@@ -39,7 +30,7 @@ final class FillTargetPolicyTests: XCTestCase {
     for text in unnamed {
       XCTAssertFalse(FillTargetPolicy.namesAField(text), text)
       XCTAssertFalse(
-        FillTargetPolicy.looksForTheField(selectorText: text, dispatch: .a11y), text)
+        FillTargetPolicy.looksForTheField(selectorText: text), text)
     }
     XCTAssertEqual(unnamed.count, 2)
     XCTAssertTrue(FillTargetPolicy.namesAField("Email"))

@@ -18,13 +18,12 @@
 # actually sends that header is A2's job. Neither is a complete proof
 # alone, and dropping either leaves the other looking sufficient.
 #
-# THE SECOND RUN IS PART OF THE PASS. The flow is written so that the
-# --force-key-events flag alone decides the outcome: it types into a
-# field id that is deliberately absent from the tree, which the flag
-# makes irrelevant and its absence makes fatal. So the gate runs it
-# twice and REQUIRES the second, flag-less run to fail. A smoke test
-# that cannot fail when the fix is reverted is the thing this whole
-# segment exists to get rid of.
+# A1 RUNS THREE TIMES and reads the wire of each run: with the flag the
+# typing request carries key-events, without it it does not, and with
+# the flag a field the screen does not hold still fails and nothing is
+# typed (android-behaviour/a1-key-events.sh). A smoke test that cannot
+# fail when the fix is reverted is the thing this whole segment exists
+# to get rid of.
 #
 # Env:
 #   SMIX_ANDROID_SERIAL         — device; else one smix booted (pick-dev-emulator.sh)
@@ -62,7 +61,6 @@ FLOW_APP="$(grep -m1 '^appId:' "$SCRIPT_DIR/android-behaviour/force-key-events.y
 # alongside rather than instead: the Settings assertions cover the
 # system window layer, which the fixture cannot.
 FIXTURE_APP_ID="dev.smix.fixture"
-FLOW="$SCRIPT_DIR/android-behaviour/force-key-events.yaml"
 # Both are *host* ports. An adb forward claims one for one device, and a
 # second emulator on the same machine then finds it answering and refuses
 # -- with a message about the app in front, which is not what went wrong.
@@ -115,7 +113,9 @@ die() {
   exit 1
 }
 
-[[ -f "$FLOW" ]] || die "flow missing: $FLOW"
+for flow in force-key-events named-field-absent; do
+  [[ -f "$SCRIPT_DIR/android-behaviour/$flow.yaml" ]] || die "flow missing: $flow.yaml"
+done
 
 # --- device selection, before anything touches a device ------------------
 #
@@ -213,10 +213,10 @@ kill -0 "$PROXY_PID" 2>/dev/null || die "wire recorder died. Log: $WORK/proxy.lo
 # on macOS, so the deadline is a backgrounded child plus a poll.
 
 run_flow() {
-  local label="$1"; shift
+  local label="$1" flow="$2"; shift 2
   local logfile="$WORK/$label.log"
   ( "$SMIX_RUN" --platform android --device "$SERIAL" --no-launch \
-      --runner-port "$PROXY_PORT" "$@" "$FLOW" ) > "$logfile" 2>&1 &
+      --runner-port "$PROXY_PORT" "$@" "$flow" ) > "$logfile" 2>&1 &
   local pid=$!
   local waited=0
   while kill -0 "$pid" 2>/dev/null; do

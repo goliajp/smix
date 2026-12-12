@@ -337,19 +337,18 @@ pub fn webview_bridge_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/eval")
 }
 
-/// Input dispatch mode for the `Input-Dispatch-Mode` header.
-/// Runner-side interpretation lives in `SmixRunnerCore/FillRoute.swift`.
+/// Input dispatch mode for the `Input-Dispatch-Mode` header. Both runners
+/// read it on the routes that type, and answer 400 to a value they do not
+/// know rather than typing some other way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputDispatchMode {
     /// a11y-anchored dispatch (default; XCUIElement.typeText).
     A11y,
-    /// Raw key events via IOHID / daemon; skip a11y-focus resolution.
-    /// Covers the RN hidden-input case where a11y-focus lookup returns
-    /// nothing.
+    /// Send the characters only as key events; a named field is still
+    /// looked for first. On iOS the typing then skips asking the tree
+    /// what holds focus, which covers a React Native hidden input the
+    /// tree cannot report as focused.
     KeyEvents,
-    /// As `A11y` for a named field: one the screen does not hold is
-    /// answered not found, and nothing is typed in its place.
-    Auto,
 }
 
 impl InputDispatchMode {
@@ -357,7 +356,6 @@ impl InputDispatchMode {
         match self {
             InputDispatchMode::A11y => "a11y",
             InputDispatchMode::KeyEvents => "key-events",
-            InputDispatchMode::Auto => "auto",
         }
     }
 }

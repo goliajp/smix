@@ -116,7 +116,7 @@ pub(crate) fn runner_showing(tree: &A11yNode, tapped: serde_json::Value) -> Runn
 
 /// A runner whose screen holds the password field and which answers a tap,
 /// a fill and a clear.
-fn runner() -> Runner {
+pub(crate) fn runner() -> Runner {
     runner_showing(
         &screen_with_password(),
         serde_json::json!({
@@ -146,7 +146,7 @@ pub(crate) fn ios(runner: &Runner) -> SimctlDriver {
 
 /// The miss is not-found, names the selector, carries the screen, and came
 /// after the tap table's bound for a tree selector.
-fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
+pub(crate) fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
     assert_eq!(f.code, FailureCode::ElementNotFound, "{}", f.message);
     assert_eq!(f.selector, Some(text("Email")));
     assert!(
@@ -266,17 +266,17 @@ async fn an_ios_fill_that_names_no_field_types_where_focus_is_and_looks_for_noth
 }
 
 #[tokio::test]
-async fn an_ios_fill_in_key_events_mode_types_where_focus_is_and_looks_for_nothing() {
+async fn an_ios_fill_in_key_events_mode_looks_for_its_field_and_a_miss_types_nothing() {
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
-    d.fill(&text("Email"), "secret", None, true)
+    let began = Instant::now();
+    let f = d
+        .fill(&text("Email"), "secret", None, true)
         .await
-        .expect("key-events fill");
-    let asked = asked(&server);
-    let paths: Vec<_> = asked.iter().map(|(p, _)| p.as_str()).collect();
-    assert_eq!(paths, ["/fill"]);
-    assert_eq!(asked[0].1["selector"], serde_json::json!({"focused": true}));
+        .expect_err("the mode changes how the text is sent, not where");
+    assert_a_miss(&f, began);
+    assert_eq!(count(&asked(&server), "/fill"), 0);
 }
 
 #[tokio::test]

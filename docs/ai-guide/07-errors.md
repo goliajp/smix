@@ -594,7 +594,11 @@ moment.
 **Fix**: look in that list for something over the field, or a field that
 is not editable yet; a screen still loading is worth one more run. A
 field whose focus the accessibility tree cannot report (a React Native
-hidden input) is typed into with `--force-key-events`.
+hidden input) is typed into by the same named step with
+`--force-key-events`: the field is looked for and tapped as without the
+flag, and the characters then go as key events. A field the tree cannot
+address at all is tapped first and typed into with no selector on the
+typing step, `inputText: "…"`.
 
 ### "runner … refused: keyboard_did_not_close"
 

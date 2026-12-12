@@ -259,13 +259,6 @@ impl Driver for AndroidDriver {
         self.long_press_inner(selector, duration, include).await
     }
 
-    /// Android honours `key-events` by skipping focus resolution.
-    ///
-    /// The iOS driver sends `Input-Dispatch-Mode` to its runner; there
-    /// is nothing to send here, because `/input-text` types into the
-    /// focused field either way. What the mode changes is whether this
-    /// driver resolves and taps the field first — and resolving is
-    /// exactly what fails for the callers who ask for this mode.
     fn set_settle(&mut self, settle: crate::settle::Settle) {
         self.settle = settle;
     }
@@ -274,8 +267,15 @@ impl Driver for AndroidDriver {
         self.give_up_when_still = limit;
     }
 
+    /// Sends `Input-Dispatch-Mode: key-events`, which the runner's
+    /// `/input-text` reads: the characters then go only as `input text`
+    /// key events, and text that cannot be typed is refused rather than
+    /// set on the field.
     fn set_force_key_events(&mut self, force: bool) {
-        self.force_key_events = force;
+        if force {
+            self.runner
+                .set_input_dispatch_mode(smix_runner_client::InputDispatchMode::KeyEvents);
+        }
     }
 
     async fn fill(

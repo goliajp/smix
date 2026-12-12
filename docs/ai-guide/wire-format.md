@@ -29,7 +29,7 @@ Every route accepts these OPTIONAL headers; absent = default behavior
 |---|---|
 | `App-Bundle-Id: <bundle>` | Per-request `XCUIApplication` rebind target. smix also uses it to ask a question: `GET /tree` with this header answers 200 when that app can be snapshotted and 500 `snapshot_unavailable` when it cannot, which is how `runner up` tells "the runner is answering" from "the app it was asked about is drivable". |
 | `App-Activate: true` | Runner calls `.activate()` on the resolved target before the operation (main-actor hop) |
-| `Input-Dispatch-Mode: a11y \| key-events \| auto` | How `/fill` puts text in. `a11y` (default) resolves the field and taps it to take focus; `key-events` skips resolution and types into whatever holds focus, for fields the tree cannot address. An unknown value degrades to `auto` rather than failing the step. |
+| `Input-Dispatch-Mode: a11y \| key-events` | How the characters are sent, never which field they go to (iOS `/fill`, Android `/input-text`). `a11y` (default); `key-events` sends them only as key events, for a field the tree cannot see. A value the runner does not know is answered `400 bad_request` naming the two; `auto` is gone. |
 
 
 ## Routes
@@ -157,10 +157,14 @@ body it sends is `{ "selector": { "focused": true }, … }`, which the
 runner reads as `_focused_`, and a missing field fails on the host first.
 
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
-a11y-focus lookup. On iOS the header reaches the runner, which skips
-its focus-tap; on Android there is no header to send — `/input-text`
-already types into the focused field — so the host driver honours the
-mode by not resolving. Different mechanics, same guarantee.
+a11y-focus lookup, and changes how the characters are sent, never where:
+a named field is looked for and tapped first in both modes, and one the
+screen does not hold fails as not found with nothing typed. On iOS the
+runner then types into the focus without asking the tree for evidence of
+it. Until 27 the mode made the host skip that look, on Android for every
+selector and on iOS for a plain `text:` one, and typed into whatever held
+focus; to reach a field the tree cannot address, tap it (or what sits over
+it) and type with no selector, the scalar `inputText: "…"`.
 
 ### `POST /clear`
 
@@ -228,7 +232,9 @@ Response: `{ ok: bool, status: "ok" | "text_did_not_land", method: "type" | "set
 and `held`.
 
 Types into the focused field (the one inside `focusRect` when given) and
-reads it back. `ok` means the field holds what it held before with `text`
+reads it back. With `Input-Dispatch-Mode: key-events` the characters go
+only as `input text` key events: `method: "setText"`, or text `input text`
+cannot type, is answered `400 bad_request` and nothing is entered. `ok` means the field holds what it held before with `text`
 put in once, at the caret. A field holding characters this request did
 not type is not `ok`, and neither is one missing some. A masked field
 cannot be read, so its length is the whole of the judgement, and its

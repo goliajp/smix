@@ -1,9 +1,8 @@
 //! Which element an iOS fill taps for focus before it types.
 //!
-//! Under the key-events mode a selector that is not plain text (`id:`,
-//! `label:`, `role:`) is tapped first and the text then goes where focus
-//! is, as it always was; only plain text types where focus is without
-//! looking.
+//! The key-events mode taps the field the same way: it changes how the
+//! runner sends the characters, never which field they go to. Plain
+//! `text:` under that mode once typed where focus was without looking.
 //!
 //! A heading and a field can carry the same words. The tap's resolver
 //! prefers buttons, links and cells and has no reason to pick the field,
@@ -106,17 +105,13 @@ async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
 }
 
 #[tokio::test]
-async fn a_fill_by_id_in_key_events_mode_taps_the_field_then_types_where_focus_is() {
+async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus_is() {
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
-    let id = smix_selector::Selector::Id {
-        id: "email".into(),
-        modifiers: smix_selector::Modifiers::default(),
-    };
-    d.fill(&id, "ada@example.com", None, true)
+    d.fill(&text("Email"), "ada@example.com", None, true)
         .await
-        .expect("key-events fill by id");
+        .expect("key-events fill by text");
     let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
@@ -136,6 +131,12 @@ async fn a_fill_by_id_in_key_events_mode_taps_the_field_then_types_where_focus_i
         .position(|(p, _)| p == "/fill")
         .expect("a fill");
     assert!(tap_at < fill_at, "typed before the field was tapped");
+    let modes = server.1.modes();
+    assert_eq!(
+        modes[fill_at].as_deref(),
+        Some("key-events"),
+        "the fill did not carry the mode: {modes:?}"
+    );
 }
 
 /// A static "Notes" heading above a multi-line field labelled "Notes";

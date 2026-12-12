@@ -10,9 +10,9 @@ import Foundation
 /// on screen is now not found, and nothing is focused or typed.
 ///
 /// Typing where focus already is stays what it was, and stays separate:
-/// the form that names no field (`_focused_`, or no text at all) and the
-/// key-events mode, which exists for fields the accessibility tree cannot
-/// address, look for nothing. Whether there is anything focused to type
+/// only the form that names no field (`_focused_`, or no text at all)
+/// looks for nothing. The key-events mode used to look for nothing too,
+/// and typed a named field's text into whatever held focus. Whether there is anything focused to type
 /// into is `FillFocusPolicy`'s question, not this one's.
 public enum FillTargetPolicy {
   /// Where the look for the named field found it.
@@ -39,16 +39,11 @@ public enum FillTargetPolicy {
     !selectorText.isEmpty && selectorText != "_focused_"
   }
 
-  /// Whether a fill looks for the field it names before typing. A clear
-  /// has no dispatch mode and looks whenever it names a field.
-  public static func looksForTheField(
-    selectorText: String, dispatch: FillFocusPolicy.Dispatch
-  ) -> Bool {
-    guard namesAField(selectorText) else { return false }
-    switch dispatch {
-    case .keyEvents: return false
-    case .a11y, .auto: return true
-    }
+  /// Whether a fill looks for the field it names before typing. The
+  /// dispatch mode is not asked: it changes how the characters are sent,
+  /// never where, so a named field is looked for in every mode.
+  public static func looksForTheField(selectorText: String) -> Bool {
+    namesAField(selectorText)
   }
 
   /// What a fill or a clear that looked for its field does with what the

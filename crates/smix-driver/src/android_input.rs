@@ -32,9 +32,9 @@ impl AndroidDriver {
     /// Put `text` in the field `selector` names, the one way `entry` says.
     ///
     /// Host-resolve → tap to focus → `/input-text`, naming the field by
-    /// its box. Under `force_key_events` nothing is resolved or tapped:
-    /// the mode exists for fields the tree cannot address, so resolving
-    /// first would fail for exactly the callers who asked for it.
+    /// its box. The key-events mode is the runner's to honour, through
+    /// the header every request carries: it changes how the characters
+    /// are sent, never which field they go to.
     pub(crate) async fn enter_text(
         &self,
         selector: &Selector,
@@ -44,14 +44,6 @@ impl AndroidDriver {
         entry: Entry,
     ) -> Result<(), ExpectationFailure> {
         let verb = entry.verb();
-        if self.forces_key_events() {
-            if clear_first {
-                self.clear_focused_field(&format!("{verb} (key-events)"), None)
-                    .await?;
-            }
-            let typed = self.post_text(text, None, entry).await;
-            return self.told(&format!("{verb} (key-events)"), typed).await;
-        }
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(text, clear_first, entry).await;
         }

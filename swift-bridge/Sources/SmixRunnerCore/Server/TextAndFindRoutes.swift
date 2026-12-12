@@ -44,8 +44,10 @@ extension SmixRunnerServer {
         do { req = try KeyboardRoute.decodeFill(body) }
         catch let e as KeyboardRoute.DecodeError { return KeyboardRoute.badRequest(reason: "\(e)") }
         catch { return KeyboardRoute.badRequest(reason: "\(error)") }
-        let dispatch = InputDispatchMode.parse(
-          request.headers[HTTPHeader("Input-Dispatch-Mode")])
+        let rawDispatch = request.headers[HTTPHeader("Input-Dispatch-Mode")]
+        guard let dispatch = InputDispatchMode.parse(rawDispatch) else {
+          return KeyboardRoute.badRequest(reason: InputDispatchMode.unknown(rawDispatch ?? ""))
+        }
         // Same reason as /find: typing is done to the target app, and
         // without the wrapper a cross-app fill typed into whichever app
         // the runner booted with.

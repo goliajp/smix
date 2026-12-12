@@ -37,7 +37,7 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | `--force-key-events` opt-in bypasses a11y-focus resolution for RN hidden-input patterns |
+| `inputText` / `fill` | ✅ | ✅ | `--force-key-events` sends the characters only as key events, for RN hidden inputs; a named field is still looked for first |
 | `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`), so a CJK input mode cannot compose it. iOS refuses by name: XCUITest enters text only by typing |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android empties the focused node exactly (`ACTION_SET_TEXT`), falling back to bounded deletes for a field the tree cannot address |
 | `pasteText` | ✅ | ❌ | Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |

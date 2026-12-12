@@ -66,9 +66,10 @@ pub(crate) fn absence_must_be_looked_for(
 /// the runner's internal spelling of the selector, which tells the
 /// person reading it nothing they can do. Two things they can do exist:
 /// name the field, or — for a field the accessibility tree cannot
-/// address, a React Native hidden input being the usual one — pass
-/// `--force-key-events`, which is documented as exactly that and is now
-/// the only way to get it.
+/// address, a React Native hidden input being the usual one — tap it and
+/// pass `--force-key-events`. That flag skips the focus question only on
+/// iOS; the Android runner still types only into a focused editable
+/// field, so the hint says the two apart.
 ///
 /// Above both drivers on purpose. Android has answered this refusal for
 /// releases and iOS reached it in 7.1; writing the sentence into each of
@@ -92,8 +93,11 @@ pub fn focused_fill_refusal(f: ExpectationFailure) -> ExpectationFailure {
     out.hint = Some(
         "Name the field — `inputText: { id: \"...\", text: \"...\" }` — or tap \
          it first. If the accessibility tree cannot address it (a React \
-         Native hidden input is the usual case), pass --force-key-events, \
-         which types into whatever holds focus without asking."
+         Native hidden input is the usual case), tap it and pass \
+         --force-key-events: on iOS the text then goes as key events to \
+         whatever holds focus without asking the tree. On Android the flag \
+         changes only how the characters are sent; a focused editable field \
+         is still needed, so it does not help where none is focused."
             .into(),
     );
     out

@@ -43,9 +43,6 @@ public enum FillFocusPolicy {
     case a11y
     /// Skip focus resolution and send raw key events. `--force-key-events`.
     case keyEvents
-    /// As `a11y` for a named field: one not on screen is not found, and
-    /// nothing is typed in its place.
-    case auto
   }
 
   public enum Decision: Equatable, Sendable {

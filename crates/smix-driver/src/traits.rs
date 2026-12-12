@@ -88,9 +88,10 @@ pub trait Driver: Send + Sync {
     /// rather than something to repeat on every request.
     fn set_auto_activate(&mut self, _activate: bool) {}
 
-    /// Force key-event dispatch for text input, bypassing a11y-focus
-    /// resolution. Wires as the `Input-Dispatch-Mode: key-events`
-    /// header. Default no-op.
+    /// Send text input as key events. Wires as the
+    /// `Input-Dispatch-Mode: key-events` header, which changes how a
+    /// runner sends the characters and never which field they go to: a
+    /// named field is still looked for and tapped first. Default no-op.
     fn set_force_key_events(&mut self, _force: bool) {}
 
     /// How a tap, double tap or long press waits for its target to stop

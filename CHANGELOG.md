@@ -6,6 +6,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`--force-key-events` changes how the characters are sent, never which
+  field they go to.** A named field is looked for and tapped first in both
+  modes, and one the screen does not hold fails as `ELEMENT_NOT_FOUND`
+  with nothing typed; the flag made Android skip that look for every
+  selector, and iOS for a plain `text:` one, and type into whatever held
+  focus. To type into a field the tree cannot address, tap it and use the
+  scalar `inputText: "…"`. The Android runner now reads
+  `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
+  only as `input text` key events, and refuses with `400`, entering
+  nothing, a step with `method: setText` and any text that is not plain
+  ASCII, which it set on the field before; drop the flag for such text.
+  `InputDispatchMode::Auto` is removed, and both runners answer an unknown
+  `Input-Dispatch-Mode` value `400` naming `a11y` and `key-events`, where
+  iOS took it as the default.
+
 - **No command prints `ok: false` without a `cause`.** A command that
   checks the screen against something the caller supplied fails when it
   does not match; a command that looks for something answers what it

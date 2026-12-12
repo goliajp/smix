@@ -12,6 +12,7 @@ pub struct Log {
     methods: Mutex<Vec<String>>,
     targets: Mutex<Vec<String>>,
     bundles: Mutex<Vec<Option<String>>>,
+    modes: Mutex<Vec<Option<String>>>,
 }
 
 impl Log {
@@ -37,6 +38,14 @@ impl Log {
     #[allow(dead_code)] // shared by path with crates whose tests read no header
     pub fn bundles(&self) -> Vec<Option<String>> {
         self.bundles.lock().expect("bundles").clone()
+    }
+}
+
+impl Log {
+    /// Each request's `Input-Dispatch-Mode` header, `None` for one without.
+    #[allow(dead_code)] // shared by path with crates whose tests read no mode
+    pub fn modes(&self) -> Vec<Option<String>> {
+        self.modes.lock().expect("modes").clone()
     }
 }
 
@@ -116,6 +125,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         let path = target.split('?').next().unwrap_or_default();
         let mut length = 0usize;
         let mut bundle = None;
+        let mut mode = None;
         loop {
             let mut header = String::new();
             reader.read_line(&mut header).expect("header");
@@ -127,6 +137,12 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             }
             if header.to_ascii_lowercase().starts_with("app-bundle-id:") {
                 bundle = header.split_once(':').map(|(_, v)| v.trim().to_string());
+            }
+            if header
+                .to_ascii_lowercase()
+                .starts_with("input-dispatch-mode:")
+            {
+                mode = header.split_once(':').map(|(_, v)| v.trim().to_string());
             }
         }
         let mut body = vec![0; length];
@@ -141,6 +157,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             .expect("targets")
             .push(format!("{method} {target}"));
         log.bundles.lock().expect("bundles").push(bundle);
+        log.modes.lock().expect("modes").push(mode);
         let mut methods = log.methods.lock().expect("methods");
         methods.push(format!("{method} {path}"));
         let mut requests = log.lock().expect("log");

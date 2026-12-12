@@ -164,10 +164,10 @@ pub(crate) struct RunArgs {
     /// `- fixture: <id>` yaml verb.
     #[arg(long = "fixture-registry")]
     pub(crate) fixture_registry: Option<PathBuf>,
-    /// Type into whatever holds focus, skipping a11y-focus
-    /// resolution, for `inputText` / `fill`. For RN apps whose
-    /// hidden `<TextInput>` the a11y tree cannot address — the
-    /// case where the default path finds nothing to tap.
+    /// Send `inputText` / `fill` characters only as key events. For RN
+    /// apps whose hidden `<TextInput>` the a11y tree cannot see: tap
+    /// it, then type with no selector. A named field is still looked
+    /// for first, and one not on screen fails with nothing typed.
     #[arg(long = "force-key-events", default_value_t = false)]
     pub(crate) force_key_events: bool,
     /// Longest a tap, double tap or long press waits for its target

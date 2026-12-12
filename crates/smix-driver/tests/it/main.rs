@@ -5,6 +5,7 @@ mod a_failure_is_given_the_screen;
 mod a_fill_taps_the_field_it_names;
 mod a_fill_whose_field_is_absent_types_nothing;
 mod a_hardware_key_needs_a_keyboard_set_through_smix;
+mod a_key_events_fill_types_into_the_field_it_names;
 mod a_key_goes_where_the_keyboard_state_says;
 mod a_key_is_judged_by_the_focus_read_around_it;
 mod a_label_over_several_lines_is_asked_about_as_written;

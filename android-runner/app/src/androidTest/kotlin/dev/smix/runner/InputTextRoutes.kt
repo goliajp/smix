@@ -16,6 +16,12 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
     } catch (e: IllegalArgumentException) {
         return errorJson(Response.Status.BAD_REQUEST, "bad_request", e.message ?: "bad input-text request")
     }
+    val rawMode = session.headers["input-dispatch-mode"]
+    val mode = InputDispatch.parse(rawMode)
+        ?: return errorJson(Response.Status.BAD_REQUEST, "bad_request", InputDispatch.unknown(rawMode ?: ""))
+    InputDispatch.refusal(mode, req.setText, TextEntry.typable(req.text))?.let {
+        return errorJson(Response.Status.BAD_REQUEST, "bad_request", it)
+    }
     val started = android.os.SystemClock.elapsedRealtime()
     val text = req.text
     val focusPx = focusRectPx(req.focusIn)

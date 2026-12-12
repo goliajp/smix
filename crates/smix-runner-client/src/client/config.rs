@@ -131,16 +131,19 @@ impl HttpRunnerClient {
     }
 
     /// Set the input dispatch mode header.
-    /// Sent as `Input-Dispatch-Mode: <mode>` on every request that
-    /// touches text input (currently `/fill` + `/clear`). Runner routes:
-    /// - `a11y` (default) — resolve focus via a11y tree, dispatch to
-    ///   XCUIElement.typeText
-    /// - `key-events` — skip a11y-focus resolution, send raw key events
-    ///   via IOHID / daemon
-    /// - `auto` — as `a11y` for a named field: one the screen does not
-    ///   hold is answered not found and nothing is typed in its place
+    /// Sent as `Input-Dispatch-Mode: <mode>` on every request; the routes
+    /// that type read it (`/fill` on iOS, `/input-text` on Android):
+    /// - `a11y` (default) — iOS asks the tree that something holds focus
+    ///   before it types; Android types with `input text`, or sets text
+    ///   `input text` cannot type on the field
+    /// - `key-events` — the characters go only as key events: iOS types
+    ///   into the focus without asking the tree for evidence of it,
+    ///   Android never sets the typed text on the field and refuses with
+    ///   400, entering nothing, text it would have had to set
     ///
-    /// `--force-key-events` on `smix run` sets this to `key-events`.
+    /// Neither mode changes where the text goes: a named field is looked
+    /// for first and a miss types nothing. `--force-key-events` on
+    /// `smix run` sets this to `key-events`.
     #[must_use]
     pub fn with_input_dispatch_mode(mut self, mode: InputDispatchMode) -> Self {
         self.input_dispatch_mode = Some(mode);

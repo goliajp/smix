@@ -744,6 +744,17 @@ On iOS, `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` with a
 first text field on screen when no text field matched. In 27 they fail as
 `ELEMENT_NOT_FOUND`, as Android always did: name the field that is there,
 or tap it and type with the scalar `inputText: "…"`.
+`smix run --force-key-events` no longer skips the look: a named field that
+is not on screen fails as `ELEMENT_NOT_FOUND` with nothing typed, on Android
+for any selector and on iOS for a plain `text:` one, where the text went to
+whatever held focus; tap the hidden field and type with `inputText: "…"`
+instead, and send `Input-Dispatch-Mode` as `a11y` or `key-events` only
+(`InputDispatchMode::Auto` is gone, and both runners answer an unknown value
+`400`).
+On Android, `--force-key-events` now refuses an `inputText` step with
+`method: setText`, and any text that is not plain ASCII, with `400` and
+enters nothing, where it set such text on the field; drop the flag for such
+text.
 
 ## Exit codes
 

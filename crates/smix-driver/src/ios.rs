@@ -42,10 +42,6 @@ impl Driver for IosDriver {
         self.runner_mut().set_auto_activate(activate);
     }
 
-    /// iOS impl: force key-event dispatch mode on the
-    /// wrapped client. Sends `Input-Dispatch-Mode: key-events` header
-    /// on every request; runner-side dispatches via daemon key events
-    /// instead of a11y-anchored XCUIElement.typeText.
     fn set_settle(&mut self, settle: crate::settle::Settle) {
         self.settle = settle;
     }
@@ -54,6 +50,9 @@ impl Driver for IosDriver {
         self.give_up_when_still = limit;
     }
 
+    /// Sends `Input-Dispatch-Mode: key-events` on every request: the
+    /// runner's `/fill` then types into the focus without asking the
+    /// tree for evidence of it.
     fn set_force_key_events(&mut self, force: bool) {
         use smix_runner_client::InputDispatchMode;
         if force {

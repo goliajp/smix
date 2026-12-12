@@ -881,26 +881,20 @@ async fn android_dispatch_override_explains_itself() {
     );
 }
 
-/// `--force-key-events` must actually change what Android does.
+/// `--force-key-events` changes how Android sends the characters, never
+/// which field they go to.
 ///
-/// The flag set a header for iOS and nothing at all for Android:
-/// `set_force_key_events` had an empty default on the trait and
-/// AndroidDriver never overrode it. So on Android the flag was inert
-/// twice over — no header to send, and no behaviour to change.
-///
-/// What it means here is skipping host-side focus resolution, since
-/// `/input-text` already types into the focused field. Resolving is
-/// precisely what fails for the callers who reach for this mode.
+/// The flag once made AndroidDriver skip resolving the named field and
+/// type into whatever held focus, so a field id that was not on screen
+/// passed and the text went elsewhere. Resolution now runs in both modes:
+/// against a port that answers nothing, both fail at the same stage with
+/// the same words.
 #[tokio::test]
-async fn android_key_events_mode_skips_focus_resolution() {
+async fn android_key_events_mode_still_resolves_the_named_field() {
     use smix_driver::{AndroidDriver, Driver};
     use smix_runner_client::HttpRunnerClient;
     use smix_selector::Selector;
 
-    // Port 1 answers nothing. With resolution ON, fill fails while
-    // resolving the selector; with it OFF, it fails at input_text.
-    // The two errors name different stages, which is the observable
-    // difference between the modes without a device.
     let selector = Selector::Id {
         id: "hidden-input".into(),
         modifiers: Default::default(),
@@ -919,14 +913,14 @@ async fn android_key_events_mode_skips_focus_resolution() {
         .await
         .expect_err("no runner");
 
-    assert!(
-        key_err.message.contains("key-events"),
-        "key-events mode must take its own path: {}",
-        key_err.message
-    );
-    assert_ne!(
+    assert_eq!(
         resolved_err.message, key_err.message,
-        "the flag changed nothing — both modes failed at the same stage"
+        "the flag took the fill down another path than resolving its field"
+    );
+    assert!(
+        !key_err.message.contains("key-events"),
+        "{}",
+        key_err.message
     );
 }
 

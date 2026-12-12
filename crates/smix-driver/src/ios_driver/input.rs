@@ -29,8 +29,9 @@ impl IosDriver {
     /// takes text before any other, then tapped for focus, then typed into
     /// through the `focused` form. A field the screen does not hold fails
     /// as not found, before anything is sent that could type. Only the
-    /// form that names no field, and a plain text selector under the
-    /// key-events mode, type where focus already is without looking.
+    /// form that names no field types where focus already is without
+    /// looking; the key-events mode changes how the runner sends the
+    /// characters, never where.
     pub async fn fill(
         &self,
         selector: &Selector,
@@ -38,7 +39,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
         clear_first: bool,
     ) -> Result<(), ExpectationFailure> {
-        if self.types_where_focus_is(selector) {
+        if matches!(selector, Selector::Focused { .. }) {
             let focused = Selector::Focused {
                 focused: True(true),
             };
@@ -157,17 +158,6 @@ impl IosDriver {
             .await
             .map(|_| ())
             .map_err(|e| field_first::said_of(e, &tapped, selector))
-    }
-
-    /// A fill that types where focus is and looks for nothing: the form
-    /// that names no field, or a plain text selector under the key-events
-    /// mode, which exists for fields the tree cannot address. Every other
-    /// named form is still tapped first under that mode, as it always was.
-    fn types_where_focus_is(&self, selector: &Selector) -> bool {
-        matches!(selector, Selector::Focused { .. })
-            || (can_use_find_route(selector)
-                && self.runner.input_dispatch_mode()
-                    == Some(smix_runner_client::InputDispatchMode::KeyEvents))
     }
 
     /// Press a named key, sent where the device's keyboard state says.

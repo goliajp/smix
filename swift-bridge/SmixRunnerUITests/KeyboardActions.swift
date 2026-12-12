@@ -143,8 +143,8 @@ func smixFill(
   dispatch: SmixRunnerServer.InputDispatchMode, clearFirst: Bool, typingFrequency: Int
 ) async -> SmixRunnerServer.KeyboardOutcome {
   let t0 = DispatchTime.now()
-  // `key-events` skips focus resolution and types into whatever
-  // holds focus: it is for fields the a11y tree cannot address.
+  // `key-events` types into the focus without asking the tree for
+  // evidence of it: it is for fields the a11y tree cannot see.
   //
   // The selector that names nothing is the one this mode is about,
   // and it was the one excluded from it: `_focused_` skipped focus
@@ -161,7 +161,6 @@ func smixFill(
   let policyDispatch: FillFocusPolicy.Dispatch
   switch dispatch {
   case .keyEvents: policyDispatch = .keyEvents
-  case .auto: policyDispatch = .auto
   case .a11y: policyDispatch = .a11y
   }
   if selectorText == "_focused_" {
@@ -199,7 +198,7 @@ func smixFill(
   }
   // A field named and not on screen is not found: nothing else is
   // focused in its place (`FillTargetPolicy`).
-  if FillTargetPolicy.looksForTheField(selectorText: selectorText, dispatch: policyDispatch),
+  if FillTargetPolicy.looksForTheField(selectorText: selectorText),
      FillTargetPolicy.decide(
        smixFocusNamedField(on: app, selectorText: selectorText, scope: scope, span: "fill-focus"))
        == .notFound

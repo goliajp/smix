@@ -435,6 +435,10 @@ jobs:
       # a fixture here rather than something only a device can reach.
       - name: the A4 window verdict can still speak
         run: python3 scripts/dev/android-a4-verdict.test.py
+      # A1 judges `--force-key-events` from the wire log of a device run;
+      # its judgement is driven here from stand-in rows.
+      - name: the A1 key-events verdict can still go red
+        run: python3 scripts/dev/android-a1-verdict.test.py
       # Eight verdicts existed and one had a self-test. Seven more by hand
       # would test seven behaviours and miss the property they share, so
       # this drives all of them against inputs designed to break a parser.

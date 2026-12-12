@@ -41,11 +41,6 @@ mod wait;
 /// via `AndroidDriver::new(port)`).
 pub struct AndroidDriver {
     runner: HttpRunnerClient,
-    /// Skip host-side focus resolution and type into whatever holds
-    /// focus. Android has no runner-side dispatch switch to send —
-    /// `/input-text` already types into the focused field — so the
-    /// mode is honoured here, by not resolving.
-    force_key_events: bool,
     settle: crate::settle::Settle,
     give_up_when_still: Option<Duration>,
 }
@@ -65,7 +60,6 @@ impl AndroidDriver {
     pub fn new(runner: HttpRunnerClient) -> Self {
         AndroidDriver {
             runner,
-            force_key_events: false,
             settle: crate::settle::Settle::default(),
             give_up_when_still: None,
         }
@@ -73,10 +67,6 @@ impl AndroidDriver {
 
     pub fn runner(&self) -> &HttpRunnerClient {
         &self.runner
-    }
-
-    pub(crate) fn forces_key_events(&self) -> bool {
-        self.force_key_events
     }
 
     pub(crate) fn settle(&self) -> crate::settle::Settle {

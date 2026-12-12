@@ -40,6 +40,19 @@ fn it_names_both_ways_out() {
 }
 
 #[test]
+fn it_says_the_flag_skips_the_focus_question_on_ios_only() {
+    // with the flag Android still types only into a focused editable
+    // field; a hint that promised otherwise there would send a caller
+    // to a flag that cannot help
+    let hint = focused_fill_refusal(not_found()).hint.unwrap_or_default();
+    assert!(hint.contains("on iOS"), "the iOS case is named: {hint}");
+    assert!(
+        hint.contains("On Android") && hint.contains("focused editable field is still needed"),
+        "the Android case is worded on its own: {hint}"
+    );
+}
+
+#[test]
 fn it_keeps_the_code_a_caller_branches_on() {
     let f = focused_fill_refusal(not_found());
     assert_eq!(

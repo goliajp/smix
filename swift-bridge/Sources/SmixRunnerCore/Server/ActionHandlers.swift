@@ -56,28 +56,31 @@ extension SmixRunnerServer {
 
   /// How `/fill` puts text into the app.
   ///
-  /// The wire format has documented this header since v1, the client
-  /// sends it, and `smix run --force-key-events` sets it — while no
-  /// runner read it, so the flag changed nothing. It exists for RN
-  /// apps whose hidden `<TextInput>` defeats a11y-focus lookup, which
-  /// means the callers reaching for it are the ones for whom the
-  /// default already failed.
-  public enum InputDispatchMode: String, Sendable {
-    /// Resolve the field through the accessibility tree and tap it to
-    /// take focus, then type. The default.
+  /// It exists for RN apps whose hidden `<TextInput>` defeats a11y-focus
+  /// lookup. Neither mode changes where the text goes: a named field is
+  /// looked for and a miss types nothing.
+  public enum InputDispatchMode: String, Sendable, CaseIterable {
+    /// Ask the tree for evidence that something holds focus before
+    /// typing into it. The default.
     case a11y
-    /// Skip focus resolution entirely and type into whatever holds
-    /// focus now. For fields the a11y tree cannot address.
+    /// Type into the focus without asking the tree for evidence of it.
+    /// For fields the a11y tree cannot see.
     case keyEvents = "key-events"
-    /// Same as `a11y` today; reserved for a runner-side decision.
-    case auto
 
-    /// Parse the header. An unknown value is `auto` rather than an
-    /// error: a client from a future version naming a mode this runner
-    /// does not have should degrade, not fail the step.
-    public static func parse(_ raw: String?) -> InputDispatchMode {
+    /// Parse the header; nil for a value this runner does not know. No
+    /// header is `a11y`. An unknown value is refused rather than read as
+    /// one of these: a caller who misspelt `key-events` used to get the
+    /// default with no word said.
+    public static func parse(_ raw: String?) -> InputDispatchMode? {
       guard let raw, !raw.isEmpty else { return .a11y }
-      return InputDispatchMode(rawValue: raw) ?? .auto
+      return InputDispatchMode(rawValue: raw)
+    }
+
+    /// The refusal of a value `parse` does not know, naming the ones it does.
+    public static func unknown(_ raw: String) -> String {
+      let known = allCases.map { "`\($0.rawValue)`" }.joined(separator: ", ")
+      return "Input-Dispatch-Mode `\(raw)` is not a mode this runner has; "
+        + "send one of \(known), or no header for `a11y`"
     }
   }
   public typealias ClearHandler = @Sendable (
