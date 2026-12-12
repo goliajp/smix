@@ -199,7 +199,7 @@ fn a_tree_read_never_answered_says_what_to_look_at() {
     let never = json(serde_json::json!({})).held_for(std::time::Duration::from_secs(3600));
     let (port, asked) = runner(&[("/tree", never)], ok());
     let port = port.to_string();
-    let line = [line(&port, &[]), vec!["--json"]].concat();
+    let line = line(&port, "T2", &["--json"]);
     let out = host
         .command(&line)
         .env_remove("SMIX_RUNNER_PORT")
