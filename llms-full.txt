@@ -8662,8 +8662,10 @@ A selector that names a field focuses the typable element it matches
 and types there. When nothing typable matches, the runner answers
 `404 { ok: false, error: "not_found", selector }` and types nothing; it
 does not focus some other field in its place. The host looks for a named
-field in the tree and taps it before it sends `/fill`, so it sends the
-`_focused_` selector, and a missing field fails on the host first.
+field in the tree and taps it before it sends `/fill` (when the words
+match a field and something else, such as a heading, the field), so the
+body it sends is `{ "selector": { "focused": true }, … }`, which the
+runner reads as `_focused_`, and a missing field fails on the host first.
 
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
 a11y-focus lookup. On iOS the header reaches the runner, which skips
