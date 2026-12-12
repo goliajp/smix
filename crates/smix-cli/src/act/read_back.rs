@@ -140,7 +140,7 @@ fn held_instead<'a>(node: &'a A11yNode, typed: &str) -> Option<(&'a str, Option<
         Some(Instead::Placeholder)
     } else if texts.contains(&Some(typed)) {
         None
-    } else if let Some(role) = node.role.filter(|role| !takes_text(*role)) {
+    } else if let Some(role) = node.role.filter(|role| !role.takes_text()) {
         Some(Instead::NotAField(role))
     } else if !held.is_empty() && held.chars().all(|c| BULLETS.contains(&c)) {
         Some(Instead::Hidden)
@@ -183,39 +183,6 @@ where
         held(a, typed).map(|(text, _)| text) == held(b, typed).map(|(text, _)| text)
     };
     looked::until_kept_or_settled(look, as_typed, answered, on_its_way, same).await
-}
-
-/// Which roles are fields text is typed into. Every role is named, so a
-/// role added to `Role` does not compile here until it is put on a side.
-fn takes_text(role: Role) -> bool {
-    match role {
-        Role::TextField | Role::SecureTextField | Role::SearchField => true,
-        Role::Button
-        | Role::Link
-        | Role::Switch
-        | Role::Toggle
-        | Role::CheckBox
-        | Role::Radio
-        | Role::Image
-        | Role::StaticText
-        | Role::Tab
-        | Role::TabBar
-        | Role::NavigationBar
-        | Role::Cell
-        | Role::Alert
-        | Role::Dialog
-        | Role::Slider
-        | Role::ProgressBar
-        | Role::Picker
-        | Role::Menu
-        | Role::MenuItem
-        | Role::ScrollView
-        | Role::SegmentedControl
-        | Role::Table
-        | Role::CollectionView
-        | Role::WebView
-        | Role::Keyboard => false,
-    }
 }
 
 /// The system popups listed at one moment, by id.

@@ -16,9 +16,8 @@ use smix_selector_resolver::failure::ExpectationFailure;
 /// field by its words, or picks one by position, which the caller meant
 /// over every match.
 pub(super) fn field_first(asked: &Selector) -> Option<Selector> {
-    let mut fallback = Role::TEXT_INPUTS
-        .iter()
-        .map(|role| also(asked, *role))
+    let mut fallback = Role::text_inputs()
+        .map(|role| also(asked, role))
         .collect::<Option<Vec<_>>>()?;
     fallback.push(asked.clone());
     Some(Selector::Fallback { fallback })
