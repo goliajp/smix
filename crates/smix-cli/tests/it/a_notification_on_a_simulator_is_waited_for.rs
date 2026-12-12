@@ -46,7 +46,8 @@ fn fixture() -> PathBuf {
 fn without_a_timeout_a_notification_not_yet_delivered_is_not_there() {
     let host = Host::new("notification-ios-once");
     host.xcrun(&simulator(&host));
-    let (port, asked) = runner(&[("/tree", springboard(Some(("T2", "B1"))))], ok());
+    // no banner either: one on the screen would be touched in its place
+    let (port, asked) = runner(&[("/tree", springboard(None))], ok());
     let port = port.to_string();
     let line = [line(&port, &[]), vec!["--json"]].concat();
     let out = host
