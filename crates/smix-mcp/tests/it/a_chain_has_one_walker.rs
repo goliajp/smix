@@ -91,26 +91,41 @@ fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
     assert_eq!(tap.matches("chain::walked(").count(), 1);
     assert_eq!(tap.matches("Budget::new").count(), 0);
 
-    let files = ["act_tools.rs", "frames.rs", "read_tools.rs", "bounded.rs"];
-    let code: String = files
-        .iter()
-        .map(|f| code_only(&read(&format!("smix-mcp/src/{f}"))))
-        .collect();
-    assert_eq!(code.matches("chain::walked(").count(), 3);
-    assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
-    assert_eq!(code.matches("Failed::chain_failed(").count(), 4);
-
+    let files = ["bounded.rs", "chain_actions.rs"];
     let mcp = source_tree::files(&crates_dir().join("smix-mcp/src"), "rs");
     assert!(mcp.len() > files.len(), "{} files", mcp.len());
+    let mut code = String::new();
+    let mut implementations = 0;
     for (path, text) in &mcp {
-        let code = code_only(text);
-        assert_eq!(code.matches("Budget::new").count(), 0, "{}", path.display());
+        let source = code_only(text);
+        assert_eq!(
+            source.matches("Budget::new").count(),
+            0,
+            "{}",
+            path.display()
+        );
+        if files.iter().any(|f| path.ends_with(f)) {
+            code.push_str(&source);
+            implementations += 1;
+        } else {
+            for built in [
+                "chain::walked(",
+                "Failed::chain_missed(",
+                "Failed::chain_failed(",
+            ] {
+                assert!(!source.contains(built), "{} builds {built}", path.display());
+            }
+        }
         if !path.ends_with("bounded.rs") {
             for built in ["Ended::Missed", "Ended::Failed"] {
-                assert!(!code.contains(built), "{} builds {built}", path.display());
+                assert!(!source.contains(built), "{} builds {built}", path.display());
             }
         }
     }
+    assert_eq!(implementations, files.len());
+    assert_eq!(code.matches("chain::walked(").count(), 4);
+    assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
+    assert_eq!(code.matches("Failed::chain_failed(").count(), 4);
 }
 
 #[test]
@@ -138,7 +153,7 @@ fn each_tool_answers_a_chain_through_its_one_function() {
         "smix_assert_visible",
     ] {
         assert_eq!(
-            tools[name].matches(".into_error()").count(),
+            tools[name].matches("bounded::Failed::into_error").count(),
             1,
             "{name} answers its chain's failure through Failed::into_error once"
         );

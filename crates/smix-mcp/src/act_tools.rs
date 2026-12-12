@@ -1,12 +1,12 @@
 use crate::*;
-use smix_mcp::bounded;
 use smix_mcp::read_again;
 use smix_mcp::read_back::{self, FieldRead, ReadBack};
+use smix_mcp::{bounded, timeout};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element, also for the layer of a fallback chain that answered; verified: false with the reason for a point or an ocrText hit, or when the hit check could not compare the touch with the element. Needs smix_use, then the session smix_launch_app opens."
+        description = timeout::TAP.describe("Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. In a fallback chain, the earlier layer wins when two are there at the same look, and a trailing point is the last resort after the bound. The bound covers finding and re-aiming at the element. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element, also for the layer of a fallback chain that answered; verified: false with the reason for a point or an ocrText hit, or when the hit check could not compare the touch with the element. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix tap
     async fn smix_tap(
@@ -14,59 +14,36 @@ impl SmixMcpService {
         Parameters(params): Parameters<SelectorParams>,
     ) -> Result<CallToolResult, McpError> {
         let sel = params.to_selector()?;
+        let look = timeout::TAP.bound(params.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        // OcrText bypasses the tree resolver: find the text's frame via
-        // Apple Vision OCR and tap its normalized center (IOHID
-        // synthesize), the same dispatch the maestro adapter uses.
-        // A chain is walked as a whole within one bound, every layer looked
-        // at once a pass, first hit wins — the shape `fallback:` has in a
-        // flow. Handing the whole chain to the resolver is one no instead
-        // of several tries.
-        if let Some(layers) = chain_of(&sel) {
-            let bound = smix_driver::chain::usual();
-            let t = bounded::tap_chain(&app, &layers, bound)
-                .await
-                .map_err(|failed| failed.into_error())?;
-            // a layer the tree resolves has its landing checked like any
-            // other tap; a point or an OCR hit has nothing to compare
-            let read = match &t.verdict {
-                Some(verdict) => ReadBack::of_touch(verdict),
-                None => ReadBack::unverified(read_back::NO_TARGET),
-            };
-            let said = format!("tapped: {}", t.hit.said());
-            return Ok(tap_report::with_chain(
-                tap_report::acted(said, &read),
-                &smix_driver::chain::Ended::Hit(t.hit),
-                smix_sdk::target_looked::fields(bound, t.spent),
-            ));
+        match bounded::tap(&app, &sel, look)
+            .await
+            .map_err(bounded::Failed::into_error)?
+        {
+            bounded::Tapped::Chain(tapped) => {
+                let read = match &tapped.verdict {
+                    Some(verdict) => ReadBack::of_touch(verdict),
+                    None => ReadBack::unverified(read_back::NO_TARGET),
+                };
+                let said = format!("tapped: {}", tapped.hit.said());
+                Ok(tap_report::with_chain(
+                    tap_report::acted(said, &read),
+                    &smix_driver::chain::Ended::Hit(tapped.hit),
+                    smix_sdk::target_looked::fields(look.bound(), tapped.spent),
+                ))
+            }
+            bounded::Tapped::One(outcome, screen) => {
+                let report = tap_report::tapped(&sel, &outcome, screen);
+                Ok(tap_report::acted(
+                    report,
+                    &ReadBack::of_touch(&outcome.verdict),
+                ))
+            }
         }
-        let mut screen = None;
-        let outcome = match (point_of(&sel), ocr_text_of(&sel)) {
-            // A place, not a thing: the resolver has nothing to match, so
-            // the touch is synthesised straight at the coordinate — the
-            // same dispatch `tapOn: { point: … }` takes in a flow.
-            (Some((nx, ny)), _) => app.tap_at_coord(nx, ny).await.map(|at| {
-                screen = Some(at);
-                smix_sdk::ActOutcome::unjudged()
-            }),
-            // An OCR hit is a text frame, not a resolved element, so
-            // there is nothing to have missed.
-            (_, Some(needle)) => app
-                .tap_by_text_ocr(needle, ocr_locales_of(&sel), smix_sdk::TargetLook::usual())
-                .await
-                .map(|()| smix_sdk::ActOutcome::unjudged()),
-            _ => app.tap(&sel, smix_sdk::TargetLook::usual()).await,
-        }
-        .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let report = tap_report::tapped(&sel, &outcome, screen);
-        Ok(tap_report::acted(
-            report,
-            &ReadBack::of_touch(&outcome.verdict),
-        ))
     }
 
     #[tool(
-        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards, for up to 3 s while it shows other text: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens."
+        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards, for up to 3 s while it shows other text: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -98,10 +75,11 @@ impl SmixMcpService {
                 None,
             ));
         }
+        let look = timeout::FILL.bound(params.target.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        app.fill(&sel, &params.text, smix_sdk::TargetLook::usual())
+        bounded::fill(&app, &sel, &params.text, look)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+            .map_err(bounded::Failed::into_error)?;
         let field = || async {
             match app.find_one(&sel).await {
                 Ok(Some(field)) => Ok(FieldRead {

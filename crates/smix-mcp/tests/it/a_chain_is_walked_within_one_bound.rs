@@ -2,88 +2,16 @@
 //! at once a pass, and say how the chain ended under one name, whether a
 //! layer hit, none did, or a layer's failure ended the walk.
 
-use crate::plain_runner::{Answer, Asked, runner};
+use crate::bound_runner::{TOUCH, TREE, app_on, count, landed_on, screen, see_chain, tap_chain};
+use crate::plain_runner::Answer;
 use serde_json::json;
 use smix_driver::chain::{Ended, FIELD, Hit};
-use smix_mcp::bounded::{Failed, see_chain, tap_chain};
+use smix_mcp::bounded::{self, Failed};
 use smix_mcp::read_back::{self, ReadBack};
+use smix_mcp::timeout::ASSERT_VISIBLE;
 use smix_mcp::{chain_look, tap_report};
-use smix_sdk::{App, HttpRunnerClient, Rect, Selector, SimctlClient, SimctlDriver, target_looked};
+use smix_sdk::{Selector, target_looked};
 use std::time::{Duration, Instant};
-
-const TREE: &str = "GET /tree";
-const TOUCH: &str = "POST /tap-at-norm-coord";
-
-fn node(
-    raw_type: &str,
-    id: Option<&str>,
-    y: f64,
-    children: Vec<smix_sdk::A11yNode>,
-) -> smix_sdk::A11yNode {
-    let (w, h) = if id.is_some() {
-        (100.0, 40.0)
-    } else {
-        (390.0, 844.0)
-    };
-    smix_sdk::A11yNode {
-        visible_bounds: None,
-        touch_bounds: None,
-        hittable: None,
-        window: None,
-        unreadable_windows: None,
-        raw_type: raw_type.into(),
-        element_type_raw: 1,
-        role: None,
-        identifier: id.map(String::from),
-        label: None,
-        title: None,
-        placeholder_value: None,
-        value: None,
-        text: None,
-        bounds: Rect { x: 10.0, y, w, h },
-        enabled: true,
-        selected: false,
-        checked: None,
-        has_focus: false,
-        visible: true,
-        children,
-    }
-}
-
-/// A screen holding the buttons named, one under the other.
-fn screen(ids: &[&str]) -> Answer {
-    let children = ids
-        .iter()
-        .enumerate()
-        .map(|(i, id)| node("button", Some(id), 20.0 + 80.0 * i as f64, vec![]))
-        .collect();
-    let tree = node("application", None, 0.0, children);
-    Answer::new("200 OK", serde_json::to_string(&tree).expect("json"))
-}
-
-fn landed_on(id: &str) -> Answer {
-    let landed = json!({
-        "ok": true,
-        "chain": [{"identifier": id, "label": "", "frame": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}}]
-    });
-    Answer::new("200 OK", landed.to_string())
-}
-
-/// An app on a runner whose `/tree` gives `trees` in order (the last from
-/// then on) and whose touch route gives `touch`.
-fn app_on(trees: Vec<Answer>, touch: Answer) -> (Asked, App) {
-    let mut paths: Vec<(&str, Answer)> = trees.into_iter().map(|t| ("/tree", t)).collect();
-    paths.push(("/tap-at-norm-coord", touch));
-    // a tree match is confirmed on screen by the live route
-    paths.push(("/find", Answer::new("200 OK", r#"{"found":true}"#)));
-    let (port, asked) = runner(&paths, Answer::new("200 OK", r#"{"ok":true}"#));
-    let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
-    client.set_session_id("test-session");
-    (
-        asked,
-        App::new(SimctlDriver::new(client), SimctlClient::new()),
-    )
-}
 
 /// `b` there from the fifth read of the tree on: both layers read the tree
 /// once a pass while they are not there, so pass 3 reads the fifth (`a`) and
@@ -96,10 +24,6 @@ fn b_from_the_fifth_read() -> Vec<Answer> {
 
 fn id(v: &str) -> Selector {
     smix_sdk::id(v)
-}
-
-fn count(asked: &Asked, what: &str) -> usize {
-    asked.methods().iter().filter(|m| *m == what).count()
 }
 
 fn hit(layer: usize, of: &str, pass: u32) -> Hit {
@@ -203,6 +127,9 @@ async fn a_trailing_point_is_touched_once_the_bound_is_spent() {
         t.spent
     );
     assert_eq!(t.hit.layer, 1);
+    let looked = target_looked::fields(Duration::from_millis(400), t.spent);
+    assert!((400..2400).contains(&looked["lookedMs"].as_u64().expect("milliseconds")));
+    assert_eq!(looked["lookedOnce"], false);
 
     // a chain of one point is touched at once; the tree reads it makes are
     // the touch's own
@@ -228,6 +155,31 @@ async fn a_trailing_point_is_touched_once_the_bound_is_spent() {
         asked.methods()
     );
     assert_eq!(t.hit.pass, 1);
+}
+
+#[tokio::test]
+async fn a_late_tree_target_wins_over_the_point() {
+    let point = Selector::Point { nx: 0.5, ny: 0.5 };
+    let (asked, app) = app_on(
+        vec![screen(&[]), screen(&[]), screen(&["a"])],
+        landed_on("a"),
+    );
+    let tapped = tap_chain(&app, &[id("a"), point], Duration::from_secs(2))
+        .await
+        .expect("a arrives before the bound ends");
+    assert_eq!(
+        Ended::Hit(tapped.hit).fields()[FIELD],
+        json!({"layer":0,"selector":"{ id=\"a\" }","pass":3,"outcome":"hit"})
+    );
+    assert_eq!(count(&asked, TOUCH), 1);
+    let requests = asked.lock().expect("requests");
+    let fallback_touches = requests
+        .iter()
+        .filter(|(path, body)| {
+            path == "/tap-at-norm-coord" && body["nx"] == 0.5 && body["ny"] == 0.5
+        })
+        .count();
+    assert_eq!(fallback_touches, 0, "{requests:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -261,7 +213,7 @@ async fn a_chain_a_layer_s_failure_ended_says_which_layer() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seen_layer_answers_with_the_chain_and_how_long_it_looked() {
     let (asked, app) = app_on(vec![screen(&["b"])], landed_on("b"));
-    let seen = see_chain(&app, &[id("a"), id("b")], Duration::ZERO)
+    let seen = see_chain(&app, &[id("a"), id("b")], 0)
         .await
         .expect("b is there");
     assert_eq!(seen.hit, hit(1, "b", 1));
@@ -290,16 +242,39 @@ async fn a_seen_layer_answers_with_the_chain_and_how_long_it_looked() {
     );
 
     let (_, app) = app_on(b_from_the_fifth_read(), landed_on("b"));
-    let seen = see_chain(&app, &[id("a"), id("b")], Duration::from_secs(2))
+    let seen = see_chain(&app, &[id("a"), id("b")], 2000)
         .await
         .expect("b comes on the third pass");
-    assert_eq!(seen.hit.pass, 3);
+    assert_eq!(seen.hit, hit(1, "b", 3));
+    let answered = chain_look::seen(
+        format!("visible: {}", seen.hit.said()),
+        &Ended::Hit(seen.hit),
+        target_looked::fields(Duration::from_secs(2), seen.spent),
+    );
+    let fields = answered.structured_content.expect("structured");
+    assert_eq!(
+        fields[FIELD],
+        json!({"layer":1,"selector":"{ id=\"b\" }","pass":3,"outcome":"hit"})
+    );
+    assert_eq!(fields["lookedOnce"], false);
+
+    let target = id("b");
+    let (_, app) = app_on(vec![screen(&["b"])], landed_on("b"));
+    let look = ASSERT_VISIBLE
+        .bound(Some(0), &target)
+        .expect("single target bound");
+    assert!(
+        bounded::assert_visible(&app, &target, look)
+            .await
+            .expect("b is there")
+            .is_none()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chain_not_seen_says_the_miss_under_the_name() {
     let (asked, app) = app_on(vec![screen(&[])], landed_on("a"));
-    let failed: Failed = see_chain(&app, &[id("a"), id("b")], Duration::ZERO)
+    let failed: Failed = see_chain(&app, &[id("a"), id("b")], 0)
         .await
         .expect_err("neither is there");
     assert_eq!(failed.said, "all 2 fallback layers missed (looked once)");
@@ -309,5 +284,6 @@ async fn a_chain_not_seen_says_the_miss_under_the_name() {
         json!({"layer":null,"selector":null,"pass":1,"outcome":"missed"})
     );
     assert_eq!(data["lookedOnce"], true);
+    assert_eq!(count(&asked, TREE), 2);
     assert_eq!(count(&asked, TOUCH), 0);
 }

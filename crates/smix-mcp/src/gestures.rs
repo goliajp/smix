@@ -8,8 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use smix_input::SwipeDirection;
 use smix_mcp::read_back::{self, ReadBack};
-use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
-use std::time::Duration;
+use smix_mcp::{SelectorParams, bounded, chain_of, point_of, timeout};
 
 use crate::SmixMcpService;
 use crate::tap_report;
@@ -83,10 +82,6 @@ struct DragParams {
     release_ms: Option<u64>,
 }
 
-fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> McpError {
-    McpError::internal_error(e.to_prompt(), None)
-}
-
 #[tool_router(router = gesture_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
@@ -118,7 +113,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. Answers verified: true: it stops only once it has read the element wholly in view, and fails otherwise. Needs smix_use, then the session smix_launch_app opens."
+        description = timeout::SCROLL.describe("Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. timeoutMs: 0 looks once and sends no swipe. It succeeds only if the element is wholly in view. Answers verified: true: it stops only once it has read the element wholly in view, and fails otherwise. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix scroll
     async fn smix_scroll(
@@ -152,10 +147,11 @@ impl SmixMcpService {
             }
         }
         let dir = parse_direction(params.direction.as_deref().unwrap_or("down"))?;
+        let look = timeout::SCROLL.bound(params.target.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        app.scroll(&sel, dir, &smix_sdk::ScrollUntil::default())
+        bounded::scroll(&app, &sel, dir, look)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+            .map_err(bounded::Failed::into_error)?;
         // the scroll ends only on a look that found the target wholly in view
         Ok(tap_report::acted(
             format!("scrolled to: {}", smix_selector::describe_selector(&sel)),
@@ -164,7 +160,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. A press that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs the session smix_launch_app opens."
+        description = timeout::LONG_PRESS.describe("Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. The bound covers finding the element, including aiming again if it moved. A press that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs the session smix_launch_app opens.")
     )]
     /// CLI: smix long-press
     async fn smix_long_press(
@@ -178,24 +174,15 @@ impl SmixMcpService {
                 None,
             ));
         }
+        let look = timeout::LONG_PRESS.bound(params.target.timeout_ms, &sel)?;
         let ms = params.duration_ms.unwrap_or(500);
         let app = self.bound_app().await?;
-        let read = if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
-            let (nx, ny) = app
-                .locate(&sel, smix_sdk::TargetLook::for_all(&[&sel]))
-                .await
-                .map_err(failed)?;
-            app.long_press_at_coord(nx, ny, ms).await.map_err(failed)?;
-            ReadBack::unverified(read_back::NO_TARGET)
-        } else {
-            app.long_press(
-                &sel,
-                Duration::from_millis(ms),
-                smix_sdk::TargetLook::usual(),
-            )
+        let pressed = bounded::long_press(&app, &sel, ms, look)
             .await
-            .map_err(failed)?;
-            ReadBack::unverified(read_back::LONG_PRESS)
+            .map_err(bounded::Failed::into_error)?;
+        let read = match pressed {
+            bounded::Pressed::Point => ReadBack::unverified(read_back::NO_TARGET),
+            bounded::Pressed::Element => ReadBack::unverified(read_back::LONG_PRESS),
         };
         let said = format!(
             "long-pressed {} for {ms} ms",
@@ -205,7 +192,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Always answers verified: false: where a drop lands is the app's to decide. Needs the session smix_launch_app opens."
+        description = timeout::DRAG.describe("Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. There is one bound for finding both ends. Give it on from or to, or give the same value on both. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Always answers verified: false: where a drop lands is the app's to decide. Needs the session smix_launch_app opens.")
     )]
     /// CLI: smix drag
     async fn smix_drag(
@@ -214,22 +201,21 @@ impl SmixMcpService {
     ) -> Result<CallToolResult, McpError> {
         let from = params.from.to_selector()?;
         let to = params.to.to_selector()?;
+        let look = timeout::DRAG
+            .bound_of_two((params.from.timeout_ms, &from), (params.to.timeout_ms, &to))?;
+        let timing = (
+            params.hold_ms.unwrap_or(smix_input::DRAG_DEFAULT_HOLD_MS),
+            params
+                .duration_ms
+                .unwrap_or(smix_input::DRAG_DEFAULT_DURATION_MS),
+            params
+                .release_ms
+                .unwrap_or(smix_input::DRAG_DEFAULT_RELEASE_MS),
+        );
         let app = self.bound_app().await?;
-        let d = app
-            .drag_between(
-                &from,
-                &to,
-                params.hold_ms.unwrap_or(smix_input::DRAG_DEFAULT_HOLD_MS),
-                params
-                    .duration_ms
-                    .unwrap_or(smix_input::DRAG_DEFAULT_DURATION_MS),
-                params
-                    .release_ms
-                    .unwrap_or(smix_input::DRAG_DEFAULT_RELEASE_MS),
-                smix_sdk::TargetLook::for_all(&[&from, &to]),
-            )
+        let d = bounded::drag(&app, &from, &to, timing, look)
             .await
-            .map_err(failed)?;
+            .map_err(bounded::Failed::into_error)?;
         let said = format!(
             "dragged ({:.3}, {:.3}) → ({:.3}, {:.3}): held {} ms, moved {} ms, rested {} ms",
             d.from.0, d.from.1, d.to.0, d.to.1, d.hold_ms, d.duration_ms, d.release_ms

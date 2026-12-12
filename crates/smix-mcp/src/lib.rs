@@ -16,6 +16,7 @@ mod selector_params;
 pub mod session;
 mod swipe;
 pub mod tap_report;
+pub mod timeout;
 
 pub use selector_params::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
 pub use session::{

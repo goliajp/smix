@@ -1,14 +1,5 @@
 use crate::*;
-
-// the description states the bound in whole seconds
-const _: () = assert!(smix_sdk::TargetLook::USUAL_MS.is_multiple_of(1000));
-
-fn assert_visible_description() -> String {
-    let secs = smix_sdk::TargetLook::USUAL_MS / 1000;
-    format!(
-        "Assert an element is on screen, waiting up to {secs}s. Fails with the visible elements and near-miss suggestions when it is not — paste that failure back to yourself to see what the screen actually had. An ocrText selector polls Apple Vision OCR on the same {secs}s budget. Needs smix_use, then the session smix_launch_app opens."
-    )
-}
+use smix_mcp::{bounded, chain_look, timeout};
 
 #[tool_router(router = read_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -27,7 +18,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Check whether an element is on screen, as a plain true/false. Use this to look before you act; use smix_assert_visible when absence should be a failure. An ocrText selector runs an Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
+        description = "Check whether an element is on screen, as a plain true/false. It looks once and takes no timeoutMs. Use smix_assert_visible with timeoutMs to wait. An ocrText selector runs an Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix find
     async fn smix_find(
@@ -35,6 +26,7 @@ impl SmixMcpService {
         Parameters(params): Parameters<SelectorParams>,
     ) -> Result<CallToolResult, McpError> {
         let sel = params.to_selector()?;
+        timeout::FIND.refused(params.timeout_ms)?;
         if point_of(&sel).is_some() {
             return Err(McpError::invalid_params(
                 "a point names a place, not an element, so there is nothing here to \
@@ -91,7 +83,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = assert_visible_description()
+        description = timeout::ASSERT_VISIBLE.describe("Assert an element is on screen, returning as soon as it appears. Fails with the visible elements and near-miss suggestions for a tree selector. An ocrText selector reads the screen with Apple Vision OCR. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix wait-for
     async fn smix_assert_visible(
@@ -108,66 +100,19 @@ impl SmixMcpService {
                 None,
             ));
         }
+        let look = timeout::ASSERT_VISIBLE.bound(params.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        if let Some(layers) = chain_of(&sel) {
-            for (i, layer) in layers.iter().enumerate() {
-                if point_of(layer).is_some() {
-                    return Err(McpError::invalid_params(
-                        format!(
-                            "fallback[{i}] is a point, and a point is a place rather \
-                             than something that can be seen. Only smix_tap takes one"
-                        ),
-                        None,
-                    ));
-                }
-            }
-            let bound = smix_driver::chain::usual();
-            let seen = smix_mcp::bounded::see_chain(&app, &layers, bound)
-                .await
-                .map_err(|failed| failed.into_error())?;
+        refuse_point_layers(&sel)?;
+        if let Some(seen) = bounded::assert_visible(&app, &sel, look)
+            .await
+            .map_err(bounded::Failed::into_error)?
+        {
             let said = format!("visible: {}", seen.hit.said());
-            return Ok(smix_mcp::chain_look::seen(
+            return Ok(chain_look::seen(
                 said,
                 &smix_driver::chain::Ended::Hit(seen.hit),
-                smix_sdk::target_looked::fields(bound, seen.spent),
+                smix_sdk::target_looked::fields(look.bound(), seen.spent),
             ));
-        }
-        match ocr_text_of(&sel) {
-            // Same budget and cadence as the tree path: `App::assert_visible`
-            // waits the usual bound at the driver's 250 ms poll interval.
-            Some(needle) => {
-                let timeout = smix_sdk::TargetLook::usual();
-                let start = std::time::Instant::now();
-                loop {
-                    // judged by when this look began: one OCR pass takes seconds
-                    let began = std::time::Instant::now();
-                    let hit = app
-                        .find_by_text_ocr(needle, ocr_locales_of(&sel))
-                        .await
-                        .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                    if hit.is_some() {
-                        break;
-                    }
-                    if began.duration_since(start) >= timeout {
-                        return Err(McpError::internal_error(
-                            format!(
-                                "expect.toBeVisible: not visible — {} (Apple Vision OCR \
-                                 found no match within {}ms; check spelling / recognition \
-                                 language / surface contrast)",
-                                smix_selector::describe_selector(&sel),
-                                timeout.as_millis()
-                            ),
-                            None,
-                        ));
-                    }
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                }
-            }
-            None => {
-                app.assert_visible(&sel, smix_sdk::TargetLook::usual())
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-            }
         }
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "visible: {}",
@@ -176,7 +121,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Assert an element is NOT on screen (single probe, no waiting). An ocrText selector checks with one Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
+        description = timeout::ASSERT_NOT_VISIBLE.describe("Assert an element leaves the screen. If it is already absent, the first look succeeds. An ocrText selector reads the screen with Apple Vision OCR. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix wait-for --absent
     async fn smix_assert_not_visible(
@@ -193,65 +138,30 @@ impl SmixMcpService {
                 None,
             ));
         }
+        let look = timeout::ASSERT_NOT_VISIBLE.bound(params.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        if let Some(layers) = chain_of(&sel) {
-            for (i, layer) in layers.iter().enumerate() {
-                if point_of(layer).is_some() {
-                    return Err(McpError::invalid_params(
-                        format!(
-                            "fallback[{i}] is a point, and a point is a place rather \
-                             than something that can be seen. Only smix_tap takes one"
-                        ),
-                        None,
-                    ));
-                }
-            }
-            let hit = smix_mcp::chain_look::first_visible_layer(&app, &layers)
-                .await
-                .map_err(|e| McpError::internal_error(e.failure.to_prompt(), None))?;
-            return Ok(CallToolResult::success(vec![ContentBlock::text(
-                match hit {
-                    Some(i) => {
-                        return Err(McpError::internal_error(
-                            format!(
-                                "fallback[{i}] {} is visible",
-                                smix_selector::describe_selector(&layers[i])
-                            ),
-                            None,
-                        ));
-                    }
-                    None => format!("not visible: all {} fallback layers", layers.len()),
-                },
-            )]));
-        }
-        match ocr_text_of(&sel) {
-            // A tree-routed OcrText never matches, so this assert used to
-            // pass vacuously — a false green. Probe OCR once, mirroring the
-            // tree path's single non-waiting `find`.
-            Some(needle) => {
-                let hit = app
-                    .find_by_text_ocr(needle, ocr_locales_of(&sel))
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                if hit.is_some() {
-                    return Err(McpError::internal_error(
-                        format!(
-                            "expect.toNotBeVisible: element is visible — {}",
-                            smix_selector::describe_selector(&sel)
-                        ),
-                        None,
-                    ));
-                }
-            }
-            None => {
-                app.assert_not_visible(&sel, Duration::ZERO)
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-            }
-        }
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "not visible: {}",
-            smix_selector::describe_selector(&sel)
-        ))]))
+        refuse_point_layers(&sel)?;
+        bounded::assert_not_visible(&app, &sel, look)
+            .await
+            .map_err(bounded::Failed::into_error)?;
+        let said = match chain_of(&sel) {
+            Some(layers) => format!("not visible: all {} fallback layers", layers.len()),
+            None => format!("not visible: {}", smix_selector::describe_selector(&sel)),
+        };
+        Ok(CallToolResult::success(vec![ContentBlock::text(said)]))
     }
+}
+
+fn refuse_point_layers(sel: &smix_sdk::Selector) -> Result<(), McpError> {
+    if let Some(layers) = chain_of(sel)
+        && let Some(i) = layers.iter().position(|layer| point_of(layer).is_some())
+    {
+        return Err(McpError::invalid_params(
+            format!(
+                "fallback[{i}] is a point, and a point is a place rather                  than something that can be seen. Only smix_tap takes one"
+            ),
+            None,
+        ));
+    }
+    Ok(())
 }

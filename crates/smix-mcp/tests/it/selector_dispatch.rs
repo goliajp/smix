@@ -17,38 +17,61 @@ use std::fs;
 
 const PARAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/selector_params.rs");
 
-fn tool_bodies() -> Vec<(String, String)> {
-    // Every module: the tools are spread over several files.
-    let mut files: Vec<_> =
-        fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
-            .expect("src")
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "rs"))
-            .collect();
-    files.sort();
-    let src: String = files
-        .iter()
-        .map(|p| fs::read_to_string(p).expect("source file"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut out = Vec::new();
-    for chunk in src.split("async fn smix_").skip(1) {
-        let name = chunk.split('(').next().unwrap_or("?").to_string();
-        // Up to the next tool, so a body is judged on its own.
-        let body = chunk
-            .split("async fn smix_")
-            .next()
-            .unwrap_or("")
-            .to_string();
-        // By what the body does, not by its parameter type: `smix_fill`
-        // and `smix_scroll` nest a `SelectorParams` as `target` rather
-        // than taking one directly, and looking for the type name missed
-        // exactly the two tools that turned out not to check.
-        if body.contains("to_selector()") {
-            out.push((name, body));
-        }
+use super::tool_bodies::{code_only, tools};
+
+fn action(source: &str, name: &str) -> String {
+    let start = source.find(&format!("async fn {name}")).expect("action");
+    let end = source[start..].find("\n}").expect("end of action");
+    code_only(&source[start..start + end])
+}
+
+#[derive(Clone, Copy)]
+enum Form {
+    Point,
+    Chain,
+}
+
+fn drag_dispatch(form: Form, drag: &str) -> String {
+    assert!(drag.contains("app.drag_between("));
+    let sdk = include_str!("../../../smix-sdk/src/drag.rs");
+    assert!(action(sdk, "drag_between(").contains("smix_driver::locate_all_for("));
+    let locate = include_str!("../../../smix-driver/src/locate.rs");
+    assert!(action(locate, "locate_all_for<").contains("locate_all(p, targets,"));
+    let both = action(locate, "locate_all<");
+    assert!(both.contains("one(p, target,"));
+    match form {
+        Form::Point => action(locate, "one<"),
+        Form::Chain => both,
     }
+}
+
+// Inspect the function that dispatches the form, excluding the handler's
+// description of the result and checks on individual layers of a chain.
+fn tool_bodies(form: Form) -> Vec<(String, String)> {
+    let bounded = include_str!("../../src/bounded.rs");
+    let mut out = Vec::new();
+    for (tool, handler) in tools() {
+        if !handler.contains("to_selector()") {
+            continue;
+        }
+        let name = tool.strip_prefix("smix_").unwrap();
+        let body = match (name, form) {
+            ("find" | "fill" | "scroll", _)
+            | ("assert_visible" | "assert_not_visible", Form::Point)
+            | ("long_press", Form::Chain) => handler,
+            _ => {
+                assert!(handler.contains(&format!("bounded::{name}(")));
+                let bounded_action = action(bounded, &format!("{name}("));
+                if name == "drag" {
+                    drag_dispatch(form, &bounded_action)
+                } else {
+                    bounded_action
+                }
+            }
+        };
+        out.push((name.to_owned(), body));
+    }
+    assert_eq!(out.len(), 9);
     out
 }
 
@@ -57,15 +80,12 @@ fn tool_bodies() -> Vec<(String, String)> {
 /// option and the wrong one.
 #[test]
 fn every_selector_tool_answers_for_a_point() {
-    let tools = tool_bodies();
-    assert!(
-        tools.len() >= 6,
-        "only {} tool(s) take a selector — this test is reading air",
-        tools.len()
-    );
+    let tools = tool_bodies(Form::Point);
     for (name, body) in &tools {
         assert!(
-            body.contains("point_of"),
+            body.contains("point_of(&sel)")
+                || body.contains("point_of(sel)")
+                || body.contains("Selector::Point {"),
             "smix_{name} takes a selector and never asks whether it is a point. \
              It will hand one to the resolver, which answers 'not found' about a \
              place the touch could have reached"
@@ -92,7 +112,7 @@ fn the_schema_promises_only_what_the_tools_do() {
         "the point doc names no refusing tool — this test is reading air"
     );
 
-    let tools = tool_bodies();
+    let tools = tool_bodies(Form::Point);
     for (verb, tool) in [
         ("found", "find"),
         ("asserted", "assert_visible"),
@@ -106,7 +126,9 @@ fn the_schema_promises_only_what_the_tools_do() {
             .find(|(n, _)| n == tool)
             .unwrap_or_else(|| panic!("smix_{tool} exists"));
         assert!(
-            body.contains("point_of"),
+            body.contains("point_of(&sel)")
+                || body.contains("point_of(sel)")
+                || body.contains("Selector::Point {"),
             "the schema tells the agent a point cannot be {verb}, and smix_{tool} \
              never checks. That doc is the agent's only documentation; a promise \
              in it that the code does not keep is an instruction to act wrongly"
@@ -120,15 +142,23 @@ fn the_schema_promises_only_what_the_tools_do() {
 /// tries, and cannot tell that from the thing being absent.
 #[test]
 fn every_selector_tool_answers_for_a_chain() {
-    let tools = tool_bodies();
-    assert!(
-        tools.len() >= 6,
-        "only {} tool(s) take a selector — this test is reading air",
-        tools.len()
-    );
+    let tools = tool_bodies(Form::Chain);
     for (name, body) in &tools {
+        if name == "assert_not_visible" {
+            let (before_ocr, _) = body
+                .split_once("if ocr_text_of(sel)")
+                .expect("single OCR branch");
+            let branch = before_ocr
+                .split_once("if let Some(layers) = chain_of(sel)")
+                .expect("chain branch")
+                .1;
+            let branch = branch.split_once('}').unwrap().0;
+            assert!(branch.contains("chain_actions::wait_for_absence(app, sel, &layers, bound)"));
+        }
         assert!(
-            body.contains("chain_of"),
+            body.contains("chain_of(&sel)")
+                || body.contains("chain_of(sel)")
+                || body.contains("Selector::Fallback {"),
             "smix_{name} takes a selector and never asks whether it is a chain.              It will hand one to the resolver, which says no once instead of              trying each layer"
         );
     }
@@ -138,7 +168,7 @@ fn every_selector_tool_answers_for_a_chain() {
 /// refused, the field would be documentation for a capability nobody has.
 #[test]
 fn at_least_one_tool_walks_the_chain() {
-    let walkers: Vec<String> = tool_bodies()
+    let walkers: Vec<String> = tool_bodies(Form::Chain)
         .into_iter()
         .filter(|(_, b)| {
             [

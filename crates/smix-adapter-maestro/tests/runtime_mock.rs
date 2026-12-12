@@ -3882,6 +3882,32 @@ async fn scroll_until_visible_hands_the_flows_reach_to_the_one_loop() {
 }
 
 #[tokio::test]
+async fn scroll_until_visible_passes_zero_to_the_shared_scroll_loop() {
+    let body = "- scrollUntilVisible: { element: { id: row }, timeout: 0 }\n";
+    let visible = MockApp::new();
+    let absent = MockApp::new().with_scroll_failure(FailureCode::ElementNotFound);
+
+    run_with(&visible, body)
+        .await
+        .expect("target wholly in view");
+    run_with(&absent, body).await.expect_err("target absent");
+
+    for app in [&visible, &absent] {
+        let got = scrolls(app);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].1.timeout, Duration::ZERO);
+        assert_eq!(
+            app.calls()
+                .iter()
+                .filter(|c| matches!(c, MockCall::ScrollScreen(_)))
+                .count(),
+            0,
+            "the adapter delegates the look and sends no swipe",
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_ocr_text_target_goes_through_the_same_loop_with_the_session_locale() {
     let app = MockApp::new();
     run_with(

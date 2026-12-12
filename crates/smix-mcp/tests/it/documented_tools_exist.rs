@@ -11,61 +11,10 @@
 //! runner — the server connects lazily, so `tools/list` answers with
 //! nothing booted.
 
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use super::server::Server;
 
 const MCP_GUIDE: &str = include_str!("../../../../docs/ai-guide/11-mcp.md");
 const MCP_README: &str = include_str!("../../README.md");
-
-pub(super) struct Server {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-}
-
-impl Server {
-    pub(super) fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
-            // nothing listens on port 1 and the only adb fails: no adb server
-            // of the machine is asked, and none is started
-            .env("ANDROID_ADB_SERVER_PORT", "1")
-            .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
-            .env_remove("ANDROID_SDK_ROOT")
-            .env("SMIX_RUNNER_PORT", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("smix-mcp spawns");
-        let stdin = child.stdin.take().expect("stdin");
-        let stdout = BufReader::new(child.stdout.take().expect("stdout"));
-        Server {
-            child,
-            stdin,
-            stdout,
-        }
-    }
-
-    pub(super) fn call(&mut self, req: serde_json::Value) -> serde_json::Value {
-        writeln!(self.stdin, "{req}").expect("write");
-        self.stdin.flush().expect("flush");
-        let mut line = String::new();
-        self.stdout.read_line(&mut line).expect("read");
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON-RPC: {line:?} ({e})"))
-    }
-
-    pub(super) fn notify(&mut self, req: serde_json::Value) {
-        writeln!(self.stdin, "{req}").expect("write");
-        self.stdin.flush().expect("flush");
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
 
 /// `smix_tap { "id": "x", "text": "y" }` → ("smix_tap", ["id", "text"]).
 /// Only depth-1 keys count: `smix_fill { "target": { "id": … } }` sends
@@ -132,30 +81,7 @@ fn byte_index(chars: &[char], i: usize) -> usize {
 
 #[test]
 fn every_documented_mcp_call_matches_the_advertised_schema() {
-    let mut server = Server::start();
-    let init = server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {
-            "protocolVersion": "2024-11-05",
-            "capabilities": {},
-            "clientInfo": { "name": "doc-gate", "version": "0" }
-        }
-    }));
-    assert!(
-        init.get("result").is_some(),
-        "the server must complete a handshake with no runner up — an MCP \
-         client starts it long before anyone runs `smix runner up`: {init}"
-    );
-    server.notify(serde_json::json!({
-        "jsonrpc": "2.0", "method": "notifications/initialized"
-    }));
-
-    let listed = server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 2, "method": "tools/list"
-    }));
-    let tools = listed["result"]["tools"]
-        .as_array()
-        .unwrap_or_else(|| panic!("tools/list returned {listed}"));
+    let tools = Server::initialized().listed();
 
     let mut problems: Vec<String> = Vec::new();
     let mut checked = 0usize;
@@ -213,24 +139,9 @@ fn tool_words(text: &str) -> Vec<String> {
 
 #[test]
 fn the_tools_section_lists_every_tool_the_server_offers_once() {
-    let mut server = Server::start();
-    server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {
-            "protocolVersion": "2024-11-05",
-            "capabilities": {},
-            "clientInfo": { "name": "doc-gate", "version": "0" }
-        }
-    }));
-    server.notify(serde_json::json!({
-        "jsonrpc": "2.0", "method": "notifications/initialized"
-    }));
-    let listed = server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 2, "method": "tools/list"
-    }));
-    let names: Vec<String> = listed["result"]["tools"]
-        .as_array()
-        .unwrap_or_else(|| panic!("tools/list returned {listed}"))
+    let tools = Server::initialized().listed();
+
+    let names: Vec<String> = tools
         .iter()
         .filter_map(|t| t["name"].as_str().map(str::to_string))
         .collect();

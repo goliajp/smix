@@ -1,78 +1,46 @@
-//! A tool description that states how long an element is looked for states
-//! the number `TargetLook::USUAL_MS` holds, and the tools that state it are
-//! exactly the listed ones. Read from what `tools/list` advertises, so a
-//! new description with the number is checked here or it is red, and one
-//! written as a literal goes red the day the table changes.
+//! The tool descriptions agree with the bound table advertised over stdio.
 
-use super::documented_tools_exist::Server;
-use smix_sdk::TargetLook;
-
-/// Whether `text` states `n` on its own: not as part of a longer number.
-fn states(text: &str, n: &str) -> bool {
-    text.match_indices(n).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + n.len()..].chars().next();
-        !before.is_some_and(|c| c.is_ascii_digit() || c == '.')
-            && !after.is_some_and(|c| c.is_ascii_alphanumeric())
-    })
-}
-
-fn advertised() -> Vec<(String, String)> {
-    let mut server = Server::start();
-    let init = server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {
-            "protocolVersion": "2024-11-05",
-            "capabilities": {},
-            "clientInfo": { "name": "bound-gate", "version": "0" }
-        }
-    }));
-    assert!(init.get("result").is_some(), "no handshake: {init}");
-    server.notify(serde_json::json!({
-        "jsonrpc": "2.0", "method": "notifications/initialized"
-    }));
-    let listed = server.call(serde_json::json!({
-        "jsonrpc": "2.0", "id": 2, "method": "tools/list"
-    }));
-    listed["result"]["tools"]
-        .as_array()
-        .unwrap_or_else(|| panic!("tools/list returned {listed}"))
-        .iter()
-        .map(|t| {
-            let name = t["name"].as_str().expect("a name").to_string();
-            (name, t["description"].as_str().unwrap_or("").to_string())
-        })
-        .collect()
-}
+use super::server::Server;
+use smix_mcp::timeout::{FIND, Row, TABLE};
 
 #[test]
-fn every_description_that_states_the_bound_reads_it_from_the_table() {
-    let tools = advertised();
-    let ms = TargetLook::USUAL_MS;
-    let secs = ms / 1000;
-    // every spelling a description could use for the bound, in seconds or ms
-    let spellings = [
-        format!("{secs}s"),
-        format!("{secs} s"),
-        format!("{secs} seconds"),
-        format!("{ms}ms"),
-        format!("{ms} ms"),
-    ];
-    let stating: Vec<&str> = tools
+fn what_a_tool_says_of_itself_matches_the_table() {
+    let tools = Server::initialized().listed();
+    let mut honours = 0;
+    let mut refuses = 0;
+    for row in TABLE {
+        let name = match row {
+            Row::Honours(row) => row.tool,
+            Row::Refuses(row) => row.tool,
+        };
+        let tool = tools.iter().find(|tool| tool["name"] == name).expect(name);
+        let said = tool["description"].as_str().expect("description");
+        match row {
+            Row::Honours(row) => {
+                honours += 1;
+                assert!(said.contains("timeoutMs"), "{name}: {said}");
+                let words = format!("The default bound is {} s", row.usual().as_secs());
+                assert!(said.contains(&words), "{name}: {said}");
+                assert!(!said.contains("single probe, no waiting"), "{name}: {said}");
+            }
+            Row::Refuses(_) => {
+                refuses += 1;
+                assert!(said.contains("takes no timeoutMs"), "{name}: {said}");
+            }
+        }
+    }
+    assert_eq!((honours, refuses), (8, 1));
+
+    let find = tools
         .iter()
-        .filter(|(_, d)| spellings.iter().any(|w| states(d, w)))
-        .map(|(n, _)| n.as_str())
+        .find(|t| t["name"] == FIND.tool)
+        .expect("find tool");
+    let field = find["inputSchema"]["properties"]["timeoutMs"]["description"]
+        .as_str()
+        .expect("field description");
+    let named: Vec<_> = field
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| word.starts_with("smix_"))
         .collect();
-    assert_eq!(
-        stating,
-        ["smix_assert_visible"],
-        "the tools that state {ms} ms"
-    );
-    let (_, said) = tools
-        .iter()
-        .find(|(n, _)| n == "smix_assert_visible")
-        .expect("smix_assert_visible is offered");
-    let words = format!("waiting up to {secs}s");
-    assert!(said.contains(&words), "does not say {words:?}: {said}");
-    assert!(tools.len() > 20, "{} tools read", tools.len());
+    assert_eq!(named, [FIND.tool]);
 }

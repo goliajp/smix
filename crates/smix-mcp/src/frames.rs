@@ -2,7 +2,6 @@
 //! size limit and a full phone screenshot as base64 text is several times
 //! over it (an iPhone frame came back as 775,008 characters and was cut).
 
-use async_trait::async_trait;
 use base64::Engine as _;
 use rmcp::ErrorData as McpError;
 use rmcp::handler::server::wrapper::Parameters;
@@ -10,12 +9,9 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::{tool, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use smix_driver::chain::{self, Ended, Hit, LayerFailed};
-use smix_mcp::bounded::Failed;
-use smix_mcp::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
-use smix_sdk::{ActOutcome, App, CapturedAfterTap, ExpectationFailure, Selector};
+use smix_driver::chain::Ended;
+use smix_mcp::{SelectorParams, bounded, timeout};
 use std::path::PathBuf;
-use std::time::Duration;
 
 use crate::{SmixMcpService, missing_udid_error, tap_report};
 
@@ -95,7 +91,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens."
+        description = timeout::TAP_THEN_SCREENSHOT.describe("Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. The bound covers finding the target and aiming again if it moved. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens.")
     )]
     /// CLI: smix tap --then-screenshot
     async fn smix_tap_then_screenshot(
@@ -103,57 +99,11 @@ impl SmixMcpService {
         Parameters(params): Parameters<SelectorParams>,
     ) -> Result<CallToolResult, McpError> {
         let sel = params.to_selector()?;
+        let look = timeout::TAP_THEN_SCREENSHOT.bound(params.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        // A chain is walked within one bound, every layer looked at once a
-        // pass, and the first layer there is tapped and framed in the same
-        // call; the frame is then a picture of a tap that resolved.
-        let bound = chain::usual();
-        let (chained, outcome, captured) = match chain_of(&sel) {
-            Some(layers) => {
-                let walk = chain::walked(
-                    bound,
-                    &mut ThenCapture {
-                        app: &app,
-                        layers: &layers,
-                    },
-                )
-                .await;
-                let ended = match walk {
-                    Ok(chain::Walked {
-                        hit: Some((hit, outcome, captured)),
-                        spent,
-                        ..
-                    }) => Ok(((hit, spent), outcome, captured)),
-                    Ok(walked) => Err(Failed::chain_missed(
-                        layers.len(),
-                        bound,
-                        walked.passes,
-                        walked.spent,
-                    )),
-                    Err(chain::Stopped {
-                        layer,
-                        pass,
-                        failure,
-                        ..
-                    }) => match failure {
-                        Halt::Refused(e) => return Err(e),
-                        Halt::Sdk(e) => Err(Failed::chain_failed(*e, &layers, layer, pass)),
-                    },
-                };
-                let (chained, outcome, captured) = ended.map_err(|failed| failed.into_error())?;
-                (Some(chained), outcome, captured)
-            }
-            None => {
-                if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
-                    return Err(not_resolvable());
-                }
-                let (outcome, captured) = app
-                    .tap_then_capture(&sel, smix_sdk::TargetLook::usual())
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                (None, outcome, captured)
-            }
-        };
+        let (outcome, captured, chained) = bounded::tap_then_screenshot(&app, &sel, look)
+            .await
+            .map_err(bounded::Failed::into_error)?;
         let mut said = format!(
             "tapped — frame via {} {} ms later, {} bytes",
             captured.via,
@@ -163,16 +113,16 @@ impl SmixMcpService {
         let written = keep(&captured.png, None)?;
         said.push('\n');
         said.push_str(&written);
-        if let Some((hit, _)) = &chained {
-            said = format!("{}: {said}", hit.said());
+        if let Some(seen) = &chained {
+            said = format!("{}: {said}", seen.hit.said());
         }
         let read = smix_mcp::read_back::ReadBack::of_touch(&outcome.verdict);
         let result = tap_report::acted(said, &read);
         Ok(match chained {
-            Some((hit, spent)) => tap_report::with_chain(
+            Some(seen) => tap_report::with_chain(
                 result,
-                &Ended::Hit(hit),
-                smix_sdk::target_looked::fields(bound, spent),
+                &Ended::Hit(seen.hit),
+                smix_sdk::target_looked::fields(look.bound(), seen.spent),
             ),
             None => result,
         })
@@ -212,75 +162,5 @@ impl SmixMcpService {
         }
         out.insert(0, ContentBlock::text(said));
         Ok(CallToolResult::success(out))
-    }
-}
-
-/// Neither a point nor an ocrText resolves to an element in the tree, and
-/// smix_tap_then_screenshot reports where the touch landed, so it refuses
-/// them by name rather than reporting a landing it did not observe.
-fn not_resolvable() -> McpError {
-    McpError::invalid_params(
-        "smix_tap_then_screenshot needs a selector the tree can \
-         resolve, and this one is a point or an ocrText hit. Both \
-         are dispatched without resolving a target, so there would \
-         be nothing to say about where the touch landed — use \
-         smix_tap followed by smix_screenshot if that is what you \
-         want."
-            .to_string(),
-        None,
-    )
-}
-
-/// What ends a walk of smix_tap_then_screenshot's chain early: a layer it
-/// refuses, or a failure of the tap.
-enum Halt {
-    Refused(McpError),
-    // boxed: a failure is far larger than a refusal
-    Sdk(Box<ExpectationFailure>),
-}
-
-/// One pass over the chain: the first layer the tree has is tapped and
-/// framed in one call; a point, or an ocrText that is on screen, is refused.
-struct ThenCapture<'a> {
-    app: &'a App,
-    layers: &'a [Selector],
-}
-
-#[async_trait]
-impl chain::Pass for ThenCapture<'_> {
-    type Hit = (Hit, ActOutcome, CapturedAfterTap);
-    type Failure = Halt;
-
-    async fn look(&mut self, pass: u32) -> Result<Option<Self::Hit>, LayerFailed<Halt>> {
-        for (i, layer) in self.layers.iter().enumerate() {
-            let halt = |failure| LayerFailed { layer: i, failure };
-            if point_of(layer).is_some() {
-                return Err(halt(Halt::Refused(not_resolvable())));
-            }
-            if let Some(needle) = ocr_text_of(layer) {
-                match self
-                    .app
-                    .find_by_text_ocr(needle, ocr_locales_of(layer))
-                    .await
-                {
-                    Ok(Some(_)) => return Err(halt(Halt::Refused(not_resolvable()))),
-                    Ok(None) => continue,
-                    Err(e) => return Err(halt(Halt::Sdk(Box::new(e)))),
-                }
-            }
-            match self.app.tap_then_capture(layer, Duration::ZERO).await {
-                Ok((outcome, captured)) => {
-                    let hit = Hit {
-                        layer: i,
-                        selector: smix_selector::describe_selector(layer),
-                        pass,
-                    };
-                    return Ok(Some((hit, outcome, captured)));
-                }
-                Err(e) if e.code.ends_a_look() => {}
-                Err(e) => return Err(halt(Halt::Sdk(Box::new(e)))),
-            }
-        }
-        Ok(None)
     }
 }
