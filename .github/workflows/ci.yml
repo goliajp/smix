@@ -764,6 +764,9 @@ jobs:
         run: python3 scripts/dev/read-back-measure-turn.test.py
       - name: the capitals field check passes only on the settled answer
         run: python3 scripts/dev/read-back-rewrites.test.py
+      # Against a stand-in xcrun; the script itself runs in portable-corpus.
+      - name: the simulator-list wait goes on only after an answer within smix's bound
+        run: bash scripts/dev/simctl-list-answers-in-time.selftest.sh
 
   subject-sweep:
     # Its own job because it is most of what source-gates used to spend:
@@ -836,10 +839,12 @@ jobs:
           # the gate's own `smix sim boot` waited on it and timed out.
           xcrun simctl bootstatus "$UDID" -b
           # The device list can still take over a minute to answer once
-          # bootstatus is done (2026-11-30, on this runner image: past
-          # smix's 60 s bound). Waited for here, timed, so the step's
-          # log says how long; smix keeps its bound.
-          time xcrun simctl list devices -j >/dev/null
+          # bootstatus is done (49.7 s and 81.5 s on this runner image,
+          # once each, the second past smix's bound on that call; the
+          # script reads the bound from smix's source). Read until one answer comes
+          # within smix's bound, each read timed in the step's log;
+          # smix keeps its bound.
+          bash scripts/dev/simctl-list-answers-in-time.sh
           target/release/smix lease claim --device "$UDID" --reason "booted by the CI job for the portable corpus tier"
       - name: portable corpus tier
         run: SMIX_BIN=$PWD/target/release/smix bash scripts/release/portable-tier.sh

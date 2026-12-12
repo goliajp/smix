@@ -228,6 +228,7 @@ LOCAL = {
     "the made-device measurement reads the records come and go": "read-back-measure-made.test.py",
     "the turn measurement reads a turn back only when there is one": "read-back-measure-turn.test.py",
     "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",
+    "the simulator-list wait goes on only after an answer within smix's bound": "simctl-list-answers-in-time.selftest.sh",
 }
 
 # CI step -> why preflight does not run it. Each of these is a real
