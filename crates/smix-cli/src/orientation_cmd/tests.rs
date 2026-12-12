@@ -271,3 +271,31 @@ fn every_flow_name_and_the_landscape_alias_parse() {
             .contains("portrait |")
     );
 }
+
+#[test]
+fn a_look_the_runner_never_answered_says_what_to_look_at() {
+    use smix_driver::RunnerTransportError as E;
+    assert_eq!(facing(Ok(Some("portrait".into()))), Ok("portrait".into()));
+    assert_eq!(facing(Ok(None)), Err(None));
+    assert_eq!(
+        facing(Err(E::NoAnswerWithin {
+            endpoint: "/coordinate-space".into(),
+            tries: 2,
+            each: std::time::Duration::from_millis(20_500),
+        })),
+        Err(Some(
+            "the runner took the /coordinate-space request and did not answer within 41 s \
+             (2 tries of 20.5 s); the runner may be waiting on the app under test, for example \
+             on a main thread kept busy; look at the screen (`smix sim screenshot --device \
+             <device> <out.png>`) and at the app's own log before reading again"
+                .into()
+        ))
+    );
+    let refused = E::NonSuccessStatus {
+        endpoint: "/coordinate-space".into(),
+        status: 500,
+        body: "refused".into(),
+    };
+    let itself = refused.to_string();
+    assert_eq!(facing(Err(refused)), Err(Some(itself)));
+}

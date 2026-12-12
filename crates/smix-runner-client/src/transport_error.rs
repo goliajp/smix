@@ -47,6 +47,16 @@ pub enum RunnerTransportError {
         wait: Duration,
         limit: Duration,
     },
+    /// A request that reads went out and the host stopped waiting with no
+    /// answer: `tries` times, each after `each`. The runner took the
+    /// connection and never answered, which is neither an answer nor an
+    /// error it gave.
+    #[error("the runner {}", crate::unanswered::within(.endpoint, *.tries, *.each))]
+    NoAnswerWithin {
+        endpoint: String,
+        tries: u32,
+        each: Duration,
+    },
     #[error("runner {endpoint} returned status {status}: {body}")]
     NonSuccessStatus {
         endpoint: String,
@@ -159,6 +169,7 @@ impl RunnerTransportError {
             Self::FetchFailed { .. } => "FetchFailed",
             Self::SentWithoutAnswer { .. } => "SentWithoutAnswer",
             Self::OutlastsTheRunner { .. } => "OutlastsTheRunner",
+            Self::NoAnswerWithin { .. } => "NoAnswerWithin",
             Self::NonSuccessStatus { .. } => "NonSuccessStatus",
             Self::NonJsonBody { .. } => "NonJsonBody",
             Self::MalformedBody { .. } => "MalformedBody",

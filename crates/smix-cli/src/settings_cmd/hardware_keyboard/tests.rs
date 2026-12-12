@@ -84,7 +84,7 @@ async fn each_way_the_keyboard_is_not_known_has_its_own_sentence() {
     assert_eq!(
         no_answer,
         format!(
-            "the runner recorded on port {port} did not answer, so whether a hardware \
+            "the runner recorded on port {port} could not be reached, so whether a hardware \
              keyboard is connected was not read"
         )
     );
@@ -133,6 +133,25 @@ fn a_500_that_is_not_the_route_s_own_is_not_read_as_one() {
     assert!(
         said.starts_with("the runner recorded for U on port 22087 answered with an error: "),
         "{said}"
+    );
+}
+
+/// A runner that took the read and never answered gave no error: the
+/// sentence says how long it was waited for, over how many tries.
+#[test]
+fn a_runner_that_never_answered_is_not_said_to_have_answered() {
+    let never = RunnerTransportError::NoAnswerWithin {
+        endpoint: "/keyboard-state".into(),
+        tries: 3,
+        each: std::time::Duration::from_secs(51),
+    };
+    let said = connected("U", Asked::Runner(22087, Err(never))).expect_err("unknown");
+    assert_eq!(
+        said,
+        "the runner recorded for U on port 22087 took the /keyboard-state request and did not \
+         answer within 153 s (3 tries of 51 s); the runner may be waiting on the app under test, \
+         for example on a main thread kept busy; look at the screen (`smix sim screenshot \
+         --device <device> <out.png>`) and at the app's own log before reading again"
     );
 }
 

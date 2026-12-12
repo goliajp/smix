@@ -226,7 +226,7 @@ fn a_runner_whose_health_answers_500_is_a_failure_with_its_status_and_body() {
         "the runner answered: it is not a runner that never answered: {}",
         text(&out)
     );
-    assert_eq!(said["cause"], "host", "{said}");
+    assert_eq!(said["cause"], "smix", "{said}");
     assert!(
         message.contains("runner /health returned status 500: the session store is closed"),
         "{said}"

@@ -40,6 +40,8 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
             }
         }
         RunnerTransportError::OutlastsTheRunner { .. } => Cause::Flow,
+        // a read this side stopped waiting for, every try it is allowed
+        RunnerTransportError::NoAnswerWithin { .. } => Cause::Host,
         RunnerTransportError::SentWithoutAnswer { .. } => {
             if e.unanswered_because_the_host_stopped_waiting() == Some(true)
                 || e.the_runner_reset_the_connection()
@@ -76,6 +78,7 @@ pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
         RunnerTransportError::FetchFailed { .. }
         | RunnerTransportError::SentWithoutAnswer { .. }
         | RunnerTransportError::OutlastsTheRunner { .. }
+        | RunnerTransportError::NoAnswerWithin { .. }
         | RunnerTransportError::NonSuccessStatus { .. }
         | RunnerTransportError::NonJsonBody { .. }
         | RunnerTransportError::MalformedBody { .. }

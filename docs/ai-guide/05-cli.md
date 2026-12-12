@@ -197,8 +197,19 @@ an app comes in front. A read-back of such a change reads again, with a
 what was asked for or 3 s have passed. It then answers `verified: false`
 with what it last read, and `why` says `after looking for 3 s` (once for
 each setting, where a command sets several); the command took those 3 s.
-A read that fails is not made again: `why` is the read's error. The
-read-backs that look this way: `system-popup-action`
+A read that fails is not made again: `why` is the read's error. One read
+through a runner that takes the connection and never answers can itself
+take a while, because each request to the runner is waited for its
+route's longest wait and a read is sent up to 3 times: the read of a
+hardware keyboard (`GET /keyboard-state`, 51 s for each try) takes up to
+153 s, and `why` then says `took the /keyboard-state request and did not
+answer within 153 s (3 tries of 51 s)`, followed by one possible reason (the
+app under test keeping the runner waiting, for example on a busy main
+thread) and what to look at next. This differs from a runner that could
+not be reached at all, which `why` says as `could not be reached`. The
+failure of a command that ends on such a read has `cause: "host"`. `sim settings hardware-keyboard` reads the keyboard once
+before the change and once after it, so against such a runner it takes
+about 306 s. The read-backs that look this way: `system-popup-action`
 (the popup list), `sim terminate` (the app's process), `sim launch` on a
 simulator (the app's process), `sim launch` on Android without a runner
 and `sim notification tap` on Android (the resumed app), `runner down` on
@@ -494,7 +505,7 @@ A code means the same thing from every `smix` command:
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
-| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From the commands that do their work through a runner, 27 of them: `run`, `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` (its five subcommands). The commands that start, stop or probe a runner keep their own answers: `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner cycle`, `runner supervise`, and `runner up`, `runner down`, `runner forward`, which take their port from their own flag or record. The commands that ask a runner only when this machine records one for the device finish without it and exit by their own outcome: `sim accessibility`, `sim settings`, `sim notification list`, `sim launch`. `sim keyboard` and `sim permission` read the recorded port to refuse beside a runner and ask it nothing. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A port that takes the connection and closes it, with no answer ever read from it by the command, is the same 6: something holds the port open and no runner is behind it. The code is read from what the command got from the port and never from the words of a message, so a selector or an app's text that holds the no-runner sentence does not make a failure exit 6. A runner that answered and refused, or answered anything (its `/health` included) and then refused the connection or took the request and went away before answering, is 1 with `cause: host`, and so is `smix run` stopped because the runner port reaches another device than the one named, or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version), or because the runner answered `/health` with a status that is not 2xx: `cause` is `host` and the message is `runner /health returned status <status>: <body>`, the body whole when it is the runner's own `{"error", "message"}` and its first 200 characters otherwise |
+| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From the commands that do their work through a runner, 27 of them: `run`, `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` (its five subcommands). The commands that start, stop or probe a runner keep their own answers: `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner cycle`, `runner supervise`, and `runner up`, `runner down`, `runner forward`, which take their port from their own flag or record. The commands that ask a runner only when this machine records one for the device finish without it and exit by their own outcome: `sim accessibility`, `sim settings`, `sim notification list`, `sim launch`. `sim keyboard` and `sim permission` read the recorded port to refuse beside a runner and ask it nothing. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A port that takes the connection and closes it, with no answer ever read from it by the command, is the same 6: something holds the port open and no runner is behind it. The code is read from what the command got from the port and never from the words of a message, so a selector or an app's text that holds the no-runner sentence does not make a failure exit 6. A runner that answered and refused, or answered anything (its `/health` included) and then refused the connection or took the request and went away before answering, is 1 with `cause: host`, and so is `smix run` stopped because the runner port reaches another device than the one named or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version). `smix run` stopped because the runner answered `/health` with a status that is not 2xx is 1 with `cause: smix`, and the message is `runner /health returned status <status>: <body>`, the body whole when it is the runner's own `{"error", "message"}` and its first 200 characters otherwise |
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
@@ -523,7 +534,7 @@ launch` do their own job through `simctl` or `adb` and ask a runner for one
 more reading, only when this machine records a runner for the device. When
 that runner does not answer they finish and exit by their own outcome, and
 say what was not read in one sentence: `the runner recorded on port <port>
-did not answer, so <what> was not read`. The read forms print it, and with
+could not be reached, so <what> was not read`. The read forms print it, and with
 `--json` it is in `notRead`, an object keyed by the part of the result that
 was not read and empty when nothing was left unread: `notRead.app` from
 `sim accessibility` (`app` is null), `notRead["hardware-keyboard"]` from
@@ -1193,7 +1204,13 @@ smix sim settings --default language=en region=US        # what every boot here 
   is in `notes["hardware-keyboard"]`. A change is `verified: true` only
   when the device was read and agrees; otherwise `verified: false` with
   the sentence (`hardware-keyboard was set to on and was not read back:
-  …`). Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
+  …`). A change is compared with what the device reports, not with this
+  machine's record: after `off` a device that still reports a keyboard
+  connected is read again, like one that does not yet report it after
+  `on`, until it lets go, two reads in a row agree, or 3 s pass, and then
+  `why` is `hardware-keyboard was set to off and the device still reports
+  one connected` followed by `, and read the same at two looks in a row`
+  or `, after looking for 3 s`. Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
   simulator and on Android (an emulator takes keys and combinations
   without it), and not kept as a `--default`: no runner is up at boot to
   read it.

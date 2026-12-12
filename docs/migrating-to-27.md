@@ -853,7 +853,7 @@ instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <
 1 now means a runner answered and the command still did not do what was
 asked. That includes a runner that answered its `/health` check with a
 status that is not 2xx: the message is `runner /health returned status
-<status>: <body>` and `cause` is `host`.
+<status>: <body>` and `cause` is `smix`.
 
 What counts as "no runner answered" is decided by what the command read
 from the port, never by the words of a message. Nothing listening is 6.
@@ -868,13 +868,17 @@ after it had answered, or which found it gone (`runner died
 mid-session`), says `cause: host`. For the library crates: `RunnerTransportError::the_runner_reset_the_connection` is
 new, and `smix_driver::transport_cause` returns `Cause::Host` for
 `RunnerDied` and for a `FetchFailed` or `SentWithoutAnswer` whose
-connection was reset.
+connection was reset. A read the runner took and did not answer within
+any of its tries is the new `NoAnswerWithin`, for which
+`transport_cause` returns `Cause::Host`: such reads were `cause: smix`
+and are now `cause: host`, exit 1, with the message `the runner took the
+<route> request and did not answer within <N> s (<k> tries of <m> s)`.
 
 `sim accessibility`, `sim settings`, `sim notification list` and `sim
 launch` ask a runner only when this machine records one for the device, and
 finish without one that does not answer: they exit by their own outcome,
 never 6. What was not read is said as `the runner recorded on port <port>
-did not answer, so <what> was not read`, printed by the read forms and, with
+could not be reached, so <what> was not read`, printed by the read forms and, with
 `--json`, in `notRead` (`notRead.app`, `notRead["hardware-keyboard"]`,
 `notRead.where`); a change is `verified: false` and its `why` carries the sentence.
 

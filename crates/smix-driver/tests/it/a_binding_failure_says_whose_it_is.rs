@@ -92,6 +92,15 @@ async fn one_of_each() -> Vec<(RunnerTransportError, FailureCode, Cause)> {
             Cause::Flow,
         ),
         (
+            RunnerTransportError::NoAnswerWithin {
+                endpoint: "/keyboard-state".to_string(),
+                tries: 3,
+                each: Duration::from_secs(51),
+            },
+            FailureCode::DriverError,
+            Cause::Host,
+        ),
+        (
             RunnerTransportError::NonSuccessStatus {
                 endpoint: endpoint(),
                 status: 500,
@@ -201,7 +210,7 @@ async fn every_runner_error_is_handed_on_with_its_code_and_cause() {
     defined.sort();
     seen.sort();
     assert_eq!(seen, defined, "one error of each variant");
-    assert_eq!(seen.len(), 13);
+    assert_eq!(seen.len(), 14);
 }
 
 /// The binding's key path asks the runner what it is, as the iOS driver

@@ -35,21 +35,23 @@ pub(super) async fn read_back(
         (None, None) => true,
         (Some(_), None) | (None, Some(_)) => false,
     };
-    // a keyboard set on that the device reports as not connected is
-    // unknown, and left out of the settings read; it is still a device
-    // that has not caught up, so what the device reports is compared
+    // the keyboard is compared as the device reports it: this machine's
+    // record only shapes the sentence, and a device that still reports a
+    // keyboard set off, or none set on, has not caught up yet; the record
+    // stands in only where the device was not read
     let seen = |after: &BTreeMap<Key, Value>,
                 keyboard: &hardware_keyboard::KeyboardRead,
                 k: Key|
      -> Option<Value> {
-        after.get(&k).cloned().or_else(|| {
-            (k == Key::HardwareKeyboard)
-                .then_some(keyboard.reported)
-                .flatten()
-                .map(Value::Bool)
-        })
+        (k == Key::HardwareKeyboard)
+            .then_some(keyboard.reported)
+            .flatten()
+            .map(Value::Bool)
+            .or_else(|| after.get(&k).cloned())
     };
-    let as_asked = |(after, keyboard): &Read| {
+    // a setting not read does not read otherwise and ends the looking: an
+    // unread value is said by `missed_words`, not waited for
+    let none_reads_otherwise = |(after, keyboard): &Read| {
         let reads_otherwise = |(k, want): &(Key, Value)| {
             seen(after, keyboard, *k).is_some_and(|got| !want.agrees(&got))
         };
@@ -72,7 +74,7 @@ pub(super) async fn read_back(
     };
     let ((after, keyboard), ended) = looked::until_settled(
         || super::read(simctl, platform, id),
-        as_asked,
+        none_reads_otherwise,
         as_before,
         same,
     )
@@ -104,6 +106,13 @@ pub(super) fn missed_words(
     } else {
         (None, None, None)
     };
+    if want == &Value::Bool(false) && reported == Some(true) {
+        // the record was cleared with the switch; the device has not let go
+        return Some(looked::as_it_ended(
+            ended,
+            format_args!("{asked} and the device still reports one connected,"),
+        ));
+    }
     match (read, unread, note) {
         (Some(got), _, None) if want.agrees(got) => None,
         (Some(got), _, Some(note)) if want.agrees(got) => Some(format!("{asked}, and {note}")),
@@ -204,7 +213,7 @@ mod tests {
             said["why"],
             format!(
                 "hardware-keyboard was set to on and was not read back: the runner recorded on \
-                 port {port} did not answer, so whether a hardware keyboard is connected was not \
+                 port {port} could not be reached, so whether a hardware keyboard is connected was not \
                  read"
             ),
             "{said}"

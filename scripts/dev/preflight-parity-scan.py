@@ -174,6 +174,8 @@ LOCAL = {
     "the shared test-item reader can still go red": "_rust_production.test",
     "every class over our own enums names every variant": "a-classification-names-every-variant.py",
     "the classification gate can still go red": "a-classification-names-every-variant.test",
+    "a runner read's cause comes from one translation": "a-runner-read-s-cause-is-read-in-one-place.py",
+    "the runner read cause gate can still go red": "a-runner-read-s-cause-is-read-in-one-place.test",
     "a message keeps its line joins": "a-message-keeps-its-line-joins.py",
     "the line-joins gate can still go red": "a-message-keeps-its-line-joins.test",
     "a key name is read in one place": "one-key-table.py",

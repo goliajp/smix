@@ -198,9 +198,17 @@ pub(super) fn connected(udid: &str, asked: Asked) -> Result<bool, String> {
                 "the runner on port {port} could not read the keyboard's state on the device: \
                  {saw}"
             )),
-            None => Err(unanswered_on(port, &e).unwrap_or_else(|| {
-                format!("the runner recorded for {udid} on port {port} answered with an error: {e}")
-            })),
+            None => Err(
+                unanswered_on(port, &e).unwrap_or_else(|| match e.did_not_answer() {
+                    Some(within) => format!(
+                        "the runner recorded for {udid} on port {port} {within}; {}",
+                        smix_runner_client::NO_ANSWER_NEXT
+                    ),
+                    None => format!(
+                        "the runner recorded for {udid} on port {port} answered with an error: {e}"
+                    ),
+                }),
+            ),
         },
     }
 }
@@ -238,8 +246,9 @@ pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
     (on, keyboard)
 }
 
-/// The one sentence for a recorded runner that did not answer; `None` for
-/// a runner that answered with an error.
+/// The one sentence for a recorded runner nothing answered on; `None` for
+/// a runner that answered with an error or took the request and never
+/// answered.
 fn unanswered_on(port: u16, e: &RunnerTransportError) -> Option<String> {
     smix_driver::no_runner_answered(e).then(|| {
         smix_runner_client::recorded_and_unanswered(

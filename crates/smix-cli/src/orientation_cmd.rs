@@ -115,11 +115,8 @@ async fn cmd_orientation(
                 let runner = crate::runner_target::runner_client(port);
                 // a runner without the route ends the looking as a failed read does
                 let look = || async {
-                    match runner.coordinate_space(0.5, 0.5).await {
-                        Ok(Some(space)) => Ok(space.device_orientation),
-                        Ok(None) => Err(None),
-                        Err(e) => Err(Some(e.to_string())),
-                    }
+                    let read = runner.coordinate_space(0.5, 0.5).await;
+                    facing(read.map(|space| space.map(|s| s.device_orientation)))
                 };
                 let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
                 Read::IosRunner(match looked::until_it_stays(look, as_asked).await {
@@ -143,6 +140,18 @@ async fn lay_emulator(args: &OrientationArgs) -> Result<(), CliError> {
         .lay_for_turn(&serial, args.orientation.quarter_turns())
         .await
         .map_err(CliError::adb)
+}
+
+/// One look at the facing: what the runner named, or the end of the
+/// looking with why, which is `None` for a runner without the route.
+fn facing(
+    read: Result<Option<String>, smix_driver::RunnerTransportError>,
+) -> Result<String, Option<String>> {
+    match read {
+        Ok(Some(named)) => Ok(named),
+        Ok(None) => Err(None),
+        Err(e) => Err(Some(e.and_what_next(e.to_string()))),
+    }
 }
 
 /// What was read of the device after the turn was sent.

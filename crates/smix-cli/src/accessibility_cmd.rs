@@ -109,6 +109,8 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         ..
     } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
+    // whose a miss of the runner's read is, when the read itself failed
+    let mut runner_cause = None;
     let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
         Some(port) => {
             let client = smix_runner_client::HttpRunnerClient::new(port);
@@ -117,7 +119,9 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
                 asked.is_empty() || app_disagrees(platform, &read, app).is_empty()
             };
             let answer = looked::until(|| client.accessibility(), agrees).await;
-            asked_of_the_runner(port, answer, &mut missed)
+            let (app, unread, cause) = asked_of_the_runner(port, answer, &mut missed);
+            runner_cause = cause;
+            (app, unread)
         }
         None => (None, None),
     };
@@ -143,10 +147,11 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         if !args.json {
             print(&device, platform, &read, app.as_ref(), unread, false);
         }
-        // nothing was asked, so nothing can have missed: smix's own reads
-        // disagree or its runner answered with an error
+        // nothing was asked, so nothing can have missed: the runner's read
+        // failed, whose the runner client's error says, or smix's own reads
+        // answered and disagree
         return Err(crate::CliError::said(
-            smix_error::Cause::Smix,
+            runner_cause.unwrap_or(smix_error::Cause::Smix),
             format!("{id}: {}", missed.join("; ")),
         ));
     }
@@ -161,27 +166,40 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
 /// What an app reads, as the runner recorded on `port` answered. A runner
 /// that did not answer leaves the command its own outcome: the second
 /// value is the sentence for what was not read. One that answered with an
-/// error is a miss.
+/// error, or took the request and never answered, is a miss, and the third
+/// value is whose it is.
 fn asked_of_the_runner(
     port: u16,
     answer: Result<serde_json::Value, smix_runner_client::RunnerTransportError>,
     missed: &mut Vec<String>,
-) -> (Option<serde_json::Value>, Option<String>) {
+) -> (
+    Option<serde_json::Value>,
+    Option<String>,
+    Option<smix_error::Cause>,
+) {
     match answer {
-        Ok(app) => (Some(app), None),
+        Ok(app) => (Some(app), None, None),
         Err(e) if smix_driver::no_runner_answered(&e) => (
             None,
             Some(smix_runner_client::recorded_and_unanswered(
                 port,
                 "what an app reads",
             )),
+            None,
         ),
         Err(e) => {
-            missed.push(format!(
-                "the runner on port {port} answered with an error ({e}), so what an app reads \
-                 was not checked"
-            ));
-            (None, None)
+            let cause = smix_driver::transport_cause(&e);
+            missed.push(match e.did_not_answer() {
+                Some(within) => format!(
+                    "the runner on port {port} {within}, so what an app reads was not checked; {}",
+                    smix_runner_client::NO_ANSWER_NEXT
+                ),
+                None => format!(
+                    "the runner on port {port} answered with an error ({e}), so what an app reads \
+                     was not checked"
+                ),
+            });
+            (None, None, Some(cause))
         }
     }
 }
@@ -379,12 +397,13 @@ mod tests {
             endpoint: "/accessibility".into(),
             message: format!("{} http://127.0.0.1:1", smix_runner_client::NEVER_ANSWERED),
         };
-        let (app, unread) = asked_of_the_runner(41987, Err(never), &mut missed);
+        let (app, unread, cause) = asked_of_the_runner(41987, Err(never), &mut missed);
         assert_eq!(app, None);
+        assert_eq!(cause, None);
         assert_eq!(
             unread.as_deref(),
             Some(
-                "the runner recorded on port 41987 did not answer, so what an app reads was not read"
+                "the runner recorded on port 41987 could not be reached, so what an app reads was not read"
             )
         );
         assert!(missed.is_empty(), "{missed:?}");
@@ -395,10 +414,29 @@ mod tests {
         };
         assert_eq!(
             asked_of_the_runner(41987, Err(refused), &mut missed),
-            (None, None)
+            (None, None, Some(smix_error::Cause::Smix))
         );
         assert_eq!(missed.len(), 1);
         assert!(missed[0].contains("answered with an error"), "{missed:?}");
+        let silent = E::NoAnswerWithin {
+            endpoint: "/accessibility".into(),
+            tries: 2,
+            each: std::time::Duration::from_millis(20_500),
+        };
+        // this side stopped waiting: the machine's, as every other surface
+        // says of the same error
+        assert_eq!(
+            asked_of_the_runner(41987, Err(silent), &mut missed),
+            (None, None, Some(smix_error::Cause::Host))
+        );
+        assert_eq!(
+            missed[1],
+            "the runner on port 41987 took the /accessibility request and did not answer \
+             within 41 s (2 tries of 20.5 s), so what an app reads was not checked; the runner \
+             may be waiting on the app under test, for example on a main thread kept busy; look \
+             at the screen (`smix sim screenshot --device <device> <out.png>`) and at the app's own log \
+             before reading again"
+        );
     }
 
     #[test]

@@ -145,6 +145,10 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
         // it" by hand is how the text gets typed twice.
         // Refused before it was sent, so nothing happened on the device: the
         // step is too long for one request and has to be split.
+        RunnerTransportError::NoAnswerWithin { .. } => (
+            FailureCode::DriverError,
+            Some(smix_runner_client::NO_ANSWER_NEXT.to_string()),
+        ),
         RunnerTransportError::OutlastsTheRunner { .. } => (
             FailureCode::DriverError,
             Some(

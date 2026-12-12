@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 41
+COUNT = 47
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -109,6 +109,19 @@ PLACES = [
      "a test: a query that gave up did so well before a 5 s child ended (second of two)"),
     ("crates/smix-adb/src/binary.rs", "began.elapsed() < Duration::from_secs(5),",
      "a test: a refused adb check gave up well before 5 s"),
+    ("crates/smix-adb/src/avd_name.rs", "pub const AVD_NAME_BOUND: Duration",
+     "how long an emulator's console is given to name its AVD"),
+    ("crates/smix-adb/src/listing.rs", "pub const SHELL_READ_BOUND: Duration",
+     "how long a device's shell is given to answer one question of a listing"),
+    ("crates/smix-adb/src/bounded.rs", "began.elapsed() < Duration::from_secs(5),",
+     "a test: a call ended at its 300 ms limit came back well before 5 s"),
+    ("crates/smix-runner-client/src/client/transport/tests.rs",
+     "std::thread::sleep(Duration::from_secs(5));",
+     "a test: how long a runner that never answers keeps the connection open"),
+    ("crates/smix-runner-client/src/unanswered.rs", "std::thread::sleep(Duration::from_secs(5));",
+     "a test: how long a runner that never answers keeps the connection open (first of two)"),
+    ("crates/smix-runner-client/src/unanswered.rs", "std::thread::sleep(Duration::from_secs(5));",
+     "a test: how long a runner that never answers keeps the connection open (second of two)"),
     ("crates/smix-capsule/src/android_app_window.rs", "const LONG: Duration = Duration::from_secs(5);",
      "a test: the app window wait's bound in its own cases"),
     ("crates/smix-cli/src/capsule/capture_http.rs", "Duration::from_secs(5),",

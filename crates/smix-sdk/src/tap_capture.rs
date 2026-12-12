@@ -47,7 +47,7 @@ pub async fn tap_then_capture_with(
                      it from the sources this binary ships with"
                         .into(),
                 ),
-                ..FailureInit::caused_by(smix_error::Cause::Host)
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             });
         }
         smix_driver::transport_to_failure(e)

@@ -335,9 +335,9 @@ point, which is why it has its own code.
   ledger records, or `<your-app>` when it records none
 - `runner /health returned status <status>: <body>`: a runner is on the port and
   answered its health check with an error. It answered, so the exit code is 1
-  and not 6, and starting another runner on the port is not the fix: read the
-  body (whole when it is the runner's own `{"error", "message"}`, its first
-  200 characters otherwise), then `smix runner cycle` or `smix down` and up
+  and not 6, with `cause: "smix"`, and starting another runner on the port is
+  not the fix: read the body (whole when it is the runner's own
+  `{"error", "message"}`, its first 200 characters otherwise), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner
@@ -457,15 +457,28 @@ closed it. Start a runner. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
-included) and then refused the connection, reset it, or closed it before
-answering is exit 1 with `cause: "host"`: the message says the runner died
-mid-session, or that the request was sent and no answer came back, and an
-action it names may have happened on the device. Whether the connection
-was refused or reset is read from the error the system gave, not from the
-words: a step of any command whose connection the runner refused or reset,
-or which found the runner gone after it had answered, is `cause: "host"`. The code comes from what
-was read from the port, not from the words of the message: a selector
-that holds the no-runner sentence does not turn a `TIMEOUT` into exit 6.
+included) and then refused the connection or reset it, or that was found
+gone when the read was tried again, is exit 1 with `cause: "host"`: the
+message says the runner died mid-session, or that the request was sent and
+no answer came back, and an action it names may have happened on the
+device. A runner still there that closed the connection without an answer
+is `cause: "smix"` for a read and `"unknown"` for an action. Whether the
+connection was refused or reset is read from the error the system gave,
+not from the words. The code comes from what was read from the port, not
+from the words of the message: a selector that holds the no-runner
+sentence does not turn a `TIMEOUT` into exit 6.
+
+A runner that took a read and did not answer it within any of its tries
+fails a command that needed the read: exit 1 with `cause: "host"`, as this
+machine stopped waiting. `sim orientation` and `sim settings
+hardware-keyboard` read after they have acted: they exit 0 with
+`verified: false`, the same sentence in `why` and no `cause`. The sentence
+is `the runner took the <route> request and did not answer within <N> s
+(<k> tries of <m> s)`, where `could not be reached` would mean nothing
+ever answered on the port. The runner may be waiting on the app under
+test, for example on a main thread kept busy: look at the screen with
+`smix sim screenshot --device <device> <out.png>` and at the app's own
+log before reading again.
 
 `wait-for` whose look at the screen the runner answered with an error
 fails with that `DRIVER_ERROR` at once; it does not wait out its timeout

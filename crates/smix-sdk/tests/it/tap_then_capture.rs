@@ -321,4 +321,6 @@ async fn a_runner_without_the_route_says_what_to_do_about_it() {
         "a runner that predates the route is fixed by bringing it up \
          again, and the failure is the only place that can say so: {said}"
     );
+    // whose it is comes from the one translation of a runner error
+    assert_eq!(failed.cause, smix_sdk::Cause::Smix, "{said}");
 }

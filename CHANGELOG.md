@@ -212,7 +212,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned
   `Unreachable`, and the SDK's failure for it no longer begins `runner
   unreachable:`. New and public: `smix_runner_client::recorded_and_unanswered`
-  (the one sentence for a recorded runner that did not answer),
+  (the one sentence for a recorded runner that could not be reached),
   `smix_adapter_maestro::StoppedAt` and `FlowOutcome::stopped` (where a run
   that reached no step stopped).
 - **For the Swift, Kotlin and TypeScript SDKs' native bindings: a failed
@@ -296,15 +296,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `DRIVER_ERROR`, `flow` / `DRIVER_ERROR` (`host` when the payload file
   could not be read). `smix run --json` for a flow stopped before its first
   step has `cause` beside `error`. A runner that answered `/health` with a
-  status that is not 2xx answered: exit 1, `cause: host`, and the message
+  status that is not 2xx answered: exit 1, `cause: smix`, and the message
   is `runner /health returned status <status>: <body>` in place of the
   sentence for a runner that never answered. `sim accessibility`, `sim
   settings`, `sim notification list` and `sim launch`, which ask a runner
   only when this machine records one for the device, finish without one
   that does not answer and exit by their own outcome: `sim accessibility`
   read exited 6 and `sim notification list` printed no list. Each says
-  `the runner recorded on port <port> did not answer, so <what> was not
-  read`; with `--json` the read forms carry it in `notRead` (a new field of
+  `the runner recorded on port <port> could not be reached, so <what> was
+  not read`; with `--json` the read forms carry it in `notRead` (a new field of
   `sim accessibility --json` and `sim notification list --json`, already
   one of `sim settings --json`).
 
@@ -1529,6 +1529,68 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **An emulator whose console does not answer no longer holds `sim shutdown`, `sim list`, `sim resolve` and `lease status`**: the `adb emu avd name` read of its AVD name ends after 5 s and the adb call is ended. That read follows smix's own question to the console, which is given 2 s, so a console that accepts the connection and never answers is said unread after about 7 s. `sim list` keeps the emulator with `avdUnread` (its text row says `AVD name unread: …`), a command that names that AVD says the serial did not say its name and why, and the departure check before `sim` and `lease` verbs says it could not check that emulator.
 - **`sim register` and `sim boot` of a running emulator whose console does not answer `emu avd name` no longer wait on it**: the read ends after 5 s, the same bound `sim list` uses, and the adb call is ended. `sim register` refuses that emulator (it used to wait up to 300 s) and says its console did not answer within 5 s, that the emulator itself may be fine, what `adb get-state` read of it at that moment, and that the same command may be run again. `sim boot` of such an emulator boots it, says on stderr that its AVD was not read and that the device ledger records the boot without the AVD's name, and its `--json` result carries the reason in `after.avdUnread`.
 - **A device whose shell does not answer no longer holds `sim list`**: each release and form-factor read `sim list` makes of a device ends after 5 s and the adb call is ended; the device stays listed without that field and stderr names the device and the question. `doctor` no longer asks any device its release.
+
+- **A read the runner took and never answered no longer says the runner
+  answered with an error.** `sim settings hardware-keyboard` and `sim
+  accessibility` said `answered with an error: … operation timed out`
+  where the runner took the request and said nothing; `why` now says
+  `took the /keyboard-state request and did not answer within 153 s (3
+  tries of 51 s)`, with the route's wait and the tries made, then one
+  possible reason (the app under test keeping the runner waiting, for
+  example on a busy main thread) and what to look at next. A failure built
+  from that error carries the same reason and next step as its `hint`. A
+  recorded runner nothing answered on is said as `the runner recorded on
+  port <port> could not be reached, so <what> was not read`, so the two
+  read differently. Against a runner that never answers `sim settings
+  hardware-keyboard` takes about 306 s (one read before the change, one
+  after). For the library crates: a read (`GET`) that timed out on every
+  try returns the new `RunnerTransportError::NoAnswerWithin { endpoint,
+  tries, each }` with `did_not_answer()`, where it returned `FetchFailed`,
+  and `smix_runner_client::NO_ANSWER_NEXT` is the reason and next step. A
+  read whose tries did not all time out returns `FetchFailed` carrying the
+  try that failed another way (refused, reset or closed), where it carried
+  the last try's timeout, so its `cause` is that try's: `"host"` for a
+  refused or reset connection, `"smix"` for one closed without an answer.
+
+  The `cause` of a read never answered changes from `"smix"` to `"host"`:
+  this side stopped waiting, as for an action sent once and not answered.
+  The commands it changes for were listed from the code: the runner
+  client's `GET` methods that send through its retry (`/tree`, `/probe`,
+  `/system-popups`, `/accessibility`, `/keyboard-state`, `/display`,
+  `/screenshot`, `/coordinate-space`, `/record/poll`), each call of them
+  outside the client, and the command that runs each call whose failure
+  keeps the error's cause:
+  - `tree` (`/tree`, `/display`);
+  - every command and flow step that reads the screen through a driver
+    (`find`, `tap`, `fill`, the assertions, `system-popup-action`, `smix
+    run`), the MCP server's tools, the Rust SDK and the Swift, Kotlin and
+    TypeScript bindings (`/tree`, `/system-popups`, `/display`);
+  - `press-key`, the flow step `pressKey`, the MCP tool `smix_press_key`,
+    the Rust SDK's `App::press_key` and `App::press_key_saying`, and the
+    Swift, Kotlin and TypeScript bindings' key presses built on them, all
+    on iOS (`/keyboard-state`);
+  - `tap --then-screenshot` and the MCP tool `smix_tap_then_screenshot`
+    (`/screenshot`);
+  - `sim notification list` and `sim notification tap` (`/tree`);
+  - `sim accessibility` without a setting (`/accessibility`), which said
+    `"smix"` for every failed read of what an app reads and now takes the
+    cause from the runner's error (`"smix"` stays for reads that answered
+    and disagree).
+
+  The reads of `/coordinate-space`, `/record/poll` and `/probe?app=` have no
+  caller whose failure carries the error's cause, a `/probe` read that
+  failed is said as the probe's absence or passed over for the
+  accessibility tree, and `sim settings
+  hardware-keyboard` and `orientation` answer `verified: false` with the
+  sentence and no cause, as before.
+
+- **A `/health` or `/screenshot` the runner answered with an error is
+  `cause: "smix"`.** The Rust SDK's `App::connect_to_runner` and
+  `App::connect_to_runner_android` (so `smix run` too) for a `/health` that
+  is not 2xx, and `tap --then-screenshot` and the MCP tool
+  `smix_tap_then_screenshot` for a runner without the `/screenshot` route,
+  said `"host"` where every other read of such an answer says `"smix"`.
+  Nothing answering the port stays `"host"`.
 
 - **A stdout that cannot be written ends smix with exit 1 and a sentence.**
   A write to stdout that fails for a reason other than a reader that

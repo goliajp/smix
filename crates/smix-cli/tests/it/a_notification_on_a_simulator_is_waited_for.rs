@@ -93,3 +93,49 @@ fn with_a_timeout_a_notification_delivered_a_moment_late_is_opened() {
     read_back(&opened, Ok(()));
     assert_eq!(opened["after"]["opened"], "T2", "{opened}");
 }
+
+/// The SpringBoard read a runner takes and never answers: the failure is
+/// the machine's, it says how long each try was waited for, and it says
+/// what to look at next, as every other read never answered does.
+#[test]
+#[ignore = "waits out every try of the /tree read at the route's full wait"]
+fn a_tree_read_never_answered_says_what_to_look_at() {
+    use super::an_act_is_read_back::json;
+    let host = Host::new("notification-ios-unanswered");
+    host.xcrun(&simulator(&host));
+    copy_tree(&fixture(), &data_of(&host));
+    let never = json(serde_json::json!({})).held_for(std::time::Duration::from_secs(3600));
+    let (port, asked) = runner(&[("/tree", never)], ok());
+    let port = port.to_string();
+    let line = [line(&port, &[]), vec!["--json"]].concat();
+    let out = host
+        .command(&line)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = super::a_json_answer_is_one_object::object(&out, "smix sim notification tap");
+    assert_eq!(said["cause"], "host", "{said}");
+    let reads = asked.methods();
+    let tries = reads.iter().filter(|a| *a == "GET /tree").count();
+    assert_eq!(tries, 3, "{said}");
+    let tries = u32::try_from(tries).expect("a few tries");
+    // the look reads SpringBoard's tree, an endpoint with a query of its
+    // own, which has no fixed wait and takes the plain one
+    let endpoint = "/tree?hollow=@probe";
+    use smix_runner_client::route_limits::{plain_wait, route_wait};
+    assert_eq!(route_wait(endpoint, false), None);
+    let each = plain_wait();
+    let secs = |d: std::time::Duration| d.as_secs_f64();
+    assert_eq!(
+        said["message"],
+        format!(
+            "the runner took the {endpoint} request and did not answer within {} s ({tries} \
+             tries of {} s); {}",
+            secs(each * tries),
+            secs(each),
+            smix_runner_client::NO_ANSWER_NEXT
+        ),
+        "{said}"
+    );
+}

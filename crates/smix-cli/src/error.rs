@@ -57,12 +57,12 @@ impl CliError {
 
     /// A runner client's error, said as `said`: the one of a runner that
     /// never answered when the error is that type, and otherwise a failure
-    /// of whoever the one translation of a transport error names.
+    /// of whoever the one translation of a transport error names, with what to look at next.
     pub(crate) fn runner(e: &smix_driver::RunnerTransportError, said: impl Into<String>) -> Self {
         if smix_driver::no_runner_answered(e) {
             Self::no_runner_answered(said)
         } else {
-            Self::said(smix_driver::transport_cause(e), said)
+            Self::said(smix_driver::transport_cause(e), e.and_what_next(said))
         }
     }
 
@@ -435,5 +435,62 @@ mod tests {
             known: Vec::new(),
         };
         assert_eq!(registry_cause(&unknown), Cause::Flow);
+    }
+
+    /// A read the runner took and never answered is the machine's and says
+    /// what to look at; an error the runner answered with says only itself.
+    #[test]
+    fn a_read_never_answered_is_the_machine_s_and_says_what_to_look_at() {
+        use smix_driver::RunnerTransportError as E;
+        let of = |e: E| {
+            let said = e.to_string();
+            let CliError::Failed { said, failure } = CliError::runner(&e, said) else {
+                panic!("a plain failure, not exit 6: {e:?}");
+            };
+            (said, failure.cause())
+        };
+        assert_eq!(
+            of(E::NoAnswerWithin {
+                endpoint: "/coordinate-space".into(),
+                tries: 2,
+                each: std::time::Duration::from_millis(20_500),
+            }),
+            (
+                "the runner took the /coordinate-space request and did not answer within 41 s \
+                 (2 tries of 20.5 s); the runner may be waiting on the app under test, for \
+                 example on a main thread kept busy; look at the screen (`smix sim screenshot \
+                 --device <device> <out.png>`) and at the app's own log before reading again"
+                    .to_owned(),
+                Cause::Host
+            )
+        );
+        let refused = E::NonSuccessStatus {
+            endpoint: "/coordinate-space".into(),
+            status: 500,
+            body: "refused".into(),
+        };
+        let itself = refused.to_string();
+        assert_eq!(of(refused), (itself, Cause::Smix));
+    }
+
+    /// The command a read never answered names as the next thing to look
+    /// at is one smix takes as written, its placeholders filled in.
+    #[test]
+    fn the_command_to_look_at_next_parses() {
+        use clap::Parser as _;
+        let next = smix_runner_client::NO_ANSWER_NEXT;
+        let quoted: Vec<&str> = next.split('`').skip(1).step_by(2).collect();
+        assert_eq!(quoted.len(), 1, "{next}");
+        let line = quoted[0]
+            .replace("<device>", "made-up")
+            .replace("<out.png>", "out.png");
+        let words: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(words[0], "smix", "{line}");
+        let parsed = crate::args::Cli::try_parse_from(&words);
+        assert!(
+            parsed.is_ok(),
+            "`{line}`: {}",
+            parsed.err().map(|e| e.to_string()).unwrap_or_default()
+        );
     }
 }

@@ -36,6 +36,8 @@ impl HttpRunnerClient {
         }
         let _span = smix_timing::span_with(|| format!("http {endpoint}"));
         let mut attempts_left = TRANSPORT_MAX_ATTEMPTS;
+        // the last try that failed other than by this side's wait running out
+        let mut otherwise = None;
         loop {
             attempts_left -= 1;
             let request = builder_fn(&self.client);
@@ -45,7 +47,19 @@ impl HttpRunnerClient {
                 Some(wait) => request.timeout(wait),
                 None => request,
             };
-            match request.send().await {
+            // built here so the wait a try was given can be said
+            let (client, request) = request.build_split();
+            let each = match &request {
+                Ok(r) => r.timeout().copied(),
+                // not sent: no wait was taken
+                Err(_) => None,
+            }
+            .unwrap_or(REQUEST_TIMEOUT);
+            let sent = match request {
+                Ok(request) => client.execute(request).await,
+                Err(e) => Err(e),
+            };
+            match sent {
                 Ok(res) => {
                     self.answered.store(true, Ordering::Release);
                     response_headers::record_stages(endpoint, res.headers());
@@ -90,10 +104,27 @@ impl HttpRunnerClient {
                                 source: e,
                             });
                         }
+                        // a read the runner took and never answered, at
+                        // every try made: no answer, and not an error it
+                        // gave. A try that failed another way is that error
+                        let source = match (e.is_timeout(), otherwise) {
+                            (true, None) => {
+                                return Err(RunnerTransportError::NoAnswerWithin {
+                                    endpoint: endpoint.to_string(),
+                                    tries: TRANSPORT_MAX_ATTEMPTS - attempts_left,
+                                    each,
+                                });
+                            }
+                            (true, Some(earlier)) => earlier,
+                            (false, _) => e,
+                        };
                         return Err(RunnerTransportError::FetchFailed {
                             endpoint: endpoint.to_string(),
-                            source: e,
+                            source,
                         });
+                    }
+                    if !e.is_timeout() {
+                        otherwise = Some(e);
                     }
                     tokio::time::sleep(Duration::from_millis(TRANSPORT_BACKOFF_MS)).await;
                 }
@@ -400,3 +431,6 @@ impl HttpRunnerClient {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;
