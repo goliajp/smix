@@ -145,7 +145,11 @@ pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, 
     ));
     let (port, asked) = android_runner(&[
         ("/tree", android_screen(json!([shade_row()]))),
-        ("/tap-at-norm-coord", ok()),
+        // held, so the touch is marked before smix reads the list again
+        (
+            "/tap-at-norm-coord",
+            ok().held_for(std::time::Duration::from_millis(300)),
+        ),
     ]);
     once_touched(&asked, move || {
         std::fs::write(&touched, b"").expect("the temp dir is writable");

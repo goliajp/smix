@@ -48,6 +48,7 @@ pub struct Answer {
     status: &'static str,
     body: String,
     cut_short: bool,
+    held: std::time::Duration,
 }
 
 impl Answer {
@@ -56,6 +57,7 @@ impl Answer {
             status,
             body: body.into(),
             cut_short: false,
+            held: std::time::Duration::ZERO,
         }
     }
 
@@ -64,6 +66,15 @@ impl Answer {
     #[allow(dead_code)] // shared by path with crates whose tests cut no body short
     pub fn cut_short(mut self) -> Self {
         self.cut_short = true;
+        self
+    }
+
+    /// This answer, sent `held` after the request was written down: what
+    /// a test does on seeing the request is done before the caller hears
+    /// back.
+    #[allow(dead_code)] // shared by path with crates whose tests hold no answer
+    pub fn held_for(mut self, held: std::time::Duration) -> Self {
+        self.held = held;
         self
     }
 }
@@ -152,6 +163,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         } else {
             &answer.body[..]
         };
+        std::thread::sleep(answer.held);
         let response = format!(
             "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
             answer.status,
