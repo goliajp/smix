@@ -1317,6 +1317,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **Rust API: `smix_screen::Role::takes_text`, `Role::text_inputs` and
+  `Role::ALL`.** Whether a role is a field text is typed into is decided
+  once, on the role (text, secure text and search fields); `ALL` lists
+  every role in declaration order.
 - **`sim notification tap` and `system-popup-action` take `--timeout-ms`.**
   Each read its list once before acting, so a `sim notification tap` one
   second after `sim push` exited 1 with "it has none" while the same pair
