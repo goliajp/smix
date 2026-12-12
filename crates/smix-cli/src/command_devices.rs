@@ -278,6 +278,7 @@ mod tests {
         ("sim notification tap", &["--index", "0"]),
         ("sim split", &["--exit"]),
         ("hover", &["--away"]),
+        ("find", &["id:x"]),
     ];
 
     /// One leaf command that takes a device: its path and the arguments a
