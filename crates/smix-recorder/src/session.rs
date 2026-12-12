@@ -109,7 +109,10 @@ impl<'a> RecordingApp<'a> {
             selector: selector.clone(),
             timestamp_ms: now_ms(),
         });
-        self.app.tap(selector).await.map(|_| ())
+        self.app
+            .tap(selector, smix_sdk::TargetLook::usual())
+            .await
+            .map(|_| ())
     }
 
     pub async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {

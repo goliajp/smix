@@ -55,9 +55,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         };
 
         // 2. open overlay
-        self.app.tap(&toggle_selector).await?;
+        self.app.tap(&toggle_selector, TargetLook::usual()).await?;
         // 3. tap chip
-        self.app.tap(&chip_selector).await?;
+        self.app.tap(&chip_selector, TargetLook::usual()).await?;
         // 4. await signal
         let matcher = smix_metro_log::SignalMatcher::new(
             &decl.signal.regex,
@@ -82,7 +82,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             )
             .await;
         // 5. always close overlay, regardless of outcome
-        let _ = self.app.tap(&toggle_selector).await;
+        let _ = self.app.tap(&toggle_selector, TargetLook::usual()).await;
         outcome.map_err(|e| {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::Timeout),

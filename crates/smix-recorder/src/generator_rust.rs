@@ -74,7 +74,7 @@ fn emit_action(out: &mut String, action: &IRAction) {
     match action {
         IRAction::Tap { selector, .. } => {
             out.push_str(&format!(
-                "    app.tap(&{}).await?;\n",
+                "    app.tap(&{}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector)
             ));
         }

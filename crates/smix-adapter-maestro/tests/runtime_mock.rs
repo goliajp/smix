@@ -259,6 +259,8 @@ struct MockApp {
     tree_reads: Mutex<usize>,
     /// When set, the tree's root has no area: the app frame is unknown.
     app_frame_unknown: Mutex<bool>,
+    /// How long each `tap` was told to look for its target, in order.
+    tap_look_fors: Mutex<Vec<Duration>>,
 }
 
 impl MockApp {
@@ -297,6 +299,7 @@ impl MockApp {
             scroll_failure: Mutex::new(None),
             tree_reads: Mutex::new(0),
             app_frame_unknown: Mutex::new(false),
+            tap_look_fors: Mutex::new(Vec::new()),
         }
     }
 
@@ -444,7 +447,8 @@ impl AppLike for MockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(*self.pixels_per_point.lock().unwrap())
     }
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
+        self.tap_look_fors.lock().unwrap().push(look_for);
         if matches!(selector, Selector::Id { id, .. }
             if id == "move-it"
                 || (id == "fixture-input" && *self.input_moves_when_tapped.lock().unwrap()))
@@ -1314,6 +1318,20 @@ async fn tapon_non_modal_id_uses_default_tap() {
         MockCall::Tap(Selector::Id { id, .. }) => assert_eq!(id, "v2-form-submit-btn"),
         other => panic!("expected Tap(Id), got {other:?}"),
     }
+}
+
+/// A `tapOn` with no bound of its own looks for its target for the usual
+/// bound, read from the table.
+#[tokio::test]
+async fn tapon_looks_for_its_target_for_the_usual_bound() {
+    let flow = parse_inline("appId: x\n---\n- tapOn:\n    id: \"go\"\n");
+    let app = MockApp::new();
+    let mut adapter = Adapter::new(&app, fixtures_dir());
+    adapter.run(&flow).await.expect("run ok");
+    assert_eq!(
+        *app.tap_look_fors.lock().unwrap(),
+        vec![smix_sdk::TargetLook::usual()]
+    );
 }
 
 #[tokio::test]

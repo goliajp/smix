@@ -27,25 +27,6 @@ pub(crate) fn bound(
     }
 }
 
-/// The fields a tap whose target was not there says about the looking:
-/// how long it looked, and whether that was one look.
-pub(crate) fn looked(
-    bound: Duration,
-    spent: Duration,
-) -> serde_json::Map<String, serde_json::Value> {
-    let spent = u64::try_from(spent.as_millis()).unwrap_or(u64::MAX);
-    crate::outcome::fields!({ "lookedMs": spent, "lookedOnce": bound.is_zero() })
-}
-
-/// How long it looked, as the end of its sentence.
-fn for_how_long(bound: Duration) -> String {
-    if bound.is_zero() {
-        "looked once".into()
-    } else {
-        format!("looked for up to {} ms", bound.as_millis())
-    }
-}
-
 /// `e` from a tap that looked for `bound` and took `spent`: when it ended
 /// because the target was not there, or still not reachable, at the end of
 /// the looking, its sentence names the bound and its fields say how long
@@ -54,16 +35,25 @@ pub(crate) fn not_there(e: ActError, bound: Duration, spent: Duration) -> ActErr
     match e {
         ActError::Failed {
             said,
-            mut failure,
+            failure,
             after,
             mut own,
-        } if failure.code.ends_a_look() => {
-            let told = format!("{} ({})", failure.message, for_how_long(bound));
+        } => {
+            let before = failure.message.clone();
+            let (failure, read) = smix_sdk::target_looked::not_there(*failure, bound, spent);
+            let failure = Box::new(failure);
+            let Some(read) = read else {
+                return ActError::Failed {
+                    said,
+                    failure,
+                    after,
+                    own,
+                };
+            };
             // the sentence is the first of several lines when the screen
             // is printed under it: the suffix goes on the sentence's line
-            let said = said.replacen(&failure.message, &told, 1);
-            failure.message = told;
-            own.extend(looked(bound, spent));
+            let said = said.replacen(&before, &failure.message, 1);
+            own.extend(read);
             ActError::Failed {
                 said,
                 failure,
@@ -90,7 +80,7 @@ pub(crate) async fn tap_ocr(
         return Err(ActError::Timeout {
             selector: format!("ocrText:{needle}"),
             timeout_ms: ms,
-            read: looked(bound, began.elapsed()),
+            read: smix_sdk::target_looked::fields(bound, began.elapsed()),
         });
     };
     d.tap_at_norm_coord(f.mid_x(), f.mid_y())
@@ -171,15 +161,6 @@ mod tests {
         assert!(!said.contains("(looked"), "{said}");
         assert_eq!(failure.message, "id=btn_go was not there");
         assert!(own.is_empty(), "{own:?}");
-    }
-
-    #[test]
-    fn the_sentence_names_the_bound_or_one_look() {
-        assert_eq!(for_how_long(Duration::ZERO), "looked once");
-        assert_eq!(
-            for_how_long(Duration::from_millis(1500)),
-            "looked for up to 1500 ms"
-        );
     }
 
     /// `smix tap --help` says the default in words; it is read from the

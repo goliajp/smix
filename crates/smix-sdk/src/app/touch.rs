@@ -3,33 +3,33 @@ use crate::*;
 impl App {
     // ---- act (driver-bound) -------------------------------------------
 
-    /// Tap a selector, and report what the touch landed on.
-    ///
-    /// Returns an outcome rather than unit. "A touch was synthesised at
-    /// that coordinate" and "the element was tapped" are different
-    /// claims, and this made the first while callers read the second —
-    /// a consumer watched it succeed ten times against a button whose
-    /// counter never moved.
-    ///
-    /// The outcome carries what was aimed at, every named element
-    /// containing the point afterwards, and a verdict. The elements
-    /// come back even when the verdict is `Confirmed`, because the
-    /// verdict cannot see occlusion and the list can.
-    /// Tap, then take one frame from the hand that tapped.
-    ///
-    /// One call rather than two, because the thing being photographed may
-    /// not survive the round trip between them.
+    /// Tap, then take one frame from the hand that tapped. One call rather
+    /// than two: the thing photographed may not survive a round trip.
     pub async fn tap_then_capture(
         &self,
         selector: &Selector,
+        look_for: Duration,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
-        tap_then_capture_with(self.driving()?, selector, smix_driver::TargetLook::usual()).await
+        tap_then_capture_with(self.driving()?, selector, look_for).await
     }
 
-    pub async fn tap(&self, selector: &Selector) -> Result<ActOutcome, ExpectationFailure> {
-        self.ledger
-            .record_tap(now_ms(), Some(format!("{selector:?}")));
-        self.driving()?.tap(selector, None).await
+    /// Tap a selector, looked for for `look_for` (zero is one look), and
+    /// report what the touch landed on: "a touch was synthesised" and "the
+    /// element was tapped" are different claims, and a consumer once watched
+    /// the first succeed ten times on a button whose counter never moved.
+    /// The outcome lists every named element under the point, even when
+    /// `Confirmed`. A target never found sent no touch: no ledger record.
+    pub async fn tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<ActOutcome, ExpectationFailure> {
+        let at = now_ms();
+        let tapped = self.driving()?.tap_for(selector, None, look_for).await;
+        if !matches!(&tapped, Err(e) if e.code.ends_a_look()) {
+            self.ledger.record_tap(at, Some(format!("{selector:?}")));
+        }
+        tapped
     }
 
     /// Tap a selector `times` times in a row.

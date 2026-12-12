@@ -134,7 +134,7 @@ impl SmixMcpService {
             ));
         }
         let (outcome, captured) = app
-            .tap_then_capture(&target)
+            .tap_then_capture(&target, smix_sdk::TargetLook::usual())
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let mut said = format!(

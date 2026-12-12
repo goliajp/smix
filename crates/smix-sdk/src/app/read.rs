@@ -39,6 +39,12 @@ impl App {
             .record_fixture_action(now_ms(), action_id.to_string());
     }
 
+    /// What the issued-action ledger holds now, oldest first.
+    #[doc(hidden)]
+    pub fn issued_actions(&self) -> Vec<IssuedAction> {
+        self.ledger.get_all()
+    }
+
     // ---- sense (driver-bound) -----------------------------------------
 
     /// How many of the tree's units make one device-independent point:

@@ -54,7 +54,10 @@ async fn ios_no_session_tap_is_named_error() {
     let driver = SimctlDriver::new(runner);
     let app = App::new(driver, SimctlClient::new());
 
-    let err = app.tap(&text("Login")).await.unwrap_err();
+    let err = app
+        .tap(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .unwrap_err();
     assert_eq!(err.code, FailureCode::DriverError);
     assert!(
         err.message.contains("session"),

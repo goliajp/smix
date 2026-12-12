@@ -44,7 +44,10 @@ impl SmixMcpService {
                         }
                     }
                     _ if app.find(layer).await.map_err(failed)? => {
-                        let outcome = app.tap(layer).await.map_err(failed)?;
+                        let outcome = app
+                            .tap(layer, smix_sdk::TargetLook::usual())
+                            .await
+                            .map_err(failed)?;
                         Some(ReadBack::of_touch(&outcome.verdict))
                     }
                     _ => None,
@@ -77,7 +80,7 @@ impl SmixMcpService {
                 .tap_by_text_ocr(needle, ocr_locales_of(&sel))
                 .await
                 .map(|()| smix_sdk::ActOutcome::unjudged()),
-            _ => app.tap(&sel).await,
+            _ => app.tap(&sel, smix_sdk::TargetLook::usual()).await,
         }
         .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let report = tap_report::tapped(&sel, &outcome, screen);

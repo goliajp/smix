@@ -25,7 +25,7 @@ use async_trait::async_trait;
 use smix_driver::ScreenAtTouch;
 use smix_sdk::{
     App, ExpectationFailure, FailureCode, FailureInit, KeyName, LaunchAppOptions, Pattern,
-    PermissionAction, Selector, SwipeDirection, device_control::Permission,
+    PermissionAction, Selector, SwipeDirection, TargetLook, device_control::Permission,
 };
 
 /// Whether an id is one of smix's own fixture modal dismiss buttons

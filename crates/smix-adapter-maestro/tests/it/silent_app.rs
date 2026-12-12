@@ -41,7 +41,7 @@ impl AppLike for SilentMockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(1.0)
     }
-    async fn tap(&self, _: &Selector) -> Result<(), ExpectationFailure> {
+    async fn tap(&self, _: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
         Ok(())
     }
     async fn tap_xcui(&self, _: &str) -> Result<(), ExpectationFailure> {

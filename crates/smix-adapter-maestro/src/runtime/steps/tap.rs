@@ -217,7 +217,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Err(e) => Err(RunError::Sdk(e)),
             };
         }
-        let result = self.app.tap(selector).await;
+        let result = self.app.tap(selector, TargetLook::usual()).await;
         match result {
             Ok(()) => Ok(RunStepReport::Ok),
             Err(e) if optional && e.code == FailureCode::ElementNotFound => {

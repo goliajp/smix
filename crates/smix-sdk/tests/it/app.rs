@@ -169,7 +169,9 @@ async fn app_tap_full_pipeline() {
         .mount(&server)
         .await;
     let app = mk_app_for(&server);
-    app.tap(&text("Login")).await.expect("tap ok");
+    app.tap(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .expect("tap ok");
 }
 
 // ---- App.wait_for + assert_visible ------------------------------------

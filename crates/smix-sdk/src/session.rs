@@ -52,7 +52,10 @@ impl SessionState {
 /// let udid = std::env::var("SMIX_UDID").expect("SMIX_UDID env var required");
 /// let mut app = App::connect_to_runner(22087, Some(&udid)).await?;
 /// let mut session = app.open_session("com.example.app", true).await?;
-/// session.app_mut().tap(&smix_sdk::text("Sign In")).await?;
+/// session
+///     .app_mut()
+///     .tap(&smix_sdk::text("Sign In"), smix_sdk::TargetLook::usual())
+///     .await?;
 /// session.close().await?;
 /// # Ok(())
 /// # }

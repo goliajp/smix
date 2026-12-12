@@ -15,8 +15,9 @@ pub trait AppLike: Send + Sync {
     /// what `rememberBounds` / `assertBoundsUnchanged` divide every box by.
     /// Mirrors [`App::pixels_per_point`].
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure>;
-    /// Tap an element matched by selector. Mirrors [`App::tap`].
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
+    /// Tap an element matched by selector, looking for it for `look_for`
+    /// first. Mirrors [`App::tap`].
+    async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure>;
     /// Route tap via SDK [`App::tap_xcui`] (swift `/tap-by-id` →
     /// XCUIElement-anchored coord.tap). `Step::TapOn` calls this when
     /// the selector is `Selector::Id` and the id matches the SwiftUI

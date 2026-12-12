@@ -12,7 +12,11 @@ impl AppLike for MockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(2.625)
     }
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn tap(
+        &self,
+        selector: &Selector,
+        _look_for: std::time::Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::Tap(selector.clone()));
         Ok(())
     }

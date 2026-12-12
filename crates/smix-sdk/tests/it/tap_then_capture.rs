@@ -30,7 +30,7 @@ const FRAME: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR-and-then-some";
 /// What a current runner answers a tap with: the touch went in, and what
 /// it was delivered to. A runner that reports nothing now fails the step,
 /// so a stand-in has to say what a real one says.
-fn landed_on_submit() -> serde_json::Value {
+pub(crate) fn landed_on_submit() -> serde_json::Value {
     serde_json::json!({
         "ok": true,
         "chain": [{
@@ -41,7 +41,7 @@ fn landed_on_submit() -> serde_json::Value {
     })
 }
 
-fn node(
+pub(crate) fn node(
     raw_type: &str,
     identifier: Option<&str>,
     bounds: Rect,
@@ -72,7 +72,7 @@ fn node(
     }
 }
 
-fn tree_with_submit() -> A11yNode {
+pub(crate) fn tree_with_submit() -> A11yNode {
     node(
         "application",
         None,
@@ -96,7 +96,7 @@ fn tree_with_submit() -> A11yNode {
     )
 }
 
-fn submit() -> Selector {
+pub(crate) fn submit() -> Selector {
     Selector::Id {
         id: "fixture-submit".to_string(),
         modifiers: Modifiers::default(),
@@ -160,7 +160,7 @@ async fn asked(server: &MockServer) -> Vec<String> {
 async fn the_frame_is_taken_after_the_tap() {
     let server = runner_server().await;
     let app = driven(&server).await;
-    app.tap_then_capture(&submit())
+    app.tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect("the stub answers every route this needs");
     let served = asked(&server).await;
@@ -183,7 +183,7 @@ async fn the_frame_is_taken_after_the_tap() {
 async fn exactly_one_frame_is_taken() {
     let server = runner_server().await;
     let app = driven(&server).await;
-    app.tap_then_capture(&submit())
+    app.tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect("the stub answers every route this needs");
     let served = asked(&server).await;
@@ -200,7 +200,7 @@ async fn the_bytes_are_the_frame_and_the_route_is_named() {
     let server = runner_server().await;
     let app = driven(&server).await;
     let (_outcome, captured) = app
-        .tap_then_capture(&submit())
+        .tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect("the stub answers every route this needs");
     assert_eq!(captured.png, FRAME, "the frame has to survive the trip");
@@ -217,7 +217,7 @@ async fn the_gap_is_the_gap_and_not_the_whole_call() {
     let app = driven(&server).await;
     let started = std::time::Instant::now();
     let (_outcome, captured) = app
-        .tap_then_capture(&submit())
+        .tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect("the stub answers every route this needs");
     let whole = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -291,7 +291,7 @@ async fn android_takes_the_frame_from_the_runner_that_tapped() {
     .await;
     let app = android_app(&server);
     let (_outcome, captured) = app
-        .tap_then_capture(&submit())
+        .tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect("the stub answers every route this needs");
     assert_eq!(captured.png, FRAME, "the frame has to survive the trip");
@@ -312,7 +312,7 @@ async fn a_runner_without_the_route_says_what_to_do_about_it() {
     .await;
     let app = android_app(&server);
     let failed = app
-        .tap_then_capture(&submit())
+        .tap_then_capture(&submit(), smix_sdk::TargetLook::usual())
         .await
         .expect_err("a runner that cannot take the frame has not taken it");
     let said = failed.to_prompt();
