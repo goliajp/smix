@@ -85,10 +85,17 @@ fn notification(
     notification_on_android(&front, absent_looks)
 }
 
+/// How often the list was read, by the count the fake adb keeps in `at`;
+/// none when it was never read that way.
+fn reads(host: &super::a_device_change_is_read_back::Host, at: &str) -> u32 {
+    std::fs::read_to_string(host.at(at)).map_or(0, |n| n.trim().parse().expect("a count"))
+}
+
 /// `sim notification tap` and `extra` with `--json` on the emulator below:
-/// its output, how often the list was read up to the read that had the
-/// notification, and how often the runner was asked to touch.
-fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, usize) {
+/// its output, how often the list was read before the touch, how many of
+/// those reads came after one had found the notification, and how often
+/// the runner was asked to touch.
+fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, u32, usize) {
     let (host, port, asked) = notification(2);
     let port = port.to_string();
     let line = [
@@ -103,16 +110,15 @@ fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, usize) {
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
-    let count = std::fs::read_to_string(host.at("before")).expect("the list was read");
-    let reads = count.trim().parse().expect("a count");
     let taps = asked.methods().iter().filter(|m| *m == TAP).count();
-    (out, reads, taps)
+    (out, reads(&host, "before"), reads(&host, "again"), taps)
 }
 
 #[test]
 fn a_notification_tap_without_a_timeout_reads_the_list_once() {
-    let (out, reads, taps) = notification_tap(&[]);
+    let (out, reads, again, taps) = notification_tap(&[]);
     assert_eq!(reads, 1, "the list was to be asked 1 time: {}", text(&out));
+    assert_eq!(again, 0, "{}", text(&out));
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let said = object(&out, "sim notification tap");
     let message = said["message"].as_str().expect("a message");
@@ -122,8 +128,15 @@ fn a_notification_tap_without_a_timeout_reads_the_list_once() {
 
 #[test]
 fn a_notification_tap_with_a_timeout_reads_the_list_until_the_notification_is_in_it() {
-    let (out, reads, taps) = notification_tap(&["--timeout-ms", "1000"]);
-    assert_eq!(reads, 3, "the list was to be asked 3 times: {}", text(&out));
+    let (out, reads, again, taps) = notification_tap(&["--timeout-ms", "1000"]);
+    assert_eq!(
+        reads,
+        3,
+        "the list was to be asked 3 times before the touch: {}",
+        text(&out)
+    );
+    // the read that found it is the last before the touch
+    assert_eq!(again, 0, "{}", text(&out));
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let said = object(&out, "sim notification tap");
     assert_eq!(said["verified"], true, "{said}");

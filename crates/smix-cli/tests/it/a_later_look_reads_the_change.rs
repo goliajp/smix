@@ -108,12 +108,14 @@ pub(super) const NOTIFICATION_TAP: [&str; 9] = [
 
 /// An emulator and its runner for `sim notification tap`: the app's
 /// notification is posted from the list read `absent_looks + 1` on and
-/// leaves it when it is touched; `host.at("before")` counts the reads of
-/// the list up to the first that had it.
+/// leaves it when it is touched; `host.at("before")` counts every read of
+/// the list before the touch, and `host.at("again")` those of them made
+/// after a read had already found it.
 pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, u16, Asked) {
     let host = Host::new("notification-android");
     let before = host.at("before");
     let found = host.at("found");
+    let again = host.at("again");
     let posted = host.at("posted.txt");
     std::fs::write(
         &posted,
@@ -130,9 +132,10 @@ pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, 
     host.adb(&format!(
         "{}\n\
          *dumpsys\\ notification*) if [ -e '{touched}' ]; then echo '  Notification List:'; \
-         elif [ -e '{found}' ]; then cat '{posted}'; \
          else n=$(cat '{before}' 2>/dev/null || echo 0); echo $((n + 1)) > '{before}'; \
-         if [ \"$n\" -lt {absent_looks} ]; then echo '  Notification List:'; \
+         if [ -e '{found}' ]; then m=$(cat '{again}' 2>/dev/null || echo 0); \
+         echo $((m + 1)) > '{again}'; cat '{posted}'; \
+         elif [ \"$n\" -lt {absent_looks} ]; then echo '  Notification List:'; \
          else : > '{found}'; cat '{posted}'; fi; fi; exit 0;;\n\
          *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
          echo '  isKeyguardShowing=false'; exit 0;;\n\
