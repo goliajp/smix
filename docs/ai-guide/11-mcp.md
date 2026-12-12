@@ -208,8 +208,8 @@ what it did before 4.3.
 
 `smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
 decide what to do next, `assert` when absence is a problem. `smix_find`
-looks once and takes no `timeoutMs` (an unknown parameter is refused, as on
-every tool), as the CLI's `find` refuses `--timeout-ms`. The CLI's
+looks once and takes no `timeoutMs` (`smix_find` refuses a parameter it
+does not know), as the CLI's `find` refuses `--timeout-ms`. The CLI's
 `sim notification tap` and `system-popup-action`, which take `--timeout-ms`,
 have no MCP tool.
 
