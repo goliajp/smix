@@ -58,11 +58,14 @@ pub(crate) fn not_there(e: ActError, bound: Duration, spent: Duration) -> ActErr
             after,
             mut own,
         } if failure.code.ends_a_look() => {
-            let how_long = for_how_long(bound);
-            failure.message = format!("{} ({how_long})", failure.message);
+            let told = format!("{} ({})", failure.message, for_how_long(bound));
+            // the sentence is the first of several lines when the screen
+            // is printed under it: the suffix goes on the sentence's line
+            let said = said.replacen(&failure.message, &told, 1);
+            failure.message = told;
             own.extend(looked(bound, spent));
             ActError::Failed {
-                said: format!("{said} ({how_long})"),
+                said,
                 failure,
                 after,
                 own,
@@ -109,6 +112,66 @@ pub(crate) async fn tap_ocr(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use smix_error::FailureCode;
+    use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+
+    /// A driver's failure with `code`, said with its selector under it.
+    fn failed(code: FailureCode) -> ActError {
+        ActError::prompt(ExpectationFailure::new(FailureInit {
+            code: Some(code),
+            message: "id=btn_go was not there".into(),
+            selector: Some(Selector::Id {
+                id: "btn_go".into(),
+                modifiers: smix_selector::Modifiers::default(),
+            }),
+            ..FailureInit::caused_by(code.usual_cause())
+        }))
+    }
+
+    /// The text for a person has the screen under the sentence; the bound
+    /// is said at the end of the sentence's own line, not after the screen.
+    #[test]
+    fn the_bound_ends_the_sentence_s_line() {
+        let mut rows = 0;
+        for code in [FailureCode::ElementNotFound, FailureCode::NotVisible] {
+            let e = not_there(failed(code), Duration::ZERO, Duration::from_millis(7));
+            let ActError::Failed {
+                said, failure, own, ..
+            } = e
+            else {
+                panic!("not a driver's failure")
+            };
+            assert!(said.lines().count() > 1, "{said}");
+            let first = said.lines().next().expect("a line");
+            assert!(first.ends_with("was not there (looked once)"), "{said}");
+            assert_eq!(said.matches("(looked once)").count(), 1, "{said}");
+            assert!(failure.message.ends_with("(looked once)"));
+            assert_eq!(own["lookedMs"], 7);
+            rows += 1;
+        }
+        assert_eq!(rows, 2);
+    }
+
+    /// A touch that went in and landed elsewhere did not end a look: it
+    /// says nothing about looking.
+    #[test]
+    fn a_missed_touch_says_nothing_about_looking() {
+        let e = not_there(
+            failed(FailureCode::TapMissed),
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+        let ActError::Failed {
+            said, failure, own, ..
+        } = e
+        else {
+            panic!("not a driver's failure")
+        };
+        assert!(!said.contains("(looked"), "{said}");
+        assert_eq!(failure.message, "id=btn_go was not there");
+        assert!(own.is_empty(), "{own:?}");
+    }
 
     #[test]
     fn the_sentence_names_the_bound_or_one_look() {
