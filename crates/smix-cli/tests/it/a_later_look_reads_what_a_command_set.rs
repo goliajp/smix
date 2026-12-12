@@ -57,12 +57,18 @@ pub(super) fn emulator_settings(host: &Host, looks_old: u32, old: &str, new: &st
 /// The one result `smix <args> --json` printed, having exited 0, and how
 /// long the command took.
 pub(super) fn changed(host: &Host, args: &[&str]) -> (Value, Duration) {
+    changed_with(host, args, &[])
+}
+
+/// [`changed`], with `env` set for the command.
+fn changed_with(host: &Host, args: &[&str], env: &[(&str, &str)]) -> (Value, Duration) {
     let mut line = args.to_vec();
     line.push("--json");
     let began = Instant::now();
     let out = host
         .command(&line)
         .env_remove("SMIX_RUNNER_PORT")
+        .envs(env.iter().copied())
         .output()
         .expect("smix runs");
     let took = began.elapsed();
@@ -153,6 +159,16 @@ fn a_setting_that_came_to_rest_on_another_value_is_said_at_the_second_look() {
     assert!(!why.contains("after looking for"), "{said}");
 }
 
+/// Write down in the host's machine directory that `runner` is up for
+/// `device`. The runner's process is this one, so its record stands; the
+/// device's last holder has ended, so the command may take the device.
+fn recorded(host: &Host, device: &str, runner: Resource) {
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    smix_lease::store::add_resource(&leases, device, runner).expect("record a runner");
+    smix_lease::store::set_holder(&leases, device, a_process_that_has_ended())
+        .expect("name its holder");
+}
+
 /// The switch reads as set at once; the app on the device, asked through
 /// the runner recorded for it, reads the screen reader a look later.
 #[test]
@@ -166,18 +182,13 @@ fn an_app_that_reads_a_switch_a_moment_later_is_asked_again() {
     ));
     let app_reads = |on: bool| ("/accessibility", json(value!({ "touchExploration": on })));
     let (port, asked) = runner(&[app_reads(false), app_reads(true)], ok());
-    // the runner's process is this one, so its record stands; the device's
-    // last holder has ended, so the command may take the device
-    let leases = LeaseDir::at(host.machine.join("leases"));
     let runner_up = Resource::AndroidRunner {
         port,
         serial: EMULATOR.into(),
         proc: smix_lease::store::identify_self(),
         bundle: None,
     };
-    smix_lease::store::add_resource(&leases, EMULATOR, runner_up).expect("record a runner");
-    smix_lease::store::set_holder(&leases, EMULATOR, a_process_that_has_ended())
-        .expect("name its holder");
+    recorded(&host, EMULATOR, runner_up);
     let (said, _) = changed(
         &host,
         &[
@@ -225,4 +236,62 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
     // read until the process has stayed listed: one look before it is, then the span's looks
     let looks = looks_after(&asked, "simctl launch", "launchctl list");
     assert!((3..=7).contains(&looks), "{looks} reads: {asked:?}");
+}
+
+/// Connected through CoreSimulator, a keyboard the runner reports a look
+/// later. A debug build takes the stand-in the variable names in place of
+/// CoreSimulator, so this runs on a machine without one.
+#[cfg(debug_assertions)]
+#[test]
+fn a_keyboard_the_device_reports_a_look_after_it_was_connected_is_read_again() {
+    let host = Host::new("keyboard-arriving");
+    host.xcrun(&simulator(&host));
+    std::fs::write(host.at("on"), b"").expect("the temp dir is writable");
+    let reports = |keyboard: &str| {
+        let state = value!({
+            "hardwareKeyboard": keyboard, "device": "simulator", "udid": SIMULATOR,
+            "focused": null, "focusRead": false,
+        });
+        ("/keyboard-state", json(state))
+    };
+    // the read before the change, then the first look after it, report none
+    let none = reports("disconnected");
+    let (port, asked) = runner(&[none.clone(), none, reports("connected")], ok());
+    let proc = smix_lease::store::identify_self();
+    let (bundle, log) = (None, None);
+    recorded(
+        &host,
+        SIMULATOR,
+        Resource::Runner {
+            port,
+            proc,
+            bundle,
+            log,
+        },
+    );
+    let switched = host.at("switched");
+    let (said, _) = changed_with(
+        &host,
+        &[
+            "sim",
+            "settings",
+            "--device",
+            SIMULATOR,
+            "hardware-keyboard=on",
+        ],
+        &[("SMIX_HARDWARE_KEYBOARD_STAND_IN", &switched)],
+    );
+    let written = std::fs::read_to_string(&switched).expect("the stand-in was written");
+    assert_eq!(written, format!("{SIMULATOR} on\n"));
+    let asked = asked.methods();
+    assert_eq!(
+        asked.iter().filter(|a| *a == "GET /keyboard-state").count(),
+        3,
+        "one read before the change and two after it: {asked:?}"
+    );
+    read_back(&said, Ok(()));
+    assert_eq!(
+        said["after"]["settings"]["hardware-keyboard"], true,
+        "{said}"
+    );
 }
