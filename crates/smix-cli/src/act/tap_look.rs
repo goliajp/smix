@@ -42,7 +42,7 @@ fn for_how_long(bound: Duration) -> String {
     if bound.is_zero() {
         "looked once".into()
     } else {
-        format!("looked for {} ms", bound.as_millis())
+        format!("looked for up to {} ms", bound.as_millis())
     }
 }
 
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(for_how_long(Duration::ZERO), "looked once");
         assert_eq!(
             for_how_long(Duration::from_millis(1500)),
-            "looked for 1500 ms"
+            "looked for up to 1500 ms"
         );
     }
 

@@ -125,7 +125,7 @@ A command that checks the screen against something the caller supplied fails whe
 
 **Trigger**: a selector matched zero elements after implicit-wait timeout.
 From `smix tap` the message ends with how long it looked, `(looked once)`
-or `(looked for <ms> ms)`, and `lookedMs` and `lookedOnce` say the same in
+or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the same in
 `--json`; `--timeout-ms` changes how long.
 
 **Common causes**:

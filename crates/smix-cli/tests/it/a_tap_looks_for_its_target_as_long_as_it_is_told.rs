@@ -7,7 +7,7 @@
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::an_act_is_read_back::{
-    BUTTON, android_runner, android_screen, button, delivered_to, json as answer, result_of,
+    BUTTON, absent, android_runner, android_screen, button, delivered_to, json as answer, result_of,
 };
 use super::plain_runner::{Answer, Asked};
 use serde_json::{Value, json};
@@ -126,7 +126,7 @@ fn an_element_that_never_comes_is_looked_for_for_the_bound_given() {
     let (port, _) = android_runner(&[("/tree", android_screen(json!([])))]);
     let (said, _) = failed_tap("tap-bound", "id:nothing", &["--timeout-ms", "400"], port);
     let message = said["message"].as_str().expect("a message");
-    assert!(message.ends_with("(looked for 400 ms)"), "{said}");
+    assert!(message.ends_with("(looked for up to 400 ms)"), "{said}");
     assert_eq!(said["lookedOnce"], false, "{said}");
     let spent = said["lookedMs"].as_u64().expect("lookedMs");
     assert!(
@@ -157,4 +157,67 @@ fn an_ocr_text_tap_without_a_timeout_looks_once() {
     assert_eq!(count(&asked, OCR), 1, "{asked:?}");
     assert_eq!(count(&asked, TOUCH), 0, "{said}");
     assert_eq!(said["lookedOnce"], true, "{said}");
+}
+
+/// An iOS screen holding one button, `btn_go`.
+fn ios_screen() -> Answer {
+    answer(json!({
+        "rawType": "application", "enabled": true, "selected": false,
+        "hasFocus": false, "visible": true,
+        "bounds": { "x": 0.0, "y": 0.0, "w": 400.0, "h": 800.0 },
+        "children": [{
+            "rawType": "button", "role": "button", "identifier": "btn_go",
+            "label": "Go", "enabled": true, "selected": false, "hasFocus": false,
+            "visible": true,
+            "bounds": { "x": 20.0, "y": 100.0, "w": 360.0, "h": 40.0 }, "children": []
+        }]
+    }))
+}
+
+/// The same bound on iOS: an element that never comes is looked for for
+/// the bound given, and 0 is one read of the screen.
+#[test]
+fn on_ios_the_bound_given_is_the_bound_used() {
+    let m = machine("tap-ios");
+    let mut read = 0;
+    for (bound, once, suffix) in [
+        ("400", false, "(looked for up to 400 ms)"),
+        ("0", true, "(looked once)"),
+    ] {
+        let (port, asked) = super::plain_runner::runner(&[("/tree", ios_screen())], absent());
+        let port = port.to_string();
+        let line = [
+            "tap",
+            "id:nothing",
+            "--platform",
+            "ios",
+            "--timeout-ms",
+            bound,
+        ];
+        let line = [&line[..], &["--runner-port", &port, "--json"]].concat();
+        let out = smix(&m, &line)
+            .env_remove("SMIX_RUNNER_PORT")
+            .env_remove("SMIX_DEVICE")
+            .output()
+            .expect("smix runs");
+        assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+        let said = object(&out, &line.join(" "));
+        let message = said["message"].as_str().expect("a message");
+        assert!(message.ends_with(suffix), "{said}");
+        assert_eq!(said["lookedOnce"], once, "{said}");
+        let spent = said["lookedMs"].as_u64().expect("lookedMs");
+        assert!(spent < 3000, "looked for {spent} ms: {said}");
+        let trees = count(&asked.methods(), TREE);
+        if once {
+            assert_eq!(trees, 1, "{said}");
+        } else {
+            assert!(
+                trees > 1 && spent >= 400,
+                "{trees} reads in {spent} ms: {said}"
+            );
+        }
+        read += 1;
+    }
+    assert_eq!(read, 2);
+    std::fs::remove_dir_all(&m).unwrap();
 }

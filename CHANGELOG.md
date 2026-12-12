@@ -1315,7 +1315,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   way to say otherwise. `--timeout-ms <ms>` is now the most either kind is
   looked for, `0` one look, the same on iOS and Android; left out, each
   keeps the wait it had. A tap whose element was not there says how long it
-  looked: its `message` ends `(looked once)` or `(looked for <ms> ms)`, and
+  looked: its `message` ends `(looked once)` or `(looked for up to <ms> ms)`, and
   `--json` has `lookedMs` and `lookedOnce`. A `point:` refuses the flag.
 
 - **`smix sim log` reads a registered physical Android device's logcat.**

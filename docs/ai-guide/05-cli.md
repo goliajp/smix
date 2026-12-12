@@ -2595,7 +2595,7 @@ other selector the tree resolves is looked for for 5 s, as a flow's
 `--timeout-ms <ms>` either kind is looked for at most that long and touched
 as soon as it is there; `0` looks once. The meaning is the same on iOS and
 Android. A tap whose element was not there when the looking ended fails
-with a `message` that ends `(looked once)` or `(looked for <ms> ms)`, and
+with a `message` that ends `(looked once)` or `(looked for up to <ms> ms)`, and
 with `lookedMs` (how long it looked) and `lookedOnce` beside it; an
 `ocrText:` miss is a `TIMEOUT` with the same two fields. A `point:` is
 touched where it is and refuses `--timeout-ms`.
