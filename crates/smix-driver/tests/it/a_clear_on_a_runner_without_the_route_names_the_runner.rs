@@ -8,7 +8,7 @@
 use smix_error::FailureCode;
 use smix_screen::Rect;
 
-use super::a_fill_whose_field_is_absent_types_nothing::{Runner, asked, ios, node, ok_body, text};
+use super::a_fill_whose_field_is_absent_types_nothing::{Runner, asked, ios, node, text};
 use crate::plain_runner::Answer;
 
 const FIELD: Rect = Rect {
@@ -47,7 +47,6 @@ fn runner_without_clear(version: &str) -> Runner {
             "/tap-at-norm-coord",
             Answer::new("200 OK", tapped.to_string()),
         ),
-        ("/fill", ok_body()),
         ("/health", Answer::new("200 OK", health)),
     ];
     crate::plain_runner::runner(&paths, Answer::new("404 Not Found", ""))
