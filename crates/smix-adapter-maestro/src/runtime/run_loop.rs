@@ -59,8 +59,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // flight when the run stopped.
             eprintln!("STEP {idx}: {}", crate::entry::summarize_step(step));
             let warned = report.warnings.len();
+            let enclosing = std::mem::replace(&mut self.running_step, idx);
             let (outcome_result, wall_ms) =
                 Box::pin(self.timed_step(Some(idx), step, &mut report.warnings)).await;
+            self.running_step = enclosing;
             // said as the step ends, not with the run: a warning about an
             // earlier step is most needed when a later one fails, and that
             // run never reaches the end; and a subflow's warnings live in

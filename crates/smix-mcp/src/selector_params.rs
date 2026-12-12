@@ -267,9 +267,14 @@ impl SelectorParams {
                 })?;
                 out.push(sel);
             }
-            smix_selector::chain_shape(&out)
-                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
-            return Ok(Selector::Fallback { fallback: out });
+            let written = Selector::Fallback { fallback: out };
+            // a chain inside the chain means the same written flat, so the
+            // point is judged by its place in the flat list
+            if let Some(flat) = chain_of(&written) {
+                smix_selector::chain_shape(&flat)
+                    .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            }
+            return Ok(written);
         }
         if let Some(p) = &self.point {
             let (nx, ny) = point_from_str(p)

@@ -36,6 +36,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             debug_records: Vec::new(),
             timing: vec![Vec::new()],
             step_index: 0,
+            running_step: 0,
             failed_after_the_steps: false,
             last_locale: "en".to_string(),
             metro_tail: None,

@@ -314,7 +314,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             },
         };
         eprintln!("{}", ended.line());
-        self.chains_walked.push((self.step_index, ended));
+        self.chains_walked.push((self.running_step, ended));
         outcome
     }
 }

@@ -204,3 +204,50 @@ async fn an_optional_tap_outside_a_chain_that_is_covered_fails() {
     assert_eq!(code_of(&r), FailureCode::NotVisible);
     assert!(chains.is_empty(), "{chains:?}");
 }
+
+#[tokio::test]
+async fn a_chain_in_a_block_after_a_subflow_is_listed_under_the_block() {
+    let dir = tempfile::tempdir().expect("a directory of the test's own");
+    std::fs::write(
+        dir.path().join("sub.yaml"),
+        "appId: x\n---\n- tapOn:\n    id: plain\n",
+    )
+    .expect("the subflow is written");
+    let flow = parse_inline(
+        "appId: x\n---\n- repeat:\n    times: 1\n    commands:\n      - runFlow: sub.yaml\n      \
+         - tapOn:\n          fallback:\n            - id: a\n",
+    );
+    let app = MockApp::new();
+    let out = dir.path().join("steps");
+    let mut adapter = Adapter::new(&app, dir.path().to_path_buf()).with_debug_output(out.clone());
+    adapter.run(&flow).await.expect("run ok");
+    assert_eq!(
+        (taps_of(&app, "plain"), taps_of(&app, "a")),
+        (1, 1),
+        "the subflow ran before the chain"
+    );
+    let chains = adapter.chains_walked().to_vec();
+    assert_eq!(
+        chains,
+        vec![(
+            1,
+            Ended::Hit(Hit {
+                layer: 0,
+                selector: key("a"),
+                pass: 1
+            })
+        )]
+    );
+    let steps_with_a_chain: Vec<u64> = std::fs::read_dir(&out)
+        .expect("the step records")
+        .filter_map(|f| std::fs::read_to_string(f.expect("an entry").path()).ok())
+        .filter_map(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .filter(|v| v.get("chainHit").is_some())
+        .map(|v| {
+            v["index"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("no index in {v}"))
+        })
+        .collect();
+    assert_eq!(steps_with_a_chain, [1]);
+}

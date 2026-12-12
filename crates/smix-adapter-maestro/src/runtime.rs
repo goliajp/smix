@@ -198,6 +198,10 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// shares the same counter (inner-block steps still get unique
     /// file names).
     step_index: usize,
+    /// The number of the step running now: a step inside a block has none of
+    /// its own, so it is the block's, also after a subflow in that block
+    /// counted steps of its own.
+    running_step: usize,
     /// The run failed once its steps had all passed, putting settings back.
     failed_after_the_steps: bool,
     /// Last `-AppleLanguages` value seen in a `launchApp.arguments`
