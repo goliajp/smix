@@ -183,12 +183,12 @@ mod tests {
     #[test]
     fn the_reason_names_the_serial_the_question_and_the_bound() {
         let unread = NameUnread::NoAnswer {
-            serial: "emulator-5610".into(),
+            serial: "emulator-6610".into(),
             after: AVD_NAME_BOUND,
         };
         assert_eq!(
             unread.to_string(),
-            "the console of emulator-5610 did not answer `emu avd name` within 5s"
+            "the console of emulator-6610 did not answer `emu avd name` within 5s"
         );
     }
 
@@ -204,8 +204,8 @@ mod tests {
     fn a_silent_serial_is_asked_again_once_its_minute_is_out() {
         let t0 = Instant::now();
         let mut known = Unanswered(Vec::new());
-        known.record(no_answer("emulator-5612"), t0);
-        assert_eq!(known.known("emulator-5612", t0 + NOT_ASKED_AGAIN_FOR), None);
+        known.record(no_answer("emulator-6612"), t0);
+        assert_eq!(known.known("emulator-6612", t0 + NOT_ASKED_AGAIN_FOR), None);
     }
 
     // red when records expire at once (`NOT_ASKED_AGAIN_FOR` zero, or a
@@ -214,11 +214,11 @@ mod tests {
     fn a_silent_serial_is_not_asked_again_within_its_minute() {
         let t0 = Instant::now();
         let mut known = Unanswered(Vec::new());
-        known.record(no_answer("emulator-5612"), t0);
+        known.record(no_answer("emulator-6612"), t0);
         let just_before = t0 + NOT_ASKED_AGAIN_FOR - Duration::from_millis(1);
         assert_eq!(
-            known.known("emulator-5612", just_before),
-            Some(no_answer("emulator-5612"))
+            known.known("emulator-6612", just_before),
+            Some(no_answer("emulator-6612"))
         );
     }
 
@@ -227,8 +227,8 @@ mod tests {
     fn a_record_is_never_taken_for_another_serial() {
         let t0 = Instant::now();
         let mut known = Unanswered(Vec::new());
-        known.record(no_answer("emulator-5612"), t0);
-        assert_eq!(known.known("emulator-5614", t0), None);
+        known.record(no_answer("emulator-6612"), t0);
+        assert_eq!(known.known("emulator-6614", t0), None);
     }
 
     /// A console on a port of its own that answers `avd name` with `avd`.
