@@ -31,6 +31,9 @@ pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
     )
 }
 
+/// The arm of an emulator found running whose console names its AVD.
+pub(super) const NAMES_ITS_AVD: &str = "*emu\\ avd\\ name*) echo found-avd; echo OK; exit 0;;";
+
 fn boot_readings(asked: &[String]) -> Vec<usize> {
     asked
         .iter()
@@ -174,7 +177,7 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
 fn a_boot_is_said_after_smix_s_own_calls_when_the_same_kernel_answers() {
     let host = Host::new("boot-held");
     host.adb(&format!(
-        "{}\n{}",
+        "{NAMES_ITS_AVD}\n{}\n{}",
         listed(),
         boots_then(&host.at("gone"), ":")
     ));
@@ -241,7 +244,7 @@ fn an_emulator_listed_and_still_booting_is_waited_for_before_smix_s_own_calls() 
     let gone = host.at("gone");
     // the readings advance on smix's calls: unbooted for its first three
     host.adb(&format!(
-        "{}\n\
+        "{NAMES_ITS_AVD}\n{}\n\
          *boot_id*) echo x >> '{count}'; \
          if [ \"$(wc -l < '{count}')\" -le 3 ]; then echo 0; else {booted} echo 1; fi; \
          echo id-a; exit 0;;\n{}",

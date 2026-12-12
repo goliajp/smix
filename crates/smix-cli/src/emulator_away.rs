@@ -49,11 +49,19 @@ fn waiting_for(avd: &str, seen: &Unanswering) -> String {
         Unanswering::Listed { serial, state } => {
             format!("adb lists {serial} as `{state}`")
         }
-        Unanswering::Unnamed { serial, state, pid } => {
+        Unanswering::Unnamed {
+            serial,
+            state,
+            pid,
+            unread,
+        } => {
             let pid = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
+            let why = unread
+                .as_ref()
+                .map_or_else(String::new, |why| format!(" ({why})"));
             format!(
                 "adb lists {serial} as `{state}` and the emulator{pid} did not say which AVD \
-                 it runs"
+                 it runs{why}"
             )
         }
         Unanswering::Unlisted { pid, .. } => {
@@ -284,6 +292,7 @@ mod tests {
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid,
+            unread: None,
         };
         assert!(is_here(&unlisted));
         assert!(is_here(&unnamed(Some(7))));

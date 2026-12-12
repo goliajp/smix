@@ -35,6 +35,13 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
         Err(e) => return Err(CliError::tool_said(e, e.to_string())),
     };
     let android = android_devices();
+    let unread = names_unread();
+    let unread_of = |serial: &str| {
+        unread
+            .iter()
+            .find(|(s, _)| s == serial)
+            .map(|(_, why)| why.as_str())
+    };
     let outside = crate::fence::unanswered::unanswered(
         devices
             .iter()
@@ -80,14 +87,17 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
                 "udid": a.serial,
                 "name": if a.model.is_empty() { a.serial.clone() } else { a.model.clone() },
                 "state": a.state,
-                "release": a.release,
+                "release": release_of(a),
                 "registered": a.registered,
                 "startedOutsideSmix": is_outside(&a.serial),
             });
+            if let Some(why) = unread_of(&a.serial) {
+                row["avdUnread"] = why.into();
+            }
             // only a device smix may ask, and only while adb can reach it
             if may_ask_release(&a.serial, a.registered)
                 && a.state == "device"
-                && let Some(form) = smix_adb::listing::form_factor(&a.serial)
+                && let Some(form) = said_or_warned(smix_adb::listing::form_factor(&a.serial))
             {
                 row["formFactor"] = form.into();
             }
@@ -117,17 +127,52 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
         };
         let release = if !may_ask_release(&a.serial, a.registered) {
             "Android (not registered; smix does not address it)".to_string()
-        } else if a.release.is_empty() {
-            "Android".to_string()
         } else {
-            format!("Android-{}", a.release)
+            match release_of(a) {
+                r if r.is_empty() => "Android".to_string(),
+                r => format!("Android-{r}"),
+            }
         };
-        println!("{:<40} {:<28} {:<10} {release}", a.serial, name, a.state);
+        let unread = unread_of(&a.serial)
+            .map_or_else(String::new, |why| format!(" (AVD name unread: {why})"));
+        println!(
+            "{:<40} {:<28} {:<10} {release}{unread}",
+            a.serial, name, a.state
+        );
     }
     if let Some(report) = crate::fence::unanswered::report(&outside) {
         println!("\n{report}");
     }
     Ok(())
+}
+
+/// The emulators whose AVD name could not be read, each with why. Each
+/// is still listed, marked; the name read ends at its bound, so one
+/// console that does not answer holds the listing up no longer than that.
+fn names_unread() -> Vec<(String, String)> {
+    // adb that cannot be asked lists no emulator to mark
+    smix_adb::AdbClient::new()
+        .listed_emulators()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|d| Some((d.serial, d.name_unread?.to_string())))
+        .collect()
+}
+
+/// The OS release a device reports; empty when it does not say, and
+/// when it did not answer in time, which is said on stderr. Each listing
+/// reads it once per device.
+fn release_of(a: &crate::device_resolve::AndroidDevice) -> String {
+    said_or_warned(a.release.clone().map(Some)).unwrap_or_default()
+}
+
+/// What a device said, or `None` with a line on stderr saying it did not
+/// answer: the row is still listed, without that field.
+fn said_or_warned<T>(read: Result<Option<T>, smix_adb::listing::ShellUnanswered>) -> Option<T> {
+    read.unwrap_or_else(|unanswered| {
+        eprintln!("warning: {unanswered}; that field is left out of its row");
+        None
+    })
 }
 
 /// Whether `simctl` could not be run because `xcrun` is not installed.

@@ -95,6 +95,8 @@ pub enum Unanswering {
         /// The emulator process started for this AVD whose command line
         /// took that serial's port, when there is one.
         pid: Option<u32>,
+        /// Why its AVD name could not be read, when the reading said.
+        unread: Option<String>,
     },
     /// An emulator process started for the AVD is alive and adb lists no
     /// device for it.

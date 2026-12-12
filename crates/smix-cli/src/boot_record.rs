@@ -75,6 +75,25 @@ pub(crate) fn withdraw_emulator_boot(udid: &str) {
     }
 }
 
+/// The row for the emulator `udid` found running, from the AVD its console
+/// names, and why that name was not read when it was not. A boot found
+/// running is recorded without the AVD then, and that is said on stderr.
+pub(crate) async fn found_running_named(
+    udid: &str,
+) -> (Option<smix_lease::Resource>, Option<String>) {
+    let unread = match smix_adb::AdbClient::new().avd_name(udid).await {
+        Ok(avd) if !avd.is_empty() => return (found_running(udid, avd), None),
+        Ok(_) => "its console named no AVD".to_string(),
+        Err(e) => e.to_string(),
+    };
+    eprintln!(
+        "warning: which AVD {udid} runs was not read ({unread}), so the device ledger \
+         records this boot without the AVD's name and cannot tell it from another AVD \
+         started later on {udid}'s port"
+    );
+    (None, Some(unread))
+}
+
 /// The row for an emulator found running as `avd`; `None` when the ledger
 /// already names that AVD, whose row may say which process smix started
 /// and where its console goes.

@@ -20,8 +20,10 @@ use std::io;
 pub mod accessibility;
 mod animation_scales;
 pub mod avd;
+mod avd_name;
 mod binary;
 mod boot_wait;
+mod bounded;
 pub mod broadcast;
 mod crash;
 pub mod device_state;
@@ -57,6 +59,7 @@ mod client {
     mod run;
 }
 
+pub use avd_name::{AVD_NAME_BOUND, NameUnread};
 pub use binary::{
     AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
     sdk_root, std_command,
@@ -189,6 +192,9 @@ pub struct AdbClient {
 fn command_limit(subcommand: &str) -> std::time::Duration {
     let secs = match subcommand.split_whitespace().next() {
         Some("install") => 600,
+        // asked while reporting a console that went silent; the report
+        // waits no longer on it than on the read it reports
+        Some("get-state") => AVD_NAME_BOUND.as_secs(),
         _ => 300,
     };
     std::time::Duration::from_secs(secs)

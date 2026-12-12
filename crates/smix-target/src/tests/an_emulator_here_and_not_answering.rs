@@ -71,6 +71,10 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid: None,
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }
@@ -101,6 +105,10 @@ fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator
             serial: "emulator-6556".into(),
             state: "offline".into(),
             pid: None,
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }
@@ -120,6 +128,10 @@ fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line(
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid: Some(4242),
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }

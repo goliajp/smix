@@ -118,11 +118,24 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
     let wants_apple = ids.iter().any(|id| smix_simctl::registry::is_udid(id));
     let wants_adb = ids.iter().any(|id| !smix_simctl::registry::is_udid(id));
     let adb = wants_adb
-        .then(|| smix_adb::AdbClient::new().live_devices())
+        .then(|| smix_adb::AdbClient::new().listed_devices())
         .flatten()
         .map(|ds| {
             ds.into_iter()
-                .map(|(serial, avd)| AdbDevice { serial, avd })
+                .map(|d| {
+                    // judged present on its serial alone, which is said
+                    if let Some(why) = d.name_unread.filter(|_| ids.contains(&d.serial)) {
+                        eprintln!(
+                            "warning: whether {} is still the AVD its ledger names \
+                             could not be checked: {why}",
+                            d.serial
+                        );
+                    }
+                    AdbDevice {
+                        serial: d.serial,
+                        avd: d.avd,
+                    }
+                })
                 .collect()
         });
     let simulators = if wants_apple {

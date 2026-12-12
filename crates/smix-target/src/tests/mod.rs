@@ -73,6 +73,13 @@ impl Sources for &Fake {
                     serial: serial.to_string(),
                     state: state.to_string(),
                     avd: avd.map(str::to_string),
+                    // a phone has no AVD to read; only an emulator's can go unread
+                    name_unread: (serial.starts_with("emulator-") && avd.is_none()).then(|| {
+                        smix_adb::NameUnread::NoAnswer {
+                            serial: serial.to_string(),
+                            after: smix_adb::AVD_NAME_BOUND,
+                        }
+                    }),
                 })
                 .collect(),
         )

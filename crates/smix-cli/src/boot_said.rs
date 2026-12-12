@@ -72,12 +72,15 @@ pub(crate) struct Booted {
 
 /// Do what smix does to an emulator once it is up, then read it once more
 /// and say `booted:` only if the kernel `seen` still answers as booted.
+/// `avd_unread` is why the AVD of an emulator found running was not read;
+/// the result carries it as `avdUnread`.
 pub(crate) async fn finish_emulator(
     simctl: &smix_simctl::SimctlClient,
     device: &str,
     serial: &str,
     booted: Booted,
     unlock_pin: Option<&str>,
+    avd_unread: Option<String>,
 ) -> Result<ExitCode, CliError> {
     let acted_on = crate::sim_read_back::device(device, serial);
     let Booted { seen, unrecorded } = booted;
@@ -121,9 +124,13 @@ pub(crate) async fn finish_emulator(
     match held {
         Ok(reading) => {
             println!("booted: {serial}");
+            let mut after = fields!({ "bootId": seen });
+            if let Some(why) = avd_unread {
+                after.insert("avdUnread".into(), why.into());
+            }
             let result = changes::SIM_BOOT
                 .done(acted_on, Verified::read_as_asked(reading))
-                .after(&fields!({ "bootId": seen }));
+                .after(&after);
             with_unrecorded(result, unrecorded).print();
             Ok(ExitCode::SUCCESS)
         }

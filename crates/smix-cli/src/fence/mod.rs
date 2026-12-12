@@ -34,10 +34,11 @@ pub(crate) enum GuardAction {
 pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
     use crate::readiness::{Check, Status};
     let booted = crate::host_view::booted().await;
-    let emulators = crate::android_devices()
+    // adb's own line is all this needs; no device is asked its release
+    let emulators = smix_adb::listing::devices()
         .into_iter()
-        .filter(|a| unanswered::is_running_emulator(&a.serial, &a.state))
-        .map(|a| a.serial)
+        .filter(|(serial, state, _)| unanswered::is_running_emulator(serial, state))
+        .map(|(serial, _, _)| serial)
         .collect::<Vec<_>>();
     let outside = unanswered::unanswered(booted.iter().chain(&emulators).map(String::as_str));
     let (status, detail) = match unanswered::report(&outside) {

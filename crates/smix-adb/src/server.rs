@@ -15,8 +15,9 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-/// Both sockets are on this machine; a question answers in milliseconds.
-const TIMEOUT: Duration = Duration::from_secs(2);
+/// How long connecting, and each read or write, may take on either socket.
+/// Both are on this machine; a question answers in milliseconds.
+pub const TIMEOUT: Duration = Duration::from_secs(2);
 
 fn connect(port: u16) -> std::io::Result<TcpStream> {
     let stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), TIMEOUT)?;

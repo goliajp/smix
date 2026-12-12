@@ -306,7 +306,9 @@ pub(crate) struct AndroidDevice {
     pub(crate) serial: String,
     pub(crate) state: String,
     pub(crate) model: String,
-    pub(crate) release: String,
+    /// Empty when the device does not say or was not asked; the caller
+    /// words a device that did not answer.
+    pub(crate) release: Result<String, smix_adb::listing::ShellUnanswered>,
     pub(crate) registered: bool,
 }
 
@@ -332,9 +334,9 @@ pub(crate) fn android_devices() -> Vec<AndroidDevice> {
         .map(|(serial, state, model)| {
             let registered = registry.lookup(&serial).is_some();
             let release = if may_ask_release(&serial, registered) {
-                smix_adb::listing::os_release(&serial).unwrap_or_default()
+                smix_adb::listing::os_release(&serial).map(Option::unwrap_or_default)
             } else {
-                String::new()
+                Ok(String::new())
             };
             AndroidDevice {
                 serial,

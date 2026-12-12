@@ -26,6 +26,9 @@ crates/smix-adb/src/binary.rs	ADB.get_or_init(|| resolve_adb(&|k| std::env::var(
 crates/smix-adb/src/binary.rs	let _ = child.kill();	reaped	kills an adb that did not start in time; the returned did_not_start error already carries the verdict
 crates/smix-adb/src/binary.rs	let _ = child.wait();	reaped	waits on the child just killed so it is not left a zombie; its exit status is irrelevant after the kill
 crates/smix-adb/src/binary.rs	sdk_candidates(&|k| std::env::var(k).ok())	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; the remaining candidates are tried
+crates/smix-adb/src/bounded.rs	let _ = child.kill();	reaped	kills a call that passed its limit; the TimedOut returned on the next lines already carries the verdict
+crates/smix-adb/src/bounded.rs	let _ = child.wait();	reaped	waits on the child just killed so it is not left a zombie; its exit status is irrelevant after the kill
+crates/smix-adb/src/bounded.rs	let _ = from.read_to_end(&mut bytes);	best-effort	a pipe that fails mid-read gives the bytes read so far; the exit status, read separately, still says whether the call succeeded
 crates/smix-adb/src/crash.rs	.ok()	optional	a timestamp in neither logcat nor tombstone form has no time, and the report is still listed without one
 crates/smix-adb/src/device_state.rs	.and_then(|n| n.parse::<u64>().ok())	optional	a missing or non-numeric field means the answer is not a network status, which the caller turns into AdbError::Malformed
 crates/smix-adb/src/device_state.rs	let _ = std::fs::remove_file(&local);	best-effort	removes the local copy of the dex after the push result is in hand; the OS temp directory cleanup removes a leftover
@@ -38,9 +41,8 @@ crates/smix-adb/src/parse.rs	let _ = saw_header;	optional	marks a variable kept 
 crates/smix-adb/src/parse.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
 crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose tid column is not a number is not a threadtime log line
 crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
-crates/smix-adb/src/live.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
-crates/smix-adb/src/live.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
-crates/smix-adb/src/live.rs	.ok()	optional	an emulator that will not name its AVD is listed with avd None, which vanish::presence reads as present, never as gone
+crates/smix-adb/src/avd_name.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
+crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
 crates/smix-adb/src/live.rs	.ok()?;	optional	live_devices returns None when adb cannot be asked, which vanish::presence reads as cannot tell, never as gone
 crates/smix-adb/src/live.rs	let devices = parse_devices_stdout(listed).ok()?;	optional	a devices listing that does not parse returns None, which vanish::presence reads as cannot tell, never as gone
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
@@ -138,7 +140,6 @@ crates/smix-cli/src/host_remote/relay.rs	let _ = writeln!(std::io::stderr(), "{l
 crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
 crates/smix-cli/src/emulator_away/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
-crates/smix-adb/src/listing.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
 crates/smix-cli/src/cmd/run/batch.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
 crates/smix-cli/src/cmd/sim_io.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
 crates/smix-cli/src/cmd/sim_app.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
@@ -165,7 +166,6 @@ crates/smix-adb/src/avd.rs	.filter_map(|e| e.ok().map(|e| e.path()))	optional	a 
 crates/smix-adb/src/avd.rs	.ok()?	optional	an SDK may have no cmdline-tools directory; then there is no avdmanager and the caller reports it
 crates/smix-adb/src/avd.rs	options: sdk_root_opts(sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref()),	optional	AVDMANAGER_OPTS is an optional pass-through for avdmanager's JVM options; unset means none
 crates/smix-adb/src/listing.rs	.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))?;	optional	wm size output without two numbers has no form factor, which the device list shows as unknown
-crates/smix-adb/src/listing.rs	.ok()	optional	a device adb cannot ask has no form factor, which the device list shows as unknown
 crates/smix-adb/src/listing.rs	let density: u32 = last_value(parts.next()?, "density:")?.parse().ok()?;	optional	wm density output without a number has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().and_then(|n| n.checked_mul(unit));	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
 crates/smix-cli/src/teardown_gate.rs	ledger: smix_lease::store::lease_path(leases, id).ok(),	optional	only names the ledger file inside the refusal message being returned; an id that cannot form a path leaves the name out

@@ -47,6 +47,7 @@ fn unanswering(
                 serial,
                 state,
                 pid: process.map(|p| p.pid),
+                unread: unread(row),
             }
         } else {
             Unanswering::Listed { serial, state }
@@ -65,7 +66,13 @@ fn unanswering(
             serial: row.serial.clone(),
             state: row.state.clone(),
             pid: None,
+            unread: unread(row),
         })
+}
+
+/// Why the row's AVD name could not be read, in words.
+fn unread(row: &ListedDevice) -> Option<String> {
+    row.name_unread.as_ref().map(ToString::to_string)
 }
 
 impl<S: Sources> Host<S> {

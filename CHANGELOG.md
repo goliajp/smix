@@ -1526,6 +1526,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   pid. The result now has `processNotRecorded`, naming the device and why,
   and the same sentence goes to stderr.
 
+- **An emulator whose console does not answer no longer holds `sim shutdown`, `sim list`, `sim resolve` and `lease status`**: the `adb emu avd name` read of its AVD name ends after 5 s and the adb call is ended. That read follows smix's own question to the console, which is given 2 s, so a console that accepts the connection and never answers is said unread after about 7 s. `sim list` keeps the emulator with `avdUnread` (its text row says `AVD name unread: …`), a command that names that AVD says the serial did not say its name and why, and the departure check before `sim` and `lease` verbs says it could not check that emulator.
+- **`sim register` and `sim boot` of a running emulator whose console does not answer `emu avd name` no longer wait on it**: the read ends after 5 s, the same bound `sim list` uses, and the adb call is ended. `sim register` refuses that emulator (it used to wait up to 300 s) and says its console did not answer within 5 s, that the emulator itself may be fine, what `adb get-state` read of it at that moment, and that the same command may be run again. `sim boot` of such an emulator boots it, says on stderr that its AVD was not read and that the device ledger records the boot without the AVD's name, and its `--json` result carries the reason in `after.avdUnread`.
+- **A device whose shell does not answer no longer holds `sim list`**: each release and form-factor read `sim list` makes of a device ends after 5 s and the adb call is ended; the device stays listed without that field and stderr names the device and the question. `doctor` no longer asks any device its release.
+
 - **A stdout that cannot be written ends smix with exit 1 and a sentence.**
   A write to stdout that fails for a reason other than a reader that
   stopped reading (a full disk, `/dev/full`) panicked, exit 101 with a

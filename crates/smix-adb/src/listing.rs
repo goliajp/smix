@@ -1,5 +1,9 @@
 //! Synchronous inventory queries for a host listing Android devices.
 
+use std::time::Duration;
+
+use crate::bounded::Unfinished;
+
 /// Serial, connection state and model reported by the adb server.
 /// Returns an empty inventory when adb cannot be queried.
 pub fn devices() -> Vec<(String, String, String)> {
@@ -50,30 +54,65 @@ pub fn resumed_activity(serial: &str) -> Option<(String, String)> {
     crate::parse_resumed_activity(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// How long a device's shell is given to answer one of a listing's
+/// questions. A device that answers does so in well under a second; one
+/// whose adbd has stopped answering kept the listing waiting with it.
+pub const SHELL_READ_BOUND: Duration = Duration::from_secs(5);
+
+/// A device that did not answer a listing's question within
+/// [`SHELL_READ_BOUND`]; the adb call was ended.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{serial} did not answer `{question}` within {}s", after.as_secs())]
+pub struct ShellUnanswered {
+    /// The device's serial.
+    pub serial: String,
+    /// The shell command it was asked.
+    pub question: String,
+    /// How long it was given.
+    pub after: Duration,
+}
+
+/// The stdout of `adb -s <serial> shell <question>` when it succeeded;
+/// `None` when adb could not run or the shell failed.
+fn shell_read(serial: &str, question: &str) -> Result<Option<String>, ShellUnanswered> {
+    let mut cmd = std::process::Command::new(&crate::adb_path().0);
+    cmd.args(["-s", serial, "shell", question]);
+    match crate::bounded::output_within(cmd, SHELL_READ_BOUND) {
+        Ok(out) => Ok(out
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())),
+        Err(Unfinished::NotRun(_)) => Ok(None),
+        Err(Unfinished::TimedOut) => Err(ShellUnanswered {
+            serial: serial.to_string(),
+            question: question.to_string(),
+            after: SHELL_READ_BOUND,
+        }),
+    }
+}
+
 /// OS release reported by a device the caller is allowed to query.
-pub fn os_release(serial: &str) -> Option<String> {
-    let out = std::process::Command::new(&crate::adb_path().0)
-        .args(["-s", serial, "shell", "getprop", "ro.build.version.release"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+///
+/// # Errors
+///
+/// The device did not answer within [`SHELL_READ_BOUND`].
+pub fn os_release(serial: &str) -> Result<Option<String>, ShellUnanswered> {
+    let said = shell_read(serial, "getprop ro.build.version.release")?;
+    Ok(said.map(|out| out.trim().to_owned()))
 }
 
 /// A running Android device's form factor, read in one shell.
-pub fn form_factor(serial: &str) -> Option<&'static str> {
+///
+/// # Errors
+///
+/// The device did not answer within [`SHELL_READ_BOUND`].
+pub fn form_factor(serial: &str) -> Result<Option<&'static str>, ShellUnanswered> {
     let _span = smix_timing::span_with(|| format!("spawn adb -s {serial} shell getprop/wm"));
-    let out = std::process::Command::new(&crate::adb_path().0)
-        .args([
-            "-s",
-            serial,
-            "shell",
-            "getprop ro.build.characteristics; echo @; wm size; echo @; wm density",
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    of_android_answer(&String::from_utf8_lossy(&out.stdout))
+    let said = shell_read(
+        serial,
+        "getprop ro.build.characteristics; echo @; wm size; echo @; wm density",
+    )?;
+    Ok(said.and_then(|out| of_android_answer(&out)))
 }
 
 /// The build's own word first (`tablet`, `tv`, `watch` in

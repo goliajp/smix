@@ -169,6 +169,7 @@ pub(crate) async fn boot_sim(
         });
         // why the process of an emulator smix started was not recorded
         let mut unrecorded = None;
+        let mut avd_unread = None;
         // the kernel that answered as booted, before any call of smix's own
         let seen = if !already {
             let book = load_registry().registry;
@@ -250,16 +251,21 @@ pub(crate) async fn boot_sim(
             }
         } else {
             // found running: its name tells this ledger from the next AVD on the port
-            let identity = match smix_adb::AdbClient::new().avd_name(&udid).await {
-                Ok(avd) if !avd.is_empty() => boot_record::found_running(&udid, avd),
-                _ => None,
-            };
+            let (identity, unread) = boot_record::found_running_named(&udid).await;
+            avd_unread = unread;
             boot_record::record_emulator_boot(&udid, claim, identity);
             boot_said::boot_id_now(&udid).await
         };
         let booted = boot_said::Booted { seen, unrecorded };
-        return boot_said::finish_emulator(&simctl, &device, &udid, booted, unlock_pin.as_deref())
-            .await;
+        return boot_said::finish_emulator(
+            &simctl,
+            &device,
+            &udid,
+            booted,
+            unlock_pin.as_deref(),
+            avd_unread,
+        )
+        .await;
     }
     // Wait for the device to finish booting, not just to accept
     // the boot. `simctl boot` returns while CoreSimulator is

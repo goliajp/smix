@@ -65,14 +65,20 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
              starting, restarting or shutting down. Run the command again once \
              `adb devices` lists {serial} as `device`."
         ),
-        Unanswering::Unnamed { serial, state, pid } => {
+        Unanswering::Unnamed {
+            serial,
+            state,
+            pid,
+            unread,
+        } => {
             let process = pid.map_or_else(String::new, |pid| {
                 format!(" The emulator process started for `{avd}` (pid {pid}) took that port.")
             });
+            let why = unread.map_or_else(String::new, |why| format!(" ({why})"));
             format!(
                 "{device_ref} names the AVD `{avd}`, and no emulator answers to that name. \
                  adb lists {serial} as `{state}`, and {serial} did not say which AVD it \
-                 runs, so whether it is `{avd}` is not known.{process} Run the command \
+                 runs{why}, so whether it is `{avd}` is not known.{process} Run the command \
                  again once it says (`adb -s {serial} emu avd name`); if it names another \
                  AVD, yours is not running and `smix sim boot --device {device_ref}` \
                  starts it."
@@ -239,6 +245,7 @@ mod tests {
             serial: "emulator-6612".into(),
             state: "device".into(),
             pid: None,
+            unread: None,
         });
         assert!(!sentence.contains("pid"), "{sentence}");
         assert!(
@@ -256,6 +263,7 @@ mod tests {
             serial: "emulator-6612".into(),
             state: "device".into(),
             pid: Some(4242),
+            unread: None,
         });
         assert!(
             sentence
