@@ -178,9 +178,10 @@ pub(crate) struct FindArgs {
     /// Which element to look for, in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
     /// Refused by name: `find` looks once, and `wait-for` is the command
-    /// that waits.
-    #[arg(long = "timeout-ms", hide = true)]
-    pub(crate) timeout_ms: Option<u64>,
+    /// that waits. Any value, or none, is taken so that every spelling
+    /// reaches the refusal rather than a parse error.
+    #[arg(long = "timeout-ms", hide = true, num_args = 0..=1, default_missing_value = "")]
+    pub(crate) timeout_ms: Option<String>,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
     /// works out the language itself; naming the wrong one does not

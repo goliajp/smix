@@ -164,16 +164,28 @@ fn find(tag: &str, extra: &[&str]) -> (std::process::Output, Vec<String>) {
     (out, asked.methods())
 }
 
+/// A number, a value that is not one, and no value are each refused with
+/// the same sentence, not a parse error.
 #[test]
 fn find_refuses_a_timeout_by_naming_wait_for_and_asks_nothing() {
-    let (out, asked) = find("find-timeout", &["--timeout-ms", "1"]);
-    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    let said = object(&out, "smix find --timeout-ms 1");
-    assert_eq!(said["ok"], false, "{said}");
-    assert_eq!(said["message"], REFUSED, "{said}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(stderr.trim(), format!("error: {REFUSED}"));
-    assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
+    let spellings: [&[&str]; 3] = [
+        &["--timeout-ms", "1"],
+        &["--timeout-ms", "5s"],
+        &["--timeout-ms"],
+    ];
+    let mut refused = 0;
+    for extra in spellings {
+        let (out, asked) = find("find-timeout", extra);
+        assert_eq!(out.status.code(), Some(2), "{extra:?}: {}", text(&out));
+        let said = object(&out, &format!("smix find {}", extra.join(" ")));
+        assert_eq!(said["ok"], false, "{said}");
+        assert_eq!(said["message"], REFUSED, "{said}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.trim(), format!("error: {REFUSED}"));
+        assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
+        refused += 1;
+    }
+    assert_eq!(refused, 3);
 }
 
 #[test]
