@@ -254,18 +254,16 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         assert!(!hint.contains("older"), "{hint}");
     }
     assert_eq!(said.len(), 3);
+    let mut asked = paths(&asked);
+    // the two reads of the tree a named field is looked for in go out
+    // together, in either order
+    for look in [2, 5] {
+        asked[look..look + 2].sort();
+    }
+    let tree = ["/probe/tree", "/tree", "/health"];
     assert_eq!(
-        paths(&asked),
-        [
-            "/press-key",
-            "/health",
-            "/tree",
-            "/probe/tree",
-            "/health",
-            "/tree",
-            "/probe/tree",
-            "/health"
-        ]
+        asked,
+        [&["/press-key", "/health"][..], &tree, &tree].concat()
     );
 }
 
