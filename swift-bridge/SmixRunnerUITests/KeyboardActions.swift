@@ -115,17 +115,37 @@ func invalidateKeyboardFocus() {
   KeyboardCache.shared.invalidate()
 }
 
+/// Look for the typable element `selectorText` names, focus it, and say
+/// where it was found. A focus-tap can hit a vanished element, so the span
+/// is guarded; a look that was caught found nothing. nil scope: the app's
+/// own tree; "all-windows": also a field behind a native modal.
+func smixFocusNamedField(
+  on app: XCUIApplication, selectorText: String, scope: String?, span: String
+) -> FillTargetPolicy.Found {
+  smixGuarded(span) { () -> FillTargetPolicy.Found in
+    let predicate = smixTypablePredicate(for: .text(selectorText))
+    let element = app.descendants(matching: .any).matching(predicate).firstMatch
+    if element.exists {
+      if !element.hasFocus { smixActivate(element) }
+      return .inApp
+    }
+    if scope == "all-windows",
+       let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
+      if !m.hasFocus { smixActivate(m) }
+      return .behindAModal
+    }
+    return .nowhere
+  } ?? .nowhere
+}
+
 func smixFill(
   on app: XCUIApplication, selectorText: String, text: String, scope: String?,
   dispatch: SmixRunnerServer.InputDispatchMode, clearFirst: Bool, typingFrequency: Int
 ) async -> SmixRunnerServer.KeyboardOutcome {
   let t0 = DispatchTime.now()
   // `key-events` skips focus resolution and types into whatever
-  // holds focus. That is the whole point of the mode: it is for
-  // fields the a11y tree cannot address, so resolving through the
-  // a11y tree first would fail for exactly the callers who asked
-  // for it.
-  let resolveFocus = dispatch != .keyEvents
+  // holds focus: it is for fields the a11y tree cannot address.
+  //
   // The selector that names nothing is the one this mode is about,
   // and it was the one excluded from it: `_focused_` skipped focus
   // resolution whatever `dispatch` said, so the documented default
@@ -138,13 +158,13 @@ func smixFill(
   //
   // What counts as evidence is in `FillFocusPolicy`; what is
   // observed is here, because only this side can look.
+  let policyDispatch: FillFocusPolicy.Dispatch
+  switch dispatch {
+  case .keyEvents: policyDispatch = .keyEvents
+  case .auto: policyDispatch = .auto
+  case .a11y: policyDispatch = .a11y
+  }
   if selectorText == "_focused_" {
-    let policyDispatch: FillFocusPolicy.Dispatch
-    switch dispatch {
-    case .keyEvents: policyDispatch = .keyEvents
-    case .auto: policyDispatch = .auto
-    case .a11y: policyDispatch = .a11y
-    }
     // A field tapped a moment ago may not hold focus yet: on a hosted
     // simulator the first field after a cold launch had neither focus
     // nor a keyboard at the one look this used to take. Evidence at the
@@ -177,32 +197,14 @@ func smixFill(
       }
     }
   }
-  if resolveFocus && !selectorText.isEmpty && selectorText != "_focused_" {
-    // Focus-tap can hit a vanished element (same
-    // root cause as tapHandler). Guard the resolve+tap span; a
-    // caught failure leaves the field unfocused and the daemon
-    // send below simply targets whatever is focused (best-effort,
-    // unchanged contract) instead of killing the runner.
-    //
-    // nil scope: default predicate resolution (the SDK posts /fill
-    // with no `?include=`). "all-windows": when the default
-    // predicate (which runs against the modal-masked single
-    // app tree) finds nothing, fall back to the see-through set so
-    // a typable field behind a native modal is still focus-tapped.
-    _ = smixGuarded("fill-focus") { () -> Bool in
-      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
-      var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
-      if !element.exists {
-        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
-      }
-      if element.exists {
-        if !element.hasFocus { smixActivate(element) }
-      } else if scope == "all-windows",
-                let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
-        if !m.hasFocus { smixActivate(m) }
-      }
-      return true
-    }
+  // A field named and not on screen is not found: nothing else is
+  // focused in its place (`FillTargetPolicy`).
+  if FillTargetPolicy.looksForTheField(selectorText: selectorText, dispatch: policyDispatch),
+     FillTargetPolicy.decide(
+       smixFocusNamedField(on: app, selectorText: selectorText, scope: scope, span: "fill-focus"))
+       == .notFound
+  {
+    return .notFound
   }
   let t1 = DispatchTime.now()
   do {
@@ -244,25 +246,12 @@ func smixClear(
   on app: XCUIApplication, selectorText: String, scope: String?
 ) async -> SmixRunnerServer.KeyboardOutcome {
   let t0 = DispatchTime.now()
-  if !selectorText.isEmpty && selectorText != "_focused_" {
-    // Guard the focus-tap span (vanished-element safe).
-    // nil scope: default resolution (the SDK posts /clear with no
-    // `?include=`).
-    // "all-windows": see-through fallback when the masked single
-    // app tree yields nothing (mirrors fillHandler).
-    _ = smixGuarded("clear-focus") { () -> Bool in
-      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
-      var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
-      if !element.exists {
-        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
-      }
-      if element.exists && !element.hasFocus { smixActivate(element) }
-      else if !element.exists, scope == "all-windows",
-              let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
-        if !m.hasFocus { smixActivate(m) }
-      }
-      return true
-    }
+  if FillTargetPolicy.namesAField(selectorText),
+     FillTargetPolicy.decide(
+       smixFocusNamedField(on: app, selectorText: selectorText, scope: scope, span: "clear-focus"))
+       == .notFound
+  {
+    return .notFound
   }
   // Proportional delete count. Previously we always
   // sent max(value.count, 64) deletes = ~640ms minimum at

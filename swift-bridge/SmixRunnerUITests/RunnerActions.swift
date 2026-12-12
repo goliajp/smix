@@ -41,7 +41,8 @@ struct RunnerActions {
     // faster than XCUIElement.typeText (which does per-char roundtrips
     // through the test target's main thread). For a non-`_focused_`
     // selector, the handler first taps the matching typable element to
-    // give it focus, then submits the string to the daemon.
+    // give it focus, then submits the string to the daemon; with no
+    // matching element it answers not found and types nothing.
   var fillHandler: SmixRunnerServer.FillHandler {
     { selectorText, text, scope, dispatch, clearFirst, typingFrequency in
       let app = await resolveApp()  // Per-request target-app rebind.
