@@ -38,26 +38,24 @@ mod tests {
         (read.expect("never fails"), looks.get())
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn no_timeout_is_one_look_whatever_was_read() {
         assert_eq!(looked(0, 3).await, (1, 1));
         assert_eq!(looked(0, 1).await, (1, 1));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_timeout_looks_until_the_target_is_there() {
-        let began = std::time::Instant::now();
+        let began = tokio::time::Instant::now();
         assert_eq!(looked(1000, 3).await, (3, 3));
-        assert!(began.elapsed() >= Duration::from_millis(200));
+        assert_eq!(began.elapsed(), Duration::from_millis(200));
     }
 
-    #[tokio::test]
+    /// A look every 100 ms from 0 to 1000 ms inclusive.
+    #[tokio::test(start_paused = true)]
     async fn a_target_that_never_comes_is_looked_for_until_the_timeout() {
-        let began = std::time::Instant::now();
-        let (read, looks) = looked(1000, u32::MAX).await;
-        assert_eq!(read, looks);
-        // a look every 100 ms, fewer when a look is slow
-        assert!((2..=11).contains(&looks), "{looks} looks");
-        assert!(began.elapsed() >= Duration::from_millis(1000));
+        let began = tokio::time::Instant::now();
+        assert_eq!(looked(1000, u32::MAX).await, (11, 11));
+        assert_eq!(began.elapsed(), Duration::from_millis(1000));
     }
 }

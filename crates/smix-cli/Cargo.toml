@@ -64,6 +64,7 @@ criterion.workspace = true
 smix-fixture.workspace = true
 smix-metro-log.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]
 name = "perf_gate"
