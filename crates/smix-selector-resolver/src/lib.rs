@@ -222,9 +222,9 @@ impl ResolverContext {
                 Self::compile_modifiers(modifiers, out)
             }
             Selector::AnchorRelative { anchor, .. } => {
-                // The adapter dispatches AnchorRelative directly via
-                // App::find_norm_coord(anchor) + tap_at_norm_coord, never
-                // calls resolver on the AnchorRelative itself. But the
+                // The anchor is read through smix_driver::locate_for and
+                // the shifted point tapped with tap_at_norm_coord; the
+                // resolver is never called on the AnchorRelative itself. But the
                 // ANCHOR sub-selector reaches the resolver through SDK
                 // App::find — must compile its patterns recursively.
                 Self::compile_selector(anchor, out)

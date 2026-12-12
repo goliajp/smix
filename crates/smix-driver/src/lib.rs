@@ -119,6 +119,7 @@ pub use smix_selector::match_text_compiled as _match_text_compiled_reexport;
 // Cross-platform Driver trait + Android-ready architecture
 
 mod aim;
+pub mod anchored;
 mod android;
 mod android_aim;
 mod android_input;
@@ -138,7 +139,7 @@ pub mod poll;
 mod system_ui;
 pub(crate) use aim::{RunnerFrame, aim_in, element_not_found, hit_element, settle_reading};
 pub use landing::{Aimed, ChainCoverage, landing_outcome, tap_landed_within, verdict_reader};
-pub use locate::locate;
+pub use locate::{NotThere, Places, locate_all_for, locate_for};
 mod ios;
 mod ios_point;
 mod refusal_hint;

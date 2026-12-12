@@ -27,12 +27,6 @@ impl AppLike for App {
     ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
         App::find_by_text_ocr(self, text, locales).await
     }
-    async fn find_norm_coord(
-        &self,
-        selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        App::find_norm_coord(self, selector).await
-    }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         App::webview_eval(self, js).await
     }
@@ -196,6 +190,9 @@ impl AppLike for App {
     }
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
         App::tree(self).await
+    }
+    async fn place_tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        smix_driver::Places::tree(self).await
     }
     async fn clear_app_data(&self) -> Result<(), ExpectationFailure> {
         App::clear_app_data(self).await.map(|_wall_ms| ())

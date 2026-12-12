@@ -123,12 +123,6 @@ impl AppLike for MockApp {
             h: 0.05,
         }))
     }
-    async fn find_norm_coord(
-        &self,
-        _selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        Ok(Some((0.5, 0.5)))
-    }
     /// A tree with one named box in it.
     ///
     /// `swipe: { over: … }` resolves both ends inside a named element,
@@ -168,6 +162,13 @@ impl AppLike for MockApp {
                 children,
             }
         }
+        // the anchored examples' anchors are named by their words, and
+        // an anchor is read from the tree like any element
+        let showing = |words: &str| smix_sdk::A11yNode {
+            identifier: None,
+            label: Some(words.into()),
+            ..box_named(words, Vec::new())
+        };
         // `btn-ptz-stop` is the guide's `rememberBounds` /
         // `assertBoundsUnchanged` example, which measures a named
         // element's box the same way; `summary-card` is the element the
@@ -190,6 +191,9 @@ impl AppLike for MockApp {
                 box_named("done_column", Vec::new()),
                 box_named("split_divider", Vec::new()),
                 box_named("weather_widget", Vec::new()),
+                showing("Settings"),
+                showing("Header bar"),
+                showing("Header"),
             ],
         ))
     }

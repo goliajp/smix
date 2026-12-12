@@ -292,9 +292,16 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // removed changes the second number
     // 182: the 181 counted when the cause was added, and the failure for a
     // tapped field that took no keyboard focus, which spreads `Unknown`
+    // 184: one more when one look for every gesture's places replaced the
+    // per-gesture loops, and the failure for a place read from a tree
+    // without an app frame, which spreads `Unknown` as the per-driver
+    // centre did
+    // 183: one fewer when a place missed in the last pass is built where
+    // the pass holds the tree it read, so no arm is left for a tree target
+    // without one
     assert_eq!(
         (named, spread),
-        (1, 182),
+        (1, 183),
         "literals that name the cause, and that spread it"
     );
     assert!(

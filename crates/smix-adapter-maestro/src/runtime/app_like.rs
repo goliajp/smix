@@ -49,13 +49,6 @@ pub trait AppLike: Send + Sync {
         locales: &[String],
     ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure>;
 
-    /// Find a selector's centroid as viewport-normalized
-    /// `(nx, ny)`. Mirrors [`App::find_norm_coord`].
-    async fn find_norm_coord(
-        &self,
-        selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure>;
-
     /// Eval JS via fixture-side WKWebView bridge.
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure>;
     /// Type text into the matched field. Mirrors [`App::fill`].
@@ -239,6 +232,11 @@ pub trait AppLike: Send + Sync {
     /// call keep compiling without changes.
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
         Err(cannot("AppLike::tree not implemented on this backend"))
+    }
+    /// The tree a gesture's place is read from: on iOS, the SDK's asks a
+    /// read lost in transport again, as a find does.
+    async fn place_tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        self.tree().await
     }
     /// Write a literal to device pasteboard.
     /// Mirrors [`App::set_clipboard`].

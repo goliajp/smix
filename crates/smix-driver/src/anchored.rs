@@ -5,9 +5,13 @@
 //! (`dy: 119`) or in anchor heights (`dy: 1.12`) touched the bottom edge
 //! and reported success; a consumer found both touching nothing.
 
+use smix_error::{Cause, FailureCode};
+use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+
 /// The point `(dx, dy)` from the anchor's centre, or why there is none:
 /// a point off the screen is not touched at the edge instead.
-pub(crate) fn anchored_point(anchor: (f64, f64), dx: f64, dy: f64) -> Result<(f64, f64), String> {
+pub fn anchored_point(anchor: (f64, f64), dx: f64, dy: f64) -> Result<(f64, f64), String> {
     let (nx, ny) = (anchor.0 + dx, anchor.1 + dy);
     if (0.0..=1.0).contains(&nx) && (0.0..=1.0).contains(&ny) {
         return Ok((nx, ny));
@@ -21,20 +25,25 @@ pub(crate) fn anchored_point(anchor: (f64, f64), dx: f64, dy: f64) -> Result<(f6
     ))
 }
 
-/// [`anchored_point`] as a step's result: a refused point fails the step.
-pub(crate) fn point(
+/// [`anchored_point`] as a failure: a refused point is `NotVisible`, the
+/// flow's own mistake, naming `target`.
+///
+/// # Errors
+///
+/// When `(dx, dy)` from the anchor's centre is off the screen.
+pub fn point(
     anchor: (f64, f64),
     dx: f64,
     dy: f64,
-    selector: &smix_sdk::Selector,
-) -> Result<(f64, f64), crate::runtime::RunError> {
+    target: &Selector,
+) -> Result<(f64, f64), ExpectationFailure> {
     anchored_point(anchor, dx, dy).map_err(|message| {
-        crate::runtime::RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
-            code: Some(smix_sdk::FailureCode::NotVisible),
+        ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::NotVisible),
             message,
-            selector: Some(selector.clone()),
-            ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
-        }))
+            selector: Some(target.clone()),
+            ..FailureInit::caused_by(Cause::Flow)
+        })
     })
 }
 

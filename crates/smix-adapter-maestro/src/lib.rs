@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use std::path::PathBuf;
 
-mod anchored;
 mod animations;
 mod annotate_bridge;
 mod app_log;

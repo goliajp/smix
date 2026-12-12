@@ -41,8 +41,6 @@ enum MockCall {
     ClearUserDefaults(String, Vec<String>),
     /// `App::find_by_text_ocr(text, locales)` (OCR sense layer).
     FindByTextOcr(String, Vec<String>),
-    /// `App::find_norm_coord(selector)` (anchor resolution).
-    FindNormCoord(Selector),
     /// `App::webview_eval(js)` (Option A debug bridge).
     WebViewEval(String),
     /// `App::go_back` — navigation back, NOT a keystroke.
@@ -208,10 +206,8 @@ struct MockApp {
     /// Canned return for `find_by_text_ocr`. None = OCR miss
     /// (default). Tests set via `set_ocr_result(Some(OcrFrame{...}))`.
     ocr_result: Mutex<Option<smix_sdk::OcrFrame>>,
-    /// Canned return for `find_norm_coord` (used by
-    /// AnchorRelative). Default `Some((0.5, 0.5))` (center) so adapter
-    /// dispatch always finds an anchor unless tests override.
-    anchor_coord: Mutex<Option<(f64, f64)>>,
+    /// How many `find_by_text_ocr` calls read nothing before `ocr_result`.
+    ocr_misses: Mutex<usize>,
     /// Canned return for `webview_eval`. Defaults to JSON
     /// `null`; tests set via `with_webview_result(serde_json::json!(...))`.
     webview_result: Mutex<serde_json::Value>,
@@ -259,6 +255,10 @@ struct MockApp {
     last_screenshot_check: Mutex<Option<(smix_sdk::ScreenshotCompare, Option<smix_sdk::CropTo>)>>,
     /// When set, `scroll` fails with this code.
     scroll_failure: Mutex<Option<FailureCode>>,
+    /// How many times `tree` was read.
+    tree_reads: Mutex<usize>,
+    /// When set, the tree's root has no area: the app frame is unknown.
+    app_frame_unknown: Mutex<bool>,
 }
 
 impl MockApp {
@@ -278,7 +278,7 @@ impl MockApp {
             find_visible_n_times: Mutex::new(HashMap::new()),
             clipboard: Mutex::new(String::new()),
             ocr_result: Mutex::new(None),
-            anchor_coord: Mutex::new(Some((0.5, 0.5))),
+            ocr_misses: Mutex::new(0),
             webview_result: Mutex::new(serde_json::Value::Null),
             screenshot_frames: Mutex::new(Vec::new()),
             screenshot_calls: Mutex::new(0),
@@ -295,6 +295,8 @@ impl MockApp {
             last_masks: Mutex::new(Vec::new()),
             last_screenshot_check: Mutex::new(None),
             scroll_failure: Mutex::new(None),
+            tree_reads: Mutex::new(0),
+            app_frame_unknown: Mutex::new(false),
         }
     }
 
@@ -535,17 +537,12 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(code.usual_cause())
             }));
         }
+        let mut misses = self.ocr_misses.lock().unwrap();
+        if *misses > 0 {
+            *misses -= 1;
+            return Ok(None);
+        }
         Ok(*self.ocr_result.lock().unwrap())
-    }
-    async fn find_norm_coord(
-        &self,
-        selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(MockCall::FindNormCoord(selector.clone()));
-        Ok(*self.anchor_coord.lock().unwrap())
     }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         self.calls
@@ -961,6 +958,7 @@ impl AppLike for MockApp {
     /// backend", which says the mock is thin rather than that the verb
     /// is wrong. The two look the same from a red test.
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        *self.tree_reads.lock().unwrap() += 1;
         fn node(
             id: Option<&str>,
             b: smix_sdk::Rect,
@@ -1009,7 +1007,12 @@ impl AppLike for MockApp {
             let x = if made.elapsed() < after { 880.0 } else { 940.0 };
             children.push(node(Some("fab"), r(x, 800.0, 100.0, 100.0), vec![]));
         }
-        Ok(node(None, r(0.0, 0.0, 1000.0, 1000.0), children))
+        let side = if *self.app_frame_unknown.lock().unwrap() {
+            0.0
+        } else {
+            1000.0
+        };
+        Ok(node(None, r(0.0, 0.0, side, side), children))
     }
 
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
@@ -4818,6 +4821,134 @@ async fn drag_from_a_missing_element_sends_nothing() {
     assert!(
         drags(&app).is_empty(),
         "no drag from the middle of the screen instead"
+    );
+}
+
+/// A flow drag over a tree without an app frame looks for the usual bound
+/// and then says its end was not found, the flow's own failure, as it did
+/// before the ends were read in one look; the one look alone would fail at
+/// once with a driver error.
+#[tokio::test]
+async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_bound() {
+    let app = MockApp::new();
+    *app.app_frame_unknown.lock().unwrap() = true;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { id: \"fixture-input\" }, to: \"50%,8%\" }\n",
+    )
+    .unwrap();
+    let began = std::time::Instant::now();
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(
+        (failure.code, failure.cause),
+        (FailureCode::ElementNotFound, smix_sdk::Cause::Flow),
+        "{}",
+        failure.message
+    );
+    assert!(
+        failure
+            .message
+            .ends_with("drag from { id=\"fixture-input\" }: UnknownAppFrame"),
+        "{}",
+        failure.message
+    );
+    assert!(
+        began.elapsed() >= smix_driver::TargetLook::usual(),
+        "looked for {:?}",
+        began.elapsed()
+    );
+    assert!(*app.tree_reads.lock().unwrap() > 1);
+    assert!(drags(&app).is_empty());
+}
+
+/// Two `ocrText` ends are looked for for the usual bound, as before the
+/// drag read both ends in one pass: the text first read at the fifth
+/// recognition is still dragged between.
+#[tokio::test]
+async fn a_drag_between_two_texts_waits_for_a_text_that_comes_late() {
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    *app.ocr_misses.lock().unwrap() = 4;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { ocrText: \"Remove\" }, to: { ocrText: \"Bin\" } }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("the late text is waited for");
+    assert_eq!(drags(&app).len(), 1);
+}
+
+/// Both ends are read in every pass: an `ocrText` end that is there is
+/// read again with every tree read for the end that is not.
+#[tokio::test]
+async fn a_drag_reads_both_ends_in_every_pass_until_the_bound() {
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { ocrText: \"Remove\" }, to: { id: \"never-there\" } }\n",
+    )
+    .unwrap();
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("drag to"), "{err}");
+    let ocr_reads = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, MockCall::FindByTextOcr(..)))
+        .count();
+    let tree_reads = *app.tree_reads.lock().unwrap();
+    assert!(tree_reads > 1, "{tree_reads}");
+    assert_eq!(ocr_reads, tree_reads);
+    assert!(drags(&app).is_empty());
+}
+
+/// The anchor is read from the tree: `fixture-input`'s centre is
+/// (0.5, 0.4) of the mock's screen.
+#[tokio::test]
+async fn an_anchored_tap_touches_the_anchor_s_centre_moved_by_the_offset() {
+    let app = MockApp::new();
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- tapOn: { anchored: { anchor: { id: fixture-input }, dx: 0.1, dy: 0.05 } }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let touched: Vec<(f64, f64)> = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|c| match c {
+            MockCall::TapAtCoord(x, y) => Some((*x, *y)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(touched.len(), 1, "{touched:?}");
+    let (nx, ny) = touched[0];
+    assert!(
+        (nx - 0.6).abs() < 1e-9 && (ny - 0.45).abs() < 1e-9,
+        "{nx} {ny}"
     );
 }
 

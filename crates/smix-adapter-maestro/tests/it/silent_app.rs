@@ -64,14 +64,6 @@ impl AppLike for SilentMockApp {
     ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
         Ok(None)
     }
-    async fn find_norm_coord(
-        &self,
-        _: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        // SilentMockApp: pretend anchor resolves at center; corpus_full
-        // exercises yaml shape coverage, not anchor coord precision.
-        Ok(Some((0.5, 0.5)))
-    }
     async fn webview_eval(&self, _: &str) -> Result<serde_json::Value, ExpectationFailure> {
         // SilentMockApp: webview_eval not used in corpus_full yaml coverage.
         Ok(serde_json::Value::Null)

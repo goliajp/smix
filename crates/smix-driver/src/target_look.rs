@@ -45,6 +45,19 @@ impl TargetLook {
         TargetLook::Tree.default_bound()
     }
 
+    /// How long a gesture over several targets looks when its caller does
+    /// not say: the longest default among them; zero when every one is a
+    /// point.
+    #[must_use]
+    pub fn for_all(targets: &[&Selector]) -> Duration {
+        targets
+            .iter()
+            .filter_map(|t| TargetLook::of(t))
+            .map(TargetLook::default_bound)
+            .max()
+            .unwrap_or(Duration::ZERO)
+    }
+
     /// Where a tap on `selector` looks for it; `None` for a point, which is
     /// touched where it is and not looked for.
     #[must_use]
@@ -62,5 +75,25 @@ impl TargetLook {
             | Selector::AnchorRelative { .. }
             | Selector::Fallback { .. } => Some(TargetLook::Tree),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn several_targets_look_as_long_as_the_longest_and_points_not_at_all() {
+        let id = Selector::Id {
+            id: "a".into(),
+            modifiers: smix_selector::Modifiers::default(),
+        };
+        let ocr: Selector =
+            serde_json::from_value(serde_json::json!({ "ocrText": "Go" })).expect("ocrText");
+        let point = Selector::Point { nx: 0.5, ny: 0.5 };
+        assert_eq!(TargetLook::for_all(&[&point, &point]), Duration::ZERO);
+        assert_eq!(TargetLook::for_all(&[&ocr, &point]), Duration::ZERO);
+        assert_eq!(TargetLook::for_all(&[&point, &id]), TargetLook::usual());
+        assert_eq!(TargetLook::for_all(&[&ocr, &id]), TargetLook::usual());
     }
 }

@@ -3,26 +3,6 @@
 use crate::runtime::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
-    /// One end of a drag: a point as it is, an `ocrText` or an anchor plus
-    /// a shift as the point it reads to, an element as its centre.
-    pub(crate) async fn drag_end(
-        &mut self,
-        sel: &Selector,
-        end: &str,
-    ) -> Result<(f64, f64), RunError> {
-        let sel = self.desugar_localized_text(sel).into_owned();
-        if let Some(at) = self
-            .point_for_unreadable(&sel, smix_driver::TargetLook::usual())
-            .await?
-        {
-            return Ok(at);
-        }
-        Ok(
-            crate::drag::element_centre(self.app, &sel, end, smix_driver::TargetLook::usual())
-                .await?,
-        )
-    }
-
     /// Where on screen a selector the tree cannot read points to, waited
     /// for: a point as it is, `ocrText:` the middle of the words it
     /// recognises, an anchor plus a shift the anchor moved by it. `None`
@@ -30,6 +10,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// tree: there is nothing here to wait for, and waiting the whole
     /// budget first held a long press by id 5 s before it began to look.
     /// `None` after the budget: the form was read and nothing was there.
+    /// An anchored point off the screen is an error at once.
     pub(crate) async fn point_for_unreadable(
         &mut self,
         sel: &Selector,
@@ -38,52 +19,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if !names_a_point_off_the_tree(sel) {
             return Ok(None);
         }
-        let budget = smix_driver::poll::Budget::new(budget);
-        loop {
-            let look = budget.look();
-            if let Some(point) = self.point_for_unreadable_once(sel).await? {
-                return Ok(Some(point));
-            }
-            if budget.spent_by(look) {
-                return Ok(None);
-            }
-            tokio::time::sleep(Duration::from_millis(250)).await;
-        }
-    }
-
-    /// One look. The polling wrapper above is what the verbs use:
-    /// every tree-based verb has an implicit wait, and an OCR branch
-    /// that snapshots once would make the same step flakier for having
-    /// been given a form it can read — measured, `assertVisible` with
-    /// `ocrText:` missed text that `extendedWaitUntil` found on the
-    /// same screen because one polled and the other did not.
-    pub(crate) async fn point_for_unreadable_once(
-        &mut self,
-        sel: &Selector,
-    ) -> Result<Option<(f64, f64)>, RunError> {
-        match sel {
-            Selector::Point { nx, ny } => Ok(Some((*nx, *ny))),
-            Selector::OcrText {
-                ocr_text, locales, ..
-            } => {
-                let eff: Vec<String> = if locales.is_empty() {
-                    vec![self.last_locale.clone()]
-                } else {
-                    locales.clone()
-                };
-                Ok(self
-                    .app
-                    .find_by_text_ocr(ocr_text, &eff)
-                    .await?
-                    .map(|frame| (frame.mid_x(), frame.mid_y())))
-            }
-            Selector::AnchorRelative { anchor, dx, dy } => self
-                .app
-                .find_norm_coord(anchor)
-                .await?
-                .map(|at| crate::anchored::point(at, *dx, *dy, sel))
-                .transpose(),
-            _ => Ok(None),
+        let sel = self.with_session_locale(sel);
+        match smix_driver::locate_for(&crate::drag::Through(self.app), &sel, budget).await {
+            Ok(at) => Ok(Some(at)),
+            Err(e) if e.code == FailureCode::ElementNotFound => Ok(None),
+            Err(e) => Err(RunError::Sdk(e)),
         }
     }
 
@@ -342,8 +282,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 duration_ms,
                 release_ms,
             }) => {
-                let a = self.drag_end(from, "from").await?;
-                let b = self.drag_end(to, "to").await?;
+                let ends = [from, to]
+                    .map(|end| self.with_session_locale(self.desugar_localized_text(end).as_ref()));
+                let [a, b] = crate::drag::ends_at(self.app, &ends).await?;
                 let drag = smix_input::Drag::new(a, b)
                     .with_hold_ms(*hold_ms)
                     .with_duration_ms(*duration_ms)

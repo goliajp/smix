@@ -82,9 +82,9 @@ impl IosDriver {
 
     /// Resolve selector → its centroid as viewport-normalized
     /// `(nx, ny)` in `[0, 1]`. `None` when selector resolves no node OR
-    /// the matched node has an empty / offscreen frame. Used by adapter
-    /// AnchorRelative dispatch to find an anchor's center before adding
-    /// a `(dx, dy)` shift.
+    /// the matched node has an empty / offscreen frame. An anchored
+    /// point's anchor is not read here: it is read through
+    /// [`crate::locate_for`].
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,

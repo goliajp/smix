@@ -18,13 +18,15 @@ fn refused(message: String) -> ExpectationFailure {
 
 impl App {
     /// Where `target` is on the screen, as shares of it
-    /// ([`smix_driver::locate`]).
+    /// ([`smix_driver::locate_for`]), looked for as long as a tap on it
+    /// would be.
     ///
     /// # Errors
     ///
     /// `ElementNotFound`, with what is on screen, when nothing matches.
     pub async fn locate(&self, target: &Selector) -> Result<(f64, f64), ExpectationFailure> {
-        smix_driver::locate(self.driving()?, target).await
+        let bound = smix_driver::TargetLook::for_all(&[target]);
+        smix_driver::locate_for(self.driving()?, target, bound).await
     }
 
     /// Press at `drag.from`, hold, move to `drag.to`, rest, lift.
@@ -49,7 +51,8 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Either end not found ([`Self::locate`]), or the drag's own failure.
+    /// Either end not found, its message beginning `drag from` or
+    /// `drag to`, or the drag's own failure.
     pub async fn drag_between(
         &self,
         from: &Selector,
@@ -58,11 +61,31 @@ impl App {
         duration_ms: u64,
         release_ms: u64,
     ) -> Result<Drag, ExpectationFailure> {
-        let drag = Drag::new(self.locate(from).await?, self.locate(to).await?)
+        let bound = smix_driver::TargetLook::for_all(&[from, to]);
+        let [at_from, at_to] = smix_driver::locate_all_for(self.driving()?, [from, to], bound)
+            .await
+            .map_err(|e| e.as_drag_end([from, to]))?;
+        let drag = Drag::new(at_from, at_to)
             .with_hold_ms(hold_ms)
             .with_duration_ms(duration_ms)
             .with_release_ms(release_ms);
         self.drag(&drag).await?;
         Ok(drag)
+    }
+}
+
+/// An app as what a gesture's place is read through: its driver's tree
+/// read, transport retry included, and its text recognition.
+#[async_trait::async_trait]
+impl smix_driver::Places for App {
+    async fn tree(&self) -> Result<smix_screen::A11yNode, ExpectationFailure> {
+        smix_driver::Places::tree(self.driving()?).await
+    }
+    async fn text_by_ocr(
+        &self,
+        text: &str,
+        locales: &[String],
+    ) -> Result<Option<smix_runner_client::OcrFrame>, ExpectationFailure> {
+        self.find_by_text_ocr(text, locales).await
     }
 }

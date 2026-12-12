@@ -169,8 +169,9 @@ impl App {
     /// visible text" scenarios.
     ///
     /// Find a selector's centroid as viewport-normalized `(nx, ny)`.
-    /// Used by adapter AnchorRelative dispatch. Returns `None` when
-    /// the selector resolves no node / empty frame.
+    /// Returns `None` when the selector resolves no node / empty frame.
+    /// An anchored point's anchor is not read here: it is read through
+    /// `smix_driver::locate_for`.
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,
@@ -322,7 +323,8 @@ impl App {
     /// Swipe one gesture anchored at an element: the gesture starts from
     /// the selector's resolved centroid instead of the viewport centre.
     ///
-    /// Composite of [`Self::find_norm_coord`] + [`Self::swipe_at_coord`].
+    /// The anchor is looked for for the usual bound
+    /// ([`smix_driver::TargetLook::usual`]), then [`Self::swipe_at_coord`].
     /// [`Self::swipe_once`] and [`Self::scroll_screen`] always start at
     /// the viewport centre; this is how a caller says "drag this row".
     ///
@@ -333,21 +335,18 @@ impl App {
         direction: SwipeDirection,
         from: &Selector,
     ) -> Result<(), ExpectationFailure> {
-        let Some(start) = self.find_norm_coord(from).await? else {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!(
-                    "swipe_from({direction}): anchor selector resolved no element with a frame"
-                ),
-                selector: Some(from.clone()),
-                hint: Some(
-                    "the anchor must be on screen and have a non-empty frame; \
+        let start =
+            smix_driver::locate_for(self.driving()?, from, smix_driver::TargetLook::usual())
+                .await
+                .map_err(|mut e| {
+                    e.message = format!("swipe_from({direction}): {}", e.message);
+                    e.hint = Some(
+                        "the anchor must be on screen and have a non-empty frame; \
                      use swipe_once() for a viewport-centred swipe"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            }));
-        };
+                            .into(),
+                    );
+                    e
+                })?;
         self.swipe_at_coord(start, direction.finger_end_from(start))
             .await
     }

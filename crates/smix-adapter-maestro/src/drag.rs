@@ -9,7 +9,7 @@
 //!     release: 300                   # ms resting before the lift
 //! ```
 
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_norway::{Mapping, Value};
 use smix_input::Drag;
@@ -91,39 +91,120 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
     }))
 }
 
-/// The centre of the element `sel` names, looked for until `budget` runs
-/// out, as every tree-based verb waits.
-pub(crate) async fn element_centre<A: AppLike + ?Sized>(
-    app: &A,
-    sel: &Selector,
-    end: &str,
-    budget: Duration,
-) -> Result<(f64, f64), ExpectationFailure> {
-    match sel {
-        // Read as points before this is reached; here, nothing matched.
-        Selector::OcrText { .. } | Selector::AnchorRelative { .. } => {
-            return Err(not_found(sel, end, "nothing on screen read as it"));
-        }
-        Selector::Text { .. }
-        | Selector::Id { .. }
-        | Selector::Label { .. }
-        | Selector::Role { .. }
-        | Selector::Focused { .. }
-        | Selector::Anchor { .. }
-        | Selector::LocalizedText { .. }
-        | Selector::Point { .. }
-        | Selector::Fallback { .. } => {}
+/// A flow's app as what a place is read through.
+pub(crate) struct Through<'a, A: AppLike + ?Sized>(pub(crate) &'a A);
+
+#[async_trait::async_trait]
+impl<A: AppLike + ?Sized> smix_driver::Places for Through<'_, A> {
+    async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        self.0.place_tree().await
     }
-    let budget = smix_driver::poll::Budget::new(budget);
+    async fn text_by_ocr(
+        &self,
+        text: &str,
+        locales: &[String],
+    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+        self.0.find_by_text_ocr(text, locales).await
+    }
+}
+
+/// Where a flow drag's two ends are, looked for together.
+///
+/// A tree without an app frame is looked at again until the bound is
+/// spent and then said as that end not found, as a flow drag always has;
+/// `locate_all_for` fails on such a tree at once, which the other callers
+/// of a place keep.
+pub(crate) async fn ends_at<A: AppLike + ?Sized>(
+    app: &A,
+    ends: &[Selector; 2],
+) -> Result<[(f64, f64); 2], ExpectationFailure> {
+    let framed = Framed {
+        app,
+        unframed: AtomicBool::new(false),
+    };
+    let budget = smix_driver::poll::Budget::new(looked_for(ends));
     loop {
         let look = budget.look();
-        let tree = app.tree().await?;
-        match smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, sel, (0.5, 0.5)) {
+        let left = budget.limit().saturating_sub(budget.elapsed());
+        match smix_driver::locate_all_for(&framed, [&ends[0], &ends[1]], left).await {
             Ok(at) => return Ok(at),
-            Err(e) if budget.spent_by(look) => return Err(not_found(sel, end, &format!("{e:?}"))),
-            Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+            Err(e) if framed.had_no_frame(&ends[e.which], &e.failure) => {
+                if budget.spent_by(look) {
+                    let end = if e.which == 0 { "from" } else { "to" };
+                    return Err(not_found(&ends[e.which], end, "UnknownAppFrame"));
+                }
+                tokio::time::sleep(budget.pause()).await;
+            }
+            Err(e) => return Err(end_not_found(ends, e)),
         }
     }
+}
+
+/// A flow's app read for a drag, noting whether the latest tree it read
+/// had no app frame.
+struct Framed<'a, A: AppLike + ?Sized> {
+    app: &'a A,
+    unframed: AtomicBool,
+}
+
+impl<A: AppLike + ?Sized> Framed<'_, A> {
+    /// Whether `failure`, for `end`, is the latest tree having no app frame.
+    /// A tree end fails this way only on a tree read in the same pass; a
+    /// read that failed, an anchor's shift off the screen (only on a tree
+    /// with a frame) and a chain (refused before any read) leave the note
+    /// unset.
+    fn had_no_frame(&self, end: &Selector, failure: &ExpectationFailure) -> bool {
+        matches!(
+            smix_driver::TargetLook::of(end),
+            Some(smix_driver::TargetLook::Tree)
+        ) && failure.code == FailureCode::DriverError
+            && self.unframed.load(Ordering::Relaxed)
+    }
+}
+
+#[async_trait::async_trait]
+impl<A: AppLike + ?Sized> smix_driver::Places for Framed<'_, A> {
+    async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        let read = self.app.place_tree().await;
+        let unframed = read.as_ref().is_ok_and(|t| {
+            matches!(
+                smix_host_coord_resolver::norm_box(t.bounds, t.bounds),
+                Err(smix_host_coord_resolver::HostResolveError::UnknownAppFrame)
+            )
+        });
+        self.unframed.store(unframed, Ordering::Relaxed);
+        read
+    }
+    async fn text_by_ocr(
+        &self,
+        text: &str,
+        locales: &[String],
+    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+        self.app.find_by_text_ocr(text, locales).await
+    }
+}
+
+/// How long a flow's drag looks for its ends: the usual bound when either
+/// end is looked for, an `ocrText:` one included; zero for two points.
+fn looked_for(ends: &[Selector; 2]) -> std::time::Duration {
+    if ends
+        .iter()
+        .all(|e| smix_driver::TargetLook::of(e).is_none())
+    {
+        std::time::Duration::ZERO
+    } else {
+        smix_driver::TargetLook::usual()
+    }
+}
+
+/// A drag's end that was not there named as that end; any other failure
+/// (a read that failed, an anchored point off the screen) as it is.
+fn end_not_found(ends: &[Selector; 2], e: smix_driver::NotThere) -> ExpectationFailure {
+    if e.failure.code != FailureCode::ElementNotFound {
+        return e.failure;
+    }
+    let end = if e.which == 0 { "from" } else { "to" };
+    not_found(&ends[e.which], end, &e.failure.message)
 }
 
 fn not_found(sel: &Selector, end: &str, why: &str) -> ExpectationFailure {

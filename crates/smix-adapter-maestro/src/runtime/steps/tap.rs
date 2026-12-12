@@ -77,14 +77,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // AnchorRelative bypasses the resolver: the target has no a11y
         // form of its own, only the anchor does, so the touch goes to the
         // anchor's centre plus (dx, dy) — refused when that is off screen.
-        if let Selector::AnchorRelative { anchor, dx, dy } = selector {
-            return match self.app.find_norm_coord(anchor).await? {
-                Some(at) => {
-                    let (nx, ny) = crate::anchored::point(at, *dx, *dy, selector)?;
+        if let Selector::AnchorRelative { anchor, .. } = selector {
+            let target = crate::drag::Through(self.app);
+            return match smix_driver::locate_for(&target, selector, Duration::ZERO).await {
+                Ok((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
                 }
-                None => {
+                Err(e) if e.code != FailureCode::ElementNotFound => Err(RunError::Sdk(e)),
+                Err(_) => {
                     if optional {
                         Ok(RunStepReport::Skipped {
                             reason: format!(
