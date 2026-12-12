@@ -308,10 +308,8 @@ pub(crate) enum Cmd {
     /// `smix system-popups` output (popup `id` + one of its buttons'
     /// `id`). Errors when the popup or button no longer exists.
     SystemPopupAction {
-        /// Which popup, as `smix system-popups` reports it.
-        popup_id: String,
-        /// Which button on it, as that same listing reports it.
-        button_id: String,
+        #[command(flatten)]
+        popup: PopupActionArgs,
         #[command(flatten)]
         target: runner_target::RunnerTarget,
     },

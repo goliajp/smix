@@ -167,6 +167,14 @@ number has to be converted, not only the flag:
 
 `smix lease acquire --wait` is a switch, not a duration, and keeps its name.
 
+`smix sim notification tap` and `smix system-popup-action` gained
+`--timeout-ms`: how long to look for the notification or the popup before
+acting, every 100 ms. Without it each reads its list once, as in 26. `smix
+find` looks once and refuses `--timeout-ms` with exit 2 and the sentence
+``find looks once and takes no --timeout-ms; to wait for an element use
+`smix wait-for <selector> --timeout-ms <ms>` ``; a script that wants to wait
+for an element uses `wait-for`.
+
 ### Commands merged, renamed and removed
 
 | 26 | 27 |

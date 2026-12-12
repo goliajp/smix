@@ -68,6 +68,27 @@ pub(crate) struct TapArgs {
     pub(crate) then_screenshot: Option<PathBuf>,
 }
 
+/// How long a command looks for what it acts on before acting.
+#[derive(clap::Args, Debug)]
+pub(crate) struct TargetWait {
+    /// How long to look for what this acts on, in milliseconds, a look
+    /// every 100 ms; it acts as soon as it is there. 0, the default, looks
+    /// once.
+    #[arg(long = "timeout-ms", default_value_t = 0)]
+    pub(crate) timeout_ms: u64,
+}
+
+/// Which popup `smix system-popup-action` presses, and on which button.
+#[derive(clap::Args, Debug)]
+pub(crate) struct PopupActionArgs {
+    /// Which popup, as `smix system-popups` reports it.
+    pub(crate) popup_id: String,
+    /// Which button on it, as that same listing reports it.
+    pub(crate) button_id: String,
+    #[command(flatten)]
+    pub(crate) wait: TargetWait,
+}
+
 #[derive(clap::Args, Debug)]
 pub(crate) struct WaitForArgs {
     /// Which element to wait for, in `<kind>:<value>` shorthand.
@@ -143,6 +164,10 @@ pub(crate) struct FillArgs {
 pub(crate) struct FindArgs {
     /// Which element to look for, in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
+    /// Refused by name: `find` looks once, and `wait-for` is the command
+    /// that waits.
+    #[arg(long = "timeout-ms", hide = true)]
+    pub(crate) timeout_ms: Option<u64>,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
     /// works out the language itself; naming the wrong one does not

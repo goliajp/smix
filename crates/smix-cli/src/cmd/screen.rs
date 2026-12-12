@@ -61,12 +61,11 @@ pub(crate) async fn system_popups(json: bool, target: RunnerTarget) -> Result<Ex
 }
 
 pub(crate) async fn system_popup_action(
-    popup_id: String,
-    button_id: String,
+    popup: crate::args::PopupActionArgs,
     target: RunnerTarget,
 ) -> Result<ExitCode, CliError> {
     let p = dial(&target)?;
-    act::cmd_system_popup_action(&popup_id, &button_id, p)
+    act::cmd_system_popup_action(&popup.popup_id, &popup.button_id, popup.wait.timeout_ms, p)
         .await
         .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)

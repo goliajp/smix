@@ -45,8 +45,13 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # carries whether its port was typed or came from SMIX_RUNNER_PORT. It is set
 # after parsing and described where it is declared, as the same field of
 # `runner down` and `runner cycle` is.
-EXPECTED_FIELDS = (374, 4)
-EXPECTED_HIDDEN = 13
+# 374 -> 375, hidden 13 -> 17: `--timeout-ms`, how long `sim notification
+# tap` and `system-popup-action` look for what they act on, is one described
+# field flattened into both (two hidden flatten points), `system-popup-action`
+# takes its two ids and that field as one flattened struct (a third), and
+# `find` has a hidden `--timeout-ms` that is there only to be refused by name.
+EXPECTED_FIELDS = (375, 4)
+EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`
 # (`-` for a struct's own field). Describing them changes `--help`, and the

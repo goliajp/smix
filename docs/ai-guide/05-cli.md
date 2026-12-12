@@ -12,8 +12,12 @@ wrapped around them. Field names are camelCase. Four commands have no
 protocol on stdin and its exit code).
 
 - A command that reads prints what it read: `find` prints `exists` and
-  `selector` (and exits 0 either way), `wait-for` prints `found` and
-  `waitedMs`, `sim list` prints `devices`, `sim crashes` prints `crashes`,
+  `selector` (and exits 0 either way) from one look, `wait-for` prints `found` and
+  `waitedMs` after looking until the element is there or `--timeout-ms` has
+  passed. `find` takes no `--timeout-ms`: given one it exits 2 before asking
+  the runner anything, with the sentence ``find looks once and takes no
+  --timeout-ms; to wait for an element use `smix wait-for <selector>
+  --timeout-ms <ms>` ``; `sim list` prints `devices`, `sim crashes` prints `crashes`,
   `sim notification list` prints `notifications`, `system-popups` prints
   `popups`, `sim frontmost` prints `package` and `activity` (both `null`
   when nothing is in front), `sim screenshot` prints `result` (`path`,
@@ -935,6 +939,7 @@ smix sim push --device <DEVICE> --app <BUNDLE> --payload push.json   # or `--pay
 smix sim notification list --device <DEVICE> --app <BUNDLE> [--json]
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped"
 smix sim notification tap --device <DEVICE> --app <BUNDLE> --index 0 # 0 is the newest in `list`
+smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped" --timeout-ms 3000   # right after `sim push`
 ```
 
 Simulators and emulators. A phone's are its owner's; on a phone a flow can
@@ -976,8 +981,11 @@ still `tapOn` a banner that is on screen.
   group, or on the lock screen with the screen off; the app may be in the
   background or not running. It returns once the notification is gone from
   the app's list, and fails naming the ones there are when none has that
-  title. It looks at the list once: a script that has just pushed a
-  notification waits until `sim notification list` shows it, then taps. Several alike are told apart by `--index` only when all of them are
+  title. It reads the list once, or with `--timeout-ms <ms>` every 100 ms
+  until the notification is in it or that time has passed, and then goes
+  on with the last list read: a script that has just pushed a notification
+  gives it `--timeout-ms` (one second after `sim push` the list did not yet
+  have it on an emulator). Several alike are told apart by `--index` only when all of them are
   on screen. A screen locked with a PIN has to be unlocked first. What its
   result reads differs by platform: on Android, `adb dumpsys activity`
   afterwards, which has to name the app as resumed; on iOS, the app's
@@ -2538,7 +2546,7 @@ smix tap id:home-increment-btn
 smix tap "text:Submit"
 smix tap id:play-btn --then-screenshot /tmp/bar.png   # tap and frame, one command
 
-smix find id:home-counter-label            # prints exists=<bool>, exits 0 either way
+smix find id:home-counter-label            # prints exists=<bool>, exits 0 either way; one look
 smix wait-for id:loading-spinner --timeout-ms 5000    # milliseconds
 smix wait-for id:loading-spinner --absent  # wait until it is GONE
 
@@ -2575,7 +2583,13 @@ smix describe                              # visible interactive elements
 smix describe --compact                    # …one line each: role, name, id
 smix system-popups                         # list active popups
 smix system-popup-action <popup-id> <button-id>
+smix system-popup-action <popup-id> <button-id> --timeout-ms 2000   # a popup still on its way
 ```
+
+`system-popup-action` reads the popup list once before the press, or with
+`--timeout-ms <ms>` every 100 ms until the popup is in it or that time has
+passed, and presses either way; a popup the runner does not have fails as
+before.
 
 With `--device`, each of these first checks that the runner port reaches
 that device, and refuses before sending anything when it reaches another:

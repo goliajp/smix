@@ -31,6 +31,19 @@ where
     until_within(BOUND, BETWEEN_LOOKS, look, asked).await
 }
 
+/// [`until`] for as long as the caller said instead of for [`BOUND`]; a
+/// `bound` of zero is one look.
+pub async fn until_for<T, E, Fut>(
+    bound: Duration,
+    look: impl FnMut() -> Fut,
+    asked: impl Fn(&T) -> bool,
+) -> Result<T, E>
+where
+    Fut: Future<Output = Result<T, E>>,
+{
+    until_within(bound, BETWEEN_LOOKS, look, asked).await
+}
+
 async fn until_within<T, E, Fut>(
     bound: Duration,
     rest: Duration,

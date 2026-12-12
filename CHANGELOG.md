@@ -1301,6 +1301,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`sim notification tap` and `system-popup-action` take `--timeout-ms`.**
+  Each read its list once before acting, so a `sim notification tap` one
+  second after `sim push` exited 1 with "it has none" while the same pair
+  2.3 s apart passed. With `--timeout-ms <ms>` the list is read every
+  100 ms until the notification or the popup is in it or the time has
+  passed; without it, or with 0, the list is read once as before. `find`
+  looks once and refuses `--timeout-ms` by name: exit 2, nothing asked of
+  the runner, and the sentence ``find looks once and takes no --timeout-ms;
+  to wait for an element use `smix wait-for <selector> --timeout-ms <ms>` ``.
+
 - **`smix sim log` reads a registered physical Android device's logcat.**
   A phone registered with `smix sim register --kind physical-android` is
   read through adb with the same arguments as an emulator; an unregistered

@@ -35,6 +35,7 @@ pub async fn cmd_system_popups(json: bool, port: u16) -> Result<(), ActError> {
 pub async fn cmd_system_popup_action(
     popup_id: &str,
     button_id: &str,
+    timeout_ms: u64,
     port: u16,
 ) -> Result<(), ActError> {
     let d = SimctlDriver::new(runner_client(port));
@@ -42,8 +43,18 @@ pub async fn cmd_system_popup_action(
         let listed = popups.into_iter().map(|p| (p.id, p.title));
         listed.collect::<Vec<_>>()
     };
-    // a list that cannot be read costs the verdict, not the press
-    let before = d.system_popups(None).await.map(listed);
+    // a list that cannot be read costs the verdict, not the press, and
+    // ends the looking as a list without the popup in it would not
+    let before = super::target_wait::target(
+        timeout_ms,
+        || async { Ok::<_, std::convert::Infallible>(d.system_popups(None).await.map(listed)) },
+        |read| {
+            read.as_ref()
+                .map_or(true, |l| l.iter().any(|(id, _)| id == popup_id))
+        },
+    )
+    .await
+    .unwrap_or_else(|never| match never {});
     let pressed = d
         .system_popup_action(popup_id, button_id)
         .await

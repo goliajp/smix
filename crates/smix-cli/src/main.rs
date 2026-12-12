@@ -265,11 +265,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::SystemPopups { json, target } => {
             return cmd::screen::system_popups(json, target).await;
         }
-        Cmd::SystemPopupAction {
-            popup_id,
-            button_id,
-            target,
-        } => return cmd::screen::system_popup_action(popup_id, button_id, target).await,
+        Cmd::SystemPopupAction { popup, target } => {
+            return cmd::screen::system_popup_action(popup, target).await;
+        }
         Cmd::Run(args) => return cmd::run::run(args).await,
         Cmd::Migrate { paths, in_place } => {
             return migrate_cmd::cmd_migrate(paths, in_place).await;

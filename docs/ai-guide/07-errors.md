@@ -690,6 +690,28 @@ this answer fail at once, not at their timeout.
 On Android the message keeps its `AndroidDriver::<method>:` prefix and the
 code stays `DRIVER_ERROR`; the hint is the same on both platforms.
 
+### "… has no notification titled …; it has none" right after `sim push`
+
+`sim notification tap` read the app's notification list before the pushed
+notification had reached it. Without `--timeout-ms` it reads the list once:
+on an emulator, a tap one second after `sim push` exited 1 this way and the
+same pair 2.3 s apart opened it. `system-popup-action` reads the popup list
+once before the press in the same way. **Fix**: give the command how long to
+look, and it reads the list every 100 ms until the target is in it:
+
+```bash
+smix sim notification tap --device <device> --app <bundle> --title "Order shipped" --timeout-ms 3000
+smix system-popup-action <popup-id> <button-id> --timeout-ms 2000
+```
+
+### "find looks once and takes no --timeout-ms"
+
+`smix find` answers what one look at the screen read, `exists=false`
+included, and exits 2 without asking the runner anything when it is given
+`--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
+<selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
+look once, drop the flag.
+
 ## Common failure patterns + fixes
 
 ### "Cannot find 'FooScreen' in scope" (iOS build)

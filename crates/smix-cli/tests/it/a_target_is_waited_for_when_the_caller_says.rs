@@ -8,7 +8,7 @@
 
 use super::a_json_answer_is_one_object::object;
 use super::a_later_look_reads_the_change::{NOTIFICATION_TAP, notification_on_android};
-use super::a_push_or_an_opened_notification_is_read_back::{TAP, said};
+use super::a_push_or_an_opened_notification_is_read_back::TAP;
 use super::a_read_back_looks_until_the_bound::popups;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::an_act_is_read_back::{android_runner, android_screen, button, ok, result_of};
@@ -66,7 +66,7 @@ fn a_popup_action_with_a_timeout_reads_the_list_until_the_popup_is_in_it() {
         "the list was to be asked 3 times before the press: {said}"
     );
     assert_eq!(said["verified"], true, "{said}");
-    assert_eq!(said["before"]["popups"][0]["id"], "popup-1", "{said}");
+    assert_eq!(said["before"]["popups"], json!(["popup-1"]), "{said}");
 }
 
 /// The app's notification reaches the list at the third read; the app is
@@ -85,46 +85,49 @@ fn notification(
     notification_on_android(&front, absent_looks)
 }
 
-fn reads_before_the_touch(host: &super::a_device_change_is_read_back::Host) -> u32 {
-    let count = std::fs::read_to_string(host.at("before")).expect("the list was read");
-    count.trim().parse().expect("a count")
-}
-
-#[test]
-fn a_notification_tap_without_a_timeout_reads_the_list_once() {
+/// `sim notification tap` and `extra` with `--json` on the emulator below:
+/// its output, how often the list was read up to the read that had the
+/// notification, and how often the runner was asked to touch.
+fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, usize) {
     let (host, port, asked) = notification(2);
     let port = port.to_string();
-    let mut line = NOTIFICATION_TAP.to_vec();
-    line.extend(["--runner-port", &port, "--json"]);
+    let line = [
+        &NOTIFICATION_TAP[..],
+        &["--runner-port", &port],
+        extra,
+        &["--json"],
+    ]
+    .concat();
     let out = host
         .command(&line)
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
+    let count = std::fs::read_to_string(host.at("before")).expect("the list was read");
+    let reads = count.trim().parse().expect("a count");
+    let taps = asked.methods().iter().filter(|m| *m == TAP).count();
+    (out, reads, taps)
+}
+
+#[test]
+fn a_notification_tap_without_a_timeout_reads_the_list_once() {
+    let (out, reads, taps) = notification_tap(&[]);
+    assert_eq!(reads, 1, "the list was to be asked 1 time: {}", text(&out));
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let said = object(&out, "sim notification tap");
     let message = said["message"].as_str().expect("a message");
     assert!(message.ends_with("it has none"), "{said}");
-    let reads = reads_before_the_touch(&host);
-    assert_eq!(reads, 1, "the list was to be asked 1 time: {said}");
-    assert!(!asked.methods().iter().any(|m| m == TAP), "{said}");
+    assert_eq!(taps, 0, "{said}");
 }
 
 #[test]
 fn a_notification_tap_with_a_timeout_reads_the_list_until_the_notification_is_in_it() {
-    let (host, port, asked) = notification(2);
-    let port = port.to_string();
-    let mut line = NOTIFICATION_TAP.to_vec();
-    line.extend(["--runner-port", &port, "--timeout-ms", "1000"]);
-    let said = said(&host, &line);
-    let reads = reads_before_the_touch(&host);
-    assert_eq!(
-        reads, 3,
-        "the list was to be asked 3 times before the touch: {said}"
-    );
-    let taps = asked.methods().iter().filter(|m| *m == TAP).count();
-    assert_eq!(taps, 1, "{said}");
+    let (out, reads, taps) = notification_tap(&["--timeout-ms", "1000"]);
+    assert_eq!(reads, 3, "the list was to be asked 3 times: {}", text(&out));
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let said = object(&out, "sim notification tap");
     assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(taps, 1, "{said}");
 }
 
 /// `find id:fixture-submit` and `extra` on an Android runner: its output,
