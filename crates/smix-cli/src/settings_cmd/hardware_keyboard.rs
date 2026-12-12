@@ -224,7 +224,11 @@ pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
     };
     let set = machine().and_then(|machine| record::set_through_smix(&machine, udid));
     let device = connected(udid, asked);
-    let reported = device.as_ref().ok().copied();
+    let reported = match &device {
+        Ok(on) => Some(*on),
+        // why it was not read is in what `said` makes of it
+        Err(_) => None,
+    };
     let (on, keyboard) = said(udid, set, device);
     let keyboard = KeyboardRead {
         unanswered,
