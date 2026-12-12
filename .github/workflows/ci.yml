@@ -194,6 +194,8 @@ jobs:
     # added there take about 6 s together, the size gate's 4 s the
     # longest. The stdout tests build two test binaries of smix-cli, not
     # yet measured here, so the ceiling went from 10 to 15 minutes.
+    # It reached 899 s on 48908037251; the read-back stand-in self-tests,
+    # 452 s of that, moved to read-back-stand-ins.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 15
@@ -460,29 +462,6 @@ jobs:
         run: python3 scripts/dev/an-e2e-says-whether-it-judged.py
       - name: the judged-or-not scan can still go red
         run: python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
-      # Against a stand-in adb in a temporary directory; no device.
-      - name: a serial adb no longer has reads as not there
-        run: python3 scripts/dev/read-back-adb-state.test.py
-      - name: a measurement's adb call goes out only to its own emulator
-        run: python3 scripts/dev/read-back-measure-adb.test.py
-      - name: the runner-death measurement reads the fixture's count with no runner up
-        run: python3 scripts/dev/read-back-measure-android.test.py
-      - name: the stay-awake check changes the setting only on the avd it booted
-        run: python3 scripts/dev/read-back-android-awake.test.py
-      - name: a route measurement sees a value turn back
-        run: python3 scripts/dev/read-back-measure-routes.test.py
-      - name: an ios measurement says unjudged when its control cannot read
-        run: python3 scripts/dev/read-back-measure-ios.test.py
-      - name: a read-once measurement reads what a stand-in device does
-        run: python3 scripts/dev/read-back-measure-once.test.py
-      - name: the boot and reboot measurements read what they say
-        run: python3 scripts/dev/read-back-measure-boot.test.py
-      - name: the made-device measurement reads the records come and go
-        run: python3 scripts/dev/read-back-measure-made.test.py
-      - name: the turn measurement reads a turn back only when there is one
-        run: python3 scripts/dev/read-back-measure-turn.test.py
-      - name: the capitals field check passes only on the settled answer
-        run: python3 scripts/dev/read-back-rewrites.test.py
       # The apk a device gate installs, and whether it is the one these
       # sources build. Device-free: it hashes the checkout. Local
       # counterpart: preflight.sh.
@@ -751,6 +730,40 @@ jobs:
         run: bash scripts/lib/smix-run --selftest
       - name: llms.txt freshness
         run: python3 scripts/dev/gen-llms.py --check
+
+  read-back-stand-ins:
+    # Its own job for the reason subject-sweep has one: the device
+    # measurements' stand-in self-tests were 452 s of source-gates' 896 s
+    # on 48908037251 (899 s of a 900 s ceiling), and each new measurement
+    # adds one. They need nothing but the checkout.
+    # Ceiling, not a target: about twice the 452 s they took there.
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Against a stand-in adb in a temporary directory; no device.
+      - name: a serial adb no longer has reads as not there
+        run: python3 scripts/dev/read-back-adb-state.test.py
+      - name: a measurement's adb call goes out only to its own emulator
+        run: python3 scripts/dev/read-back-measure-adb.test.py
+      - name: the runner-death measurement reads the fixture's count with no runner up
+        run: python3 scripts/dev/read-back-measure-android.test.py
+      - name: the stay-awake check changes the setting only on the avd it booted
+        run: python3 scripts/dev/read-back-android-awake.test.py
+      - name: a route measurement sees a value turn back
+        run: python3 scripts/dev/read-back-measure-routes.test.py
+      - name: an ios measurement says unjudged when its control cannot read
+        run: python3 scripts/dev/read-back-measure-ios.test.py
+      - name: a read-once measurement reads what a stand-in device does
+        run: python3 scripts/dev/read-back-measure-once.test.py
+      - name: the boot and reboot measurements read what they say
+        run: python3 scripts/dev/read-back-measure-boot.test.py
+      - name: the made-device measurement reads the records come and go
+        run: python3 scripts/dev/read-back-measure-made.test.py
+      - name: the turn measurement reads a turn back only when there is one
+        run: python3 scripts/dev/read-back-measure-turn.test.py
+      - name: the capitals field check passes only on the settled answer
+        run: python3 scripts/dev/read-back-rewrites.test.py
 
   subject-sweep:
     # Its own job because it is most of what source-gates used to spend:
