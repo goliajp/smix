@@ -45,7 +45,7 @@ const TAKEN: [(&str, usize); 40] = [
     ("smix-driver/src/settle.rs", 1),
     ("smix-driver/src/still.rs", 5),
     ("smix-driver/src/touch_aimed.rs", 1),
-    ("smix-driver/src/traits.rs", 1),
+    ("smix-driver/src/traits/not_visible.rs", 1),
     ("smix-driver/src/transport_cause.rs", 4),
     ("smix-driver/src/transport_failure.rs", 1),
     ("smix-sdk/src/app/device.rs", 2),
