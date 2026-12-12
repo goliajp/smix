@@ -101,7 +101,7 @@ def drive(fn: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID="sim-smix-mini2-android", **env_extra)
     for k in ("ADB", "SMIX_E2E_EVIDENCE"):
         env.pop(k, None)
-    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=${{LOOKS:-1}} TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
+    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=${{LOOKS:-1}} TURN_LOOK_PAUSE_S=0.1 TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
               f'{fn}\necho REACHED THE END\n')
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
                          timeout=240)

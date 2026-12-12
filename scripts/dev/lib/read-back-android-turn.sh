@@ -10,6 +10,8 @@
 # when one of them is not.
 
 TURN_TRACE_LOOKS=5
+# seconds between one look's end and the next look
+TURN_LOOK_PAUSE_S=1
 # shellcheck source=read-back-measure-adb.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-measure-adb.sh"
 
@@ -83,7 +85,7 @@ print("%dx%d" % (w, h))' "$WORK/trace.png" 2>/dev/null)" || shape=unread
       # the gap that held the command is not a gap the instrument reads at
       last=""
     fi
-    [ "$i" = "$TURN_TRACE_LOOKS" ] || sleep 1
+    [ "$i" = "$TURN_TRACE_LOOKS" ] || sleep "$TURN_LOOK_PAUSE_S"
   done
 }
 

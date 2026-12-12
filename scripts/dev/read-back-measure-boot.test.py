@@ -109,7 +109,7 @@ def drive(body: str, others: tuple[str, ...] = (), **env_extra: str) -> tuple[su
                MEASURE_REBOOT_WINDOW=os.path.join(d, "reboot-window"),
                **{"MEASURE_KIND": "measure-reboot-a", "SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", "BOOT": "always", **env_extra})
     env.pop("ADB", None)
-    script = (f'set -uo pipefail\nsource "$1"\nBOOT_WATCH_MS=1200 BOOT_CONTROL_MS=1500 REBOOT_WATCH_S=${{WATCH_S:-20}} REBOOT_OFF_S=3\n'
+    script = (f'set -uo pipefail\nsource "$1"\nBOOT_WATCH_MS=1200 BOOT_CONTROL_MS=1500 REBOOT_WATCH_S=${{WATCH_S:-20}} REBOOT_OFF_S=1\n'
               f'{body}\necho REACHED THE END\n')
     # processes that are not this job's emulator: another AVD whose name
     # starts with this one's, or a second process naming this AVD
