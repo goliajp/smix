@@ -50,7 +50,9 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # field flattened into both (two hidden flatten points), `system-popup-action`
 # takes its two ids and that field as one flattened struct (a third), and
 # `find` has a hidden `--timeout-ms` that is there only to be refused by name.
-EXPECTED_FIELDS = (375, 4)
+# 375 -> 376: `tap --timeout-ms`, how long `tap` looks for its element; left
+# out, the wait it always had for the selector.
+EXPECTED_FIELDS = (376, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

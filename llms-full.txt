@@ -5585,6 +5585,8 @@ resolve.
 smix tap id:home-increment-btn
 smix tap "text:Submit"
 smix tap id:play-btn --then-screenshot /tmp/bar.png   # tap and frame, one command
+smix tap id:submit --timeout-ms 2000       # look for it at most 2 s; 0 looks once
+smix tap "ocrText:Continue" --timeout-ms 3000   # OCR looks once unless given a time
 
 smix find id:home-counter-label            # prints exists=<bool>, exits 0 either way; one look
 smix wait-for id:loading-spinner --timeout-ms 5000    # milliseconds
@@ -5625,6 +5627,18 @@ smix system-popups                         # list active popups
 smix system-popup-action <popup-id> <button-id>
 smix system-popup-action <popup-id> <button-id> --timeout-ms 2000   # a popup still on its way
 ```
+
+`tap` looks for the element before it touches it. Left out,
+`--timeout-ms` depends on the selector: an id, text, label, role or any
+other selector the tree resolves is looked for for 5 s, as a flow's
+`tapOn` is, and an `ocrText:` selector is looked for once. With
+`--timeout-ms <ms>` either kind is looked for at most that long and touched
+as soon as it is there; `0` looks once. The meaning is the same on iOS and
+Android. A tap whose element was not there when the looking ended fails
+with a `message` that ends `(looked once)` or `(looked for <ms> ms)`, and
+with `lookedMs` (how long it looked) and `lookedOnce` beside it; an
+`ocrText:` miss is a `TIMEOUT` with the same two fields. A `point:` is
+touched where it is and refuses `--timeout-ms`.
 
 `system-popup-action` reads the popup list once before the press, or with
 `--timeout-ms <ms>` every 100 ms until the popup is in it or that time has
@@ -6519,6 +6533,9 @@ A command that checks the screen against something the caller supplied fails whe
 ### ELEMENT_NOT_FOUND
 
 **Trigger**: a selector matched zero elements after implicit-wait timeout.
+From `smix tap` the message ends with how long it looked, `(looked once)`
+or `(looked for <ms> ms)`, and `lookedMs` and `lookedOnce` say the same in
+`--json`; `--timeout-ms` changes how long.
 
 **Common causes**:
 1. Typo in the testid/text

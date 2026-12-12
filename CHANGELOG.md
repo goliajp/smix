@@ -1310,6 +1310,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   looks once and refuses `--timeout-ms` by name: exit 2, nothing asked of
   the runner, and the sentence ``find looks once and takes no --timeout-ms;
   to wait for an element use `smix wait-for <selector> --timeout-ms <ms>` ``.
+- **`tap` takes `--timeout-ms` for every selector.** An id, text, label or
+  role selector was looked for for 5 s and an `ocrText:` one once, with no
+  way to say otherwise. `--timeout-ms <ms>` is now the most either kind is
+  looked for, `0` one look, the same on iOS and Android; left out, each
+  keeps the wait it had. A tap whose element was not there says how long it
+  looked: its `message` ends `(looked once)` or `(looked for <ms> ms)`, and
+  `--json` has `lookedMs` and `lookedOnce`. A `point:` refuses the flag.
 
 - **`smix sim log` reads a registered physical Android device's logcat.**
   A phone registered with `smix sim register --kind physical-android` is

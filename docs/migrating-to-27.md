@@ -175,6 +175,13 @@ find` looks once and refuses `--timeout-ms` with exit 2 and the sentence
 `smix wait-for <selector> --timeout-ms <ms>` ``; a script that wants to wait
 for an element uses `wait-for`.
 
+`smix tap` gained `--timeout-ms` too, for every selector. Without it
+nothing changes: an id, text, label or role is looked for for 5 s and an
+`ocrText:` selector once, as in 26. A tap whose element was not there now
+ends its `message` with `(looked once)` or `(looked for <ms> ms)` and has
+`lookedMs` and `lookedOnce` beside it in `--json`; a script that matched
+the whole message matches its start instead.
+
 ### Commands merged, renamed and removed
 
 | 26 | 27 |
