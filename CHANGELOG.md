@@ -718,6 +718,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`role: textField` also matches an iOS multi-line field.** A
+  `UITextView` or SwiftUI `TextEditor`, which the iOS runner reports as
+  `textView`, had no role, so no role selector matched it and a fill
+  whose words were also a heading's could tap the heading. It now has the
+  role `textField`, as Android's multi-line `EditText` already did; a
+  `role: textField` selector on a screen with both kinds matches both.
+
 - A failed `runner up` on iOS, `capsule up` or `runner cycle` that
   started something adds a line after its own words naming what it
   leaves: the simulator it booted (`Left on <udid>: the simulator this
