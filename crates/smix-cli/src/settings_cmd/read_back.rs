@@ -9,15 +9,15 @@ use super::hardware_keyboard;
 use super::key::{Key, Platform, Value};
 use crate::outcome::looked;
 
-/// Every setting as it reads once `asked` was set over `now`, what reading
-/// the hardware keyboard said beside its value, and each setting asked for
-/// that does not read as asked.
+/// Every setting as it reads once `asked` was set over `now`, beside which
+/// reading the hardware keyboard said `was`; what reading it said after
+/// the change, and each setting asked for that does not read as asked.
 pub(super) async fn read_back(
     simctl: &SimctlClient,
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-    now: &BTreeMap<Key, Value>,
+    (now, was): (&BTreeMap<Key, Value>, &hardware_keyboard::KeyboardRead),
 ) -> Result<
     (
         BTreeMap<Key, Value>,
@@ -38,7 +38,10 @@ pub(super) async fn read_back(
     // a keyboard set on that the device reports as not connected is
     // unknown, and left out of the settings read; it is still a device
     // that has not caught up, so what the device reports is compared
-    let seen = |(after, keyboard): &Read, k: Key| -> Option<Value> {
+    let seen = |after: &BTreeMap<Key, Value>,
+                keyboard: &hardware_keyboard::KeyboardRead,
+                k: Key|
+     -> Option<Value> {
         after.get(&k).cloned().or_else(|| {
             (k == Key::HardwareKeyboard)
                 .then_some(keyboard.reported)
@@ -46,22 +49,26 @@ pub(super) async fn read_back(
                 .map(Value::Bool)
         })
     };
-    let as_asked = |read: &Read| {
-        let reads_otherwise =
-            |(k, want): &(Key, Value)| seen(read, *k).is_some_and(|got| !want.agrees(&got));
+    let as_asked = |(after, keyboard): &Read| {
+        let reads_otherwise = |(k, want): &(Key, Value)| {
+            seen(after, keyboard, *k).is_some_and(|got| !want.agrees(&got))
+        };
         !asked.iter().any(reads_otherwise)
     };
-    // only a setting that does not read as asked can still be on its way
-    let as_before = |read: &Read| {
+    // only a setting that does not read as asked can still be on its way;
+    // the keyboard is compared as it was before the change the same way,
+    // so one already unknown before it is on its way as well
+    let as_before = |(after, keyboard): &Read| {
         asked.iter().any(|(k, want)| {
-            let got = seen(read, *k);
-            !got.as_ref().is_some_and(|got| want.agrees(got)) && agree(now.get(k), got.as_ref())
+            let got = seen(after, keyboard, *k);
+            !got.as_ref().is_some_and(|got| want.agrees(got))
+                && agree(seen(now, was, *k).as_ref(), got.as_ref())
         })
     };
-    let same = |a: &Read, b: &Read| {
+    let same = |(a, ka): &Read, (b, kb): &Read| {
         asked
             .iter()
-            .all(|(k, _)| agree(seen(a, *k).as_ref(), seen(b, *k).as_ref()))
+            .all(|(k, _)| agree(seen(a, ka, *k).as_ref(), seen(b, kb, *k).as_ref()))
     };
     let ((after, keyboard), ended) = looked::until_settled(
         || super::read(simctl, platform, id),
@@ -88,10 +95,14 @@ pub(super) fn missed_words(
     ended: looked::Ended,
 ) -> Option<String> {
     let asked = format!("{} was set to {}", key.name(), want.words());
-    let (unread, note) = if key == Key::HardwareKeyboard {
-        (keyboard.unread.as_deref(), keyboard.note.as_deref())
+    let (unread, note, reported) = if key == Key::HardwareKeyboard {
+        (
+            keyboard.unread.as_deref(),
+            keyboard.note.as_deref(),
+            keyboard.reported,
+        )
     } else {
-        (None, None)
+        (None, None, None)
     };
     match (read, unread, note) {
         (Some(got), _, None) if want.agrees(got) => None,
@@ -103,6 +114,11 @@ pub(super) fn missed_words(
         (Some(got), _, None) => Some(looked::as_it_ended(
             ended,
             format_args!("{asked} and reads {},", got.words()),
+        )),
+        // what the device reports was read, and looked at until it settled
+        (None, Some(why), _) if reported.is_some() => Some(looked::as_it_ended(
+            ended,
+            format_args!("{asked} and was not read back: {why},"),
         )),
         (None, Some(why), _) => Some(format!("{asked} and was not read back: {why}")),
         (None, None, _) => Some(format!("{asked} and reads nothing")),

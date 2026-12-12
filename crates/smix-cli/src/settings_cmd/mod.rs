@@ -129,7 +129,8 @@ pub(crate) async fn apply(
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,
     }
-    let (after, keyboard, missed) = read_back::read_back(simctl, platform, id, asked, &now).await?;
+    let (after, keyboard, missed) =
+        read_back::read_back(simctl, platform, id, asked, (&now, &keyboard)).await?;
     Ok(Applied {
         before: now,
         after,
