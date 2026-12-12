@@ -137,3 +137,41 @@ async fn a_fill_by_id_in_key_events_mode_taps_the_field_then_types_where_focus_i
         .expect("a fill");
     assert!(tap_at < fill_at, "typed before the field was tapped");
 }
+
+/// A static "Notes" heading above a multi-line field labelled "Notes";
+/// iOS reports the field's type as `textView`, not `textField`.
+fn heading_above_text_view() -> A11yNode {
+    let heading = node(Some("Notes"), "staticText", HEADING, vec![]);
+    let field = node(Some("Notes"), "textView", FIELD, vec![]);
+    let screen = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 390.0,
+        h: 844.0,
+    };
+    node(None, "application", screen, vec![heading, field])
+}
+
+#[tokio::test]
+async fn a_fill_of_words_a_heading_and_a_text_view_share_taps_the_text_view() {
+    let server = runner_showing(
+        &heading_above_text_view(),
+        serde_json::json!({
+            "ok": true,
+            "chain": [{"identifier": "", "label": "Notes",
+                       "frame": {"x": FIELD.x, "y": FIELD.y, "w": FIELD.w, "h": FIELD.h}}]
+        }),
+    );
+    ios(&server)
+        .fill(&text("Notes"), "call back on monday", None, true)
+        .await
+        .expect("the text view is on screen");
+    let ny = tapped_at(&server);
+    assert!(
+        inside(ny, FIELD),
+        "tapped at y={}, not the text view",
+        ny * 844.0
+    );
+    let asked = asked(&server);
+    assert_eq!(count(&asked, "/fill"), 1, "{asked:?}");
+}

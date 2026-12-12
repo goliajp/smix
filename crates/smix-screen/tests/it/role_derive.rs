@@ -89,6 +89,8 @@ fn role_from_raw_type_name_mismatches() {
         role_from_raw_type("progressIndicator"),
         Some(Role::ProgressBar)
     );
+    // an iOS multi-line field takes text like a one-line one
+    assert_eq!(role_from_raw_type("textView"), Some(Role::TextField));
 }
 
 #[test]
