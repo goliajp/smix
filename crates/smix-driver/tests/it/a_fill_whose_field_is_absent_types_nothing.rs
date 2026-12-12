@@ -56,35 +56,21 @@ pub(crate) fn node(
 /// A screen with one text field, labelled "Password", under a heading
 /// spelled near enough to "Email" to be suggested for it.
 fn screen_with_password() -> A11yNode {
-    let near = Rect {
-        x: 40.0,
-        y: 100.0,
-        w: 300.0,
-        h: 30.0,
-    };
-    let heading = node(Some("E-mail"), "staticText", near, vec![]);
+    let rect = |x, y, w, h| Rect { x, y, w, h };
+    let heading = node(
+        Some("E-mail"),
+        "staticText",
+        rect(40.0, 100.0, 300.0, 30.0),
+        vec![],
+    );
     let field = node(
         Some("Password"),
         "textField",
-        Rect {
-            x: 40.0,
-            y: 200.0,
-            w: 300.0,
-            h: 44.0,
-        },
+        rect(40.0, 200.0, 300.0, 44.0),
         vec![],
     );
-    node(
-        None,
-        "application",
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 390.0,
-            h: 844.0,
-        },
-        vec![heading, field],
-    )
+    let whole = rect(0.0, 0.0, 390.0, 844.0);
+    node(None, "application", whole, vec![heading, field])
 }
 
 pub(crate) fn text(t: &str) -> Selector {
@@ -159,6 +145,11 @@ pub(crate) fn ios(server: &MockServer) -> SimctlDriver {
 fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
     assert_eq!(f.code, FailureCode::ElementNotFound, "{}", f.message);
     assert_eq!(f.selector, Some(text("Email")));
+    assert!(
+        f.message.contains(r#"text="Email""#) && !f.message.contains("fallback"),
+        "the message is not said of the selector the caller wrote: {}",
+        f.message
+    );
     let labels: Vec<_> = f
         .visible_elements
         .iter()
