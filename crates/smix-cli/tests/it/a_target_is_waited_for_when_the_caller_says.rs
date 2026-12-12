@@ -216,6 +216,17 @@ fn find_refuses_a_timeout_before_the_selector() {
     refused(&["--timeout-ms", "5s", "id:fixture-submit"]);
 }
 
+/// With neither a selector nor `--timeout-ms`, clap still asks for the
+/// selector by name, now that it is optional beside the flag.
+#[test]
+fn find_with_no_selector_and_no_timeout_asks_for_the_selector() {
+    let (out, asked) = find("find-nothing", &[]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("<SELECTOR>"), "{stderr}");
+    assert_eq!(asked.len(), 0, "the runner was asked: {asked:?}");
+}
+
 #[test]
 fn find_without_a_timeout_reads_the_screen_once() {
     let (out, asked) = find("find-once", &["id:fixture-submit"]);
