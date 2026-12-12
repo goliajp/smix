@@ -65,7 +65,13 @@ fn delivery_on_second_look(host: &Host, data: &Path) -> PathBuf {
     std::fs::write(&library, b"<?xml version=\"1.0\"?>").expect("route the lookup through plutil");
     let reads = host.dir.path().join("delivery-reads");
     let script = format!(
-        "#!/bin/sh\n+         if [ -f '{reads}' ] && [ -f '{staged}' ]; then mv '{staged}' '{delivered}' || exit 1; fi\n+         printf 'read\\n' >> '{reads}'\n+         cat '{archived}'\n",
+        r"#!/bin/sh
+if [ -f '{reads}' ] && [ -f '{staged}' ]; then
+    mv '{staged}' '{delivered}' || exit 1
+fi
+printf 'read\n' >> '{reads}'
+cat '{archived}'
+",
         reads = reads.display(),
         staged = staged.display(),
         delivered = delivered.display(),
