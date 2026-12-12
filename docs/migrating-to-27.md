@@ -728,6 +728,15 @@ A directional swipe is the same gesture on iOS and Android now, from 70% to
 which travels further and faster; a list that moved a screenful in 26 moves
 less in 27. Use `scroll` to stop at an element.
 
+### `role: textField` matches an iOS multi-line field
+
+On iOS a `UITextView` or SwiftUI `TextEditor` (reported as `textView`) had no
+role in 26, so `role: textField` matched only one-line fields. In 27 it has the
+role `textField`, as Android's multi-line `EditText` already had. On a screen
+with both kinds, a `role: textField` selector now matches both and the first
+in tree order wins, and `assertNotVisible: {role: textField}` fails where only
+a multi-line field is shown. Pick the field with `id:` or `index:`.
+
 ### A fill names the field it types into
 
 On iOS, `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` with a

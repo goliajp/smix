@@ -179,9 +179,10 @@ fn parse_selector_role_button() {
 /// `rawType` strings — while yaml and MCP read the same word through
 /// `role_from_name`, which is what a person writes. So `role:Button`
 /// worked in a flow and was refused here, and the refusal did not
-/// even list what was on offer. The reverse difference is empty: every
-/// word the wire form accepts, the written form accepts too and maps
-/// to the same Role. Widening loses nothing.
+/// even list what was on offer. Every word the wire form accepted then,
+/// the written form accepts too and maps to the same Role; the one later
+/// exception is the wire's `textView`, read as `TextField`, which a
+/// person writes as `textField`. Widening loses nothing.
 #[test]
 fn the_cli_reads_the_same_role_vocabulary_as_yaml_and_mcp() {
     for (written, expected) in [

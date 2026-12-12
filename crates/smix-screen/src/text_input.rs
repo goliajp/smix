@@ -36,8 +36,8 @@ impl Role {
 
     /// Whether the role is a field text is typed into. Every role is named,
     /// so a role added to `Role` does not compile here until it is put on a
-    /// side. A view the tree reports as `textView` has no role yet, so it
-    /// takes no text here.
+    /// side. A view the tree reports as `textView` (an iOS multi-line
+    /// field) comes in as `TextField` through `role_from_raw_type`.
     #[must_use]
     pub const fn takes_text(self) -> bool {
         match self {
