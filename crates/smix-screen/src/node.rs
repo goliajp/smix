@@ -150,6 +150,9 @@ pub fn role_from_raw_type(raw_type: &str) -> Option<Role> {
         "button" => Role::Button,
         "link" => Role::Link,
         "textField" => Role::TextField,
+        // a multi-line field; Android reports its multi-line EditText as
+        // textField too, so one role selector picks a field on both
+        "textView" => Role::TextField,
         "secureTextField" => Role::SecureTextField,
         "searchField" => Role::SearchField,
         "switch" => Role::Switch,
