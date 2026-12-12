@@ -15,6 +15,8 @@ use smix_lease::owners::keyboard as record;
 use super::key::Key;
 use crate::CliError;
 
+mod switch;
+
 /// Why Android has no such setting.
 pub(super) const NOT_ON_ANDROID: &str = "this is an iPhone or iPad simulator's hardware keyboard; an emulator takes \
      `smix press-key` keys and combinations without connecting one";
@@ -81,7 +83,7 @@ pub(super) fn set(udid: &str, on: bool) -> Result<(), CliError> {
         return Err(CliError::said(smix_error::Cause::Flow, why));
     }
     let machine = machine().map_err(CliError::host)?;
-    smix_simctl::keyboard::set_hardware_keyboard(udid, on).map_err(CliError::keys)?;
+    switch::switch().set(udid, on).map_err(CliError::keys)?;
     written_down(&machine, udid, on)
 }
 
