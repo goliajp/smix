@@ -35,19 +35,34 @@ pub(super) async fn read_back(
         (None, None) => true,
         (Some(_), None) | (None, Some(_)) => false,
     };
-    let as_asked = |(after, _): &Read| {
+    // a keyboard set on that the device reports as not connected is
+    // unknown, and left out of the settings read; it is still a device
+    // that has not caught up, so what the device reports is compared
+    let seen = |(after, keyboard): &Read, k: Key| -> Option<Value> {
+        after.get(&k).cloned().or_else(|| {
+            (k == Key::HardwareKeyboard)
+                .then_some(keyboard.reported)
+                .flatten()
+                .map(Value::Bool)
+        })
+    };
+    let as_asked = |read: &Read| {
         let reads_otherwise =
-            |(k, want): &(Key, Value)| after.get(k).is_some_and(|got| !want.agrees(got));
+            |(k, want): &(Key, Value)| seen(read, *k).is_some_and(|got| !want.agrees(&got));
         !asked.iter().any(reads_otherwise)
     };
     // only a setting that does not read as asked can still be on its way
-    let as_before = |(after, _): &Read| {
+    let as_before = |read: &Read| {
         asked.iter().any(|(k, want)| {
-            let got = after.get(k);
-            !got.is_some_and(|got| want.agrees(got)) && agree(now.get(k), got)
+            let got = seen(read, *k);
+            !got.as_ref().is_some_and(|got| want.agrees(got)) && agree(now.get(k), got.as_ref())
         })
     };
-    let same = |(a, _): &Read, (b, _): &Read| asked.iter().all(|(k, _)| agree(a.get(k), b.get(k)));
+    let same = |a: &Read, b: &Read| {
+        asked
+            .iter()
+            .all(|(k, _)| agree(seen(a, *k).as_ref(), seen(b, *k).as_ref()))
+    };
     let ((after, keyboard), ended) = looked::until_settled(
         || super::read(simctl, platform, id),
         as_asked,

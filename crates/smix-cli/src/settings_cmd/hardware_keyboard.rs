@@ -97,6 +97,9 @@ pub(crate) struct KeyboardRead {
     /// That the runner recorded for the device did not answer, so what
     /// the device reports was not read, whatever the value says.
     pub(crate) unanswered: Option<String>,
+    /// Whether the device reports a keyboard connected; `None` where it
+    /// was not read.
+    pub(crate) reported: Option<bool>,
 }
 
 /// The setting as read: on where it was set on through smix and the device
@@ -220,9 +223,12 @@ pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
         Asked::Runner(..) | Asked::NoRunner | Asked::Unrecorded(_) => None,
     };
     let set = machine().and_then(|machine| record::set_through_smix(&machine, udid));
-    let (on, keyboard) = said(udid, set, connected(udid, asked));
+    let device = connected(udid, asked);
+    let reported = device.as_ref().ok().copied();
+    let (on, keyboard) = said(udid, set, device);
     let keyboard = KeyboardRead {
         unanswered,
+        reported,
         ..keyboard
     };
     (on, keyboard)
