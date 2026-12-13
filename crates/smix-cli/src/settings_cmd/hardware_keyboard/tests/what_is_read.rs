@@ -5,18 +5,19 @@ use super::*;
 #[test]
 fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
     use crate::settings_cmd::key::Value;
-    use crate::settings_cmd::read_back::missed_words;
+    use crate::settings_cmd::read_back::miss_of;
     const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
     let off = Value::Bool(false);
     let after = |device| {
         let (on, keyboard) = said("U", Ok(false), device);
-        missed_words(
+        miss_of(
             Key::HardwareKeyboard,
             &off,
             on.map(Value::Bool).as_ref(),
             &keyboard,
             BOUND,
         )
+        .map(|miss| miss.why().to_owned())
     };
     assert_eq!(after(Ok(false)), None);
     assert_eq!(
@@ -38,10 +39,7 @@ fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
     );
     // a note on the keyboard is no word on another setting
     let (_, noted) = said("U", Ok(false), Ok(true));
-    assert_eq!(
-        missed_words(Key::BoldText, &off, Some(&off), &noted, BOUND),
-        None
-    );
+    assert!(miss_of(Key::BoldText, &off, Some(&off), &noted, BOUND).is_none());
 }
 
 #[test]

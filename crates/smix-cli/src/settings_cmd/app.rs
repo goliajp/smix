@@ -3,9 +3,13 @@
 
 use std::collections::BTreeMap;
 
+use smix_driver::looked::Unverified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 
 use super::key::{self, Key, Platform, Value};
+use super::miss::Miss;
 
 /// What `app` sees of the language: its own, when it set one, or the
 /// device's. An app that overrides the language a test asked for is a
@@ -17,7 +21,7 @@ pub(super) async fn app_view(
     app: &str,
     read: &BTreeMap<Key, Value>,
     asked: &[(Key, Value)],
-    missed: &mut Vec<String>,
+    missed: &mut Vec<Miss>,
 ) -> Result<serde_json::Value, crate::CliError> {
     let own = match platform {
         Platform::Ios => simctl.app_languages(id, app).await?.into_iter().next(),
@@ -37,9 +41,17 @@ pub(super) async fn app_view(
     if let (Some(own), Some((_, want))) = (&own, asked.iter().find(|(k, _)| *k == Key::Language))
         && !sees.as_ref().is_some_and(|s| want.agrees(s))
     {
-        missed.push(format!(
-            "{app} sets its own language ({own}), so it does not see {}",
-            want.words()
+        missed.push(Miss::of(
+            Key::Language,
+            want,
+            Unverified::differs(
+                Cause::Device,
+                ReadValue::word(own.clone()),
+                format!(
+                    "{app} sets its own language ({own}), so it does not see {}",
+                    want.words()
+                ),
+            ),
         ));
     }
     Ok(serde_json::json!({

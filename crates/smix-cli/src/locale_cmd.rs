@@ -6,6 +6,7 @@ use smix_simctl::SimctlClient;
 
 use crate::not_for_this_kind::Typed;
 use crate::settings_cmd::key::{Key, Platform, Value};
+use crate::settings_cmd::miss::Miss;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -102,7 +103,7 @@ fn said(
     device: crate::outcome::Device,
     before: &Settings,
     read: &Settings,
-    missed: &[String],
+    missed: &[Miss],
 ) -> crate::outcome::Outcome {
     let locale = |read: &Settings| {
         let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
@@ -144,6 +145,7 @@ fn then(booted: bool, reboot: bool, reads_as_asked: bool) -> Then {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_driver::looked::Unverified;
 
     /// A language and a region each read or not, before and after, with
     /// nothing missed, something missed, and a miss that has no words.
@@ -166,10 +168,10 @@ mod tests {
         let misses = [
             vec![],
             vec![
-                "language reads en".to_string(),
-                "region reads US".to_string(),
+                Miss::beside(Unverified::unread("language reads en")),
+                Miss::beside(Unverified::unread("region reads US")),
             ],
-            vec![String::new()],
+            vec![Miss::beside(Unverified::unread(""))],
         ];
         let (mut built, mut as_asked) = (0, 0);
         for device in devices() {

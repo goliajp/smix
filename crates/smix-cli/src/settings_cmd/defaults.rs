@@ -162,7 +162,7 @@ pub(crate) async fn apply_at_boot(
         // read back, the device does not show what it was sent
         Err(CliError::said(
             Cause::Device,
-            format!("{id}: {}", missed.join("; ")),
+            format!("{id}: {}", super::miss::words(&missed)),
         ))
     }
 }

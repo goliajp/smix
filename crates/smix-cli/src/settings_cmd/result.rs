@@ -3,7 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
+
 use super::key::{Key, Platform, Value};
+use super::miss::{self, Miss};
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, Verified, changes, fields};
 
@@ -56,12 +60,28 @@ pub(super) fn read(
 
 /// The settings asked for that do not read as asked, as a verdict on
 /// `read`, the settings as they were read after the change.
-pub(crate) fn read_as_asked<T: ?Sized>(read: &T, missed: &[String]) -> Verified {
+pub(crate) fn read_as_asked<T: ?Sized>(read: &T, missed: &[Miss]) -> Verified {
     if missed.is_empty() {
         Verified::read_as_asked(read)
+    } else if missed.iter().any(|row| row.not().whose().is_some()) {
+        let (whose, value) = top(missed);
+        Verified::differs(whose, value, miss::words(missed))
     } else {
-        Verified::No(missed.join("; "))
+        Verified::unread(miss::words(missed))
     }
+}
+
+fn top(missed: &[Miss]) -> (Cause, ReadValue) {
+    let mut differences = missed
+        .iter()
+        .filter_map(|row| row.not().whose().zip(row.not().read()));
+    let (first_cause, first_read) = differences
+        .next()
+        .expect("a miss read back a different value");
+    let common_cause = differences
+        .all(|(cause, _)| cause == first_cause)
+        .then_some(first_cause);
+    (common_cause.unwrap_or(first_cause), first_read.clone())
 }
 
 /// The result of changing settings on `device`: `settings` as the read
@@ -72,7 +92,7 @@ pub(super) fn changed(
     before: &BTreeMap<Key, Value>,
     after: &BTreeMap<Key, Value>,
     app: Option<&serde_json::Value>,
-    missed: &[String],
+    missed: &[Miss],
 ) -> Outcome {
     let mut now = fields!({ "settings": by_name(after) });
     if let Some(app) = app {
@@ -96,13 +116,17 @@ pub(super) fn defaults_changed(
             let seen = Verified::read_as_asked(&read);
             (Some(read), seen)
         }
-        Ok(read) => (
-            Some(read),
-            Verified::No("the defaults file reads back different from what was written".into()),
-        ),
+        Ok(read) => {
+            let verified = Verified::differs(
+                Cause::Smix,
+                ReadValue::of(serde_json::json!(read)),
+                "the defaults file reads back different from what was written",
+            );
+            (Some(read), verified)
+        }
         Err(e) => (
             None,
-            Verified::No(format!("the defaults file could not be read back: {e}")),
+            Verified::unread(format!("the defaults file could not be read back: {e}")),
         ),
     };
     let result = changes::SIM_SETTINGS
@@ -117,6 +141,8 @@ pub(super) fn defaults_changed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadOutcome;
     use smix_simctl::registry::DeviceKind;
 
     fn said(outcome: &Outcome) -> serde_json::Value {
@@ -128,6 +154,59 @@ mod tests {
     }
 
     #[test]
+    fn a_group_of_misses_keeps_its_first_difference_and_all_its_words() {
+        let differing = |cause, word: &str| {
+            Miss::beside(Unverified::differs(cause, ReadValue::word(word), word))
+        };
+        let a = differing(Cause::Device, "a");
+        let b = differing(Cause::Device, "b");
+        let app = differing(Cause::App, "app");
+        let smix = differing(Cause::Smix, "c");
+        let unread = Miss::beside(Unverified::unread("unread"));
+        let other_unread = Miss::beside(Unverified::unread("also unread"));
+        for (rows, cause, word, expected_words) in [
+            (
+                vec![a.clone(), unread.clone(), b.clone()],
+                Some(Cause::Device),
+                Some("a"),
+                "a; unread; b",
+            ),
+            (
+                vec![unread.clone(), app.clone(), b.clone()],
+                Some(Cause::App),
+                Some("app"),
+                "unread; app; b",
+            ),
+            (vec![b, app], Some(Cause::Device), Some("b"), "b; app"),
+            (
+                vec![unread.clone(), smix],
+                Some(Cause::Smix),
+                Some("c"),
+                "unread; c",
+            ),
+            (
+                vec![unread, other_unread],
+                None,
+                None,
+                "unread; also unread",
+            ),
+        ] {
+            let result = read_as_asked(&(), &rows);
+            let expected = if cause.is_some() {
+                ReadOutcome::Differs
+            } else {
+                ReadOutcome::Unread
+            };
+            assert_eq!(result.read_outcome(), expected);
+            let not = result.split().expect_err("missed settings");
+            assert_eq!(not.whose(), cause);
+            assert_eq!(not.read(), word.map(ReadValue::word).as_ref());
+            assert_eq!(not.why(), expected_words);
+        }
+        assert_eq!(read_as_asked(&(), &[]).read_outcome(), ReadOutcome::Matched);
+    }
+
+    #[test]
     fn a_setting_that_reads_otherwise_is_said_and_both_reads_are_carried() {
         let device = Device {
             id: "emulator-5998".into(),
@@ -135,7 +214,11 @@ mod tests {
         };
         let before = one(Key::Appearance, Value::Text("light".into()));
         let after = one(Key::Appearance, Value::Text("light".into()));
-        let missed = ["appearance was set to dark and reads light".to_string()];
+        let missed = [Miss::beside(smix_driver::looked::Unverified::differs(
+            Cause::Device,
+            ReadValue::word("light"),
+            "appearance was set to dark and reads light",
+        ))];
         let app = serde_json::json!({ "id": "a.b" });
         let got = said(&changed(
             device.clone(),
@@ -193,12 +276,12 @@ mod tests {
     fn held(
         kind: DeviceKind,
         key: Key,
-        missed: Option<String>,
+        missed: Option<Miss>,
         read: Option<&Value>,
         yes: bool,
         at: &str,
     ) {
-        let missed: Vec<String> = missed.into_iter().collect();
+        let missed: Vec<Miss> = missed.into_iter().collect();
         let after: BTreeMap<Key, Value> = read.map(|v| (key, v.clone())).into_iter().collect();
         let device = Device {
             id: "D".into(),
@@ -221,7 +304,7 @@ mod tests {
     #[test]
     fn every_setting_on_both_platforms_ends_in_a_result_whatever_was_read() {
         use super::super::hardware_keyboard::KeyboardRead;
-        use super::super::read_back::missed_words;
+        use super::super::read_back::miss_of;
         let keyboards = [
             KeyboardRead::default(),
             KeyboardRead {
@@ -255,7 +338,7 @@ mod tests {
                         );
                         let noted = key == Key::HardwareKeyboard && keyboard.note.is_some();
                         let yes = read == Some(&want) && !noted;
-                        let missed = missed_words(
+                        let missed = miss_of(
                             key,
                             &want,
                             read,
@@ -282,7 +365,7 @@ mod tests {
     #[test]
     fn every_reading_of_the_hardware_keyboard_ends_in_a_result() {
         use super::super::hardware_keyboard::said as keyboard_said;
-        use super::super::read_back::missed_words;
+        use super::super::read_back::miss_of;
         let reads = || [Ok(true), Ok(false), Err("it could not be read".to_string())];
         let (mut built, mut as_asked) = (0, 0);
         for want in [true, false] {
@@ -292,7 +375,7 @@ mod tests {
                     let yes = set == Ok(want) && device == Ok(want);
                     let (on, keyboard) = keyboard_said("U", set.clone(), device);
                     let read = on.map(Value::Bool);
-                    let missed = missed_words(
+                    let missed = miss_of(
                         Key::HardwareKeyboard,
                         &Value::Bool(want),
                         read.as_ref(),

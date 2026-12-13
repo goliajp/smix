@@ -13,6 +13,7 @@ mod device_keys;
 mod hardware_keyboard;
 mod ios;
 pub(crate) mod key;
+pub(crate) mod miss;
 mod read_back;
 pub(crate) mod result;
 mod tag;
@@ -104,7 +105,7 @@ pub(crate) async fn read(
 pub(crate) struct Applied {
     pub(crate) before: BTreeMap<Key, Value>,
     pub(crate) after: BTreeMap<Key, Value>,
-    pub(crate) missed: Vec<String>,
+    pub(crate) missed: Vec<miss::Miss>,
     /// What reading the hardware keyboard said beside its value in `after`.
     pub(crate) keyboard: hardware_keyboard::KeyboardRead,
 }
@@ -208,7 +209,7 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
             // nothing was asked, so nothing can have missed: smix's own state
             Err(crate::CliError::said(
                 smix_error::Cause::Smix,
-                format!("{id}: {}", missed.join("; ")),
+                format!("{id}: {}", miss::words(&missed)),
             ))
         };
     }
