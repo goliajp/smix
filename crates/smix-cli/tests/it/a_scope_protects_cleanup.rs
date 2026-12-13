@@ -124,14 +124,14 @@ fn orphan_cleanup_leaves_a_scope_and_fresh_or_live_leases_in_a_mixed_batch() {
     let host = Host::new("scope-orphan-batch");
     emulators(&host, ":");
     held(&host, BLOCKED);
-    let old = Some("2026-01-01T00:00:00+00:00");
+    let old = "2026-01-01T00:00:00+00:00";
     for id in [BLOCKED, FREE, LIVE] {
-        booted(&host, id, None, old);
+        booted(&host, id, None, Some(old));
     }
     booted(&host, FRESH, None, None);
     store::set_holder(&leases(&host), LIVE, store::identify_self()).expect("record live holder");
     let mut lease = ledger(&host, LIVE).expect("boot ledger exists");
-    lease.heartbeat_at = old.expect("old timestamp").into();
+    lease.heartbeat_at = old.into();
     store::write(&leases(&host), &lease).expect("age the live ledger");
 
     let out = run(&host, &["cleanup", "--orphans", "--json"], OUTSIDER);
