@@ -202,8 +202,8 @@ fn no_result_is_failed_without_a_cause() {
                 || a.starts_with("cause, why)")
         })
         .count();
-    // the commands' six and the two the result's own tests make
-    assert_eq!(all.len(), 8, "calls of `.failed(`");
+    // Six command calls and three in the result's own tests.
+    assert_eq!(all.len(), 9, "calls of `.failed(`");
     assert_eq!(
         with_cause,
         all.len(),
