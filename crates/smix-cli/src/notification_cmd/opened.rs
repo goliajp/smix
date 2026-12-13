@@ -3,6 +3,10 @@
 
 use crate::outcome::{Verified, changes, fields, looked};
 
+use serde_json::json;
+use smix_error::FailureCode;
+use smix_runner_wire::ReadValue;
+
 type Object = serde_json::Map<String, serde_json::Value>;
 
 /// A notification that was touched, and the read made afterwards.
@@ -36,8 +40,8 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
             Verified::read_as_asked(front),
             fields!({ "opened": title, "front": front, "readThrough": "adb dumpsys activity" }),
         ),
-        Read::Front(Ok((front, looked::Stayed::Lost(lost)))) => (
-            Verified::No(looked::and_did_not_stay(
+        Read::Front(Ok((front, looked::Stayed::Lost(lost)))) => {
+            let words = looked::and_did_not_stay(
                 format_args!(
                     "the notification was touched and left the shade, and adb dumpsys activity \
                      said {app} was resumed"
@@ -47,25 +51,37 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
                     Some(front) => format!("{front} is resumed"),
                     None => "it names no resumed activity".to_string(),
                 },
-            )),
-            fields!({ "opened": title, "front": front }),
-        ),
+            );
+            let verified = match front {
+                Some(front) => Verified::differs(
+                    FailureCode::AppNotInForeground.usual_cause(),
+                    ReadValue::of(json!({"front": front})),
+                    words,
+                ),
+                None => Verified::unread(words),
+            };
+            (verified, fields!({ "opened": title, "front": front }))
+        }
         Read::Front(Ok((Some(front), looked::Stayed::Never))) => (
-            Verified::No(looked::for_the_bound(format_args!(
-                "the notification was touched and left the shade, and adb dumpsys activity \
-                 says {front} is resumed, not {app},"
-            ))),
+            Verified::differs(
+                FailureCode::AppNotInForeground.usual_cause(),
+                ReadValue::of(json!({"front": front})),
+                looked::for_the_bound(format_args!(
+                    "the notification was touched and left the shade, and adb dumpsys activity \
+                     says {front} is resumed, not {app},"
+                )),
+            ),
             fields!({ "opened": title, "front": front }),
         ),
         Read::Front(Ok((None, looked::Stayed::Never))) => (
-            Verified::No(looked::for_the_bound(format_args!(
+            Verified::unread(looked::for_the_bound(format_args!(
                 "the notification was touched and left the shade, and adb dumpsys activity \
                  names no resumed activity, so {app} was not read as in front,"
             ))),
             fields!({ "opened": title, "front": null }),
         ),
         Read::Front(Err(e)) => (
-            Verified::No(format!(
+            Verified::unread(format!(
                 "the notification was touched and left the shade; the read of the app in \
                  front failed: {e}"
             )),
@@ -199,5 +215,52 @@ mod tests {
         assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after["readThrough"], "the app's delivered notifications");
         assert!(!after.contains_key("front"), "{after:?}");
+    }
+
+    #[test]
+    fn android_front_read_distinguishes_a_lost_app_from_an_unread_front() {
+        use smix_runner_wire::ReadOutcome::{Differs, Matched, Unread};
+        const OTHER: &str = "com.example.other";
+        let cases = [
+            (front(APP, Stayed::Stayed), Matched),
+            (front(OTHER, Stayed::Lost(1)), Differs),
+            (Read::Front(Ok((None, Stayed::Lost(1)))), Unread),
+            (front(OTHER, Stayed::Never), Differs),
+            (Read::Front(Ok((None, Stayed::Never))), Unread),
+            (Read::Front(Err("device offline".into())), Unread),
+        ];
+        let mut checked = 0;
+        for (input, expected) in cases {
+            let (verified, _) = read(input);
+            assert_eq!(verified.read_outcome(), expected, "{verified:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 6);
+        let (verified, _) = read(Read::Front(Ok((None, Stayed::Lost(1)))));
+        assert_eq!(
+            verified.why(),
+            Some(
+                "the notification was touched and left the shade, and adb dumpsys activity said \
+                  com.example.app was resumed and it did not stay so for 0.5 s on end (once in the \
+                  3 s it was looked for): it names no resumed activity"
+            ),
+        );
+    }
+
+    #[test]
+    fn a_notification_front_mismatch_keeps_the_package_and_cause() {
+        const OTHER: &str = "com.example.other";
+        let mut checked = 0;
+        for stayed in [Stayed::Lost(1), Stayed::Never] {
+            let not = read(front(OTHER, stayed)).0.split().unwrap_err();
+            assert_eq!(not.read(), Some(&ReadValue::of(json!({"front": OTHER}))));
+            assert_eq!(
+                not.whose(),
+                Some(FailureCode::AppNotInForeground.usual_cause())
+            );
+            assert_eq!(not.whose(), Some(smix_error::Cause::Device));
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
     }
 }

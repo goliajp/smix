@@ -201,19 +201,57 @@ pub fn parse_stay_awake(stdout: &str) -> Option<bool> {
 /// answer the same question differently.
 #[must_use]
 pub fn parse_resumed_activity(dump: &str) -> Option<(String, String)> {
-    let record = dump
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("ResumedActivity:"))?;
-    // `ActivityRecord{27c287f u0 dev.smix.fixture/.ComposeActivity} t2095}`
-    let component = record
-        .split_whitespace()
-        .find(|tok| tok.contains('/'))?
-        .trim_end_matches('}');
-    let (package, activity) = component.split_once('/')?;
-    if package.is_empty() || activity.is_empty() {
-        return None;
+    match parse_resumed(dump) {
+        Resumed::Named { package, activity } => Some((package, activity)),
+        Resumed::NoneResumed | Resumed::NoLine | Resumed::Unparsed => None,
     }
-    Some((package.to_string(), activity.to_string()))
+}
+
+/// What the activity manager's `ResumedActivity:` line says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resumed {
+    /// The line names a component with both a package and an activity.
+    Named {
+        /// Package containing the resumed activity.
+        package: String,
+        /// Activity as spelled by dumpsys.
+        activity: String,
+    },
+    /// The line explicitly names no activity.
+    NoneResumed,
+    /// No resumed-activity line was found.
+    NoLine,
+    /// The line could not be read as a component.
+    Unparsed,
+}
+
+/// Read the first `ResumedActivity:` line, retaining why no component was read.
+#[must_use]
+pub fn parse_resumed(dump: &str) -> Resumed {
+    let Some(record) = dump
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("ResumedActivity:"))
+    else {
+        return Resumed::NoLine;
+    };
+    if matches!(record.trim(), "" | "null") {
+        return Resumed::NoneResumed;
+    }
+    // `ActivityRecord{27c287f u0 dev.smix.fixture/.ComposeActivity} t2095}`
+    let Some((package, activity)) = record
+        .split_whitespace()
+        .find(|tok| tok.contains('/'))
+        .and_then(|tok| tok.trim_end_matches('}').split_once('/'))
+    else {
+        return Resumed::Unparsed;
+    };
+    if package.is_empty() || activity.is_empty() {
+        return Resumed::Unparsed;
+    }
+    Resumed::Named {
+        package: package.to_string(),
+        activity: activity.to_string(),
+    }
 }
 
 /// One `-v threadtime` line split into its fixed prefix and its message.

@@ -33,7 +33,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 Ok(through) => changes::SIM_LAUNCH
                     .done(acted_on, Verified::read_as_asked(&through))
                     .after(&fields!({ "running": bundle_id, "readThrough": through })),
-                Err(why) => changes::SIM_LAUNCH.done(acted_on, Verified::No(why)),
+                Err(not) => changes::SIM_LAUNCH.done(acted_on, not.into()),
             }
             .print();
         }
@@ -64,7 +64,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 Ok(app) => changes::SIM_INSTALL
                     .done(acted_on, Verified::read_as_asked(&app))
                     .after(&fields!({ "app": app })),
-                Err(why) => changes::SIM_INSTALL.done(acted_on, Verified::No(why)),
+                Err(not) => changes::SIM_INSTALL.done(acted_on, not.into()),
             }
             .print();
             if let Some(was) = before {

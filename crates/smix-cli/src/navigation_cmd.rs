@@ -1,9 +1,12 @@
 //! `smix sim navigation --device <device> [three-button|gesture]` — switch an
 //! emulator's system navigation, or print the one in use.
 
+use serde_json::json;
 use smix_adb::AdbClient;
-use smix_adb::system_ui::{Navigation, NavigationError};
+use smix_adb::system_ui::{Navigation, NavigationError, NotSwitched};
+use smix_driver::looked::Unverified;
 use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -55,7 +58,7 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
     })
     .await?;
     let was = switched.was;
-    if switched.unread.is_some() {
+    if switched.not_as_asked.is_some() {
         println!("navigation: {serial} was asked for {}", mode.as_str());
     } else if was == mode {
         println!("navigation: {serial} was already {}", mode.as_str());
@@ -77,17 +80,33 @@ fn said(
     mode: Navigation,
     switched: &smix_adb::system_ui::Switched,
 ) -> crate::outcome::Outcome {
-    let (verified, now) = match &switched.unread {
+    let (verified, now) = match &switched.not_as_asked {
         None => (
             crate::outcome::Verified::read_as_asked(switched),
             Some(crate::outcome::fields!({ "navigation": mode.as_str() })),
         ),
-        Some(why) => (crate::outcome::Verified::No(why.clone()), None),
+        Some(NotSwitched::Unread(why)) => (crate::outcome::Verified::unread(why.clone()), None),
+        Some(NotSwitched::ReadsOtherwise {
+            setting,
+            bar_px,
+            why,
+        }) => (
+            switched_otherwise(*setting, *bar_px, why.clone()).into(),
+            None,
+        ),
     };
     crate::outcome::changes::SIM_NAVIGATION
         .done(Some(device), verified)
         .before(&crate::outcome::fields!({ "navigation": switched.was.as_str() }))
         .after_read(now.as_ref())
+}
+
+fn switched_otherwise(setting: Navigation, bar_px: Option<i32>, why: String) -> Unverified {
+    Unverified::differs(
+        Cause::Device,
+        ReadValue::of(json!({"navigation": setting.as_str(), "barPx": bar_px})),
+        why,
+    )
 }
 
 #[cfg(test)]
@@ -113,9 +132,17 @@ mod tests {
                     Navigation::ThreeButton | Navigation::TwoButton | Navigation::Gesture => {}
                 }
                 for was in MODES {
-                    for unread in [None, Some("the bar still shows three buttons".to_string())] {
-                        let yes = unread.is_none();
-                        let switched = Switched { was, unread };
+                    for not_as_asked in [
+                        None,
+                        Some(NotSwitched::Unread("could not read the bar".into())),
+                        Some(NotSwitched::ReadsOtherwise {
+                            setting: Navigation::ThreeButton,
+                            bar_px: Some(48),
+                            why: "the bar still shows three buttons".into(),
+                        }),
+                    ] {
+                        let yes = not_as_asked.is_none();
+                        let switched = Switched { was, not_as_asked };
                         let at = format!("{device:?} {mode:?} {switched:?}");
                         let device = device.clone();
                         held("sim navigation", yes, &at, || said(device, mode, &switched));
@@ -125,7 +152,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, 4 * MODES.len() * MODES.len() * 2);
+        assert_eq!(built, 4 * MODES.len() * MODES.len() * 3);
         assert_eq!(as_asked, 4 * MODES.len() * MODES.len());
     }
     #[test]
@@ -134,5 +161,20 @@ mod tests {
         assert_eq!(parse_mode("gesture"), Ok(Navigation::Gesture));
         assert!(parse_mode("two-button").is_err());
         assert!(parse_mode("3").is_err());
+    }
+
+    #[test]
+    fn a_navigation_mismatch_keeps_the_mode_and_bar() {
+        let cases = [
+            (Some(48), json!({"navigation": "three-button", "barPx": 48})),
+            (None, json!({"navigation": "three-button", "barPx": null})),
+        ];
+        let mut checked = 0;
+        for (bar_px, expected) in cases {
+            let not = switched_otherwise(Navigation::ThreeButton, bar_px, "w".into());
+            assert_eq!(not.read(), Some(&ReadValue::of(expected)));
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
     }
 }

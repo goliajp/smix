@@ -2,7 +2,11 @@
 //! has a lock screen; `wake` and `stay-awake` turn it on and keep it on.
 
 use crate::outcome::{Device, Fields, Verified, changes};
+use serde_json::json;
 use smix_adb::{AdbClient, AdbError, Wakefulness};
+use smix_driver::looked::Unverified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 use smix_simctl::keyboard::Locked;
 use smix_simctl::registry::DeviceKind;
@@ -48,7 +52,9 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
         match &locked {
             Locked::Already => println!("lock: {udid} already locked"),
             Locked::Read => println!("lock: {udid} locked"),
-            Locked::NotRead(_) => println!("lock: {udid} was sent the lock button"),
+            Locked::ReadUnlocked(_) | Locked::NotRead(_) => {
+                println!("lock: {udid} was sent the lock button")
+            }
         }
         simulator_locked(Device { id: udid, kind }, locked).print();
         return Ok(());
@@ -61,7 +67,7 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
 
 /// What an Android screen told to sleep came to: off, and whether locked,
 /// or why neither was read.
-fn screen_off(device: Device, read: Result<bool, String>) -> crate::outcome::result::Outcome {
+fn screen_off(device: Device, read: Result<bool, Unverified>) -> crate::outcome::result::Outcome {
     match read {
         Ok(locked) => changes::SIM_LOCK
             .done(Some(device), Verified::read_as_asked(&locked))
@@ -69,7 +75,7 @@ fn screen_off(device: Device, read: Result<bool, String>) -> crate::outcome::res
                 screen: "off",
                 locked: Some(locked),
             }),
-        Err(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
+        Err(not) => changes::SIM_LOCK.done(Some(device), not.into()),
     }
 }
 
@@ -80,31 +86,73 @@ fn simulator_locked(device: Device, locked: Locked) -> crate::outcome::result::O
         Locked::Already | Locked::Read => changes::SIM_LOCK
             .done(Some(device), Verified::read_as_asked(&locked))
             .after(&crate::outcome::fields!({ "locked": true })),
-        Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
+        Locked::ReadUnlocked(why) => {
+            changes::SIM_LOCK.done(Some(device), read_unlocked(why).into())
+        }
+        Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::unread(why)),
+    }
+}
+
+fn read_unlocked(why: String) -> Unverified {
+    Unverified::differs(Cause::Device, ReadValue::flag(false), why)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum StillUp {
+    Reads(&'static str, ReadValue),
+    Unreported(&'static str),
+}
+
+fn not_asleep(wakefulness: Option<Wakefulness>) -> Option<StillUp> {
+    match wakefulness {
+        Some(Wakefulness::Asleep | Wakefulness::Dozing) => None,
+        Some(Wakefulness::Awake) => Some(StillUp::Reads(
+            "the screen is still on",
+            ReadValue::of(json!({"screen": "on"})),
+        )),
+        None => Some(StillUp::Unreported(
+            "Android did not report a recognized wakefulness state",
+        )),
+    }
+}
+
+fn keyguard_said(showing: Option<bool>) -> Result<bool, StillUp> {
+    match showing {
+        Some(true) => Ok(true),
+        Some(false) => Err(StillUp::Reads(
+            "the keyguard is still hidden",
+            ReadValue::of(json!({"screen": "off", "locked": false})),
+        )),
+        None => Err(StillUp::Unreported(
+            "Android did not report whether the keyguard is showing",
+        )),
+    }
+}
+
+fn still_up_said(up: StillUp) -> Unverified {
+    match up {
+        StillUp::Reads(r, read) => Unverified::differs(
+            Cause::Device,
+            read,
+            format!("{r} 5 s after being put to sleep"),
+        ),
+        StillUp::Unreported(r) => Unverified::unread(format!("{r} 5 s after being put to sleep")),
     }
 }
 
 /// One look at a screen that was told to sleep: off, and whether locked,
 /// or what still stands in the way.
-async fn asleep(adb: &AdbClient, serial: &str) -> Result<Result<bool, &'static str>, AdbError> {
-    Ok(match adb.wakefulness(serial).await? {
-        Some(Wakefulness::Asleep | Wakefulness::Dozing) => {
-            if adb.lock_screen_disabled(serial).await? {
-                Ok(false)
-            } else {
-                match adb.keyguard_showing(serial).await? {
-                    Some(true) => Ok(true),
-                    Some(false) => Err("the keyguard is still hidden"),
-                    None => Err("Android did not report whether the keyguard is showing"),
-                }
-            }
-        }
-        Some(Wakefulness::Awake) => Err("the screen is still on"),
-        None => Err("Android did not report a recognized wakefulness state"),
-    })
+async fn asleep(adb: &AdbClient, serial: &str) -> Result<Result<bool, StillUp>, AdbError> {
+    if let Some(up) = not_asleep(adb.wakefulness(serial).await?) {
+        return Ok(Err(up));
+    }
+    if adb.lock_screen_disabled(serial).await? {
+        return Ok(Ok(false));
+    }
+    Ok(keyguard_said(adb.keyguard_showing(serial).await?))
 }
 
-async fn sleep(serial: &str) -> Result<Result<bool, String>, crate::CliError> {
+async fn sleep(serial: &str) -> Result<Result<bool, Unverified>, crate::CliError> {
     let adb = AdbClient::new();
     adb.sleep_screen(serial).await.map_err(failed)?;
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -122,11 +170,13 @@ async fn sleep(serial: &str) -> Result<Result<bool, String>, crate::CliError> {
             }
             Ok(Err(reason)) => reason,
             Err(e) => {
-                break format!("the screen could not be read after being put to sleep: {e}");
+                break Unverified::unread(format!(
+                    "the screen could not be read after being put to sleep: {e}"
+                ));
             }
         };
         if looked >= deadline {
-            break format!("{reason} 5 s after being put to sleep");
+            break still_up_said(reason);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
@@ -159,17 +209,21 @@ async fn woken(serial: &str) -> Result<Verified, crate::CliError> {
 fn wake_read(last: Result<Option<Wakefulness>, String>) -> Verified {
     match last {
         Ok(Some(read @ Wakefulness::Awake)) => Verified::read_as_asked(&read),
-        Ok(last @ (Some(Wakefulness::Asleep | Wakefulness::Dozing) | None)) => {
-            Verified::No(format!(
-                "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said {}",
-                match last {
-                    Some(w) => format!("mWakefulness={w:?}"),
-                    // not the same as asleep: the dump could not be read
-                    None => "nothing it could read".to_string(),
-                }
-            ))
-        }
-        Err(e) => Verified::No(format!(
+        Ok(Some(w)) => Verified::differs(
+            Cause::Device,
+            ReadValue::word(match w {
+                Wakefulness::Asleep => "Asleep",
+                Wakefulness::Dozing => "Dozing",
+                Wakefulness::Awake => "Awake",
+            }),
+            format!(
+                "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said mWakefulness={w:?}"
+            ),
+        ),
+        Ok(None) => Verified::unread(format!(
+            "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said nothing it could read"
+        )),
+        Err(e) => Verified::unread(format!(
             "the screen could not be read after the wake key: {e}"
         )),
     }
@@ -226,7 +280,7 @@ fn stay_awake_read(asked: bool, read: Result<String, String>) -> (Option<StayAwa
         Err(e) => {
             return (
                 None,
-                Verified::No(format!(
+                Verified::unread(format!(
                     "stay_on_while_plugged_in could not be read after being set {}: {e}",
                     on_off(asked)
                 )),
@@ -242,13 +296,19 @@ fn stay_awake_read(asked: bool, read: Result<String, String>) -> (Option<StayAwa
         "" => "nothing",
         said => said,
     };
-    (
-        after,
-        Verified::No(format!(
-            "asked for stay-awake {} and stay_on_while_plugged_in reads {said}",
-            on_off(asked)
-        )),
-    )
+    let why = format!(
+        "asked for stay-awake {} and stay_on_while_plugged_in reads {said}",
+        on_off(asked)
+    );
+    let verified = match read {
+        Some(other) => Verified::differs(
+            Cause::Device,
+            ReadValue::of(json!({"stayAwake": other})),
+            why,
+        ),
+        None => Verified::unread(why),
+    };
+    (after, verified)
 }
 
 async fn kept_awake(
@@ -309,9 +369,10 @@ fn kept(
 mod tests {
     use super::*;
     use crate::outcome::held::{devices, held};
+    use smix_runner_wire::ReadOutcome;
 
     /// Every device kind with every answer a lock can come to: a
-    /// simulator's three, and an Android screen off and locked, off with
+    /// simulator's four, and an Android screen off and locked, off with
     /// no lock screen, or not read.
     #[test]
     fn every_lock_ends_in_a_result_whatever_was_read() {
@@ -319,14 +380,15 @@ mod tests {
             [
                 Locked::Already,
                 Locked::Read,
-                Locked::NotRead("reads as not locked 5 s after its lock button".into()),
+                Locked::ReadUnlocked("reads as not locked 5 s after its lock button".into()),
+                Locked::NotRead("the lock state could not be read".into()),
             ]
         };
         let android = || {
             [
                 Ok(true),
                 Ok(false),
-                Err("the screen is still on".to_string()),
+                Err(Unverified::unread("the screen could not be read")),
             ]
         };
         let (mut built, mut as_asked) = (0, 0);
@@ -334,7 +396,7 @@ mod tests {
             for locked in simulator() {
                 let yes = match &locked {
                     Locked::Already | Locked::Read => true,
-                    Locked::NotRead(_) => false,
+                    Locked::ReadUnlocked(_) | Locked::NotRead(_) => false,
                 };
                 let at = format!("{device:?} {locked:?}");
                 let device = device.clone();
@@ -351,7 +413,7 @@ mod tests {
                 as_asked += usize::from(yes);
             }
         }
-        assert_eq!(built, 4 * (3 + 3));
+        assert_eq!(built, 4 * (4 + 3));
         assert_eq!(as_asked, 4 * (2 + 2));
     }
 
@@ -430,7 +492,7 @@ mod tests {
             assert_eq!(got["verified"], true, "{got}");
             assert_eq!(got["after"], serde_json::json!({ "locked": true }));
         }
-        let got = said(Locked::NotRead(
+        let got = said(Locked::ReadUnlocked(
             "U reads as not locked 5 s after its lock button".into(),
         ));
         assert_eq!(got["ok"], true, "{got}");
@@ -451,22 +513,129 @@ mod tests {
         assert_eq!(after, Some(StayAwake { stay_awake: false }));
         assert_eq!(
             verified,
-            Verified::No("asked for stay-awake on and stay_on_while_plugged_in reads 0".into())
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(json!({"stayAwake": false})),
+                "asked for stay-awake on and stay_on_while_plugged_in reads 0"
+            )
         );
         let (after, verified) = stay_awake_read(false, Ok("null\n".into()));
         assert_eq!(after, None);
         assert_eq!(
             verified,
-            Verified::No("asked for stay-awake off and stay_on_while_plugged_in reads null".into())
+            Verified::unread("asked for stay-awake off and stay_on_while_plugged_in reads null")
         );
         let (after, verified) = stay_awake_read(false, Err("device offline".into()));
         assert_eq!(after, None);
         assert_eq!(
             verified,
-            Verified::No(
+            Verified::unread(
                 "stay_on_while_plugged_in could not be read after being set off: device offline"
-                    .into()
             )
         );
+    }
+
+    #[test]
+    fn sleep_reads_distinguish_the_screen_and_keyguard_from_missing_answers() {
+        use StillUp::{Reads, Unreported};
+        let screen_on = ReadValue::of(json!({"screen": "on"}));
+        let hidden = ReadValue::of(json!({"screen": "off", "locked": false}));
+        for (wakefulness, expected) in [
+            (
+                Some(Wakefulness::Awake),
+                Some(Reads("the screen is still on", screen_on.clone())),
+            ),
+            (
+                None,
+                Some(Unreported(
+                    "Android did not report a recognized wakefulness state",
+                )),
+            ),
+            (Some(Wakefulness::Asleep), None),
+            (Some(Wakefulness::Dozing), None),
+        ] {
+            assert_eq!(not_asleep(wakefulness), expected);
+        }
+        for (showing, expected) in [
+            (Some(true), Ok(true)),
+            (
+                Some(false),
+                Err(Reads("the keyguard is still hidden", hidden)),
+            ),
+            (
+                None,
+                Err(Unreported(
+                    "Android did not report whether the keyguard is showing",
+                )),
+            ),
+        ] {
+            assert_eq!(keyguard_said(showing), expected);
+        }
+        let not = still_up_said(Reads("the screen is still on", screen_on.clone()));
+        assert_eq!(not.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(not.whose(), Some(Cause::Device));
+        assert_eq!(not.read(), Some(&screen_on));
+        assert_eq!(
+            not.why(),
+            "the screen is still on 5 s after being put to sleep"
+        );
+        let not = still_up_said(Unreported(
+            "Android did not report a recognized wakefulness state",
+        ));
+        assert_eq!(not.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(not.read(), None);
+        assert_eq!(
+            not.why(),
+            "Android did not report a recognized wakefulness state 5 s after being put to sleep"
+        );
+    }
+
+    #[test]
+    fn wake_reads_distinguish_off_states_from_missing_answers() {
+        for (read, expected) in [
+            (Ok(Some(Wakefulness::Asleep)), ReadOutcome::Differs),
+            (Ok(Some(Wakefulness::Dozing)), ReadOutcome::Differs),
+            (Ok(None), ReadOutcome::Unread),
+            (Err("device offline".into()), ReadOutcome::Unread),
+        ] {
+            assert_eq!(wake_read(read).read_outcome(), expected);
+        }
+    }
+
+    #[test]
+    fn screen_mismatches_keep_the_observed_values() {
+        let cases = [
+            (read_unlocked("w".into()), ReadValue::flag(false)),
+            (
+                still_up_said(keyguard_said(Some(false)).unwrap_err()),
+                ReadValue::of(json!({"screen": "off", "locked": false})),
+            ),
+            (
+                still_up_said(not_asleep(Some(Wakefulness::Awake)).expect("still up")),
+                ReadValue::of(json!({"screen": "on"})),
+            ),
+            (
+                wake_read(Ok(Some(Wakefulness::Asleep)))
+                    .split()
+                    .unwrap_err(),
+                ReadValue::word("Asleep"),
+            ),
+            (
+                wake_read(Ok(Some(Wakefulness::Dozing)))
+                    .split()
+                    .unwrap_err(),
+                ReadValue::word("Dozing"),
+            ),
+            (
+                stay_awake_read(true, Ok("0".into())).1.split().unwrap_err(),
+                ReadValue::of(json!({"stayAwake": false})),
+            ),
+        ];
+        let mut checked = 0;
+        for (not, read) in cases {
+            assert_eq!(not.read(), Some(&read), "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 6);
     }
 }

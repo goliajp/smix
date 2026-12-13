@@ -5,7 +5,9 @@
 use crate::CliError;
 use crate::outcome::Verified;
 use crate::outcome::looked::{self, Stayed};
-use smix_driver::{Orientation, Platform, Turn};
+use smix_driver::{Orientation, Platform, Turn, looked::Unverified};
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
 
@@ -81,8 +83,15 @@ async fn cmd_orientation(
         };
         match simctl.turn_foldable(udid, facing).await {
             Ok(Turned::Done) => return done(&args, device, Read::Devicectl),
+            Ok(Turned::ReadOtherwise { now, why }) => {
+                return done(
+                    &args,
+                    device,
+                    Read::DevicectlNot(turned_otherwise(now, why)),
+                );
+            }
             Ok(Turned::NotRead(why)) => {
-                return done(&args, device, Read::DevicectlNot(why));
+                return done(&args, device, Read::DevicectlNot(Unverified::unread(why)));
             }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
@@ -160,7 +169,7 @@ enum Read {
     /// devicectl read a foldable's lit screen facing the way asked.
     Devicectl,
     /// A foldable's turn was sent and devicectl did not read the facing.
-    DevicectlNot(String),
+    DevicectlNot(Unverified),
     /// devicectl could not say whether the simulator folds, and the
     /// runner's turn was sent.
     MayFold,
@@ -188,27 +197,36 @@ fn turned_to(device_orientation: &str) -> Option<Orientation> {
     }
 }
 
+fn turned_otherwise(now: String, why: String) -> Unverified {
+    Unverified::differs(Cause::Device, ReadValue::word(now), why)
+}
+
 /// The orientation read after the turn, when one was, and whether it is
 /// the one asked for.
 fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
-    let no = |why: String| (None, Verified::No(why));
+    let unread = |why: String| (None, Verified::unread(why));
     match read {
         Read::Devicectl | Read::AndroidRunner(Turn::Read) => {
             (Some(asked.as_wire()), Verified::read_as_asked(&read))
         }
-        Read::DevicectlNot(why) => no(why),
-        Read::MayFold => no(
+        Read::DevicectlNot(not) => (None, not.into()),
+        Read::MayFold => unread(
             "devicectl could not read this simulator's screens, so smix cannot tell whether it \
              folds, and a foldable takes the runner's turn without turning"
                 .into(),
         ),
-        Read::AndroidRunner(Turn::ReadOtherwise(saw)) => no(format!(
-            "the turn was made and the display's rotation reads otherwise: {saw}"
-        )),
-        Read::IosRunner(Err(e)) => no(format!(
+        Read::AndroidRunner(Turn::ReadOtherwise(saw)) => (
+            None,
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(false),
+                format!("the turn was made and the display's rotation reads otherwise: {saw}"),
+            ),
+        ),
+        Read::IosRunner(Err(e)) => unread(format!(
             "the device's orientation could not be read after the turn: {e}"
         )),
-        Read::IosRunner(Ok(None)) => no(
+        Read::IosRunner(Ok(None)) => unread(
             "this runner has no /coordinate-space route, so the device's orientation was not \
              read after the turn"
                 .into(),
@@ -220,18 +238,28 @@ fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
             let now = turned_to(&said);
             let was = format_args!("the runner read the device as {}", asked.as_wire());
             let why = looked::and_did_not_stay(was, times, format_args!("it now {}", reads(&said)));
-            (now.map(Orientation::as_wire), Verified::No(why))
+            match now {
+                Some(now) => (
+                    Some(now.as_wire()),
+                    Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),
+                ),
+                None => (None, Verified::unread(why)),
+            }
         }
         Read::IosRunner(Ok(Some((said, Stayed::Never)))) => match turned_to(&said) {
             Some(now) => (
                 Some(now.as_wire()),
-                Verified::No(looked::for_the_bound(format_args!(
-                    "asked for {} and the runner {}",
-                    asked.as_wire(),
-                    reads(&said)
-                ))),
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::word(now.as_wire()),
+                    looked::for_the_bound(format_args!(
+                        "asked for {} and the runner {}",
+                        asked.as_wire(),
+                        reads(&said)
+                    )),
+                ),
             ),
-            None => no(looked::for_the_bound(format_args!(
+            None => unread(looked::for_the_bound(format_args!(
                 "the runner {}",
                 reads(&said)
             ))),

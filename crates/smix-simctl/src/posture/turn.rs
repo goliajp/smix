@@ -63,6 +63,13 @@ pub fn picker_value(folded: bool, facing: Facing) -> Option<&'static str> {
 pub enum Turned {
     /// The lit screen faces the way asked.
     Done,
+    /// The turn was sent and devicectl read a different facing.
+    ReadOtherwise {
+        /// The facing as reported by devicectl.
+        now: String,
+        /// What was read and what was asked.
+        why: String,
+    },
     /// The turn was sent and devicectl did not read the facing: why.
     NotRead(String),
     /// The device has one screen; turning it is the runner's business.
@@ -86,7 +93,7 @@ impl SimctlClient {
     /// touching it, and one devicectl cannot describe [`Turned::CannotTell`].
     ///
     /// A turn that was sent and does not show within fifteen seconds is
-    /// [`Turned::NotRead`].
+    /// [`Turned::ReadOtherwise`] or [`Turned::NotRead`].
     ///
     /// # Errors
     ///
@@ -150,13 +157,14 @@ impl SimctlClient {
                 return Ok(Turned::Done);
             }
             if started.elapsed() >= SHOWS_WITHIN {
-                return Ok(Turned::NotRead(format!(
+                let why = format!(
                     "the orientation report `{value}` was sent and after {} s devicectl reads {} \
                      (sent {sends} times; it read {})",
                     SHOWS_WITHIN.as_secs(),
                     now.as_deref().unwrap_or("no orientation"),
                     seen.describe()
-                )));
+                );
+                return Ok(at_the_bound(why, now));
             }
             if sent.elapsed() >= RESEND {
                 if let Err(e) = session.send(&report) {
@@ -177,6 +185,14 @@ impl SimctlClient {
         _: Facing,
     ) -> Result<Turned, String> {
         Err("turning a simulator needs macOS".into())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn at_the_bound(why: String, now: Option<String>) -> Turned {
+    match now {
+        Some(now) => Turned::ReadOtherwise { now, why },
+        None => Turned::NotRead(why),
     }
 }
 
@@ -249,5 +265,17 @@ mod tests {
         );
         assert_eq!(picker_value(true, Facing::PortraitUpsideDown), None);
         assert_eq!(picker_value(false, Facing::LandscapeLeft), None);
+    }
+
+    #[test]
+    fn a_turn_at_its_bound_distinguishes_a_word_from_no_read() {
+        assert_eq!(
+            at_the_bound("w".into(), Some("landscapeLeft".into())),
+            Turned::ReadOtherwise {
+                now: "landscapeLeft".into(),
+                why: "w".into()
+            },
+        );
+        assert_eq!(at_the_bound("w".into(), None), Turned::NotRead("w".into()));
     }
 }

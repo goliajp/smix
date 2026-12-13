@@ -6,7 +6,9 @@ use super::result::{self, Said};
 use super::{settle, share, stacks};
 use crate::CliError;
 use crate::outcome::Verified;
+use smix_driver::looked::Unverified;
 use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 pub(super) async fn leave(
     adb: &AdbClient,
@@ -48,10 +50,7 @@ pub(super) async fn leave(
     let pkg = &kept.package;
     let Some(stacks) = settle(adb, serial, filled).await? else {
         println!("split on {serial}: was asked to end with {pkg} filling the screen");
-        return Ok(Said::unread(
-            before,
-            format!("{serial} is still split, {pkg} not filling it"),
-        ));
+        return Ok(Said::not_split(before, still_split(serial, pkg)));
     };
     println!("split ended on {serial}: {pkg} fills the screen");
     Ok(Said {
@@ -59,4 +58,28 @@ pub(super) async fn leave(
         after: Some(result::filled_by(pkg)),
         verified: Verified::read_as_asked(&stacks),
     })
+}
+
+fn still_split(serial: &str, pkg: &str) -> Unverified {
+    Unverified::differs(
+        Cause::Device,
+        ReadValue::flag(true),
+        format!("{serial} is still split, {pkg} not filling it"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failing_to_leave_split_keeps_that_the_screen_is_split() {
+        let cases = [(still_split("serial", "app.a"), ReadValue::flag(true))];
+        let mut checked = 0;
+        for (not, read) in cases {
+            assert_eq!(not.read(), Some(&read), "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 1);
+    }
 }

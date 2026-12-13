@@ -198,6 +198,14 @@ impl AdbClient {
         Ok(parse_resumed_activity(&dump))
     }
 
+    /// Read what the activity manager says about its resumed activity.
+    pub async fn resumed(&self, serial: &str) -> Result<Resumed, AdbError> {
+        let dump = self
+            .shell(serial, &["dumpsys", "activity", "activities"])
+            .await?;
+        Ok(parse_resumed(&dump))
+    }
+
     /// `adb -s <serial> logcat -b crash -d -v threadtime`.
     ///
     /// `-v threadtime` is pinned rather than left to the device's

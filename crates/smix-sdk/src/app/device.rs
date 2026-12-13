@@ -128,6 +128,15 @@ impl App {
             match simctl.turn_foldable(udid, facing).await {
                 Ok(Turned::Done) => return Ok(()),
                 // a step fails on a turn it could not read back
+                Ok(Turned::ReadOtherwise { why, .. }) => {
+                    return Err(simctl_to_failure(
+                        smix_simctl::DeviceControlError::Posture {
+                            udid: udid.to_string(),
+                            posture: facing.devicectl_name(),
+                            detail: why,
+                        },
+                    ));
+                }
                 Ok(Turned::NotRead(detail)) => {
                     return Err(simctl_to_failure(
                         smix_simctl::DeviceControlError::Posture {

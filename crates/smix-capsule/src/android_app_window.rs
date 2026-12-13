@@ -29,7 +29,7 @@ const ELSEWHERE_FOR: Duration = Duration::from_secs(2);
 ///
 /// What was read instead when [`WITHIN`] ran out or another app stayed
 /// resumed, or which of the two reads failed.
-pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), String> {
+pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), NotListed> {
     await_with(app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
         let body = get_body(port, "/windows").map_err(|e| match e {
             NoBody::NoAnswer => {
@@ -74,19 +74,44 @@ fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Option<Stri
     Ok(smix_adb::parse_resumed_activity(&dump).map(|(package, _)| package))
 }
 
+/// What stopped the wait for an Android app's window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotListed {
+    /// The runner's window list or the activity manager could not be read.
+    Unread(String),
+    /// Another app stayed resumed.
+    Elsewhere(String),
+    /// No readable window of the requested app appeared before the deadline.
+    NotWithin(String),
+    /// System UI held the focus.
+    SystemInFront(String),
+}
+
+impl NotListed {
+    /// What was read or which read failed.
+    pub fn why(&self) -> &str {
+        match self {
+            Self::Unread(why)
+            | Self::Elsewhere(why)
+            | Self::NotWithin(why)
+            | Self::SystemInFront(why) => why,
+        }
+    }
+}
+
 fn await_with(
     app: &str,
     within: Duration,
     look_again: Duration,
     elsewhere_for: Duration,
     mut read: impl FnMut() -> Result<Screen, String>,
-) -> Result<(), String> {
+) -> Result<(), NotListed> {
     let deadline = Deadline::after(within);
     let mut elsewhere: Option<(Instant, String)> = None;
     loop {
         let look = deadline.look();
         let looked = Instant::now();
-        let screen = read()?;
+        let screen = read().map_err(NotListed::Unread)?;
         let step = next_step(&screen, Some(app), false);
         if step == Step::Ready {
             return Ok(());
@@ -103,12 +128,12 @@ fn await_with(
         if let Some((since, other)) = &elsewhere
             && looked.duration_since(*since) >= elsewhere_for
         {
-            return Err(format!(
+            return Err(NotListed::Elsewhere(format!(
                 "the platform has said {other} is resumed, not {app}, for {}s since the \
                  launch, so the wait for a window of {app} ended there (windows: {})",
                 elsewhere_for.as_secs(),
                 describe(&screen.windows)
-            ));
+            )));
         }
         if deadline.passed_by(look) {
             return Err(not_listed(app, &step, &screen, within));
@@ -117,7 +142,7 @@ fn await_with(
     }
 }
 
-fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> String {
+fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> NotListed {
     let instead = match step {
         Step::BringForward { was, .. } => match was {
             Some(other) => format!("the platform says {other} is resumed"),
@@ -129,12 +154,18 @@ fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> Stri
         }
         Step::NotYet | Step::Ready => "it never appeared".to_string(),
     };
-    format!(
+    let why = format!(
         "the runner's window list had no readable window of {app} within {}s of the launch: \
          {instead} (windows: {})",
         within.as_secs(),
         describe(&screen.windows)
-    )
+    );
+    match step {
+        Step::CollapseShade | Step::Refuse(_) => NotListed::SystemInFront(why),
+        Step::BringForward { .. } | Step::Covered { .. } | Step::NotYet | Step::Ready => {
+            NotListed::NotWithin(why)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +242,7 @@ mod tests {
             },
         )
         .unwrap_err();
+        let why = why.why();
         assert!(reads >= 2, "read {reads} time(s)");
         assert!(
             why.contains("no readable window of dev.smix.fixture"),
@@ -230,6 +262,7 @@ mod tests {
             || Ok(elsewhere()),
         )
         .unwrap_err();
+        let why = why.why();
         assert!(why.contains("com.example.other is resumed"), "{why}");
         let none = await_with(APP, Duration::ZERO, Duration::ZERO, LONG, || {
             let mut screen = listed();
@@ -237,6 +270,8 @@ mod tests {
             Ok(screen)
         })
         .unwrap_err();
+        assert!(matches!(none, NotListed::NotWithin(_)), "{none:?}");
+        let none = none.why();
         assert!(none.contains("names no resumed app"), "{none}");
     }
 
@@ -250,6 +285,8 @@ mod tests {
             Ok(elsewhere())
         })
         .unwrap_err();
+        assert!(matches!(why, NotListed::Elsewhere(_)), "{why:?}");
+        let why = why.why();
         assert!(
             why.contains("com.example.other is resumed, not dev.smix.fixture"),
             "{why}"
@@ -278,7 +315,7 @@ mod tests {
     fn a_read_that_failed_ends_the_wait_with_what_failed() {
         let unanswered = "the runner did not answer /windows".to_string();
         let why = await_with(APP, LONG, Duration::ZERO, LONG, || Err(unanswered.clone()));
-        assert_eq!(why, Err(unanswered));
+        assert_eq!(why, Err(NotListed::Unread(unanswered)));
     }
 
     #[test]
@@ -297,5 +334,18 @@ mod tests {
             unanswered.contains("gave no answer") && unanswered.contains("was not read"),
             "{unanswered}"
         );
+    }
+
+    #[test]
+    fn system_ui_holding_focus_is_reported_at_the_deadline() {
+        let not = await_with(APP, Duration::ZERO, Duration::ZERO, LONG, || {
+            Ok(Screen {
+                resumed: Some(APP.into()),
+                windows: vec![window("com.android.systemui", 3, true)],
+            })
+        })
+        .unwrap_err();
+        assert!(matches!(not, NotListed::SystemInFront(_)), "{not:?}");
+        assert!(not.why().contains("system UI holds the focus"), "{not:?}");
     }
 }

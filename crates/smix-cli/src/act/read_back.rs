@@ -1,7 +1,9 @@
 //! What the host reads after an act, and what that says about the act.
 
 use crate::outcome::{Fields, Verified, looked};
-use smix_driver::ActVerdict;
+use smix_driver::{ActVerdict, looked::Unverified};
+use smix_error::{Cause, FailureCode};
+use smix_runner_wire::ReadValue;
 use smix_screen::{A11yNode, Role};
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::future::Future;
@@ -11,7 +13,14 @@ use std::future::Future;
 pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
     match verdict {
         ActVerdict::Confirmed => Verified::read_as_asked(verdict),
-        ActVerdict::Missed(why) | ActVerdict::Unconfirmable(why) => Verified::No(why.clone()),
+        ActVerdict::Missed(why) => Unverified::differs_allowed_by(
+            "SMIX_TAP_HIT_MISMATCH=warn",
+            FailureCode::TapMissed.usual_cause(),
+            ReadValue::flag(false),
+            why.clone(),
+        )
+        .into(),
+        ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),
     }
 }
 
@@ -21,10 +30,10 @@ pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
 pub(crate) fn back_seen(settled_by: Option<&str>) -> Verified {
     match settled_by {
         Some("titleChanged" | "screenChanged") => Verified::read_as_asked(&settled_by),
-        Some(other) => Verified::No(format!(
+        Some(other) => Verified::unread(format!(
             "the runner did not see the screen change after the back press: it settled by {other}"
         )),
-        None => Verified::No("the runner did not say what it saw after the back press".into()),
+        None => Verified::unread("the runner did not say what it saw after the back press"),
     }
 }
 
@@ -32,10 +41,9 @@ pub(crate) fn back_seen(settled_by: Option<&str>) -> Verified {
 /// target, and a look by OCR finds a text frame, not an element.
 pub(crate) fn scrolled_to(by_ocr: bool) -> Verified {
     if by_ocr {
-        Verified::No(
+        Verified::unread(
             "the target was found by OCR: a text frame on the screen, not an element whose \
-             place in the tree says it is wholly in view"
-                .into(),
+             place in the tree says it is wholly in view",
         )
     } else {
         Verified::read_as_asked(&by_ocr)
@@ -61,26 +69,33 @@ pub(crate) fn typed_read_back(
     read: Result<(Option<A11yNode>, looked::Ended), ExpectationFailure>,
     typed: &str,
 ) -> (Option<Held>, Verified) {
-    let unverified = |held, why: String| (held, Verified::No(why));
     let node = match read {
         Err(e) => {
             let e = e.without_secret(typed);
-            return unverified(
+            return (
                 None,
-                format!("the field could not be read after typing: {}", e.message),
+                Verified::unread(format!(
+                    "the field could not be read after typing: {}",
+                    e.message
+                )),
             );
         }
         Ok((None, _)) => {
-            return unverified(
+            return (
                 None,
-                format!("nothing matches {selector} after typing, so the field could not be read"),
+                Verified::unread(format!(
+                    "nothing matches {selector} after typing, so the field could not be read"
+                )),
             );
         }
         Ok((Some(node), ended)) => (node, ended),
     };
     let (node, ended) = node;
     let Some((held, instead)) = held_instead(&node, typed) else {
-        return unverified(None, "the field has no value the tree can read".into());
+        return (
+            None,
+            Verified::unread("the field has no value the tree can read"),
+        );
     };
     let (read, wanted) = (held.chars().count(), typed.chars().count());
     let held_as = Some(Held { chars: read });
@@ -89,36 +104,45 @@ pub(crate) fn typed_read_back(
         Some(Instead::Placeholder) => {
             let empty =
                 "the field reads back its placeholder, which it shows while it holds nothing";
-            let why = if typed.is_empty() {
-                empty.to_string()
+            let verified = if typed.is_empty() {
+                Verified::unread(empty)
             } else {
-                looked::as_it_ended(ended, format_args!("{empty},"))
+                Unverified::as_it_ended(
+                    ended,
+                    FailureCode::AssertionFailed.usual_cause(),
+                    ReadValue::chars(0),
+                    format_args!("{empty},"),
+                )
+                .into()
             };
-            unverified(Some(Held { chars: 0 }), why)
+            (Some(Held { chars: 0 }), verified)
         }
-        Some(Instead::NotAField(role)) => unverified(
+        Some(Instead::NotAField(role)) => (
             held_as,
-            format!(
+            Verified::unread(format!(
                 "what {selector} matches after typing is not an input field ({}), so what \
                  the field holds was not compared",
                 role.as_str()
-            ),
+            )),
         ),
-        Some(Instead::Hidden) => unverified(
+        Some(Instead::Hidden) => (
             held_as,
-            format!(
+            Verified::unread(format!(
                 "the field hides what it holds: it reads back as {read} dots after \
                  {wanted} characters were typed"
-            ),
+            )),
         ),
-        Some(Instead::OtherText) => unverified(
+        Some(Instead::OtherText) => (
             held_as,
-            looked::as_it_ended(
+            Unverified::as_it_ended(
                 ended,
+                FailureCode::AssertionFailed.usual_cause(),
+                ReadValue::chars(read),
                 format_args!(
                     "the field reads back {read} characters that are not the {wanted} typed,"
                 ),
-            ),
+            )
+            .into(),
         ),
     }
 }
@@ -215,7 +239,7 @@ pub(crate) fn popup_gone(
                     Ok(after) => Some(ids(&after)),
                     Err(_) => None,
                 },
-                Verified::No(format!(
+                Verified::unread(format!(
                     "the popups could not be listed before the button was pressed, so \
                      the popup's leaving cannot be told: {}",
                     e.message
@@ -230,7 +254,7 @@ pub(crate) fn popup_gone(
             return (
                 was,
                 None,
-                Verified::No(format!(
+                Verified::unread(format!(
                     "the popups could not be listed after the button was pressed: {}",
                     e.message
                 )),
@@ -239,12 +263,16 @@ pub(crate) fn popup_gone(
         Ok(after) => after,
     };
     let verified = match before.iter().find(|(id, _)| id == pressed) {
-        None => Verified::No(format!(
+        None => Verified::unread(format!(
             "{pressed} was not in the list read before the press, so its leaving cannot be told"
         )),
-        Some((_, title)) if titled(Some(title), &after) => Verified::No(looked::for_the_bound(
-            format_args!("a popup titled {title:?} is still listed after {pressed} was pressed,"),
-        )),
+        Some((_, title)) if titled(Some(title), &after) => Verified::differs(
+            Cause::Device,
+            ReadValue::flag(true),
+            looked::for_the_bound(format_args!(
+                "a popup titled {title:?} is still listed after {pressed} was pressed,"
+            )),
+        ),
         Some(_) => Verified::read_as_asked(&after),
     };
     (was, Some(ids(&after)), verified)
@@ -306,11 +334,23 @@ mod tests {
         let (held, verified) = typed_read_back("id:pw", other(looked::Ended::Settled), "hunter2");
         assert_eq!(held, Some(Held { chars: 7 }));
         assert_eq!(
+            verified.read_outcome(),
+            smix_runner_wire::ReadOutcome::Differs
+        );
+        assert_eq!(
+            verified.clone().split().unwrap_err().whose(),
+            Some(Cause::App)
+        );
+        assert_eq!(
             why(&verified),
             "the field reads back 7 characters that are not the 7 typed, and read the same at \
              two looks in a row"
         );
         let (_, verified) = typed_read_back("id:pw", other(looked::Ended::Bound), "hunter2");
+        assert_eq!(
+            verified.read_outcome(),
+            smix_runner_wire::ReadOutcome::Unread
+        );
         assert_eq!(
             why(&verified),
             "the field reads back 7 characters that are not the 7 typed, after looking for 3 s"
@@ -471,5 +511,46 @@ mod tests {
         let said = why(&verified);
         assert!(said.contains("before") && said.contains("busy"), "{said}");
         assert_eq!(popup_gone("popup-1", unread(), unread()).1, None);
+    }
+
+    #[test]
+    fn hit_checks_distinguish_a_miss_from_an_unconfirmable_touch() {
+        use smix_runner_wire::ReadOutcome;
+        let miss = hit_check(&ActVerdict::Missed("missed".into()));
+        assert_eq!(miss.read_outcome(), ReadOutcome::Differs);
+        let not = miss.split().unwrap_err();
+        assert_eq!(not.allowed_by(), Some("SMIX_TAP_HIT_MISMATCH=warn"));
+        assert_eq!(not.whose(), Some(Cause::App));
+        assert_eq!(not.read(), Some(&ReadValue::flag(false)));
+        let uncertain = hit_check(&ActVerdict::Unconfirmable("unconfirmable".into()));
+        assert_eq!(uncertain.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(uncertain.split().unwrap_err().whose(), None);
+    }
+
+    #[test]
+    fn act_mismatches_keep_the_observed_values() {
+        let hint = node(serde_json::json!({"value": "Email", "placeholderValue": "Email"}));
+        let lists = || Ok(vec![("popup".into(), "Alert".into())]);
+        let typed =
+            |node| typed_read_back("id:f", Ok((Some(node), looked::Ended::Settled)), "mytext").1;
+        let cases = [
+            (
+                hit_check(&ActVerdict::Missed("missed".into())),
+                ReadValue::flag(false),
+            ),
+            (typed(hint), ReadValue::chars(0)),
+            (typed(field(Some("abcd"), None)), ReadValue::chars(4)),
+            (
+                popup_gone("popup", lists(), lists()).2,
+                ReadValue::flag(true),
+            ),
+        ];
+        let mut checked = 0;
+        for (verified, read) in cases {
+            let not = verified.split().unwrap_err();
+            assert_eq!(not.read(), Some(&read), "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 4);
     }
 }

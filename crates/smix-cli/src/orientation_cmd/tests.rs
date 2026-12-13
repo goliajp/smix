@@ -1,5 +1,6 @@
 use super::*;
 use crate::outcome::held::{devices, held};
+use smix_runner_wire::ReadOutcome;
 
 /// Everything a turn can be followed by; `route` is what
 /// `/coordinate-space` would name the orientation asked for.
@@ -8,7 +9,14 @@ fn reads(route: &str) -> Vec<(Read, bool)> {
     let mut reads = vec![
         (Read::Devicectl, true),
         (
-            Read::DevicectlNot("devicectl reads landscapeLeft".into()),
+            Read::DevicectlNot(turned_otherwise(
+                "landscapeLeft".into(),
+                "devicectl reads landscapeLeft".into(),
+            )),
+            false,
+        ),
+        (
+            Read::DevicectlNot(Unverified::unread("devicectl did not answer")),
             false,
         ),
         (Read::MayFold, false),
@@ -87,7 +95,7 @@ fn every_turn_ends_in_a_result_whatever_was_read_of_the_device() {
         }
     }
     assert_eq!(asked_for, 4);
-    assert_eq!(built, 4 * 4 * 15);
+    assert_eq!(built, 4 * 4 * 16);
     assert_eq!(as_asked, 4 * 4 * 3);
 }
 
@@ -112,10 +120,11 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         ios(Ok(Some(("portrait", Stayed::Never)))),
         (
             Some("portrait"),
-            Verified::No(
+            Verified::differs(
+                Cause::Device,
+                ReadValue::word("portrait"),
                 "asked for landscapeLeft and the runner reads the device as portrait after looking \
                  for 3 s"
-                    .into()
             )
         )
     );
@@ -123,10 +132,11 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         ios(Ok(Some(("landscapeLeft", Stayed::Never)))),
         (
             Some("landscapeRight"),
-            Verified::No(
+            Verified::differs(
+                Cause::Device,
+                ReadValue::word("landscapeRight"),
                 "asked for landscapeLeft and the runner reads the device as landscapeRight after \
                  looking for 3 s"
-                    .into()
             )
         )
     );
@@ -134,8 +144,8 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         ios(Ok(Some(("unknown", Stayed::Never)))),
         (
             None,
-            Verified::No(
-                "the runner reads the device's orientation as unknown after looking for 3 s".into()
+            Verified::unread(
+                "the runner reads the device's orientation as unknown after looking for 3 s"
             )
         )
     );
@@ -143,16 +153,18 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         ios(Err("connection refused")),
         (
             None,
-            Verified::No(
+            Verified::unread(
                 "the device's orientation could not be read after the turn: connection refused"
-                    .into()
             )
         )
     );
     let (now, verified) = ios(Ok(None));
     assert_eq!(now, None);
     assert!(
-        matches!(&verified, Verified::No(why) if why.contains("no /coordinate-space route")),
+        verified.read_outcome() == ReadOutcome::Unread
+            && verified
+                .why()
+                .is_some_and(|why| why.contains("no /coordinate-space route")),
         "{verified:?}"
     );
 }
@@ -169,10 +181,11 @@ fn an_orientation_read_and_lost_is_said_with_what_was_read_then_and_now() {
         lost("landscapeLeft", 1),
         (
             Some("landscapeRight"),
-            Verified::No(
+            Verified::differs(
+                Cause::Device,
+                ReadValue::word("landscapeRight"),
                 "the runner read the device as portrait and it did not stay so for 0.5 s on end \
                  (once in the 3 s it was looked for): it now reads the device as landscapeRight"
-                    .into()
             )
         )
     );
@@ -180,11 +193,10 @@ fn an_orientation_read_and_lost_is_said_with_what_was_read_then_and_now() {
         lost("faceUp", 2),
         (
             None,
-            Verified::No(
+            Verified::unread(
                 "the runner read the device as portrait and it did not stay so for 0.5 s on end \
                  (2 times in the 3 s it was looked for): it now reads the device's orientation \
                  as faceUp"
-                    .into()
             )
         )
     );
@@ -195,7 +207,10 @@ fn a_simulator_that_may_fold_is_not_verified_by_the_runner_s_turn() {
     let (now, verified) = verdict(Orientation::Portrait, Read::MayFold);
     assert_eq!(now, None);
     assert!(
-        matches!(&verified, Verified::No(why) if why.contains("cannot tell whether it folds")),
+        verified.read_outcome() == ReadOutcome::Unread
+            && verified
+                .why()
+                .is_some_and(|why| why.contains("cannot tell whether it folds")),
         "{verified:?}"
     );
     assert_eq!(
@@ -205,9 +220,9 @@ fn a_simulator_that_may_fold_is_not_verified_by_the_runner_s_turn() {
     assert_eq!(
         verdict(
             Orientation::Portrait,
-            Read::DevicectlNot("devicectl reads landscapeLeft".into())
+            Read::DevicectlNot(Unverified::unread("devicectl reads landscapeLeft"))
         ),
-        (None, Verified::No("devicectl reads landscapeLeft".into()))
+        (None, Verified::unread("devicectl reads landscapeLeft"))
     );
 }
 
@@ -224,9 +239,10 @@ fn an_emulator_s_turn_is_what_its_runner_read_of_the_rotation() {
         ),
         (
             None,
-            Verified::No(
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(false),
                 "the turn was made and the display's rotation reads otherwise: the display stayed"
-                    .into()
             )
         )
     );
@@ -298,4 +314,82 @@ fn a_look_the_runner_never_answered_says_what_to_look_at() {
     };
     let itself = refused.to_string();
     assert_eq!(facing(Err(refused)), Err(Some(itself)));
+}
+
+#[test]
+fn orientation_read_classification_covers_each_source_and_ending() {
+    use ReadOutcome::{Differs, Matched, Unread};
+    let ios = |word: &str, stayed| Read::IosRunner(Ok(Some((word.into(), stayed))));
+    let cases = [
+        (Read::Devicectl, Matched),
+        (Read::AndroidRunner(Turn::Read), Matched),
+        (ios("portrait", Stayed::Stayed), Matched),
+        (
+            Read::DevicectlNot(turned_otherwise("landscapeLeft".into(), "w".into())),
+            Differs,
+        ),
+        (
+            Read::AndroidRunner(Turn::ReadOtherwise("w".into())),
+            Differs,
+        ),
+        (ios("landscapeLeft", Stayed::Lost(1)), Differs),
+        (ios("landscapeLeft", Stayed::Never), Differs),
+        (Read::DevicectlNot(Unverified::unread("w")), Unread),
+        (Read::MayFold, Unread),
+        (Read::IosRunner(Err("w".into())), Unread),
+        (Read::IosRunner(Ok(None)), Unread),
+        (ios("faceUp", Stayed::Never), Unread),
+        (ios("faceUp", Stayed::Lost(1)), Unread),
+    ];
+    let mut checked = 0;
+    for (read, expected) in cases {
+        let (_, verified) = verdict(Orientation::Portrait, read);
+        assert_eq!(verified.read_outcome(), expected, "{verified:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 13);
+    let (now, verified) = verdict(Orientation::Portrait, ios("faceUp", Stayed::Lost(1)));
+    assert_eq!(now, None);
+    assert_eq!(
+        verified.why(),
+        Some(
+            "the runner read the device as portrait and it did not stay so for 0.5 s on end \
+         (once in the 3 s it was looked for): it now reads the device's orientation as faceUp"
+        )
+    );
+}
+
+#[test]
+fn orientation_mismatches_keep_the_observed_values() {
+    let got = |read| verdict(Orientation::Portrait, read).1.split().unwrap_err();
+    let cases = [
+        (
+            turned_otherwise("landscapeLeft".into(), "w".into()),
+            ReadValue::word("landscapeLeft"),
+        ),
+        (
+            got(Read::AndroidRunner(Turn::ReadOtherwise("w".into()))),
+            ReadValue::flag(false),
+        ),
+        (
+            got(Read::IosRunner(Ok(Some((
+                "landscapeLeft".into(),
+                Stayed::Lost(1),
+            ))))),
+            ReadValue::word("landscapeRight"),
+        ),
+        (
+            got(Read::IosRunner(Ok(Some((
+                "landscapeLeft".into(),
+                Stayed::Never,
+            ))))),
+            ReadValue::word("landscapeRight"),
+        ),
+    ];
+    let mut checked = 0;
+    for (not, read) in cases {
+        assert_eq!(not.read(), Some(&read), "{not:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
 }

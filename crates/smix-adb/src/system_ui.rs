@@ -62,7 +62,23 @@ pub struct Switched {
     pub was: Navigation,
     /// `None` once the setting and the navigation bar read as asked;
     /// otherwise what was read instead, or why nothing could be.
-    pub unread: Option<String>,
+    pub not_as_asked: Option<NotSwitched>,
+}
+
+/// What was read when the setting and the navigation bar did not read as asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotSwitched {
+    /// One of the reads failed.
+    Unread(String),
+    /// The setting and the navigation bar read otherwise at the bound.
+    ReadsOtherwise {
+        /// The navigation mode that was read.
+        setting: Navigation,
+        /// The height in pixels, or no navigation bar.
+        bar_px: Option<i32>,
+        /// What was read and what was asked.
+        why: String,
+    },
 }
 
 impl AdbClient {
@@ -85,7 +101,7 @@ impl AdbClient {
     /// # Errors
     ///
     /// What stopped the switch being sent. A switch that was sent and does
-    /// not read as asked is [`Switched::unread`], not an error.
+    /// not read as asked is [`Switched::not_as_asked`], not an error.
     pub async fn set_navigation_mode(
         &self,
         serial: &str,
@@ -96,7 +112,10 @@ impl AdbClient {
         }
         let was = self.navigation_mode(serial).await?;
         if was == mode {
-            return Ok(Switched { was, unread: None });
+            return Ok(Switched {
+                was,
+                not_as_asked: None,
+            });
         }
         let before = self.navigation_bar_height(serial).await?;
         self.shell(
@@ -113,7 +132,7 @@ impl AdbClient {
         let unread = |why: String| {
             Ok(Switched {
                 was,
-                unread: Some(why),
+                not_as_asked: Some(NotSwitched::Unread(why)),
             })
         };
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -131,7 +150,10 @@ impl AdbClient {
                 }
             };
             if seen == mode && height.is_some() && height != before {
-                return Ok(Switched { was, unread: None });
+                return Ok(Switched {
+                    was,
+                    not_as_asked: None,
+                });
             }
             if looked >= deadline {
                 break (seen, height);
@@ -139,7 +161,7 @@ impl AdbClient {
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
         let px = |h: Option<i32>| h.map_or("no navigation bar".to_string(), |h| format!("{h} px"));
-        unread(format!(
+        let why = format!(
             "{serial}: asked for {} navigation, but after 10 s the setting reads {} and the \
          navigation bar is {} (it was {} before) — \
          `adb -s {serial} shell cmd overlay list` shows which navbar overlay is on",
@@ -147,7 +169,15 @@ impl AdbClient {
             seen.as_str(),
             px(height),
             px(before),
-        ))
+        );
+        Ok(Switched {
+            was,
+            not_as_asked: Some(NotSwitched::ReadsOtherwise {
+                setting: seen,
+                bar_px: height,
+                why,
+            }),
+        })
     }
 
     async fn navigation_bar_height(&self, serial: &str) -> Result<Option<i32>, AdbError> {

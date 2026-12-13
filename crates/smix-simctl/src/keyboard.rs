@@ -184,6 +184,8 @@ pub enum Locked {
     Already,
     /// The button was pressed and it then read as locked.
     Read,
+    /// The button was pressed and the state was read as unlocked.
+    ReadUnlocked(String),
     /// The button was pressed and the lock was not read: why.
     NotRead(String),
 }
@@ -193,7 +195,7 @@ pub enum Locked {
 fn after_the_button(udid: &str, read: Result<bool, String>, last: bool) -> Option<Locked> {
     match read {
         Ok(true) => Some(Locked::Read),
-        Ok(false) if last => Some(Locked::NotRead(format!(
+        Ok(false) if last => Some(Locked::ReadUnlocked(format!(
             "{udid} reads as not locked 5 s after its lock button"
         ))),
         Ok(false) => None,
@@ -390,7 +392,7 @@ mod tests {
         assert_eq!(look(Ok(false), false), None);
         assert_eq!(
             look(Ok(false), true),
-            Some(Locked::NotRead(
+            Some(Locked::ReadUnlocked(
                 "U reads as not locked 5 s after its lock button".into()
             ))
         );

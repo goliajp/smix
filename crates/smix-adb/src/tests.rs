@@ -199,6 +199,36 @@ fn a_dump_with_nothing_resumed_reads_as_nothing() {
     );
 }
 
+#[test]
+fn resumed_activity_distinguishes_absence_from_an_unread_component() {
+    let cases = [
+        (
+            "  Task{...}\n    topResumedActivity=ActivityRecord{aaa u0 com.other.app/.Splash} t9}\n  ResumedActivity: ActivityRecord{27c287f u0 dev.smix.fixture/.ComposeActivity} t2095}\n",
+            Resumed::Named {
+                package: "dev.smix.fixture".into(),
+                activity: ".ComposeActivity".into(),
+            },
+            Some(("dev.smix.fixture".into(), ".ComposeActivity".into())),
+        ),
+        ("ResumedActivity: null", Resumed::NoneResumed, None),
+        ("ResumedActivity:", Resumed::NoneResumed, None),
+        ("", Resumed::NoLine, None),
+        ("  mResumedActivity: null\n", Resumed::NoLine, None),
+        (
+            "ResumedActivity: ActivityRecord{27c u0 /} t1}",
+            Resumed::Unparsed,
+            None,
+        ),
+    ];
+    let mut checked = 0;
+    for (dump, detailed, compatible) in cases {
+        assert_eq!(parse_resumed(dump), detailed, "{dump:?}");
+        assert_eq!(parse_resumed_activity(dump), compatible, "{dump:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 6);
+}
+
 /// The whole crash buffer of emulator-5554, recorded 2026-09-23.
 ///
 /// Four banners, so four reports. The count is a fact about this

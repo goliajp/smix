@@ -4,6 +4,8 @@
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, Verified, changes, fields};
 
+use smix_driver::looked::Unverified;
+
 type Object = serde_json::Map<String, serde_json::Value>;
 
 /// The screen read before and after, and whether it reads as asked.
@@ -17,11 +19,11 @@ pub(super) struct Said {
 
 impl Said {
     /// The change was sent and the tasks do not read as asked.
-    pub(super) fn unread(before: Object, why: String) -> Self {
+    pub(super) fn not_split(before: Object, not: Unverified) -> Self {
         Self {
             before,
             after: None,
-            verified: Verified::No(why),
+            verified: not.into(),
         }
     }
 
@@ -59,6 +61,8 @@ pub(super) fn filled_by(package: &str) -> Object {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_error::Cause;
+    use smix_runner_wire::ReadValue;
     use smix_simctl::registry::DeviceKind;
 
     fn device() -> Device {
@@ -82,8 +86,12 @@ mod tests {
         };
         let verdicts = [
             Verified::read_in_a_test(),
-            Verified::No("emulator-5998 did not split".into()),
-            Verified::No(String::new()),
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(false),
+                "emulator-5998 did not split",
+            ),
+            Verified::unread(String::new()),
         ];
         let (mut built, mut as_asked) = (0, 0);
         for device in devices() {
@@ -119,7 +127,14 @@ mod tests {
 
     #[test]
     fn a_split_that_does_not_read_as_asked_has_no_after() {
-        let said = Said::unread(unsplit(), "emulator-5998 did not split".into());
+        let said = Said::not_split(
+            unsplit(),
+            Unverified::differs(
+                Cause::Device,
+                ReadValue::flag(false),
+                "emulator-5998 did not split",
+            ),
+        );
         let got = serde_json::to_value(said.result(device())).expect("a result serializes");
         assert_eq!(
             got,
