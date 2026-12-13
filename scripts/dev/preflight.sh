@@ -330,6 +330,8 @@ bash scripts/lib/flash-verdict.sh --selftest
 # A flow run is judged by the code smix reported, not by the script's rule.
 python3 scripts/dev/a-run-is-judged-by-its-code.py
 python3 scripts/dev/a-run-is-judged-by-its-code.test.py
+python3 scripts/dev/a-read-back-says-which-kind.py
+python3 scripts/dev/a-read-back-says-which-kind.test.py
 # A class drawn with `matches!` over our own enum lets a new variant in silently.
 python3 scripts/dev/a-classification-names-every-variant.py
 python3 scripts/dev/a-classification-names-every-variant.test.py

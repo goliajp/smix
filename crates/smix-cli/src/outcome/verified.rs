@@ -16,8 +16,6 @@ pub(crate) enum Verified {
     Matched(Seen),
     Unread(NotRead),
     Differs(Differs),
-    /// Not yet sorted into the two unverified outcomes.
-    No(String),
 }
 
 impl Verified {
@@ -44,7 +42,6 @@ impl Verified {
             Self::Matched(_) => ReadOutcome::Matched,
             Self::Unread(_) => ReadOutcome::Unread,
             Self::Differs(_) => ReadOutcome::Differs,
-            Self::No(_) => ReadOutcome::Unread,
         }
     }
 
@@ -53,7 +50,6 @@ impl Verified {
             Self::Matched(_) => None,
             Self::Unread(unread) => Some(unread.why()),
             Self::Differs(differs) => Some(differs.words()),
-            Self::No(why) => Some(why),
         }
     }
 
@@ -63,7 +59,6 @@ impl Verified {
             Self::Matched(seen) => Ok(seen),
             Self::Unread(unread) => Err(Unverified::Unread(unread)),
             Self::Differs(differs) => Err(Unverified::Differs(differs)),
-            Self::No(why) => Err(Unverified::unread(why)),
         }
     }
 
@@ -72,7 +67,6 @@ impl Verified {
             Self::Matched(seen) => seen.into(),
             Self::Unread(unread) => Unverified::Unread(unread).reworded(f).into(),
             Self::Differs(differs) => Unverified::Differs(differs).reworded(f).into(),
-            Self::No(why) => Self::No(f(why)),
         }
     }
 

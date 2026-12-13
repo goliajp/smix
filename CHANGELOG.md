@@ -1544,6 +1544,32 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `HitElement` directly, and `smix_driver::settle::with_runner_check` no
   longer takes an aim. A tap by selector is always aimed at an element.
   The change applies only to the Rust API.
+- Rust API: `smix_simctl::keyboard::Locked` adds `ReadUnlocked`,
+  `smix_simctl::posture::Folded` adds `ReadOtherwise` with the observed
+  screens, and `smix_simctl::posture::Turned` adds `ReadOtherwise`
+  with the observed orientation.
+  Each carries the existing reason. Command output is unchanged.
+- Rust API: `smix_adb::system_ui::Switched` replaces its `unread` field with
+  `not_as_asked: Option<NotSwitched>`. `NotSwitched` distinguishes an unread
+  navigation mode from a different mode, with its observed setting and bar
+  height. `Resumed`, `parse_resumed`, and `AdbClient::resumed` distinguish
+  a named activity, explicit absence, and a missing observation.
+  Command output is unchanged.
+- Rust API: `smix_capsule::android_app_window::await_listed` returns
+  `Result<(), NotListed>`. `NotListed` distinguishes how the app was
+  found absent, elsewhere, or could not be read. `NotListed::why()` gives
+  the existing reason. Command output is unchanged.
+- Rust API: `smix_target::environment::ReadBack` provides methods for its
+  result in place of its public fields. `smix_adapter_maestro::SettingReadBack`
+  exposes `not_verified` and provides `verified()` and `why()` methods.
+  Command and flow output are unchanged.
+- Rust API: `smix_mcp::read_back::ReadBack::unread` and `ReadBack::differs`
+  replace `ReadBack::unverified`. MCP tool output is unchanged.
+- Rust API: `smix_runner_wire::ReadOutcome` names the three outcomes of a
+  read-back. `smix_runner_wire::ReadValue` wraps the value read as JSON.
+- Rust API: `smix_driver::looked::{Unverified, Differs, NotRead}` describe
+  why a change could not be verified. `Differs::read()` gives the value
+  read, and `Differs::words()` gives the explanation.
 
 ### Fixed
 

@@ -205,11 +205,11 @@ mod tests {
 
     #[test]
     fn a_process_not_recorded_is_in_the_boot_s_result() {
-        let result = changes::SIM_BOOT.done(None, Verified::No("not read".into()));
+        let result = changes::SIM_BOOT.done(None, Verified::unread("not read"));
         let said = with_unrecorded(result, Some("which process emulator-6562 is"));
         let json = serde_json::to_value(&said).expect("a result serializes");
         assert_eq!(json["processNotRecorded"], "which process emulator-6562 is");
-        let result = changes::SIM_BOOT.done(None, Verified::No("not read".into()));
+        let result = changes::SIM_BOOT.done(None, Verified::unread("not read"));
         let json = serde_json::to_value(with_unrecorded(result, None)).expect("serializes");
         assert_eq!(json.get("processNotRecorded"), None);
     }

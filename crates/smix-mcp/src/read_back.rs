@@ -79,12 +79,6 @@ impl ReadBack {
         Unverified::differs(whose, read, words).into()
     }
 
-    /// A reason not yet sorted into the two unverified outcomes.
-    #[must_use]
-    pub fn unverified(why: impl Into<String>) -> Self {
-        Self::unread(why)
-    }
-
     /// What the read-back could establish.
     #[must_use]
     pub fn read_outcome(&self) -> ReadOutcome {
@@ -315,25 +309,26 @@ mod tests {
     #[test]
     fn other_text_is_said_as_the_looking_ended() {
         let other = |ended| value(Some("HUNTER2")).map(|(field, _)| (field, ended));
-        let said = |ended| {
-            ReadBack::of_fill("hunter2", other(ended))
-                .why()
-                .map(str::to_owned)
-        };
+        let settled = ReadBack::of_fill("hunter2", other(looked::Ended::Settled));
+        let at_the_bound = ReadBack::of_fill("hunter2", other(looked::Ended::Bound));
         assert_eq!(
-            said(looked::Ended::Settled).as_deref(),
+            settled.why(),
             Some(
                 "the field reads back 7 characters that are not the ones typed and read the \
                  same at two looks in a row"
             )
         );
         assert_eq!(
-            said(looked::Ended::Bound).as_deref(),
+            at_the_bound.why(),
             Some(
                 "the field reads back 7 characters that are not the ones typed after looking \
                  for 3 s"
             )
         );
+        assert_eq!(settled.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(settled.read(), Some(&ReadValue::chars(7)));
+        assert_eq!(at_the_bound.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(at_the_bound.read(), None);
     }
 
     #[test]

@@ -171,6 +171,8 @@ LOCAL = {
     "the flash verdict's self-test": "flash-verdict.sh --selftest",
     "every flow run is judged by smix's own code": "a-run-is-judged-by-its-code.py",
     "the run-judging gate can still go red": "a-run-is-judged-by-its-code.test",
+    "a read-back says which kind it is": "a-read-back-says-which-kind.py",
+    "the read-back gate can still go red": "a-read-back-says-which-kind.test",
     "the run wrapper can still go red": "smix-run --selftest",
     "the shared test-item reader can still go red": "_rust_production.test",
     "every class over our own enums names every variant": "a-classification-names-every-variant.py",
