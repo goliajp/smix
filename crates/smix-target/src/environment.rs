@@ -1,6 +1,8 @@
 //! Read, change and restore settings on the selected simulator or emulator.
 
+use smix_error::Cause;
 use smix_lease::environment::EnvChange;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 
 pub mod commands;
 mod failure;
@@ -81,10 +83,82 @@ fn read_now(
 /// Whether a setting that was set reads back as the value asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
-    /// It read back as asked.
-    pub verified: bool,
-    /// Why not, with the value read when one was; `None` when verified.
-    pub why: Option<String>,
+    outcome: ReadOutcome,
+    whose: Option<Cause>,
+    read: Option<ReadValue>,
+    why: Option<String>,
+}
+
+impl ReadBack {
+    /// What reading the setting could establish.
+    #[must_use]
+    pub fn read_outcome(&self) -> ReadOutcome {
+        self.outcome
+    }
+
+    /// Whether it read back as asked.
+    #[must_use]
+    pub fn verified(&self) -> bool {
+        self.outcome == ReadOutcome::Matched
+    }
+
+    /// Why the setting did not read as asked.
+    #[must_use]
+    pub fn why(&self) -> Option<&str> {
+        self.why.as_deref()
+    }
+
+    /// Whose failure it is when the read differs.
+    #[must_use]
+    pub fn whose(&self) -> Option<Cause> {
+        self.whose
+    }
+
+    /// What the setting read back as when it differs.
+    #[must_use]
+    pub fn read(&self) -> Option<&ReadValue> {
+        self.read.as_ref()
+    }
+
+    fn matched() -> Self {
+        Self {
+            outcome: ReadOutcome::Matched,
+            whose: None,
+            read: None,
+            why: None,
+        }
+    }
+
+    fn unread(why: String) -> Self {
+        Self {
+            outcome: ReadOutcome::Unread,
+            whose: None,
+            read: None,
+            why: Some(why),
+        }
+    }
+
+    fn differs(whose: Cause, read: ReadValue, words: String) -> Self {
+        Self {
+            outcome: ReadOutcome::Differs,
+            whose: Some(whose),
+            read: Some(read),
+            why: Some(words),
+        }
+    }
+}
+
+enum NotAsSet {
+    ReadsBack {
+        setting: String,
+        value: String,
+        now: String,
+    },
+    NotReadBack {
+        setting: String,
+        value: String,
+        why: ReadFailure,
+    },
 }
 
 /// Set `setting` to `value` (the device's spelling), then read it back.
@@ -100,10 +174,25 @@ pub fn set_and_read(
     app: Option<&str>,
     adb: Adb<'_>,
 ) -> Result<ReadBack, String> {
-    let why = set_then_read(device_id, setting, value, app, adb).map_err(|e| e.to_string())?;
-    Ok(ReadBack {
-        verified: why.is_none(),
-        why: why.map(|e| e.to_string()),
+    let outcome = set_then_read(device_id, setting, value, app, adb).map_err(|e| e.to_string())?;
+    Ok(match outcome {
+        None => ReadBack::matched(),
+        Some(NotAsSet::ReadsBack {
+            setting,
+            value,
+            now,
+        }) => {
+            let read = ReadValue::word(now.clone());
+            let failure = PutFailure::from(NotAsSet::ReadsBack {
+                setting,
+                value,
+                now,
+            });
+            ReadBack::differs(failure.cause(), read, failure.to_string())
+        }
+        Some(not @ NotAsSet::NotReadBack { .. }) => {
+            ReadBack::unread(PutFailure::from(not).to_string())
+        }
     })
 }
 
@@ -114,18 +203,18 @@ fn set_then_read(
     value: &str,
     app: Option<&str>,
     adb: Adb<'_>,
-) -> Result<Option<PutFailure>, PutFailure> {
+) -> Result<Option<NotAsSet>, PutFailure> {
     for c in commands::set(device_id, setting, value, app).map_err(PutFailure::NoCommand)? {
         step(device_id, &c, adb).map_err(PutFailure::Step)?;
     }
     Ok(match read_now(device_id, setting, app, adb) {
         Ok(now) if now == value => None,
-        Ok(now) => Some(PutFailure::ReadsBack {
+        Ok(now) => Some(NotAsSet::ReadsBack {
             setting: setting.to_string(),
             value: value.to_string(),
             now,
         }),
-        Err(why) => Some(PutFailure::NotReadBack {
+        Err(why) => Some(NotAsSet::NotReadBack {
             setting: setting.to_string(),
             value: value.to_string(),
             why,
@@ -155,7 +244,7 @@ fn put_typed(
     app: Option<&str>,
     adb: Adb<'_>,
 ) -> Result<(), PutFailure> {
-    set_then_read(device_id, setting, value, app, adb)?.map_or(Ok(()), Err)
+    set_then_read(device_id, setting, value, app, adb)?.map_or(Ok(()), |not| Err(not.into()))
 }
 
 /// Put back every change, newest first; one for each that failed.

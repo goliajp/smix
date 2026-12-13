@@ -432,8 +432,11 @@ mod step_attribution_tests {
     fn a_step_that_set_something_writes_what_read_back_into_its_record() {
         let read = crate::SettingReadBack {
             setting: "textSize".into(),
-            verified: false,
-            why: Some("textSize was set to \"1.15\" and reads back \"1.0\"".into()),
+            not_verified: Some(smix_driver::looked::Unverified::differs(
+                smix_sdk::Cause::Device,
+                smix_runner_wire::ReadValue::word("1.0"),
+                "textSize was set to \"1.15\" and reads back \"1.0\"",
+            )),
         };
         let mut record = serde_json::json!({});
         RunStepReport::Set(vec![read.clone()]).write_into(&mut record);

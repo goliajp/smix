@@ -8,7 +8,9 @@
 
 use std::collections::BTreeMap;
 
+use smix_driver::looked::Unverified;
 use smix_lease::environment::{self as ledger_environment, EnvChange};
+use smix_runner_wire::ReadOutcome;
 use smix_target::environment::{self, commands, tag};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
@@ -89,6 +91,18 @@ fn launch_argument(setting: &str) -> String {
         "a launch argument cannot be read back: {setting} is handed to the app this launch \
          starts ({how}) and written nowhere on the simulator, so there is nothing to read"
     )
+}
+
+fn unverified_setting(read: &environment::ReadBack) -> Option<Unverified> {
+    let why = read.why()?;
+    match (read.read_outcome(), read.whose()) {
+        (ReadOutcome::Matched, _) => None,
+        (ReadOutcome::Differs, Some(whose)) => Some(match read.read() {
+            Some(value) => Unverified::differs(whose, value.clone(), why),
+            None => Unverified::unread(why),
+        }),
+        (ReadOutcome::Unread, _) | (ReadOutcome::Differs, None) => Some(Unverified::unread(why)),
+    }
 }
 
 /// What the command line offers for a setting an iOS launch carries: the
@@ -172,8 +186,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 self.environment.launch.insert(setting.clone(), wanted);
                 read_back.push(SettingReadBack {
                     setting: setting.clone(),
-                    verified: false,
-                    why: Some(launch_argument(setting)),
+                    not_verified: Some(Unverified::unread(launch_argument(setting))),
                 });
                 continue;
             }
@@ -203,13 +216,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             })
             .await
             .map_err(fail)?;
-            if let Some(why) = &read.why {
+            if let Some(why) = read.why() {
                 eprintln!("setEnvironment: not verified: {why}");
             }
             read_back.push(SettingReadBack {
                 setting: setting.clone(),
-                verified: read.verified,
-                why: read.why,
+                not_verified: unverified_setting(&read),
             });
         }
         Ok(RunStepReport::Set(read_back))
@@ -278,5 +290,48 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             )];
         }
         failed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setting_read_back_keeps_the_outcome_cause_and_value() {
+        for (answer, expected) in [
+            ("echo 1.15", ReadOutcome::Matched),
+            ("echo 1.0", ReadOutcome::Differs),
+            ("exit 1", ReadOutcome::Unread),
+        ] {
+            let script = format!(
+                "case \"$*\" in *'settings put system font_scale'*) true ;; \
+                 *'settings get system font_scale'*) {answer} ;; *) exit 64 ;; esac"
+            );
+            let adb = || {
+                let mut command = std::process::Command::new("sh");
+                command.args(["-c", &script, "adb"]);
+                Ok(command)
+            };
+            let read = environment::set_and_read("emulator-6554", "textSize", "1.15", None, &adb)
+                .expect("the set command succeeded");
+            let unverified = unverified_setting(&read);
+            assert_eq!(
+                unverified
+                    .as_ref()
+                    .map_or(ReadOutcome::Matched, Unverified::read_outcome),
+                expected
+            );
+            assert_eq!(unverified.as_ref().map(Unverified::why), read.why());
+            assert_eq!(
+                unverified.as_ref().and_then(Unverified::whose),
+                read.whose()
+            );
+            assert_eq!(unverified.as_ref().and_then(Unverified::read), read.read());
+            if expected == ReadOutcome::Differs {
+                assert_eq!(read.whose(), Some(Cause::Device));
+                assert_eq!(read.read(), Some(&smix_runner_wire::ReadValue::word("1.0")));
+            }
+        }
     }
 }

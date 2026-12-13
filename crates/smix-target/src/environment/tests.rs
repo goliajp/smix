@@ -47,15 +47,19 @@ fn answered(on_get: &str) -> ReadBack {
 #[test]
 fn a_setting_that_reads_back_as_asked_is_verified() {
     let read = answered("echo 1.15");
-    assert!(read.verified, "{read:?}");
-    assert_eq!(read.why, None);
+    assert!(read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Matched);
+    assert_eq!(read.why(), None);
 }
 
 #[test]
 fn a_setting_that_reads_back_as_something_else_says_what_was_read() {
     let read = answered("echo 1.0");
-    assert!(!read.verified, "{read:?}");
-    let why = read.why.expect("an unverified setting says why");
+    assert!(!read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Differs);
+    assert_eq!(read.whose(), Some(Cause::Device));
+    assert_eq!(read.read(), Some(&ReadValue::word("1.0")));
+    let why = read.why().expect("an unverified setting says why");
     assert!(why.contains("\"1.15\""), "what was asked for: {why}");
     assert!(why.contains("\"1.0\""), "what was read: {why}");
 }
@@ -63,8 +67,9 @@ fn a_setting_that_reads_back_as_something_else_says_what_was_read() {
 #[test]
 fn a_read_that_fails_is_not_taken_as_verified() {
     let read = answered("exit 1");
-    assert!(!read.verified, "{read:?}");
-    let why = read.why.expect("an unverified setting says why");
+    assert!(!read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Unread);
+    let why = read.why().expect("an unverified setting says why");
     assert!(why.contains("could not be read back"), "{why}");
 }
 

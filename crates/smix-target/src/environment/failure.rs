@@ -98,6 +98,31 @@ pub enum PutFailure {
     },
 }
 
+impl From<super::NotAsSet> for PutFailure {
+    fn from(not: super::NotAsSet) -> Self {
+        match not {
+            super::NotAsSet::ReadsBack {
+                setting,
+                value,
+                now,
+            } => Self::ReadsBack {
+                setting,
+                value,
+                now,
+            },
+            super::NotAsSet::NotReadBack {
+                setting,
+                value,
+                why,
+            } => Self::NotReadBack {
+                setting,
+                value,
+                why,
+            },
+        }
+    }
+}
+
 /// A setting a restore did not put back.
 #[derive(Debug, thiserror::Error)]
 #[error("{setting} not put back to {before:?}: {why}")]

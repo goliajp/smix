@@ -3,7 +3,9 @@
 //! after the last step.
 
 use serde_json::{Value, json};
+use smix_driver::looked::Unverified;
 use smix_driver::phases::Phase;
+use smix_runner_wire::ReadOutcome;
 
 /// One step's time, with the steps it ran under it.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,16 +35,34 @@ pub struct StepTiming {
 pub struct SettingReadBack {
     /// The setting, as the flow names it.
     pub setting: String,
-    /// It was read after it was set, and read as asked.
-    pub verified: bool,
-    /// Why not, with the value read when one was; `None` when verified.
-    pub why: Option<String>,
+    /// The outcome when the setting did not read back as asked.
+    pub not_verified: Option<Unverified>,
 }
 
 impl SettingReadBack {
+    /// Whether the setting read back as asked.
+    #[must_use]
+    pub fn verified(&self) -> bool {
+        self.not_verified.is_none()
+    }
+
+    /// Why the setting did not read back as asked.
+    #[must_use]
+    pub fn why(&self) -> Option<&str> {
+        self.not_verified.as_ref().map(Unverified::why)
+    }
+
+    /// What reading the setting could establish.
+    #[must_use]
+    pub fn read_outcome(&self) -> ReadOutcome {
+        self.not_verified
+            .as_ref()
+            .map_or(ReadOutcome::Matched, Unverified::read_outcome)
+    }
+
     /// The wire spelling.
     pub fn to_json(&self) -> Value {
-        json!({ "setting": self.setting, "verified": self.verified, "why": self.why })
+        json!({ "setting": self.setting, "verified": self.verified(), "why": self.why() })
     }
 }
 
@@ -136,6 +156,39 @@ impl RunTiming {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_read_back_has_the_same_wire_fields_for_each_outcome() {
+        for (not_verified, outcome, verified, why) in [
+            (None, ReadOutcome::Matched, true, None),
+            (
+                Some(Unverified::differs(
+                    smix_sdk::Cause::Device,
+                    smix_runner_wire::ReadValue::word("1.0"),
+                    "read 1.0",
+                )),
+                ReadOutcome::Differs,
+                false,
+                Some("read 1.0"),
+            ),
+            (
+                Some(Unverified::unread("could not read")),
+                ReadOutcome::Unread,
+                false,
+                Some("could not read"),
+            ),
+        ] {
+            let read = SettingReadBack {
+                setting: "textSize".into(),
+                not_verified,
+            };
+            assert_eq!(read.read_outcome(), outcome);
+            assert_eq!(
+                read.to_json(),
+                json!({ "setting": "textSize", "verified": verified, "why": why })
+            );
+        }
+    }
 
     fn step(index: Option<usize>, ms: u64, steps: Vec<StepTiming>) -> StepTiming {
         StepTiming {
