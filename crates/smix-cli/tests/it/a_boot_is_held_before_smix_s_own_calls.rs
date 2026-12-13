@@ -67,11 +67,24 @@ pub(super) fn held_for(gone: &str) -> f64 {
     at(first_own_call(gone)) - at(first_booted(gone))
 }
 
+/// Whether `line` is smix asking one of the services its boot waits on,
+/// which is part of the wait and not a call of smix's own after it.
+pub(super) fn a_service_read(line: &str) -> bool {
+    smix_adb::Service::ALL
+        .iter()
+        .any(|s| line.contains(&s.read()))
+}
+
+/// Whether `line` is one of smix's own calls on a device it booted.
+pub(super) fn an_own_call(line: &str) -> bool {
+    (line.contains("dumpsys") && !a_service_read(line)) || line.contains("settings list")
+}
+
 /// How many boot readings smix took before its first own call.
 pub(super) fn readings_before_own_call(asked: &[String]) -> usize {
     let own_call = asked
         .iter()
-        .position(|l| l.contains("dumpsys") || l.contains("settings list"))
+        .position(|l| an_own_call(l))
         .unwrap_or_else(|| panic!("smix made no call of its own after the boot: {asked:?}"));
     asked[..own_call]
         .iter()
