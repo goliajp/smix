@@ -809,6 +809,20 @@ refuses an `inputText` step with
 enters nothing, where it set such text on the field; drop the flag for such
 text.
 
+### A tap under the keyboard touches nothing
+
+On iOS the keyboard covers more than the element the tree calls the
+keyboard: the row drawn above the keys (suggestions, the Passwords key)
+takes touches too. In 26 a tap on a button between the keys and that row
+touched it, the touch pressed a suggestion, and the tap answered
+`verified: true` with nothing done in the app. In 27 `smix tap`, MCP
+`smix_tap` and a flow's `tapOn` touch the part of the target above the
+row when there is one; when every part that shows is under the keyboard
+they touch nothing and fail with `NOT_VISIBLE` (exit 1), as for a target
+under the keys. Put the keyboard away first (`hideKeyboard`, `smix
+hide-keyboard`). A key or a suggestion is touched as before, and so is a
+point (`tap point:…`, the SDK's `tap_at_coord`), wherever it falls.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A

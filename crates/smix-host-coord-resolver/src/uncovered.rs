@@ -11,6 +11,7 @@
 use smix_screen::{A11yNode, Rect, WindowInfo, is_keyboard};
 
 use crate::HostResolveError;
+use crate::keyboard_extent::keyboard_extent;
 
 /// What is drawn over part of an element and takes the touches there.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,8 +99,9 @@ pub fn touch_point<'a>(
 /// Everything over `shows` that takes the touches there.
 ///
 /// A window higher in the stack than the one holding `node`, where it
-/// takes touches, when both say where they stand; and the keyboard or the status bar where the
-/// tree carries them as elements rather than as windows, unless `node`
+/// takes touches, when both say where they stand; and the keyboard (its
+/// whole extent, the row above its keys included) or the status bar where
+/// the tree carries them as elements rather than as windows, unless `node`
 /// is inside them.
 fn covers_of<'a>(tree: &'a A11yNode, node: &A11yNode, shows: Rect) -> Vec<Cover<'a>> {
     let mut covers = Vec::new();
@@ -132,17 +134,18 @@ fn covers_of<'a>(tree: &'a A11yNode, node: &A11yNode, shows: Rect) -> Vec<Cover<
     }
     let mut stack = vec![tree];
     while let Some(n) = stack.pop() {
-        let what = if is_keyboard(n) {
-            Some(Covering::Keyboard)
+        // the keyboard reaches past its keys, over the row drawn above them
+        let (over, what) = if is_keyboard(n) {
+            (keyboard_extent(tree, n), Some(Covering::Keyboard))
         } else if n.raw_type == "statusBar" {
-            Some(Covering::StatusBar)
+            (n, Some(Covering::StatusBar))
         } else {
-            None
+            (n, None)
         };
         match what {
             // A window is judged by its layer above, not by what it is.
-            Some(what) if n.window.is_none() && !holds(n, node) => {
-                if let Some(rect) = intersect(n.bounds, shows) {
+            Some(what) if n.window.is_none() && !holds(over, node) => {
+                if let Some(rect) = intersect(over.bounds, shows) {
                     covers.push(Cover { rect, what });
                 }
             }

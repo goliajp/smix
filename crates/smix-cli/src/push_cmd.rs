@@ -211,7 +211,7 @@ async fn to_simulator(
 fn not_allowed(udid: &str, bundle: &str, read: Option<Authorization>) -> String {
     let is = match read {
         Some(Authorization::Denied) => "its user refused",
-        Some(Authorization::NotDetermined) => "it has not asked",
+        Some(Authorization::NotDetermined) => "it has not asked, or its answer was reset",
         Some(Authorization::Allowed) | None => "simctl says it is not authorized",
     };
     format!(

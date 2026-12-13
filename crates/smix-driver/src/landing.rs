@@ -250,9 +250,9 @@ impl ActOutcome {
 /// QA-overlay assertion in v1.0.27.
 ///
 /// So this closes the stale-frame half of "the tap reported success and
-/// nothing happened" and not the covered-element half. The whole chain
-/// travels in the outcome regardless, so a caller can see the scrim
-/// even when the verdict passes.
+/// nothing happened". Of the covered half, the keyboard's whole extent is
+/// refused when the tap is aimed; any other cover is still unseen here.
+/// The chain travels in the outcome, so a caller can see a scrim.
 pub fn tap_landed_within(
     aimed: &HitElement,
     chain: &[HitElement],

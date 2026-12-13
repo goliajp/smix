@@ -757,6 +757,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`ocrText:` targets get the same 5 s default lookup as tree selectors**, including in taps that used to look once.
 - **Fallback chains share one 5 s lookup bound.** Previously, each layer in a flow tap could spend 5 s and a chain without OCR made only one pass. Now every pass tries the layers in order and stops at the first present layer.
 - **A covered layer counts as absent on that pass** when the tap walks a fallback chain.
+- **A tap on an element under the keyboard's row of suggestions touches nothing.** On iOS the keyboard now covers the row drawn above its keys as well as the keys. Before, a tap on a button between the two pressed a suggestion and answered `verified: true`; now it touches the part above the row, or, when none shows, fails with `NOT_VISIBLE` and touches nothing. Keys, suggestions and point taps are touched as before.
+- **A push the simulator drops for an app with no answer to its notification prompt says it has not asked, or its answer was reset**, since the simulator reads the same for both.
 - **Drag looks for both ends together within one bound**, including OCR ends, and uses the centre of the visible part of a partly off-screen tree element.
 - **An anchored `tapOn` waits up to 5 s for its anchor.**
 - **A swipe over an element waits up to 5 s for it.** With an OCR target, both endpoints come from the same OCR read.

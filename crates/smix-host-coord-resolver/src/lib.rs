@@ -62,6 +62,7 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-host-coord-resolver")]
 
+mod keyboard_extent;
 mod reach;
 mod uncovered;
 

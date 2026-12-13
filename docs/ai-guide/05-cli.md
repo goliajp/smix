@@ -2665,6 +2665,16 @@ or `(looked for up to <ms> ms)`, plus `lookedMs` and `lookedOnce` in
 JSON. An `ocrText:` tap miss is a `TIMEOUT` with the same two fields.
 A `point:` is touched where it is and refuses `--timeout-ms`.
 
+A target with something drawn over part of it is touched on the part
+that shows. When every part of it that shows is under the keyboard, `tap`
+touches nothing and fails with `NOT_VISIBLE`, naming the keyboard and the
+part it covers, and exit 1; `hide-keyboard` first. On iOS the keyboard
+counts as its whole extent: the keys and the row drawn above them
+(suggestions, the Passwords key). Before 27 a button between the keys and
+that row was tapped, the touch pressed a suggestion, and the tap answered
+`verified: true`. A key or a suggestion is itself touched as before, and
+so is a `point:`, wherever it falls.
+
 `drag` looks for both endpoints within one 5 s bound when either is an
 element, including `ocrText:`. It aims at the centre of the visible part
 of a partly off-screen tree element. `long-press` looks for a named

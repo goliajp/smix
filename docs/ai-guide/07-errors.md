@@ -154,7 +154,16 @@ over it at the last touch, the message ends with how long it looked, `(looked
 once)` or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the
 same in `--json`; `--timeout-ms` changes how long.
 
+When the keyboard covers every part of the element that shows, the
+message reads `<selector> is under the keyboard (x,y w×h) wherever it
+shows, so a touch on it would go there instead; nothing was touched`,
+the rectangle being the part covered, and the hint names `hideKeyboard`.
+On iOS the keyboard is the keys and the row above them (suggestions, the
+Passwords key): before 27 a tap on a button between the two pressed a
+suggestion and answered `verified: true`; now nothing is touched.
+
 **Fix**:
+- Under the keyboard → `hideKeyboard` (CLI `smix hide-keyboard`) first
 - Element may be covered by a system popup → `smix system-popups` to check
 - May be below fold → `scrollUntilVisible`
 - May be hidden by overlay → check `assertNotVisible: { id: "modal-overlay" }` first

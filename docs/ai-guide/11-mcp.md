@@ -319,6 +319,14 @@ the arrows and combinations are hardware keys: they need `smix sim
 settings --device <udid> hardware-keyboard=on` first, and are refused
 naming that setting without it. A key press never connects a keyboard.
 
+`smix_tap` on an element every part of which that shows is under the
+keyboard touches nothing and fails with `NOT_VISIBLE`, as `smix tap`
+does: put the keyboard away first, with `smix hide-keyboard` (no tool
+does it). On iOS the
+keyboard counts as the keys and the row drawn above them; before 27 a
+tap on a button between the two pressed a suggestion and answered
+`verified: true`. A key, a suggestion and a point are touched as before.
+
 `smix_scroll` beats a loop of `smix_swipe` — it knows when to stop.
 
 `smix_tap_then_screenshot` is for something that will not still be there
