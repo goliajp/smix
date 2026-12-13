@@ -80,6 +80,15 @@ impl AdbClient {
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if !output.status.success() {
+            let stderr = if subcommand == "uninstall" && !stdout.trim().is_empty() {
+                if stderr.trim().is_empty() {
+                    stdout
+                } else {
+                    format!("{}\nstdout: {}", stderr.trim_end(), stdout.trim_end())
+                }
+            } else {
+                stderr
+            };
             let mut full = subcommand.to_string();
             for a in args {
                 full.push(' ');

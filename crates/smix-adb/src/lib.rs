@@ -133,7 +133,7 @@ pub enum AdbError {
         serial: Option<String>,
         /// Exit code from `adb`.
         code: i32,
-        /// Captured stderr (truncated).
+        /// Captured stderr, with stdout also reported for uninstall failures.
         stderr: String,
     },
     /// `adb <sub>` exited 0 but stdout didn't match the expected shape.

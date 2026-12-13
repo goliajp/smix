@@ -113,6 +113,7 @@ mod an_emulator_adb_does_not_list;
 mod an_emulator_in_two_rows_of_the_process_table_is_one_device;
 mod an_emulator_whose_console_does_not_answer;
 mod an_exit_code_means_one_thing;
+mod an_uninstall_failure_keeps_what_adb_said;
 mod android_up_refuses_ios_flags;
 mod bench_gate;
 mod cleanup_orphans_names_the_rows_it_left;
