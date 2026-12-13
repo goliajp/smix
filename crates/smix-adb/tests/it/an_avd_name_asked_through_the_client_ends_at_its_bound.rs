@@ -3,6 +3,7 @@
 //! question.
 
 use smix_adb::{AVD_NAME_BOUND, AdbClient, AdbError};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 const SERIAL: &str = "emulator-5986";
@@ -10,21 +11,20 @@ const SERIAL: &str = "emulator-5986";
 /// An adb that names `answering`'s AVD and never answers for SERIAL.
 fn stand_in_adb(dir: &std::path::Path) -> String {
     let path = dir.join("adb");
-    std::fs::write(
-        &path,
-        "#!/bin/sh\n\
+    let script = "#!/bin/sh\n\
          case \"$*\" in\n\
          *'-s emulator-5988 emu avd name'*) echo sim-answering; echo OK; exit 0;;\n\
          *'emu avd name'*) exec sleep 60;;\n\
          esac\n\
-         exit 1\n",
-    )
-    .expect("the temp dir is writable");
-    let mut perm = std::fs::metadata(&path)
-        .expect("just written")
-        .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
-    std::fs::set_permissions(&path, perm).expect("the temp dir is writable");
+         exit 1\n";
+    // Write in a child so parallel test forks cannot inherit a writer.
+    let wrote = Command::new("/bin/sh")
+        .args(["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(&path)
+        .arg(script)
+        .status()
+        .expect("the shell can write the stand-in");
+    assert!(wrote.success(), "writing the stand-in: {wrote}");
     path.display().to_string()
 }
 
