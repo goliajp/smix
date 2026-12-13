@@ -63,25 +63,22 @@ pub(super) fn read(
 pub(crate) fn read_as_asked<T: ?Sized>(read: &T, missed: &[Miss]) -> Verified {
     if missed.is_empty() {
         Verified::read_as_asked(read)
-    } else if missed.iter().any(|row| row.not().whose().is_some()) {
-        let (whose, value) = top(missed);
+    } else if let Some((whose, value)) = top(missed) {
         Verified::differs(whose, value, miss::words(missed))
     } else {
         Verified::unread(miss::words(missed))
     }
 }
 
-fn top(missed: &[Miss]) -> (Cause, ReadValue) {
+fn top(missed: &[Miss]) -> Option<(Cause, ReadValue)> {
     let mut differences = missed
         .iter()
         .filter_map(|row| row.not().whose().zip(row.not().read()));
-    let (first_cause, first_read) = differences
-        .next()
-        .expect("a miss read back a different value");
+    let (first_cause, first_read) = differences.next()?;
     let common_cause = differences
         .all(|(cause, _)| cause == first_cause)
         .then_some(first_cause);
-    (common_cause.unwrap_or(first_cause), first_read.clone())
+    Some((common_cause.unwrap_or(first_cause), first_read.clone()))
 }
 
 /// The result of changing settings on `device`: `settings` as the read
