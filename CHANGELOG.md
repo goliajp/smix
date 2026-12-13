@@ -1540,6 +1540,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   works on a device's operating system or is refused by name there. It has
   one row, `swipe_at_norm_coord`, refused on tvOS; nothing reads it at run
   time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
+- Rust API: `smix_driver::settle::Aim` and `smix_driver::Aimed` carry a
+  `HitElement` directly, and `smix_driver::settle::with_runner_check` no
+  longer takes an aim. A tap by selector is always aimed at an element.
+  The change applies only to the Rust API.
 
 ### Fixed
 

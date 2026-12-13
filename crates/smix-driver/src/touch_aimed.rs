@@ -64,11 +64,7 @@ where
         let look = budget.look();
         let aimed = aim(look_for.saturating_sub(budget.elapsed())).await?;
         let (nx, ny, target, reader) = &aimed;
-        match crate::phases::time(
-            "touch",
-            touch(*nx, *ny, *reader, target.as_ref().map(tap_target)),
-        )
-        .await
+        match crate::phases::time("touch", touch(*nx, *ny, *reader, Some(tap_target(target)))).await
         {
             Ok(landed) => return Ok((aimed, landed)),
             Err(e) => {
@@ -87,8 +83,8 @@ where
                 };
                 if budget.spent_by(look) {
                     return Err(match refusal {
-                        Refusal::Gone(saw) => gone(selector, target.as_ref(), &saw, look_for),
-                        Refusal::Covered(saw) => under(selector, target.as_ref(), &saw, look_for),
+                        Refusal::Gone(saw) => gone(selector, target, &saw, look_for),
+                        Refusal::Covered(saw) => under(selector, target, &saw, look_for),
                         Refusal::Moved(saw) => moving(selector, &saw, look_for),
                     });
                 }
@@ -135,14 +131,11 @@ fn moving(selector: &Selector, saw: &str, look_for: Duration) -> ExpectationFail
 
 fn gone(
     selector: &Selector,
-    target: Option<&HitElement>,
+    target: &HitElement,
     saw: &str,
     look_for: Duration,
 ) -> ExpectationFailure {
-    let what = target.map_or_else(
-        || smix_selector::describe_selector(selector),
-        crate::landing::describe_hit,
-    );
+    let what = crate::landing::describe_hit(target);
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: format!(
@@ -164,14 +157,11 @@ fn gone(
 
 fn under(
     selector: &Selector,
-    target: Option<&HitElement>,
+    target: &HitElement,
     saw: &str,
     look_for: Duration,
 ) -> ExpectationFailure {
-    let what = target.map_or_else(
-        || smix_selector::describe_selector(selector),
-        crate::landing::describe_hit,
-    );
+    let what = crate::landing::describe_hit(target);
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::NotVisible),
         message: format!(
@@ -203,12 +193,12 @@ mod tests {
         (
             0.5,
             0.5,
-            Some(HitElement {
+            HitElement {
                 identifier: "btn_go_live".into(),
                 label: "GO LIVE".into(),
                 frame: (41.0, 942.0, 171.0, 126.0),
                 behind: false,
-            }),
+            },
             TreeReader::Semantics,
         )
     }

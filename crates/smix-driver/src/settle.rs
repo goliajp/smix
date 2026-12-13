@@ -26,7 +26,7 @@ use std::time::Duration;
 pub type Frame = (f64, f64, f64, f64);
 
 /// Where a touch goes: the normalised point, and the element it is aimed at.
-pub type Aim = (f64, f64, Option<HitElement>);
+pub type Aim = (f64, f64, HitElement);
 
 /// One re-reading of the tree: where the target is, or that it is not
 /// there — with the failure the caller would report for an element that
@@ -71,13 +71,12 @@ impl Default for Settle {
     }
 }
 
-/// The wait for a tap aimed at `first`, when the runner checks the frame it
-/// is sent before touching: that check is the last of the readings that
-/// must agree, so the host takes one fewer. Only for an aim at an element —
-/// a bare point carries no frame for the runner to check.
+/// The wait for an aimed tap when the runner checks the frame it is sent
+/// before touching: that check is the last of the readings that must agree,
+/// so the host takes one fewer.
 #[must_use]
-pub fn with_runner_check(settle: Settle, first: &Aim, runner_checks_frame: bool) -> Settle {
-    if runner_checks_frame && first.2.is_some() {
+pub fn with_runner_check(settle: Settle, runner_checks_frame: bool) -> Settle {
+    if runner_checks_frame {
         Settle::new(settle.limit, settle.readings.saturating_sub(1).max(1))
     } else {
         settle
@@ -97,36 +96,23 @@ pub fn frames_agree(a: &Frame, b: &Frame, pixels_per_point: f64) -> bool {
     within(a.0, b.0) && within(a.1, b.1) && within(a.2, b.2) && within(a.3, b.3)
 }
 
-/// Two readings of an aim that agree: the same frame, or — for an aim with
-/// no element to compare — the same point.
+/// Two readings of an aim agree when they give the same frame.
 fn aims_agree(a: &Aim, b: &Aim, pixels_per_point: f64) -> bool {
-    match (&a.2, &b.2) {
-        (Some(x), Some(y)) => frames_agree(&x.frame, &y.frame, pixels_per_point),
-        _ => a.0 == b.0 && a.1 == b.1,
-    }
+    frames_agree(&a.2.frame, &b.2.frame, pixels_per_point)
 }
 
 fn describe_target(aim: &Aim) -> String {
-    aim.2.as_ref().map_or_else(
-        || "the target".to_string(),
-        |e| {
-            if e.identifier.is_empty() {
-                format!("the element labelled {:?}", e.label)
-            } else {
-                format!("id={}", e.identifier)
-            }
-        },
-    )
+    let element = &aim.2;
+    if element.identifier.is_empty() {
+        format!("the element labelled {:?}", element.label)
+    } else {
+        format!("id={}", element.identifier)
+    }
 }
 
 fn describe(aim: &Aim) -> String {
-    match &aim.2 {
-        Some(e) => format!(
-            "({:.0},{:.0} {:.0}×{:.0})",
-            e.frame.0, e.frame.1, e.frame.2, e.frame.3
-        ),
-        None => format!("({:.3},{:.3})", aim.0, aim.1),
-    }
+    let (x, y, w, h) = aim.2.frame;
+    format!("({x:.0},{y:.0} {w:.0}×{h:.0})")
 }
 
 /// Re-read the target until two consecutive readings agree, and return the

@@ -71,7 +71,7 @@ pub(crate) fn aim_at_node(
     node: &A11yNode,
 ) -> Result<Option<settle::Aim>, ExpectationFailure> {
     match touch_point(tree, node) {
-        Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, Some(hit_element(node, frame))))),
+        Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, hit_element(node, frame)))),
         Ok(Touchable::Covered(covers)) => Err(covered(tree, selector, &covers)),
         Err(_) => Ok(None),
     }
@@ -271,9 +271,21 @@ mod tests {
         let (_, ny, hit) = aim_in(&t, &text("Offline"), RunnerFrame::Whole)
             .expect("no failure")
             .expect("aimed");
-        assert_eq!(hit.expect("a node").frame, (277.0, 114.0, 71.0, 44.0));
+        assert_eq!(hit.frame, (277.0, 114.0, 71.0, 44.0));
         // the touch still goes to the part that shows
         assert!((ny - 136.0 / 874.0).abs() < 1e-9, "{ny}");
+    }
+
+    #[test]
+    fn an_aim_carries_the_resolved_nodes_identifier_and_frame() {
+        let tree = chip_in_a_short_scroller();
+        let (_, _, hit) = aim_in(&tree, &text("Offline"), RunnerFrame::Whole)
+            .expect("no failure")
+            .expect("aimed");
+        assert_eq!(
+            (hit.identifier.as_str(), hit.frame),
+            ("chip-connection-offline", (277.0, 114.0, 71.0, 44.0))
+        );
     }
 
     #[test]

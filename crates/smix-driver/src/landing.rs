@@ -27,7 +27,7 @@ pub enum ChainCoverage {
 
 /// Where a touch aimed at a selector goes: the normalised point, the
 /// element it is aimed at, and the tree that aim was read from.
-pub type Aimed = (f64, f64, Option<HitElement>, smix_runner_wire::TreeReader);
+pub type Aimed = (f64, f64, HitElement, smix_runner_wire::TreeReader);
 
 /// The tree a landing is judged from, given the tree the aim was read
 /// from: the same one, always, and decided here and nowhere else.
@@ -75,10 +75,6 @@ fn describe_touch(
 /// consumer's dialog confirm, pressed below the dialog, was reported as
 /// `tapped` with exit 0.
 ///
-/// `aimed` is `None` when the selector resolved to a point rather than
-/// a node (text found by OCR, for one): there is no element to compare,
-/// and the outcome says so rather than pretending.
-///
 /// A runner that reports NOTHING under the point fails the step. Until
 /// now that was "could not be judged" and counted as a pass, on the
 /// reasoning that failing it would break everyone driving an older
@@ -106,17 +102,6 @@ pub fn landing_outcome(
             behind: e.behind,
         })
         .collect();
-    let Some(aimed) = aimed else {
-        return Ok(ActOutcome {
-            target: None,
-            observed: chain,
-            verdict: ActVerdict::Unconfirmable(
-                "the selector resolved to a coordinate but not to a node, so \
-                 there is nothing to compare the tapped point against"
-                    .into(),
-            ),
-        });
-    };
     // The runner read the tree it was asked to, or the verdict is on
     // something else. A runner with one reader (iOS) says nothing and
     // answers from the accessibility tree, which is only that one's answer.

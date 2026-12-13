@@ -132,11 +132,8 @@ impl IosDriver {
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
                     // iOS frames are in points.
-                    let wait = settle::with_runner_check(
-                        self.settle,
-                        &first,
-                        self.runner.aim_checks().frame(),
-                    );
+                    let wait =
+                        settle::with_runner_check(self.settle, self.runner.aim_checks().frame());
                     let (nx, ny, aimed) = phases::time(
                         "settle",
                         settle::until_settled(

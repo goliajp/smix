@@ -140,7 +140,6 @@ async fn resolve_with<T>(
                 crate::phases::mark("find", began);
                 let wait = crate::settle::with_runner_check(
                     driver.settle(),
-                    &first.0,
                     driver.runner().aim_checks().frame(),
                 );
                 let (aim, (data, source)) = crate::phases::time(

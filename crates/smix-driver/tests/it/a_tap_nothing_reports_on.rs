@@ -46,7 +46,7 @@ fn a_selector_tap_the_runner_reports_nothing_about_fails_and_names_the_runner() 
     };
     let err = landing_outcome(
         &aim(),
-        (0.8, 0.54, Some(button1()), TreeReader::Accessibility),
+        (0.8, 0.54, button1(), TreeReader::Accessibility),
         &landed,
     )
     .expect_err("an empty chain was a pass until now, and must not be");
@@ -66,7 +66,7 @@ fn a_selector_tap_delivered_below_its_dialog_fails() {
     };
     let err = landing_outcome(
         &aim(),
-        (0.8, 0.54, Some(button1()), TreeReader::Accessibility),
+        (0.8, 0.54, button1(), TreeReader::Accessibility),
         &landed,
     )
     .expect_err("the touch went to the activity behind the dialog");
@@ -89,7 +89,7 @@ fn a_selector_tap_delivered_to_its_button_is_confirmed() {
     };
     let outcome = landing_outcome(
         &aim(),
-        (0.8, 0.54, Some(button1()), TreeReader::Accessibility),
+        (0.8, 0.54, button1(), TreeReader::Accessibility),
         &landed,
     )
     .expect("the touch went to the button");
@@ -110,7 +110,7 @@ fn a_touch_delivered_outside_every_readable_window_is_a_miss_not_an_old_runner()
     };
     let err = landing_outcome(
         &aim(),
-        (0.8, 0.54, Some(button1()), TreeReader::Accessibility),
+        (0.8, 0.54, button1(), TreeReader::Accessibility),
         &landed,
     )
     .expect_err("the touch went to no window at all");

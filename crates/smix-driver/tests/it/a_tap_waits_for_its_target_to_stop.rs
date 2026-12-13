@@ -24,12 +24,12 @@ fn aim(y: f64) -> Aim {
     (
         0.5,
         y / 1000.0,
-        Some(HitElement {
+        HitElement {
             identifier: "compose_input".into(),
             label: String::new(),
             frame: (44.0, y, 992.0, 140.0),
             behind: false,
-        }),
+        },
     )
 }
 
@@ -71,7 +71,7 @@ async fn a_target_already_still_is_tapped_where_it_is() {
     let got = until_aim_settles(aim(180.0), readings(&[180.0]), 1.0, FAST, LIMIT)
         .await
         .expect("a still target settles");
-    assert_eq!(got.2.expect("aimed").frame.1, 180.0);
+    assert_eq!(got.2.frame.1, 180.0);
 }
 
 #[tokio::test]
@@ -85,7 +85,7 @@ async fn a_target_that_moves_then_stops_is_tapped_where_it_stopped() {
     )
     .await
     .expect("a target that stops settles");
-    assert_eq!(got.2.expect("aimed").frame.1, 180.0);
+    assert_eq!(got.2.frame.1, 180.0);
 }
 
 #[tokio::test]
@@ -150,7 +150,7 @@ async fn a_target_missing_for_one_reading_and_back_in_place_is_tapped() {
     )
     .await
     .expect("a target back where it was settles");
-    assert_eq!(got.2.expect("aimed").frame.1, 180.0);
+    assert_eq!(got.2.frame.1, 180.0);
 }
 
 #[test]
@@ -192,7 +192,7 @@ async fn a_slow_reading_begun_before_the_limit_is_not_the_last_word() {
     )
     .await
     .expect("a reading begun after the limit found it still");
-    assert_eq!(got.2.expect("aimed").frame.1, 400.0);
+    assert_eq!(got.2.frame.1, 400.0);
 }
 
 #[tokio::test]
@@ -206,7 +206,7 @@ async fn one_reading_is_no_wait_at_all() {
     )
     .await
     .expect("one reading is the reading the target was found in");
-    assert_eq!(got.2.expect("aimed").frame.1, 180.0);
+    assert_eq!(got.2.frame.1, 180.0);
 }
 
 #[tokio::test]
@@ -225,7 +225,7 @@ async fn three_readings_need_two_more_that_agree() {
     )
     .await
     .expect("it holds still at 300");
-    assert_eq!(got.2.expect("aimed").frame.1, 300.0);
+    assert_eq!(got.2.frame.1, 300.0);
     // 180 → 300 moved; 300, 300 are the second and third in a row
     assert_eq!(*calls.borrow(), 3);
 }
@@ -260,20 +260,12 @@ fn the_default_is_two_readings_in_three_seconds() {
 
 /// A runner that checks the frame it is sent the moment before touching is
 /// the last of the readings that must agree, so the host takes one fewer —
-/// never none, and never for a bare point, which carries no frame to check.
+/// never none.
 #[test]
 fn a_runner_that_checks_the_frame_stands_in_for_one_reading() {
-    let at_point: Aim = (0.5, 0.5, None);
     let two = Settle::default();
-    assert_eq!(with_runner_check(two, &aim(100.0), true).readings, 1);
-    assert_eq!(with_runner_check(two, &aim(100.0), false).readings, 2);
-    assert_eq!(with_runner_check(two, &at_point, true).readings, 2);
-    assert_eq!(
-        with_runner_check(Settle::new(LIMIT, 4), &aim(100.0), true).readings,
-        3
-    );
-    assert_eq!(
-        with_runner_check(Settle::new(LIMIT, 1), &aim(100.0), true).readings,
-        1
-    );
+    assert_eq!(with_runner_check(two, true).readings, 1);
+    assert_eq!(with_runner_check(two, false).readings, 2);
+    assert_eq!(with_runner_check(Settle::new(LIMIT, 4), true).readings, 3);
+    assert_eq!(with_runner_check(Settle::new(LIMIT, 1), true).readings, 1);
 }

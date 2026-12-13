@@ -110,16 +110,14 @@ fn find(tree: &A11yNode, selector: &Selector, frame: RunnerFrame) -> Option<HitE
 /// `failure` with its hint from a second reading; any other failure as it is.
 fn explained(
     mut failure: ExpectationFailure,
-    aimed: Option<&HitElement>,
+    aimed: &HitElement,
     landed: &TapAtCoordResult,
     since_of: impl FnOnce(&HitElement) -> Since,
 ) -> ExpectationFailure {
     if failure.code != FailureCode::TapMissed {
         return failure;
     }
-    if let Some(aimed) = aimed
-        && let Some(h) = hint(aimed, &since_of(aimed), over(landed).as_deref())
-    {
+    if let Some(h) = hint(aimed, &since_of(aimed), over(landed).as_deref()) {
         failure.hint = Some(h);
     }
     failure
@@ -137,7 +135,7 @@ impl IosDriver {
         match landing_outcome(selector, aim, landed) {
             Err(e) if e.code == FailureCode::TapMissed => {
                 let now = self.tree(None).await.ok();
-                Err(explained(e, target.as_ref(), landed, |aimed| match &now {
+                Err(explained(e, &target, landed, |aimed| match &now {
                     Some(tree) => since(aimed, find(tree, selector, RunnerFrame::Whole)),
                     None => Since::Unread,
                 }))
@@ -165,7 +163,7 @@ impl AndroidDriver {
                     .await
                     .ok()
                     .filter(|p| crate::verdict_reader(p.source) == reader);
-                Err(explained(e, target.as_ref(), landed, |aimed| match &now {
+                Err(explained(e, &target, landed, |aimed| match &now {
                     Some(p) => since(aimed, find(&p.root, selector, RunnerFrame::Shown)),
                     None => Since::Unread,
                 }))
@@ -239,7 +237,7 @@ mod tests {
                 FailureCode::DriverError.usual_cause(),
             )
         });
-        let e = explained(other, Some(&button(0.0, 0.0)), &landed, |_| Since::Gone);
+        let e = explained(other, &button(0.0, 0.0), &landed, |_| Since::Gone);
         assert_eq!(e.hint.as_deref(), Some("as it was"));
     }
 }

@@ -66,8 +66,8 @@ fn landed(chain: Vec<HitChainEntry>, reader: Option<TreeReader>) -> TapAtCoordRe
     }
 }
 
-fn aimed_from(reader: TreeReader) -> (f64, f64, Option<HitElement>, TreeReader) {
-    (0.3972, 0.1291, Some(compose_input()), reader)
+fn aimed_from(reader: TreeReader) -> (f64, f64, HitElement, TreeReader) {
+    (0.3972, 0.1291, compose_input(), reader)
 }
 
 #[test]
