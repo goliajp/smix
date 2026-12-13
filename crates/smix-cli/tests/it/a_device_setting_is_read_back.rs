@@ -201,14 +201,18 @@ fn a_reverse_port_is_read_from_the_device_s_list() {
         "adb reverse --list does not show tcp:8081",
         "{said}"
     );
-    assert_eq!(said["after"], serde_json::json!({ "open": [] }), "{said}");
+    assert_eq!(
+        said["after"],
+        serde_json::json!({ "open": [], "read": "forward-list" }),
+        "{said}"
+    );
 
     let listed = "*reverse*--list*) echo 'UsbFfs tcp:8081 tcp:9000';;";
     let (said, _) = result_with("reverse-listed", listed, &open);
     assert_eq!(said["verified"], true, "{said}");
     assert_eq!(
         said["after"],
-        serde_json::json!({ "open": [{ "devicePort": 8081, "hostPort": 9000 }] }),
+        serde_json::json!({ "open": [{ "devicePort": 8081, "hostPort": 9000 }], "read": "forward-list" }),
         "{said}"
     );
 
@@ -289,7 +293,7 @@ fn defaults_written_are_read_from_their_file() {
             "device": null,
             "verb": "sim settings",
             "before": { "defaults": {} },
-            "after": { "defaults": { "language": "en" } },
+            "after": { "defaults": { "language": "en" }, "read": "settings-store" },
             "verified": true,
             "why": null,
         })

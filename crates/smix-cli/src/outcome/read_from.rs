@@ -33,7 +33,6 @@ impl ReadFrom {
     ];
 
     /// The word `--json` prints.
-    #[allow(dead_code, reason = "printed once results carry it")]
     pub(crate) const fn word(self) -> &'static str {
         match self {
             Self::RunnerSetValue => "runner-set-value",

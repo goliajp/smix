@@ -200,7 +200,7 @@ and `smix sim --json` are usage errors, exit 2.
 | `ok` | The command did what it was asked. False exactly when the exit code is not 0. |
 | `device` | `id` and `kind` (`simulator`, `emulator`, `physical-ios`, `physical-android`) of the device named with `--device`. A command addressed by `--runner-port` or `SMIX_RUNNER_PORT` alone names the device whose runner this machine recorded as started on that port (by `smix runner up`) and still running. `null` when the command acts on no device, when no such record names exactly one device for the port (a runner started some other way), and when nothing on this machine tells the device's kind. |
 | `verb` | The command, as `sim permission`. |
-| `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. |
+| `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. A command that reads back a setting it wrote itself names in `after.read` where it read it (below). |
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
 
@@ -294,18 +294,42 @@ one line, `  not verified: <why>`.
 
 `verified: true` says what the read-back read, and no more. Where a command
 reads back the thing it wrote itself, the answer does not say that an app
-took the change:
+took the change. Seven of these commands say in `after.read` where the
+read was made, one word fixed for each command:
 
-| Command | The read-back reads | It does not read |
-|---|---|---|
-| `sim orientation` on an iPhone or iPad | the device's orientation, as the runner holds it | whether the app's interface turned: an app that supports portrait only stays in portrait on a device turned to landscape, and the turn is verified |
-| `sim orientation` on Android | the display's rotation | the app's layout. An app that fixes its orientation keeps the display where it is, which is read: `verified: false`, naming the app and the orientation it asks for |
-| `sim settings`, `sim accessibility`, `sim locale` | the stored setting, through `defaults` and `simctl` on a simulator and `settings`, `wm` and `cmd` on Android | whether an app already running took it: a language, a region, an hour cycle, units, right-to-left layout, dark mode as the app's configuration. `sim accessibility` with a runner up on the device also reads what the runner's app sees |
-| `sim stay-awake` | the setting `stay_on_while_plugged_in` | whether the screen stays on |
-| `sim permission` | the system's record of the permission | whether a running app has asked again and seen it |
-| `sim reverse` | adb's list of reversed ports | whether the device can connect through the port |
-| `window-size` | the window's bounds as the system reports them | what the app drew at that size |
-| `sim keyboard --full-access` | the preference; `takesEffect` in the result says when it applies | — |
+- `runner-set-value`: the runner made the change and the same runner read
+  it back
+- `settings-store`: the system's store of settings the command wrote to
+  (for `sim settings --default`, the defaults file on this machine)
+- `grant-record`: the system's record of what an app is granted
+- `forward-list`: adb's list of forwarded ports
+
+`after.read` is there whenever `after` is; a result with `after: null`
+read nothing. It says where the value was read, not whether the value
+was required to stay.
+
+| Command | `after.read` | The read-back reads | It does not read |
+|---|---|---|---|
+| `sim orientation` on an iPhone or iPad | `runner-set-value` | the orientation the runner has just set (`XCUIDevice.shared.orientation`), not the app's layout. The app's frame is read once more after it, as `after.appFrame`, and `after.appTurned` says whether the app turned | whether the app's interface turned, except as `after.appTurned` reads it from the frame: an app that supports portrait only stays in portrait on a device turned to landscape, the turn is verified, and `after.appTurned` is `false` |
+| `sim orientation` on Android | `runner-set-value` | the display's rotation, read by the runner that turned it | the app's layout. An app that fixes its orientation keeps the display where it is, which is read: `verified: false`, naming the app and the orientation it asks for |
+| `sim orientation` on a foldable iOS simulator | `runner-set-value` (the command's word; on this path `devicectl` reads the lit screen) | the lit screen's facing | the app's layout |
+| `sim settings`, `sim locale` | `settings-store` | the stored setting, through `defaults` and `simctl` on a simulator and `settings`, `wm` and `cmd` on Android | whether an app already running took it: a language, a region, an hour cycle, units, right-to-left layout, dark mode as the app's configuration |
+| `sim accessibility` | — | the stored setting, as `sim settings` reads it; with a runner up on the device, also what the runner's app sees | whether another app already running took it |
+| `sim stay-awake` | `settings-store` | the setting `stay_on_while_plugged_in` | whether the screen stays on |
+| `sim permission` | `grant-record` | the system's record of the permission | whether a running app has asked again and seen it |
+| `sim reverse` | `forward-list` | adb's list of reversed ports | whether the device can connect through the port |
+| `window-size` | `runner-set-value` | the window's bounds as the system reports them, read by the runner that resized it | what the app drew at that size |
+| `sim keyboard --full-access` | — | the preference; `takesEffect` in the result says when it applies | — |
+
+`after.appFrame` is the app's frame from the runner's `/coordinate-space`
+(`x`, `y`, `w`, `h` in points), read once after the orientation was
+read; `null` when that read did not answer. `after.appTurned` is `true`
+when the frame is wider than tall for a landscape asked for, or taller
+than wide for a portrait; `false` the other way; `null` for a square
+frame or a frame not read. A frame cannot tell portrait from upside
+down. Both appear only on an iPhone or iPad that does not fold, and only
+when the orientation was read. `verified` does not change with them: it
+still says the runner reads the device as asked.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
@@ -383,7 +407,7 @@ in front on <id> was not read: …`. On a simulator and an iPhone `after` is
 | `sim wake` | `dumpsys power` says the device is awake within 2 s of the wake key | `after.screen`: `on` |
 | `sim stay-awake` | `stay_on_while_plugged_in`, read after it is written, is what was asked | `after.stayAwake` |
 | `sim navigation <mode>` | within 10 s the setting reads as the mode asked for and the navigation bar's height has changed; already in that mode is true | `before.navigation`, `after.navigation` |
-| `sim orientation` | **Android**: the runner turned the device and read the display's rotation as asked at every look for 0.5 s. **iOS simulator**: the runner's `/coordinate-space`, asked after the turn, says the device faces the way asked at every look for 0.5 s. This is the device's orientation, not the app's layout, and the route answers only while an app is in front. **Foldable iOS simulator**: `devicectl` reads the lit screen facing the way asked. When `devicectl` cannot read the simulator's screens, smix cannot tell whether it folds and the turn is never verified | `after.orientation`: the orientation read |
+| `sim orientation` | **Android**: the runner turned the device and read the display's rotation as asked at every look for 0.5 s. **iOS simulator**: the runner's `/coordinate-space`, asked after the turn, says the device faces the way asked at every look for 0.5 s. This is the device's orientation, not the app's layout, and the route answers only while an app is in front. **Foldable iOS simulator**: `devicectl` reads the lit screen facing the way asked. When `devicectl` cannot read the simulator's screens, smix cannot tell whether it folds and the turn is never verified | `after.orientation`: the orientation read; `after.read`; on an iPhone or iPad that does not fold, `after.appFrame` and `after.appTurned` (above) |
 | `sim permission <name> grant\|revoke\|reset` | the state read after the change is the one asked for: `granted`, `denied`, `not asked`. **Android**: the package's line for the runtime permission; a change `pm` accepted and did not make is false with that line. **iOS simulator**: the simulator's privacy database, or SpringBoard's record for `notifications`. Where the simulator keeps a permission out of reach it is not read (below) | `after.state`: `granted`, `denied`, `limited` or `not asked` |
 | `sim split` | the two apps asked for share the screen, and with `--ratio` the divider stopped within 0.05 of it. `--exit`: the screen is no longer split and the app kept fills it | splitting: `before.split`: `false`; `after.split`, `after.primary`, `after.secondary`, `after.primaryShare` (two decimals). `--exit`: the same four in `before`; `after.split`: `false`, `after.fills` |
 | `sim reverse` | `adb reverse --list` shows the device port going to the host port asked for, or with `--remove` no longer shows it. A line of the list smix cannot parse makes the read fail, and the result false | `after.open`: every reverse the device has, as `devicePort` and `hostPort` |

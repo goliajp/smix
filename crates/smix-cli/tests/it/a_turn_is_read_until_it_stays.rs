@@ -66,8 +66,9 @@ fn a_simulator_still_turned_the_old_way_at_the_first_look_is_read_again() {
     read_back(&said, Ok(()));
     assert_eq!(said["after"]["orientation"], "portrait", "{said}");
     assert!(took >= STAYS, "it returned after {took:?}: {said}");
-    // one look the old way, then looks a rest apart until the span has passed
-    assert!((3..=7).contains(&looks), "{looks} reads of the orientation");
+    // one look the old way, then looks a rest apart until the span has
+    // passed, and one read of the app's frame after them
+    assert!((4..=8).contains(&looks), "{looks} reads of the orientation");
 }
 
 #[test]
@@ -76,7 +77,8 @@ fn a_simulator_that_reads_as_asked_at_every_look_is_verified_after_the_span() {
     read_back(&said, Ok(()));
     assert_eq!(said["after"]["orientation"], "portrait", "{said}");
     assert!(took >= STAYS, "it returned after {took:?}: {said}");
-    assert!((2..=6).contains(&looks), "{looks} reads of the orientation");
+    // the last read is of the app's frame
+    assert!((3..=7).contains(&looks), "{looks} reads of the orientation");
 }
 
 /// The device reads the way asked while it is still turning and comes to

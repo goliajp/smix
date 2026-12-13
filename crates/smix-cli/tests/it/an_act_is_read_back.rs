@@ -223,7 +223,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "widthDp": 800, "heightDp": 600 }),
+        serde_json::json!({ "widthDp": 800, "heightDp": 600, "read": "runner-set-value" }),
         "{said}"
     );
 
@@ -233,7 +233,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
     assert!(said["why"].is_null(), "{said}");
     assert_eq!(
         said["after"],
-        serde_json::json!({ "widthDp": 1024, "heightDp": 768 }),
+        serde_json::json!({ "widthDp": 1024, "heightDp": 768, "read": "runner-set-value" }),
         "{said}"
     );
 

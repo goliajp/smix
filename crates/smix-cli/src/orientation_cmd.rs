@@ -4,12 +4,14 @@
 
 use crate::CliError;
 use crate::outcome::Verified;
-use crate::outcome::looked::{self, Stayed};
-use smix_driver::{Orientation, Platform, Turn, looked::Unverified};
-use smix_error::Cause;
-use smix_runner_wire::ReadValue;
+use crate::outcome::looked;
+use smix_driver::{Orientation, Platform, looked::Unverified};
+use smix_runner_wire::Rect;
 use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
+
+mod read;
+use read::{Read, app_turned, turned_otherwise, turned_to, verdict};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -82,16 +84,14 @@ async fn cmd_orientation(
             Orientation::LandscapeRight => Facing::LandscapeRight,
         };
         match simctl.turn_foldable(udid, facing).await {
-            Ok(Turned::Done) => return done(&args, device, Read::Devicectl),
+            Ok(Turned::Done) => return done(&args, device, Read::Devicectl, None),
             Ok(Turned::ReadOtherwise { now, why }) => {
-                return done(
-                    &args,
-                    device,
-                    Read::DevicectlNot(turned_otherwise(now, why)),
-                );
+                let read = Read::DevicectlNot(turned_otherwise(now, why));
+                return done(&args, device, read, None);
             }
             Ok(Turned::NotRead(why)) => {
-                return done(&args, device, Read::DevicectlNot(Unverified::unread(why)));
+                let read = Read::DevicectlNot(Unverified::unread(why));
+                return done(&args, device, read, None);
             }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
@@ -101,14 +101,14 @@ async fn cmd_orientation(
     if udid.is_none() {
         lay_emulator(&args).await?;
     }
-    let read = match platform {
+    let (read, app) = match platform {
         Platform::Android => {
             let runner = crate::runner_target::runner_client(port);
             let turn = smix_driver::AndroidDriver::new(runner)
                 .turn(args.orientation)
                 .await
                 .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
-            Read::AndroidRunner(turn)
+            (Read::AndroidRunner(turn), None)
         }
         Platform::Ios => {
             crate::act::driver_for(platform, port)
@@ -116,7 +116,7 @@ async fn cmd_orientation(
                 .await
                 .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
             if may_fold {
-                Read::MayFold
+                (Read::MayFold, None)
             } else {
                 // the runner's turn answers before anything is read, and a
                 // device still turning can read the way asked and come to
@@ -128,15 +128,21 @@ async fn cmd_orientation(
                     facing(read.map(|space| space.map(|s| s.device_orientation)))
                 };
                 let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
-                Read::IosRunner(match looked::until_it_stays(look, as_asked).await {
-                    Ok(read) => Ok(Some(read)),
-                    Err(None) => Ok(None),
-                    Err(Some(e)) => Err(e),
-                })
+                match looked::until_it_stays(look, as_asked).await {
+                    Ok(read) => {
+                        // the orientation read is the runner's own value;
+                        // whether the app's layout followed it is its frame
+                        let app = runner.coordinate_space(0.5, 0.5).await;
+                        let frame = app.ok().flatten().map(|space| space.app_frame);
+                        (Read::IosRunner(Ok(Some(read))), Some(frame))
+                    }
+                    Err(None) => (Read::IosRunner(Ok(None)), None),
+                    Err(Some(e)) => (Read::IosRunner(Err(e)), None),
+                }
             }
         }
     };
-    done(&args, device, read)
+    done(&args, device, read, app)
 }
 
 /// Turn an emulator as a hand would: its gravity sensor reads the side
@@ -163,122 +169,13 @@ fn facing(
     }
 }
 
-/// What was read of the device after the turn was sent.
-#[derive(Debug)]
-enum Read {
-    /// devicectl read a foldable's lit screen facing the way asked.
-    Devicectl,
-    /// A foldable's turn was sent and devicectl did not read the facing.
-    DevicectlNot(Unverified),
-    /// devicectl could not say whether the simulator folds, and the
-    /// runner's turn was sent.
-    MayFold,
-    /// `deviceOrientation` of the iOS runner's `/coordinate-space`, asked
-    /// after its turn, as it was last read and whether it stayed the way
-    /// asked; `None` from a runner without the route.
-    IosRunner(Result<Option<(String, Stayed)>, String>),
-    /// The Android runner's own read of the display's rotation.
-    AndroidRunner(Turn),
-}
-
-/// The orientation `/coordinate-space` names in `deviceOrientation`.
-///
-/// The route names the two landscapes as the interface would: a device
-/// turned `landscapeLeft`, which is what `/set-orientation` is sent, reads
-/// there as `landscapeRight`, and the other way about. `faceUp`, `faceDown`
-/// and `unknown` are no orientation a turn asks for.
-fn turned_to(device_orientation: &str) -> Option<Orientation> {
-    match device_orientation {
-        "portrait" => Some(Orientation::Portrait),
-        "portraitUpsideDown" => Some(Orientation::PortraitUpsideDown),
-        "landscapeRight" => Some(Orientation::LandscapeLeft),
-        "landscapeLeft" => Some(Orientation::LandscapeRight),
-        _ => None,
-    }
-}
-
-fn turned_otherwise(now: String, why: String) -> Unverified {
-    Unverified::differs(Cause::Device, ReadValue::word(now), why)
-}
-
-/// The orientation read after the turn, when one was, and whether it is
-/// the one asked for.
-fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
-    let unread = |why: String| (None, Verified::unread(why));
-    match read {
-        Read::Devicectl | Read::AndroidRunner(Turn::Read) => {
-            (Some(asked.as_wire()), Verified::read_as_asked(&read))
-        }
-        Read::DevicectlNot(not) => (None, not.into()),
-        Read::MayFold => unread(
-            "devicectl could not read this simulator's screens, so smix cannot tell whether it \
-             folds, and a foldable takes the runner's turn without turning"
-                .into(),
-        ),
-        Read::AndroidRunner(Turn::ReadOtherwise(saw)) => (
-            None,
-            Verified::differs(
-                Cause::Device,
-                ReadValue::flag(false),
-                format!("the turn was made and the display's rotation reads otherwise: {saw}"),
-            ),
-        ),
-        Read::IosRunner(Err(e)) => unread(format!(
-            "the device's orientation could not be read after the turn: {e}"
-        )),
-        Read::IosRunner(Ok(None)) => unread(
-            "this runner has no /coordinate-space route, so the device's orientation was not \
-             read after the turn"
-                .into(),
-        ),
-        Read::IosRunner(Ok(Some((said, Stayed::Stayed)))) => {
-            (Some(asked.as_wire()), Verified::read_as_asked(&said))
-        }
-        Read::IosRunner(Ok(Some((said, Stayed::Lost(times))))) => {
-            let now = turned_to(&said);
-            let was = format_args!("the runner read the device as {}", asked.as_wire());
-            let why = looked::and_did_not_stay(was, times, format_args!("it now {}", reads(&said)));
-            match now {
-                Some(now) => (
-                    Some(now.as_wire()),
-                    Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),
-                ),
-                None => (None, Verified::unread(why)),
-            }
-        }
-        Read::IosRunner(Ok(Some((said, Stayed::Never)))) => match turned_to(&said) {
-            Some(now) => (
-                Some(now.as_wire()),
-                Verified::differs(
-                    Cause::Device,
-                    ReadValue::word(now.as_wire()),
-                    looked::for_the_bound(format_args!(
-                        "asked for {} and the runner {}",
-                        asked.as_wire(),
-                        reads(&said)
-                    )),
-                ),
-            ),
-            None => unread(looked::for_the_bound(format_args!(
-                "the runner {}",
-                reads(&said)
-            ))),
-        },
-    }
-}
-
-/// What the runner reads the device as, from `deviceOrientation`.
-fn reads(device_orientation: &str) -> String {
-    match turned_to(device_orientation) {
-        Some(now) => format!("reads the device as {}", now.as_wire()),
-        None => format!("reads the device's orientation as {device_orientation}"),
-    }
-}
-
+/// `app` is the app's frame read after the turn, `None` inside when that
+/// read did not answer; `None` where the turn's path reads no frame.
 fn done(
     args: &OrientationArgs,
     device: crate::outcome::Device,
     read: Read,
+    app: Option<Option<Rect>>,
 ) -> Result<(), CliError> {
     let asked = args.orientation.as_wire();
     let (now, verified) = verdict(args.orientation, read);
@@ -287,21 +184,35 @@ fn done(
     } else {
         println!("orientation: {} was sent {asked}", args.device);
     }
-    turned(device, now, verified).print();
+    turned(
+        device,
+        now,
+        verified,
+        app.map(|frame| (args.orientation, frame)),
+    )
+    .print();
     Ok(())
 }
 
-/// The result of a turn, with the orientation when one was read.
+/// The result of a turn, with the orientation when one was read and,
+/// beside it, the app's frame and whether it lies the way asked.
 fn turned(
     device: crate::outcome::Device,
     now: Option<&'static str>,
     verified: Verified,
+    app: Option<(Orientation, Option<Rect>)>,
 ) -> crate::outcome::Outcome {
     let result = crate::outcome::changes::SIM_ORIENTATION.done(Some(device), verified);
-    match now {
-        Some(now) => result.after(&crate::outcome::fields!({ "orientation": now })),
-        None => result,
+    let Some(now) = now else {
+        return result;
+    };
+    let mut after = crate::outcome::fields!({ "orientation": now });
+    if let Some((asked, frame)) = app {
+        let turned = frame.and_then(|frame| app_turned(asked, frame));
+        after.insert("appFrame".into(), serde_json::json!(frame));
+        after.insert("appTurned".into(), serde_json::json!(turned));
     }
+    result.after(&after)
 }
 
 #[cfg(test)]

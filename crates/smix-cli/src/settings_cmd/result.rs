@@ -231,7 +231,11 @@ mod tests {
                 "device": { "id": "emulator-5998", "kind": "emulator" },
                 "verb": "sim settings",
                 "before": { "settings": { "appearance": "light" } },
-                "after": { "settings": { "appearance": "light" }, "app": { "id": "a.b" } },
+                "after": {
+                    "settings": { "appearance": "light" },
+                    "app": { "id": "a.b" },
+                    "read": "settings-store",
+                },
                 "verified": false,
                 "why": "appearance was set to dark and reads light",
             })
@@ -241,7 +245,7 @@ mod tests {
         assert_eq!(got["verified"], true);
         assert_eq!(
             got["after"],
-            serde_json::json!({ "settings": { "appearance": "dark" } })
+            serde_json::json!({ "settings": { "appearance": "dark" }, "read": "settings-store" })
         );
     }
 
@@ -456,7 +460,7 @@ mod tests {
         assert_eq!(got["before"], serde_json::json!({ "defaults": {} }));
         assert_eq!(
             got["after"],
-            serde_json::json!({ "defaults": { "language": "en" } })
+            serde_json::json!({ "defaults": { "language": "en" }, "read": "settings-store" })
         );
         let got = said(&defaults_changed(&before, &wrote, Ok(d(&[]))));
         assert_eq!(got["verified"], false);

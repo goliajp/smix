@@ -609,6 +609,23 @@ Every other command in the three tables of
 [the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
 had no `--json` in 26 and prints the result in 27.
 
+### A setting read back says where it was read
+
+`sim orientation`, `sim settings`, `sim locale`, `sim stay-awake`, `sim
+permission`, `sim reverse` and `window-size` add `read` to `after`: one of
+`runner-set-value`, `settings-store`, `grant-record`, `forward-list`,
+fixed for each command. On an iPhone or iPad that does not fold, `sim
+orientation` adds `after.appFrame` and `after.appTurned` as well.
+`verified` means what it meant: on iOS it is the orientation the runner
+has just set (`XCUIDevice.shared.orientation`), not the app's layout. A
+script that waited for an app to turn should read `after.appTurned`; one
+that compared `after` of these commands to a whole object compares the
+fields it needs instead:
+
+```bash
+smix sim orientation --device "$D" landscape --json | jq -e '.after.appTurned' >/dev/null
+```
+
 ### An emulator whose process is up while adb does not list it
 
 An Android guest can restart a few seconds after a boot from a snapshot:

@@ -153,7 +153,7 @@ mod tests {
             serde_json::json!({ "open": [
                 { "devicePort": 3000, "hostPort": 3000 },
                 { "devicePort": 8081, "hostPort": 9000 },
-            ] })
+            ], "read": "forward-list" })
         );
         let got = said(8081, open, Ok(vec![(8081, 8081)]));
         assert_eq!(got["verified"], false);
@@ -163,7 +163,10 @@ mod tests {
         );
         let got = said(8081, open, Ok(vec![]));
         assert_eq!(got["why"], "adb reverse --list does not show tcp:8081");
-        assert_eq!(got["after"], serde_json::json!({ "open": [] }));
+        assert_eq!(
+            got["after"],
+            serde_json::json!({ "open": [], "read": "forward-list" })
+        );
     }
 
     #[test]

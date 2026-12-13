@@ -124,6 +124,10 @@ impl ReadAt {
     pub(crate) const fn verb(&self) -> &'static str {
         self.verb
     }
+
+    pub(crate) const fn from(&self) -> ReadFrom {
+        self.from
+    }
 }
 
 impl Unread {

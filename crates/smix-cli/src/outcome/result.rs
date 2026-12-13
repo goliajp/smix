@@ -2,6 +2,7 @@
 //! what was asked, and whether what it changed was read back.
 
 use super::changes::{Read, ReadAt, ReadInPart, Unread};
+use super::read_from::ReadFrom;
 pub(crate) use super::verified::Verified;
 use super::{ExitAsked, Fields};
 use serde::Serialize;
@@ -42,6 +43,8 @@ pub(crate) struct Outcome {
     verb: &'static str,
     before: Option<Object>,
     after: Option<Object>,
+    /// Where a setting the command wrote was read back, said in `after`.
+    read_from: Option<ReadFrom>,
     verified: Verified,
     /// The command's own text already says the change was not verified.
     noted: bool,
@@ -98,6 +101,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         verb,
         before: None,
         after: None,
+        read_from: None,
         verified,
         noted,
         own: Object::new(),
@@ -116,7 +120,10 @@ impl ReadAt {
     /// The command did what was asked; `verified` is what reading back the
     /// setting it wrote found.
     pub(crate) fn done(&self, device: Option<Device>, verified: Verified) -> Outcome {
-        done(self.verb(), device, verified, false)
+        Outcome {
+            read_from: Some(self.from()),
+            ..done(self.verb(), device, verified, false)
+        }
     }
 }
 
@@ -179,9 +186,19 @@ impl Outcome {
         self
     }
 
-    /// The state read after the change.
+    /// The state read after the change, with where it was read when the
+    /// command reads back a setting it wrote.
+    ///
+    /// # Panics
+    ///
+    /// When such a command's own fields name `read`.
     pub(crate) fn after<T: Fields>(mut self, fields: &T) -> Self {
-        self.after = Some(state(fields));
+        let mut after = state(fields);
+        if let Some(from) = self.read_from {
+            let before = after.insert("read".into(), from.word().into());
+            assert!(before.is_none(), "a command's after already names `read`");
+        }
+        self.after = Some(after);
         self
     }
 
@@ -296,6 +313,32 @@ mod tests {
         assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
     }
 
+    /// `after.read` is the row's word on a command that reads back a
+    /// setting it wrote, absent on any other, and never makes an `after`
+    /// of its own where nothing was read.
+    #[test]
+    fn only_a_setting_read_back_where_it_was_written_says_where() {
+        let said = |o: Outcome| serde_json::to_value(&o).expect("a result serializes");
+        let state = crate::outcome::fields!({ "state": "granted" });
+        let read = said(
+            changes::SIM_PERMISSION
+                .done(None, Verified::read_in_a_test())
+                .after(&state),
+        );
+        assert_eq!(
+            read["after"],
+            serde_json::json!({ "state": "granted", "read": "grant-record" })
+        );
+        let launched = said(
+            changes::SIM_LAUNCH
+                .done(None, Verified::read_in_a_test())
+                .after(&state),
+        );
+        assert_eq!(launched["after"], serde_json::json!({ "state": "granted" }));
+        let unread = said(changes::SIM_PERMISSION.done(None, Verified::unread("x")));
+        assert!(unread["after"].is_null(), "{unread}");
+    }
+
     #[test]
     fn unread_and_differs_print_the_same_json() {
         use smix_runner_wire::ReadValue;
@@ -313,7 +356,7 @@ mod tests {
                 .after(&crate::outcome::fields!({ "widthDp": 800 }));
             assert_eq!(
                 printed(&read),
-                r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"widthDp":800},"verified":false,"why":"reads back at 800x600 dp"}"#
+                r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp"}"#
             );
         }
     }

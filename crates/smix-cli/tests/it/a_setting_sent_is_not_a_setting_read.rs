@@ -66,7 +66,7 @@ fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "state": "denied" }),
+        serde_json::json!({ "state": "denied", "read": "grant-record" }),
         "{said}"
     );
 
@@ -76,7 +76,7 @@ fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
     assert!(said["why"].is_null(), "{said}");
     assert_eq!(
         said["after"],
-        serde_json::json!({ "state": "granted" }),
+        serde_json::json!({ "state": "granted", "read": "grant-record" }),
         "{said}"
     );
 }
@@ -163,7 +163,7 @@ fn a_stay_awake_that_reads_off_is_said_by_a_command_that_exits_0() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "stayAwake": false }),
+        serde_json::json!({ "stayAwake": false, "read": "settings-store" }),
         "{said}"
     );
 }

@@ -292,7 +292,8 @@ failed answers with an error, never with `ok: false`.
 read. None of these tools reads back a setting it wrote itself; the
 commands that do (`smix sim orientation`, `sim settings`, `sim
 permission` and others) are listed with what their read-back does not
-read in the CLI guide, under "The result of a command that changes something".
+read in the CLI guide, under "The result of a command that changes something",
+and say in `after.read` where their read was made.
 
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|

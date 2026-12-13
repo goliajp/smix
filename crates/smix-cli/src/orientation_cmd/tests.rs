@@ -1,6 +1,9 @@
 use super::*;
 use crate::outcome::held::{devices, held};
-use smix_runner_wire::ReadOutcome;
+use crate::outcome::looked::Stayed;
+use smix_driver::Turn;
+use smix_error::Cause;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 
 /// Everything a turn can be followed by; `route` is what
 /// `/coordinate-space` would name the orientation asked for.
@@ -87,7 +90,7 @@ fn every_turn_ends_in_a_result_whatever_was_read_of_the_device() {
                 let device = device.clone();
                 held("sim orientation", yes, &at, || {
                     let (now, verified) = verdict(asked, read);
-                    turned(device, now, verified)
+                    turned(device, now, verified, None)
                 });
                 built += 1;
                 as_asked += usize::from(yes);
@@ -392,4 +395,85 @@ fn orientation_mismatches_keep_the_observed_values() {
         checked += 1;
     }
     assert_eq!(checked, 4);
+}
+
+const ASKED: [Orientation; 4] = [
+    Orientation::Portrait,
+    Orientation::PortraitUpsideDown,
+    Orientation::LandscapeLeft,
+    Orientation::LandscapeRight,
+];
+
+fn frame(w: f64, h: f64) -> Rect {
+    Rect {
+        x: 0.0,
+        y: 0.0,
+        w,
+        h,
+    }
+}
+
+/// A tall frame has turned for a portrait and not for a landscape, a wide
+/// one the other way about, and a square one cannot tell.
+#[test]
+fn the_app_turned_when_its_frame_lies_the_way_asked() {
+    let mut told = 0;
+    for asked in ASKED {
+        let landscape = match asked {
+            Orientation::LandscapeLeft | Orientation::LandscapeRight => true,
+            Orientation::Portrait | Orientation::PortraitUpsideDown => false,
+        };
+        assert_eq!(app_turned(asked, frame(874.0, 402.0)), Some(landscape));
+        assert_eq!(app_turned(asked, frame(402.0, 874.0)), Some(!landscape));
+        assert_eq!(app_turned(asked, frame(500.0, 500.0)), None);
+        told += 1;
+    }
+    assert_eq!(told, 4);
+}
+
+/// The turn on an iPhone says where it read, the frame and whether the app
+/// turned; a frame not read is `null` in both, and a path that reads no
+/// frame leaves them out.
+#[test]
+fn a_turn_says_the_app_s_frame_beside_the_runner_s_value() {
+    let device = || crate::outcome::Device {
+        id: "5A5A5A5A-0000-4000-8000-0000000051A1".into(),
+        kind: smix_simctl::registry::DeviceKind::Simulator,
+    };
+    let after = |app| {
+        let outcome = turned(
+            device(),
+            Some("landscapeLeft"),
+            Verified::read_in_a_test(),
+            app,
+        );
+        serde_json::to_value(&outcome).expect("a result serializes")["after"].clone()
+    };
+    let asked = Orientation::LandscapeLeft;
+    assert_eq!(
+        after(Some((asked, Some(frame(402.0, 874.0))))),
+        serde_json::json!({
+            "orientation": "landscapeLeft",
+            "read": "runner-set-value",
+            "appFrame": { "x": 0.0, "y": 0.0, "w": 402.0, "h": 874.0 },
+            "appTurned": false,
+        })
+    );
+    assert_eq!(
+        after(Some((asked, Some(frame(874.0, 402.0)))))["appTurned"],
+        true
+    );
+    assert_eq!(
+        after(Some((asked, None))),
+        serde_json::json!({
+            "orientation": "landscapeLeft",
+            "read": "runner-set-value",
+            "appFrame": null,
+            "appTurned": null,
+        })
+    );
+    assert_eq!(
+        after(None),
+        serde_json::json!({ "orientation": "landscapeLeft", "read": "runner-set-value" })
+    );
 }

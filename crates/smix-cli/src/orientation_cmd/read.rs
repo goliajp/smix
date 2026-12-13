@@ -1,0 +1,136 @@
+//! What was read of the device after a turn, and what the result says
+//! of it.
+
+use crate::outcome::Verified;
+use crate::outcome::looked::{self, Stayed};
+use smix_driver::{Orientation, Turn, looked::Unverified};
+use smix_error::Cause;
+use smix_runner_wire::{ReadValue, Rect};
+
+/// What was read of the device after the turn was sent.
+#[derive(Debug)]
+pub(super) enum Read {
+    /// devicectl read a foldable's lit screen facing the way asked.
+    Devicectl,
+    /// A foldable's turn was sent and devicectl did not read the facing.
+    DevicectlNot(Unverified),
+    /// devicectl could not say whether the simulator folds, and the
+    /// runner's turn was sent.
+    MayFold,
+    /// `deviceOrientation` of the iOS runner's `/coordinate-space`, asked
+    /// after its turn, as it was last read and whether it stayed the way
+    /// asked; `None` from a runner without the route.
+    IosRunner(Result<Option<(String, Stayed)>, String>),
+    /// The Android runner's own read of the display's rotation.
+    AndroidRunner(Turn),
+}
+
+/// The orientation `/coordinate-space` names in `deviceOrientation`.
+///
+/// The route names the two landscapes as the interface would: a device
+/// turned `landscapeLeft`, which is what `/set-orientation` is sent, reads
+/// there as `landscapeRight`, and the other way about. `faceUp`, `faceDown`
+/// and `unknown` are no orientation a turn asks for.
+pub(super) fn turned_to(device_orientation: &str) -> Option<Orientation> {
+    match device_orientation {
+        "portrait" => Some(Orientation::Portrait),
+        "portraitUpsideDown" => Some(Orientation::PortraitUpsideDown),
+        "landscapeRight" => Some(Orientation::LandscapeLeft),
+        "landscapeLeft" => Some(Orientation::LandscapeRight),
+        _ => None,
+    }
+}
+
+pub(super) fn turned_otherwise(now: String, why: String) -> Unverified {
+    Unverified::differs(Cause::Device, ReadValue::word(now), why)
+}
+
+/// The orientation read after the turn, when one was, and whether it is
+/// the one asked for.
+pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
+    let unread = |why: String| (None, Verified::unread(why));
+    match read {
+        Read::Devicectl | Read::AndroidRunner(Turn::Read) => {
+            (Some(asked.as_wire()), Verified::read_as_asked(&read))
+        }
+        Read::DevicectlNot(not) => (None, not.into()),
+        Read::MayFold => unread(
+            "devicectl could not read this simulator's screens, so smix cannot tell whether it \
+             folds, and a foldable takes the runner's turn without turning"
+                .into(),
+        ),
+        Read::AndroidRunner(Turn::ReadOtherwise(saw)) => (
+            None,
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(false),
+                format!("the turn was made and the display's rotation reads otherwise: {saw}"),
+            ),
+        ),
+        Read::IosRunner(Err(e)) => unread(format!(
+            "the device's orientation could not be read after the turn: {e}"
+        )),
+        Read::IosRunner(Ok(None)) => unread(
+            "this runner has no /coordinate-space route, so the device's orientation was not \
+             read after the turn"
+                .into(),
+        ),
+        Read::IosRunner(Ok(Some((said, Stayed::Stayed)))) => {
+            (Some(asked.as_wire()), Verified::read_as_asked(&said))
+        }
+        Read::IosRunner(Ok(Some((said, Stayed::Lost(times))))) => {
+            let now = turned_to(&said);
+            let was = format_args!("the runner read the device as {}", asked.as_wire());
+            let why = looked::and_did_not_stay(was, times, format_args!("it now {}", reads(&said)));
+            match now {
+                Some(now) => (
+                    Some(now.as_wire()),
+                    Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),
+                ),
+                None => (None, Verified::unread(why)),
+            }
+        }
+        Read::IosRunner(Ok(Some((said, Stayed::Never)))) => match turned_to(&said) {
+            Some(now) => (
+                Some(now.as_wire()),
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::word(now.as_wire()),
+                    looked::for_the_bound(format_args!(
+                        "asked for {} and the runner {}",
+                        asked.as_wire(),
+                        reads(&said)
+                    )),
+                ),
+            ),
+            None => unread(looked::for_the_bound(format_args!(
+                "the runner {}",
+                reads(&said)
+            ))),
+        },
+    }
+}
+
+/// What the runner reads the device as, from `deviceOrientation`.
+fn reads(device_orientation: &str) -> String {
+    match turned_to(device_orientation) {
+        Some(now) => format!("reads the device as {}", now.as_wire()),
+        None => format!("reads the device's orientation as {device_orientation}"),
+    }
+}
+
+/// Whether the app's frame lies the way the orientation asked for lays a
+/// screen: wider than tall for a landscape, taller than wide for a
+/// portrait. `None` for a square frame, which lies both ways. Upside down
+/// and portrait lay a frame alike, so a frame cannot tell them apart.
+pub(super) fn app_turned(asked: Orientation, frame: Rect) -> Option<bool> {
+    let wide = match frame.w.partial_cmp(&frame.h)? {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => return None,
+    };
+    Some(match asked {
+        Orientation::LandscapeLeft | Orientation::LandscapeRight => wide,
+        Orientation::Portrait | Orientation::PortraitUpsideDown => !wide,
+    })
+}
