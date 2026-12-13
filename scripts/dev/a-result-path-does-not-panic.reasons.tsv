@@ -19,6 +19,7 @@ crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.args(&hold[1..])	prefix() 
 crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.map_err(|e| CliError::host(format!("SMIX_DEVICE_HOLD ({}): {e}", hold[0])))?;	prefix() filters out an empty word list, so it has at least one element
 crates/smix-cli/src/budget_cmd.rs	room_for	index	let rest: u64 = need[i..].iter().map(|c| c.weight()).sum();	i comes from need.iter().enumerate(), so need[i..] is in bounds
 crates/smix-cli/src/capsule/up.rs	start_capture	index	Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/cleanup_cmd/owner.rs	close_owned	index	let left: &[CleanupAction] = &plan[from..];	from is at or at + 1 inside plan.iter().enumerate(), so it never exceeds plan.len()
 crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	super::not_run::answer(&flows[idx + 1..], flow_path, out_fmt, &mut junit_suites);	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	let devices = &all_devices[..sim_count];	run_parallel is called only when sim_count > 1, and effective_sim_count clamps it to all_devices.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	devices[i].clone(),	shard_flows returns sim_count buckets, and devices has sim_count elements
