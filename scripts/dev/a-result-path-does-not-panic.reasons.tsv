@@ -33,11 +33,9 @@ crates/smix-cli/src/cmd/sim_settings.rs	sim	unreachable!	_ => unreachable!("cmd:
 crates/smix-cli/src/departures.rs	console_tail	index	lines[from..].iter().map(|l| (*l).to_string()).collect()	the start is len.saturating_sub(n), never past the end
 crates/smix-cli/src/device_hub.rs	string	index	Some(String::from_utf8_lossy(&buf[..end]).into_owned())	end is a position in buf or buf.len()
 crates/smix-cli/src/device_resolve.rs	resolution_json	expect	serde_json::to_value(s.kind).expect("a unit enum with derived Serialize always serialises")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
-crates/smix-cli/src/down/sweep.rs	sweep_recorders	index	&verdicts[sim.udid.as_str()],	verdicts is built from read_books over every registered udid of the same registry, so each sim's udid is a key
-crates/smix-cli/src/down/sweep.rs	shutdown_registered	index	match shutdown_for(alias, &sim.udid, booted, &verdicts[sim.udid.as_str()]) {	verdicts is built from read_books over every registered udid of the same registry, so each sim's udid is a key
-crates/smix-cli/src/down.rs	device_named_by	index	&line[at + 3..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
-crates/smix-cli/src/down.rs	device_named_by	index	&line[at + "simctl io ".len()..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
-crates/smix-cli/src/down.rs	leading_device_id	index	(end > 0).then(|| &rest[..end])	end is a find on rest or rest.len(), and the characters before it are ASCII
+crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + 3..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
+crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + "simctl io ".len()..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
+crates/smix-cli/src/down/residue.rs	leading_device_id	index	(end > 0).then(|| &rest[..end])	end is a find on rest or rest.len(), and the characters before it are ASCII
 crates/smix-cli/src/emulator_away/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
 crates/smix-cli/src/federation/junit.rs	suites_of	index	let len = rest[start..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/federation/junit.rs	suites_of	index	suites.push(&rest[start..end]);	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
@@ -67,6 +65,7 @@ crates/smix-cli/src/host_remote/mod.rs	run	expect	let command = crate::outcome::
 crates/smix-cli/src/host_remote/mod.rs	said_here	index	let start = line[..at]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/host_remote/mod.rs	said_here	index	if line[start..at].starts_with('/') {	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/lease_cmd/reconcile.rs	reconcile	expect	.expect("a divergence implies a checkout book");	a LedgerDivergence is only produced by comparing the checkout book with the machine's, so a divergence means the checkout book was read
+crates/smix-cli/src/lease_cmd/reconcile.rs	reconcile	expect	.expect("a reclaimable lease exists")	assess returns Granted when facts.existing is empty and builds Reclaimable only from the lease in those same facts
 crates/smix-cli/src/lease_cmd.rs	run	unreachable!	| LeaseAction::Scope { .. } => unreachable!("routed to scope_lease::run"),	scope_lease::run answers these variants itself and hands only the others on to lease_cmd::run (cmd/lease.rs)
 crates/smix-cli/src/lease_cmd.rs	run	unreachable!	unreachable!("clap requires a device or --scope")	clap requires a device or --scope, and scope_lease::run answers every variant that carries --scope before this
 crates/smix-cli/src/legacy.rs	stray_positional	index	&& (i == 0 || !rest[i - 1].starts_with("--") || rest[i - 1].contains('='))	the || short-circuits at i == 0, so rest[i - 1] is read only for i >= 1
