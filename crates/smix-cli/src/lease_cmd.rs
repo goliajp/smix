@@ -5,6 +5,7 @@
 //! it thinks: a mechanism that silently decides which processes to signal
 //! is one nobody can trust or debug. These three verbs are that window.
 
+use crate::device_in_use::EXIT_CODE as HELD;
 pub use crate::lease_action::LeaseAction;
 pub use crate::lease_words::{describe, divergence_note, held_by_json};
 use smix_lease::store::{CheckoutLedgers, LeaseDir, LedgerDivergence};
@@ -104,7 +105,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
             smix_lease::store::redacted(&c.holder.cmd),
             c.acquired_at
         );
-        return Ok(crate::device_in_use::EXIT_CODE);
+        return Ok(HELD);
     }
     if facts.existing.as_ref().is_some_and(|h| {
         h.lease

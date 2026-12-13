@@ -234,6 +234,18 @@ fn forget_closed(
     }
 }
 
+fn owner_failed(
+    id: &str,
+    kind: &'static str,
+    party: Option<Cause>,
+    why: String,
+    failed: &mut Failures,
+) {
+    let said = format!("{id}: did not close {kind} — {why}");
+    println!("{said}");
+    failed.said(kind, party, said);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,16 +281,4 @@ mod tests {
             })
         ));
     }
-}
-
-fn owner_failed(
-    id: &str,
-    kind: &'static str,
-    party: Option<Cause>,
-    why: String,
-    failed: &mut Failures,
-) {
-    let said = format!("{id}: did not close {kind} — {why}");
-    println!("{said}");
-    failed.said(kind, party, said);
 }

@@ -127,5 +127,5 @@ pub(super) fn reconcile(
 
 fn scope_held(why: &str) -> u8 {
     crate::outcome::failure::say(smix_error::Cause::Host, &format!("error: {why}"));
-    crate::device_in_use::EXIT_CODE
+    HELD
 }
