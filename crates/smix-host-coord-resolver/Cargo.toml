@@ -25,6 +25,7 @@ thiserror.workspace = true
 [dev-dependencies]
 criterion.workspace = true
 proptest.workspace = true
+serde_json.workspace = true
 
 [[bench]]
 name = "host_coord"

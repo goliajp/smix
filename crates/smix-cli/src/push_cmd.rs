@@ -199,18 +199,25 @@ async fn to_simulator(
         Ok(()) => Ok(Vec::new()),
         // simctl's words for a push to an app that may not post one
         Err(e) if e.to_string().contains("Source is not authorized") => {
-            let is = match simctl.notification_authorization(udid, bundle).await {
-                Ok(Authorization::Denied) => "its user refused",
-                Ok(Authorization::NotDetermined) => "it has not asked",
-                Ok(Authorization::Allowed) | Err(_) => "simctl says it is not authorized",
-            };
-            Err(PushRefused::NotAllowed(format!(
-                "{bundle} may not show notifications on {udid} ({is}), so the simulator drops the \
-                 push; `smix sim permission --device {udid} --app {bundle} notifications allow` allows it"
-            )))
+            let read = simctl.notification_authorization(udid, bundle).await.ok();
+            Err(PushRefused::NotAllowed(not_allowed(udid, bundle, read)))
         }
         Err(e) => Err(device(e)),
     }
+}
+
+/// Why the simulator dropped a push for `bundle`, from its authorization
+/// as read afterwards (`None` when it could not be read).
+fn not_allowed(udid: &str, bundle: &str, read: Option<Authorization>) -> String {
+    let is = match read {
+        Some(Authorization::Denied) => "its user refused",
+        Some(Authorization::NotDetermined) => "it has not asked",
+        Some(Authorization::Allowed) | None => "simctl says it is not authorized",
+    };
+    format!(
+        "{bundle} may not show notifications on {udid} ({is}), so the simulator drops the \
+         push; `smix sim permission --device {udid} --app {bundle} notifications allow` allows it"
+    )
 }
 
 /// The result of a payload the device took: nothing reads its delivery.
@@ -265,6 +272,19 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_push_dropped_for_an_app_never_answered_says_both_ways_that_happens() {
+        // simctl reads the same for an app that never asked and for one
+        // whose answer was reset, so the sentence cannot pick one
+        let said = not_allowed("U", "a.b", Some(Authorization::NotDetermined));
+        assert_eq!(
+            said,
+            "a.b may not show notifications on U (it has not asked, or its answer was reset), \
+             so the simulator drops the push; `smix sim permission --device U --app a.b \
+             notifications allow` allows it"
+        );
+    }
 
     /// A push taken by each kind of device, and by one the registry does
     /// not know, is never verified and says why.

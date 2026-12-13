@@ -2939,6 +2939,7 @@ version = "27.0.0"
 dependencies = [
  "criterion",
  "proptest",
+ "serde_json",
  "smix-input",
  "smix-screen",
  "smix-selector",
