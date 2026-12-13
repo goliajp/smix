@@ -222,9 +222,13 @@ turn_again_steps() {
   turn_runner_up M8-again || return 1
   for i in $(seq 1 20); do
     msmix "EARLIER-TERMINATE-$i" 90 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
+    turn_again_setup_read "EARLIER-TERMINATE-$i" verified || return 1
     msmix "EARLIER-TREE-GONE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
+    turn_again_setup_read "EARLIER-TREE-GONE-$i" ok || return 1
     msmix "EARLIER-LAUNCH-$i" 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
+    turn_again_setup_read "EARLIER-LAUNCH-$i" verified || return 1
     msmix "EARLIER-TREE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
+    turn_again_setup_read "EARLIER-TREE-$i" ok || return 1
   done
   msmix EARLIER-FILL 120 fill id:fixture_input --text "read back 27" --device "$SERIAL" --runner-port "$TURN_PORT"
   msmix EARLIER-HIDE-KEYBOARD 90 hide-keyboard --device "$SERIAL" --runner-port "$TURN_PORT"
@@ -235,6 +239,15 @@ turn_again_steps() {
   msmix EARLIER-TAP-SCROLLED 120 tap id:scroll_row_30 --device "$SERIAL" --runner-port "$TURN_PORT"
   msmix EARLIER-SWIPE 90 swipe --direction down --device "$SERIAL" --runner-port "$TURN_PORT"
   msmix EARLIER-BACK 90 press-key back --device "$SERIAL" --runner-port "$TURN_PORT"
+}
+
+turn_again_setup_read() {
+  local tag=$1 field=$2
+  if [ "$RC" = 0 ] && jq -e --arg field "$field" '.ok == true and .[$field] == true' "$OUT/$tag.json" >/dev/null; then
+    return 0
+  fi
+  unjudged "M8-again stopped before the series: $tag exit=$RC did not read $field=true"
+  return 1
 }
 
 # turn_again_start: the steps above, then each step's answer

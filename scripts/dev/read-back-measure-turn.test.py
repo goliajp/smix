@@ -105,6 +105,10 @@ if a[:2] == ["sim", "orientation"]:
     open(d + "/seen", "w").write("0")
     real("sim-orientation-" + a[2])
 elif a[:2] == ["sim", "launch"]:
+    attempts = open(d + "/smix.asked").read().splitlines()
+    n = sum(line.startswith("sim launch ") for line in attempts)
+    if str(n) == os.environ.get("UNVERIFIED_LAUNCH_AT"):
+        print(json.dumps(dict(ok, verified=False, why="runner unavailable"))); sys.exit()
     real("sim-launch")
 elif a[:2] == ["sim", "push"]:
     title = json.load(open(a[a.index("--payload") + 1]))["message"]["notification"]["title"]
@@ -128,6 +132,7 @@ echo "{ $l 1.00 1.00 }"
 
 def drive(fn: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[str], list[str], str]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
+    open(os.path.join(d, "adb.asked"), "w").close()
     for name, text in (("adb", ADB), ("smix", SMIX), ("sysctl", SYSCTL)):
         with open(os.path.join(d, name), "w") as f:
             f.write(text)
@@ -260,6 +265,11 @@ def main() -> int:
     # series, in two jobs that each take the steps the same way
     for fn, turns in (("measure_turn_again_a", "1-2"), ("measure_turn_again_b", "3-4")):
         m8_again(fn, turns)
+    failed_setup, _, calls, _ = drive('measure_turn_again_a; echo "rc=$?"', UNVERIFIED_LAUNCH_AT="6")
+    assert lines(failed_setup, "rc=") == ["rc=77"], failed_setup.stdout
+    assert lines(failed_setup, "MEASURE-UNJUDGED M8-again stopped before the series: EARLIER-LAUNCH-6 "), failed_setup.stdout
+    assert sum(call.startswith("sim launch ") for call in calls) == 6, calls
+    assert not any(call.startswith("sim orientation ") for call in calls), calls
     print("read-back-measure-turn.test: ok")
     return 0
 
