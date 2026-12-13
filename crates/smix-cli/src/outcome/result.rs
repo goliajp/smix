@@ -1,12 +1,13 @@
 //! What a command that changes state prints with `--json`: whether it did
 //! what was asked, and whether what it changed was read back.
 
-use super::Fields;
 use super::changes::{Read, ReadInPart, Unread};
 pub(crate) use super::verified::Verified;
+use super::{ExitAsked, Fields};
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
 use smix_error::Cause;
+use smix_runner_wire::ReadOutcome;
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
 
@@ -55,10 +56,10 @@ const RESULT_FIELDS: [&str; 8] = [
 
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let (verified, why) = match &self.verified {
-            Verified::Yes(_) => (true, None),
-            Verified::No(why) => (false, Some(why)),
-        };
+        let (verified, why) = (
+            self.verified.read_outcome() == ReadOutcome::Matched,
+            self.verified.why(),
+        );
         let mut result = to.serialize_map(None)?;
         result.serialize_entry("ok", &self.ok)?;
         if let Some(cause) = self.cause {
@@ -89,10 +90,7 @@ fn stated(why: String) -> String {
 }
 
 fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
-    let verified = match verified {
-        Verified::No(why) => Verified::No(stated(why)),
-        read => read,
-    };
+    let verified = verified.reworded(stated);
     Outcome {
         ok: true,
         cause: None,
@@ -117,7 +115,7 @@ impl Read {
 impl Unread {
     /// The command did what was asked, and nothing can read it back.
     pub(crate) fn done(&self, device: Option<Device>) -> Outcome {
-        let why = Verified::No(self.why().to_string());
+        let why = Verified::unread(self.why());
         done(self.verb(), device, why, true)
     }
 }
@@ -130,7 +128,7 @@ impl ReadInPart {
 
     /// The command did what was asked, in a case nothing can read back.
     pub(crate) fn unread(&self, device: Option<Device>) -> Outcome {
-        let why = Verified::No(self.why().to_string());
+        let why = Verified::unread(self.why());
         done(self.verb(), device, why, true)
     }
 }
@@ -208,7 +206,7 @@ impl Outcome {
     pub(crate) fn failed(mut self, cause: Cause, why: String) -> Self {
         self.ok = false;
         self.cause = Some(cause);
-        self.verified = Verified::No(stated(why));
+        self.verified = Verified::unread(stated(why));
         self
     }
 
@@ -227,11 +225,26 @@ impl Outcome {
     ///
     /// When the result was built from another command's constant.
     pub(crate) fn print(self) {
+        self.print_asking(&super::EXIT_ASKED, super::exit_code);
+    }
+
+    fn text_line(&self) -> Option<String> {
+        if let (false, Some(why)) = (self.noted, self.verified.why()) {
+            Some(format!("  not verified: {why}"))
+        } else {
+            None
+        }
+    }
+
+    fn print_asking(self, asked: &ExitAsked, code_of: fn(&Verified) -> u8) {
         // checked without --json as well, where most runs are made
         printed_by_its_command(super::running(), self.verb);
+        if self.ok {
+            asked.record(code_of(&self.verified));
+        }
         if !super::json() {
-            if let (false, Verified::No(why)) = (self.noted, &self.verified) {
-                println!("  not verified: {why}");
+            if let Some(line) = self.text_line() {
+                println!("{line}");
             }
             return;
         }
@@ -276,16 +289,29 @@ mod tests {
     }
 
     #[test]
-    fn what_was_read_is_carried_and_a_failure_is_never_verified() {
-        let read = changes::WINDOW_SIZE
-            .done(None, Verified::No("reads back at 800x600 dp".into()))
-            .before(&crate::outcome::fields!({ "widthDp": 400 }))
-            .after(&crate::outcome::fields!({ "widthDp": 800 }));
-        let said = printed(&read);
-        assert!(
-            said.contains(r#""before":{"widthDp":400},"after":{"widthDp":800},"verified":false,"why":"reads back at 800x600 dp""#),
-            "{said}"
+    fn unread_and_differs_print_the_same_json() {
+        use smix_runner_wire::ReadValue;
+
+        let why = "reads back at 800x600 dp";
+        let differs = Verified::differs(
+            Cause::Device,
+            ReadValue::of(serde_json::json!({ "widthDp": 400 })),
+            why,
         );
+        for verified in [differs, Verified::unread(why)] {
+            let read = changes::WINDOW_SIZE
+                .done(None, verified)
+                .before(&crate::outcome::fields!({ "widthDp": 400 }))
+                .after(&crate::outcome::fields!({ "widthDp": 800 }));
+            assert_eq!(
+                printed(&read),
+                r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"widthDp":800},"verified":false,"why":"reads back at 800x600 dp"}"#
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_is_never_verified() {
         let failed = changes::SIM_BOOT
             .done(None, Verified::read_in_a_test())
             .failed(Cause::Device, "the device went offline".into());
@@ -298,6 +324,46 @@ mod tests {
             said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
             "{said}"
         );
+    }
+
+    #[test]
+    fn printing_records_a_code_for_the_successful_result_only() {
+        use smix_runner_wire::ReadValue;
+        use std::process::ExitCode;
+
+        let differs = || Verified::differs(Cause::Device, ReadValue::flag(true), "x");
+        let code_of =
+            |verified: &Verified| u8::from(verified.read_outcome() == ReadOutcome::Differs);
+        let asked = ExitAsked::new();
+        changes::WINDOW_SIZE
+            .done(None, differs())
+            .print_asking(&asked, code_of);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::from(1));
+
+        let asked = ExitAsked::new();
+        changes::WINDOW_SIZE
+            .done(None, differs())
+            .failed(Cause::Device, "x".into())
+            .print_asking(&asked, |_| 1);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn unverified_text_uses_the_words_unless_the_command_already_noted_it() {
+        use smix_runner_wire::ReadValue;
+
+        let differs = || Verified::differs(Cause::Device, ReadValue::flag(true), "x");
+        let text = |read| changes::WINDOW_SIZE.done(None, read);
+        assert_eq!(
+            text(differs()).text_line().as_deref(),
+            Some("  not verified: x")
+        );
+        assert_eq!(
+            text(Verified::unread("x")).text_line().as_deref(),
+            Some("  not verified: x")
+        );
+        assert_eq!(text(Verified::read_in_a_test()).text_line(), None);
+        assert_eq!(text(differs()).noted().text_line(), None);
     }
 
     #[test]
@@ -330,14 +396,14 @@ mod tests {
     /// several places, and those are not always there.
     #[test]
     fn a_no_without_a_reason_still_ends_in_a_result_that_says_so() {
-        let said = serde_json::to_string(&changes::TAP.done(None, Verified::No("  ".into())))
+        let said = serde_json::to_string(&changes::TAP.done(None, Verified::unread("  ")))
             .expect("a result");
         assert!(
             said.contains(r#""verified":false,"why":"what was read to tell gave no reason"#),
             "{said}"
         );
         let failed = changes::TAP
-            .done(None, Verified::No("x".into()))
+            .done(None, Verified::unread("x"))
             .failed(Cause::Unknown, String::new());
         let said = serde_json::to_string(&failed).expect("a result");
         assert!(

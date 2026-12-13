@@ -99,17 +99,17 @@ pub(crate) fn cycled(
         after.insert("startedAt".into(), started.into());
         after
     });
-    let verified = match (verified, was, process) {
-        (Verified::No(why), _, _) => Verified::No(why),
-        (Verified::Yes(_), Err(e), _) => Verified::No(format!(
+    let verified = match (verified.split(), was, process) {
+        (Err(kept), _, _) => kept.into(),
+        (Ok(_), Err(e), _) => Verified::No(format!(
             "the ledger could not be read before the cycle, so the runner there now \
              cannot be told from the one before: {e}"
         )),
-        (Verified::Yes(_), Ok(None), _) | (Verified::Yes(_), Ok(Some(_)), None) => Verified::No(
+        (Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::No(
             "the ledger recorded no runner process before the cycle to tell the one there now from"
                 .into(),
         ),
-        (Verified::Yes(_), Ok(Some(was)), Some(now))
+        (Ok(_), Ok(Some(was)), Some(now))
             if was.pid == now.pid && was.started_at == now.started_at =>
         {
             Verified::No(format!(
@@ -119,7 +119,7 @@ pub(crate) fn cycled(
                 now.pid, now.started_at
             ))
         }
-        (read @ Verified::Yes(_), Ok(Some(_)), Some(_)) => read,
+        (Ok(seen), Ok(Some(_)), Some(_)) => seen.into(),
     };
     (after, verified)
 }
@@ -173,15 +173,15 @@ pub(crate) fn stopped_on_android(
         (None, verified) => return (None, verified),
     };
     after.insert("running".into(), running.as_ref().ok().copied().into());
-    let verified = match (verified, running) {
-        (Verified::No(why), _) => Verified::No(why),
-        (Verified::Yes(_), Err(e)) => Verified::No(format!(
+    let verified = match (verified.split(), running) {
+        (Err(kept), _) => kept.into(),
+        (Ok(_), Err(e)) => Verified::No(format!(
             "whether the runner's process still runs on {serial} could not be read: {e}"
         )),
-        (Verified::Yes(_), Ok(true)) => Verified::No(looked::for_the_bound(format_args!(
+        (Ok(_), Ok(true)) => Verified::No(looked::for_the_bound(format_args!(
             "the runner's process is still running on {serial} after it was stopped,"
         ))),
-        (read @ Verified::Yes(_), Ok(false)) => read,
+        (Ok(seen), Ok(false)) => seen.into(),
     };
     (Some(after), verified)
 }
@@ -324,7 +324,7 @@ impl Runner {
 /// there was to look for afterwards.
 fn known_before(unread: Option<&str>, verified: Verified) -> Verified {
     match (verified, unread) {
-        (Verified::Yes(_), Some(e)) => Verified::No(format!(
+        (Verified::Matched(_), Some(e)) => Verified::No(format!(
             "the ledger could not be read before the runner was stopped, so the port it \
              recorded was never asked: {e}"
         )),

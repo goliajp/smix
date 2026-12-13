@@ -157,10 +157,7 @@ mod tests {
     }
 
     fn why(verified: Verified) -> String {
-        match verified {
-            Verified::No(why) => why,
-            Verified::Yes(_) => panic!("verified"),
-        }
+        verified.why().expect("verified").to_owned()
     }
 
     #[test]

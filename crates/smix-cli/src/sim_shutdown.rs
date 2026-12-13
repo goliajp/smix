@@ -62,8 +62,12 @@ fn read_off(running: Result<bool, String>, udid: &str, emulator: bool) -> Verifi
     let tool = if emulator { "adb" } else { "simctl" };
     match running {
         Ok(false) => Verified::read_as_asked(&running),
-        Ok(true) => Verified::No(format!("{tool} still lists {udid} as running")),
-        Err(read) => Verified::No(read),
+        Ok(true) => Verified::differs(
+            smix_error::Cause::Device,
+            smix_runner_wire::ReadValue::flag(true),
+            format!("{tool} still lists {udid} as running"),
+        ),
+        Err(read) => Verified::unread(read),
     }
 }
 
@@ -141,6 +145,20 @@ pub(crate) fn forget_the_boot(udid: &str) {
 mod tests {
     use super::*;
     use smix_lease::holder::keeper::KeeperStop;
+
+    #[test]
+    fn the_shutdown_read_can_match_differ_or_be_unread() {
+        assert_eq!(
+            read_off(Ok(true), "U", false),
+            Verified::differs(
+                smix_error::Cause::Device,
+                smix_runner_wire::ReadValue::flag(true),
+                "simctl still lists U as running",
+            )
+        );
+        assert_eq!(read_off(Err("x".into()), "U", false), Verified::unread("x"));
+        assert_eq!(read_off(Ok(false), "U", false), Verified::read_in_a_test());
+    }
 
     #[test]
     fn a_watch_that_could_not_be_ended_is_said() {

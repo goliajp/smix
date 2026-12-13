@@ -177,7 +177,7 @@ fn wake_read(last: Result<Option<Wakefulness>, String>) -> Verified {
 
 /// The result of the wake key: the screen as on only when it read so.
 fn woke(device: Device, verified: Verified) -> crate::outcome::result::Outcome {
-    let on = matches!(verified, Verified::Yes(_));
+    let on = matches!(verified, Verified::Matched(_));
     let result = changes::SIM_WAKE.done(Some(device), verified);
     if on {
         result.after(&Screen {
@@ -197,7 +197,7 @@ pub async fn wake(device: &str) -> Result<(), crate::CliError> {
         Ok((woken(&s).await?, leased))
     })
     .await?;
-    let on = matches!(verified, Verified::Yes(_));
+    let on = matches!(verified, Verified::Matched(_));
     if on {
         println!(
             "wake: {serial} screen is on \
@@ -276,7 +276,7 @@ pub async fn stay_awake(device: &str, state: bool) -> Result<(), crate::CliError
     })
     .await?;
     let worded = on_off(state);
-    if matches!(verified, Verified::Yes(_)) {
+    if matches!(verified, Verified::Matched(_)) {
         println!(
             "stay-awake: {serial} {worded} \
              (a device setting — it outlives this run until set back)"

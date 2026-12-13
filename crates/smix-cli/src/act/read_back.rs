@@ -318,10 +318,7 @@ mod tests {
     }
 
     fn why(verified: &Verified) -> &str {
-        match verified {
-            Verified::No(why) => why,
-            Verified::Yes(_) => panic!("verified"),
-        }
+        verified.why().expect("verified")
     }
 
     #[test]

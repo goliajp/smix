@@ -62,12 +62,12 @@ fn a_verified_answer_is_built_only_from_a_value_that_was_read() {
     );
     let production = own.expect("src/read_back.rs");
     assert_eq!(
-        production.matches("verified: true").count(),
+        production.matches("not_verified: None").count(),
         1,
-        "read_back.rs writes verified: true in one place"
+        "read_back.rs constructs a matched read-back in one place"
     );
     assert_eq!(
-        production.matches("pub verified:").count(),
+        production.matches("pub not_verified:").count(),
         0,
         "the answer's fields can be written from outside read_back.rs"
     );

@@ -217,10 +217,11 @@ pub(crate) async fn after_install(
         }
         DeviceKind::Simulator => {
             let bundle = bundle_id_of(app_path)?;
-            match installed(kind, id, &bundle, true).await {
-                Verified::Yes(_) => Ok(bundle),
-                Verified::No(why) => Err(why),
-            }
+            installed(kind, id, &bundle, true)
+                .await
+                .split()
+                .map(|_| bundle)
+                .map_err(|not| not.why().to_string())
         }
         DeviceKind::PhysicalIos => Err(NO_PHONE_READ.to_string()),
     }

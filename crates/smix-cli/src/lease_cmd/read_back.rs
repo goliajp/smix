@@ -301,10 +301,7 @@ mod tests {
     use serde_json::json;
 
     fn why(verified: &Verified) -> &str {
-        match verified {
-            Verified::No(why) => why,
-            Verified::Yes(_) => panic!("verified"),
-        }
+        verified.why().expect("verified")
     }
 
     fn read(after: Option<Object>) -> serde_json::Value {

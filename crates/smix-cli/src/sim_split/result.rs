@@ -92,9 +92,12 @@ mod tests {
                     for verified in &verdicts {
                         // a verdict added to the enum stops this compiling
                         match verified {
-                            Verified::Yes(_) | Verified::No(_) => {}
+                            Verified::Matched(_)
+                            | Verified::Unread(_)
+                            | Verified::Differs(_)
+                            | Verified::No(_) => {}
                         }
-                        let yes = matches!(verified, Verified::Yes(_));
+                        let yes = matches!(verified, Verified::Matched(_));
                         let at = format!("{device:?} {before:?} {after:?} {verified:?}");
                         let said = Said {
                             before: before.clone(),

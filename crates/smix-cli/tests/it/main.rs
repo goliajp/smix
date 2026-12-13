@@ -60,6 +60,7 @@ mod a_reader_that_left;
 mod a_recorded_runner_that_does_not_answer_is_said;
 mod a_recorder_that_ends_at_once_says_whose_it_is;
 mod a_registered_phone_s_log_is_read;
+mod a_result_that_differs_still_ends_as_before;
 mod a_retired_variable_says_so;
 mod a_run_failure_says_whose_it_is;
 mod a_runner_bundle_prefix_is_for_a_physical_iphone;

@@ -15,9 +15,11 @@ pub(crate) use failure::Failure;
 pub(crate) use result::{Device, Outcome};
 use serde::Serialize;
 use smix_error::Cause;
+use smix_runner_wire::ReadOutcome;
 use smix_simctl::registry::DeviceKind;
+use std::process::ExitCode;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 pub(crate) use verified::Verified;
 
 /// The commands that cannot answer in an object: one hands through what
@@ -39,6 +41,41 @@ static RUNNING: OnceLock<String> = OnceLock::new();
 static ANSWERED: AtomicBool = AtomicBool::new(false);
 /// Set once the command has printed a line of a stream.
 static STREAMED: AtomicBool = AtomicBool::new(false);
+
+/// The worst exit code the results a command printed asked for.
+pub(crate) struct ExitAsked(AtomicU8);
+
+impl ExitAsked {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU8::new(0))
+    }
+
+    fn record(&self, code: u8) {
+        self.0.fetch_max(code, Ordering::Relaxed);
+    }
+
+    /// The code of a command that returned `ran` and printed its results.
+    pub(crate) fn exit(&self, ran: ExitCode) -> ExitCode {
+        if ran == ExitCode::SUCCESS {
+            ExitCode::from(self.0.load(Ordering::Relaxed))
+        } else {
+            ran
+        }
+    }
+}
+
+static EXIT_ASKED: ExitAsked = ExitAsked::new();
+
+/// The exit code a result that says `ok` gives its command.
+pub(crate) fn exit_code(verified: &Verified) -> u8 {
+    match verified.read_outcome() {
+        ReadOutcome::Matched | ReadOutcome::Unread | ReadOutcome::Differs => 0,
+    }
+}
+
+pub(crate) fn exit(ran: ExitCode) -> ExitCode {
+    EXIT_ASKED.exit(ran)
+}
 
 /// `cli` with `--json` on every leaf command that does not declare one,
 /// [`NO_JSON`] excepted.
@@ -264,6 +301,45 @@ pub(crate) fn device_kind_word(kind: DeviceKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_read_outcome_still_asks_for_exit_zero() {
+        use smix_runner_wire::ReadValue;
+
+        assert_eq!(exit_code(&Verified::read_in_a_test()), 0);
+        assert_eq!(exit_code(&Verified::unread("x")), 0);
+        assert_eq!(
+            exit_code(&Verified::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                "x"
+            )),
+            0
+        );
+    }
+
+    #[test]
+    fn a_successful_command_with_a_zero_request_exits_zero() {
+        let asked = ExitAsked::new();
+        asked.record(0);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn a_nonzero_request_changes_only_a_successful_exit() {
+        let asked = ExitAsked::new();
+        asked.record(1);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::from(1));
+        assert_eq!(asked.exit(ExitCode::from(3)), ExitCode::from(3));
+    }
+
+    #[test]
+    fn a_later_successful_result_keeps_an_earlier_nonzero_request() {
+        let asked = ExitAsked::new();
+        asked.record(1);
+        asked.record(0);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::from(1));
+    }
 
     #[test]
     fn ok_sits_beside_the_command_s_own_fields() {

@@ -7,7 +7,9 @@
 //! line uses for the same command.
 
 use smix_capsule::HealthRead;
-use smix_sdk::{ActVerdict, KeyPressed, looked};
+use smix_runner_wire::{ReadOutcome, ReadValue};
+use smix_sdk::looked::Unverified;
+use smix_sdk::{ActVerdict, Cause, KeyPressed, looked};
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
@@ -40,10 +42,7 @@ pub struct FieldRead {
 /// What a tool that changed something read afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
-    /// The change was read back and read as asked.
-    verified: bool,
-    /// Why not; `None` when `verified` is true.
-    why: Option<String>,
+    not_verified: Option<Unverified>,
 }
 
 impl ReadBack {
@@ -53,31 +52,57 @@ impl ReadBack {
     /// with nothing read in hand.
     #[must_use]
     pub fn verified<T: ?Sized>(_read: &T) -> Self {
-        Self {
-            verified: true,
-            why: None,
-        }
+        Self { not_verified: None }
     }
 
     /// Whether the change was read back and read as asked.
     #[must_use]
     pub fn is_verified(&self) -> bool {
-        self.verified
+        self.not_verified.is_none()
     }
 
     /// Why not; `None` when the change was verified.
     #[must_use]
     pub fn why(&self) -> Option<&str> {
-        self.why.as_deref()
+        self.not_verified.as_ref().map(Unverified::why)
     }
 
-    /// Not read back, or read as something else.
+    /// No judgeable value was read: why.
+    #[must_use]
+    pub fn unread(why: impl Into<String>) -> Self {
+        Unverified::unread(why).into()
+    }
+
+    /// What was read differs from what was asked for.
+    #[must_use]
+    pub fn differs(whose: Cause, read: ReadValue, words: impl Into<String>) -> Self {
+        Unverified::differs(whose, read, words).into()
+    }
+
+    /// A reason not yet sorted into the two unverified outcomes.
     #[must_use]
     pub fn unverified(why: impl Into<String>) -> Self {
-        Self {
-            verified: false,
-            why: Some(why.into()),
-        }
+        Self::unread(why)
+    }
+
+    /// What the read-back could establish.
+    #[must_use]
+    pub fn read_outcome(&self) -> ReadOutcome {
+        self.not_verified
+            .as_ref()
+            .map_or(ReadOutcome::Matched, Unverified::read_outcome)
+    }
+
+    /// The value read, present when the reading differs.
+    #[must_use]
+    pub fn read(&self) -> Option<&ReadValue> {
+        self.not_verified.as_ref().and_then(Unverified::read)
+    }
+
+    /// The last two reads of a value still changing at the bound, older first.
+    #[must_use]
+    pub fn last_reads(&self) -> Option<&[ReadValue; 2]> {
+        self.not_verified.as_ref().and_then(Unverified::last_reads)
     }
 
     /// A key: verified when the focused element read after it is another
@@ -208,9 +233,10 @@ impl ReadBack {
     /// `said`, then one line that says what the fields say.
     #[must_use]
     pub fn text(&self, said: &str) -> String {
-        match &self.why {
-            None => format!("{said}\nverified: {}", self.verified),
-            Some(why) => format!("{said}\nverified: {} — {why}", self.verified),
+        let verified = self.is_verified();
+        match self.why() {
+            None => format!("{said}\nverified: {verified}"),
+            Some(why) => format!("{said}\nverified: {verified} — {why}"),
         }
     }
 
@@ -218,13 +244,40 @@ impl ReadBack {
     /// whose act failed answers with an error instead.
     #[must_use]
     pub fn fields(&self) -> serde_json::Value {
-        serde_json::json!({ "ok": true, "verified": self.verified, "why": self.why })
+        serde_json::json!({ "ok": true, "verified": self.is_verified(), "why": self.why() })
+    }
+}
+
+impl From<Unverified> for ReadBack {
+    fn from(unverified: Unverified) -> Self {
+        Self {
+            not_verified: Some(unverified),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_read_outcome_leaves_the_tool_output_unchanged() {
+        let value = ReadValue::flag(false);
+        let unread = ReadBack::unread("x");
+        let differs = ReadBack::differs(Cause::App, value.clone(), "x");
+        let matched = ReadBack::verified(&value);
+        assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(matched.read_outcome(), ReadOutcome::Matched);
+        let old = ReadBack::unverified("x");
+        assert_eq!(differs.fields(), old.fields());
+        assert_eq!(differs.text("acted"), old.text("acted"));
+        assert_eq!(differs.read(), Some(&value));
+        assert_eq!(
+            differs.fields(),
+            serde_json::json!({ "ok": true, "verified": false, "why": "x" })
+        );
+    }
 
     type Looked = Result<(FieldRead, looked::Ended), String>;
 
@@ -240,7 +293,11 @@ mod tests {
     #[test]
     fn other_text_is_said_as_the_looking_ended() {
         let other = |ended| value(Some("HUNTER2")).map(|(field, _)| (field, ended));
-        let said = |ended| ReadBack::of_fill("hunter2", other(ended)).why;
+        let said = |ended| {
+            ReadBack::of_fill("hunter2", other(ended))
+                .why()
+                .map(str::to_owned)
+        };
         assert_eq!(
             said(looked::Ended::Settled).as_deref(),
             Some(
@@ -353,7 +410,7 @@ mod tests {
         assert_eq!(unconfirmable, ReadBack::unverified("no chain"));
         let missed = ReadBack::of_touch(&ActVerdict::Missed("landed on id=b".into()));
         assert!(!missed.is_verified());
-        assert!(missed.why.is_some_and(|w| w.contains("landed on id=b")));
+        assert!(missed.why().is_some_and(|w| w.contains("landed on id=b")));
     }
 
     #[test]
@@ -383,7 +440,7 @@ mod tests {
         for (read, said) in cases {
             let back = ReadBack::of_fill(typed, read);
             assert!(!back.is_verified(), "{back:?}");
-            let why = back.why.expect("an unverified fill says why");
+            let why = back.why().expect("an unverified fill says why");
             assert!(why.contains(said), "{why}");
             assert!(!why.contains("hunter2"), "the text came back out: {why}");
             walked += 1;
@@ -409,7 +466,7 @@ mod tests {
                 !dropped.is_verified(),
                 "{typed:?} typed, the placeholder read back, and it was taken as the text"
             );
-            let why = dropped.why.expect("an unverified fill says why");
+            let why = dropped.why().expect("an unverified fill says why");
             assert!(why.contains("its placeholder"), "{why}");
             assert!(why.contains(said), "{why}");
             assert!(!why.contains("Search"), "the text came back out: {why}");
@@ -446,19 +503,19 @@ mod tests {
         let not_up = ReadBack::of_app(b, true, Ok(false));
         assert!(
             not_up
-                .why
+                .why()
                 .is_some_and(|w| w.contains("is not among") && w.contains(b))
         );
         let still_up = ReadBack::of_app(b, false, Ok(true));
         assert!(
             still_up
-                .why
+                .why()
                 .is_some_and(|w| w.contains("is still among") && w.contains(b))
         );
         for wanted in [true, false] {
             let unread = ReadBack::of_app(b, wanted, Err("simctl exited 1".into()));
             assert!(!unread.is_verified());
-            assert!(unread.why.is_some_and(|w| w.contains("simctl exited 1")));
+            assert!(unread.why().is_some_and(|w| w.contains("simctl exited 1")));
         }
     }
 
@@ -471,13 +528,13 @@ mod tests {
         let silent = ReadBack::of_runner(22087, true, &HealthRead::Refused);
         assert!(
             silent
-                .why
+                .why()
                 .is_some_and(|w| w.contains("nothing answers") && w.contains("22087"))
         );
         let still = ReadBack::of_runner(22087, false, &HealthRead::Answers);
         assert!(
             still
-                .why
+                .why()
                 .is_some_and(|w| w.contains("still answers") && w.contains("22087"))
         );
     }
@@ -492,7 +549,7 @@ mod tests {
                 !back.is_verified(),
                 "wanted_up={wanted_up}: a read that timed out was taken as an answer"
             );
-            let why = back.why.expect("an unverified read says why");
+            let why = back.why().expect("an unverified read says why");
             assert!(why.contains("no status line within 2s"), "{why}");
             assert!(why.contains("22087"), "{why}");
             walked += 1;

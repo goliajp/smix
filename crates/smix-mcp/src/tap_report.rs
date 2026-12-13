@@ -2,16 +2,21 @@
 
 use crate::read_back::ReadBack;
 use rmcp::model::{CallToolResult, ContentBlock};
+use smix_runner_wire::ReadOutcome;
 use smix_sdk::{ActOutcome, ScreenAtTouch, Selector};
 
 /// The answer of a tool that changed something: its sentence and whether
 /// the change was read back, once as text and once as fields
 /// (`ok`, `verified`, `why`) for a client that reads the structured result.
 pub fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
-    let text = read.text(said.as_ref());
-    let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
-    result.structured_content = Some(read.fields());
-    result
+    match read.read_outcome() {
+        ReadOutcome::Matched | ReadOutcome::Unread | ReadOutcome::Differs => {
+            let text = read.text(said.as_ref());
+            let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+            result.structured_content = Some(read.fields());
+            result
+        }
+    }
 }
 
 /// `result` with how the chain ended and how long it was walked added to its

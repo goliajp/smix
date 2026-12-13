@@ -2,10 +2,7 @@ use super::*;
 use serde_json::json;
 
 fn why(verified: &Verified) -> &str {
-    match verified {
-        Verified::No(why) => why,
-        Verified::Yes(_) => panic!("verified"),
-    }
+    verified.why().expect("verified")
 }
 
 fn read(after: Option<Object>) -> serde_json::Value {
@@ -219,7 +216,7 @@ fn every_stop_ends_in_a_result_whatever_the_ledger_and_the_port_said() {
                                 None => host,
                                 Some(running) => stopped_on_android("S", host, running.clone()),
                             };
-                            let yes = matches!(verified, Verified::Yes(_));
+                            let yes = matches!(verified, Verified::Matched(_));
                             let at = format!(
                                 "{device:?} {port:?} {row:?} {heard:?} {unread_before:?} {running:?}"
                             );

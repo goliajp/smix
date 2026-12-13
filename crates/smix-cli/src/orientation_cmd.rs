@@ -254,7 +254,7 @@ fn done(
 ) -> Result<(), CliError> {
     let asked = args.orientation.as_wire();
     let (now, verified) = verdict(args.orientation, read);
-    if matches!(verified, Verified::Yes(_)) {
+    if matches!(verified, Verified::Matched(_)) {
         println!("orientation: {} → {asked}", args.device);
     } else {
         println!("orientation: {} was sent {asked}", args.device);

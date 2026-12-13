@@ -85,15 +85,15 @@ fn gone(
         "forward".into(),
         now.as_ref().ok().copied().flatten().into(),
     );
-    let verified = match (verified, now) {
-        (Verified::No(why), _) => Verified::No(why),
-        (Verified::Yes(_), Err(e)) => Verified::No(format!(
+    let verified = match (verified.split(), now) {
+        (Err(kept), _) => kept.into(),
+        (Ok(_), Err(e)) => Verified::No(format!(
             "whether a port forward is still recorded on port {port} could not be read: {e}"
         )),
-        (Verified::Yes(_), Ok(Some(pid))) => Verified::No(format!(
+        (Ok(_), Ok(Some(pid))) => Verified::No(format!(
             "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
         )),
-        (seen @ Verified::Yes(_), Ok(None)) => seen,
+        (Ok(seen), Ok(None)) => seen.into(),
     };
     (Some(after), verified)
 }
@@ -138,12 +138,12 @@ mod tests {
     fn what_the_runner_s_side_found_wrong_is_said_first() {
         let runner_left = (
             Some(fields!({ "port": 22095, "recorded": true, "answers": false })),
-            Verified::No("the ledger still records a runner".into()),
+            Verified::unread("the ledger still records a runner"),
         );
         let (_, verified) = gone(runner_left, 22095, Ok(Some(4242)));
         assert_eq!(
             verified,
-            Verified::No("the ledger still records a runner".into())
+            Verified::unread("the ledger still records a runner")
         );
         let unread = (None, Verified::No("the ledger could not be read".into()));
         let (after, _) = gone(unread, 22095, Ok(None));

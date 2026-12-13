@@ -144,10 +144,11 @@ mod tests {
             (Ok(()), None, "did not say"),
         ];
         for (same_dp, same_px, part) in cases {
-            match read_back(&(800, 600), same_dp, same_px) {
-                Verified::No(why) => assert!(why.contains(part), "{why}"),
-                Verified::Yes(_) => panic!("verified with {same_px:?}, expected `{part}`"),
-            }
+            let said = read_back(&(800, 600), same_dp, same_px);
+            let why = said
+                .why()
+                .unwrap_or_else(|| panic!("verified with {same_px:?}, expected `{part}`"));
+            assert!(why.contains(part), "{why}");
         }
     }
 }

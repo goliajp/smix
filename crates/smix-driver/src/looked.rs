@@ -13,6 +13,8 @@ use tokio::time::Instant;
 
 mod stays;
 pub use stays::{STAYS, Stayed, and_did_not_stay, until_it_stays};
+mod unverified;
+pub use unverified::{Differs, NotRead, Unverified};
 
 /// How long a read back keeps looking for the state that was asked for.
 pub const BOUND: Duration = Duration::from_secs(3);

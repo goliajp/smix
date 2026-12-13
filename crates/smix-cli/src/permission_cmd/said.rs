@@ -61,12 +61,18 @@ pub(super) fn said(
         not_applied,
         read,
     );
-    match (&state, &verified) {
-        (Some(got), Verified::Yes(_)) => println!("  reads back: {got}"),
-        (None, Verified::No(why)) => println!("  not read back: {why}"),
-        (Some(_), Verified::No(_)) | (None, Verified::Yes(_)) => {}
+    if let Some(line) = read_line(state.as_deref(), &verified) {
+        println!("{line}");
     }
     (state, verified)
+}
+
+fn read_line(state: Option<&str>, verified: &Verified) -> Option<String> {
+    match (state, verified.why()) {
+        (Some(got), None) => Some(format!("  reads back: {got}")),
+        (None, Some(why)) => Some(format!("  not read back: {why}")),
+        (Some(_), Some(_)) | (None, None) => None,
+    }
 }
 
 /// What was read of the permission after the change, held against what
@@ -112,6 +118,29 @@ mod tests {
     use smix_simctl::SimctlPermission;
     use smix_simctl::registry::DeviceKind;
     use smix_simctl::tcc::Grant;
+
+    #[test]
+    fn the_permission_text_uses_the_same_line_for_both_unverified_outcomes() {
+        use smix_error::Cause;
+        use smix_runner_wire::ReadValue;
+
+        let differs = Verified::differs(Cause::Device, ReadValue::word("denied"), "x");
+        let unread = Verified::unread("x");
+        let matched = Verified::read_in_a_test();
+        assert_eq!(
+            read_line(None, &differs).as_deref(),
+            Some("  not read back: x")
+        );
+        assert_eq!(
+            read_line(None, &unread).as_deref(),
+            Some("  not read back: x")
+        );
+        assert_eq!(
+            read_line(Some("granted"), &matched).as_deref(),
+            Some("  reads back: granted")
+        );
+        assert_eq!(read_line(Some("denied"), &differs), None);
+    }
 
     #[test]
     fn only_a_state_read_and_equal_to_the_one_asked_is_verified() {

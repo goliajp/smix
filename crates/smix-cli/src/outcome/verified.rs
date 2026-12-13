@@ -1,5 +1,9 @@
 //! Whether what a command changed was read back as asked.
 
+use smix_driver::looked::{Differs, NotRead, Unverified};
+use smix_error::Cause;
+use smix_runner_wire::{ReadOutcome, ReadValue};
+
 /// What a verified result is built from. Only this file makes one, and it
 /// makes one only when handed a value that was read back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,7 +13,10 @@ pub(crate) struct Seen(());
 /// for; when not, why it could not be read or what was read instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Verified {
-    Yes(Seen),
+    Matched(Seen),
+    Unread(NotRead),
+    Differs(Differs),
+    /// Not yet sorted into the two unverified outcomes.
     No(String),
 }
 
@@ -21,12 +28,127 @@ impl Verified {
     /// fits them all; what this takes away is saying yes with nothing read
     /// in hand.
     pub(crate) fn read_as_asked<T: ?Sized>(_read: &T) -> Self {
-        Self::Yes(Seen(()))
+        Self::Matched(Seen(()))
+    }
+
+    pub(crate) fn unread(why: impl Into<String>) -> Self {
+        Unverified::unread(why).into()
+    }
+
+    pub(crate) fn differs(whose: Cause, read: ReadValue, words: impl Into<String>) -> Self {
+        Unverified::differs(whose, read, words).into()
+    }
+
+    pub(crate) fn read_outcome(&self) -> ReadOutcome {
+        match self {
+            Self::Matched(_) => ReadOutcome::Matched,
+            Self::Unread(_) => ReadOutcome::Unread,
+            Self::Differs(_) => ReadOutcome::Differs,
+            Self::No(_) => ReadOutcome::Unread,
+        }
+    }
+
+    pub(crate) fn why(&self) -> Option<&str> {
+        match self {
+            Self::Matched(_) => None,
+            Self::Unread(unread) => Some(unread.why()),
+            Self::Differs(differs) => Some(differs.words()),
+            Self::No(why) => Some(why),
+        }
+    }
+
+    /// What was read as asked, or why it could not be verified.
+    pub(crate) fn split(self) -> Result<Seen, Unverified> {
+        match self {
+            Self::Matched(seen) => Ok(seen),
+            Self::Unread(unread) => Err(Unverified::Unread(unread)),
+            Self::Differs(differs) => Err(Unverified::Differs(differs)),
+            Self::No(why) => Err(Unverified::unread(why)),
+        }
+    }
+
+    pub(crate) fn reworded(self, f: impl FnOnce(String) -> String) -> Self {
+        match self {
+            Self::Matched(seen) => seen.into(),
+            Self::Unread(unread) => Unverified::Unread(unread).reworded(f).into(),
+            Self::Differs(differs) => Unverified::Differs(differs).reworded(f).into(),
+            Self::No(why) => Self::No(f(why)),
+        }
     }
 
     /// A verified result for a test to hold a verdict against.
     #[cfg(test)]
     pub(crate) fn read_in_a_test() -> Self {
         Self::read_as_asked("a test's own value")
+    }
+}
+
+impl From<Unverified> for Verified {
+    fn from(unverified: Unverified) -> Self {
+        match unverified {
+            Unverified::Unread(unread) => Self::Unread(unread),
+            Unverified::Differs(differs) => Self::Differs(differs),
+        }
+    }
+}
+
+impl From<Seen> for Verified {
+    fn from(seen: Seen) -> Self {
+        Self::Matched(seen)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_three_verdicts_report_their_outcome_and_words() {
+        let matched = Verified::read_in_a_test();
+        assert_eq!(matched.read_outcome(), ReadOutcome::Matched);
+        assert_eq!(matched.why(), None);
+
+        let unread = Verified::unread("could not read");
+        assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(unread.why(), Some("could not read"));
+
+        let differs = Verified::differs(Cause::Device, ReadValue::flag(true), "still on");
+        assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(differs.why(), Some("still on"));
+    }
+
+    #[test]
+    fn splitting_keeps_each_read_and_its_verdict() {
+        let matched = Verified::read_in_a_test();
+        assert_eq!(matched.clone().split().map(Verified::from), Ok(matched));
+
+        let unread = Unverified::unread("could not read");
+        let verified = Verified::from(unread.clone());
+        assert!(matches!(verified, Verified::Unread(_)));
+        assert_eq!(verified.split(), Err(unread));
+
+        let read = ReadValue::flag(true);
+        let differs = Unverified::differs(Cause::Device, read.clone(), "still on");
+        let verified = Verified::from(differs);
+        assert!(matches!(verified, Verified::Differs(_)));
+        let kept = verified.split().expect_err("read differs");
+        assert_eq!(kept.whose(), Some(Cause::Device));
+        assert_eq!(kept.why(), "still on");
+        assert_eq!(kept.read(), Some(&read));
+    }
+
+    #[test]
+    fn splitting_a_still_changing_read_keeps_both_values() {
+        let older = ReadValue::word("on");
+        let newer = ReadValue::word("off");
+        let verified = Verified::from(Unverified::still_changing(
+            "changing",
+            older.clone(),
+            newer.clone(),
+        ));
+        assert!(matches!(verified, Verified::Unread(_)));
+        let kept = verified.split().expect_err("still changing");
+        assert_eq!(kept.why(), "changing");
+        assert_eq!(kept.last_reads(), Some(&[older, newer]));
     }
 }

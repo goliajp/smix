@@ -58,7 +58,7 @@ fn renewal(
     let now = read.as_ref().ok().and_then(|scope| scope.holder.clone());
     let (after, verified) = held(read, &wrote.holder);
     let verified = match (verified, now) {
-        (Verified::Yes(_), Some(now)) => {
+        (Verified::Matched(_), Some(now)) => {
             let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).ok();
             let seen = matches!((at(&now.last_seen), at(&wrote.last_seen)), (Some(now), Some(wrote)) if now >= wrote);
             match (seen, &now.until) {
@@ -203,10 +203,7 @@ mod tests {
     }
 
     fn why(verified: &Verified) -> &str {
-        match verified {
-            Verified::No(why) => why,
-            Verified::Yes(_) => panic!("verified"),
-        }
+        verified.why().expect("verified")
     }
 
     #[test]

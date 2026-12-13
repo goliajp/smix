@@ -172,7 +172,7 @@ async fn run_main() -> ExitCode {
         return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
     let (code, failure) = match run(cli).await {
-        Ok(code) => (code, None),
+        Ok(code) => (outcome::exit(code), None),
         Err(e) => e.exit(),
     };
     outcome::finish(code, failure.as_deref());

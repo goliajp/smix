@@ -23,17 +23,10 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// the process is gone.
 const CALLS: usize = 62;
 
-/// Places outside it that match on a verified result. Three of them are
-/// the arms of one match in `cmd/host_read_back/forward.rs`: the host-side
-/// result of `runner down` is taken to "not verified" when the ledger
-/// still records a port forward or cannot be read, and passed on as it
-/// was when no forward is left. They build no verified result. Two more
-/// read one and build none: `woke` in `lock_cmd.rs`, and the walk over
-/// every verdict in the tests of `sim_split/result.rs`. One more is the
-/// walk over every health read in the tests of `cmd/host_read_back/runner.rs`,
-/// which builds none either, and the arm of the match that holds the walk
-/// over every verdict in `sim_split/result.rs` to every value.
-const MATCHED: usize = 32;
+/// The three lock checks and one orientation check, the scope lease and
+/// runner checks, the runner test, and both arms of the split-result test
+/// that inspect a matched verdict.
+const MATCHED: usize = 9;
 
 /// A line of source with its comment taken off.
 fn code(line: &str) -> &str {
@@ -41,7 +34,7 @@ fn code(line: &str) -> &str {
 }
 
 #[test]
-fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
+fn a_verified_match_is_built_only_by_the_constructor_that_takes_what_was_read() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&root, "rs");
     assert!(src.len() > 100, "only {} files read under src/", src.len());
@@ -63,8 +56,8 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
         }
         for (n, line) in text.lines().enumerate() {
             let line = code(line);
-            let named = line.matches("Verified::Yes").count();
-            let patterns = line.matches("Verified::Yes(_)").count();
+            let named = line.matches("Verified::Matched").count();
+            let patterns = line.matches("Verified::Matched(_)").count();
             matched += patterns;
             if named != patterns {
                 direct.push(format!("{}:{}", inside.display(), n + 1));
@@ -73,7 +66,7 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
     }
     assert!(
         direct.is_empty(),
-        "{} place(s) outside {BUILT_IN} name `Verified::Yes` other than to match on it:\n{}",
+        "{} place(s) outside {BUILT_IN} name `Verified::Matched` other than to match on it:\n{}",
         direct.len(),
         direct.join("\n")
     );
@@ -89,7 +82,7 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
     let own = own.unwrap_or_else(|| panic!("no {BUILT_IN} under src/"));
     let own: String = own.lines().map(code).collect::<Vec<_>>().join("\n");
     assert_eq!(
-        own.matches("Yes(Seen(()))").count(),
+        own.matches("Matched(Seen(()))").count(),
         1,
         "{BUILT_IN} builds the variant in one place"
     );
