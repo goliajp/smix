@@ -1379,7 +1379,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as `after.read`.** `sim orientation` and `window-size` say
   `runner-set-value`, `sim settings`, `sim locale` and `sim stay-awake`
   say `settings-store`, `sim permission` says `grant-record`, and `sim
-  reverse` says `forward-list`; the word is there whenever `after` is.
+  reverse` says `forward-list`; `sim orientation` on a foldable iOS
+  simulator says `devicectl-display`, as `devicectl` read the lit screen
+  there and not the runner. The word is there whenever `after` is.
   `sim orientation` on an iPhone or iPad that does not fold also reads the
   app's frame once after the orientation and adds `after.appFrame` and
   `after.appTurned`: the orientation it verifies is the one the runner has

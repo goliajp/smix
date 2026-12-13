@@ -33,6 +33,10 @@ fn a_result_that_prints_routes_its_exit_request_to_main_once() {
     let mut main_exit_calls = None;
     for (path, text) in &src {
         let inside = path.strip_prefix(&root).expect("under src/");
+        // a test module kept in a file of its own is not production either
+        if inside.file_name() == Some("tests.rs".as_ref()) {
+            continue;
+        }
         let production = text
             .split("\n#[cfg(test)]\nmod tests {")
             .next()

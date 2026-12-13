@@ -614,7 +614,9 @@ had no `--json` in 26 and prints the result in 27.
 `sim orientation`, `sim settings`, `sim locale`, `sim stay-awake`, `sim
 permission`, `sim reverse` and `window-size` add `read` to `after`: one of
 `runner-set-value`, `settings-store`, `grant-record`, `forward-list`,
-fixed for each command. On an iPhone or iPad that does not fold, `sim
+`devicectl-display`, fixed for each command except `sim orientation`,
+which says `devicectl-display` on a foldable iOS simulator and
+`runner-set-value` elsewhere. On an iPhone or iPad that does not fold, `sim
 orientation` adds `after.appFrame` and `after.appTurned` as well.
 `verified` means what it meant: on iOS it is the orientation the runner
 has just set (`XCUIDevice.shared.orientation`), not the app's layout. A

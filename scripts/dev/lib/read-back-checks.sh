@@ -185,7 +185,7 @@ table_read() {
 import re, sys
 src = open(sys.argv[1]).read()
 body = src[src.index("changes! {"):]
-row = re.compile(r"(\w+)\s*=\s*(Read|ReadAt|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*(?:\"([^\"]*)\"|smix_input::unread::(\w+)|ReadFrom::\w+)\s*)?\)\s*;")
+row = re.compile(r"(\w+)\s*=\s*(Read|ReadAt|ReadAtOneOf|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*(?:\"([^\"]*)\"|smix_input::unread::(\w+)|ReadFrom::\w+|&\[[^]]*\])\s*)?\)\s*;")
 # a reason the table takes from smix-input is read where it is written
 named = dict(re.findall(r"pub const (\w+): &str =\s*\"([^\"]*)\";", open(sys.argv[3]).read()))
 out = open(sys.argv[2], "w")

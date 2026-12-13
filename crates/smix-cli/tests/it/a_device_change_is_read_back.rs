@@ -13,8 +13,6 @@ use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::process::Output;
 
-use super::a_changed_state_is_read_back::changes;
-
 pub(super) const APP: &str = "com.example.app";
 
 /// Stand-ins for the host tools, each a `case` over its whole argument line:
@@ -350,18 +348,7 @@ fn a_registration_is_read_back_from_the_registry() {
     );
 }
 
-pub(super) fn reason_of(verb: &str) -> &'static str {
-    let row = changes::ALL
-        .iter()
-        .find(|row| row.verb == verb)
-        .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
-    match row.readback {
-        changes::Readback::Unread(why) | changes::Readback::InPart(why) => why,
-        changes::Readback::Read | changes::Readback::ReadAt(_) => {
-            panic!("`{verb}` is read back and has no reason")
-        }
-    }
-}
+pub(super) use super::a_changed_state_is_read_back::reason_of;
 
 /// What a URL opens is not smix's to judge; the app in front afterwards
 /// is what it can report.

@@ -54,8 +54,13 @@ fn the_table_names_every_command_that_changes_state_once() {
     assert_eq!(count(|r| matches!(r, Readback::Read)), 43, "read back");
     assert_eq!(
         count(|r| matches!(r, Readback::ReadAt(_))),
-        7,
+        6,
         "read back where a setting the command wrote is kept"
+    );
+    assert_eq!(
+        count(|r| matches!(r, Readback::ReadAtOneOf(_))),
+        1,
+        "read back where the path taken says"
     );
     assert_eq!(
         count(|r| matches!(r, Readback::Unread(_))),
@@ -156,7 +161,9 @@ pub(super) fn reason_of(verb: &str) -> &'static str {
         .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
     match row.readback {
         Readback::Unread(why) | Readback::InPart(why) => why,
-        Readback::Read | Readback::ReadAt(_) => panic!("`{verb}` is read back and has no reason"),
+        Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => {
+            panic!("`{verb}` is read back and has no reason")
+        }
     }
 }
 

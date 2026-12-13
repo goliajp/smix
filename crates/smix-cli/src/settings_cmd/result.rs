@@ -217,15 +217,9 @@ mod tests {
             "appearance was set to dark and reads light",
         ))];
         let app = serde_json::json!({ "id": "a.b" });
-        let got = said(&changed(
-            device.clone(),
-            &before,
-            &after,
-            Some(&app),
-            &missed,
-        ));
+        let got = changed(device.clone(), &before, &after, Some(&app), &missed);
         assert_eq!(
-            got,
+            said(&got),
             serde_json::json!({
                 "ok": true,
                 "device": { "id": "emulator-5998", "kind": "emulator" },

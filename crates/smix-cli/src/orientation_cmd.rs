@@ -11,7 +11,7 @@ use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
 
 mod read;
-use read::{Read, app_turned, turned_otherwise, turned_to, verdict};
+use read::{Read, read_from, turned_otherwise, turned_to, verdict};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -132,8 +132,11 @@ async fn cmd_orientation(
                     Ok(read) => {
                         // the orientation read is the runner's own value;
                         // whether the app's layout followed it is its frame
-                        let app = runner.coordinate_space(0.5, 0.5).await;
-                        let frame = app.ok().flatten().map(|space| space.app_frame);
+                        let frame = match runner.coordinate_space(0.5, 0.5).await {
+                            Ok(Some(space)) => Ok(space.app_frame),
+                            Ok(None) => Err("this runner has no /coordinate-space route".into()),
+                            Err(e) => Err(e.and_what_next(e.to_string())),
+                        };
                         (Read::IosRunner(Ok(Some(read))), Some(frame))
                     }
                     Err(None) => (Read::IosRunner(Ok(None)), None),
@@ -169,50 +172,28 @@ fn facing(
     }
 }
 
-/// `app` is the app's frame read after the turn, `None` inside when that
-/// read did not answer; `None` where the turn's path reads no frame.
+/// `app` is the app's frame read after the turn, or why it was not read;
+/// `None` where the turn's path reads no frame.
 fn done(
     args: &OrientationArgs,
     device: crate::outcome::Device,
     read: Read,
-    app: Option<Option<Rect>>,
+    app: Option<Result<Rect, String>>,
 ) -> Result<(), CliError> {
     let asked = args.orientation.as_wire();
+    let from = read_from(&read);
     let (now, verified) = verdict(args.orientation, read);
     if matches!(verified, Verified::Matched(_)) {
         println!("orientation: {} → {asked}", args.device);
     } else {
         println!("orientation: {} was sent {asked}", args.device);
     }
-    turned(
-        device,
-        now,
-        verified,
-        app.map(|frame| (args.orientation, frame)),
-    )
-    .print();
-    Ok(())
-}
-
-/// The result of a turn, with the orientation when one was read and,
-/// beside it, the app's frame and whether it lies the way asked.
-fn turned(
-    device: crate::outcome::Device,
-    now: Option<&'static str>,
-    verified: Verified,
-    app: Option<(Orientation, Option<Rect>)>,
-) -> crate::outcome::Outcome {
-    let result = crate::outcome::changes::SIM_ORIENTATION.done(Some(device), verified);
-    let Some(now) = now else {
-        return result;
-    };
-    let mut after = crate::outcome::fields!({ "orientation": now });
-    if let Some((asked, frame)) = app {
-        let turned = frame.and_then(|frame| app_turned(asked, frame));
-        after.insert("appFrame".into(), serde_json::json!(frame));
-        after.insert("appTurned".into(), serde_json::json!(turned));
+    if let Some(Err(e)) = &app {
+        println!("  app frame not read: {e}");
     }
-    result.after(&after)
+    let app = app.map(|frame| (args.orientation, frame.ok()));
+    read::turned(device, now, verified, from, app).print();
+    Ok(())
 }
 
 #[cfg(test)]

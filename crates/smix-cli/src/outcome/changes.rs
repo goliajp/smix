@@ -5,7 +5,8 @@
 //! The constant's type is the promise: [`Read`] has to say whether the read
 //! agreed, [`Unread`] can only give the reason written here, and
 //! [`ReadInPart`] gives that reason for the cases it cannot read, and
-//! [`ReadAt`] says in `after.read` where it read the setting it wrote.
+//! [`ReadAt`] and [`ReadAtOneOf`] say in `after.read` where they read the
+//! setting they wrote.
 
 use super::read_from::ReadFrom;
 
@@ -20,6 +21,14 @@ pub(crate) struct Read {
 pub(crate) struct ReadAt {
     verb: &'static str,
     from: ReadFrom,
+}
+
+/// [`ReadAt`] for a command whose read is made in one of several places,
+/// by the path it took: the command names the place of each result, one
+/// of the words listed here.
+pub(crate) struct ReadAtOneOf {
+    verb: &'static str,
+    from: &'static [ReadFrom],
 }
 
 /// A change nothing can read back, and why.
@@ -55,6 +64,7 @@ said_by! {
 pub(crate) enum Readback {
     Read,
     ReadAt(ReadFrom),
+    ReadAtOneOf(&'static [ReadFrom]),
     Unread(&'static str),
     InPart(&'static str),
 }
@@ -68,6 +78,12 @@ impl Read {
 impl ReadAt {
     const fn readback(&self) -> Readback {
         Readback::ReadAt(self.from)
+    }
+}
+
+impl ReadAtOneOf {
+    const fn readback(&self) -> Readback {
+        Readback::ReadAtOneOf(self.from)
     }
 }
 
@@ -126,6 +142,24 @@ impl ReadAt {
     }
 
     pub(crate) const fn from(&self) -> ReadFrom {
+        self.from
+    }
+}
+
+impl ReadAtOneOf {
+    const fn row(verb: &'static str, from: &'static [ReadFrom]) -> Self {
+        Self { verb, from }
+    }
+
+    pub(crate) const fn verb(&self) -> &'static str {
+        self.verb
+    }
+
+    #[allow(
+        dead_code,
+        reason = "read by the tests that hold each word the command chooses to its row"
+    )]
+    pub(crate) const fn from(&self) -> &'static [ReadFrom] {
         self.from
     }
 }
@@ -210,7 +244,10 @@ changes! {
         "sim openurl",
         "what a URL opens is the app's or the system's choice; on Android smix reports the app in front afterwards as after"
     );
-    SIM_ORIENTATION = ReadAt("sim orientation", ReadFrom::RunnerSetValue);
+    SIM_ORIENTATION = ReadAtOneOf(
+        "sim orientation",
+        &[ReadFrom::RunnerSetValue, ReadFrom::DevicectlDisplay]
+    );
     SIM_PERMISSION = ReadAt("sim permission", ReadFrom::GrantRecord);
     SIM_POSTURE = ReadInPart(
         "sim posture",

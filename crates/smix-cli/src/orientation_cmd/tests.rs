@@ -7,7 +7,7 @@ use smix_runner_wire::{ReadOutcome, ReadValue};
 
 /// Everything a turn can be followed by; `route` is what
 /// `/coordinate-space` would name the orientation asked for.
-fn reads(route: &str) -> Vec<(Read, bool)> {
+pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
     let said = |s: &str, how| Read::IosRunner(Ok(Some((s.to_owned(), how))));
     let mut reads = vec![
         (Read::Devicectl, true),
@@ -89,8 +89,9 @@ fn every_turn_ends_in_a_result_whatever_was_read_of_the_device() {
                 let at = format!("{asked:?} {device:?} {read:?}");
                 let device = device.clone();
                 held("sim orientation", yes, &at, || {
+                    let from = read_from(&read);
                     let (now, verified) = verdict(asked, read);
-                    turned(device, now, verified, None)
+                    read::turned(device, now, verified, from, None)
                 });
                 built += 1;
                 as_asked += usize::from(yes);
@@ -252,24 +253,6 @@ fn an_emulator_s_turn_is_what_its_runner_read_of_the_rotation() {
 }
 
 #[test]
-fn every_orientation_a_turn_asks_for_is_read_from_the_route_s_name() {
-    let mut read = 0;
-    for (said, o) in [
-        ("portrait", Orientation::Portrait),
-        ("portraitUpsideDown", Orientation::PortraitUpsideDown),
-        ("landscapeRight", Orientation::LandscapeLeft),
-        ("landscapeLeft", Orientation::LandscapeRight),
-    ] {
-        assert_eq!(turned_to(said), Some(o), "{said}");
-        read += 1;
-    }
-    assert_eq!(read, 4);
-    for said in ["faceUp", "faceDown", "unknown", ""] {
-        assert_eq!(turned_to(said), None, "{said}");
-    }
-}
-
-#[test]
 fn every_flow_name_and_the_landscape_alias_parse() {
     assert_eq!(parse_orientation("portrait"), Ok(Orientation::Portrait));
     assert_eq!(
@@ -395,85 +378,4 @@ fn orientation_mismatches_keep_the_observed_values() {
         checked += 1;
     }
     assert_eq!(checked, 4);
-}
-
-const ASKED: [Orientation; 4] = [
-    Orientation::Portrait,
-    Orientation::PortraitUpsideDown,
-    Orientation::LandscapeLeft,
-    Orientation::LandscapeRight,
-];
-
-fn frame(w: f64, h: f64) -> Rect {
-    Rect {
-        x: 0.0,
-        y: 0.0,
-        w,
-        h,
-    }
-}
-
-/// A tall frame has turned for a portrait and not for a landscape, a wide
-/// one the other way about, and a square one cannot tell.
-#[test]
-fn the_app_turned_when_its_frame_lies_the_way_asked() {
-    let mut told = 0;
-    for asked in ASKED {
-        let landscape = match asked {
-            Orientation::LandscapeLeft | Orientation::LandscapeRight => true,
-            Orientation::Portrait | Orientation::PortraitUpsideDown => false,
-        };
-        assert_eq!(app_turned(asked, frame(874.0, 402.0)), Some(landscape));
-        assert_eq!(app_turned(asked, frame(402.0, 874.0)), Some(!landscape));
-        assert_eq!(app_turned(asked, frame(500.0, 500.0)), None);
-        told += 1;
-    }
-    assert_eq!(told, 4);
-}
-
-/// The turn on an iPhone says where it read, the frame and whether the app
-/// turned; a frame not read is `null` in both, and a path that reads no
-/// frame leaves them out.
-#[test]
-fn a_turn_says_the_app_s_frame_beside_the_runner_s_value() {
-    let device = || crate::outcome::Device {
-        id: "5A5A5A5A-0000-4000-8000-0000000051A1".into(),
-        kind: smix_simctl::registry::DeviceKind::Simulator,
-    };
-    let after = |app| {
-        let outcome = turned(
-            device(),
-            Some("landscapeLeft"),
-            Verified::read_in_a_test(),
-            app,
-        );
-        serde_json::to_value(&outcome).expect("a result serializes")["after"].clone()
-    };
-    let asked = Orientation::LandscapeLeft;
-    assert_eq!(
-        after(Some((asked, Some(frame(402.0, 874.0))))),
-        serde_json::json!({
-            "orientation": "landscapeLeft",
-            "read": "runner-set-value",
-            "appFrame": { "x": 0.0, "y": 0.0, "w": 402.0, "h": 874.0 },
-            "appTurned": false,
-        })
-    );
-    assert_eq!(
-        after(Some((asked, Some(frame(874.0, 402.0)))))["appTurned"],
-        true
-    );
-    assert_eq!(
-        after(Some((asked, None))),
-        serde_json::json!({
-            "orientation": "landscapeLeft",
-            "read": "runner-set-value",
-            "appFrame": null,
-            "appTurned": null,
-        })
-    );
-    assert_eq!(
-        after(None),
-        serde_json::json!({ "orientation": "landscapeLeft", "read": "runner-set-value" })
-    );
 }

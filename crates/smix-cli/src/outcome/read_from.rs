@@ -5,8 +5,9 @@
 //! orientation the runner set and reads back is not the app's layout, a
 //! grant in the system's record is not an app that has asked again.
 
-/// The place a read-back of a written setting was made. One word per
-/// command, written beside the command in the table of changes.
+/// The place a read-back of a written setting was made, written beside
+/// the command in the table of changes: one word, or the words a command
+/// chooses among by the path its read took.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadFrom {
     /// The value the runner set, as the same runner reads it back.
@@ -17,6 +18,9 @@ pub(crate) enum ReadFrom {
     GrantRecord,
     /// adb's list of forwarded ports.
     ForwardList,
+    /// The facing devicectl reads of the lit screen of a foldable, which
+    /// the runner neither turned nor read.
+    DevicectlDisplay,
 }
 
 impl ReadFrom {
@@ -25,11 +29,12 @@ impl ReadFrom {
         dead_code,
         reason = "read by the tests that hold every word to a command that uses it"
     )]
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::RunnerSetValue,
         Self::SettingsStore,
         Self::GrantRecord,
         Self::ForwardList,
+        Self::DevicectlDisplay,
     ];
 
     /// The word `--json` prints.
@@ -39,6 +44,7 @@ impl ReadFrom {
             Self::SettingsStore => "settings-store",
             Self::GrantRecord => "grant-record",
             Self::ForwardList => "forward-list",
+            Self::DevicectlDisplay => "devicectl-display",
         }
     }
 }
@@ -56,13 +62,14 @@ mod tests {
             ReadFrom::SettingsStore => 1,
             ReadFrom::GrantRecord => 2,
             ReadFrom::ForwardList => 3,
+            ReadFrom::DevicectlDisplay => 4,
         };
         for (i, from) in ReadFrom::ALL.iter().enumerate() {
             assert_eq!(place(*from), i, "{from:?}");
         }
-        assert_eq!(ReadFrom::ALL.len(), 4);
+        assert_eq!(ReadFrom::ALL.len(), 5);
         let words: std::collections::BTreeSet<&str> =
             ReadFrom::ALL.iter().map(|f| f.word()).collect();
-        assert_eq!(words.len(), 4, "two words are spelled alike");
+        assert_eq!(words.len(), 5, "two words are spelled alike");
     }
 }

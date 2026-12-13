@@ -309,14 +309,8 @@ mod tests {
 
         assert_eq!(exit_code(&Verified::read_in_a_test()), 0);
         assert_eq!(exit_code(&Verified::unread("x")), 0);
-        assert_eq!(
-            exit_code(&Verified::differs(
-                Cause::Device,
-                ReadValue::flag(true),
-                "x"
-            )),
-            0
-        );
+        let differs = Verified::differs(Cause::Device, ReadValue::flag(true), "x");
+        assert_eq!(exit_code(&differs), 0);
     }
 
     #[test]

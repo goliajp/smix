@@ -3,6 +3,7 @@
 
 use crate::outcome::Verified;
 use crate::outcome::looked::{self, Stayed};
+use crate::outcome::read_from::ReadFrom;
 use smix_driver::{Orientation, Turn, looked::Unverified};
 use smix_error::Cause;
 use smix_runner_wire::{ReadValue, Rect};
@@ -23,6 +24,16 @@ pub(super) enum Read {
     IosRunner(Result<Option<(String, Stayed)>, String>),
     /// The Android runner's own read of the display's rotation.
     AndroidRunner(Turn),
+}
+
+/// Where the read a turn's result stands on was made: devicectl reads a
+/// foldable's lit screen, which the runner neither turned nor read; every
+/// other path reads the value the runner that turned the device reads.
+pub(super) fn read_from(read: &Read) -> ReadFrom {
+    match read {
+        Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
+        Read::MayFold | Read::IosRunner(_) | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
+    }
 }
 
 /// The orientation `/coordinate-space` names in `deviceOrientation`.
@@ -134,3 +145,28 @@ pub(super) fn app_turned(asked: Orientation, frame: Rect) -> Option<bool> {
         Orientation::Portrait | Orientation::PortraitUpsideDown => !wide,
     })
 }
+
+/// The result of a turn, with the orientation when one was read and,
+/// beside it, the app's frame and whether it lies the way asked.
+pub(super) fn turned(
+    device: crate::outcome::Device,
+    now: Option<&'static str>,
+    verified: Verified,
+    from: ReadFrom,
+    app: Option<(Orientation, Option<Rect>)>,
+) -> crate::outcome::Outcome {
+    let result = crate::outcome::changes::SIM_ORIENTATION.done(Some(device), verified, from);
+    let Some(now) = now else {
+        return result;
+    };
+    let mut after = crate::outcome::fields!({ "orientation": now });
+    if let Some((asked, frame)) = app {
+        let turned = frame.and_then(|frame| app_turned(asked, frame));
+        after.insert("appFrame".into(), serde_json::json!(frame));
+        after.insert("appTurned".into(), serde_json::json!(turned));
+    }
+    result.after(&after)
+}
+
+#[cfg(test)]
+mod tests;

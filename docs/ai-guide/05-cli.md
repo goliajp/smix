@@ -295,7 +295,8 @@ one line, `  not verified: <why>`.
 `verified: true` says what the read-back read, and no more. Where a command
 reads back the thing it wrote itself, the answer does not say that an app
 took the change. Seven of these commands say in `after.read` where the
-read was made, one word fixed for each command:
+read was made: one word fixed for each command, except `sim orientation`,
+which says the word of the reader its turn went through:
 
 - `runner-set-value`: the runner made the change and the same runner read
   it back
@@ -303,6 +304,8 @@ read was made, one word fixed for each command:
   (for `sim settings --default`, the defaults file on this machine)
 - `grant-record`: the system's record of what an app is granted
 - `forward-list`: adb's list of forwarded ports
+- `devicectl-display`: `devicectl` read the facing of a foldable
+  simulator's lit screen, which the runner neither turned nor read
 
 `after.read` is there whenever `after` is; a result with `after: null`
 read nothing. It says where the value was read, not whether the value
@@ -312,7 +315,7 @@ was required to stay.
 |---|---|---|---|
 | `sim orientation` on an iPhone or iPad | `runner-set-value` | the orientation the runner has just set (`XCUIDevice.shared.orientation`), not the app's layout. The app's frame is read once more after it, as `after.appFrame`, and `after.appTurned` says whether the app turned | whether the app's interface turned, except as `after.appTurned` reads it from the frame: an app that supports portrait only stays in portrait on a device turned to landscape, the turn is verified, and `after.appTurned` is `false` |
 | `sim orientation` on Android | `runner-set-value` | the display's rotation, read by the runner that turned it | the app's layout. An app that fixes its orientation keeps the display where it is, which is read: `verified: false`, naming the app and the orientation it asks for |
-| `sim orientation` on a foldable iOS simulator | `runner-set-value` (the command's word; on this path `devicectl` reads the lit screen) | the lit screen's facing | the app's layout |
+| `sim orientation` on a foldable iOS simulator | `devicectl-display` | the lit screen's facing, as `devicectl` reads it | the app's layout |
 | `sim settings`, `sim locale` | `settings-store` | the stored setting, through `defaults` and `simctl` on a simulator and `settings`, `wm` and `cmd` on Android | whether an app already running took it: a language, a region, an hour cycle, units, right-to-left layout, dark mode as the app's configuration |
 | `sim accessibility` | — | the stored setting, as `sim settings` reads it; with a runner up on the device, also what the runner's app sees | whether another app already running took it |
 | `sim stay-awake` | `settings-store` | the setting `stay_on_while_plugged_in` | whether the screen stays on |
@@ -323,7 +326,9 @@ was required to stay.
 
 `after.appFrame` is the app's frame from the runner's `/coordinate-space`
 (`x`, `y`, `w`, `h` in points), read once after the orientation was
-read; `null` when that read did not answer. `after.appTurned` is `true`
+read; `null` when that read did not answer. `null` in either field means
+the frame was not read, and the text output says why in a line `  app
+frame not read: <why>`. `after.appTurned` is `true`
 when the frame is wider than tall for a landscape asked for, or taller
 than wide for a portrait; `false` the other way; `null` for a square
 frame or a frame not read. A frame cannot tell portrait from upside
