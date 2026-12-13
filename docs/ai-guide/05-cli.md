@@ -326,9 +326,8 @@ was required to stay.
 
 `after.appFrame` is the app's frame from the runner's `/coordinate-space`
 (`x`, `y`, `w`, `h` in points), read once after the orientation was
-read; `null` when that read did not answer. `null` in either field means
-the frame was not read, and the text output says why in a line `  app
-frame not read: <why>`. `after.appTurned` is `true`
+read; `null` when that read did not answer, and then the text output
+says why in a line `  app frame not read: <why>`. `after.appTurned` is `true`
 when the frame is wider than tall for a landscape asked for, or taller
 than wide for a portrait; `false` the other way; `null` for a square
 frame or a frame not read. A frame cannot tell portrait from upside

@@ -27,8 +27,9 @@ pub(super) enum Read {
 }
 
 /// Where the read a turn's result stands on was made: devicectl reads a
-/// foldable's lit screen, which the runner neither turned nor read; every
-/// other path reads the value the runner that turned the device reads.
+/// foldable's lit screen, which the runner neither turned nor read; the
+/// runner paths read the value the runner that turned the device reads.
+/// `MayFold` reads nothing and has no `after`, so its word is never printed
 pub(super) fn read_from(read: &Read) -> ReadFrom {
     match read {
         Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
