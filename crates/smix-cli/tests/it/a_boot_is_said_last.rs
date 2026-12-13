@@ -7,7 +7,8 @@
 //! one that exited 0 a second before the next command found no device.
 
 use super::a_boot_is_held_before_smix_s_own_calls::{
-    an_own_call, assert_held, readings_before_own_call, stamp_first_booted, stamp_first_own_call,
+    an_own_call, assert_held, boot_readings, readings_before_own_call, stamp_first_booted,
+    stamp_first_own_call,
 };
 use super::a_boot_waits_for_its_services::{NAMES_ITS_AVD, services_answer};
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
@@ -32,15 +33,6 @@ pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
         booted = stamp_first_booted(host_gone),
         own = stamp_first_own_call(host_gone),
     )
-}
-
-fn boot_readings(asked: &[String]) -> Vec<usize> {
-    asked
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.contains("boot_id"))
-        .map(|(at, _)| at)
-        .collect()
 }
 
 /// An emulator that answers as booted and is offline when smix reads it
@@ -289,8 +281,10 @@ fn a_boot_stopped_by_smix_s_own_calls_says_why_and_that_the_device_still_runs() 
     let mut read = 0;
     for (arms, part) in cases {
         let host = Host::new("boot-own-call");
+        // the services' reads come first, ahead of the lock screen's `dumpsys window`
         host.adb(&format!(
-            "{}\n{arms}\n{}",
+            "{}{}\n{arms}\n{}",
+            services_answer(),
             listed(),
             boots_then(&host.at("gone"), ":")
         ));

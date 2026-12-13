@@ -4,7 +4,7 @@
 //! booted, and holds, may still be bringing them up.
 
 use super::a_boot_is_held_before_smix_s_own_calls::{
-    an_own_call, assert_held, readings_before_own_call,
+    an_own_call, assert_held, boot_readings, readings_before_own_call,
 };
 use super::a_boot_is_said_last::boots_then;
 use super::a_device_change_is_read_back::{Host, listed, result};
@@ -125,12 +125,7 @@ fn an_emulator_found_running_whose_power_is_not_up_is_waited_for() {
         ANSWERS_AT,
         "`dumpsys power` was not asked until it answered at the {ANSWERS_AT}rd ask: {asked:?}"
     );
-    let readings: Vec<usize> = asked
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.contains("boot_id"))
-        .map(|(at, _)| at)
-        .collect();
+    let readings = boot_readings(&asked);
     assert!(
         readings.len() >= 2 && power[0] < readings[1],
         "the services were not asked right after the first reading of an emulator \

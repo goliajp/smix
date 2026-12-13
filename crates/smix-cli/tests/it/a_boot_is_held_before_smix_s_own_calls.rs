@@ -80,6 +80,16 @@ pub(super) fn an_own_call(line: &str) -> bool {
     (line.contains("dumpsys") && !a_service_read(line)) || line.contains("settings list")
 }
 
+/// Where in `asked` smix read whether the device had booted.
+pub(super) fn boot_readings(asked: &[String]) -> Vec<usize> {
+    asked
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("boot_id"))
+        .map(|(at, _)| at)
+        .collect()
+}
+
 /// How many boot readings smix took before its first own call.
 pub(super) fn readings_before_own_call(asked: &[String]) -> usize {
     let own_call = asked
