@@ -101,6 +101,7 @@ mod a_turn_is_read_until_it_stays;
 mod a_value_read_once_and_lost_is_not_verified;
 mod a_value_typed_for_another_kind_of_device_is_a_usage_error;
 mod a_verified_result_is_built_from_a_read;
+mod a_window_is_not_resized_where_there_is_none;
 mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
 mod an_act_refused_prints_the_failure_shape;
