@@ -6,6 +6,7 @@
 //! This test takes as long as the wait asks an emulator to hold.
 
 use super::a_boot_is_said_last::boots_then;
+use super::a_boot_waits_for_its_services::services_answer;
 use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
@@ -15,11 +16,13 @@ use super::every_command_answers_in_json::{EMULATOR, executable};
 fn a_boot_whose_unlock_fails_says_the_process_it_did_not_record() {
     let host = Host::new("boot-unrecorded");
     // the lock screen is a pattern, which smix cannot unlock
+    // the services' reads come first, ahead of the lock screen's `dumpsys window`
     host.adb(&format!(
-        "devices*) echo 'List of devices attached'; exit 0;;\n\
+        "{}devices*) echo 'List of devices attached'; exit 0;;\n\
          *dumpsys\\ user*) echo '  Started users state: [0=RUNNING_LOCKED]'; exit 0;;\n\
          *dumpsys\\ window*) echo '  isKeyguardShowing=true'; exit 0;;\n\
          *dumpsys\\ lock_settings*) echo 'CredentialType: PATTERN'; exit 0;;\n{}",
+        services_answer(),
         boots_then(&host.at("gone"), ":")
     ));
     // the stand-in emulator exits at once: no process in the table is it

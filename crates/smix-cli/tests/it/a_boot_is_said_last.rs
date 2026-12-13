@@ -9,47 +9,17 @@
 use super::a_boot_is_held_before_smix_s_own_calls::{
     an_own_call, assert_held, readings_before_own_call, stamp_first_booted, stamp_first_own_call,
 };
+use super::a_boot_waits_for_its_services::{NAMES_ITS_AVD, services_answer};
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{LIST_FAILS, SIMULATOR, simulator};
 use super::every_command_answers_in_json::{EMULATOR, executable};
-use smix_adb::Service;
-
-/// The arm under which `service` answers with its own dump.
-fn answers(service: Service) -> String {
-    format!(
-        "*'{}'*) echo '{} MANAGER (dumpsys {})'; exit 0;;\n",
-        service.read(),
-        service.name().to_uppercase(),
-        service.name()
-    )
-}
-
-/// What a service not up yet prints.
-fn not_up(service: Service) -> String {
-    format!("echo \"Can't find service: {}\"", service.name())
-}
-
-/// The arm under which `service` is not up until it has been asked
-/// `from` times, counted in the file `count`.
-fn answers_from(service: Service, count: &str, from: usize) -> String {
-    format!(
-        "*'{read}'*) echo x >> '{count}'; \
-         if [ \"$(wc -l < '{count}')\" -ge {from} ]; then echo '{upper} MANAGER (dumpsys {name})'; \
-         else {not_up}; fi; exit 0;;",
-        read = service.read(),
-        upper = service.name().to_uppercase(),
-        name = service.name(),
-        not_up = not_up(service),
-    )
-}
 
 /// The arms of an emulator that says it is booted, from kernel `id-a`,
-/// until smix has made a call of its own after the boot (a `dumpsys` or a
-/// settings read); from then on a boot reading is answered by `later`. The
-/// services the boot waits on answer, and asking them is not an own call.
-/// The first booted reading and smix's first own call are stamped.
+/// whose services answer, until smix has made a call of its own after the
+/// boot (a `dumpsys` or a settings read); from then on a boot reading is
+/// answered by `later`. The first booted reading and that call are stamped.
 pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
     format!(
         "{services}\
@@ -58,14 +28,11 @@ pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
          *emu\\ network\\ status*) echo 'download speed: 0 bits/s'; \
          echo 'upload speed: 0 bits/s'; echo 'minimum latency: 0 ms'; \
          echo 'maximum latency: 0 ms'; echo OK; exit 0;;",
-        services = Service::ALL.map(answers).concat(),
+        services = services_answer(),
         booted = stamp_first_booted(host_gone),
         own = stamp_first_own_call(host_gone),
     )
 }
-
-/// The arm of an emulator found running whose console names its AVD.
-pub(super) const NAMES_ITS_AVD: &str = "*emu\\ avd\\ name*) echo found-avd; echo OK; exit 0;;";
 
 fn boot_readings(asked: &[String]) -> Vec<usize> {
     asked
@@ -434,110 +401,4 @@ fn a_simulator_s_boot_is_said_after_smix_s_own_calls_or_not_at_all() {
         read += 1;
     }
     assert_eq!(read, 2);
-}
-
-/// How long a boot is given, for an emulator smix starts and one it finds
-/// running alike. Written here rather than read from smix, so a change to
-/// it is seen by these tests.
-const BOOT_TIME: std::time::Duration = std::time::Duration::from_secs(180);
-
-/// How many times the late service is asked before it answers: more than
-/// the ten seconds of readings a boot has to hold, so its answer comes
-/// after the hold is over.
-const LATE: usize = 15;
-
-/// `dumpsys power` is not up until it has been asked `LATE` times, after
-/// the emulator has held its boot: the boot is said, and verified, only
-/// once it answered, and it is not asked again after that.
-#[test]
-fn a_boot_is_verified_only_after_dumpsys_power_answered() {
-    let host = Host::new("boot-power-late");
-    host.adb(&format!(
-        "{NAMES_ITS_AVD}\n{}\n{}\n{}",
-        listed(),
-        answers_from(Service::Power, &host.at("power-asked"), LATE),
-        boots_then(&host.at("gone"), ":")
-    ));
-    let out = host.run(&["sim", "boot", "--device", EMULATOR, "--json"]);
-    let asked = host.asked();
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    let power: Vec<usize> = asked
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.contains(&Service::Power.read()))
-        .map(|(at, _)| at)
-        .collect();
-    assert_eq!(
-        power.len(),
-        LATE,
-        "`dumpsys power` was asked {} times, not until it answered at the {LATE}th: {asked:?}",
-        power.len()
-    );
-    let own_call = asked
-        .iter()
-        .position(|l| an_own_call(l))
-        .unwrap_or_else(|| panic!("smix made no call of its own after the boot: {asked:?}"));
-    assert!(
-        power[LATE - 1] < own_call,
-        "smix made a call of its own before `dumpsys power` answered: {asked:?}"
-    );
-    let said = result(&out, "smix sim boot --json");
-    assert_eq!(said["ok"], true, "{said}");
-    assert_eq!(said["verified"], true, "{said}");
-    assert!(said["why"].is_null(), "{said}");
-}
-
-/// A service that never answers while the emulator holds its boot: the
-/// boot is said when its time has run out, `ok: true, verified: false`,
-/// and `why` names that service and not the one that answered. One
-/// emulator per service, booted side by side to share the wait.
-#[test]
-fn a_service_that_never_answers_leaves_the_boot_unverified_naming_it() {
-    let silent = |service: Service| {
-        std::thread::spawn(move || {
-            let host = Host::new(&format!("boot-{}-silent", service.name()));
-            host.adb(&format!(
-                "{NAMES_ITS_AVD}\n{}\n*'{}'*) {}; exit 0;;\n{}",
-                listed(),
-                service.read(),
-                not_up(service),
-                boots_then(&host.at("gone"), ":")
-            ));
-            let started = std::time::Instant::now();
-            let out = host.run(&["sim", "boot", "--device", EMULATOR, "--json"]);
-            (service, started.elapsed(), out)
-        })
-    };
-    let booted: Vec<_> = Service::ALL
-        .map(silent)
-        .into_iter()
-        .map(|t| t.join().expect("the boot ran"))
-        .collect();
-    assert_eq!(booted.len(), 2);
-    for (service, took, out) in booted {
-        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-        let said = result(&out, "smix sim boot --json");
-        assert_eq!(said["ok"], true, "{said}");
-        assert_eq!(
-            said["verified"],
-            false,
-            "`dumpsys {}` never answered and the boot was verified: {said}",
-            service.name()
-        );
-        let why = said["why"].as_str().expect("a reason");
-        for other in Service::ALL {
-            let named = why.contains(&format!("`dumpsys {}`", other.name()));
-            assert_eq!(
-                named,
-                other == service,
-                "`dumpsys {}` named {named} in the reason, with `dumpsys {}` silent: {why}",
-                other.name(),
-                service.name()
-            );
-        }
-        assert!(
-            took >= BOOT_TIME,
-            "the boot was said {took:?} after it began, before its {BOOT_TIME:?} ran out: {said}"
-        );
-    }
 }
