@@ -13,7 +13,8 @@ Checked: the round readings and the count; a bounce leaves the window
 state and the logcat excerpt; the control (the script turning the display
 back itself, right after the trace first reads it wide, also when that is
 not the first look) is read as a turn back, and a control the stand-in
-ignores prints MEASURE-UNJUDGED; the readings carry the gaps between looks
+ignores leaves the observations unjudged; the second job needs its matching
+first job's control; the readings carry the gaps between looks
 and the series its resolution; the push readings; M8-again's steps go out in the
 device check's order; every stand-in adb call names the serial.
 """
@@ -96,6 +97,8 @@ if a[:2] == ["sim", "orientation"]:
         open(d + "/portraits", "w").write(str(n))
         if str(n) == os.environ.get("CONSOLE_HANGS_AT_PORTRAIT"):
             open(d + "/console-hangs", "w").write("")
+        if os.environ.get("FAIL_FIRST_PORTRAIT") and n == 1:
+            sys.exit(1)
         if os.environ.get("IGNORE_FIRST_PORTRAIT") and n == 1:
             print(json.dumps(ok)); sys.exit()
     open(d + "/orient", "w").write(a[2])
@@ -184,7 +187,8 @@ def main() -> int:
     rounds = [l for l in lines(out, "MEASURE M8 round=") if " exit=" in l]
     assert [l.split()[2] for l in rounds] == ["round=3", "round=4"], rounds
     assert lines(out, "MEASURE M8 rounds=3-4 of=4 bounced=0 "), out.stdout
-    assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
+    assert lines(out, "MEASURE-UNJUDGED M8 this job did not run a control"), out.stdout
+    assert " control=external " in lines(out, "MEASURE M8 rounds=3-4 of=4 ")[0], out.stdout
     pushes = lines(out, "MEASURE M9-push round=")
     assert len(pushes) == 2 and all("push_exit=0 listed_after_ms=" in l and "=none" not in l for l in pushes), pushes
     assert all(re.search(r" reads=1 interval_ms_median=- interval_ms_max=-$| interval_ms_median=\d+ interval_ms_max=\d+$", l)
@@ -240,13 +244,17 @@ def main() -> int:
     portraits = [c for c in smix if c.startswith("sim orientation portrait")]
     assert len(portraits) == 4, smix
 
-    # every round after the control is tallied: counted when its turn answered and a screenshot was
-    # read, and a job whose rounds all failed to turn counts none and says so by its status
-    for env, tally in (({}, "started=2 counted=2 not_counted=0 unjudged=0 rc=0"),
-                       ({"LANDSCAPE_FAILS": "1"}, "started=2 counted=0 not_counted=2 unjudged=0 rc=77")):
-        out, _, _, _ = drive('measure_turn_a\nmeasure_tally k; echo "rc=$?"', **env)
-        got = re.findall(r"^MEASURE-TALLY kind=k (.*)\n(rc=\d+)$", out.stdout, re.M)
-        assert [" ".join(g) for g in got] == [tally], (got, out.stdout[-800:])
+    # Every round is tallied. A missing control keeps otherwise readable
+    # turns in the log but cannot turn them into counted results.
+    for fn, env, control, tally in (
+        ("measure_turn_a", {}, "matched", "started=2 counted=2 not_counted=0 unjudged=0 rc=0"),
+        ("measure_turn_a", {"LANDSCAPE_FAILS": "1"}, "matched", "started=2 counted=0 not_counted=2 unjudged=0 rc=77"),
+        ("measure_turn_a", {"IGNORE_FIRST_PORTRAIT": "1"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
+        ("measure_turn_a", {"BOUNCE_AFTER": "0"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
+        ("measure_turn_a", {"FAIL_FIRST_PORTRAIT": "1", "BOUNCE_AFTER": "1"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
+        ("measure_turn_b", {}, "external", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
+    ):
+        assert_turn_tally(fn, control, tally, **env)
 
     # M8-again: the device check's steps in its order, then the same
     # series, in two jobs that each take the steps the same way
@@ -254,6 +262,14 @@ def main() -> int:
         m8_again(fn, turns)
     print("read-back-measure-turn.test: ok")
     return 0
+
+
+def assert_turn_tally(fn: str, control: str, tally: str, **env: str) -> None:
+    out, _, _, _ = drive(f'{fn}\nmeasure_tally k; echo "rc=$?"', **env)
+    got = re.findall(r"^MEASURE-TALLY kind=k (.*)\n(rc=\d+)$", out.stdout, re.M)
+    assert [" ".join(g) for g in got] == [tally], (got, out.stdout[-800:])
+    summary = lines(out, "MEASURE M8 rounds=")
+    assert len(summary) == 1 and f" control={control} " in summary[0], summary
 
 
 def m8_again(fn: str, turns: str) -> None:

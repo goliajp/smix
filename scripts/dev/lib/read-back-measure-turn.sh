@@ -59,6 +59,7 @@ print("%dx%d" % struct.unpack(">II", sys.stdin.buffer.read(24)[16:24]))' 2>/dev/
 # back after the trace (<id>-control-back)
 turn_back_control() {
   msmix "$1-control-turned-back" 60 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+  TURN_CONTROL_BACK_RC="$RC"
 }
 
 # turn_stop_unanswered <step>: the series stops with exit 75 (no retry);
@@ -115,39 +116,54 @@ turn_once() {
   reading "$id round=$r round_ms=$TURN_ROUND_MS"
 }
 
-# turn_series <id> <from> <to> [control]: the control when asked for, then
-# turns <from> to <to>, then how many of them bounced. The forty turns run
-# in two jobs of twenty; the executor adds the two counts
+# turn_control: require both successful control commands and a wide-to-tall trace.
+turn_control() {
+  local id="$1" TURN_CONTROL_BACK_RC=not-run
+  turn_once "$id" control turn_back_control "$id"
+  if [ "$TURN_CONTROL_BACK_RC" = not-run ]; then
+    unjudged "$id the display never read wide in the control round, so the control did not run: $TRACE"
+  elif [ "$TURN_CONTROL_BACK_RC" != 0 ] || [ "$TURN_ROUND_COUNTS" != 0 ]; then
+    unjudged "$id a control turn did not succeed (portrait exit=$TURN_CONTROL_BACK_RC): $TRACE"
+  elif [ "$TURN_BOUNCED" -ge 1 ]; then
+    reading "$id-control turned back right after the first wide look: the trace read $TURN_BOUNCED turn(s) back"
+    control_judged
+    return 0
+  else
+    unjudged "$id the control turned the display back right after the first wide look and the trace did not read a turn back: $TRACE"
+  fi
+  return 1
+}
+
+# The second job keeps raw observations. Only its matching first job
+# can establish the control needed to judge the combined series.
 turn_series() {
-  local id="$1" from="$2" to="$3" r bounced=0 unread=0 done=0
+  local id="$1" from="$2" to="$3" r bounced=0 unread=0 done=0 control=external
   TURN_ARMED="" TURN_LONGEST_MS=0
   if [ "${4:-}" = control ]; then
-    turn_once "$id" control turn_back_control "$id"
-    if [ "$TURN_BOUNCED" -ge 1 ]; then
-      reading "$id-control turned back right after the first wide look: the trace read $TURN_BOUNCED turn(s) back"
-      control_judged
-    elif [[ "$TRACE" == *"ran: turn_back_control"* ]]; then
-      unjudged "$id the control turned the display back right after the first wide look and the trace did not read a turn back: $TRACE"
-    else
-      unjudged "$id the display never read wide in the control round, so the control did not run: $TRACE"
-    fi
+    if turn_control "$id"; then control=matched; else control=unjudged; fi
+  else
+    unjudged "$id this job did not run a control; judge these observations only with the matching first job's control"
   fi
   TURN_ARMED=1
   for r in $(seq "$from" "$to"); do
     # between two rounds: the next one must fit, estimated by the longest so far
     if [ "$TURN_LONGEST_MS" != 0 ] && ! measure_room "$done" $((to - from + 1)) "$TURN_LONGEST_MS"; then
-      reading "$id rounds=$from-$((from + done - 1)) of=$TURN_ROUNDS partial=yes bounced=$bounced rounds_with_unread_screenshots=$unread resolution: $(turn_gaps_summary)"
+      reading "$id rounds=$from-$((from + done - 1)) of=$TURN_ROUNDS partial=yes bounced=$bounced rounds_with_unread_screenshots=$unread control=$control resolution: $(turn_gaps_summary)"
       exit 75
     fi
     round_started
     turn_once "$id" "$r"
-    tally_round "$TURN_ROUND_COUNTS" || true
+    if [ "$control" != matched ] && [ "$TURN_ROUND_COUNTS" = 0 ]; then
+      tally_round 2 || true
+    else
+      tally_round "$TURN_ROUND_COUNTS" || true
+    fi
     done=$((done + 1))
     [ "$TURN_BOUNCED" = 0 ] || bounced=$((bounced + 1))
     [ "$UNREAD" = 0 ] || unread=$((unread + 1))
   done
   TURN_ARMED=""
-  reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread resolution: $(turn_gaps_summary); a turn back shorter than one gap may be missed, one longer than gap_ms_max is seen"
+  reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread control=$control resolution: $(turn_gaps_summary); a turn back shorter than one gap may be missed, one longer than gap_ms_max is seen"
 }
 
 # turn_runner_up: the runner on a free port of this machine, as TURN_PORT
@@ -179,14 +195,14 @@ turn_b_start() {
 
 # measure_turn_a: M8's control and turns 1 to 20 on the fixture's first screen
 measure_turn_a() {
-  turn_start M8 || return 0
+  turn_start M8 || return "$MEASURE_NOT_COUNTED_RC"
   turn_series M8 1 "$TURN_HALF" control
   reading "M8 load1_end=$(load1)"
 }
 
 # measure_turn_b: M8's turns 21 to 40, then the push readings
 measure_turn_b() {
-  turn_b_start M8 || return 0
+  turn_b_start M8 || return "$MEASURE_NOT_COUNTED_RC"
   turn_series M8 $((TURN_HALF + 1)) "$TURN_ROUNDS"
   reading "M8 load1_end=$(load1)"
   measure_push
@@ -234,7 +250,7 @@ turn_again_start() {
 
 # measure_turn_again_a: M8-again, the steps, the control and turns 1 to 20
 measure_turn_again_a() {
-  turn_again_start || return 0
+  turn_again_start || return "$MEASURE_NOT_COUNTED_RC"
   turn_series M8-again 1 "$TURN_HALF" control
   reading "M8-again load1_end=$(load1)"
 }
@@ -242,7 +258,7 @@ measure_turn_again_a() {
 # measure_turn_again_b: the same steps taken the same way on the second
 # job's emulator, then turns 21 to 40
 measure_turn_again_b() {
-  turn_again_start || return 0
+  turn_again_start || return "$MEASURE_NOT_COUNTED_RC"
   reading "M8-again turns-from=$((TURN_HALF + 1)) re-established by the same steps; judged by the other job's control"
   turn_series M8-again $((TURN_HALF + 1)) "$TURN_ROUNDS"
   reading "M8-again load1_end=$(load1)"
