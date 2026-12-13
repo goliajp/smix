@@ -83,7 +83,7 @@ ios_ask() {
 # prompts then, and its count still counts. Asked with `--json` for the
 # code, and without for the sentence.
 ios_tap_under_keyboard() {
-  local tag=IOS-Q-TAP-UNDER-KEYBOARD before after count
+  local tag=IOS-Q-TAP-UNDER-KEYBOARD before after count read_as
   on "$tag-FILL" 120 fill id:fixture-input --text "$TYPED"
   keyboard_in_tree yes
   before="$(ask_labels)"
@@ -110,11 +110,21 @@ ios_tap_under_keyboard() {
   fi
   on "$tag-HIDE" 120 hide-keyboard
   note "$tag-HIDE" "hide-keyboard before the same tap: exit $RC :: $(said "$tag-HIDE")"
-  look "$DEV" "$PORT"
-  count="$(node fixture-ask-count said | awk '{ print $2 }')"
+  count=""
+  if look "$DEV" "$PORT"; then
+    read_as="the tree holds fixture-ask-count as \"$(node fixture-ask-count said)\""
+    count="$(node fixture-ask-count said | awk '{ print $2 }')"
+  else
+    read_as="the tree could not be read (exit $?): $(tail -1 "$WORK/tree.err")"
+  fi
   on "$tag-HIDDEN" 120 tap id:fixture-ask-notifications
   verified "$tag-HIDDEN" "tap id:fixture-ask-notifications once the keyboard was put away"
-  witness "$tag-HIDDEN-WITNESS" independent "the app counted one more press than its ${count:-unread} before" 15 app_has fixture-ask-count "asks $((${count:-0} + 1)) "
+  # without the count before, the label the app already shows would pass
+  if [[ "$count" =~ ^[0-9]+$ ]]; then
+    witness "$tag-HIDDEN-WITNESS" independent "the app counted one more press than its $count before" 15 app_has fixture-ask-count "asks $((count + 1)) "
+  else
+    flunk "$tag-HIDDEN-WITNESS" "the app's press count before the tap could not be read, so one more press cannot be told from none: $read_as"
+  fi
   notifications_read
 }
 
