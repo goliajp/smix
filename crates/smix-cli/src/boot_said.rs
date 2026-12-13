@@ -229,7 +229,8 @@ fn not_said(device: Option<Device>, error: CliError, unrecorded: Option<&str>) -
 
 #[cfg(test)]
 mod tests {
-    use super::{Verified, changes, warn_unrecorded, with_unrecorded};
+    use super::{Verified, changes, services_said, warn_unrecorded, with_unrecorded};
+    use smix_adb::{BootReading, Service};
 
     #[test]
     fn a_process_not_recorded_is_warned_of_with_its_reason() {
@@ -248,5 +249,33 @@ mod tests {
         let result = changes::SIM_BOOT.done(None, Verified::unread("not read"));
         let json = serde_json::to_value(with_unrecorded(result, None)).expect("serializes");
         assert_eq!(json.get("processNotRecorded"), None);
+    }
+
+    #[test]
+    fn a_silent_service_leaves_the_boot_ok_and_unverified_naming_only_it() {
+        let reading = BootReading::Answer {
+            booted: true,
+            boot_id: "id-a".into(),
+        };
+        let named = |s: Service| format!("`dumpsys {}`", s.name());
+        for silent in Service::ALL {
+            let verified = services_said("made-up", "emulator-5554", &[silent], &reading);
+            let said = changes::SIM_BOOT.done(None, verified);
+            let json = serde_json::to_value(&said).expect("a result serializes");
+            assert_eq!(json["ok"], true, "{json}");
+            assert_eq!(json["verified"], false, "{json}");
+            let why = json["why"].as_str().expect("a reason");
+            let others: Vec<Service> = Service::ALL.into_iter().filter(|s| *s != silent).collect();
+            assert_eq!(others.len(), Service::ALL.len() - 1);
+            assert!(why.contains(&named(silent)), "{why}");
+            for other in others {
+                assert!(!why.contains(&named(other)), "{why}");
+            }
+            assert!(why.contains("smix sim boot --device made-up"), "{why}");
+        }
+        let all = services_said("made-up", "emulator-5554", &[], &reading);
+        let json = serde_json::to_value(changes::SIM_BOOT.done(None, all)).expect("serializes");
+        assert_eq!(json["verified"], true, "{json}");
+        assert!(json["why"].is_null(), "{json}");
     }
 }
