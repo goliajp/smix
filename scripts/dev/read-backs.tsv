@@ -112,13 +112,13 @@ crates/smix-cli/src/notification_cmd/opened.rs	unread	temporary	-	-	None => Veri
 crates/smix-cli/src/notification_cmd/opened.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"front": front}))	Verified::differs(	the notification was touched and left the shade, and adb dumpsys activity says {front} is resumed, not {app},
 crates/smix-cli/src/notification_cmd/opened.rs	unread	temporary	-	-	Verified::unread(looked::for_the_bound(format_args!(	until N2: the read cannot tell no line from nothing resumed.
 crates/smix-cli/src/notification_cmd/opened.rs	unread	R	-	-	Verified::unread(format!(	the notification was touched and left the shade; the read of the app in front failed: {e}
-crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	return done(&args, device, Read::DevicectlNot(Unverified::unread(why)));	The posture tool did not read the orientation after the request.
-crates/smix-cli/src/orientation_cmd.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	The posture tool reports a different orientation.
-crates/smix-cli/src/orientation_cmd.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	The caller's reason describes why the orientation could not be read.
-crates/smix-cli/src/orientation_cmd.rs	differs	D	device	ReadValue::flag(false)	Verified::differs(	the turn was made and the display's rotation reads otherwise: {saw}
-crates/smix-cli/src/orientation_cmd.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),	The runner initially read the requested turn and then read another orientation.
-crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	None => (None, Verified::unread(why)),	The runner's final orientation could not be mapped to a supported turn.
-crates/smix-cli/src/orientation_cmd.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(	asked for {} and the runner {}
+crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNot(Unverified::unread(why));	The posture tool did not read the orientation after the request.
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	The posture tool reports a different orientation.
+crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	The caller's reason describes why the orientation could not be read.
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::flag(false)	Verified::differs(	the turn was made and the display's rotation reads otherwise: {saw}
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),	The runner initially read the requested turn and then read another orientation.
+crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	None => (None, Verified::unread(why)),	The runner's final orientation could not be mapped to a supported turn.
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(	asked for {} and the runner {}
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	The verb's own reason explains why the command has no read-back.
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	The verb's own reason explains why this route has no read-back.
 crates/smix-cli/src/outcome/result.rs	unread	failed	-	-	self.verified = Verified::unread(stated(why));	A failed result carries the failure's explanation without claiming verification.
