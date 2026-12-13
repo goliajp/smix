@@ -183,6 +183,13 @@ fn origins() -> Vec<(CloseFailure, String, Option<Cause>)> {
             Some(Cause::Host),
         ),
         (
+            CloseFailure::EmulatorNotStopped(StopError::NotAuthorized(
+                "the stop is no longer allowed".into(),
+            )),
+            "the stop is no longer allowed".into(),
+            Some(Cause::Host),
+        ),
+        (
             CloseFailure::EmulatorNotStopped(StopError::KillRefused {
                 serial: serial(),
                 stderr: "KO: no".into(),
@@ -216,7 +223,7 @@ fn a_close_that_wraps_another_crate_s_error_keeps_its_sentence_and_says_whose_it
         assert_eq!(party_of(&why), party, "{said}");
         judged += 1;
     }
-    assert_eq!(judged, 21);
+    assert_eq!(judged, 22);
 }
 
 /// Several settings not put back are judged by the first, the newest.

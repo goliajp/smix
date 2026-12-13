@@ -21,6 +21,7 @@ use smix_lease::store::LeaseDir;
 use std::path::Path;
 use std::process::Output;
 
+const PROTECTED: &str = "0E0E0E0E-1111-2222-3333-444444444444";
 const LEFT: &str = "0B0B0B0B-1111-2222-3333-444444444444";
 const STEP_3: [&str; 2] = [
     "pkill -TERM -f smix/web/node_modules/.bin/vite",
@@ -58,13 +59,14 @@ fn stand_ins(dir: &Path, residue: &str) -> std::path::PathBuf {
 /// `smix down --json` with `PATH` set to the stand-ins alone, after a
 /// ledger for an ended run is written beside the record of its runner's
 /// build. The tools' lines and the output; the ledger and the record are
-/// read afterwards and found gone.
+/// read afterwards. A replacement may have written its signing before
+/// writing its runner row.
 ///
 /// What the ended run left is a port forward on a port of its own, not
 /// the runner port: closing it does not touch the build record, and the
 /// runner step does not reach it, so only the sweep dropping the settled
 /// ledger whole takes the record away.
-fn down(tag: &str, residue: &str) -> (Vec<String>, Output) {
+fn down(tag: &str, residue: &str, replacement_build: bool) -> (Vec<String>, Output) {
     use smix_capsule::runner::build_record;
     let (m, nobody) = a_workspace(tag);
     let forwarded = super::nobody_listens::nobody_listens();
@@ -85,7 +87,12 @@ fn down(tag: &str, residue: &str) -> (Vec<String>, Output) {
         team: "ZZTEAM0002".into(),
         bundle_prefix: None,
     };
-    build_record::write(&leases, LEFT, Some(&signed)).expect("a build record");
+    if replacement_build {
+        build_record::write_for(&leases, LEFT, &signed, &smix_lease::store::identify_self())
+            .expect("a build record for a runner not yet listed in the ledger");
+    } else {
+        build_record::write(&leases, LEFT, Some(&signed)).expect("a legacy build record");
+    }
     let record = build_record::path(&leases, LEFT).expect("where the record is kept");
     assert!(record.is_file(), "no build record at {}", record.display());
     let bin = stand_ins(&m, residue);
@@ -106,9 +113,10 @@ fn down(tag: &str, residue: &str) -> (Vec<String>, Output) {
         "the ended run's ledger was not settled: {left:?}\n{}",
         text(&out)
     );
-    assert!(
-        !record.exists(),
-        "the ledger was settled and the record of its runner's build is still at {record:?}"
+    assert_eq!(
+        record.exists(),
+        replacement_build,
+        "unexpected build record at {record:?}"
     );
     (asked.lines().map(str::to_string).collect(), out)
 }
@@ -117,7 +125,7 @@ fn down(tag: &str, residue: &str) -> (Vec<String>, Output) {
 /// result that read the ledgers again.
 #[test]
 fn down_settles_the_ledger_stops_the_demo_and_finds_nothing_left() {
-    let (asked, out) = down("down-something", "");
+    let (asked, out) = down("down-something", "", false);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let pkills: Vec<&str> = asked
         .iter()
@@ -142,12 +150,18 @@ fn down_settles_the_ledger_stops_the_demo_and_finds_nothing_left() {
     );
 }
 
+#[test]
+fn down_keeps_signing_written_before_a_replacement_runner_is_recorded() {
+    let (_, out) = down("down-keeps-replacement-signing", "", true);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+}
+
 /// A process the residue pattern still finds, on no device, is this
 /// sweep's to answer for: `down` fails and names it.
 #[test]
 fn down_fails_and_names_a_process_its_sweep_left_running() {
     let line = "4242 /x/smix-demo-target/debug/smix-server";
-    let (asked, out) = down("down-residue", line);
+    let (asked, out) = down("down-residue", line, false);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert_eq!(
         asked.iter().filter(|l| l.starts_with("pkill")).count(),
@@ -161,4 +175,140 @@ fn down_fails_and_names_a_process_its_sweep_left_running() {
     for part in ["smix down left 1 thing(s)", "STILL RUNNING", line] {
         assert!(message.contains(part), "{part:?} missing from: {said}");
     }
+}
+
+fn record_booted_sim(leases: &LeaseDir, machine: &Path, udid: &str, alias: &str) {
+    use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
+    SimRegistry::register(
+        &machine.join("devices"),
+        alias,
+        RegisteredSim {
+            udid: udid.into(),
+            device_name: alias.into(),
+            runtime: String::new(),
+            device_type: String::new(),
+            avd_name: None,
+            locale: None,
+            runner_port: None,
+            kind: DeviceKind::Simulator,
+            destructive_opt_in: false,
+        },
+    )
+    .expect("register in the disposable machine");
+    smix_lease::store::add_resource(leases, udid, Resource::Booted { by_us: true })
+        .expect("record the boot");
+    smix_lease::store::set_holder(leases, udid, a_process_that_has_ended())
+        .expect("record the former holder");
+}
+
+fn simctl_stand_in(bin: &Path, machine: &Path) {
+    let inventory = json!({
+        "devices": {
+            "fake.runtime": [{
+                "name": "Scoped",
+                "udid": PROTECTED,
+                "state": "Booted",
+                "isAvailable": true
+            }]
+        }
+    });
+    executable(
+        &bin.join("xcrun"),
+        &format!(
+            r#"#!/bin/sh
+printf '%s\n' "xcrun $*" >> '{}'
+case "$2" in
+list) printf '%s\n' '{}' ;;
+shutdown) exit 0 ;;
+*) exit 64 ;;
+esac
+"#,
+            machine.join("asked.log").display(),
+            inventory
+        ),
+    );
+}
+
+#[test]
+fn down_keeps_the_scoped_runner_on_its_requested_port_and_settles_other_devices() {
+    use super::host_state_is_read_back::result;
+
+    let (m, port) = a_workspace("down-scoped-runner");
+    let leases = LeaseDir::at(m.join("leases"));
+    record_booted_sim(&leases, &m, LEFT, "unscoped");
+    record_booted_sim(&leases, &m, PROTECTED, "scoped");
+    smix_lease::store::add_resource(
+        &leases,
+        PROTECTED,
+        Resource::Runner {
+            port: port.port(),
+            proc: a_process_that_has_ended(),
+            bundle: None,
+            log: None,
+        },
+    )
+    .expect("record a runner on the requested port");
+    result(&m, "lease scope", &["scope-for-down", "--device", "scoped"]);
+    let acquired = result(
+        &m,
+        "lease acquire",
+        &["--scope", "scope-for-down", "--holder", "scope-holder"],
+    );
+    assert_eq!(acquired["after"]["holder"], "scope-holder");
+
+    let residue = format!("4242 xcodebuild test -project SmixRunner id={PROTECTED}");
+    let bin = stand_ins(&m, &residue);
+    simctl_stand_in(&bin, &m);
+    let out = smix(&m, &["down", "--runner-port", &port, "--json"])
+        .env("PATH", &bin)
+        .env("HOME", &*m)
+        .env("SMIX_LEASE_HOLDER", "scope-outsider")
+        .env_remove("ANDROID_HOME")
+        .env_remove("ANDROID_SDK_ROOT")
+        .env_remove("SMIX_RUNNER_PORT")
+        .env_remove("SMIX_DEVICE")
+        .env_remove("SMIX_SIMS_JSON")
+        .env_remove("SMIX_WORKSPACE")
+        .current_dir(&*m)
+        .output()
+        .expect("smix runs with stand-ins");
+
+    let output = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{output}");
+    assert!(
+        output.contains(&format!("runner on port {port}, {PROTECTED}, left alone"))
+            && output.contains("scope-holder"),
+        "{output}"
+    );
+    let said = object(&out, "smix down --json");
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(said["after"], json!({ "ledgers": [], "held": [PROTECTED] }));
+    let asked = std::fs::read_to_string(m.join("asked.log")).expect("stand-ins logged calls");
+    let shutdowns: Vec<_> = asked
+        .lines()
+        .filter(|line| line.starts_with("xcrun simctl shutdown"))
+        .collect();
+    assert_eq!(
+        shutdowns,
+        [format!("xcrun simctl shutdown {LEFT}")],
+        "{asked}"
+    );
+    let recorders: Vec<_> = asked
+        .lines()
+        .filter(|line| line.starts_with("pkill") && line.contains("simctl"))
+        .collect();
+    assert!(recorders.is_empty(), "{asked}");
+    let scoped_lease = smix_lease::store::read(&leases, PROTECTED)
+        .expect("read the scoped ledger")
+        .expect("scoped ledger remains");
+    assert_eq!(
+        scoped_lease.known_resources().count(),
+        2,
+        "{scoped_lease:?}"
+    );
+    assert!(
+        smix_lease::store::read(&leases, LEFT)
+            .expect("read allowed ledger")
+            .is_none()
+    );
 }

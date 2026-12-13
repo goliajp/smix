@@ -3,9 +3,11 @@
 //! before in the device's ledger. With nobody holding the device any
 //! more, they are put back from there — the device itself left as it is.
 
+use crate::cleanup_cmd::guard::{Guard, Stopped};
 use crate::running_devices::Runs;
 use smix_error::Cause;
 use smix_lease::procinfo::ProcUnreadable;
+use smix_lease::store::LeaseDir;
 use smix_lease::{HolderProbe, Resource};
 
 /// A settings row this command read in a device's ledger and kept.
@@ -36,6 +38,8 @@ pub(crate) enum Kept {
     HolderUnread,
     /// Putting the settings back was tried and did not work.
     PutBackFailed,
+    /// A scope prevents changing the settings.
+    ScopeProtected,
     /// A dry run: it would have been put back.
     DryRun,
 }
@@ -50,6 +54,7 @@ impl Kept {
             | Kept::NotRunning
             | Kept::Physical
             | Kept::KindUnknown
+            | Kept::ScopeProtected
             | Kept::DryRun => None,
             // the process table of this machine did not answer for the holder
             Kept::HolderUnread => Some(Some(Cause::Host)),
@@ -89,34 +94,6 @@ pub(crate) fn restore_verdict(held: Result<HolderProbe, ProcUnreadable>, running
         Ok(p) if p.pid_exists && p.identity_matches => Restore::Leave,
         Ok(_) => Restore::PutBack,
     }
-}
-
-/// How many running devices nobody holds still have settings a restore
-/// would put back: its own question, for asking after it ran. `running`
-/// is asked only of a device whose settings would be put back if it ran,
-/// and its failure to say is this question's failure.
-pub(crate) fn left_changed(
-    running: impl Fn(&str) -> Result<bool, String>,
-) -> Result<usize, String> {
-    use crate::ledger_walk::Entry;
-    let leases = smix_capsule::runner::machine_leases()?;
-    let mut left = 0;
-    for id in crate::ledger_walk::device_ids(&leases)? {
-        let read = smix_lease::store::read(&leases, &id);
-        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
-            Entry::Lease(lease) => lease,
-            Entry::Absent => continue,
-            Entry::Unreadable(said) => return Err(said),
-        };
-        let changed = lease
-            .known_resources()
-            .any(|r| matches!(r, Resource::Environment { .. }));
-        let held = smix_lease::holder::probe_checked(&lease.holder);
-        if changed && restore_verdict(held, true) == Restore::PutBack && running(&id)? {
-            left += 1;
-        }
-    }
-    Ok(left)
 }
 
 /// What each setting was before the run that changed it, for the owner
@@ -161,7 +138,8 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
             continue;
         };
         let kind = running.kind(&id).map(crate::outcome::device_kind_word);
-        let Some((reason, why, judged)) = put_back(&running, &lease, &id, changes.clone(), dry_run)
+        let Some((reason, why, judged)) =
+            put_back(&running, &leases, &lease, &id, changes.clone(), dry_run)
         else {
             continue;
         };
@@ -193,6 +171,7 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
 /// Put `id`'s settings back, or say why its row is kept.
 fn put_back(
     running: &crate::running_devices::Running,
+    leases: &LeaseDir,
     lease: &smix_lease::Lease,
     id: &str,
     changes: Vec<smix_lease::environment::EnvChange>,
@@ -241,19 +220,34 @@ fn put_back(
         "{id}: {} left changed by a run that has ended",
         names.join(", ")
     );
-    if dry_run {
-        println!("would put back {what}");
-        return Some((
-            Kept::DryRun,
-            "a dry run puts nothing back; without --dry-run they would be".to_string(),
-            None,
-        ));
-    }
     let action = smix_lease::CleanupAction::RestoreEnvironment {
         device_id: id.to_string(),
         changes,
     };
-    match smix_capsule::reconcile::execute(&[action]).first() {
+    let guard = Guard::new(leases, id, lease);
+    let result = if dry_run {
+        guard.check(&action).map(|()| None)
+    } else {
+        guard.close(&action).map(Some)
+    };
+    let outcome = match result {
+        Err(Stopped::Scope(why, None)) => return Some((Kept::ScopeProtected, why, None)),
+        Err(Stopped::Scope(why, Some(failed))) => {
+            let party = crate::cleanup_cmd::party_of(&failed);
+            return Some((Kept::PutBackFailed, format!("{failed}; {why}"), party));
+        }
+        Err(Stopped::Lease(why)) => return Some((Kept::PutBackFailed, why, Some(Cause::Host))),
+        Ok(None) => {
+            println!("would put back {what}");
+            return Some((
+                Kept::DryRun,
+                "a dry run puts nothing back; without --dry-run they would be".to_string(),
+                None,
+            ));
+        }
+        Ok(outcome) => outcome,
+    };
+    match outcome.as_ref() {
         Some(smix_capsule::reconcile::Outcome::Closed(line)) => {
             eprintln!("put back {line}");
             None

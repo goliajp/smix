@@ -1,6 +1,8 @@
 //! Stopping an `xcodebuild` session this crate started, and reading back
 //! that it is gone.
 
+use crate::holder_gate::DownError;
+use smix_lease::ProcIdentity;
 use std::time::Duration;
 
 /// Whether `pid` is still a running process. A zombie is not: it has
@@ -11,6 +13,17 @@ pub(crate) fn running(pid: u32) -> Result<bool, String> {
     smix_lease::procinfo::facts(pid)
         .map(|f| f.is_some_and(|f| smix_lease::store::is_running(&f)))
         .map_err(|e| format!("cannot tell whether pid {pid} is still running: {e}"))
+}
+
+pub(crate) fn running_recorded(proc: &ProcIdentity) -> Result<bool, String> {
+    smix_lease::holder::probe_checked(proc)
+        .map(|probe| probe.identity_matches)
+        .map_err(|e| {
+            format!(
+                "cannot verify the recorded process at pid {}: {e}",
+                proc.pid
+            )
+        })
 }
 
 fn gone_within(
@@ -38,7 +51,24 @@ fn gone_within(
 /// `Ok` must mean the process is gone: a record dropped while the process
 /// lives leaves a runner nobody can find to stop.
 pub(crate) fn stop(pid: u32, grace: Duration) -> Result<(), String> {
-    stop_with(pid, grace, &running, &mut crate::runner::signal)
+    stop_with(pid, grace, &running, &mut crate::runner::signal, &|| Ok(()))
+        .map(|_| ())
+        .map_err(String::from)
+}
+
+/// Stop the recorded process. Returns whether SIGINT was sent.
+pub(crate) fn stop_guarded(
+    proc: &ProcIdentity,
+    grace: Duration,
+    authorize: &impl Fn() -> Result<(), DownError>,
+) -> Result<bool, DownError> {
+    stop_with(
+        proc.pid,
+        grace,
+        &|_| running_recorded(proc),
+        &mut crate::runner::signal,
+        authorize,
+    )
 }
 
 /// [`stop`] for the runner a bring-up started and recorded. The caller
@@ -64,15 +94,29 @@ fn stop_with(
     grace: Duration,
     running: &impl Fn(u32) -> Result<bool, String>,
     signal: &mut impl FnMut(u32, &str) -> Result<(), String>,
-) -> Result<(), String> {
+    authorize: &impl Fn() -> Result<(), DownError>,
+) -> Result<bool, DownError> {
+    authorize()?;
+    if !running(pid)? {
+        return Ok(false);
+    }
     // a SIGINT that never arrived is not a session ignoring it, and what
     // refused it would refuse SIGKILL too
     if let Err(e) = signal(pid, "-INT") {
-        return if running(pid)? { Err(e) } else { Ok(()) };
+        return if running(pid)? {
+            Err(e.into())
+        } else {
+            Ok(false)
+        };
     }
     if gone_within(pid, grace, running)? {
-        return Ok(());
+        return Ok(true);
     }
+    authorize()?;
+    if !running(pid)? {
+        return Ok(true);
+    }
+    let killed = signal(pid, "-9");
     // xcodebuild answers an interrupt by collecting simulator diagnostics
     // first, which on a loaded machine can run for its own ten-minute limit.
     eprintln!(
@@ -80,14 +124,21 @@ fn stop_with(
          SIGKILL (expect a macOS crash-report dialog from the runner app)",
         grace.as_secs()
     );
-    signal(pid, "-9")?;
+    if let Err(e) = killed {
+        return if running(pid)? {
+            Err(e.into())
+        } else {
+            Ok(true)
+        };
+    }
     if gone_within(pid, Duration::from_secs(5), running)? {
-        return Ok(());
+        return Ok(true);
     }
     Err(format!(
         "pid {pid} is still running after SIGINT and SIGKILL — inspect \
          `ps -o pid,stat,command -p {pid}`"
-    ))
+    )
+    .into())
 }
 
 #[cfg(test)]
@@ -150,8 +201,9 @@ mod tests {
             Duration::from_millis(300),
             &|_| Ok(true),
             &mut |_, _| Err("kill: operation not permitted".to_string()),
+            &|| Ok(()),
         )
-        .map_err(|why| left_running("0A0A0A0A-MADE-UP", 22195, pid, &why))
+        .map_err(|why| left_running("0A0A0A0A-MADE-UP", 22195, pid, &why.to_string()))
         .expect_err("a refused signal to a running process is a failed stop");
         assert!(refused.contains("operation not permitted"), "{refused}");
         assert!(
@@ -169,7 +221,13 @@ mod tests {
     #[test]
     fn a_pid_whose_state_cannot_be_read_is_a_failed_stop_and_never_killed() {
         let mut sent: Vec<String> = Vec::new();
-        let unreadable = |_: u32| Err("the process table did not answer".to_string());
+        let checked = std::cell::Cell::new(false);
+        let unreadable = |_: u32| {
+            if checked.replace(true) {
+                return Err("the process table did not answer".to_string());
+            }
+            Ok(true)
+        };
         let stopped = stop_with(
             4242,
             Duration::from_millis(300),
@@ -178,13 +236,80 @@ mod tests {
                 sent.push(sig.to_string());
                 Ok(())
             },
+            &|| Ok(()),
         );
         assert!(
             stopped
                 .as_ref()
-                .is_err_and(|e| e.contains("did not answer")),
+                .is_err_and(|e| e.to_string().contains("did not answer")),
             "expected a failed stop, got {stopped:?}"
         );
         assert_eq!(sent, vec!["-INT"], "nothing past the interrupt is sent");
+    }
+
+    #[test]
+    fn a_holder_that_appears_during_the_wait_prevents_escalation() {
+        let held = std::cell::Cell::new(false);
+        let mut sent = Vec::new();
+        let result = stop_with(
+            4242,
+            Duration::ZERO,
+            &|_| Ok(true),
+            &mut |_, signal| {
+                sent.push(signal.to_string());
+                held.set(true);
+                Ok(())
+            },
+            &|| {
+                if held.get() {
+                    return Err(DownError::Refused(
+                        "a new holder acquired the device".into(),
+                    ));
+                }
+                Ok(())
+            },
+        );
+        assert_eq!(sent, ["-INT"]);
+        assert_eq!(
+            result,
+            Err(DownError::Refused(
+                "a new holder acquired the device".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_reused_runner_pid_never_receives_the_next_signal() {
+        for (replace_at, expected_signals) in [(1, &[][..]), (2, &["-INT"][..])] {
+            let checks = std::cell::Cell::new(0);
+            let mut sent = Vec::new();
+            let acted = stop_with(
+                4242,
+                Duration::ZERO,
+                &|_| Ok(checks.get() < replace_at),
+                &mut |_, signal| {
+                    sent.push(signal.to_string());
+                    Ok(())
+                },
+                &|| {
+                    checks.set(checks.get() + 1);
+                    Ok(())
+                },
+            )
+            .expect("the runner at the recorded identity is gone");
+            assert_eq!(checks.get(), replace_at);
+            assert_eq!(sent.as_slice(), expected_signals);
+            assert_eq!(acted, !expected_signals.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_existing_pid_with_a_different_start_time_is_already_gone() {
+        let mut recorded = smix_lease::holder::identify_checked(std::process::id())
+            .expect("read this process")
+            .expect("this process is running");
+        assert_eq!(running_recorded(&recorded), Ok(true));
+        recorded.started_at.push_str(" (previous process)");
+        assert_eq!(running_recorded(&recorded), Ok(false));
     }
 }

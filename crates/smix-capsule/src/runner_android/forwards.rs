@@ -56,36 +56,64 @@ pub fn forward_receipt(
     list: Result<Output, io::Error>,
     removed: impl Fn(u16) -> Result<(), NoAnswer>,
 ) -> ForwardReceipt {
+    forward_receipt_guarded(serial, list, removed, || None).0
+}
+
+fn forward_receipt_guarded(
+    serial: &str,
+    list: Result<Output, io::Error>,
+    removed: impl Fn(u16) -> Result<(), NoAnswer>,
+    refusal: impl Fn() -> Option<String>,
+) -> (ForwardReceipt, Option<String>) {
     let command = format!("adb -s {serial} forward --list");
     let out = match list {
         Ok(out) => out,
         Err(e) => {
-            return ForwardReceipt {
-                unread: Some(NoAnswer::not_run(command, &e)),
-                ..ForwardReceipt::default()
-            };
+            return (
+                ForwardReceipt {
+                    unread: Some(NoAnswer::not_run(command, &e)),
+                    ..ForwardReceipt::default()
+                },
+                None,
+            );
         }
     };
     if !out.status.success() {
-        return ForwardReceipt {
-            unread: Some(NoAnswer::exited(command, &out)),
-            ..ForwardReceipt::default()
-        };
+        return (
+            ForwardReceipt {
+                unread: Some(NoAnswer::exited(command, &out)),
+                ..ForwardReceipt::default()
+            },
+            None,
+        );
     }
     let mut receipt = ForwardReceipt::default();
     for port in our_forward_ports(&String::from_utf8_lossy(&out.stdout), serial) {
+        if let Some(why) = refusal() {
+            return (receipt, Some(why));
+        }
         match removed(port) {
             Ok(()) => receipt.closed.push(port),
             Err(why) => receipt.failed.push((port, why)),
         }
     }
-    receipt
+    (receipt, None)
 }
 
 pub(crate) fn remove_our_forwards(serial: &str) -> ForwardReceipt {
-    forward_receipt(serial, smix_adb::forwarding::list(serial), |port| {
-        smix_adb::forwarding::remove(serial, port)
-    })
+    remove_our_forwards_guarded(serial, || None).0
+}
+
+pub(crate) fn remove_our_forwards_guarded(
+    serial: &str,
+    refusal: impl Fn() -> Option<String>,
+) -> (ForwardReceipt, Option<String>) {
+    forward_receipt_guarded(
+        serial,
+        smix_adb::forwarding::list(serial),
+        |port| smix_adb::forwarding::remove(serial, port),
+        refusal,
+    )
 }
 
 /// `am force-stop` on the instrumentation package, read back.
@@ -188,6 +216,23 @@ mod tests {
     const LIST: &str = "emulator-6554 tcp:22093 tcp:28080\n\
                         emulator-6554 tcp:22094 tcp:28080\n\
                         emulator-6554 tcp:9999 tcp:5037\n";
+
+    #[test]
+    fn a_scope_change_between_forward_removals_keeps_the_remaining_route() {
+        let last_removed = std::cell::Cell::new(None);
+        let (receipt, denied) = forward_receipt_guarded(
+            "emulator-6554",
+            Ok(output(0, LIST)),
+            |port| {
+                last_removed.set(Some(port));
+                Ok(())
+            },
+            || last_removed.get().map(|_| "scope taken".to_string()),
+        );
+        assert_eq!(last_removed.get(), Some(22093));
+        assert_eq!(receipt.closed, vec![22093]);
+        assert_eq!(denied.as_deref(), Some("scope taken"));
+    }
 
     #[test]
     fn forwards_are_matched_by_the_device_side_not_the_caller_s_port() {

@@ -1,5 +1,6 @@
 //! Closing the devices left behind: before a boot, and at a cleanup.
 
+use super::guard::{Guard, Stopped, plan_scope_refusal};
 use super::{Failures, idle_limit, left_behind, ok};
 use crate::CliError;
 use smix_error::Cause;
@@ -85,21 +86,37 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<Failures, NotLooked> {
             format!("{} min", idle / 60)
         };
         let what = format!("{id} ({whose}), idle {idle} with nobody holding it");
+        let plan = smix_lease::plan_cleanup(&lease);
         if dry_run {
-            println!("would reclaim {what}");
+            match plan_scope_refusal(&id, &plan) {
+                Some(why) => eprintln!("left {what}: {why}"),
+                None => println!("would reclaim {what}"),
+            }
             continue;
         }
-        let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
+        let guard = Guard::new(&leases, &id, &lease);
+        let (outcomes, scope) = guard.execute(&plan);
         let bad: Vec<(Option<Cause>, String)> =
             outcomes.iter().filter_map(|o| ok(o).err()).collect();
+        if let Some(why) = &scope {
+            eprintln!("left {what}: {why}");
+        }
         if let Some((party, _)) = bad.first() {
             failed.add(*party);
             let said: Vec<&str> = bad.iter().map(|(_, said)| said.as_str()).collect();
             eprintln!("could not reclaim {what}: {}", said.join("; "));
-        } else {
-            eprintln!("reclaimed {what}");
-            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
-                eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
+        } else if scope.is_none() && !plan.is_empty() {
+            match guard.before_forget(&plan) {
+                Ok(()) => match smix_capsule::runner::forget_after_cleanup(&leases, &id, &lease) {
+                    Ok(true) => eprintln!("reclaimed {what}"),
+                    Ok(false) => eprintln!("left {what}'s replacement ledger"),
+                    Err(e) => eprintln!("warning: {id} was reclaimed and its ledger stays: {e}"),
+                },
+                Err(Stopped::Scope(why, _)) => eprintln!("left {what}'s ledger: {why}"),
+                Err(Stopped::Lease(why)) => {
+                    failed.add(Some(Cause::Host));
+                    eprintln!("could not forget {what}'s ledger: {why}");
+                }
             }
         }
     }

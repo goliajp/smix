@@ -1,4 +1,5 @@
 use super::*;
+use crate::cleanup_cmd::guard::{Guard, Stopped};
 
 pub(super) fn reconcile(
     leases: &LeaseDir,
@@ -81,15 +82,38 @@ pub(super) fn reconcile(
                     }
                 )
             );
-            let outcomes = smix_capsule::reconcile::execute(&cleanup);
-            let mut all_clean = true;
+            let original = &facts
+                .existing
+                .as_ref()
+                .expect("a reclaimable lease exists")
+                .lease;
+            let guard = Guard::new(leases, &udid, original);
+            let (outcomes, scoped) = guard.execute(&cleanup);
             for o in &outcomes {
                 println!("  {}", o.line());
-                all_clean &= o.is_clean();
             }
-            if all_clean {
-                smix_capsule::runner::forget_device(leases, &udid).map_err(to_cli_error)?;
-                println!("{udid}: settled, ledger cleared");
+            if let Some(why) = scoped {
+                let mut report = why;
+                for outcome in outcomes.iter().filter(|outcome| !outcome.is_clean()) {
+                    report.push_str("\nEarlier close failed: ");
+                    report.push_str(&outcome.line());
+                }
+                return Ok(scope_held(&report));
+            }
+            if !cleanup.is_empty() && outcomes.iter().all(|o| o.is_clean()) {
+                match guard.before_forget(&cleanup) {
+                    Ok(()) => {
+                        if smix_capsule::runner::forget_after_cleanup(leases, &udid, original)
+                            .map_err(crate::CliError::host)?
+                        {
+                            println!("{udid}: settled, ledger cleared");
+                        } else {
+                            println!("{udid}: replacement ledger kept");
+                        }
+                    }
+                    Err(Stopped::Scope(why, _)) => return Ok(scope_held(&why)),
+                    Err(Stopped::Lease(why)) => println!("{udid}: ledger kept — {why}"),
+                }
             } else {
                 // Keeping the ledger is the point: the next
                 // command must still see what did not close.
@@ -99,4 +123,9 @@ pub(super) fn reconcile(
     }
     read_back::reconciled(leases, &udid);
     Ok(0)
+}
+
+fn scope_held(why: &str) -> u8 {
+    crate::outcome::failure::say(smix_error::Cause::Host, &format!("error: {why}"));
+    crate::device_in_use::EXIT_CODE
 }

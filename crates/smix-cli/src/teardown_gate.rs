@@ -6,7 +6,7 @@
 //! left no holder to object, and the device was shut down under a live
 //! run. Its recorder sweep did not ask at all.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use smix_lease::Facts;
 use smix_lease::store::{LeaseDir, LeaseError};
@@ -101,66 +101,6 @@ pub fn read_books(
             (id, facts)
         })
         .collect())
-}
-
-/// Devices with a live holder that is not this process. `Err` names the
-/// devices whose holder could not be read, since those cannot be put on
-/// either side.
-pub fn held_by_others(
-    books: &BTreeMap<String, Result<Facts, LeaseError>>,
-) -> Result<HashMap<String, u32>, String> {
-    let mut held = HashMap::new();
-    let mut unreadable = Vec::new();
-    for (id, facts) in books {
-        match facts {
-            Ok(f) => {
-                if let Some(pid) = f.existing.as_ref().and_then(held_by_another) {
-                    held.insert(id.clone(), pid);
-                }
-            }
-            Err(e) => unreadable.push(format!("{id}: {e}")),
-        }
-    }
-    if unreadable.is_empty() {
-        Ok(held)
-    } else {
-        Err(unreadable.join("; "))
-    }
-}
-
-/// Which registered devices the recorder and motion-loop sweep may
-/// signal, and what is said about the rest.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Sweep {
-    /// UDIDs to sweep.
-    pub targets: Vec<String>,
-    /// One line per device left alone on purpose.
-    pub left_alone: Vec<String>,
-    /// One line per device whose ledger could not be read; a failure.
-    pub unreadable: Vec<String>,
-}
-
-/// `devices` is `(alias, udid, verdict)` for every registered device.
-pub fn sweep_targets<'a>(
-    devices: impl IntoIterator<Item = (&'a str, &'a str, &'a Teardown)>,
-) -> Sweep {
-    let mut sweep = Sweep::default();
-    for (alias, udid, verdict) in devices {
-        match verdict {
-            Teardown::Proceed => sweep.targets.push(udid.to_string()),
-            Teardown::NotOurs => sweep.left_alone.push(format!(
-                "{alias} ({udid}): not booted by smix — recorders and motion loops left alone"
-            )),
-            Teardown::OursButHeld { pid } => sweep.left_alone.push(format!(
-                "{alias} ({udid}): pid {pid} is alive on it — recorders and motion loops left alone"
-            )),
-            Teardown::Unreadable(why) => sweep.unreadable.push(format!(
-                "{alias} ({udid}): recorders and motion loops left alone, its ledger could not \
-                 be read: {why}"
-            )),
-        }
-    }
-    sweep
 }
 
 /// The emulators `adb devices` lists as running. `Err` when adb could
@@ -286,58 +226,6 @@ mod tests {
             teardown_verdict(Ok(&facts(booted(), 42098, false))),
             Teardown::Proceed
         );
-    }
-
-    #[test]
-    fn the_sweep_signals_only_devices_that_may_be_torn_down() {
-        let verdicts = [
-            ("ours", "UDID-OURS", Teardown::Proceed),
-            ("theirs", "UDID-THEIRS", Teardown::OursButHeld { pid: 812 }),
-            ("unbooted", "UDID-NOT", Teardown::NotOurs),
-            (
-                "broken",
-                "UDID-BROKEN",
-                Teardown::Unreadable("not JSON".into()),
-            ),
-        ];
-        let sweep = sweep_targets(verdicts.iter().map(|(a, u, v)| (*a, *u, v)));
-        assert_eq!(sweep.targets, vec!["UDID-OURS".to_string()], "{sweep:?}");
-        assert_eq!(sweep.left_alone.len(), 2, "{sweep:?}");
-        assert!(
-            sweep
-                .left_alone
-                .iter()
-                .any(|l| l.contains("UDID-THEIRS") && l.contains("812")),
-            "{sweep:?}"
-        );
-        assert!(
-            sweep.left_alone.iter().all(|l| l.contains("left alone")),
-            "{sweep:?}"
-        );
-        assert_eq!(sweep.unreadable.len(), 1, "{sweep:?}");
-        assert!(
-            sweep.unreadable[0].contains("UDID-BROKEN") && sweep.unreadable[0].contains("not JSON"),
-            "{sweep:?}"
-        );
-    }
-
-    #[test]
-    fn an_unreadable_ledger_is_not_counted_as_held_or_free() {
-        let mut books = BTreeMap::new();
-        books.insert("UDID-HELD".to_string(), Ok(facts(booted(), 812, true)));
-        books.insert("UDID-FREE".to_string(), Ok(facts(booted(), 813, false)));
-        assert_eq!(
-            held_by_others(&books),
-            Ok(HashMap::from([("UDID-HELD".to_string(), 812)]))
-        );
-        books.insert(
-            "UDID-BROKEN".to_string(),
-            Err(LeaseError::Unverifiable {
-                pid: 9,
-                why: "x".into(),
-            }),
-        );
-        assert!(held_by_others(&books).is_err_and(|e| e.contains("UDID-BROKEN")));
     }
 
     #[test]

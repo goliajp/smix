@@ -34,8 +34,17 @@ fn a_recorded_runner_reads_back_with_its_bundle_and_log() {
 /// The two ways a runner's row is dropped: by the bring-up that did not
 /// finish, and by the teardown.
 const FORGETS: [fn(&smix_lease::store::LeaseDir, &str); 2] = [forget_runner_row, |leases, udid| {
-    forget_runner_lease(leases, udid).expect("forget");
+    forget_runner_lease(leases, &recorded(leases, udid)).expect("forget");
 }];
+
+fn recorded(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+) -> crate::runner_state::RecordedRunner {
+    crate::runner_state::find_recorded(leases, crate::runner_state::Lookup::Device(udid))
+        .expect("read")
+        .expect("a runner was recorded")
+}
 
 #[test]
 fn how_a_phone_s_runner_was_signed_is_recorded_with_it_and_dropped_with_it() {
@@ -105,11 +114,21 @@ fn a_teardown_returns_the_build_record_it_could_not_drop() {
     const PHONE: &str = "00008999-000A11C0FFEE005E";
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+    record_runner_lease(
+        &leases,
+        PHONE,
+        22095,
+        std::process::id(),
+        None,
+        Path::new("/tmp/runner-22095.log"),
+        RunnerTarget::Simulator,
+    )
+    .expect("record");
     let file = build_record::path(&leases, PHONE).expect("a path");
     std::fs::create_dir_all(file.parent().expect("a directory")).expect("mkdir");
     // a link to itself: there, and reading it fails
     std::os::unix::fs::symlink(&file, &file).expect("a link");
-    let why = forget_runner_lease(&leases, PHONE)
+    let why = forget_runner_lease(&leases, &recorded(&leases, PHONE))
         .expect_err("the record is still there and the teardown did not say so");
     assert!(why.contains(&file.display().to_string()), "{why}");
     assert!(why.contains(PHONE), "{why}");

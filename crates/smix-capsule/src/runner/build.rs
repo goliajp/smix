@@ -150,6 +150,43 @@ pub fn forget_device(leases: &LeaseDir, udid: &str) -> Result<(), smix_lease::st
     build_record::remove(leases, udid)
 }
 
+/// Clear the ledger closed by this cleanup and the signing owned by its runner.
+/// A replacement ledger or signing record is kept.
+#[doc(hidden)]
+pub fn forget_after_cleanup(
+    leases: &LeaseDir,
+    udid: &str,
+    original: &smix_lease::Lease,
+) -> Result<bool, String> {
+    use smix_lease::store::{read, retain_resources_if};
+    if read(leases, udid).map_err(|e| e.to_string())?.is_some()
+        && !retain_resources_if(
+            leases,
+            udid,
+            |current| {
+                crate::runner_rows::same_lease(original, current)
+                    && current
+                        .resources
+                        .iter()
+                        .all(|row| original.resources.contains(row))
+            },
+            |_| false,
+        )
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(false);
+    }
+    let runner = original.known_resources().find_map(|row| match row {
+        Resource::Runner { proc, .. } => Some(proc),
+        _ => None,
+    });
+    match runner {
+        Some(proc) => build_record::forget_for(leases, udid, proc)?,
+        None => build_record::forget_unowned(leases, udid)?,
+    }
+    Ok(true)
+}
+
 /// The refusal for a phone with no record of how its runner was signed.
 fn unsaid(udid: &str, phone_because: &str) -> String {
     format!(

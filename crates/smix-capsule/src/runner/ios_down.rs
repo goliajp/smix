@@ -1,4 +1,15 @@
 use super::*;
+use crate::holder_gate::{ios_forward_entries_gate, ios_forwards_on, ios_recorded_on};
+use crate::runner_rows::{ForwardEntry, same_runner_lease, stop_forward_rows};
+use crate::runner_state::RecordedRunner;
+use port::finish_port;
+use recorded::stop_recorded_runner;
+use smix_adb::wait::Deadline;
+use smix_lease::ProcIdentity;
+use smix_lease::store;
+
+mod port;
+mod recorded;
 
 /// PIDs of `xcodebuild` runner sessions driving the sim that holds
 /// `port`, with no state handle of our own to go on.
@@ -114,117 +125,442 @@ pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), DownE
 }
 
 pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError> {
-    let mut acted = false;
-    let mut problems: Vec<String> = Vec::new();
-    // Only the runner recorded on this port. The record used to be one
-    // per platform per checkout, read without looking at the port, so
-    // `down --runner-port 22087` stopped whichever runner had been
-    // brought up last — on 22091, if that was the other simulator's.
-    // Read once: the holder check and the teardown act on the same row.
     let leases = machine_leases().map_err(DownError::Refused)?;
-    if let Some(st) = crate::holder_gate::ios_gate(&leases, port, take_over)? {
-        // Supervisor teardown first. Skip when we are
-        // the supervisor calling down() (avoid killing ourselves
-        // mid-cycle — the re-entrant case).
-        if let Some(sup_pid) = st.supervisor_pid
-            && sup_pid != std::process::id()
-            && let Some(cmd) = pid_command(sup_pid)?
-            && (cmd.contains("smix") || cmd.contains("supervise"))
-        {
-            println!("stopping supervisor: pid={sup_pid}");
-            if let Err(e) = signal(sup_pid, "-TERM") {
-                eprintln!("supervisor pid {sup_pid}: {e}");
-            }
-            let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
-            loop {
-                let look = deadline.look();
-                if pid_command(sup_pid)?.is_none() || deadline.passed_by(look) {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(250));
-            }
-            if pid_command(sup_pid)?.is_some() {
-                eprintln!("supervisor pid {sup_pid} ignored SIGTERM for 5s — SIGKILL");
-                if let Err(e) = signal(sup_pid, "-9") {
-                    problems.push(format!("supervisor pid {sup_pid} could not be killed: {e}"));
-                }
-            }
-        }
-        match pid_command(st.pid)? {
-            Some(cmd) if cmd.contains("xcodebuild") => {
-                println!("stopping runner: pid={} udid={}", st.pid, st.udid);
-                crate::runner_stop::stop(st.pid, std::time::Duration::from_secs(30))?;
-                acted = true;
-            }
-            Some(other) => {
-                eprintln!(
-                    "stale handle: pid {} is now {:?} (not xcodebuild) — \
-                     dropping state without killing",
-                    st.pid, other
-                );
-            }
-            None => {
-                println!("runner pid {} already gone — dropping stale handle", st.pid);
-            }
-        }
-        // the forwarder, before the ledger row that knows about it is dropped
-        match stop_forwards(&leases, &st.udid) {
-            Ok(said) => said.iter().for_each(|l| println!("{l}")),
-            Err(e) => problems.push(e),
-        }
-        if let Err(e) = forget_runner_lease(&leases, &st.udid) {
-            problems.push(e);
+    down_impl(&leases, port, consent, take_over, None)
+}
+
+/// Tear down the recorded targets on `port`, consulting the caller for
+/// each device. A refused device is left in place and the caller reports it.
+#[doc(hidden)]
+pub fn down_guarded(port: u16, refusal: &dyn Fn(&str) -> Option<String>) -> Result<(), DownError> {
+    let leases = machine_leases().map_err(DownError::Refused)?;
+    down_impl(&leases, port, false, false, Some(refusal))
+}
+
+pub(crate) type TargetRefusal<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
+fn down_impl(
+    leases: &smix_lease::store::LeaseDir,
+    port: u16,
+    consent: bool,
+    take_over: bool,
+    refusal: Option<&TargetRefusal<'_>>,
+) -> Result<(), DownError> {
+    let targets = DownTargets {
+        leases,
+        port,
+        take_over,
+        refusal,
+        refused: std::cell::Cell::new(false),
+    };
+    let mut problems = Vec::new();
+    let mut acted = false;
+    if let Some(recorded) = ios_recorded_on(leases, port)? {
+        match stop_recorded_runner(&targets, &recorded, &mut problems) {
+            Ok(stopped) => acted = stopped,
+            Err(DownError::Refused(_)) if targets.refused.get() => {}
+            Err(e) if problems.is_empty() => return Err(e),
+            Err(e) => problems.push(e.to_string()),
         }
     } else {
-        // no runner on the port: a forward recorded there is what a
-        // bring-up that failed left, and its holder is asked the same way
-        for udid in crate::holder_gate::ios_forward_gate(&leases, port, take_over)? {
-            match stop_forwards(&leases, &udid) {
-                Ok(said) => said.iter().for_each(|l| println!("{l}")),
-                Err(e) => problems.push(e),
-            }
+        // keep the unguarded call's all-or-nothing holder check
+        let entries = if refusal.is_some() {
+            ios_forwards_on(leases, port)?
+        } else {
+            ios_forward_entries_gate(leases, port, take_over)?
+        };
+        for entry in entries {
+            report_forward_stop(targets.stop_forward_entry(&entry), &mut problems);
         }
+    }
+    if targets.refused.get() {
+        return finish_problems(problems);
+    }
+    finish_port(port, consent, acted, problems)
+}
+
+struct DownTargets<'a> {
+    leases: &'a smix_lease::store::LeaseDir,
+    port: u16,
+    take_over: bool,
+    refusal: Option<&'a TargetRefusal<'a>>,
+    refused: std::cell::Cell<bool>,
+}
+
+impl DownTargets<'_> {
+    fn scope_refusal(&self, udid: &str) -> Option<String> {
+        let why = self.refusal?(udid)?;
+        self.refused.set(true);
+        Some(why)
     }
 
-    // Sessions started outside `smix runner up`, narrowed to whoever
-    // actually holds this port. Not ours to end on our own say-so.
-    match decide_unrecorded(unrecorded_sessions_on(port), consent) {
-        Unrecorded::None => {}
-        Unrecorded::Taken(pids) => {
-            for pid in pids {
-                println!("stopping unrecorded runner session on port {port}: pid={pid}");
-                match signal(pid, "-INT") {
-                    Ok(()) => acted = true,
-                    Err(e) => problems.push(format!(
-                        "unrecorded runner session on port {port} was not stopped: {e}"
-                    )),
-                }
-            }
+    fn authorize_runner(&self, original: &RecordedRunner) -> Result<(), DownError> {
+        let udid = &original.state.udid;
+        if let Some(why) = self.scope_refusal(udid) {
+            return Err(DownError::Refused(why));
         }
-        Unrecorded::Reported(pids) => {
-            return Err(DownError::Refused(unrecorded_refusal(port, &pids)));
-        }
+        crate::holder_gate::ios_runner_holder(self.leases, self.port, udid, self.take_over)?;
+        self.runner_still_recorded(original)
     }
 
-    if acted {
-        let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(15));
-        loop {
-            let look = deadline.look();
-            // health-not-a-decider: waits for the port to go quiet after a
-            // teardown. A session that is gone is the point here.
-            if !health_ok(port) || deadline.passed_by(look) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
+    fn runner_still_recorded(&self, original: &RecordedRunner) -> Result<(), DownError> {
+        let udid = &original.state.udid;
+        let current = store::read(self.leases, udid)
+            .map_err(|e| DownError::Refused(format!("cannot recheck the runner on {udid}: {e}")))?;
+        if current.is_some_and(|current| same_runner_lease(&original.lease, &current)) {
+            return Ok(());
         }
+        Err(DownError::Refused(format!(
+            "cannot continue teardown on port {}: the runner, supervisor or lease changed on {udid}",
+            self.port
+        )))
     }
-    // closed is a refused connection: a port that only says nothing is not
-    let port_said = port_after_teardown(port, &read_health(port)).map_err(|p| problems.push(p));
-    if !problems.is_empty() {
-        return Err(DownError::Failed(problems.join("\n")));
+
+    fn authorize_forward(&self, udid: &str, port: u16) -> Result<bool, String> {
+        if self.scope_refusal(udid).is_some() {
+            return Ok(false);
+        }
+        crate::holder_gate::ios_forward_holder(self.leases, port, udid, self.take_over)?;
+        Ok(true)
     }
-    if let Ok(said) = port_said {
-        println!("{said}");
+
+    fn stop_forward_entry(&self, entry: &ForwardEntry) -> Result<Vec<String>, String> {
+        if self.scope_refusal(&entry.udid).is_some() {
+            return Ok(Vec::new());
+        }
+        stop_forward_rows(
+            self.leases,
+            &entry.udid,
+            &entry.lease,
+            [&entry.row],
+            |port| self.authorize_forward(&entry.udid, port),
+        )
     }
+}
+
+fn report_forward_stop(result: Result<Vec<String>, String>, problems: &mut Vec<String>) {
+    match result {
+        Ok(said) => said.iter().for_each(|l| println!("{l}")),
+        Err(e) => problems.push(e),
+    }
+}
+
+fn stop_supervisor(
+    proc: &ProcIdentity,
+    authorize: &impl Fn() -> Result<(), DownError>,
+    problems: &mut Vec<String>,
+) -> Result<(), DownError> {
+    problems.extend(stop_supervisor_with(
+        proc.pid,
+        authorize,
+        &|| crate::runner_stop::running_recorded(proc),
+        &mut signal,
+        || Deadline::after(std::time::Duration::from_secs(5)),
+    )?);
     Ok(())
+}
+
+fn stop_supervisor_with(
+    pid: u32,
+    authorize: &impl Fn() -> Result<(), DownError>,
+    running: &impl Fn() -> Result<bool, String>,
+    signal: &mut impl FnMut(u32, &str) -> Result<(), String>,
+    deadline: impl FnOnce() -> Deadline,
+) -> Result<Option<String>, DownError> {
+    authorize()?;
+    if !running()? {
+        return Ok(None);
+    }
+    let term = signal(pid, "-TERM");
+    println!("stopping supervisor: pid={pid}");
+    if let Err(e) = term {
+        eprintln!("supervisor pid {pid}: {e}");
+    }
+    let deadline = deadline();
+    loop {
+        let look = deadline.look();
+        if !running()? {
+            return Ok(None);
+        }
+        if deadline.passed_by(look) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    authorize()?;
+    if !running()? {
+        return Ok(None);
+    }
+    let killed = signal(pid, "-9");
+    eprintln!("supervisor pid {pid} ignored SIGTERM for 5s — SIGKILL");
+    if let Err(e) = killed
+        && running()?
+    {
+        return Ok(Some(format!(
+            "supervisor pid {pid} could not be killed: {e}"
+        )));
+    }
+    Ok(None)
+}
+
+fn finish_problems(problems: Vec<String>) -> Result<(), DownError> {
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(DownError::Failed(problems.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_lease::store::{LeaseDir, add_resource, read, set_holder};
+    use smix_lease::{ProcIdentity, Resource};
+    use std::cell::Cell;
+
+    const PORT: u16 = 22095;
+    const UDID: &str = "IOS-ROW-SWAP";
+
+    fn stand_in(start: &str) -> ProcIdentity {
+        ProcIdentity {
+            pid: 0,
+            started_at: start.into(),
+            cmd: "stand-in process".into(),
+        }
+    }
+
+    fn runner_row(proc: &ProcIdentity) -> Resource {
+        Resource::Runner {
+            port: PORT,
+            proc: proc.clone(),
+            bundle: None,
+            log: None,
+        }
+    }
+
+    fn targets<'a>(leases: &'a LeaseDir, refusal: &'a TargetRefusal<'a>) -> DownTargets<'a> {
+        DownTargets {
+            leases,
+            port: PORT,
+            take_over: false,
+            refusal: Some(refusal),
+            refused: Cell::new(false),
+        }
+    }
+
+    #[test]
+    fn a_reused_supervisor_pid_never_receives_the_next_signal() {
+        for (replace_at, expected_signals) in [(1, &[][..]), (2, &["-TERM"][..])] {
+            let checks = Cell::new(0);
+            let mut sent = Vec::new();
+            let problem = stop_supervisor_with(
+                4242,
+                &|| {
+                    checks.set(checks.get() + 1);
+                    Ok(())
+                },
+                &|| Ok(checks.get() < replace_at),
+                &mut |_, signal| {
+                    sent.push(signal.to_string());
+                    Ok(())
+                },
+                || Deadline::after(std::time::Duration::ZERO),
+            )
+            .expect("the supervisor at the recorded identity is gone");
+            assert_eq!(checks.get(), replace_at);
+            assert_eq!(sent.as_slice(), expected_signals);
+            assert_eq!(problem, None);
+        }
+    }
+
+    #[test]
+    fn a_forward_moved_after_port_lookup_is_left_alone() {
+        let tmp = tempfile::tempdir().expect("a disposable machine directory");
+        let leases = LeaseDir::at(tmp.path().join("leases"));
+        let forward = |port| Resource::PortForward {
+            local_port: port,
+            device_port: port,
+            proc: stand_in("same process"),
+        };
+        let first = forward(PORT);
+        add_resource(&leases, UDID, first.clone())
+            .expect("write the forward on the requested port");
+        let entries = ios_forwards_on(&leases, PORT).expect("resolve the requested port");
+        let [entry] = entries.as_slice() else {
+            panic!("expected one forward")
+        };
+        assert_eq!(entry.row, first);
+
+        let replacement = forward(PORT + 1);
+        let checks = Cell::new(0);
+        let scope = |udid: &str| {
+            assert_eq!(udid, UDID);
+            checks.set(checks.get() + 1);
+            if checks.get() == 1 {
+                add_resource(&leases, udid, replacement.clone()).expect("move the forward");
+            }
+            None
+        };
+        let stopped = targets(&leases, &scope)
+            .stop_forward_entry(entry)
+            .expect("a moved row is skipped");
+        assert_eq!(checks.get(), 2);
+        assert!(
+            stopped.is_empty(),
+            "the stop path processed a forward: {stopped:?}"
+        );
+        let lease = read(&leases, UDID)
+            .expect("read")
+            .expect("the moved forward stays");
+        assert_eq!(lease.known_resources().collect::<Vec<_>>(), [&replacement]);
+    }
+
+    #[test]
+    fn changed_runner_lease_cannot_authorize_another_step() {
+        let old = stand_in("original");
+        let new = stand_in("replacement");
+        let supervisor = Resource::Supervisor { proc: new.clone() };
+        for changed in ["runner", "supervisor", "holder", "acquisition"] {
+            let tmp = tempfile::tempdir().expect("a disposable machine directory");
+            let leases = LeaseDir::at(tmp.path().join("leases"));
+            add_resource(&leases, UDID, runner_row(&old)).expect("write the original runner");
+            add_resource(&leases, UDID, Resource::Supervisor { proc: old.clone() })
+                .expect("write the original supervisor");
+            let original = ios_recorded_on(&leases, PORT)
+                .expect("read the port")
+                .expect("runner");
+            assert_eq!(original.proc, old);
+            let checks = Cell::new(0);
+            let scope = |_: &str| {
+                checks.set(checks.get() + 1);
+                if checks.get() == 2 {
+                    match changed {
+                        "runner" => add_resource(&leases, UDID, runner_row(&new)),
+                        "supervisor" => add_resource(&leases, UDID, supervisor.clone()),
+                        "holder" => set_holder(&leases, UDID, new.clone()),
+                        "acquisition" => {
+                            let mut lease = read(&leases, UDID).expect("read").expect("lease");
+                            lease.acquired_at = "2000-01-01T00:00:00Z".into();
+                            store::write(&leases, &lease)
+                        }
+                        _ => unreachable!(),
+                    }
+                    .expect("replace part of the original record");
+                }
+                None
+            };
+            let targets = targets(&leases, &scope);
+            targets
+                .authorize_runner(&original)
+                .expect("the original can be stopped");
+            assert!(
+                matches!(
+                    targets.authorize_runner(&original),
+                    Err(DownError::Refused(_))
+                ),
+                "the next step accepted the changed {changed}"
+            );
+            assert_eq!(checks.get(), 2);
+            let replaced = read(&leases, UDID)
+                .expect("read")
+                .expect("the changed lease");
+            forget_runner_lease(&leases, &original)
+                .expect("a teardown with a stale snapshot leaves the updated ledger");
+            assert_eq!(read(&leases, UDID).expect("read"), Some(replaced));
+        }
+    }
+
+    #[test]
+    fn runner_teardown_keeps_signing_written_before_its_replacement_row() {
+        let tmp = tempfile::tempdir().expect("a disposable machine directory");
+        let leases = LeaseDir::at(tmp.path().join("leases"));
+        let old = stand_in("original");
+        let new = stand_in("replacement");
+        let signed = build_record::Signed {
+            team: "NEWTEAM".into(),
+            bundle_prefix: None,
+        };
+        add_resource(&leases, UDID, runner_row(&old)).expect("write the original runner");
+        let original = ios_recorded_on(&leases, PORT)
+            .expect("read the port")
+            .expect("runner");
+        let checks = Cell::new(0);
+        let scope = |udid: &str| {
+            checks.set(checks.get() + 1);
+            if checks.get() == 2 {
+                build_record::write_for(&leases, udid, &signed, &new)
+                    .expect("record the new signing");
+            }
+            None
+        };
+        let mut problems = Vec::new();
+        assert!(
+            !stop_recorded_runner(&targets(&leases, &scope), &original, &mut problems)
+                .expect("the original is gone")
+        );
+        assert_eq!(checks.get(), 2);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(read(&leases, UDID).expect("read").is_none());
+        let (current, owner) = build_record::read_with_its_runner(&leases, UDID)
+            .expect("read signed build")
+            .expect("replacement signing remains");
+        assert_eq!(current, signed);
+        assert!(owner.expect("the replaced build has an owner").is(&new));
+    }
+
+    #[test]
+    fn a_port_forward_is_rechecked_on_its_device_before_it_is_stopped() {
+        let tmp = tempfile::tempdir().expect("a disposable machine directory");
+        let leases = LeaseDir::at(tmp.path().join("leases"));
+        let port = std::net::TcpListener::bind("127.0.0.1:0").expect("an isolated port");
+        let port_number = port.local_addr().expect("listener address").port();
+        let gone = ProcIdentity {
+            pid: 0,
+            started_at: String::new(),
+            cmd: "stand-in forward".into(),
+        };
+        for udid in ["FORWARD-ALLOWED", "FORWARD-PROTECTED"] {
+            add_resource(
+                &leases,
+                udid,
+                Resource::PortForward {
+                    local_port: port_number,
+                    device_port: port_number,
+                    proc: gone.clone(),
+                },
+            )
+            .expect("write a forward into the isolated ledger");
+            set_holder(&leases, udid, gone.clone()).expect("record the departed holder");
+        }
+
+        let checks = Cell::new(0);
+        let authorize = |udid: &str| match udid {
+            "FORWARD-ALLOWED" => None,
+            "FORWARD-PROTECTED" => {
+                checks.set(checks.get() + 1);
+                (checks.get() >= 2).then(|| "scope acquired after enumeration".into())
+            }
+            other => panic!("unexpected device {other}"),
+        };
+        down_impl(&leases, port_number, false, false, Some(&authorize))
+            .expect("one protected forward does not fail the rest of the port teardown");
+
+        assert_eq!(
+            checks.get(),
+            2,
+            "the second authorization saw the new scope"
+        );
+        let protected = read(&leases, "FORWARD-PROTECTED")
+            .expect("read")
+            .expect("protected ledger remains");
+        assert_eq!(
+            protected.known_resources().count(),
+            1,
+            "the protected forward row stays: {protected:?}"
+        );
+        assert!(
+            read(&leases, "FORWARD-ALLOWED").expect("read").is_none(),
+            "the allowed forward was removed"
+        );
+    }
 }

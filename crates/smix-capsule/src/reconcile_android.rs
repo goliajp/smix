@@ -15,8 +15,18 @@ use smix_lease::ProcIdentity;
 /// took its routes with it, so adb's "device not found" is the state
 /// this close wanted. Nothing else is read that way: an adb that is
 /// missing, or a route that refuses to go, is reported.
-pub(crate) fn remove_reverse_port(serial: &str, device_port: u16) -> Outcome {
-    use smix_adb::forwarding::{ReverseRemoval, remove_reverse};
+pub(crate) fn remove_reverse_port(
+    serial: &str,
+    device_port: u16,
+    refusal: impl FnOnce() -> Option<String>,
+) -> Outcome {
+    use smix_adb::forwarding::{ReverseError, ReverseRemoval, remove_reverse};
+    if let Err(why) = smix_adb::adb_usable() {
+        return Outcome::Failed(CloseFailure::ReverseNotRemoved(ReverseError::NoAdb(why)));
+    }
+    if let Some(why) = refusal() {
+        return Outcome::Refused(why);
+    }
     match remove_reverse(serial, device_port) {
         Ok(ReverseRemoval::Removed) => {
             Outcome::Closed(format!("route {serial} tcp:{device_port} removed"))
@@ -32,13 +42,14 @@ pub(crate) fn remove_reverse_port(serial: &str, device_port: u16) -> Outcome {
 /// kill`, and is done when adb no longer lists it. `simctl` has never heard
 /// of one: a lease reconcile, and `cleanup`, failed on every emulator smix
 /// had booted with "Invalid device".
-pub(crate) fn shutdown_emulator(serial: &str) -> Outcome {
-    use smix_adb::shutdown::{Stop, stop_if_listed};
-    match stop_if_listed(serial) {
+pub(crate) fn shutdown_emulator(serial: &str, refusal: impl FnOnce() -> Option<String>) -> Outcome {
+    use smix_adb::shutdown::{Stop, StopError, stop_if_listed_guarded};
+    match stop_if_listed_guarded(serial, refusal) {
         Ok(Stop::Stopped) => Outcome::Closed(format!("emulator {serial} stopped")),
         Ok(Stop::AlreadyStopped) => {
             Outcome::AlreadyGone(format!("emulator {serial} was already stopped"))
         }
+        Err(StopError::NotAuthorized(why)) => Outcome::Refused(why),
         Err(why) => Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
     }
 }
@@ -50,8 +61,15 @@ pub(crate) fn shutdown_emulator(serial: &str) -> Outcome {
 /// client — killing the client would leave the server running and the
 /// port still answering. Every call it makes names the serial, which is
 /// why the ledger row carries one.
-pub(crate) fn stop_android_runner(port: u16, serial: &str, proc: &ProcIdentity) -> Outcome {
-    stop_android_runner_with(port, serial, proc, crate::runner_android::down)
+pub(crate) fn stop_android_runner(
+    port: u16,
+    serial: &str,
+    proc: &ProcIdentity,
+    refusal: impl Fn() -> Option<String>,
+) -> Outcome {
+    stop_android_runner_with(port, serial, proc, |target| {
+        crate::runner_android::down_with_guarded(target, false, refusal).map_err(DownError::from)
+    })
 }
 
 /// [`stop_android_runner`], with the teardown handed in.

@@ -159,7 +159,7 @@ pub fn read_with_its_runner(
 ///
 /// The file could not be read, written or removed.
 pub fn write(leases: &LeaseDir, udid: &str, signed: Option<&Signed>) -> Result<(), String> {
-    put(leases, udid, signed, None)
+    put(leases, udid, signed, None, Owner::Any)
 }
 
 /// [`write()`], naming the runner process the record describes, so that a
@@ -178,7 +178,25 @@ pub fn write_for(
         pid: runner.pid,
         started_at: runner.started_at.clone(),
     };
-    put(leases, udid, Some(signed), Some(runner))
+    put(leases, udid, Some(signed), Some(runner), Owner::Any)
+}
+
+pub(crate) fn forget_for(
+    leases: &LeaseDir,
+    udid: &str,
+    runner: &ProcIdentity,
+) -> Result<(), String> {
+    put(leases, udid, None, None, Owner::Runner(runner))
+}
+
+pub(super) fn forget_unowned(leases: &LeaseDir, udid: &str) -> Result<(), String> {
+    put(leases, udid, None, None, Owner::Legacy)
+}
+
+enum Owner<'a> {
+    Any,
+    Legacy,
+    Runner(&'a ProcIdentity),
 }
 
 fn put(
@@ -186,20 +204,27 @@ fn put(
     udid: &str,
     signed: Option<&Signed>,
     runner: Option<BuiltFor>,
+    expected: Owner<'_>,
 ) -> Result<(), String> {
     let at = path(leases, udid).map_err(|e| e.to_string())?;
     // what another smix keeps here stays, whatever it made of the values
     // written here; a file that is no object is replaced, and one that
     // could not be read is not taken for either
-    let rest = bytes(&at)?
+    let mut rest = bytes(&at)?
         .and_then(|bytes| serde_json::from_slice::<Object>(&bytes).ok())
-        .map(|mut was| {
-            for key in WRITTEN_HERE {
-                was.remove(key);
-            }
-            was
-        })
         .unwrap_or_default();
+    if let Some(written_for) = rest.get("runner").filter(|value| !value.is_null()) {
+        match expected {
+            Owner::Any => {}
+            Owner::Runner(proc)
+                if serde_json::from_value::<BuiltFor>(written_for.clone())
+                    .is_ok_and(|recorded| recorded.is(proc)) => {}
+            Owner::Legacy | Owner::Runner(_) => return Ok(()),
+        }
+    }
+    for key in WRITTEN_HERE {
+        rest.remove(key);
+    }
     let next = OnDisk {
         team: signed.map(|s| s.team.clone()),
         bundle_prefix: signed.and_then(|s| s.bundle_prefix.clone()),

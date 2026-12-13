@@ -1,39 +1,99 @@
 use super::*;
 
-pub(super) fn sweep_recorders(reg: &Option<SimRegistry>, verdicts: &HashMap<&str, Teardown>) {
+use smix_lease::{Lease, Resource, store};
+use smix_simctl::registry::{DeviceKind, RegisteredSim};
+
+const BOOTED_BY_SMIX: Resource = Resource::Booted { by_us: true };
+
+pub(super) fn sweep_recorders(
+    reg: &Option<SimRegistry>,
+    books: &Books,
+    leases: &store::LeaseDir,
+    problems: &mut Vec<String>,
+) {
     println!("=== 4. orphan recorders / motion loops (registered UDIDs only) ===");
-    // Other projects run recordVideo / app-cycling loops on their own sims
-    // too — a bare pattern would kill theirs. Scope by registered UDID.
-    if let Some(reg) = &reg {
-        let sweep = sweep_targets(reg.sims().iter().map(|(alias, sim)| {
-            (
-                alias.as_str(),
-                sim.udid.as_str(),
-                &verdicts[sim.udid.as_str()],
-            )
-        }));
-        for line in &sweep.left_alone {
-            println!("  {line}");
+    let Some(reg) = reg else { return };
+    for (alias, sim) in reg.sims() {
+        let Some(expected) = recorded_boot(books, &sim.udid) else {
+            continue;
+        };
+        let mut authorize = || may_use_boot(leases, alias, &sim.udid, expected, problems);
+        sweep_device_recorders(sim, &mut authorize, pkill);
+    }
+}
+
+fn sweep_device_recorders(
+    sim: &RegisteredSim,
+    authorize: &mut impl FnMut() -> bool,
+    signal: impl Fn(&str, &str, &str) -> bool,
+) {
+    // scope the patterns to the registered device; other projects use the same tools
+    if authorize() {
+        signal(
+            "-INT",
+            &format!("simctl io.*{}.*recordVideo", sim.udid),
+            &format!("recordVideo ({})", sim.device_name),
+        );
+    } else {
+        return;
+    }
+    if authorize() {
+        signal(
+            "-TERM",
+            &format!("simctl launch.*{}.*com.apple.Preferences", sim.udid),
+            &format!("motion loop ({})", sim.device_name),
+        );
+    }
+}
+
+fn recorded_boot<'a>(books: &'a Books, id: &str) -> Option<&'a Lease> {
+    let Ok(facts) = books.get(id)? else {
+        return None;
+    };
+    let lease = &facts.existing.as_ref()?.lease;
+    (lease.device_id.eq_ignore_ascii_case(id) && smix_lease::may_shut_down(Some(lease)))
+        .then_some(lease)
+}
+
+fn boot_refusal(
+    leases: &store::LeaseDir,
+    id: &str,
+    expected: &Lease,
+    refusal: impl FnOnce(&str) -> Option<String>,
+) -> Result<Option<String>, String> {
+    if let Some(why) = refusal(id) {
+        return Ok(Some(why));
+    }
+    let facts = store::collect_facts(leases, id).map_err(|e| unreadable_refusal(leases, id, &e))?;
+    match teardown_verdict(Ok(&facts)) {
+        Teardown::NotOurs => Ok(Some("there is no longer a boot row owned by smix".into())),
+        Teardown::OursButHeld { pid } => Ok(Some(format!("held by live pid {pid}"))),
+        Teardown::Unreadable(why) => Err(why),
+        Teardown::Proceed => {
+            let changed = facts
+                .existing
+                .is_some_and(|current| !same_lease(&current.lease, expected));
+            Ok(changed.then(|| "the lease changed after enumeration".into()))
         }
-        // already on the failure list from step 1, with how to check it
-        for line in &sweep.unreadable {
-            eprintln!("  {line}");
+    }
+}
+
+fn may_use_boot(
+    leases: &store::LeaseDir,
+    alias: &str,
+    id: &str,
+    expected: &Lease,
+    problems: &mut Vec<String>,
+) -> bool {
+    match boot_refusal(leases, id, expected, scope_refusal) {
+        Ok(None) => true,
+        Ok(Some(why)) => {
+            println!("  {alias} ({id}): left alone — {why}");
+            false
         }
-        for sim in reg
-            .sims()
-            .values()
-            .filter(|s| sweep.targets.contains(&s.udid))
-        {
-            pkill(
-                "-INT",
-                &format!("simctl io.*{}.*recordVideo", sim.udid),
-                &format!("recordVideo ({})", sim.device_name),
-            );
-            pkill(
-                "-TERM",
-                &format!("simctl launch.*{}.*com.apple.Preferences", sim.udid),
-                &format!("motion loop ({})", sim.device_name),
-            );
+        Err(why) => {
+            report_problem(problems, why);
+            false
         }
     }
 }
@@ -43,20 +103,23 @@ pub(super) fn sweep_recorders(reg: &Option<SimRegistry>, verdicts: &HashMap<&str
 pub(crate) struct Left {
     /// Ledgers a second sweep would still settle.
     pub(crate) open: Vec<String>,
-    /// Ledgers left alone on purpose: another live process holds the
-    /// device, and whatever it has open there is still open.
+    /// Ledgers on devices held by another live process or a scope.
     pub(crate) held: Vec<String>,
 }
 
 /// Step 1's question, asked after the sweep.
 pub(crate) fn left_open() -> Result<Left, String> {
     let leases = smix_capsule::runner::machine_leases()?;
-    Ok(left(&read_books(&leases, Vec::new())?))
+    Ok(left(&read_books(&leases, Vec::new())?, scope_refusal))
 }
 
-fn left(books: &Books) -> Left {
+fn left(books: &Books, refusal: impl Fn(&str) -> Option<String>) -> Left {
     let mut left = Left::default();
     for (id, facts) in books {
+        if !matches!(facts, Ok(f) if f.existing.is_none()) && refusal(id).is_some() {
+            left.held.push(id.clone());
+            continue;
+        }
         match facts {
             Err(_) => left.open.push(id.clone()),
             Ok(facts) => match &facts.existing {
@@ -69,223 +132,170 @@ fn left(books: &Books) -> Left {
     left
 }
 
-/// The action for one registered device before any platform shutdown or ledger write.
-#[derive(Debug, PartialEq, Eq)]
-enum Shutdown {
-    AlreadyOff,
-    Stop,
-    Leave(String),
-    CannotInspect(String),
-}
-
-fn shutdown_for(
-    alias: &str,
-    id: &str,
-    running: Result<bool, &str>,
-    verdict: &Teardown,
-) -> Shutdown {
-    match running {
-        Ok(false) => Shutdown::AlreadyOff,
-        Err(why) => Shutdown::CannotInspect(format!(
-            "{alias} ({id}) left alone: adb could not say whether it is running: {why}"
-        )),
-        Ok(true) => match verdict {
-            Teardown::Proceed => Shutdown::Stop,
-            Teardown::NotOurs => {
-                Shutdown::Leave(format!("  {alias} ({id}) is up but not ours — left alone"))
-            }
-            Teardown::OursButHeld { pid } => Shutdown::Leave(format!(
-                "  {alias} ({id}) is ours by boot row but pid {pid} is alive on it — left alone"
-            )),
-            Teardown::Unreadable(why) => {
-                Shutdown::Leave(format!("  {alias} ({id}) left alone: {why}"))
-            }
-        },
-    }
-}
-
-#[expect(clippy::needless_borrow, reason = "body kept as it was in run")]
 pub(super) async fn shutdown_registered(
     reg: &Option<SimRegistry>,
-    verdicts: &HashMap<&str, Teardown>,
-    leases: &smix_lease::store::LeaseDir,
+    books: &Books,
+    leases: &store::LeaseDir,
     problems: &mut Vec<String>,
     smix_dir: &Path,
 ) -> Result<(), crate::CliError> {
     println!("=== 5. shutdown registered sims (per-UDID) ===");
-    if let Some(reg) = &reg {
-        let simctl = SimctlClient::new();
-        let devices = simctl
-            .list_devices()
-            .await
-            .map_err(|e| crate::CliError::tool_said(&e, e.to_string()))?;
-        // emulators are not in simctl's list: the ownership rule is the same
-        // for both, only "is it running" and the verb that stops it differ
-        let adb = smix_adb::AdbClient::new();
-        let running_emulators =
-            crate::teardown_gate::running_emulators(adb.devices().await.map_err(|e| e.to_string()));
-        for (alias, sim) in reg.sims() {
-            let is_emulator = sim.kind == smix_simctl::registry::DeviceKind::Emulator;
-            let booted = if is_emulator {
-                running_emulators
-                    .as_ref()
-                    .map(|up| up.contains(&sim.udid))
-                    .map_err(String::as_str)
-            } else {
-                Ok(devices
-                    .iter()
-                    .any(|d| d.udid.eq_ignore_ascii_case(&sim.udid) && d.state == "Booted"))
-            };
-            match shutdown_for(alias, &sim.udid, booted, &verdicts[sim.udid.as_str()]) {
-                Shutdown::Stop => {}
-                Shutdown::AlreadyOff => continue,
-                Shutdown::Leave(line) => {
-                    println!("{line}");
-                    continue;
-                }
-                Shutdown::CannotInspect(why) => {
-                    problems.push(why);
-                    continue;
-                }
-            }
-            if is_emulator {
-                adb.stop_emulator(&sim.udid).await.map_err(|e| {
-                    let said = format!("shutdown {alias} ({}): {e}", sim.udid);
-                    match crate::error::adb_whose(&e) {
-                        Some(cause) => crate::CliError::said(cause, said),
-                        None => crate::CliError::unjudged(
-                            "a typed reason from adb for the emulator it did not stop",
-                            said,
-                        ),
-                    }
-                })?;
-            } else {
-                simctl.shutdown(&sim.udid).await.map_err(|e| {
-                    crate::CliError::tool_said(&e, format!("shutdown {alias} ({}): {e}", sim.udid))
-                })?;
-            }
-            // Once it is off, nobody owes it a shutdown. Leaving the
-            // boot row behind would have the next teardown shut down
-            // a device this workspace never turned on — and would
-            // keep a ledger file alive with nothing left in it worth
-            // acting on.
-            if let Err(e) = smix_lease::store::drop_resource_kind(
-                &leases,
-                &sim.udid,
-                &smix_lease::Resource::Booted { by_us: true },
-            ) {
-                eprintln!("  {}: boot row not cleared: {e}", sim.udid);
-            }
-            crate::sim_shutdown::end_the_keeper(&sim.udid);
-            println!("  shutdown {alias} ({})", sim.udid);
-        }
-    } else {
+    let Some(reg) = reg else {
         println!(
             "  no registry at {} — skipping sim shutdown",
             smix_dir.display()
         );
-    }
-    Ok(())
-}
-
-#[expect(clippy::needless_borrow, reason = "body kept as it was in run")]
-pub(super) fn residue_report(
-    reg: &Option<SimRegistry>,
-    books: &Books,
-    problems: &mut Vec<String>,
-) -> Result<(), crate::CliError> {
-    println!("=== 6. residue report ===");
-    let mut patterns = vec!["xcodebuild.*Smix|smix-server|smix/web.*vite".to_string()];
-    if let Some(reg) = &reg {
-        for sim in reg.sims().values() {
-            patterns.push(format!("simctl io.*{}.*recordVideo", sim.udid));
-        }
-    }
-    let mut lines: Vec<String> = Vec::new();
-    for p in &patterns {
-        let out = smix_lease::query::query(std::process::Command::new("pgrep").args(["-fl", p]))
-            // pgrep could not be started on this machine
-            .map_err(|e| crate::CliError::host(format!("pgrep: {e}")))?;
-        lines.extend(
-            String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .map(str::to_string),
-        );
-    }
-    let mut residue = String::new();
-    let known: std::collections::HashSet<String> = books.keys().cloned().collect();
-    match held_by_others(&books) {
-        Ok(held) => {
-            for r in classify_residue(&lines, &held, &known) {
-                match r {
-                    Residue::Ours(line) => {
-                        residue.push_str(&line);
-                        residue.push('\n');
-                    }
-                    Residue::Held { line, device, pid } => {
-                        println!("  not this sweep's: {device} is held by live pid {pid} — {line}");
-                    }
-                    Residue::Elsewhere { line, device } => {
-                        println!("  not this sweep's: {device} is in none of its books — {line}");
-                    }
+        return Ok(());
+    };
+    let simctl = SimctlClient::new();
+    let devices = simctl
+        .list_devices()
+        .await
+        .map_err(|e| crate::CliError::tool_said(&e, e.to_string()))?;
+    let adb = smix_adb::AdbClient::new();
+    let running_emulators =
+        crate::teardown_gate::running_emulators(adb.devices().await.map_err(|e| e.to_string()));
+    for (alias, sim) in reg.sims() {
+        let Some(expected) = recorded_boot(books, &sim.udid) else {
+            continue;
+        };
+        let booted = match sim.kind {
+            DeviceKind::Emulator => running_emulators
+                .as_ref()
+                .map(|up| up.contains(&sim.udid))
+                .map_err(String::as_str),
+            _ => Ok(devices
+                .iter()
+                .any(|d| d.udid.eq_ignore_ascii_case(&sim.udid) && d.state == "Booted")),
+        };
+        match booted {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(why) => {
+                if may_use_boot(leases, alias, &sim.udid, expected, problems) {
+                    problems.push(format!(
+                        "{alias} ({}) left alone: adb could not say whether it is running: {why}",
+                        sim.udid
+                    ));
                 }
+                continue;
             }
         }
-        // whose these are cannot be told while some holder is unreadable;
-        // the unreadable ledgers are already on the failure list
-        Err(_) => {
-            for line in &lines {
-                println!("  not classified: {line}");
-            }
+        if may_use_boot(leases, alias, &sim.udid, expected, problems) {
+            stop_device(&simctl, &adb, alias, sim).await?;
+            finish_shutdown(leases, alias, &sim.udid, expected, problems);
         }
     }
-    if !residue.is_empty() {
-        problems.push(format!("STILL RUNNING (inspect manually):\n{residue}"));
-    }
-    // what is left is this machine's: a process still running, a ledger
-    // or a runner not settled, a device whose state could not be read
-    if !problems.is_empty() {
-        return Err(crate::CliError::host(format!(
-            "smix down left {} thing(s) alone or unfinished:\n  {}",
-            problems.len(),
-            problems.join("\n  ")
-        )));
-    }
-    println!("clean — no smix residual processes.");
     Ok(())
 }
 
-#[cfg(test)]
-mod c9_shutdown {
-    use super::*;
+async fn stop_device(
+    simctl: &SimctlClient,
+    adb: &smix_adb::AdbClient,
+    alias: &str,
+    sim: &RegisteredSim,
+) -> Result<(), crate::CliError> {
+    if sim.kind == DeviceKind::Emulator {
+        adb.stop_emulator(&sim.udid).await.map_err(|e| {
+            let said = format!("shutdown {alias} ({}): {e}", sim.udid);
+            match crate::error::adb_whose(&e) {
+                Some(cause) => crate::CliError::said(cause, said),
+                None => crate::CliError::unjudged(
+                    "a typed reason from adb for the emulator it did not stop",
+                    said,
+                ),
+            }
+        })
+    } else {
+        simctl.shutdown(&sim.udid).await.map_err(|e| {
+            crate::CliError::tool_said(&e, format!("shutdown {alias} ({}): {e}", sim.udid))
+        })
+    }
+}
 
-    #[test]
-    fn only_a_running_device_we_booted_and_nobody_holds_is_stopped() {
-        let decide = |up, verdict| shutdown_for("alias", "serial", up, &verdict);
-        assert_eq!(decide(Ok(true), Teardown::Proceed), Shutdown::Stop);
-        assert_eq!(decide(Ok(false), Teardown::Proceed), Shutdown::AlreadyOff);
-        for (verdict, detail) in [
-            (Teardown::NotOurs, "not ours"),
-            (Teardown::OursButHeld { pid: 42 }, "pid 42"),
-            (
-                Teardown::Unreadable("broken ledger".into()),
-                "broken ledger",
-            ),
-        ] {
-            assert!(
-                matches!(decide(Ok(true), verdict), Shutdown::Leave(s) if s.contains(detail) && s.contains("alias (serial)"))
-            );
+fn finish_shutdown(
+    leases: &store::LeaseDir,
+    alias: &str,
+    id: &str,
+    expected: &Lease,
+    problems: &mut Vec<String>,
+) {
+    println!("  shutdown {alias} ({id})");
+    if !may_use_boot(leases, alias, id, expected, problems) {
+        return;
+    }
+    if let Err(e) = store::retain_resources(leases, id, |row| row != &BOOTED_BY_SMIX) {
+        eprintln!("  {id}: boot row not cleared: {e}");
+    }
+    if may_act(leases, id, problems) {
+        if let Some(why) = changed_holder(leases, id, expected) {
+            report_problem(problems, why);
+        } else {
+            crate::sim_shutdown::end_the_keeper(id);
         }
-        assert!(
-            matches!(decide(Err("offline"), Teardown::Proceed), Shutdown::CannotInspect(s) if s.contains("offline"))
-        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recorder_signals_require_a_fresh_boot_row_and_scope() {
+        let dir = tempfile::tempdir().expect("disposable ledger directory");
+        let leases = store::LeaseDir::at(dir.path().join("leases"));
+        let sim = RegisteredSim {
+            udid: "RECORDER-DEVICE".into(),
+            device_name: "recorder device".into(),
+            runtime: String::new(),
+            device_type: String::new(),
+            avd_name: None,
+            locale: None,
+            runner_port: None,
+            kind: DeviceKind::Simulator,
+            destructive_opt_in: false,
+        };
+        store::add_resource(&leases, &sim.udid, BOOTED_BY_SMIX).expect("record a boot");
+        let books = read_books(&leases, [sim.udid.clone()]).expect("enumerate");
+        let old = recorded_boot(&books, &sim.udid).expect("initial boot row");
+        let signals = std::cell::RefCell::new(Vec::new());
+        let send = |signal: &str, pattern: &str, _: &str| {
+            signals
+                .borrow_mut()
+                .push((signal.to_string(), pattern.to_string()));
+            store::drop_resource_kind(&leases, &sim.udid, &BOOTED_BY_SMIX)
+                .expect("another teardown removes the boot row between signals");
+            true
+        };
+        let active_scope = std::cell::Cell::new(true);
+        let mut authorize = || {
+            boot_refusal(&leases, &sim.udid, old, |_| {
+                active_scope
+                    .get()
+                    .then(|| "scope acquired after enumeration".into())
+            })
+            .expect("ledger reads")
+            .is_none()
+        };
+        sweep_device_recorders(&sim, &mut authorize, send);
+        assert!(
+            signals.borrow().is_empty(),
+            "the new scope refuses the first signal"
+        );
+        active_scope.set(false);
+        sweep_device_recorders(&sim, &mut authorize, send);
+        assert_eq!(
+            signals.into_inner(),
+            [(
+                "-INT".into(),
+                format!("simctl io.*{}.*recordVideo", sim.udid)
+            )]
+        );
+        assert!(
+            boot_refusal(&leases, &sim.udid, old, |_| None)
+                .is_ok_and(|why| why.is_some_and(|why| why.contains("no longer a boot row")))
+        );
+    }
 
     /// One ledger held by a live process that is not this one, one whose
     /// holder has ended, one this process holds, and a device with none.
@@ -326,7 +336,7 @@ mod tests {
         set_holder(&leases, "DEVICE-ENDED", ended).expect("name the holder");
 
         let books = read_books(&leases, vec!["DEVICE-NONE".to_string()]).expect("read the books");
-        let read = left(&books);
+        let read = left(&books, |_| None);
         stranger.kill().expect("end the stranger this test started");
         stranger.wait().expect("reap");
         assert_eq!(books.len(), 4, "ledgers and devices read");

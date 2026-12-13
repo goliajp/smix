@@ -11,7 +11,8 @@ use smix_lease::holder::{self, Refusal};
 use smix_lease::store::LeaseDir;
 
 use crate::runner::RunnerState;
-use crate::runner_state::{self, Lookup};
+use crate::runner_rows::ForwardEntry;
+use crate::runner_state::{self, Lookup, RecordedRunner};
 
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,17 +66,32 @@ pub fn ios_gate(
     port: u16,
     take_over: bool,
 ) -> Result<Option<RunnerState>, DownError> {
-    let found = runner_state::find(leases, Lookup::Port(port)).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
-    })?;
-    let Some(st) = found else {
+    let Some(st) = ios_recorded_on(leases, port)? else {
         return Ok(None);
     };
-    holder::may_end(holder::foreign_holder(leases, &st.udid), take_over).map_err(|r| match r {
+    ios_runner_holder(leases, port, &st.state.udid, take_over)?;
+    Ok(Some(st.state))
+}
+
+pub(crate) fn ios_recorded_on(
+    leases: &LeaseDir,
+    port: u16,
+) -> Result<Option<RecordedRunner>, DownError> {
+    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|why| {
+        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+    })
+}
+
+pub(crate) fn ios_runner_holder(
+    leases: &LeaseDir,
+    port: u16,
+    udid: &str,
+    take_over: bool,
+) -> Result<(), DownError> {
+    holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
         Refusal::Foreign(h) => DownError::Refused(ios_refusal(port, &h)),
         Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
-    })?;
-    Ok(Some(st))
+    })
 }
 
 /// May `runner down` stop the port forward recorded on `port`, when no
@@ -89,18 +105,52 @@ pub fn ios_forward_gate(
     port: u16,
     take_over: bool,
 ) -> Result<Vec<String>, DownError> {
-    let on = crate::runner_rows::forwards_on(leases, port).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
-    })?;
-    let mut devices = Vec::with_capacity(on.len());
-    for (udid, _) in on {
-        holder::may_end(holder::foreign_holder(leases, &udid), take_over).map_err(|r| match r {
-            Refusal::Foreign(h) => DownError::Refused(ios_forward_refusal(port, &udid, &h)),
-            Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
-        })?;
-        devices.push(udid);
+    Ok(ios_forward_entries_gate(leases, port, take_over)?
+        .into_iter()
+        .map(|entry| entry.udid)
+        .collect())
+}
+
+/// Ledger devices with an iOS forward on this local port.
+#[doc(hidden)]
+pub fn ios_forward_devices(leases: &LeaseDir, port: u16) -> Result<Vec<String>, DownError> {
+    Ok(ios_forwards_on(leases, port)?
+        .into_iter()
+        .map(|entry| entry.udid)
+        .collect())
+}
+
+pub(crate) fn ios_forward_entries_gate(
+    leases: &LeaseDir,
+    port: u16,
+    take_over: bool,
+) -> Result<Vec<ForwardEntry>, DownError> {
+    let entries = ios_forwards_on(leases, port)?;
+    for entry in &entries {
+        ios_forward_holder(leases, port, &entry.udid, take_over)?;
     }
-    Ok(devices)
+    Ok(entries)
+}
+
+pub(crate) fn ios_forwards_on(
+    leases: &LeaseDir,
+    port: u16,
+) -> Result<Vec<ForwardEntry>, DownError> {
+    crate::runner_rows::forward_entries_on(leases, port).map_err(|why| {
+        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+    })
+}
+
+pub(crate) fn ios_forward_holder(
+    leases: &LeaseDir,
+    port: u16,
+    udid: &str,
+    take_over: bool,
+) -> Result<(), DownError> {
+    holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
+        Refusal::Foreign(h) => DownError::Refused(ios_forward_refusal(port, udid, &h)),
+        Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
+    })
 }
 
 /// The refusal `runner down` gives for a port forward on a device

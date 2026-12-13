@@ -10,8 +10,12 @@
 
 use crate::holder_gate::DownError;
 pub use crate::reconcile_failure::CloseFailure;
+use crate::runner::TargetRefusal;
 use smix_lease::{CleanupAction, ProcIdentity};
 use std::time::Duration;
+
+mod supervisor;
+use supervisor::stop_supervisor;
 
 /// What became of one owed close.
 #[derive(Debug)]
@@ -147,7 +151,11 @@ fn stop_recording(path: &str, proc: &ProcIdentity) -> Outcome {
 /// checks the recorded pid is still an `xcodebuild` before signalling it,
 /// so a recycled pid is safe to hand it. The probe here only decides how
 /// to describe what happened.
-fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
+fn stop_runner(
+    port: u16,
+    proc: &ProcIdentity,
+    target_refusal: Option<&TargetRefusal<'_>>,
+) -> Outcome {
     let probe = match smix_lease::holder::probe_checked(proc) {
         Ok(p) => p,
         Err(e) => {
@@ -164,44 +172,30 @@ fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
     // No: reconcile acts on a ledger row, so the runner it is closing
     // is recorded by definition. Anything else on the port is not the
     // session being settled.
-    match crate::runner::down(port) {
-        Ok(()) => Outcome::Closed(format!("runner on port {port}: {how}")),
-        Err(DownError::Refused(e)) => Outcome::Refused(format!("runner on port {port}: {e}")),
-        Err(DownError::Failed(e)) => {
-            Outcome::Failed(CloseFailure::RunnerNotStopped { port, error: e })
+    let held = std::cell::RefCell::new(None);
+    let result = match target_refusal {
+        Some(refusal) => crate::runner::down_guarded(port, &|udid| {
+            let why = refusal(udid)?;
+            held.replace(Some(why.clone()));
+            Some(why)
+        }),
+        None => crate::runner::down(port),
+    };
+    match (held.into_inner(), result) {
+        (None, Ok(())) => Outcome::Closed(format!("runner on port {port}: {how}")),
+        (Some(why), Ok(())) => Outcome::Refused(format!("runner on port {port}: {why}")),
+        (why, Err(DownError::Refused(error))) => {
+            let why = why.map_or(error.clone(), |why| format!("{why}\n{error}"));
+            Outcome::Refused(format!("runner on port {port}: {why}"))
+        }
+        (why, Err(DownError::Failed(error))) => {
+            let error = match why {
+                Some(why) => format!("{error}\n{why}"),
+                None => error,
+            };
+            Outcome::Failed(CloseFailure::RunnerNotStopped { port, error })
         }
     }
-}
-
-/// Stop the supervisor sidecar.
-///
-/// Emitted before the runner it watches, and the order is the whole
-/// point: a supervisor's job is to bring a dead runner back, so stopping
-/// the runner while its supervisor is alive is a teardown that undoes
-/// itself. `runner.rs` learned this once already and cascades the
-/// supervisor first; the ledger encodes the same order so a reconcile
-/// running hours later does not have to rediscover it.
-///
-/// SIGTERM then SIGKILL after 5 s, the same ladder `runner::down` uses.
-fn stop_supervisor(proc: &ProcIdentity) -> Outcome {
-    if let Err(o) = still_the_same(proc) {
-        return o;
-    }
-    let term = crate::runner::signal(proc.pid, "-TERM");
-    if exited_within(proc.pid, Duration::from_secs(5), Duration::from_millis(250)) {
-        return Outcome::Closed(format!("supervisor pid {} stopped", proc.pid));
-    }
-    if let Err(e) = crate::runner::signal(proc.pid, "-9") {
-        return Outcome::Failed(CloseFailure::SupervisorNotKilled {
-            pid: proc.pid,
-            term: term.err(),
-            error: e,
-        });
-    }
-    Outcome::Closed(format!(
-        "supervisor pid {} ignored SIGTERM for 5s — escalated to SIGKILL",
-        proc.pid
-    ))
 }
 
 /// Stop a port forwarder.
@@ -230,9 +224,14 @@ pub(crate) fn stop_port_forward(local_port: u16, proc: &ProcIdentity) -> Outcome
     })
 }
 
-fn shutdown_sim(udid: &str) -> Outcome {
+fn shutdown_sim(udid: &str, refusal: Option<&TargetRefusal<'_>>) -> Outcome {
     if smix_simctl::registry::is_emulator_serial(udid) {
-        return crate::reconcile_android::shutdown_emulator(udid);
+        return crate::reconcile_android::shutdown_emulator(udid, || {
+            refusal.and_then(|check| check(udid))
+        });
+    }
+    if let Some(why) = refusal.and_then(|check| check(udid)) {
+        return Outcome::Refused(why);
     }
     use smix_simctl::blocking::ShutdownOutcome;
     match smix_simctl::blocking::shutdown(udid) {
@@ -283,13 +282,41 @@ pub fn execute_with(
 }
 
 fn close(action: &CleanupAction) -> Outcome {
+    close_action(action, None, None)
+}
+
+/// Execute one cleanup action with the ledger's device available to actions
+/// that carry only a process identity. Checks that resolve their own device
+/// ask about the device they actually act on.
+#[doc(hidden)]
+pub fn execute_guarded_action_for(
+    action: &CleanupAction,
+    ledger_id: &str,
+    refusal: &dyn Fn(&str) -> Option<String>,
+) -> Outcome {
+    close_action(action, Some(ledger_id), Some(refusal))
+}
+
+fn close_action(
+    action: &CleanupAction,
+    ledger_id: Option<&str>,
+    target_refusal: Option<&TargetRefusal<'_>>,
+) -> Outcome {
     match action {
         CleanupAction::StopRecording { path, proc } => stop_recording(path, proc),
-        CleanupAction::StopRunner { port, proc } => stop_runner(*port, proc),
-        CleanupAction::StopSupervisor { proc } => stop_supervisor(proc),
+        CleanupAction::StopRunner { port, proc } => stop_runner(*port, proc, target_refusal),
+        CleanupAction::StopSupervisor { proc } => {
+            stop_supervisor(proc, || target_refusal?(ledger_id?))
+        }
         CleanupAction::StopPortForward { local_port, proc } => stop_port_forward(*local_port, proc),
         CleanupAction::StopAndroidRunner { port, serial, proc } => {
-            crate::reconcile_android::stop_android_runner(*port, serial, proc)
+            if let Some(why) = target_refusal.and_then(|check| check(serial)) {
+                Outcome::Refused(why)
+            } else {
+                crate::reconcile_android::stop_android_runner(*port, serial, proc, || {
+                    target_refusal.and_then(|check| check(serial))
+                })
+            }
         }
         // Failed, not Skipped: `is_ok` is what a caller reads to
         // decide the teardown finished, and a device still holding
@@ -302,7 +329,15 @@ fn close(action: &CleanupAction) -> Outcome {
         CleanupAction::RemoveReversePort {
             serial,
             device_port,
-        } => crate::reconcile_android::remove_reverse_port(serial, *device_port),
+        } => {
+            if let Some(why) = target_refusal.and_then(|check| check(serial)) {
+                Outcome::Refused(why)
+            } else {
+                crate::reconcile_android::remove_reverse_port(serial, *device_port, || {
+                    target_refusal.and_then(|check| check(serial))
+                })
+            }
+        }
         CleanupAction::RestoreEnvironment { device_id, changes } => {
             let failed =
                 smix_target::environment::restore(device_id, changes, &smix_adb::std_command);
@@ -322,7 +357,7 @@ fn close(action: &CleanupAction) -> Outcome {
                 }),
             }
         }
-        CleanupAction::ShutdownSim { udid } => shutdown_sim(udid),
+        CleanupAction::ShutdownSim { udid } => shutdown_sim(udid, target_refusal),
     }
 }
 

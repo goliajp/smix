@@ -10,7 +10,7 @@
 use crate::holder_gate::DownError;
 use crate::runner_rows::{
     forget_runner_lease, forget_runner_row, record_forward_lease, record_runner_lease,
-    record_supervisor_lease, stop_forwards,
+    record_supervisor_lease,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

@@ -455,7 +455,7 @@ nothing, so there is nothing to read back`.
 | `lease reconcile` | the ledger, judged again, is free: nothing is owed and nobody holds it. False when closes are still owed, when a live process holds the device, and when a runner left serving is recorded for the next command to adopt | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed |
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
-| `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
+| `down` | no ledger is left that a second `smix down` would still have to settle. Devices held by another live process or protected by a scope are left alone | `after.ledgers`: the ones still open; `after.held`: the ones left to their process or scope holder |
 | `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`; when something could not be closed (exit 1), `steps`: one `{ "step", "cause", "message" }` for each, in the order they failed, `step` the kind of close (`booted`, `runner`, `reversePort`, …), `ledger` or `owners` for a file of this machine that could not be read, `holder` for a holder whose process could not be read, and `message` the line text mode prints for it; `message` of the result is `<owner>: <n> resource(s) could not be closed; each is listed in steps with its own cause and words`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
 
 These never read back. `why` is word for word:
@@ -1601,7 +1601,10 @@ Wait for it to finish, or say `--take-over` to stop it deliberately.
 ```
 
 `smix down` names such a runner and leaves it, and goes on with the rest of
-the sweep. `smix runner cycle` does not ask whose run it is: it brings the
+the sweep. It also reports devices protected by a lease scope and leaves
+their ledger, recorder, runner, forward, and boot state alone. A protected
+device on the requested runner port leaves the rest of the sweep eligible
+to proceed. `smix runner cycle` does not ask whose run it is: it brings the
 same runner back on the same simulator and port, for whoever is driving it.
 
 A holder whose process has exited is not a holder, so the ordinary teardown
@@ -2124,6 +2127,8 @@ smix lease migrate --from <DIR>  # fold a checkout's old ledgers and registry in
 A session counts as live while anything it started is still running, even
 after the command that started it has exited, which is the normal state
 once `smix runner up` returns.
+When the device's scope does not authorize the caller, `reconcile` reports
+the scope refusal and exits 7.
 
 Two things it will not do, both deliberate:
 
@@ -2463,6 +2468,9 @@ or a device whose holder is still running, which gives up nothing — closing
 a runner under a live command pulls it out from under work in progress.
 Simulator runtimes and images belong to the machine and are never touched.
 The exit code is 1 when something of the owner's could not be closed.
+For both owner and orphan cleanup, a device protected by a scope is
+reported and left alone. Cleanup continues with the other devices. This
+also applies to the orphan reclamation before `smix sim boot`.
 
 ```bash
 smix cleanup --orphans --dry-run          # devices left behind, listed
@@ -2523,6 +2531,7 @@ kept, not only those two. `reason` is one of:
 | `reason` | The row was kept because | Fails the command |
 |---|---|---|
 | `holder-running` | the process that holds the device still runs | no |
+| `scope-protected` | the device's scope does not authorize this command | no |
 | `not-running` | the simulator or emulator is off | no |
 | `physical` | it is a registered physical device | no |
 | `kind-unknown` | nothing says what kind of device it is | no |

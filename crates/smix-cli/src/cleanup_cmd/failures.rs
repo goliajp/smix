@@ -103,7 +103,9 @@ fn reverse_party(error: &ReverseError) -> Option<Cause> {
 
 fn stop_party(error: &StopError) -> Option<Cause> {
     match error {
-        StopError::NoAdb(_) | StopError::KillNotRun(_) => Some(Cause::Host),
+        StopError::NoAdb(_) | StopError::KillNotRun(_) | StopError::NotAuthorized(_) => {
+            Some(Cause::Host)
+        }
         StopError::NotListed { why, .. } | StopError::NotListedAfterKill { why, .. } => {
             inventory_party(why)
         }

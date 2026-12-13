@@ -197,15 +197,30 @@ pub fn retain_resources(
     device_id: &str,
     keep: impl Fn(&Resource) -> bool,
 ) -> Result<(), LeaseError> {
+    retain_resources_if(dir, device_id, |_| true, keep).map(|_| ())
+}
+
+/// Apply [`retain_resources`] only if the lease read for editing still
+/// passes `matches`. Returns false when the lease is absent or changed.
+pub fn retain_resources_if(
+    dir: &LeaseDir,
+    device_id: &str,
+    matches: impl FnOnce(&Lease) -> bool,
+    keep: impl Fn(&Resource) -> bool,
+) -> Result<bool, LeaseError> {
     let Some(mut lease) = read(dir, device_id)? else {
-        return Ok(());
+        return Ok(false);
     };
+    if !matches(&lease) {
+        return Ok(false);
+    }
     lease.resources.retain(|row| row.known().is_none_or(&keep));
     if worth_keeping(&lease) {
         write(dir, &lease)
     } else {
         remove(dir, device_id)
-    }
+    }?;
+    Ok(true)
 }
 
 /// Forget every process-backed row, keeping the device's boot state.

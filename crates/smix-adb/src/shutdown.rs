@@ -52,6 +52,9 @@ pub enum StopError {
         /// Why the list was not read.
         why: InventoryError,
     },
+    /// The caller no longer has permission to send the stop.
+    #[error("{0}")]
+    NotAuthorized(String),
     /// `adb emu kill` could not be started.
     #[error("could not run adb emu kill: {0}")]
     KillNotRun(io::Error),
@@ -85,14 +88,30 @@ pub enum StopError {
 ///
 /// Each place that gives up is its own [`StopError`].
 pub fn stop_if_listed(serial: &str) -> Result<Stop, StopError> {
+    stop_if_listed_guarded(serial, || None)
+}
+
+/// Stop the emulator after checking the caller's permission again, once
+/// inventory has established that a stop still needs to be sent.
+///
+/// # Errors
+///
+/// Propagates shutdown errors and a refusal from `refusal`.
+pub fn stop_if_listed_guarded(
+    serial: &str,
+    refusal: impl FnOnce() -> Option<String>,
+) -> Result<Stop, StopError> {
     if !listed(serial).map_err(|why| StopError::NotListed {
         serial: serial.to_string(),
         why,
     })? {
         return Ok(Stop::AlreadyStopped);
     }
-    let out = crate::std_command()
-        .map_err(StopError::NoAdb)?
+    let mut adb = crate::std_command().map_err(StopError::NoAdb)?;
+    if let Some(why) = refusal() {
+        return Err(StopError::NotAuthorized(why));
+    }
+    let out = adb
         .args(["-s", serial, "emu", "kill"])
         .output()
         .map_err(StopError::KillNotRun)?;

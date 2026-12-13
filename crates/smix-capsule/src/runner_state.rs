@@ -14,6 +14,7 @@
 //! looked up by port or device. What the checkout still holds is read
 //! only to be cited when a refusal needs it ([`legacy_evidence`]).
 
+use smix_lease::{Lease, ProcIdentity, Resource};
 use std::path::Path;
 
 use crate::runner::RunnerState;
@@ -62,13 +63,26 @@ pub fn find(
     leases: &smix_lease::store::LeaseDir,
     by: Lookup<'_>,
 ) -> Result<Option<RunnerState>, String> {
+    Ok(find_recorded(leases, by)?.map(|recorded| recorded.state))
+}
+
+pub(crate) struct RecordedRunner {
+    pub state: RunnerState,
+    pub lease: Lease,
+    pub proc: ProcIdentity,
+}
+
+pub(crate) fn find_recorded(
+    leases: &smix_lease::store::LeaseDir,
+    by: Lookup<'_>,
+) -> Result<Option<RecordedRunner>, String> {
     let devices = match by {
         Lookup::Device(id) => vec![id.to_string()],
         Lookup::Port(_) => leases
             .device_ids()
             .map_err(|e| format!("list the device ledgers: {e}"))?,
     };
-    let mut found: Vec<(RunnerState, smix_lease::ProcIdentity)> = Vec::new();
+    let mut found = Vec::new();
     for device in &devices {
         let Some(lease) = smix_lease::store::read(leases, device)
             .map_err(|e| format!("read the ledger for {device}: {e}"))?
@@ -83,33 +97,33 @@ pub fn find(
         {
             continue;
         }
-        found.push((state, proc));
+        found.push(RecordedRunner { state, lease, proc });
     }
     if found.len() > 1 {
         let mut live = Vec::new();
-        for (state, proc) in found {
-            match smix_lease::holder::probe_checked(&proc) {
-                Ok(p) if p.identity_matches => live.push((state, proc)),
+        for recorded in found {
+            match smix_lease::holder::probe_checked(&recorded.proc) {
+                Ok(p) if p.identity_matches => live.push(recorded),
                 Ok(_) => {}
                 Err(e) => {
+                    let state = recorded.state;
                     return Err(format!(
                         "the ledger has more than one runner on one port, and whether the one \
                          on {} (pid {}) is still running could not be read: {e}; \
                          `ps -o pid,lstart,command -p {}` checks it by hand",
-                        state.udid, proc.pid, proc.pid
+                        state.udid, state.pid, state.pid
                     ));
                 }
             }
         }
         found = live;
     }
-    let mut found: Vec<RunnerState> = found.into_iter().map(|(state, _)| state).collect();
     match found.len() {
         0 | 1 => Ok(found.pop()),
         _ => {
             let named: Vec<String> = found
                 .iter()
-                .map(|s| format!("{} (pid {})", s.udid, s.pid))
+                .map(|r| format!("{} (pid {})", r.state.udid, r.state.pid))
                 .collect();
             Err(format!(
                 "the ledger has {} running runners on one port: {} — a port is held by \
@@ -124,42 +138,47 @@ pub fn find(
 
 /// The runner a lease records, with its supervisor if it has one, and
 /// the process the row says it is.
-fn runner_of(lease: &smix_lease::Lease) -> Option<(RunnerState, smix_lease::ProcIdentity)> {
+fn runner_of(lease: &Lease) -> Option<(RunnerState, ProcIdentity)> {
+    let [
+        Some(Resource::Runner {
+            port,
+            proc,
+            bundle,
+            log,
+        }),
+        supervisor,
+    ] = runner_rows(lease)
+    else {
+        return None;
+    };
+    let supervisor_pid = match supervisor {
+        Some(Resource::Supervisor { proc }) => Some(proc.pid),
+        _ => None,
+    };
+    Some((
+        RunnerState {
+            pid: proc.pid,
+            udid: lease.device_id.clone(),
+            port: *port,
+            log: log.as_ref().map(std::path::PathBuf::from),
+            bundle: bundle.clone(),
+            supervisor_pid,
+        },
+        proc.clone(),
+    ))
+}
+
+pub(crate) fn runner_rows(lease: &Lease) -> [Option<&Resource>; 2] {
     let mut runner = None;
-    let mut supervisor_pid = None;
-    for r in lease.known_resources() {
-        match r {
-            smix_lease::Resource::Runner {
-                port,
-                proc,
-                bundle,
-                log,
-            } => {
-                runner = Some((
-                    RunnerState {
-                        pid: proc.pid,
-                        udid: lease.device_id.clone(),
-                        port: *port,
-                        log: log.as_ref().map(std::path::PathBuf::from),
-                        bundle: bundle.clone(),
-                        supervisor_pid: None,
-                    },
-                    proc.clone(),
-                ));
-            }
-            smix_lease::Resource::Supervisor { proc } => supervisor_pid = Some(proc.pid),
+    let mut supervisor = None;
+    for row in lease.known_resources() {
+        match row {
+            Resource::Runner { .. } => runner = Some(row),
+            Resource::Supervisor { .. } => supervisor = Some(row),
             _ => {}
         }
     }
-    runner.map(|(st, proc)| {
-        (
-            RunnerState {
-                supervisor_pid,
-                ..st
-            },
-            proc,
-        )
-    })
+    [runner, supervisor]
 }
 
 /// What the checkout's old runner record says, for a refusal to cite.

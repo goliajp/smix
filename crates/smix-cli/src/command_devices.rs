@@ -47,9 +47,22 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         | Cmd::Doctor { .. }
         | Cmd::Bench { .. }
         | Cmd::Guard { .. }
-        | Cmd::Lease { .. }
         | Cmd::Migrate { .. }
         | Cmd::Annotate { .. } => Touches::Nothing,
+        Cmd::Lease { action } => match action {
+            crate::lease_action::LeaseAction::Reconcile { device } => {
+                Touches::Devices(vec![device])
+            }
+            crate::lease_action::LeaseAction::Status { .. }
+            | crate::lease_action::LeaseAction::Claim { .. }
+            | crate::lease_action::LeaseAction::Release { .. }
+            | crate::lease_action::LeaseAction::Acquire(_)
+            | crate::lease_action::LeaseAction::Renew { .. }
+            | crate::lease_action::LeaseAction::Scope { .. }
+            | crate::lease_action::LeaseAction::Migrate { .. }
+            | crate::lease_action::LeaseAction::Prune { .. }
+            | crate::lease_action::LeaseAction::History { .. } => Touches::Nothing,
+        },
         Cmd::Diagnostic { action } => match action {
             DiagnosticAction::Store { .. } => Touches::Nothing,
             DiagnosticAction::Dump { runner_port, .. } => runner(None, *runner_port),
@@ -85,7 +98,7 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
             RunnerAction::Supervise { runner_port, .. } => runner(None, *runner_port),
             RunnerAction::Install { .. } => Touches::Nothing,
         },
-        Cmd::Down { runner_port } => runner(None, *runner_port),
+        Cmd::Down { .. } => Touches::Nothing,
         Cmd::Record { action } => match action {
             RecordAction::Start { device, .. }
             | RecordAction::Stop { device }
@@ -372,7 +385,6 @@ mod tests {
         "sim budget",
         "sim resolve",
         "lease status",
-        "lease reconcile",
         "lease claim",
         "lease release",
         "status",
