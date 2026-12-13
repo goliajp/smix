@@ -549,7 +549,12 @@ On an Android emulator, a boot that never finishes fails with exit 1 and
 prints no `booted:`: the device does not come up within 180 s, as in 26,
 or, new in 27, it no longer answers as booted with the same boot id once
 smix's own calls on it (the unlock, the default settings) are done. 26
-printed `booted:` without that last read and exited 0.
+printed `booted:` without that last read and exited 0. Its
+`verified: true` also says, new in 27, that `dumpsys power` and
+`dumpsys window` each answered while the boot held, before smix's own
+calls; the boot waits for them up to its 180 s, and one that has not
+answered by then leaves the boot `verified: false` naming it, with
+`booted:` printed and exit 0. 26 read neither service.
 
 **Lines that moved or changed.** A script that reads smix's text:
 

@@ -220,9 +220,9 @@ pub(crate) async fn boot_sim(
                 .wait_for_boot(&udid, std::time::Duration::from_secs(180))
                 .await;
             match ready {
-                Ok(boot_id) => {
+                Ok(held) => {
                     unrecorded = boot_record::record_emulator_process(&udid, &avd, &console);
-                    Ok(boot_id)
+                    Ok(held)
                 }
                 Err(e) => {
                     let stopped = match adb.stop_emulator(&udid).await {

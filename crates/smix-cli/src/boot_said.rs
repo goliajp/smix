@@ -19,27 +19,26 @@ const FOUND_BOOTING: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// The boot id of an emulator found running, read before smix makes any
 /// call of its own on it. One that has not finished booting (another
-/// session started it a moment ago) is waited for like one smix started:
-/// an unlock or a settings write on a system still coming up is lost.
-pub(crate) async fn boot_id_now(serial: &str) -> Result<String, CliError> {
+/// session started it a moment ago), or whose system services do not
+/// answer yet, is waited for like one smix started: an unlock or a
+/// settings write on a system still coming up is lost.
+pub(crate) async fn boot_id_now(serial: &str) -> Result<smix_adb::Held, CliError> {
     let adb = smix_adb::AdbClient::new();
     match adb.boot_reading(serial).await {
         Ok(smix_adb::BootReading::Answer {
             booted: true,
             boot_id,
-        }) => Ok(boot_id),
-        Ok(smix_adb::BootReading::Answer { booted: false, .. }) => {
-            // the wait fails one way: the device never held a finished boot
-            adb.wait_for_boot(serial, FOUND_BOOTING).await.map_err(|e| {
-                CliError::said(
-                    Cause::Device,
-                    format!(
-                        "{serial} is listed by adb and had not finished booting {}s later: {e}",
-                        FOUND_BOOTING.as_secs()
-                    ),
-                )
-            })
+        }) => {
+            let unanswered = adb.unanswered_services(serial).await;
+            if unanswered.is_empty() {
+                return Ok(smix_adb::Held {
+                    boot_id,
+                    unanswered,
+                });
+            }
+            wait_found(&adb, serial).await
         }
+        Ok(smix_adb::BootReading::Answer { booted: false, .. }) => wait_found(&adb, serial).await,
         Ok(smix_adb::BootReading::NoAnswer) => Err(CliError::said(
             Cause::Device,
             format!("{serial} is listed by adb and gave no boot id when asked"),
@@ -53,6 +52,44 @@ pub(crate) async fn boot_id_now(serial: &str) -> Result<String, CliError> {
     }
 }
 
+/// Wait for an emulator found running as for one smix started.
+async fn wait_found(adb: &smix_adb::AdbClient, serial: &str) -> Result<smix_adb::Held, CliError> {
+    // the wait fails one way: the device never held a finished boot
+    adb.wait_for_boot(serial, FOUND_BOOTING).await.map_err(|e| {
+        CliError::said(
+            Cause::Device,
+            format!(
+                "{serial} is listed by adb and had not finished booting {}s later: {e}",
+                FOUND_BOOTING.as_secs()
+            ),
+        )
+    })
+}
+
+/// `verified` of a boot that held and answered as the same kernel after
+/// smix's own calls: as asked once every service the wait asks answered,
+/// otherwise not read, naming the ones that did not.
+fn services_said(
+    device: &str,
+    serial: &str,
+    unanswered: &[smix_adb::Service],
+    reading: &smix_adb::BootReading,
+) -> Verified {
+    if unanswered.is_empty() {
+        return Verified::read_as_asked(reading);
+    }
+    let named: Vec<String> = unanswered
+        .iter()
+        .map(|s| format!("`dumpsys {}`", s.name()))
+        .collect();
+    Verified::unread(format!(
+        "{serial} held a finished boot and {} did not answer before the boot's time ran \
+         out, so the system services commands go through may not be up; \
+         `smix sim boot --device {device}` asks again",
+        named.join(" and ")
+    ))
+}
+
 /// Why a device that came up is not reported as booted: one of smix's own
 /// calls on it failed. The device was not stopped, and the sentence says so.
 fn own_call_failed(id: &str, what: &str, e: &dyn std::fmt::Display) -> String {
@@ -64,8 +101,8 @@ fn own_call_failed(id: &str, what: &str, e: &dyn std::fmt::Display) -> String {
 
 /// What the boot of an emulator left to say once it is up.
 pub(crate) struct Booted {
-    /// The boot id it answered with, or why it did not come up.
-    pub(crate) seen: Result<String, CliError>,
+    /// The boot it held, or why it did not come up.
+    pub(crate) seen: Result<smix_adb::Held, CliError>,
     /// Why the process of an emulator smix started was not recorded.
     pub(crate) unrecorded: Option<String>,
 }
@@ -113,7 +150,7 @@ pub(crate) async fn finish_emulator(
     let read = smix_adb::AdbClient::new().boot_reading(serial).await;
     let held = match &read {
         // the device reads as another boot, or as none
-        Ok(reading) => smix_adb::same_boot(&seen, reading)
+        Ok(reading) => smix_adb::same_boot(&seen.boot_id, reading)
             .map(|()| reading)
             .map_err(|why| CliError::said(Cause::Device, again(why))),
         Err(e) => Err(CliError::adb_said(
@@ -124,13 +161,12 @@ pub(crate) async fn finish_emulator(
     match held {
         Ok(reading) => {
             println!("booted: {serial}");
-            let mut after = fields!({ "bootId": seen });
+            let verified = services_said(device, serial, &seen.unanswered, reading);
+            let mut after = fields!({ "bootId": seen.boot_id });
             if let Some(why) = avd_unread {
                 after.insert("avdUnread".into(), why.into());
             }
-            let result = changes::SIM_BOOT
-                .done(acted_on, Verified::read_as_asked(reading))
-                .after(&after);
+            let result = changes::SIM_BOOT.done(acted_on, verified).after(&after);
             with_unrecorded(result, unrecorded).print();
             Ok(ExitCode::SUCCESS)
         }

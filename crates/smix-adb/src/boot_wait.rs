@@ -64,8 +64,9 @@ impl Service {
     /// service: <name>`.
     #[must_use]
     pub fn answered_in(self, out: &str) -> bool {
-        let _ = out;
-        true
+        let out = out.to_ascii_lowercase();
+        let name = self.name();
+        out.contains(&format!("{name} manager")) || out.contains(&format!("dumpsys {name}"))
     }
 }
 
@@ -83,6 +84,9 @@ pub struct Held {
 #[derive(Debug, Default)]
 pub struct Steadiness {
     run: Option<(Instant, String)>,
+    // services that answered under the run; an answer from a kernel that
+    // has since restarted says nothing of the one running now
+    heard: Vec<Service>,
 }
 
 impl Steadiness {
@@ -97,7 +101,10 @@ impl Steadiness {
             } => {
                 match &self.run {
                     Some((_, id)) if id == boot_id => {}
-                    _ => self.run = Some((at, boot_id.clone())),
+                    _ => {
+                        self.run = Some((at, boot_id.clone()));
+                        self.heard.clear();
+                    }
                 }
                 self.run
                     .as_ref()
@@ -105,6 +112,7 @@ impl Steadiness {
             }
             BootReading::Answer { booted: false, .. } | BootReading::NoAnswer => {
                 self.run = None;
+                self.heard.clear();
                 false
             }
         }
@@ -112,14 +120,22 @@ impl Steadiness {
 
     /// `service` answered after the latest reading.
     pub fn heard(&mut self, service: Service) {
-        let _ = service;
+        if self.run.is_some() && !self.heard.contains(&service) {
+            self.heard.push(service);
+        }
     }
 
     /// The services that have not answered under the current run; none
     /// while there is no run, as a device not booted is not asked.
     #[must_use]
     pub fn unheard(&self) -> Vec<Service> {
-        Vec::new()
+        if self.run.is_none() {
+            return Vec::new();
+        }
+        Service::ALL
+            .into_iter()
+            .filter(|s| !self.heard.contains(s))
+            .collect()
     }
 
     /// Whether the wait hands the device on after the reading `observe`
@@ -128,8 +144,8 @@ impl Steadiness {
     /// it waits on.
     #[must_use]
     pub fn hand_on(&self, held: bool, out_of_time: bool) -> Option<Vec<Service>> {
-        let _ = out_of_time;
-        held.then(Vec::new)
+        let unheard = self.unheard();
+        (held && (unheard.is_empty() || out_of_time)).then_some(unheard)
     }
 }
 
@@ -197,14 +213,30 @@ impl AdbClient {
             .is_ok_and(|(out, _)| service.answered_in(&out))
     }
 
+    /// The services that do not answer now, each asked once, in
+    /// [`Service::ALL`]'s order.
+    pub async fn unanswered_services(&self, serial: &str) -> Vec<Service> {
+        let mut unanswered = Vec::new();
+        for service in Service::ALL {
+            if !self.service_answers(serial, service).await {
+                unanswered.push(service);
+            }
+        }
+        unanswered
+    }
+
     /// Poll until Android has said it finished booting, from one kernel,
-    /// for `STEADY_FOR` without a break; the answer is that kernel's boot
-    /// id.
+    /// for `STEADY_FOR` without a break, and every [`Service`] has answered
+    /// under that kernel; the answer is that kernel's boot id. When the
+    /// boot holds and a service has not answered by `within`, the device
+    /// is handed on naming it.
     ///
     /// Not the first `sys.boot_completed=1`: after a snapshot restore the
     /// kernel may restart seconds later, and a command sent in between
-    /// fails in ways that read like the app's fault.
-    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<String, AdbError> {
+    /// fails in ways that read like the app's fault. The services are
+    /// asked during the same readings, so one that is up costs the wait no
+    /// more than its read.
+    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<Held, AdbError> {
         let deadline = wait::Deadline::after(within);
         let mut steady = Steadiness::default();
         loop {
@@ -219,10 +251,13 @@ impl AdbClient {
                     steady.heard(service);
                 }
             }
-            if steady.hand_on(held, deadline.passed_by(look)).is_some()
+            if let Some(unanswered) = steady.hand_on(held, deadline.passed_by(look))
                 && let BootReading::Answer { boot_id, .. } = &reading
             {
-                return Ok(boot_id.clone());
+                return Ok(Held {
+                    boot_id: boot_id.clone(),
+                    unanswered,
+                });
             }
             if deadline.passed_by(look) {
                 return Err(AdbError::Malformed {

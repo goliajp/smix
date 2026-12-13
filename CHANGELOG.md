@@ -996,6 +996,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
     boot that came up fails the command. A simulator whose last read is not
     `Booted` prints the line, exits 0 and is `verified: false`. An emulator
     found running and not yet booted is waited for, up to 180 s.
+  - **An Android `sim boot` is `verified: true` only once the system
+    services answer.** While the emulator holds its boot, `dumpsys power`
+    and `dumpsys window` are each asked until they answer with their own
+    dump under that boot id, before smix's own calls; an emulator found
+    running whose services do not answer at once is waited for like one
+    still booting. A boot that held while one of them had not answered
+    when its 180 s ran out says `ok: true, verified: false`, and `why`
+    names the service. Before, `verified: true` rested only on the boot
+    reading, and `dumpsys power` or `dumpsys window` could fail right
+    after it.
   - **The commands that change what this machine holds read it again.**
     `runner up`, `runner cycle` and `runner down` read the device's ledger
     and ask the port's `/health` (`answers` is `null` for a port that
