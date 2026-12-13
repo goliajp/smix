@@ -357,7 +357,9 @@ pub(super) fn reason_of(verb: &str) -> &'static str {
         .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
     match row.readback {
         changes::Readback::Unread(why) | changes::Readback::InPart(why) => why,
-        changes::Readback::Read => panic!("`{verb}` is read back and has no reason"),
+        changes::Readback::Read | changes::Readback::ReadAt(_) => {
+            panic!("`{verb}` is read back and has no reason")
+        }
     }
 }
 

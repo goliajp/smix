@@ -17,6 +17,9 @@ use std::path::Path;
 )]
 #[path = "../../src/outcome/changes.rs"]
 pub(super) mod changes;
+#[allow(dead_code, reason = "the table names its words; the tests read them")]
+#[path = "../../src/outcome/read_from.rs"]
+pub(super) mod read_from;
 #[path = "result_call_sites.rs"]
 mod result_call_sites;
 
@@ -48,7 +51,12 @@ const HANDS_THROUGH: &str = "sim exec";
 fn the_table_names_every_command_that_changes_state_once() {
     assert_eq!(ALL.len(), 71, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 50, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 43, "read back");
+    assert_eq!(
+        count(|r| matches!(r, Readback::ReadAt(_))),
+        7,
+        "read back where a setting the command wrote is kept"
+    );
     assert_eq!(
         count(|r| matches!(r, Readback::Unread(_))),
         17,
@@ -148,7 +156,7 @@ pub(super) fn reason_of(verb: &str) -> &'static str {
         .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
     match row.readback {
         Readback::Unread(why) | Readback::InPart(why) => why,
-        Readback::Read => panic!("`{verb}` is read back and has no reason"),
+        Readback::Read | Readback::ReadAt(_) => panic!("`{verb}` is read back and has no reason"),
     }
 }
 

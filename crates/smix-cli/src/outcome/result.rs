@@ -1,7 +1,7 @@
 //! What a command that changes state prints with `--json`: whether it did
 //! what was asked, and whether what it changed was read back.
 
-use super::changes::{Read, ReadInPart, Unread};
+use super::changes::{Read, ReadAt, ReadInPart, Unread};
 pub(crate) use super::verified::Verified;
 use super::{ExitAsked, Fields};
 use serde::Serialize;
@@ -107,6 +107,14 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
 impl Read {
     /// The command did what was asked; `verified` is what reading it back
     /// found. `device` is `None` for a command that acts on no device.
+    pub(crate) fn done(&self, device: Option<Device>, verified: Verified) -> Outcome {
+        done(self.verb(), device, verified, false)
+    }
+}
+
+impl ReadAt {
+    /// The command did what was asked; `verified` is what reading back the
+    /// setting it wrote found.
     pub(crate) fn done(&self, device: Option<Device>, verified: Verified) -> Outcome {
         done(self.verb(), device, verified, false)
     }
