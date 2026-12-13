@@ -174,7 +174,10 @@ fn a_stop_is_not_read_back_when_the_ledger_was_unreadable_before_it() {
     let unread = known_before(Some("not JSON"), Verified::read_in_a_test());
     assert!(why(&unread).contains("before the runner was stopped"));
     assert!(why(&unread).contains("not JSON"));
-    let other = known_before(Some("not JSON"), Verified::No("the row is there".into()));
+    let other = known_before(
+        Some("not JSON"),
+        Verified::differs(Cause::Smix, ReadValue::flag(true), "the row is there"),
+    );
     assert_eq!(why(&other), "the row is there");
 }
 

@@ -185,7 +185,7 @@ pub(crate) async fn finish_simulator(
 fn not_said(device: Option<Device>, error: CliError, unrecorded: Option<&str>) -> CliError {
     let why = error.to_string();
     let result = changes::SIM_BOOT
-        .done(device, Verified::No(why.clone()))
+        .done(device, Verified::unread(why.clone()))
         .failed(error.whose(), why);
     with_unrecorded(result, unrecorded).noted().print();
     error

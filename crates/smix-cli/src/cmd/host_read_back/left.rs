@@ -54,7 +54,7 @@ pub(crate) fn runner_left(id: &str, left: &Left) -> Object {
 /// The result of a `runner up` on `id` that failed with `why`.
 pub(crate) fn runner_up_failed(id: &str, why: String, cause: Cause, left: &Left) -> Outcome {
     changes::RUNNER_UP
-        .done(device(id), Verified::No(why.clone()))
+        .done(device(id), Verified::unread(why.clone()))
         .failed(cause, why)
         .noted()
         .with(&runner_left(id, left))

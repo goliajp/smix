@@ -2,12 +2,14 @@
 
 use crate::cmd::host_read_back::Object;
 use crate::outcome::{Verified, changes, fields};
+use smix_error::Cause;
 use smix_lease::scope::{Hold, Scope, ScopeDir};
+use smix_runner_wire::ReadValue;
 
 fn unreadable(e: &str) -> (Option<Object>, Verified) {
     (
         None,
-        Verified::No(format!(
+        Verified::unread(format!(
             "the scope's file could not be read afterwards: {e}"
         )),
     )
@@ -23,7 +25,11 @@ fn held(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verified)
     match &scope.holder {
         None => (
             Some(fields!({ "holder": null })),
-            Verified::No("the scope's file names no holder".into()),
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::flag(false),
+                "the scope's file names no holder",
+            ),
         ),
         Some(hold) => {
             let after = fields!({
@@ -36,10 +42,14 @@ fn held(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verified)
             let verified = if hold.holder == holder {
                 Verified::read_as_asked(&hold.holder)
             } else {
-                Verified::No(format!(
-                    "the scope's file names {} as its holder, not {holder}",
-                    hold.holder
-                ))
+                Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(hold.holder.as_str().into()),
+                    format!(
+                        "the scope's file names {} as its holder, not {holder}",
+                        hold.holder
+                    ),
+                )
             };
             (Some(after), verified)
         }
@@ -62,16 +72,24 @@ fn renewal(
             let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).ok();
             let seen = matches!((at(&now.last_seen), at(&wrote.last_seen)), (Some(now), Some(wrote)) if now >= wrote);
             match (seen, &now.until) {
-                (false, _) => Verified::No(format!(
-                    "the scope's file has lastSeen {}, not the {} this renewal wrote or a later one",
-                    now.last_seen, wrote.last_seen
-                )),
-                (true, until) if with_until && *until != wrote.until => Verified::No(match until {
-                    Some(until) => format!(
-                        "the scope's file has until `{until}`, not the one this renewal wrote"
+                (false, _) => Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(now.last_seen.as_str().into()),
+                    format!(
+                        "the scope's file has lastSeen {}, not the {} this renewal wrote or a later one",
+                        now.last_seen, wrote.last_seen
                     ),
-                    None => "the scope's file has no until after this renewal wrote one".into(),
-                }),
+                ),
+                (true, until) if with_until && *until != wrote.until => Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(serde_json::json!({"until": until})),
+                    match until {
+                        Some(until) => format!(
+                            "the scope's file has until `{until}`, not the one this renewal wrote"
+                        ),
+                        None => "the scope's file has no until after this renewal wrote one".into(),
+                    },
+                ),
                 (true, until) => Verified::read_as_asked(until),
             }
         }
@@ -89,11 +107,17 @@ fn let_go(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verifie
     let now = scope.holder.as_ref().map(|h| h.holder.as_str());
     let queued = scope.queue.iter().any(|w| w.holder == holder);
     let verified = if now == Some(holder) {
-        Verified::No(format!(
-            "the scope's file still names {holder} as its holder"
-        ))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(holder.into()),
+            format!("the scope's file still names {holder} as its holder"),
+        )
     } else if queued {
-        Verified::No(format!("{holder} is still in the scope's queue"))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(queued.into()),
+            format!("{holder} is still in the scope's queue"),
+        )
     } else {
         Verified::read_as_asked(&(now, queued))
     };
@@ -111,15 +135,23 @@ fn covers(
         Err(e) => return unreadable(&e),
     };
     let verified = if scope.devices != devices {
-        Verified::No(format!(
-            "the scope's file covers {}, not the devices given",
-            scope.devices.join(", ")
-        ))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(serde_json::json!(scope.devices)),
+            format!(
+                "the scope's file covers {}, not the devices given",
+                scope.devices.join(", ")
+            ),
+        )
     } else if scope.require_holder != require_holder {
-        Verified::No(format!(
-            "the scope's file has requireHolder {}",
-            scope.require_holder
-        ))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(scope.require_holder.into()),
+            format!(
+                "the scope's file has requireHolder {}",
+                scope.require_holder
+            ),
+        )
     } else {
         Verified::read_as_asked(&scope)
     };
@@ -135,7 +167,11 @@ fn undeclared(listed: Result<Vec<String>, String>, name: &str) -> (Option<Object
         Err(e) => unreadable(&e),
         Ok(names) if names.iter().any(|n| n == name) => (
             Some(fields!({ "declared": true })),
-            Verified::No(format!("{name} is still among this machine's scopes")),
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::of(true.into()),
+                format!("{name} is still among this machine's scopes"),
+            ),
         ),
         Ok(names) => (
             Some(fields!({ "declared": false })),

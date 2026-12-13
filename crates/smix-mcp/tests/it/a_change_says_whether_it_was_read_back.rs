@@ -17,14 +17,14 @@ struct Changing {
     /// The `ReadBack::` constructors its body calls, sorted.
     reads: &'static [&'static str],
     /// The `read_back::` reasons it gives when it answers
-    /// `ReadBack::unverified`, sorted.
+    /// `ReadBack::unread`, sorted.
     reasons: &'static [&'static str],
 }
 
 const CHANGING: [Changing; 12] = [
     Changing {
         name: "smix_drag",
-        reads: &["unverified"],
+        reads: &["unread"],
         reasons: &["DRAG"],
     },
     Changing {
@@ -39,7 +39,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_long_press",
-        reads: &["unverified"],
+        reads: &["unread"],
         reasons: &["LONG_PRESS", "NO_TARGET"],
     },
     Changing {
@@ -49,7 +49,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_release",
-        reads: &["of_runner", "unverified"],
+        reads: &["of_runner", "unread"],
         reasons: &["NOTHING_BOUND"],
     },
     // the scroll itself ends only on a look that found the target
@@ -65,12 +65,12 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_swipe",
-        reads: &["unverified"],
+        reads: &["unread"],
         reasons: &["SWIPE"],
     },
     Changing {
         name: "smix_tap",
-        reads: &["of_touch", "unverified"],
+        reads: &["of_touch", "unread"],
         reasons: &["NO_TARGET"],
     },
     Changing {
@@ -160,10 +160,10 @@ fn each_tool_answers_from_the_read_that_is_its_own() {
             "{}: the read-backs its body names are not the ones it is to answer from",
             tool.name
         );
-        let given = body.matches("ReadBack::unverified(").count();
-        let reasons = named_after(body, "ReadBack::unverified(read_back::");
+        let given = body.matches("ReadBack::unread(").count();
+        let reasons = named_after(body, "ReadBack::unread(read_back::");
         assert_eq!(
-            body.matches("ReadBack::unverified(read_back::").count(),
+            body.matches("ReadBack::unread(read_back::").count(),
             given,
             "{}: an unverified answer gives a reason that is not one of the kept sentences",
             tool.name

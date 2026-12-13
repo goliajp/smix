@@ -95,7 +95,7 @@ pub async fn cmd_long_press(
             if let Some(c) = at.caveat() {
                 println!("  {c}");
             }
-            Verified::No("the press went to a place, not to a resolved element".into())
+            Verified::unread("the press went to a place, not to a resolved element")
         }
         _ => {
             // the trait's long press keeps the timing and drops the verdict
@@ -164,7 +164,7 @@ pub async fn tap_point(d: &dyn smix_driver::Driver, nx: f64, ny: f64) -> Result<
     );
     let unresolved = "this path sends a touch without resolving a target";
     changes::TAP
-        .done(acted_on(), Verified::No(unresolved.into()))
+        .done(acted_on(), Verified::unread(unresolved))
         .noted()
         .print();
     Ok(())

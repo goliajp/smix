@@ -189,7 +189,7 @@ impl SmixMcpService {
         let Some(bound) = self.session.release() else {
             return Ok(tap_report::acted(
                 "nothing was bound",
-                &ReadBack::unverified(read_back::NOTHING_BOUND),
+                &ReadBack::unread(read_back::NOTHING_BOUND),
             ));
         };
         let port = bound.port;

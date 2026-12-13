@@ -4,7 +4,9 @@
 use super::*;
 use crate::cmd::host_read_back::{Object, device, rehearsed};
 use crate::outcome::{Verified, changes, fields};
+use smix_error::Cause;
 use smix_lease::Resource;
+use smix_runner_wire::ReadValue;
 
 /// The reason of the claim on `udid`'s ledger: `None` with no claim,
 /// `Some(None)` for one written without a reason.
@@ -32,7 +34,7 @@ pub(super) fn claim(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!("the ledger could not be read afterwards: {e}")),
+                Verified::unread(format!("the ledger could not be read afterwards: {e}")),
             );
         }
     };
@@ -41,17 +43,27 @@ pub(super) fn claim(
         None => fields!({ "claimed": false }),
     };
     let verified = match (asked, &found) {
-        (Some(_), None) => Verified::No("the ledger holds no claim after one was written".into()),
-        (Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => {
-            Verified::No(match reason {
+        (Some(_), None) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(false.into()),
+            "the ledger holds no claim after one was written",
+        ),
+        (Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(serde_json::json!({"reason": reason})),
+            match reason {
                 Some(reason) => format!(
                     "the ledger's claim gives the reason \"{reason}\", not the one asked for"
                 ),
                 None => "the ledger's claim gives no reason, not the one asked for".into(),
-            })
-        }
+            },
+        ),
         (Some(_), Some(_)) | (None, None) => Verified::read_as_asked(&found),
-        (None, Some(_)) => Verified::No("the ledger still holds a claim after the release".into()),
+        (None, Some(_)) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(true.into()),
+            "the ledger still holds a claim after the release",
+        ),
     };
     (Some(after), verified)
 }
@@ -69,7 +81,7 @@ pub(super) fn claimed(leases: &LeaseDir, udid: &str, reason: &str) {
 pub(super) fn claim_not_needed(udid: &str) {
     let why = "smix booted this device, so it is answered for already and no claim was written";
     changes::LEASE_CLAIM
-        .done(device(udid), Verified::No(why.into()))
+        .done(device(udid), Verified::unread(why))
         .noted()
         .print();
 }
@@ -90,7 +102,7 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
         Err(e) => {
             return (
                 None,
-                Verified::No(format!("the ledger could not be read afterwards: {e}")),
+                Verified::unread(format!("the ledger could not be read afterwards: {e}")),
             );
         }
     };
@@ -99,15 +111,14 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
         Admission::Adoptable => (
             "adoptable",
             0,
-            Verified::No(
-                "a runner left serving is recorded, for the next command to adopt; nothing was closed"
-                    .into(),
+            Verified::unread(
+                "a runner left serving is recorded, for the next command to adopt; nothing was closed",
             ),
         ),
         Admission::Denied(c) if c.holder_alive => (
             "held",
             0,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "pid {} holds the device and is alive; nothing was settled",
                 c.holder.pid
             )),
@@ -115,16 +126,24 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
         Admission::Denied(c) => (
             "held",
             0,
-            Verified::No(format!(
-                "the command that took the device (pid {}) has exited and something it \
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::of("held".into()),
+                format!(
+                    "the command that took the device (pid {}) has exited and something it \
                  recorded is still in use or cannot be read; nothing was settled",
-                c.holder.pid
-            )),
+                    c.holder.pid
+                ),
+            ),
         ),
         Admission::Reclaimable { cleanup, .. } => (
             "abandoned",
             cleanup.len(),
-            Verified::No(format!("{} close(s) are still owed", cleanup.len())),
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::of(cleanup.len().into()),
+                format!("{} close(s) are still owed", cleanup.len()),
+            ),
         ),
     };
     (Some(fields!({ "ledger": word, "owed": owed })), verified)
@@ -166,21 +185,29 @@ pub(super) fn gone(
         (Err(e), _) | (_, Err(e)) => {
             return (
                 None,
-                Verified::No(format!("the ledgers could not be read afterwards: {e}")),
+                Verified::unread(format!("the ledgers could not be read afterwards: {e}")),
             );
         }
     };
     let still: Vec<&String> = removed.iter().filter(|id| listed.contains(id)).collect();
     let verified = if !still.is_empty() {
-        Verified::No(format!(
-            "{} of the {} ledger(s) deleted are still listed",
-            still.len(),
-            removed.len()
-        ))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(serde_json::json!(still)),
+            format!(
+                "{} of the {} ledger(s) deleted are still listed",
+                still.len(),
+                removed.len()
+            ),
+        )
     } else if ended > 0 {
-        Verified::No(format!(
-            "{ended} runner row(s) whose process has ended are still in a ledger they were deleted from"
-        ))
+        Verified::differs(
+            Cause::Smix,
+            ReadValue::of(ended.into()),
+            format!(
+                "{ended} runner row(s) whose process has ended are still in a ledger they were deleted from"
+            ),
+        )
     } else {
         Verified::read_as_asked(&listed)
     };
@@ -228,7 +255,7 @@ pub(super) fn arrived(
             Err(e) => {
                 return (
                     None,
-                    Verified::No(format!("{id}'s ledger could not be read afterwards: {e}")),
+                    Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),
                 );
             }
         }
@@ -241,7 +268,7 @@ pub(super) fn arrived(
             Err(e) => {
                 return (
                     None,
-                    Verified::No(format!("the registry could not be read afterwards: {e}")),
+                    Verified::unread(format!("the registry could not be read afterwards: {e}")),
                 );
             }
         }
@@ -249,10 +276,14 @@ pub(super) fn arrived(
     let missing = (ledgers.len() - found.len()) + (devices.len() - recorded.len());
     let verified = match missing {
         0 => Verified::read_as_asked(&recorded),
-        n => Verified::No(format!(
-            "{n} of the {} thing(s) moved are not in this machine's books",
-            ledgers.len() + devices.len()
-        )),
+        n => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(n.into()),
+            format!(
+                "{n} of the {} thing(s) moved are not in this machine's books",
+                ledgers.len() + devices.len()
+            ),
+        ),
     };
     (
         Some(fields!({ "ledgers": found, "devices": recorded })),

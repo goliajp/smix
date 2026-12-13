@@ -2,6 +2,8 @@
 //! held against the one asked for, or why there is none to read.
 
 use crate::outcome::Verified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::Permission;
 
@@ -88,24 +90,30 @@ fn verdict(
     read: Result<Option<String>, String>,
 ) -> (Option<String>, Verified) {
     match (read, not_applied) {
-        (Ok(state), Some(detail)) => (
-            state,
-            Verified::No(format!(
-                "{app} {permission} was set to {want}, and {detail}"
-            )),
-        ),
+        (Ok(state), Some(detail)) => {
+            let read = ReadValue::of(serde_json::json!({"state": state, "applied": false}));
+            (
+                state,
+                Verified::differs(
+                    Cause::Device,
+                    read,
+                    format!("{app} {permission} was set to {want}, and {detail}"),
+                ),
+            )
+        }
         (Ok(Some(got)), None) if got == want => {
             let read = Verified::read_as_asked(&got);
             (Some(got), read)
         }
         (Ok(Some(got)), None) => {
             let why = format!("{app} {permission} was set to {want} and reads {got}");
-            (Some(got), Verified::No(why))
+            let verified = Verified::differs(Cause::Device, ReadValue::word(got.clone()), why);
+            (Some(got), verified)
         }
-        (Ok(None), None) => (None, Verified::No(unread())),
+        (Ok(None), None) => (None, Verified::unread(unread())),
         (Err(e), _) => (
             None,
-            Verified::No(format!("{permission} could not be read back: {e}")),
+            Verified::unread(format!("{permission} could not be read back: {e}")),
         ),
     }
 }
@@ -162,18 +170,22 @@ mod tests {
             read(Ok(Some("denied"))),
             (
                 Some("denied".into()),
-                Verified::No("a.b camera was set to granted and reads denied".into())
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::word("denied"),
+                    "a.b camera was set to granted and reads denied"
+                )
             )
         );
         assert_eq!(
             read(Ok(None)),
-            (None, Verified::No("nowhere to read it".into()))
+            (None, Verified::unread("nowhere to read it"))
         );
         assert_eq!(
             read(Err("sqlite3: unable to open")),
             (
                 None,
-                Verified::No("camera could not be read back: sqlite3: unable to open".into())
+                Verified::unread("camera could not be read back: sqlite3: unable to open")
             )
         );
     }
@@ -192,9 +204,10 @@ mod tests {
         assert_eq!(state, Some("not asked".into()));
         assert_eq!(
             verified,
-            Verified::No(
-                "a.b camera was set to not asked, and a.b has no runtime state for it afterwards"
-                    .into()
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({"state": "not asked", "applied": false})),
+                "a.b camera was set to not asked, and a.b has no runtime state for it afterwards",
             )
         );
     }
@@ -265,7 +278,7 @@ mod tests {
             Ok(Some("denied".into())),
         );
         assert_eq!(state, Some("denied".into()));
-        assert!(!matches!(verified, Verified::No(_)), "{verified:?}");
+        assert!(verified.why().is_none(), "{verified:?}");
 
         let mut asked = 0;
         for &p in Permission::ALL {

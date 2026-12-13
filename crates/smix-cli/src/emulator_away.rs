@@ -11,8 +11,10 @@
 use crate::CliError;
 use crate::device_resolve::not_answering;
 use crate::outcome::Verified;
+use smix_error::Cause;
 use smix_lease::holder::{self, Refusal};
 use smix_lease::{Lease, ProcIdentity, Resource};
+use smix_runner_wire::ReadValue;
 use smix_simctl::registry::{DeviceKind, EmulatorAddress, RegisteredSim, Unanswering};
 use std::time::{Duration, Instant};
 
@@ -271,10 +273,18 @@ fn gone<E: std::fmt::Display>(
 ) -> Verified {
     match (&process, &listed) {
         (Ok(false), Ok(false)) => Verified::read_as_asked(&listed),
-        (Ok(true), _) => Verified::No(format!("pid {pid} is still running")),
-        (_, Ok(true)) => Verified::No(format!("adb lists {serial}")),
-        (Err(e), _) => Verified::No(e.clone()),
-        (_, Err(e)) => Verified::No(format!("adb's device list was not read: {e}")),
+        (Ok(true), _) => Verified::differs(
+            Cause::Host,
+            ReadValue::flag(true),
+            format!("pid {pid} is still running"),
+        ),
+        (_, Ok(true)) => Verified::differs(
+            Cause::Device,
+            ReadValue::flag(true),
+            format!("adb lists {serial}"),
+        ),
+        (Err(e), _) => Verified::unread(e.clone()),
+        (_, Err(e)) => Verified::unread(format!("adb's device list was not read: {e}")),
     }
 }
 
@@ -313,19 +323,23 @@ mod tests {
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(true), adb(false)),
-            Verified::No("pid 7 is still running".into())
+            Verified::differs(Cause::Host, ReadValue::flag(true), "pid 7 is still running")
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(false), adb(true)),
-            Verified::No("adb lists emulator-6556".into())
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                "adb lists emulator-6556"
+            )
         );
         assert_eq!(
             gone(7, "emulator-6556", Err("no table".into()), adb(false)),
-            Verified::No("no table".into())
+            Verified::unread("no table")
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(false), Err::<bool, _>("no adb")),
-            Verified::No("adb's device list was not read: no adb".into())
+            Verified::unread("adb's device list was not read: no adb")
         );
     }
 

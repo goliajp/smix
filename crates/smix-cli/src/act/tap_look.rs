@@ -93,7 +93,7 @@ pub(crate) async fn tap_ocr(
     );
     let unresolved = "an OCR hit is a text frame, not a resolved element";
     super::changes::TAP
-        .done(super::acted_on(), super::Verified::No(unresolved.into()))
+        .done(super::acted_on(), super::Verified::unread(unresolved))
         .noted()
         .print();
     Ok(())

@@ -3,13 +3,15 @@
 
 use crate::outcome::{Device, Verified, changes, fields};
 use smix_capsule::runner::HealthRead;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use std::path::Path;
 
 mod forward;
 pub(crate) mod left;
 pub(crate) mod runner;
 pub(crate) use forward::Forward;
-pub(crate) use runner::{Cycle, Runner, device_on};
+pub(crate) use runner::{Cycle, Runner};
 
 pub(crate) type Object = serde_json::Map<String, serde_json::Value>;
 
@@ -23,9 +25,27 @@ pub(crate) fn device(id: &str) -> Option<Device> {
     })
 }
 
+/// The device whose runner this machine's ledgers record on `port`, for
+/// a command that was given only the port: none when no ledger or more
+/// than one names it, or when the ledgers could not be read.
+pub(crate) fn device_on(port: u16) -> Option<Device> {
+    let leases = smix_capsule::runner::machine_leases().ok()?;
+    let mut on = Vec::new();
+    for id in leases.device_ids().ok()? {
+        let recorded = runner::recorded_runner(&leases, &id).ok()?;
+        if recorded.is_some_and(|(found, _)| found == port) {
+            on.push(id);
+        }
+    }
+    match on.as_slice() {
+        [id] => device(id),
+        _ => None,
+    }
+}
+
 /// A rehearsal's `verified`: it changed nothing there is to read.
 pub(crate) fn rehearsed() -> Verified {
-    Verified::No("--dry-run changes nothing, so there is nothing to read back".into())
+    Verified::unread("--dry-run changes nothing, so there is nothing to read back")
 }
 
 /// `runner install` left the runner's sources in `dir`.
@@ -34,17 +54,23 @@ pub(crate) fn runner_installed(dir: &Path) {
     let (after, verified) = match smix_runner_sources::read_installed_version(dir) {
         Err(e) => (
             None,
-            Verified::No(format!("the stamp in {at} could not be read: {e}")),
+            Verified::unread(format!("the stamp in {at} could not be read: {e}")),
         ),
         Ok(stamp) => {
             let verified = match &stamp {
                 _ if smix_runner_sources::stamp_is_current(stamp.as_deref()) => {
                     Verified::read_as_asked(&stamp)
                 }
-                Some(other) => Verified::No(format!(
-                    "{at} holds the stamp {other:?}, which is not this smix's"
-                )),
-                None => Verified::No(format!("{at} holds no stamp after the install")),
+                Some(other) => Verified::differs(
+                    Cause::Host,
+                    ReadValue::of(other.as_str().into()),
+                    format!("{at} holds the stamp {other:?}, which is not this smix's"),
+                ),
+                None => Verified::differs(
+                    Cause::Host,
+                    ReadValue::flag(false),
+                    format!("{at} holds no stamp after the install"),
+                ),
             };
             (Some(fields!({ "path": at, "stamp": stamp })), verified)
         }
@@ -60,13 +86,17 @@ pub(crate) fn runner_uninstalled(serial: &str) {
     let (after, verified) = match smix_capsule::runner_android::runner_installed(serial) {
         Err(e) => (
             None,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "whether the runner's package is still on {serial} could not be read: {e}"
             )),
         ),
         Ok(true) => (
             Some(fields!({ "installed": true })),
-            Verified::No(format!("the runner's package is still listed on {serial}")),
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(true.into()),
+                format!("the runner's package is still listed on {serial}"),
+            ),
         ),
         Ok(listed @ false) => (
             Some(fields!({ "installed": listed })),
@@ -93,7 +123,7 @@ pub(crate) fn capsule(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!(
+                Verified::unread(format!(
                     "the capsule's record could not be read before the change, so its \
                      runner's port was never asked: {e}"
                 )),
@@ -105,7 +135,7 @@ pub(crate) fn capsule(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!("the capsule's record could not be read: {e}")),
+                Verified::unread(format!("the capsule's record could not be read: {e}")),
             );
         }
     };
@@ -114,22 +144,36 @@ pub(crate) fn capsule(
     let after =
         fields!({ "active": record.is_some(), "runnerPort": record.or(port), "answers": serves });
     let verified = match (up, record, heard) {
-        (true, None, _) => Verified::No("no capsule is recorded for the device".into()),
-        (true, Some(at), _) if Some(at) != port => Verified::No(format!(
-            "the capsule's record names runner port {at}, not the one asked for"
-        )),
+        (true, None, _) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(record.is_some().into()),
+            "no capsule is recorded for the device",
+        ),
+        (true, Some(at), _) if Some(at) != port => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(at.into()),
+            format!("the capsule's record names runner port {at}, not the one asked for"),
+        ),
         (true, Some(_), Some(heard @ HealthRead::Answers)) => Verified::read_as_asked(&heard),
-        (true, Some(at), Some(HealthRead::Refused) | None) => {
-            Verified::No(format!("nothing answered /health on port {at}"))
-        }
+        (true, Some(at), Some(HealthRead::Refused) | None) => Verified::differs(
+            Cause::Host,
+            ReadValue::flag(false),
+            format!("nothing answered /health on port {at}"),
+        ),
         (true, Some(at), Some(HealthRead::Inconclusive(why))) => {
-            Verified::No(format!("port {at} did not answer /health: {why}"))
+            Verified::unread(format!("port {at} did not answer /health: {why}"))
         }
-        (false, Some(_), _) => Verified::No("the capsule's record is still there".into()),
-        (false, None, Some(HealthRead::Answers)) => {
-            Verified::No("something still answers /health on the capsule's runner port".to_string())
-        }
-        (false, None, Some(HealthRead::Inconclusive(why))) => Verified::No(format!(
+        (false, Some(_), _) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(record.is_some().into()),
+            "the capsule's record is still there",
+        ),
+        (false, None, Some(HealthRead::Answers)) => Verified::differs(
+            Cause::Host,
+            ReadValue::of(true.into()),
+            "something still answers /health on the capsule's runner port".to_string(),
+        ),
+        (false, None, Some(HealthRead::Inconclusive(why))) => Verified::unread(format!(
             "whether anything still listens on the capsule's runner port could not be told: {why}"
         )),
         (false, None, heard @ (Some(HealthRead::Refused) | None)) => {
@@ -153,7 +197,7 @@ pub(crate) fn swept(left: Result<crate::down::Left, String>) -> (Option<Object>,
     match left {
         Err(e) => (
             None,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "the ledgers could not be read after the sweep: {e}"
             )),
         ),
@@ -161,11 +205,15 @@ pub(crate) fn swept(left: Result<crate::down::Left, String>) -> (Option<Object>,
             let verified = if left.open.is_empty() {
                 Verified::read_as_asked(&left.open)
             } else {
-                Verified::No(format!(
-                    "{} ledger(s) are still open after the sweep: {}",
-                    left.open.len(),
-                    left.open.join(", ")
-                ))
+                Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(serde_json::json!(left.open)),
+                    format!(
+                        "{} ledger(s) are still open after the sweep: {}",
+                        left.open.len(),
+                        left.open.join(", ")
+                    ),
+                )
             };
             (
                 Some(fields!({ "ledgers": left.open, "held": left.held })),

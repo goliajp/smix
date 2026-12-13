@@ -106,10 +106,7 @@ impl SmixMcpService {
             "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
             from.0, from.1, to.0, to.1
         );
-        Ok(tap_report::acted(
-            said,
-            &ReadBack::unverified(read_back::SWIPE),
-        ))
+        Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))
     }
 
     #[tool(
@@ -181,8 +178,8 @@ impl SmixMcpService {
             .await
             .map_err(bounded::Failed::into_error)?;
         let read = match pressed {
-            bounded::Pressed::Point => ReadBack::unverified(read_back::NO_TARGET),
-            bounded::Pressed::Element => ReadBack::unverified(read_back::LONG_PRESS),
+            bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),
+            bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),
         };
         let said = format!(
             "long-pressed {} for {ms} ms",
@@ -220,10 +217,7 @@ impl SmixMcpService {
             "dragged ({:.3}, {:.3}) → ({:.3}, {:.3}): held {} ms, moved {} ms, rested {} ms",
             d.from.0, d.from.1, d.to.0, d.to.1, d.hold_ms, d.duration_ms, d.release_ms
         );
-        Ok(tap_report::acted(
-            said,
-            &ReadBack::unverified(read_back::DRAG),
-        ))
+        Ok(tap_report::acted(said, &ReadBack::unread(read_back::DRAG)))
     }
 }
 

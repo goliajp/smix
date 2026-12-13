@@ -23,7 +23,7 @@ impl SmixMcpService {
             bounded::Tapped::Chain(tapped) => {
                 let read = match &tapped.verdict {
                     Some(verdict) => ReadBack::of_touch(verdict),
-                    None => ReadBack::unverified(read_back::NO_TARGET),
+                    None => ReadBack::unread(read_back::NO_TARGET),
                 };
                 let said = format!("tapped: {}", tapped.hit.said());
                 Ok(tap_report::with_chain(

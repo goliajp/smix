@@ -81,7 +81,7 @@ fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
     };
     let verified = match moved {
         Ok(()) => Verified::read_as_asked(&pressed.after),
-        Err(stayed) => Verified::No(stayed),
+        Err(stayed) => Verified::unread(stayed),
     };
     let read = changes::PRESS_KEY
         .read(device, verified)

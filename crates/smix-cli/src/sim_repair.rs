@@ -5,6 +5,7 @@
 //! has to be shut down first; that is refused unless smix booted it and
 //! nobody holds it, the same rule `smix sim shutdown` follows.
 
+use smix_runner_wire::ReadValue;
 use smix_simctl::poster_store;
 
 use crate::CliError;
@@ -72,16 +73,18 @@ pub(crate) async fn repair(
         // is not there to read until the simulator has booted
         return Ok(match poster_store::broken_posters(&data).first() {
             None => Repaired {
-                verified: Verified::No(format!(
+                verified: Verified::unread(format!(
                     "the store PosterBoard could not load was removed and {udid} is shut down: \
                      PosterBoard writes the new one at the next boot, and until then there is \
                      no store to read"
                 )),
                 store_removed: true,
             },
-            Some(left) => repaired(Verified::No(format!(
-                "the store was removed and a poster configuration is still there: {left}"
-            ))),
+            Some(left) => repaired(Verified::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                format!("the store was removed and a poster configuration is still there: {left}"),
+            )),
         });
     }
     if let ShutdownVerdict::Refuse { message } = shutdown_verdict(ownership_of(udid), udid) {

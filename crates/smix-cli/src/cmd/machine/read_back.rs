@@ -11,6 +11,7 @@ use crate::running_devices::Running;
 use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, owners};
+use smix_runner_wire::ReadValue;
 
 /// Every ledger that is there, or the sentence about the first that
 /// could not be read.
@@ -68,16 +69,18 @@ fn nothing_left(
     match counted {
         Err(e) => (
             None,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "what is left could not be read after the cleanup: {e}"
             )),
         ),
         Ok(after) => {
             let verified = match left(&after) {
                 0 => Verified::read_as_asked(&after),
-                n => Verified::No(format!(
-                    "{n} thing(s) a second cleanup would still close are left"
-                )),
+                n => Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(n.into()),
+                    format!("{n} thing(s) a second cleanup would still close are left"),
+                ),
             };
             (Some(after), verified)
         }
@@ -137,7 +140,7 @@ fn listing(left: &[LeftRow]) -> Object {
 /// walked, and the list is then `null`.
 pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>) {
     changes::CLEANUP
-        .done(None, Verified::No(why.clone()))
+        .done(None, Verified::unread(why.clone()))
         .failed(cause, why)
         .noted()
         .with(&fields!({ "settingsLeft": rows }))
@@ -147,6 +150,7 @@ pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_runner_wire::ReadOutcome;
 
     #[test]
     fn a_cleanup_is_read_back_by_what_a_second_one_would_close() {
@@ -159,12 +163,19 @@ mod tests {
         let (_, verified) = nothing_left(Ok(some), |a| count(a, &["devices", "settings"]));
         assert_eq!(
             verified,
-            Verified::No("3 thing(s) a second cleanup would still close are left".into())
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::of(3.into()),
+                "3 thing(s) a second cleanup would still close are left"
+            )
         );
 
         let (after, verified) =
             nothing_left(Err("UDID-1: its ledger could not be read".into()), |_| 0);
         assert!(after.is_none());
-        assert!(matches!(verified, Verified::No(why) if why.contains("UDID-1")));
+        assert!(
+            verified.read_outcome() == ReadOutcome::Unread
+                && verified.why().is_some_and(|why| why.contains("UDID-1"))
+        );
     }
 }

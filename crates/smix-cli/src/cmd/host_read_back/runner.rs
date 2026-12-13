@@ -1,11 +1,13 @@
 //! What the host reads after a runner was started, restarted or stopped.
 
 use super::{Object, device};
-use crate::outcome::{Device, Verified, changes, fields, looked};
+use crate::outcome::{Verified, changes, fields, looked};
 use smix_capsule::runner::HealthRead;
 use smix_capsule::runner_state::{Lookup, find};
+use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
+use smix_runner_wire::ReadValue;
 
 /// What a port's `/health` puts in a result: `true` for a 200, `false`
 /// for a refused connection, nothing for an answer that settles neither.
@@ -37,11 +39,6 @@ pub(crate) fn recorded_runner(
     }))
 }
 
-/// The port of the runner `id`'s ledger records.
-pub(crate) fn runner_row(leases: &LeaseDir, id: &str) -> Result<Option<u16>, String> {
-    Ok(recorded_runner(leases, id)?.map(|(port, _)| port))
-}
-
 /// What the ledger and the port say of a runner brought up on `asked`.
 pub(crate) fn serving(
     asked: u16,
@@ -53,7 +50,7 @@ pub(crate) fn serving(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!(
+                Verified::unread(format!(
                     "the ledger could not be read after the runner came up: {e}"
                 )),
             );
@@ -63,15 +60,23 @@ pub(crate) fn serving(
     let after =
         fields!({ "port": port.unwrap_or(asked), "recorded": port.is_some(), "answers": up });
     let verified = match port {
-        None => Verified::No(format!(
-            "the ledger records no runner for the device after one came up on port {asked}"
-        )),
-        Some(port) if port != asked => Verified::No(format!(
-            "the ledger records the runner on port {port}, not on {asked}"
-        )),
-        Some(port) if !up => Verified::No(format!(
-            "nothing answered /health on port {port} after the runner came up"
-        )),
+        None => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(port.is_some().into()),
+            format!(
+                "the ledger records no runner for the device after one came up on port {asked}"
+            ),
+        ),
+        Some(port) if port != asked => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(port.into()),
+            format!("the ledger records the runner on port {port}, not on {asked}"),
+        ),
+        Some(port) if !up => Verified::differs(
+            Cause::Host,
+            ReadValue::of(up.into()),
+            format!("nothing answered /health on port {port} after the runner came up"),
+        ),
         Some(port) => Verified::read_as_asked(&(port, up)),
     };
     (Some(after), verified)
@@ -101,18 +106,17 @@ pub(crate) fn cycled(
     });
     let verified = match (verified.split(), was, process) {
         (Err(kept), _, _) => kept.into(),
-        (Ok(_), Err(e), _) => Verified::No(format!(
+        (Ok(_), Err(e), _) => Verified::unread(format!(
             "the ledger could not be read before the cycle, so the runner there now \
              cannot be told from the one before: {e}"
         )),
-        (Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::No(
-            "the ledger recorded no runner process before the cycle to tell the one there now from"
-                .into(),
+        (Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::unread(
+            "the ledger recorded no runner process before the cycle to tell the one there now from",
         ),
         (Ok(_), Ok(Some(was)), Some(now))
             if was.pid == now.pid && was.started_at == now.started_at =>
         {
-            Verified::No(format!(
+            Verified::unread(format!(
                 "the ledger names the same runner process as before the cycle (pid {}, started \
                  {}): the runner was restarted inside it, and neither the ledger nor /health \
                  carries anything such a restart changes, so it could not be told from no restart",
@@ -136,7 +140,7 @@ pub(crate) fn stopped(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!(
+                Verified::unread(format!(
                     "the ledger could not be read after the runner was stopped: {e}"
                 )),
             );
@@ -146,13 +150,17 @@ pub(crate) fn stopped(
     let up = heard.as_ref().and_then(|(_, heard)| answers(heard));
     let after = fields!({ "port": port, "recorded": row.is_some(), "answers": up });
     let verified = match (row, heard) {
-        (Some(still), _) => Verified::No(format!(
-            "the ledger still records a runner on port {still} after it was stopped"
-        )),
-        (None, Some((port, HealthRead::Answers))) => Verified::No(format!(
-            "something still answers /health on port {port} after the runner was stopped"
-        )),
-        (None, Some((port, HealthRead::Inconclusive(why)))) => Verified::No(format!(
+        (Some(still), _) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(row.is_some().into()),
+            format!("the ledger still records a runner on port {still} after it was stopped"),
+        ),
+        (None, Some((port, HealthRead::Answers))) => Verified::differs(
+            Cause::Host,
+            ReadValue::of(true.into()),
+            format!("something still answers /health on port {port} after the runner was stopped"),
+        ),
+        (None, Some((port, HealthRead::Inconclusive(why)))) => Verified::unread(format!(
             "whether anything still listens on port {port} could not be told: {why}"
         )),
         (None, heard @ (Some((_, HealthRead::Refused)) | None)) => Verified::read_as_asked(&heard),
@@ -175,12 +183,16 @@ pub(crate) fn stopped_on_android(
     after.insert("running".into(), running.as_ref().ok().copied().into());
     let verified = match (verified.split(), running) {
         (Err(kept), _) => kept.into(),
-        (Ok(_), Err(e)) => Verified::No(format!(
+        (Ok(_), Err(e)) => Verified::unread(format!(
             "whether the runner's process still runs on {serial} could not be read: {e}"
         )),
-        (Ok(_), Ok(true)) => Verified::No(looked::for_the_bound(format_args!(
-            "the runner's process is still running on {serial} after it was stopped,"
-        ))),
+        (Ok(_), Ok(true)) => Verified::differs(
+            Cause::Device,
+            ReadValue::of(true.into()),
+            looked::for_the_bound(format_args!(
+                "the runner's process is still running on {serial} after it was stopped,"
+            )),
+        ),
         (Ok(seen), Ok(false)) => seen.into(),
     };
     (Some(after), verified)
@@ -203,23 +215,6 @@ fn row(id: Option<&str>, port: Option<u16>) -> Result<Option<(String, u16, ProcI
         (None, None) => return Ok(None),
     };
     Ok(recorded_runner(&leases, &id)?.map(|(port, proc)| (id, port, proc)))
-}
-
-/// The device whose runner this machine's ledgers record on `port`, for
-/// a command that was given only the port: none when no ledger or more
-/// than one names it, or when the ledgers could not be read.
-pub(crate) fn device_on(port: u16) -> Option<Device> {
-    let leases = leases().ok()?;
-    let mut on = Vec::new();
-    for id in leases.device_ids().ok()? {
-        if runner_row(&leases, &id).ok()? == Some(port) {
-            on.push(id);
-        }
-    }
-    match on.as_slice() {
-        [id] => device(id),
-        _ => None,
-    }
 }
 
 /// `runner up` brought a runner up for `id` on `port`.
@@ -324,7 +319,7 @@ impl Runner {
 /// there was to look for afterwards.
 fn known_before(unread: Option<&str>, verified: Verified) -> Verified {
     match (verified, unread) {
-        (Verified::Matched(_), Some(e)) => Verified::No(format!(
+        (Verified::Matched(_), Some(e)) => Verified::unread(format!(
             "the ledger could not be read before the runner was stopped, so the port it \
              recorded was never asked: {e}"
         )),

@@ -6,6 +6,7 @@
 //! read refuses the delete as firmly as one that says no.
 
 use smix_lease::owners::created::{created, forget_created};
+use smix_runner_wire::ReadValue;
 
 use crate::CliError;
 use smix_error::Cause;
@@ -193,12 +194,16 @@ pub(crate) async fn run(simctl: &smix_simctl::SimctlClient, device: &str) -> Res
 fn avd_is_gone(name: &str) -> crate::outcome::Verified {
     use crate::outcome::Verified;
     let Some(home) = crate::register_emulator::avd_home() else {
-        return Verified::No("neither ANDROID_AVD_HOME nor HOME is set".to_string());
+        return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());
     };
     let ini = home.join(format!("{name}.ini"));
     let there = ini.exists();
     if there {
-        Verified::No(format!("{} is still there", ini.display()))
+        Verified::differs(
+            Cause::Host,
+            ReadValue::flag(there),
+            format!("{} is still there", ini.display()),
+        )
     } else {
         Verified::read_as_asked(&there)
     }

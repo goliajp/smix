@@ -5,6 +5,7 @@ use super::{Object, Runner, device};
 use crate::outcome::{Verified, changes, fields};
 use smix_capsule::runner_rows::{forwards_on, recorded_forward};
 use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 /// The port forward recorded for `id`, or with no device the one on
 /// `port`: its device and the pid its row names.
@@ -87,12 +88,16 @@ fn gone(
     );
     let verified = match (verified.split(), now) {
         (Err(kept), _) => kept.into(),
-        (Ok(_), Err(e)) => Verified::No(format!(
+        (Ok(_), Err(e)) => Verified::unread(format!(
             "whether a port forward is still recorded on port {port} could not be read: {e}"
         )),
-        (Ok(_), Ok(Some(pid))) => Verified::No(format!(
-            "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
-        )),
+        (Ok(_), Ok(Some(pid))) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of(pid.into()),
+            format!(
+                "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
+            ),
+        ),
         (Ok(seen), Ok(None)) => seen.into(),
     };
     (Some(after), verified)
@@ -102,6 +107,7 @@ fn gone(
 mod tests {
     use super::*;
     use serde_json::json;
+    use smix_runner_wire::ReadOutcome;
 
     fn runner_gone() -> (Option<Object>, Verified) {
         (
@@ -122,14 +128,18 @@ mod tests {
         let (after, verified) = gone(runner_gone(), 22095, Ok(Some(4242)));
         assert_eq!(after.expect("read")["forward"], 4242);
         assert!(
-            matches!(&verified, Verified::No(why) if why.contains("pid 4242") && why.contains("port 22095")),
+            verified.read_outcome() == ReadOutcome::Differs
+                && verified
+                    .why()
+                    .is_some_and(|why| why.contains("pid 4242") && why.contains("port 22095")),
             "{verified:?}"
         );
 
         let (after, verified) = gone(runner_gone(), 22095, Err("not JSON".into()));
         assert!(after.expect("read")["forward"].is_null());
         assert!(
-            matches!(&verified, Verified::No(why) if why.contains("not JSON")),
+            verified.read_outcome() == ReadOutcome::Unread
+                && verified.why().is_some_and(|why| why.contains("not JSON")),
             "{verified:?}"
         );
     }
@@ -138,14 +148,22 @@ mod tests {
     fn what_the_runner_s_side_found_wrong_is_said_first() {
         let runner_left = (
             Some(fields!({ "port": 22095, "recorded": true, "answers": false })),
-            Verified::unread("the ledger still records a runner"),
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::flag(true),
+                "the ledger still records a runner",
+            ),
         );
         let (_, verified) = gone(runner_left, 22095, Ok(Some(4242)));
         assert_eq!(
             verified,
-            Verified::unread("the ledger still records a runner")
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::flag(true),
+                "the ledger still records a runner"
+            )
         );
-        let unread = (None, Verified::No("the ledger could not be read".into()));
+        let unread = (None, Verified::unread("the ledger could not be read"));
         let (after, _) = gone(unread, 22095, Ok(None));
         assert!(after.is_none());
     }

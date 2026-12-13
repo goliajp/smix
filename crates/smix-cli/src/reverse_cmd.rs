@@ -3,6 +3,8 @@
 
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, Verified, changes, fields};
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 /// What was asked of the device's port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +21,7 @@ fn verdict(port: u16, asked: Asked, listed: &Result<Vec<(u16, u16)>, String>) ->
     let listed = match listed {
         Ok(listed) => listed,
         Err(e) => {
-            return Verified::No(format!("adb reverse --list could not be read: {e}"));
+            return Verified::unread(format!("adb reverse --list could not be read: {e}"));
         }
     };
     let now = listed
@@ -31,15 +33,21 @@ fn verdict(port: u16, asked: Asked, listed: &Result<Vec<(u16, u16)>, String>) ->
             Verified::read_as_asked(&read)
         }
         (Asked::Close, None) => Verified::read_as_asked(&now),
-        (Asked::Open { host_port }, Some(read)) => Verified::No(format!(
-            "adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}"
-        )),
-        (Asked::Open { .. }, None) => {
-            Verified::No(format!("adb reverse --list does not show tcp:{port}"))
-        }
-        (Asked::Close, Some(read)) => Verified::No(format!(
-            "adb reverse --list still shows tcp:{port} -> tcp:{read}"
-        )),
+        (Asked::Open { host_port }, Some(read)) => Verified::differs(
+            Cause::Device,
+            ReadValue::of(serde_json::json!({"devicePort": port, "hostPort": read})),
+            format!("adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}"),
+        ),
+        (Asked::Open { .. }, None) => Verified::differs(
+            Cause::Device,
+            ReadValue::flag(false),
+            format!("adb reverse --list does not show tcp:{port}"),
+        ),
+        (Asked::Close, Some(read)) => Verified::differs(
+            Cause::Device,
+            ReadValue::flag(true),
+            format!("adb reverse --list still shows tcp:{port} -> tcp:{read}"),
+        ),
     }
 }
 

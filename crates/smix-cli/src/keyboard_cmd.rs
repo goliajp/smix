@@ -3,6 +3,8 @@
 
 use crate::outcome::{Device, Outcome, Verified, changes, fields};
 use crate::runner_target::refuse_beside_a_runner;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 use smix_simctl::keyboard::{Chord, press};
 
@@ -134,15 +136,19 @@ fn written(
         Ok(read) if read == asked => (Some(read), Verified::read_as_asked(&read)),
         Ok(read) => (
             Some(read),
-            Verified::No(format!(
-                "full keyboard access was written {} and reads {}",
-                on_off(asked),
-                on_off(read)
-            )),
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(read.into()),
+                format!(
+                    "full keyboard access was written {} and reads {}",
+                    on_off(asked),
+                    on_off(read)
+                ),
+            ),
         ),
         Err(e) => (
             None,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "full keyboard access could not be read after it was written: {e}"
             )),
         ),
@@ -156,6 +162,7 @@ fn on_off(on: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_runner_wire::ReadOutcome;
 
     #[test]
     fn keys_are_refused_only_with_full_access_on_and_a_runner_up() {
@@ -239,16 +246,21 @@ mod tests {
             written(true, Ok(false)),
             (
                 Some(false),
-                Verified::No("full keyboard access was written on and reads off".into())
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::of(false.into()),
+                    "full keyboard access was written on and reads off"
+                )
             )
         );
         let unreadable =
             smix_simctl::DeviceControlError::non_zero_exit("defaults", 1, "gone".to_string());
         let (after, verified) = written(false, Err(unreadable));
         assert_eq!(after, None);
-        let Verified::No(why) = verified else {
-            panic!("a read that failed was taken as verified");
-        };
+        assert_eq!(verified.read_outcome(), ReadOutcome::Unread);
+        let why = verified
+            .why()
+            .expect("a read that failed was taken as verified");
         assert!(
             why.starts_with("full keyboard access could not be read after it was written: "),
             "{why}"

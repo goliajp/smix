@@ -3,6 +3,8 @@
 //! from the write having returned.
 
 use crate::outcome::{Device, Verified, changes, fields};
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 /// The registry's row for `alias` as it is on disk now: the device it
 /// names, and whether destructive actions are allowed on it.
@@ -22,7 +24,11 @@ pub(crate) fn registry_row(alias: &str) -> Option<(Device, bool)> {
 }
 
 fn no_row(alias: &str) -> Verified {
-    Verified::No(format!("the registry has no {alias} when read again"))
+    Verified::differs(
+        Cause::Smix,
+        ReadValue::flag(false),
+        format!("the registry has no {alias} when read again"),
+    )
 }
 
 /// Read the registry again and say what it now holds for `alias`.
@@ -32,7 +38,11 @@ pub(crate) fn registered(alias: &str, id: &str) {
             let mut verified = if device.id.eq_ignore_ascii_case(id) {
                 Verified::read_as_asked(&device.id)
             } else {
-                Verified::No(format!("the registry has {alias} as {}", device.id))
+                Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(device.id.as_str().into()),
+                    format!("the registry has {alias} as {}", device.id),
+                )
             };
             let mut after = fields!({ "alias": alias, "destructiveAllowed": allowed });
             // shown when the device has one, read from where it is kept
@@ -41,7 +51,7 @@ pub(crate) fn registered(alias: &str, id: &str) {
                     after.insert("runnerBundlePrefix".into(), prefix.into());
                 }
                 Ok(None) => {}
-                Err(unread) => verified = Verified::No(unread),
+                Err(unread) => verified = Verified::unread(unread),
             }
             changes::SIM_REGISTER
                 .done(Some(device), verified)
@@ -59,7 +69,11 @@ pub(crate) fn allowed(alias: &str) {
             let verified = if allowed {
                 Verified::read_as_asked(&allowed)
             } else {
-                Verified::No(format!("the registry still refuses them on {alias}"))
+                Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(allowed.into()),
+                    format!("the registry still refuses them on {alias}"),
+                )
             };
             changes::SIM_ALLOW_DESTRUCTIVE
                 .done(Some(device), verified)
@@ -75,7 +89,11 @@ pub(crate) fn unregistered(alias: &str, was: Device) {
     let row = registry_row(alias);
     let verified = match &row {
         None => Verified::read_as_asked(&row),
-        Some((still, _)) => Verified::No(format!("the registry still has {alias} as {}", still.id)),
+        Some((still, _)) => Verified::differs(
+            Cause::Smix,
+            ReadValue::flag(true),
+            format!("the registry still has {alias} as {}", still.id),
+        ),
     };
     changes::SIM_UNREGISTER.done(Some(was), verified).print();
 }

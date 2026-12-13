@@ -9,7 +9,7 @@
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, Cause, KeyPressed, looked};
+use smix_sdk::{ActVerdict, Cause, FailureCode, KeyPressed, looked};
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
@@ -112,8 +112,8 @@ impl ReadBack {
     pub fn of_key(pressed: Option<&KeyPressed>) -> Self {
         match pressed.and_then(KeyPressed::focus_moved) {
             Some(Ok(())) => Self::verified(&pressed),
-            Some(Err(stayed)) => Self::unverified(stayed),
-            None => Self::unverified(PRESS_KEY),
+            Some(Err(stayed)) => Self::unread(stayed),
+            None => Self::unread(PRESS_KEY),
         }
     }
 
@@ -122,8 +122,14 @@ impl ReadBack {
     pub fn of_touch(verdict: &ActVerdict) -> Self {
         match verdict {
             ActVerdict::Confirmed => Self::verified(verdict),
-            ActVerdict::Missed(what) => Self::unverified(format!("the touch missed: {what}")),
-            ActVerdict::Unconfirmable(why) => Self::unverified(why.clone()),
+            ActVerdict::Missed(what) => Unverified::differs_allowed_by(
+                "SMIX_TAP_HIT_MISMATCH=warn",
+                FailureCode::TapMissed.usual_cause(),
+                ReadValue::flag(false),
+                format!("the touch missed: {what}"),
+            )
+            .into(),
+            ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),
         }
     }
 
@@ -136,9 +142,7 @@ impl ReadBack {
         let (field, ended) = match read {
             Ok(read) => read,
             Err(e) => {
-                return Self::unverified(format!(
-                    "the field could not be read after the fill: {e}"
-                ));
+                return Self::unread(format!("the field could not be read after the fill: {e}"));
             }
         };
         let empty = field
@@ -149,40 +153,49 @@ impl ReadBack {
             return Self::verified(&field);
         }
         if empty {
-            return Self::unverified(looked::as_it_ended(
+            return Unverified::as_it_ended(
                 ended,
+                FailureCode::AssertionFailed.usual_cause(),
+                ReadValue::chars(0),
                 format_args!(
                     "the field reads back its placeholder, as an empty field does, where \
                      {typed_len} were typed"
                 ),
-            ));
+            )
+            .into();
         }
         match field.value {
-            None => Self::unverified("the field has no value in the tree to read back"),
+            None => Self::unread("the field has no value in the tree to read back"),
             Some(value) if value == typed => Self::verified(&value),
             Some(value) => {
                 let read_len = value.chars().count();
                 if read_len > 0 && value.chars().all(|c| c == '•') {
-                    Self::unverified(format!(
+                    Self::unread(format!(
                         "the field shows its value masked ({read_len} characters, \
                          {typed_len} typed), so the text cannot be compared"
                     ))
                 } else if read_len == typed_len {
-                    Self::unverified(looked::as_it_ended(
+                    Unverified::as_it_ended(
                         ended,
+                        FailureCode::AssertionFailed.usual_cause(),
+                        ReadValue::chars(read_len),
                         format_args!(
                             "the field reads back {read_len} characters that are not the ones \
                              typed"
                         ),
-                    ))
+                    )
+                    .into()
                 } else {
-                    Self::unverified(looked::as_it_ended(
+                    Unverified::as_it_ended(
                         ended,
+                        FailureCode::AssertionFailed.usual_cause(),
+                        ReadValue::chars(read_len),
                         format_args!(
                             "the field reads back {read_len} characters where {typed_len} were \
                              typed"
                         ),
-                    ))
+                    )
+                    .into()
                 }
             }
         }
@@ -193,16 +206,22 @@ impl ReadBack {
     #[must_use]
     pub fn of_app(bundle: &str, wanted_running: bool, read: Result<bool, String>) -> Self {
         match (read, wanted_running) {
-            (Err(e), _) => Self::unverified(format!(
+            (Err(e), _) => Self::unread(format!(
                 "the simulator's running apps could not be read: {e}"
             )),
             (Ok(running @ true), true) | (Ok(running @ false), false) => Self::verified(&running),
-            (Ok(false), true) => Self::unverified(format!(
-                "{bundle} is not among the simulator's running apps after the launch"
-            )),
-            (Ok(true), false) => Self::unverified(looked::for_the_bound(format_args!(
-                "{bundle} is still among the simulator's running apps"
-            ))),
+            (Ok(false), true) => Self::differs(
+                FailureCode::AppNotRunning.usual_cause(),
+                ReadValue::flag(false),
+                format!("{bundle} is not among the simulator's running apps after the launch"),
+            ),
+            (Ok(true), false) => Self::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                looked::for_the_bound(format_args!(
+                    "{bundle} is still among the simulator's running apps"
+                )),
+            ),
         }
     }
 
@@ -213,17 +232,21 @@ impl ReadBack {
     pub fn of_runner(port: u16, wanted_up: bool, read: &HealthRead) -> Self {
         match (read, wanted_up) {
             (HealthRead::Answers, true) | (HealthRead::Refused, false) => Self::verified(read),
-            (HealthRead::Refused, true) => Self::unverified(format!(
-                "nothing answers /health on port {port} after the runner was brought up"
-            )),
-            (HealthRead::Answers, false) => Self::unverified(format!(
-                "a runner still answers /health on port {port} after it was taken down"
-            )),
-            (HealthRead::Inconclusive(why), true) => Self::unverified(format!(
+            (HealthRead::Refused, true) => Self::differs(
+                Cause::Host,
+                ReadValue::flag(false),
+                format!("nothing answers /health on port {port} after the runner was brought up"),
+            ),
+            (HealthRead::Answers, false) => Self::differs(
+                Cause::Host,
+                ReadValue::flag(true),
+                format!("a runner still answers /health on port {port} after it was taken down"),
+            ),
+            (HealthRead::Inconclusive(why), true) => Self::unread(format!(
                 "/health on port {port} gave no answer to go on after the runner was brought \
                  up: {why}"
             )),
-            (HealthRead::Inconclusive(why), false) => Self::unverified(format!(
+            (HealthRead::Inconclusive(why), false) => Self::unread(format!(
                 "port {port} was not refused after the runner was taken down, so it cannot be \
                  said to be gone: {why}"
             )),
@@ -269,9 +292,8 @@ mod tests {
         assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
         assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
         assert_eq!(matched.read_outcome(), ReadOutcome::Matched);
-        let old = ReadBack::unverified("x");
-        assert_eq!(differs.fields(), old.fields());
-        assert_eq!(differs.text("acted"), old.text("acted"));
+        assert_eq!(differs.fields(), unread.fields());
+        assert_eq!(differs.text("acted"), unread.text("acted"));
         assert_eq!(differs.read(), Some(&value));
         assert_eq!(
             differs.fields(),
@@ -322,7 +344,7 @@ mod tests {
             serde_json::json!({ "ok": true, "verified": true, "why": null })
         );
         assert_eq!(yes.text("tapped: id=a"), "tapped: id=a\nverified: true");
-        let no = ReadBack::unverified(SWIPE);
+        let no = ReadBack::unread(SWIPE);
         assert_eq!(
             no.fields(),
             serde_json::json!({ "ok": true, "verified": false, "why": SWIPE })
@@ -368,7 +390,7 @@ mod tests {
         );
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
-            ReadBack::unverified(
+            ReadBack::unread(
                 "the focused element is the same before and after the key (the button \"two\"); what else the \
                  key did is the app's state"
             )
@@ -382,7 +404,7 @@ mod tests {
         };
         assert_eq!(
             ReadBack::of_key(Some(&failed)),
-            ReadBack::unverified(
+            ReadBack::unread(
                 "the key was sent, and the keyboard state could not be read after it: runner \
                  /keyboard-state answered 500"
             )
@@ -393,11 +415,8 @@ mod tests {
             after: AfterKey::NotAsked,
             hardware_keyboard_set: true,
         };
-        assert_eq!(
-            ReadBack::of_key(Some(&unread)),
-            ReadBack::unverified(PRESS_KEY)
-        );
-        assert_eq!(ReadBack::of_key(None), ReadBack::unverified(PRESS_KEY));
+        assert_eq!(ReadBack::of_key(Some(&unread)), ReadBack::unread(PRESS_KEY));
+        assert_eq!(ReadBack::of_key(None), ReadBack::unread(PRESS_KEY));
     }
 
     #[test]
@@ -407,7 +426,7 @@ mod tests {
             ReadBack::verified("read")
         );
         let unconfirmable = ReadBack::of_touch(&ActVerdict::Unconfirmable("no chain".into()));
-        assert_eq!(unconfirmable, ReadBack::unverified("no chain"));
+        assert_eq!(unconfirmable, ReadBack::unread("no chain"));
         let missed = ReadBack::of_touch(&ActVerdict::Missed("landed on id=b".into()));
         assert!(!missed.is_verified());
         assert!(missed.why().is_some_and(|w| w.contains("landed on id=b")));
