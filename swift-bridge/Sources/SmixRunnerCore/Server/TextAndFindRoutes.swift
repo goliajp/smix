@@ -25,16 +25,23 @@ extension SmixRunnerServer {
     // `cachedTree` TTL) so it can be re-enabled if snapshot cost drops
     // (e.g. a shallower snapshot or a batched event sequence).
     // Current behaviour: emit stages only, never a tree.
-    @Sendable func successFor(_ outcome: KeyboardOutcome) -> HTTPResponse? {
-      if case let .success(focusMs, daemonSendMs) = outcome {
+    @Sendable func successFor(_ outcome: KeyboardOutcome, _ route: FillSequence.Route)
+      -> HTTPResponse?
+    {
+      switch outcome {
+      case .success(let focusMs, let daemonSendMs):
         return KeyboardRoute.successWithStages(focusMs: focusMs, daemonSendMs: daemonSendMs)
+      case .answered(let answer, let focusMs, let daemonSendMs):
+        return FillSequence.body(answer, route: route, stages: (focusMs, daemonSendMs))
+          .map(FillSequence.response)
+      case .notFound, .nothingFocused:
+        return nil
       }
-      return nil
     }
 
     if let fillHandler {
       // OK MEANS: outcome — the field was typed into and read back.
-      // LONGEST WAIT /fill: from the request — every key at typingFrequency, after one automation stall and the wait for focus
+      // LONGEST WAIT /fill: from the request — every key at typingFrequency after one automation stall, the wait for focus and focusBoundMs, a clear's two runs of delete keys and clearBoundMs, then readBoundMs
       await server.appendRoute("POST /fill") { request in
         let body: Data
         do { body = try await request.bodyData } catch {
@@ -42,7 +49,7 @@ extension SmixRunnerServer {
         }
         let req: KeyboardRoute.FillRequest
         do { req = try KeyboardRoute.decodeFill(body) }
-        catch let e as KeyboardRoute.DecodeError { return KeyboardRoute.badRequest(reason: "\(e)") }
+        catch let e as KeyboardRoute.DecodeError { return KeyboardRoute.badRequest(reason: e.reason) }
         catch { return KeyboardRoute.badRequest(reason: "\(error)") }
         let rawDispatch = request.headers[HTTPHeader("Input-Dispatch-Mode")]
         guard let dispatch = InputDispatchMode.parse(rawDispatch) else {
@@ -55,19 +62,17 @@ extension SmixRunnerServer {
           request: request,
           fallback: KeyboardRoute.notFound(selector: req.selector)
         ) {
-          let outcome = await fillHandler(
-            req.selector.text, req.text, request.query["include"], dispatch, req.clearFirst,
-            req.typingFrequency)
+          let outcome = await fillHandler(req, request.query["include"], dispatch)
           if case let .nothingFocused(saw) = outcome {
             return KeyboardRoute.notFound(selector: req.selector, saw: saw)
           }
-          return successFor(outcome) ?? KeyboardRoute.notFound(selector: req.selector)
+          return successFor(outcome, .fill) ?? KeyboardRoute.notFound(selector: req.selector)
         }
       }
     }
     if let clearHandler {
       // OK MEANS: outcome — the field was emptied and read back.
-      // LONGEST WAIT /clear: 0 ms
+      // LONGEST WAIT /clear: from the request — focusBoundMs, two runs of delete keys and clearBoundMs
       await server.appendRoute("POST /clear") { request in
         let body: Data
         do { body = try await request.bodyData } catch {
@@ -75,16 +80,15 @@ extension SmixRunnerServer {
         }
         let req: KeyboardRoute.ClearRequest
         do { req = try KeyboardRoute.decodeClear(body) }
-        catch let e as KeyboardRoute.DecodeError { return KeyboardRoute.badRequest(reason: "\(e)") }
+        catch let e as KeyboardRoute.DecodeError { return KeyboardRoute.badRequest(reason: e.reason) }
         catch { return KeyboardRoute.badRequest(reason: "\(error)") }
         // Same reason as /find and /fill.
         return await Self.contextGuardedResponse(
           request: request,
           fallback: KeyboardRoute.notFound(selector: req.selector)
         ) {
-          let outcome = await clearHandler(
-            req.selector.text, request.query["include"])
-          return successFor(outcome) ?? KeyboardRoute.notFound(selector: req.selector)
+          let outcome = await clearHandler(req, request.query["include"])
+          return successFor(outcome, .clear) ?? KeyboardRoute.notFound(selector: req.selector)
         }
       }
     }
@@ -106,7 +110,7 @@ extension SmixRunnerServer {
           return KeyboardRoute.noSuchButton(saw: why)
         }
         let outcome = await pressKeyHandler(req.key)
-        return successFor(outcome) ?? KeyboardRoute.unsupportedKey(key: req.key)
+        return successFor(outcome, .fill) ?? KeyboardRoute.unsupportedKey(key: req.key)
       }
     }
 

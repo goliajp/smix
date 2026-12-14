@@ -43,6 +43,8 @@ extension SmixRunnerServer {
     /// A fill that names no field, and nothing to type into: what the
     /// looks saw, for the not-found answer to carry.
     case nothingFocused(saw: String)
+    /// A fill or a clear that read the field: what it found, and the timing.
+    case answered(FillSequence.Answer, focusMs: UInt32, daemonSendMs: UInt32)
   }
 
   // `scope` mirrors TapHandler: nil ⇒ the default focus-tap element
@@ -50,8 +52,7 @@ extension SmixRunnerServer {
   // masked by a native modal is still focus-tappable). Same `?include=`
   // query mechanism as /tree.
   public typealias FillHandler = @Sendable (
-    _ selector: String, _ text: String, _ scope: String?, _ dispatch: InputDispatchMode,
-    _ clearFirst: Bool, _ typingFrequency: Int
+    _ request: KeyboardRoute.FillRequest, _ scope: String?, _ dispatch: InputDispatchMode
   ) async -> KeyboardOutcome
 
   /// How `/fill` puts text into the app.
@@ -84,7 +85,7 @@ extension SmixRunnerServer {
     }
   }
   public typealias ClearHandler = @Sendable (
-    _ selector: String, _ scope: String?
+    _ request: KeyboardRoute.ClearRequest, _ scope: String?
   ) async -> KeyboardOutcome
   public typealias PressKeyHandler = @Sendable (
     _ key: String
@@ -331,10 +332,12 @@ extension SmixRunnerServer {
   // POST /input-text handler. Types the given text into the
   // CURRENTLY FOCUSED element (no selector, no focus-tap — the caller
   // focused the field first; FFI App.fill taps then posts /input-text).
-  // Same wire contract as the Android runner's /input-text. Returns
-  // `true` when the daemon send succeeded, `false` on send failure
-  // (surfaces as `ok:false` = refusal to the Rust OkEnvelope).
-  public typealias InputTextHandler = @Sendable (_ text: String) async -> Bool
+  // Same wire contract as the Android runner's /input-text. Returns what
+  // the field read after the keys; a send that failed is answered
+  // `ok:false` (a refusal to the Rust OkEnvelope).
+  public typealias InputTextHandler = @Sendable (
+    _ request: InputTextRoute.InputTextRequest
+  ) async -> FillSequence.Answer
 
   // POST /system-popup-action {popupId, buttonId} — the act side.
   // Companion to SystemPopupsHandler (sense side). The handler walks the

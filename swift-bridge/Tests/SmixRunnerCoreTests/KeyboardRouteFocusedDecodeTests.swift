@@ -7,8 +7,8 @@ import XCTest
 /// SDK `app.focused.fill / .clear` posts; the legacy form is what
 /// existing driver Path B fill/clear still emits (backward-compat
 /// anchor). Both resolve to the same internal
-/// `Selector(text: "_focused_")` so handler hot paths (KeyboardCache +
-/// focus-tap skip) are byte-identical.
+/// `Selector(text: "_focused_")` so the handlers' focus-tap skip is the
+/// same for both.
 final class KeyboardRouteFocusedDecodeTests: XCTestCase {
   func test_fillDecodesFocusedTrueBaseForm_asUnderscoreFocusedUnderscore() throws {
     let body = Data(

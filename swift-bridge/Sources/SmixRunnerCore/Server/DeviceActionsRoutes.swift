@@ -101,7 +101,7 @@ extension SmixRunnerServer {
     // selector-resolved one.
     if let inputTextHandler {
       // OK MEANS: outcome — the text was typed and the field read back.
-      // LONGEST WAIT /input-text: from the request — the text's length
+      // LONGEST WAIT /input-text: from the request — focusBoundMs, the text's length, then readBoundMs
       await server.appendRoute("POST /input-text") { request in
         let body: Data
         do {
@@ -113,15 +113,14 @@ extension SmixRunnerServer {
         do {
           req = try InputTextRoute.decode(body)
         } catch let e as InputTextRoute.DecodeError {
-          return InputTextRoute.badRequest(reason: "\(e)")
+          return InputTextRoute.badRequest(reason: e.reason)
         } catch {
           return InputTextRoute.badRequest(reason: "\(error)")
         }
         return await Self.contextGuardedResponse(request: request,
           fallback: InputTextRoute.success(ok: false)
         ) {
-          let ok = await inputTextHandler(req.text)
-          return InputTextRoute.success(ok: ok)
+          return InputTextRoute.answer(await inputTextHandler(req))
         }
       }
     }

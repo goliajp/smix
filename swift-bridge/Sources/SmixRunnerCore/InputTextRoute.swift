@@ -14,13 +14,24 @@ import Foundation
 public enum InputTextRoute {
   public struct InputTextRequest: Equatable, Sendable {
     public let text: String
-    public init(text: String) { self.text = text }
+    /// How the field is read back, and what the host tapped.
+    public let ask: FillSequence.Ask
+    public init(text: String, ask: FillSequence.Ask? = nil) {
+      self.text = text
+      self.ask = ask ?? FillSequence.Ask(text: text, clearFirst: false)
+    }
   }
 
   public enum DecodeError: Error, Equatable {
     case invalidJSON
     case missingText
     case wrongType(String)
+
+    /// The bad request's `reason`: a wrong type's own words, as they are.
+    public var reason: String {
+      if case .wrongType(let why) = self { return why }
+      return "\(self)"
+    }
   }
 
   public static func decode(_ body: Data) throws -> InputTextRequest {
@@ -33,7 +44,20 @@ public enum InputTextRoute {
     guard let root = json as? [String: Any] else { throw DecodeError.wrongType("root not object") }
     guard let rawText = root["text"] else { throw DecodeError.missingText }
     guard let text = rawText as? String else { throw DecodeError.wrongType("text not string") }
-    return InputTextRequest(text: text)
+    do {
+      return InputTextRequest(
+        text: text, ask: try FillSequence.ask(from: root, text: text, clearFirst: false))
+    } catch let refused as FillSequence.Refused {
+      throw DecodeError.wrongType(refused.reason)
+    }
+  }
+
+  /// The answer of a typing that was read back; a send that failed is `ok:false`.
+  public static func answer(_ a: FillSequence.Answer) -> HTTPResponse {
+    guard let body = FillSequence.body(a, route: .inputText, stages: nil) else {
+      return success(ok: false)
+    }
+    return FillSequence.response(body)
   }
 
   public static func success(ok: Bool) -> HTTPResponse {
