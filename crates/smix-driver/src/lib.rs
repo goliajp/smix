@@ -31,8 +31,8 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{
     ResolverContext, resolve_selector, resolve_selector_all, resolve_selector_compiled,
 };
-use std::time::{Duration, Instant};
-use tokio::time::sleep;
+use std::time::Duration;
+use tokio::time::{Instant, sleep};
 
 mod orientation;
 pub mod tv_swipe;
