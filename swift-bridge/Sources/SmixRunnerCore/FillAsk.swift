@@ -23,7 +23,7 @@ extension FillSequence {
     case let b as Bool: ask.secret = b
     default: throw Refused(reason: "secret not bool")
     }
-    ask.readInterval = try millis(root, "readIntervalMs") ?? 0.1
+    ask.readInterval = try readInterval(root)
     ask.readBound = try millis(root, "readBoundMs") ?? 3
     ask.clearBound = try millis(root, "clearBoundMs") ?? 2
     let focusBound = try millis(root, "focusBoundMs")
@@ -51,6 +51,17 @@ extension FillSequence {
       && v.doubleValue >= 0 && v.doubleValue == v.doubleValue.rounded():
       return v.doubleValue / 1000
     default: throw Refused(reason: "\(key) not a whole number of milliseconds, 0 or more")
+    }
+  }
+
+  /// The pause between reads: a whole number of milliseconds from 1 to 1000, as seconds; 0.1 when absent.
+  private static func readInterval(_ root: [String: Any]) throws -> TimeInterval {
+    switch root["readIntervalMs"] {
+    case nil, is NSNull: return 0.1
+    case let v as NSNumber where CFGetTypeID(v) != CFBooleanGetTypeID()
+      && v.doubleValue >= 1 && v.doubleValue <= 1000 && v.doubleValue == v.doubleValue.rounded():
+      return v.doubleValue / 1000
+    default: throw Refused(reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000")
     }
   }
 

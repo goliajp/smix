@@ -203,6 +203,23 @@ final class InputTextRouteTests: XCTestCase {
     XCTAssertEqual(reason { try fill(#","reads":7"#) }, "reads not string")
   }
 
+  func test_aReadIntervalOutsideOneToAThousandIsRefused() throws {
+    let refused = "readIntervalMs not a whole number of milliseconds from 1 to 1000"
+    let decoders: [(String) throws -> FillSequence.Ask] = [fill, clear, type]
+    let values = ["0", "1001", "-5", "1.5", #""100""#]
+    var reasons: [String?] = []
+    for decode in decoders {
+      for v in values {
+        reasons.append(reason { try decode(#","readIntervalMs":"# + v) })
+      }
+    }
+    XCTAssertEqual(reasons.count, 15)
+    XCTAssertEqual(reasons, Array(repeating: refused, count: 15))
+    let held = try ["1", "250", "1000"].map { try fill(#","readIntervalMs":"# + $0).readInterval }
+    XCTAssertEqual(held, [0.001, 0.25, 1])
+    XCTAssertEqual(try fill("").readInterval, 0.1)
+  }
+
   /// The decoder's words reach the body's `reason` unchanged, on each route.
   func test_theRouteAnswersTheRefusalInTheDecodersWords() async throws {
     let port = try await RouteHarness.freePort()
