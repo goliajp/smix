@@ -19,12 +19,12 @@ use std::time::{Duration, Instant};
 
 /// A registered emulator alias whose AVD has a live process standing in
 /// for its emulator, on a host whose `adb` is a stand-in.
-struct Away {
-    host: Host,
-    alias: String,
-    avd: String,
-    serial: String,
-    emulator: Child,
+pub(super) struct Away {
+    pub(super) host: Host,
+    pub(super) alias: String,
+    pub(super) avd: String,
+    pub(super) serial: String,
+    pub(super) emulator: Child,
     others: Vec<Child>,
 }
 
@@ -52,7 +52,7 @@ fn listed_once(serial: &str, markers: &[String]) -> String {
 
 impl Away {
     /// `arms` is given the host so it can name marker files in it.
-    fn new(tag: &str, port: u16, arms: impl FnOnce(&Host, &str) -> String) -> Self {
+    pub(super) fn new(tag: &str, port: u16, arms: impl FnOnce(&Host, &str) -> String) -> Self {
         let host = Host::new(tag);
         let alias = format!("away-{tag}");
         // smix finds the emulator of an AVD in the real process table, where
@@ -94,7 +94,7 @@ impl Away {
         LeaseDir::at(self.host.machine.join("leases"))
     }
 
-    fn pid(&self) -> u32 {
+    pub(super) fn pid(&self) -> u32 {
         self.emulator.id()
     }
 
@@ -135,7 +135,7 @@ impl Away {
             })
     }
 
-    fn emulator_runs(&mut self) -> bool {
+    pub(super) fn emulator_runs(&mut self) -> bool {
         self.emulator
             .try_wait()
             .expect("the child is ours")
@@ -155,7 +155,7 @@ impl Away {
 
     /// `smix` with these arguments, its adb client finding no server to
     /// ask: every look at adb goes to the stand-in.
-    fn run(&self, args: &[&str]) -> Output {
+    pub(super) fn run(&self, args: &[&str]) -> Output {
         let nobody = super::nobody_listens::nobody_listens();
         self.host
             .command(args)
@@ -345,7 +345,7 @@ fn a_shutdown_whose_emulator_comes_back_to_adb_is_the_ordinary_one() {
 }
 
 /// The stand-in launcher: a second emulator started leaves `started`.
-fn launcher(host: &Host) {
+pub(super) fn launcher(host: &Host) {
     let dir = host.dir.path().join("sdk").join("emulator");
     std::fs::create_dir_all(&dir).expect("the temp dir is writable");
     executable(

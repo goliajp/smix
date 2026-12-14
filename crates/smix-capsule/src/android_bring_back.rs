@@ -266,3 +266,7 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
     smix_adb::start_launcher_activity(serial, name, &activity)
         .map_err(|e| Unsettled::App(AppUnsettled::NotStarted(e)))
 }
+
+#[cfg(test)]
+#[path = "android_bring_back_tests.rs"]
+mod tests;

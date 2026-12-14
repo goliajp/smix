@@ -237,3 +237,7 @@ pub fn lookup_launcher(serial: &str, package: &str) -> Result<Launcher, AdbError
         }
     }
 }
+
+#[cfg(test)]
+#[path = "launcher_lookup_sync_tests.rs"]
+mod sync_tests;

@@ -209,3 +209,30 @@ fn the_second_look_is_taken_once_and_only_for_an_avd_that_is_not_running() {
     assert_eq!(h.emulator_address(sim), h.emulator_address(sim));
     assert_eq!(offline.asked_listed.load(Relaxed), 1);
 }
+
+#[test]
+fn a_runner_recorded_on_the_serial_of_an_emulator_not_answering_is_not_dialed() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    let runner = smix_lease::Resource::Runner {
+        port: 22400,
+        proc: smix_lease::store::identify_self(),
+        bundle: None,
+        log: None,
+    };
+    smix_lease::store::add_resource(&leases, "emulator-6554", runner).expect("live runner");
+    // the process of this AVD is alive on 6554 and adb lists nothing
+    let away = Fake {
+        processes: vec![(4242, "pixel_avd", Some("6554"))],
+        ..Fake::default()
+    };
+    let h = super::Host::with(super::registry(), Some(leases.clone()), &away);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), None);
+    // the same ledger, the emulator answering: the runner is read from it
+    let back = Fake {
+        live: vec![("emulator-6554", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = super::Host::with(super::registry(), Some(leases), &back);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), Some(22400));
+}

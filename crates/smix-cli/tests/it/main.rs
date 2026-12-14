@@ -114,6 +114,7 @@ mod an_authoring_failure_says_whose_it_is_propose;
 mod an_authoring_failure_says_whose_it_is_recording;
 mod an_avd_name_not_read_in_time_is_said;
 mod an_emulator_adb_does_not_list;
+mod an_emulator_adb_does_not_list_is_said_whole;
 mod an_emulator_in_two_rows_of_the_process_table_is_one_device;
 mod an_emulator_whose_console_does_not_answer;
 mod an_exit_code_means_one_thing;
