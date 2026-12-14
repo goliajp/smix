@@ -1,6 +1,5 @@
 //! iOS `Driver` impl. Pure delegation layer onto the existing
-//! `IosDriver` (renamed from `SimctlDriver`) inherent methods in lib.rs,
-//! except `set_text`, which iOS refuses.
+//! `IosDriver` (renamed from `SimctlDriver`) inherent methods.
 
 use async_trait::async_trait;
 use std::time::Duration;
@@ -157,21 +156,12 @@ impl Driver for IosDriver {
         &self,
         selector: &Selector,
         times: u32,
-        interval_ms: Option<u32>,
-        hold_ms: Option<u32>,
+        interval: Option<u32>,
+        hold: Option<u32>,
         include: Option<IncludeScope>,
-        look_for: Duration,
+        look: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_burst(
-            self,
-            selector,
-            times,
-            interval_ms,
-            hold_ms,
-            include,
-            look_for,
-        )
-        .await
+        IosDriver::tap_burst(self, selector, times, interval, hold, include, look).await
     }
 
     async fn tap_with_mode(
@@ -251,17 +241,7 @@ impl Driver for IosDriver {
         _clear_first: bool,
         _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        // XCUITest gives a field its text only by typing it; the one way
-        // around the keyboard on a simulator is the pasteboard, which is
-        // shared with the user's Mac and their other devices.
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "IosDriver::set_text: setting a field's text without the keyboard is \
-                      Android-only; XCUITest enters text by typing it. Use inputText without \
-                      `method: setText` on iOS."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::set_text_refused())
     }
 
     async fn clear(

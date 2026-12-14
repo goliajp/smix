@@ -181,11 +181,9 @@ impl App {
         Ok(())
     }
 
-    /// Look for a matching element for `look_for` (zero is one look) and
-    /// write its text to the device pasteboard. Maps to maestro yaml `copyTextFrom:
-    /// <selector>`. Field priority follows the maestro iOS driver:
-    /// `value → text → label`. All three empty raises
-    /// `AssertionFailed` — no silent no-op.
+    /// Look for a matching element for `look_for` (zero is one look) and write
+    /// its text to the device pasteboard: maestro's `copyTextFrom:`. Field priority
+    /// is maestro's iOS one, `value → text → label`; all three empty is `AssertionFailed`.
     pub async fn copy_text_from(
         &self,
         selector: &Selector,

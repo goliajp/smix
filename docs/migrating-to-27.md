@@ -747,7 +747,7 @@ other way.** Swap `up` with `down` and `left` with `right` in each:
 |---|---|
 | `smix swipe down` | `smix swipe --direction up` |
 | MCP `smix_swipe` with `"direction": "down"` | `"direction": "up"` |
-| Rust `app.swipe_once(SwipeDirection::Down)`, `app.swipe_from(SwipeDirection::Down, &row)` | `SwipeDirection::Up` |
+| Rust `app.swipe_once(SwipeDirection::Down)`, `app.swipe_from(SwipeDirection::Down, &row, look_for)` | `SwipeDirection::Up` |
 | Swift `app.swipe(.down)` | `app.swipe(.up)` |
 | Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.swipe(SwipeDirection.UP)` |
 | TypeScript `app.swipe('down')`, `SmixNodeDriver.swipe('down')` | `'up'` |
@@ -1030,6 +1030,14 @@ the old single-look absence check.
 | `drag_between` | `from, to, hold_ms, duration_ms, release_ms, look_for` |
 | `assert_visible` | `selector, look_for` |
 | `assert_not_visible` | `selector, look_for` |
+| `double_tap` | `selector, look_for` |
+| `tap_burst` | `selector, times, interval_ms, hold_ms, look_for` |
+| `tap_with_mode` | `selector, mode, look_for` |
+| `long_press_capturing` | `selector, duration, look_for` |
+| `clear` | `selector, look_for` |
+| `set_text` | `selector, text, look_for` |
+| `swipe_from` | `direction, from, look_for` |
+| `copy_text_from` | `selector, look_for` |
 
 An absence assertion succeeds at the first look where the target is
 absent. The issued-action ledger omits taps and fills that failed
@@ -1087,7 +1095,10 @@ argument.
 Implement `long_press_for(selector, duration, include, look_for)` and
 `fill_for(selector, text, include, clear_first, look_for)` in place of
 `long_press` and `fill`. The trait provides the old caller methods
-with `TargetLook::usual()`. Use
+with `TargetLook::usual()`. `double_tap`, `tap_burst`, `tap_with_mode`,
+`set_text` and `clear` take `look_for: Duration` as their last argument,
+and a caller passes `TargetLook::usual()` for the bound they used before.
+Use
 `smix_driver::locate_for(places, target, look_for)` in place of
 `smix_driver::locate`. For drag, both ends share one lookup, and the
 centre of the visible part of a clipped tree element is used.

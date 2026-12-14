@@ -179,6 +179,7 @@ mod ios_driver {
     pub(crate) mod keys;
     mod long_press;
     mod read;
+    mod set_text;
     mod tap_mode;
     mod touch;
     mod wait;

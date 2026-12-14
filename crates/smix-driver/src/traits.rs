@@ -17,15 +17,10 @@ use crate::Orientation;
 
 mod crown_turn;
 mod not_visible;
+mod platform;
 mod unsupported;
 pub use crown_turn::crown_turn_check;
-
-/// Platform identifier for cross-platform dispatch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    Ios,
-    Android,
-}
+pub use platform::Platform;
 
 /// Sense + act capabilities for a single device. Two-trait architecture
 /// pair with `smix_sdk::DeviceControl` (sim/host control in smix-sdk).
@@ -182,8 +177,7 @@ pub trait Driver: Send + Sync {
 
     // === Act (17) ============================================================
 
-    /// Tap a selector `times` times, spaced on the event timeline, the
-    /// target looked for for `look_for` (zero is one look).
+    /// Tap a selector `times` times, spaced on the event timeline.
     ///
     /// Default is one resolve per touch through [`Self::tap_for`], which is
     /// what every platform can already do. A runner that can take the
@@ -229,8 +223,7 @@ pub trait Driver: Send + Sync {
         look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure>;
 
-    /// Tap with explicit mode (Path A vs Path B), the target looked for for
-    /// `look_for`; zero is one look.
+    /// Tap with explicit mode (Path A vs Path B), looked for for `look_for`.
     async fn tap_with_mode(
         &self,
         selector: &Selector,
@@ -356,8 +349,7 @@ pub trait Driver: Send + Sync {
     /// the field is given its new content as a whole, so an input method
     /// that composes keys into another script cannot change it. The field
     /// is read back as a typed one is. A platform with no such way
-    /// refuses by name; nothing falls back to typing. A matched input is
-    /// looked for for `look_for` (zero is one look), the focused one is not.
+    /// refuses by name; nothing falls back to typing.
     async fn set_text(
         &self,
         selector: &Selector,
@@ -367,8 +359,7 @@ pub trait Driver: Send + Sync {
         look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
-    /// Clear text from the focused input, or from a matched one looked for
-    /// for `look_for` (zero is one look).
+    /// Clear the focused input, or a matched one looked for for `look_for`.
     async fn clear(
         &self,
         selector: &Selector,
