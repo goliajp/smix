@@ -93,6 +93,19 @@ class RunnerWireTransformTest {
         assertEquals("org.other.Main", RunnerWire.launcherActivity("com.x", "org.other.Main"))
         // a package whose name is a prefix of another's is not under it
         assertEquals("com.xy.Main", RunnerWire.launcherActivity("com.x", "com.xy.Main"))
+        // an applicationId that differs from the namespace: the class lies
+        // outside the package and keeps its full name
+        assertEquals(
+            "am start --activity-single-top -n " +
+                "com.qualcomm.insight.cpplus/com.qualcomm.insight.nativeapp.MainActivity",
+            RunnerWire.foregroundCommand(
+                "com.qualcomm.insight.cpplus",
+                RunnerWire.launcherActivity(
+                    "com.qualcomm.insight.cpplus",
+                    "com.qualcomm.insight.nativeapp.MainActivity",
+                ),
+            ),
+        )
         assertEquals(
             listOf("android.intent.category.LAUNCHER", "android.intent.category.LEANBACK_LAUNCHER"),
             RunnerWire.LAUNCHER_CATEGORIES,
