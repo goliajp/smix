@@ -232,11 +232,10 @@ fn check(args: &[&str], tag: &str) {
         .iter()
         .filter(|l| l.starts_with("xcrun simctl list devices"))
         .count();
-    // once where there is an xcrun to ask; a count of zero on a Mac would
-    // mean the stand-in never saw smix's simctl
-    let expected = usize::from(cfg!(target_os = "macos"));
+    // the stand-in xcrun is on every PATH here, Linux included, so a count
+    // of zero would mean the shim never saw smix's simctl
     assert_eq!(
-        lists, expected,
+        lists, 1,
         "smix {args:?} listed simulators {lists} times: {spawned:?}"
     );
 }

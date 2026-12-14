@@ -12,8 +12,9 @@
 //! one log for the whole test binary when a test names none.
 //!
 //! A test with an `xcrun` of its own puts that directory before the
-//! stand-in, so its own answers win. On Linux there is no other `xcrun`,
-//! and the stand-in answers what the missing one would have refused.
+//! stand-in, so its own answers win. On Linux, which has no `xcrun`,
+//! smix meets the stand-in all the same and hears of no simulators, so a
+//! test reads the same calls on both systems.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
