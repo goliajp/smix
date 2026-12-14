@@ -1992,9 +1992,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `sys.boot_completed` was 1, was reported as locked with a PIN that had
   not been entered. A package the package manager does not have is
   reported as not installed, where it was also reported as having no
-  launcher. The failure code is `APP_NOT_RUNNING` as before. In Rust,
-  `smix_adb::Launcher` gains `NotInstalled` and `NotStarted`, and
-  `DeviceControlError` gains `DeviceStarting`.
+  launcher. A package the package manager described in a dump with no
+  `Activity Resolver Table:` section was reported as having no MAIN
+  activity; such a dump does not say whether it has one, and a dump cut
+  short looks the same, so it is now said as described without the table
+  and whether it has a launcher as not read. Such a dump, formerly said
+  as "no MAIN activity" with cause `app`, is now this failure with cause
+  `unknown`. The failure code is `APP_NOT_RUNNING` as before. In
+  Rust, `smix_adb::Launcher` gains `NotInstalled`, `NotStarted` and
+  `TableAbsent`, `DeviceControlError` gains `DeviceStarting` and
+  `LauncherTableAbsent`, and `smix_capsule::app_unsettled::AppUnsettled` gains
+  `LauncherTableAbsent`.
 - iOS: a text or label selector finds a UIKit element whose label has a
   line break in it. The runner's lookup missed it, so `assertVisible`,
   `tapOn` and `wait-for` failed for an element on screen and

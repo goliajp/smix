@@ -219,12 +219,17 @@ suggestion and answered `verified: true`; now nothing is touched.
   A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
   entry; name one with `activity:` in the apps config. It is said only
-  when `dumpsys package` described the package; one the package manager
-  does not have is reported as not installed. Both messages end with
+  when `dumpsys package` described the package and its dump has an
+  `Activity Resolver Table:` section. A dump that describes the package
+  without that section is said as that: whether the app has a launcher
+  was not read, and the failure carries `cause: "unknown"`. A dump cut short by a package manager that did not finish
+  its answer looks like this, and so may the dump of an app with no
+  activities; run the command again, and if the section stays absent,
+  name the activity with `activity:`. One the package manager does not
+  have is reported as not installed. These messages end with
   `What was read:`, each query with its exit and answer. A `DEAD_OBJECT`
-  on the stderr of `dumpsys package`, or no `Activity Resolver Table:`
-  section for an app that has activities, points at a package manager that
-  did not finish its answer rather than at the app: run the command again
+  on the stderr of `dumpsys package` points at a package manager that did
+  not finish its answer rather than at the app: run the command again
   once the device has booted.
 - On Android, a message that the device "has not finished starting" means
   the queries that say how the app is started did not answer about it: the
