@@ -11,12 +11,6 @@ import FlyingFox
 // case K: decode non-JSON body → DecodeError.invalidJSON
 final class HideKeyboardRouteTests: XCTestCase {
 
-  private func parse(_ resp: HTTPResponse) async throws -> [String: Any] {
-    let data = try await resp.bodyData
-    return (try? JSONSerialization.jsonObject(with: data, options: []))
-      as? [String: Any] ?? [:]
-  }
-
   // case I: empty body — hide-keyboard is parameterless
   func test_decode_empty_body_ok() throws {
     let body = Data()
@@ -52,14 +46,6 @@ final class HideKeyboardRouteTests: XCTestCase {
         HideKeyboardRoute.DecodeError.invalidJSON
       )
     }
-  }
-
-  // bonus: success(ok:true) → 200 {"ok":true}
-  func test_success_ok_true_serializes() async throws {
-    let resp = HideKeyboardRoute.success(ok: true)
-    XCTAssertEqual(resp.statusCode, .ok)
-    let json = try await parse(resp)
-    XCTAssertEqual(json["ok"] as? Bool, true)
   }
 }
 

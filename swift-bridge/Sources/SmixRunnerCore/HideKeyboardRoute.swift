@@ -164,11 +164,6 @@ public enum HideKeyboardRoute {
       : .dismissed(by: tried.last ?? "nothing: it went on its own")
   }
 
-  public static func success(ok: Bool) -> HTTPResponse {
-    let body = Data(#"{"ok":\#(ok)}"#.utf8)
-    return envelope(.ok, body)
-  }
-
   public static func badRequest(reason: String) -> HTTPResponse {
     let r = jsonEscape(reason)
     let body = Data(#"{"ok":false,"error":"bad_request","reason":"\#(r)"}"#.utf8)
