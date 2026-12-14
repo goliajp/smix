@@ -1,0 +1,68 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim settings",
+  "before": {
+    "settings": {
+      "airplane-mode": false,
+      "animator-duration-scale": 1.0,
+      "appearance": "light",
+      "auto-rotate": true,
+      "background-process-limit": "default",
+      "battery-level": 100.0,
+      "battery-saver": false,
+      "bold-text": false,
+      "charging": true,
+      "display-size": "default",
+      "dont-keep-activities": false,
+      "hour-cycle": "default",
+      "increase-contrast": false,
+      "language": "en",
+      "network-delay": "none",
+      "network-speed": "full",
+      "reduce-motion": false,
+      "region": "US",
+      "rtl": false,
+      "screen-reader": false,
+      "switch-control": false,
+      "text-size": 1.0,
+      "time-zone": "Asia/Tokyo",
+      "transition-animation-scale": 1.0,
+      "window-animation-scale": 1.0
+    }
+  },
+  "after": {
+    "settings": {
+      "airplane-mode": false,
+      "animator-duration-scale": 1.0,
+      "appearance": "dark",
+      "auto-rotate": true,
+      "background-process-limit": "default",
+      "battery-level": 100.0,
+      "battery-saver": false,
+      "bold-text": false,
+      "charging": true,
+      "display-size": "default",
+      "dont-keep-activities": false,
+      "hour-cycle": "default",
+      "increase-contrast": false,
+      "language": "en",
+      "network-delay": "none",
+      "network-speed": "full",
+      "reduce-motion": false,
+      "region": "US",
+      "rtl": false,
+      "screen-reader": false,
+      "switch-control": false,
+      "text-size": 1.0,
+      "time-zone": "Asia/Tokyo",
+      "transition-animation-scale": 1.0,
+      "window-animation-scale": 1.0
+    }
+  },
+  "verified": true,
+  "why": null
+}

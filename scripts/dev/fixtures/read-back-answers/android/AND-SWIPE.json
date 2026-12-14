@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "swipe",
+  "before": null,
+  "after": null,
+  "verified": false,
+  "why": "a swipe names no target to read back"
+}

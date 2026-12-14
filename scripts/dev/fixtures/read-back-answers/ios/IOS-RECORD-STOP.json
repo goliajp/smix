@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "record stop",
+  "before": null,
+  "after": {
+    "pid": 70183,
+    "recording": false,
+    "running": false
+  },
+  "verified": true,
+  "why": null
+}

@@ -1,0 +1,4 @@
+[runner] android device: emulator-5990
+runner starting: device=emulator-5990 port=50775 pid=81147 — log: /Users/someone/work/smix-c10-device/.smix/runner/runner-emulator-5990.log
+[runner] relaunched dev.smix.fixture (com.google.android.apps.nexuslauncher was in front)
+runner up: http://localhost:50775/health = 200

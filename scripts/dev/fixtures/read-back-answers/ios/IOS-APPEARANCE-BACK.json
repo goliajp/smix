@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "sim settings",
+  "before": {
+    "settings": {
+      "appearance": "dark",
+      "bold-text": false,
+      "first-weekday": "default",
+      "hardware-keyboard": false,
+      "hour-cycle": "default",
+      "increase-contrast": false,
+      "language": "en",
+      "reduce-motion": false,
+      "reduce-transparency": false,
+      "region": "US",
+      "screen-reader": false,
+      "switch-control": false,
+      "text-size": "large",
+      "units": "default"
+    }
+  },
+  "after": {
+    "settings": {
+      "appearance": "light",
+      "bold-text": false,
+      "first-weekday": "default",
+      "hardware-keyboard": false,
+      "hour-cycle": "default",
+      "increase-contrast": false,
+      "language": "en",
+      "reduce-motion": false,
+      "reduce-transparency": false,
+      "region": "US",
+      "screen-reader": false,
+      "switch-control": false,
+      "text-size": "large",
+      "units": "default"
+    }
+  },
+  "verified": true,
+  "why": null
+}

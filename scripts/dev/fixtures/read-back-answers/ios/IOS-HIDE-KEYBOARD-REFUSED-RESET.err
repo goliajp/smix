@@ -1,0 +1,17 @@
+error: runner transport: FAIL [NOT_VISIBLE]: { id="hk_reset" } is under the keyboard (20,638 362×30) wherever it shows, so a touch on it would go there instead; nothing was touched
+  smix: 27.0.0
+  selector: { id="hk_reset" }
+  on screen: (package not reported) (application, focused)
+  visible elements (10 of 27, the focused app's first):
+    - unknown name="SmixFixture" id="jp.golia.smix.fixture"
+    - staticText name="focus none" id="hk_focus"
+    - staticText name="return 0 escape 0 button 0 select 0 submit 1 layer closed" id="hk_counts"
+    - staticText name="pressed nothing" id="hk_pressed"
+    - staticText name="field 0 [] editing true" id="hk_field_echo"
+    - staticText name="keyboard shown" id="hk_keyboard"
+    - button name="one" id="hk_one"
+    - button name="two" id="hk_two"
+    - button name="three" id="hk_three"
+    - button name="row_a" id="hk_row_a"
+  the rest of the screen's text: "row_b", "row_c", "search", "go", "open layer", "reset", "Typing Predictions", "Emoji", "Dictate"
+  hint: scroll it clear of what covers it, or close that first (`hideKeyboard` for the keyboard)

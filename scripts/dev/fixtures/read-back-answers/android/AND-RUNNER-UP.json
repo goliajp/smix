@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "runner up",
+  "before": null,
+  "after": {
+    "answers": true,
+    "port": 50775,
+    "recorded": true
+  },
+  "verified": true,
+  "why": null
+}

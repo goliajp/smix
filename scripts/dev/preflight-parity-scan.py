@@ -238,6 +238,7 @@ LOCAL = {
     "a turn series stops cleanly when it must": "read-back-measure-turn-stop.test.py",
     "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",
     "the simulator-list wait goes on only after an answer within smix's bound": "simctl-list-answers-in-time.selftest.sh",
+    "every check of the device read-back script that judges an answer can go red": "v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh",
 }
 
 # CI step -> why preflight does not run it. Each of these is a real

@@ -795,6 +795,9 @@ jobs:
       # Against a stand-in xcrun; the script itself runs in portable-corpus.
       - name: the simulator-list wait goes on only after an answer within smix's bound
         run: bash scripts/dev/simctl-list-answers-in-time.selftest.sh
+      # The device check's own legs against answers smix gave on a device; no device.
+      - name: every check of the device read-back script that judges an answer can go red
+        run: bash scripts/dev/v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh
 
   subject-sweep:
     # Its own job because it is most of what source-gates used to spend:

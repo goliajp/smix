@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "record start",
+  "before": null,
+  "after": {
+    "output": "/var/folders/mx/vs4cryys7zggncjnk2xxnsrc0000gn/T/tmp.iB0LDgTTyc/recording.mp4",
+    "pid": 70183,
+    "recording": true
+  },
+  "verified": true,
+  "why": null
+}

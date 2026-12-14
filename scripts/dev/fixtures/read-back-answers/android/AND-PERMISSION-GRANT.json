@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim permission",
+  "before": null,
+  "after": {
+    "state": "granted"
+  },
+  "verified": true,
+  "why": null
+}

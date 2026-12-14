@@ -1,0 +1,3 @@
+error: runner transport: FAIL [DRIVER_ERROR]: runner /hide-keyboard refused: keyboard_did_not_close — tried key:Return, tap-above-keyboard; focus: hk_field
+  smix: 27.0.0
+  hint: the keyboard was there and every dismiss strategy ran without closing it — the `saw` above names what was tried and what still holds focus. Tapping the next control often works when the field will not give focus up; `hideKeyboard` is already a no-op when no keyboard is present, so a guard around it is not what this needs.

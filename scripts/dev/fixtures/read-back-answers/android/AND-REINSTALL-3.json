@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim install",
+  "before": null,
+  "after": {
+    "app": "dev.smix.fixture"
+  },
+  "verified": true,
+  "why": null
+}

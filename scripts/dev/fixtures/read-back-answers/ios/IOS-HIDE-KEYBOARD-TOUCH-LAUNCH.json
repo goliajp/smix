@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "sim launch",
+  "before": null,
+  "after": {
+    "readThrough": "the simulator's launchd",
+    "running": "jp.golia.smix.fixture"
+  },
+  "verified": true,
+  "why": null
+}

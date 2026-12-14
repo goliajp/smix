@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "runner uninstall",
+  "before": null,
+  "after": {
+    "installed": false
+  },
+  "verified": true,
+  "why": null
+}

@@ -457,6 +457,8 @@ python3 scripts/dev/read-back-measure-turn-stop.test.py
 python3 scripts/dev/read-back-rewrites.test.py
 # CI's wait for the simulator list to answer within smix's bound, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
+# Every check of the device read-back script that judges an answer can go red, against kept answers.
+bash scripts/dev/v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh
 bash scripts/release/device-e2e-tier.sh --selftest
 # The release perf gates compile, and what they and the device baseline decide.
 bash scripts/dev/perf-gate-release.sh --compile-only

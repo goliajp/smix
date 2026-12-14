@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim terminate",
+  "before": null,
+  "after": null,
+  "verified": true,
+  "why": null
+}
