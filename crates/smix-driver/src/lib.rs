@@ -172,7 +172,6 @@ pub use transport_cause::{
 pub use transport_failure::*;
 mod key_read;
 pub mod key_route;
-pub use ios_driver::key_asks;
 pub use ios_driver::key_asks::KeyAsks;
 pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
@@ -181,7 +180,7 @@ mod ios_driver {
     mod crown;
     mod focus_not_taken;
     mod input;
-    pub mod key_asks;
+    pub(crate) mod key_asks;
     pub(crate) mod keyboard_record;
     pub(crate) mod keys;
     mod long_press;

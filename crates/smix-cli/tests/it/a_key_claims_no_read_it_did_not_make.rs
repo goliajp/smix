@@ -30,23 +30,44 @@ fn an_ordinary_key_says_nothing_was_read() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// back is pressed through the runner's back, and the runner's answer is
-/// what the sentence is made of.
+/// back is pressed through the runner's back on either platform, and the
+/// runner's answer is what the result says.
 #[test]
 fn back_says_what_the_runner_saw() {
     let m = machine("key-back-read");
+    let cases = [
+        (Some("titleChanged"), None),
+        (Some("screenChanged"), None),
+        (
+            Some("noIdentity"),
+            Some(
+                "the runner did not see the screen change after the back press: it settled by \
+                 noIdentity",
+            ),
+        ),
+        (
+            None,
+            Some("the runner did not say what it saw after the back press"),
+        ),
+    ];
     let mut walked = 0;
-    for platform in ["android", "ios"] {
-        let (port, asked) = runner(&[("/back", settled(None))], ok());
-        let said = result_of(&m, &["press-key", "back", "--platform", platform], port);
-        assert_eq!(said["verified"], false, "{platform}: {said}");
-        assert_eq!(
-            said["why"], "the runner did not say what it saw after the back press",
-            "{platform}: {said}"
-        );
-        assert_eq!(asked.methods(), ["POST /back"], "{platform}");
-        walked += 1;
+    for (by, why) in cases {
+        for platform in ["android", "ios"] {
+            let (port, asked) = runner(&[("/back", settled(by))], ok());
+            let said = result_of(&m, &["press-key", "back", "--platform", platform], port);
+            assert_eq!(
+                said["verified"],
+                why.is_none(),
+                "{by:?} on {platform}: {said}"
+            );
+            match why {
+                Some(why) => assert_eq!(said["why"], why, "{by:?} on {platform}: {said}"),
+                None => assert!(said["why"].is_null(), "{by:?} on {platform}: {said}"),
+            }
+            assert_eq!(asked.methods(), ["POST /back"], "{by:?} on {platform}");
+            walked += 1;
+        }
     }
-    assert_eq!(walked, 2);
+    assert_eq!(walked, 8);
     std::fs::remove_dir_all(&m).unwrap();
 }

@@ -15,7 +15,7 @@ const FILES: usize = 21;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.
-const OWN_CALLS: usize = 6;
+const OWN_CALLS: usize = 7;
 
 #[test]
 fn a_verified_answer_is_built_only_from_a_value_that_was_read() {

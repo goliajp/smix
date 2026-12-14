@@ -6,6 +6,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`smix_press_key` and `App::press_key_saying` read back what the runner
+  saw after back, as `smix press-key back` does.** On either platform back
+  goes through the runner's back, and `verified` is true when the runner
+  answered that it saw the title (`titleChanged`) or the screen
+  (`screenChanged`) change; another word, or none, is `verified: false`
+  with the sentence the command line gives. Before, the tool and the method
+  sent back as a key and said its answer was not read. The general reason a
+  key is not read back no longer ends `back is read from what the runner
+  saw of the screen`: the tool gave it for keys it read nothing around,
+  back included. Rust API: `App::press_key_saying` returns
+  `smix_driver::KeyRead` (`Key(Box<KeyPressed>)`, `Back(BackPressed)` or
+  `Nothing`) in place of `Option<KeyPressed>`; `BackPressed::seen` judges
+  the runner's word; `smix_driver::press_key_read` presses a key on either
+  platform; the `Driver` trait gains `back_saying`, which gives the
+  runner's word, and `back` is now provided by it, so an implementor
+  writes `back_saying` in place of `back`.
+
 - **Rust: the Android launcher lookup and its errors carry what each
   package query answered.** `smix_adb::Launcher::Missing` and
   `NotInstalled` carry the readings, `DeviceControlError::NoLauncher` gains
@@ -62,11 +79,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   sentence each for delete, space, escape, the device buttons and
   combinations; before, an arrow key read the focus once and said it had
   stayed. Where the runner reports no keyboard state (an Apple TV), only a
-  device button and `back` keep their sentence; every other key gives
-  `press-key`'s general reason. `smix_press_key` answers the same way, and
-  `back` sent through it says `back pressed as a key has no read-back: what
-  the runner saw of the screen after it is not read on this path`. Rust:
-  `KeyPressed` has `asks` (`smix_sdk::KeyAsks`) and `looked`.
+  device button keeps its sentence, and `back` is read from what the
+  runner saw after it; every other key gives `press-key`'s general reason.
+  `smix_press_key` answers the same way. Rust: `KeyPressed` has `asks`
+  (`smix_sdk::KeyAsks`) and `looked`.
 
 - **`smix sim notification tap --app` waits for the specified app's delivery
   record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by

@@ -9,11 +9,9 @@
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, Cause, FailureCode, KeyPressed, looked};
+use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, looked};
 use std::time::Duration;
 
-/// Why back sent as a key is not verified, where what the runner saw is not read.
-pub use smix_driver::key_asks::BACK;
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
 /// sentences `smix swipe`, `smix drag` and `smix press-key` give.
@@ -129,6 +127,14 @@ impl ReadBack {
         }
     }
 
+    /// back: verified when the runner saw a title or the screen change after it, as
+    /// [`BackPressed::seen`] judges for every surface.
+    #[must_use]
+    pub fn of_back(back: &BackPressed) -> Self {
+        back.seen()
+            .map_or_else(Self::from, |()| Self::verified(back))
+    }
+
     /// A touch on a named element: the hit check is the read-back.
     #[must_use]
     pub fn of_touch(verdict: &ActVerdict) -> Self {
@@ -186,26 +192,17 @@ impl ReadBack {
                         "the field shows its value masked ({read_len} characters, \
                          {typed_len} typed), so the text cannot be compared"
                     ))
-                } else if read_len == typed_len {
-                    Unverified::as_it_ended(
-                        ended,
-                        FailureCode::AssertionFailed.usual_cause(),
-                        ReadValue::chars(read_len),
-                        format_args!(
-                            "the field reads back {read_len} characters that are not the ones \
-                             typed"
-                        ),
-                    )
-                    .into()
                 } else {
+                    let unlike = if read_len == typed_len {
+                        "that are not the ones typed".to_string()
+                    } else {
+                        format!("where {typed_len} were typed")
+                    };
                     Unverified::as_it_ended(
                         ended,
                         FailureCode::AssertionFailed.usual_cause(),
                         ReadValue::chars(read_len),
-                        format_args!(
-                            "the field reads back {read_len} characters where {typed_len} were \
-                             typed"
-                        ),
+                        format_args!("the field reads back {read_len} characters {unlike}"),
                     )
                     .into()
                 }

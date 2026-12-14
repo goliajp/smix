@@ -527,7 +527,7 @@ never read what was asked. The sentence names the bound; how long the
 reads took is in `lookedMs`, which can be more than 3000 when one read was
 slow itself. Look at the screen before acting again.
 
-A `press-key` (or `smix_press_key`) of any key but tab, return and shift+tab answers
+A `press-key` (or `smix_press_key`) of any key but tab, return, shift+tab and back answers
 `verified: false` at once with a `why` such as `an arrow key has no
 read-back: it may move a caret, a selection or nothing`: the key was
 pressed, and nothing the device shows says what it did. That is not a

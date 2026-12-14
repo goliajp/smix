@@ -1,25 +1,18 @@
 use crate::*;
 
 impl App {
-    /// Press a key or a combination, and say how it was sent and what had
-    /// focus before and after. `None` on Android, where nothing is read
-    /// around a key here, back included: what the runner saw after back is
-    /// not read on this path. `typed` is the key as the caller named it,
-    /// and how a refusal names it.
+    /// Press a key or a combination, and say what was read around it:
+    /// for back, on either platform, which reading the runner settled it
+    /// by ([`BackPressed::seen`] judges it); on an iPhone or iPad, how any
+    /// other key was sent and what had focus before and after; on Android,
+    /// nothing for any other key. `typed` is the key as the caller named
+    /// it, and how a refusal names it.
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,
         typed: &str,
-    ) -> Result<Option<KeyPressed>, ExpectationFailure> {
-        let driver = self.driving()?;
-        if let Some(ios) = driver.as_ios_driver() {
-            return ios.press_key_saying(asked, typed).await.map(Some);
-        }
-        match asked {
-            KeyAsked::Key(key) => driver.press_key(*key).await,
-            KeyAsked::Combo(combo) => driver.press_key_combo(combo).await,
-        }
-        .map(|()| None)
+    ) -> Result<KeyRead, ExpectationFailure> {
+        smix_driver::press_key_read(self.driving()?, asked, typed).await
     }
 
     /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`].

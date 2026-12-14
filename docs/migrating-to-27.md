@@ -772,8 +772,11 @@ smix sim settings --device <udid> hardware-keyboard=on    # off to disconnect
   keeps its own key words: its modifiers are `ctrl`, `shift`, `alt` and
   `cmd` only, and `ctrl+delete` there is Ctrl-Backspace.
 - Rust: `App::press_key` and `App::press_key_combo` keep their signatures
-  and route the same way; `App::press_key_saying` returns how the key was
-  sent and the keyboard state read before and after it.
+  and route the same way; `App::press_key_saying` returns a `KeyRead`:
+  `Key` with how the key was sent and the keyboard state read before and
+  after it, `Back` with the reading the runner settled back by
+  (`BackPressed::seen` judges it, as `smix press-key back` does), or
+  `Nothing` for any other key on Android.
 
 ### A swipe direction is the way the finger moves
 
@@ -1078,7 +1081,8 @@ false — <why>` line and in `why`. A `smix_release` with nothing bound
 still succeeds with `nothing was bound` and is `verified: false`: nothing
 was done, so nothing was read. `smix_press_key` is verified by the focused
 element being another one after the key, where the runner reports the
-keyboard state, and takes a combination such as `shift+tab`.
+keyboard state, and back by the runner seeing the title or the screen
+change after it; it takes a combination such as `shift+tab`.
 
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use

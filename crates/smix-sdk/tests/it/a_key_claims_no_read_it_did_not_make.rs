@@ -4,7 +4,8 @@
 
 use crate::plain_runner::{Answer, Asked, runner};
 use smix_sdk::{
-    AndroidDriver, App, HttpRunnerClient, IosDeviceControl, KeyAsked, SimctlClient, SimctlDriver,
+    AndroidDriver, App, HttpRunnerClient, IosDeviceControl, KeyAsked, KeyRead, SimctlClient,
+    SimctlDriver,
 };
 
 fn client(paths: &[(&str, Answer)]) -> (HttpRunnerClient, Asked) {
@@ -44,34 +45,68 @@ pub(super) fn key(key: &str) -> KeyAsked {
 async fn an_ordinary_key_hands_back_nothing_read() {
     let (app, asked) = android(&[]);
     let pressed = app.press_key_saying(&key("down"), "down").await;
-    assert_eq!(pressed.expect("pressed"), None);
+    assert_eq!(pressed.expect("pressed"), KeyRead::Nothing);
     assert_eq!(asked.methods(), ["POST /press-key"]);
 
     let (app, asked) = ios(&[]);
     let pressed = app.press_key_saying(&key("down"), "down").await;
-    let pressed = pressed.expect("pressed").expect("an iPhone key");
+    let KeyRead::Key(pressed) = pressed.expect("pressed") else {
+        panic!("an iPhone key hands back how it was sent");
+    };
     assert_eq!(pressed.focus_moved(), None);
     assert_eq!(asked.methods(), ["GET /keyboard-state", "POST /press-key"]);
 }
 
-#[tokio::test]
-async fn back_sent_as_a_key_hands_back_nothing_read() {
-    let (app, asked) = android(&[]);
-    let pressed = app.press_key_saying(&key("back"), "back").await;
-    assert_eq!(pressed.expect("pressed"), None);
-    // the runner's back answers what it saw, and nothing here reads it
-    assert_eq!(asked.methods(), ["POST /back"]);
+/// What the runner answers back with: `ok`, and the reading that settled
+/// it where it names one.
+fn settled(by: Option<&str>) -> Answer {
+    let mut said = serde_json::json!({ "ok": true });
+    if let Some(by) = by {
+        said["settledBy"] = by.into();
+    }
+    Answer::new("200 OK", said.to_string())
+}
 
-    let (app, asked) = ios(&[]);
-    let pressed = app.press_key_saying(&key("back"), "back").await;
-    let pressed = pressed.expect("pressed").expect("an iPhone key");
-    assert_eq!(
-        pressed.focus_moved(),
-        Some(Err(
-            "back pressed as a key has no read-back: what the runner saw of the screen after it \
-             is not read on this path"
-                .into()
-        ))
-    );
-    assert_eq!(asked.methods(), ["POST /back"]);
+/// back goes through the runner's back on either platform and hands back
+/// what the runner saw after it, judged the way every surface judges it.
+#[tokio::test]
+async fn back_hands_back_what_the_runner_saw() {
+    let cases = [
+        (Some("titleChanged"), None),
+        (Some("screenChanged"), None),
+        (
+            Some("noIdentity"),
+            Some(
+                "the runner did not see the screen change after the back press: it settled by \
+                 noIdentity",
+            ),
+        ),
+        (
+            None,
+            Some("the runner did not say what it saw after the back press"),
+        ),
+    ];
+    let mut walked = 0;
+    for (by, why) in cases {
+        let platforms = [
+            ("ios", ios(&[("/back", settled(by))])),
+            ("android", android(&[("/back", settled(by))])),
+        ];
+        for (platform, (app, asked)) in platforms {
+            let pressed = app.press_key_saying(&key("back"), "back").await;
+            let KeyRead::Back(back) = pressed.expect("pressed") else {
+                panic!("{by:?} on {platform}: back hands back what the runner saw");
+            };
+            assert_eq!(back.settled_by.as_deref(), by, "{platform}");
+            let seen = back.seen().map_err(|not| not.why().to_owned());
+            assert_eq!(
+                seen,
+                why.map_or(Ok(()), |w| Err(w.to_owned())),
+                "{by:?} on {platform}"
+            );
+            assert_eq!(asked.methods(), ["POST /back"], "{by:?} on {platform}");
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 8);
 }
