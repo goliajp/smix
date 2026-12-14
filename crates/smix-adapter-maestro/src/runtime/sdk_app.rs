@@ -39,7 +39,7 @@ impl AppLike for App {
         selector: &Selector,
         mode: smix_sdk::TapMode,
     ) -> Result<(), ExpectationFailure> {
-        App::tap_with_mode(self, selector, mode).await
+        App::tap_with_mode(self, selector, mode, smix_driver::TargetLook::usual()).await
     }
     async fn clear_user_defaults(
         &self,
@@ -52,7 +52,7 @@ impl AppLike for App {
         App::fill(self, selector, text, smix_driver::TargetLook::usual()).await
     }
     async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
-        App::set_text(self, selector, text).await
+        App::set_text(self, selector, text, smix_driver::TargetLook::usual()).await
     }
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         App::press_key(self, key).await
@@ -213,10 +213,10 @@ impl AppLike for App {
         App::paste_text(self, text).await
     }
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        App::copy_text_from(self, selector).await
+        App::copy_text_from(self, selector, smix_driver::TargetLook::usual()).await
     }
     async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        App::double_tap(self, selector).await
+        App::double_tap(self, selector, smix_driver::TargetLook::usual()).await
     }
     async fn double_tap_at_coord(
         &self,
@@ -240,7 +240,15 @@ impl AppLike for App {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
     ) -> Result<(), ExpectationFailure> {
-        App::tap_burst(self, selector, times, interval_ms, hold_ms).await
+        App::tap_burst(
+            self,
+            selector,
+            times,
+            interval_ms,
+            hold_ms,
+            smix_driver::TargetLook::usual(),
+        )
+        .await
     }
     async fn go_back(&self) -> Result<(), ExpectationFailure> {
         App::go_back(self).await
@@ -257,7 +265,7 @@ impl AppLike for App {
         selector: &Selector,
         duration: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
-        App::long_press_capturing(self, selector, duration).await
+        App::long_press_capturing(self, selector, duration, smix_driver::TargetLook::usual()).await
     }
     async fn set_location(&self, latitude: f64, longitude: f64) -> Result<(), ExpectationFailure> {
         App::set_location(self, latitude, longitude).await

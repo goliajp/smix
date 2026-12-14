@@ -151,13 +151,18 @@ impl App {
 
     /// Double-tap an element. Maps to maestro yaml
     /// `doubleTapOn: <selector>`. Backed by XCUIElement.doubleTap() on
-    /// the swift sim side.
-    pub async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    /// the swift sim side. The element is looked for for `look_for`, zero
+    /// being one look.
+    pub async fn double_tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.ledger.record_tap(
             now_ms(),
             Some(format!("double:{}", describe_selector(selector))),
         );
-        self.driving()?.double_tap(selector, None).await
+        self.driving()?.double_tap(selector, None, look_for).await
     }
 
     /// Long-press an element for `duration`. Maps to maestro yaml
@@ -202,11 +207,13 @@ impl App {
     /// provably down for, and frames that cannot be placed inside it
     /// say so. Handing back an unjudged frame is what this exists to
     /// stop: a consumer who screenshotted alongside a press got the
-    /// resting screen and read it as "the animation never fired".
+    /// resting screen and read it as "the animation never fired". The
+    /// element is looked for for `look_for`, zero being one look.
     pub async fn long_press_capturing(
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<PressCapture, ExpectationFailure> {
         let udid = self.require_udid()?.to_string();
         self.ledger.record_tap(
@@ -249,8 +256,10 @@ impl App {
             (frames, stopped)
         };
 
-        let (pressed, captured) =
-            tokio::join!(driver.long_press(selector, duration, None), capturing);
+        let (pressed, captured) = tokio::join!(
+            driver.long_press_for(selector, duration, None, look_for),
+            capturing
+        );
         let timing = pressed?;
         let (captured, capture_stopped) = captured;
         Ok(PressCapture {

@@ -181,15 +181,19 @@ impl App {
         Ok(())
     }
 
-    /// Look for a matching element within the usual bound and write its
-    /// text to the device pasteboard. Maps to maestro yaml `copyTextFrom:
+    /// Look for a matching element for `look_for` (zero is one look) and
+    /// write its text to the device pasteboard. Maps to maestro yaml `copyTextFrom:
     /// <selector>`. Field priority follows the maestro iOS driver:
     /// `value → text → label`. All three empty raises
     /// `AssertionFailed` — no silent no-op.
-    pub async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    pub async fn copy_text_from(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         let node = self
             .driving()?
-            .wait_for(selector, TargetLook::usual(), None)
+            .wait_for(selector, look_for, None)
             .await
             .map_err(|mut e| {
                 if e.code == FailureCode::Timeout || e.code == FailureCode::ElementNotFound {

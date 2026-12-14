@@ -238,7 +238,12 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
     // a device button: a keyboard key asks /keyboard-state first
     said.push(driver.press_key(KeyName::Home).await.unwrap_err());
     // a clear reads the tree for its field first; a focused fill asks /fill
-    said.push(driver.clear(&selector, None).await.unwrap_err());
+    said.push(
+        driver
+            .clear(&selector, None, smix_driver::TargetLook::usual())
+            .await
+            .unwrap_err(),
+    );
     let focused = smix_selector::Selector::Focused {
         focused: smix_selector::True(true),
     };

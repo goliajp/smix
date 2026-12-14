@@ -42,18 +42,20 @@ impl App {
     /// the interval as whatever the round trip cost, so a flow cannot
     /// tell a slow harness from a broken app.
     ///
-    /// `None` for either timing takes the runner's default.
+    /// `None` for either timing takes the runner's default. The target is
+    /// looked for for `look_for`, zero being one look.
     pub async fn tap_burst(
         &self,
         selector: &Selector,
         times: u32,
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("{selector:?} x{times}")));
         self.driving()?
-            .tap_burst(selector, times, interval_ms, hold_ms, None)
+            .tap_burst(selector, times, interval_ms, hold_ms, None, look_for)
             .await
     }
 
@@ -62,15 +64,19 @@ impl App {
     /// don't fire `onPress` with the default `tap()` Apple-native-event
     /// -chain dispatch. All other selectors should use `tap(selector)`
     /// (no mode) — the default host-resolve plus `tap_at_norm_coord`
-    /// path is faster and works for non-RN-Pressable elements.
+    /// path is faster and works for non-RN-Pressable elements. The target
+    /// is looked for for `look_for`, zero being one look.
     pub async fn tap_with_mode(
         &self,
         selector: &Selector,
         mode: TapMode,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("{selector:?}")));
-        self.driving()?.tap_with_mode(selector, mode, None).await
+        self.driving()?
+            .tap_with_mode(selector, mode, None, look_for)
+            .await
     }
 
     /// Put `text` in the field `selector` names.
@@ -116,8 +122,14 @@ impl App {
         }
     }
 
-    pub async fn clear(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        self.driving()?.clear(selector, None).await
+    /// Clear the field `selector` names, looked for for `look_for` (zero is
+    /// one look), or the focused one, which is not looked for.
+    pub async fn clear(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        self.driving()?.clear(selector, None, look_for).await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -344,8 +356,8 @@ impl App {
     /// Swipe one gesture anchored at an element: the gesture starts from
     /// the selector's resolved centroid instead of the viewport centre.
     ///
-    /// The anchor is looked for for the usual bound
-    /// ([`smix_driver::TargetLook::usual`]), then [`Self::swipe_at_coord`].
+    /// The anchor is looked for for `look_for`, zero being one look, then
+    /// [`Self::swipe_at_coord`].
     /// [`Self::swipe_once`] and [`Self::scroll_screen`] always start at
     /// the viewport centre; this is how a caller says "drag this row".
     ///
@@ -355,19 +367,19 @@ impl App {
         &self,
         direction: SwipeDirection,
         from: &Selector,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let start =
-            smix_driver::locate_for(self.driving()?, from, smix_driver::TargetLook::usual())
-                .await
-                .map_err(|mut e| {
-                    e.message = format!("swipe_from({direction}): {}", e.message);
-                    e.hint = Some(
-                        "the anchor must be on screen and have a non-empty frame; \
+        let start = smix_driver::locate_for(self.driving()?, from, look_for)
+            .await
+            .map_err(|mut e| {
+                e.message = format!("swipe_from({direction}): {}", e.message);
+                e.hint = Some(
+                    "the anchor must be on screen and have a non-empty frame; \
                      use swipe_once() for a viewport-centred swipe"
-                            .into(),
-                    );
-                    e
-                })?;
+                        .into(),
+                );
+                e
+            })?;
         self.swipe_at_coord(start, direction.finger_end_from(start))
             .await
     }

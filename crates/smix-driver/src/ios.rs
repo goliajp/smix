@@ -160,8 +160,18 @@ impl Driver for IosDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_burst(self, selector, times, interval_ms, hold_ms, include).await
+        IosDriver::tap_burst(
+            self,
+            selector,
+            times,
+            interval_ms,
+            hold_ms,
+            include,
+            look_for,
+        )
+        .await
     }
 
     async fn tap_with_mode(
@@ -169,8 +179,9 @@ impl Driver for IosDriver {
         selector: &Selector,
         mode: TapMode,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_with_mode(self, selector, mode, include).await
+        IosDriver::tap_with_mode(self, selector, mode, include, look_for).await
     }
 
     async fn double_tap_at_norm_coord(
@@ -206,8 +217,9 @@ impl Driver for IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::double_tap(self, selector, include).await
+        IosDriver::double_tap(self, selector, include, look_for).await
     }
 
     async fn long_press_for(
@@ -237,6 +249,7 @@ impl Driver for IosDriver {
         _text: &str,
         _include: Option<IncludeScope>,
         _clear_first: bool,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         // XCUITest gives a field its text only by typing it; the one way
         // around the keyboard on a simulator is the pasteboard, which is
@@ -255,8 +268,9 @@ impl Driver for IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::clear(self, selector, include).await
+        IosDriver::clear(self, selector, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

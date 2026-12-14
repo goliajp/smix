@@ -206,7 +206,8 @@ pub async fn cmd_fill(
     // is typed into. See `App::fill`.
     let names_a_field = !matches!(selector, smix_selector::Selector::Focused { .. });
     let entered = if set {
-        d.set_text(&selector, &text, None, names_a_field).await
+        d.set_text(&selector, &text, None, names_a_field, smix_driver::TargetLook::usual())
+            .await
     } else {
         d.fill(&selector, &text, None, names_a_field).await
     };

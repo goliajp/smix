@@ -255,7 +255,9 @@ fn anchored_swipe_emits_a_real_call_not_a_comment() {
     }];
     let rs = generate_rust(&actions, "f", "com.x").expect("generator ran");
     assert!(
-        rs.contains("app.swipe_from(SwipeDirection::Left, &text(\"Row 3\")).await?;"),
+        rs.contains(
+            "app.swipe_from(SwipeDirection::Left, &text(\"Row 3\"), smix_sdk::TargetLook::usual()).await?;"
+        ),
         "anchored swipe did not emit swipe_from:\n{rs}"
     );
     assert!(

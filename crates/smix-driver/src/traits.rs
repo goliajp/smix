@@ -182,10 +182,10 @@ pub trait Driver: Send + Sync {
 
     // === Act (17) ============================================================
 
-    /// Tap an element (default mode = element-anchored coord tap).
-    /// Tap a selector `times` times, spaced on the event timeline.
+    /// Tap a selector `times` times, spaced on the event timeline, the
+    /// target looked for for `look_for` (zero is one look).
     ///
-    /// Default is one resolve per touch through [`Self::tap`], which is
+    /// Default is one resolve per touch through [`Self::tap_for`], which is
     /// what every platform can already do. A runner that can take the
     /// touches in one request overrides this and gets an interval the
     /// caller states rather than one the round trip decides.
@@ -196,9 +196,10 @@ pub trait Driver: Send + Sync {
         _interval_ms: Option<u32>,
         _hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         for _ in 0..times.max(1) {
-            self.tap(selector, include).await?;
+            self.tap_for(selector, include, look_for).await?;
         }
         Ok(())
     }
@@ -228,12 +229,14 @@ pub trait Driver: Send + Sync {
         look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure>;
 
-    /// Tap with explicit mode (Path A vs Path B).
+    /// Tap with explicit mode (Path A vs Path B), the target looked for for
+    /// `look_for`; zero is one look.
     async fn tap_with_mode(
         &self,
         selector: &Selector,
         mode: TapMode,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Tap at viewport-normalized coordinate (escape hatch), once the
@@ -279,11 +282,12 @@ pub trait Driver: Send + Sync {
     /// route (IOHID synthesize at element-frame center).
     async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure>;
 
-    /// Double-tap a selector.
+    /// Double-tap a selector, looked for for `look_for`; zero is one look.
     async fn double_tap(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Long-press a selector for `duration`.
@@ -352,20 +356,24 @@ pub trait Driver: Send + Sync {
     /// the field is given its new content as a whole, so an input method
     /// that composes keys into another script cannot change it. The field
     /// is read back as a typed one is. A platform with no such way
-    /// refuses by name; nothing falls back to typing.
+    /// refuses by name; nothing falls back to typing. A matched input is
+    /// looked for for `look_for` (zero is one look), the focused one is not.
     async fn set_text(
         &self,
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
-    /// Clear text from a focused / matched input.
+    /// Clear text from the focused input, or from a matched one looked for
+    /// for `look_for` (zero is one look).
     async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Press a named key (Return / Tab / Backspace / etc).

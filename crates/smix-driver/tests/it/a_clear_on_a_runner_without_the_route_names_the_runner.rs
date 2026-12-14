@@ -56,7 +56,7 @@ fn runner_without_clear(version: &str) -> Runner {
 async fn a_clear_the_runner_has_no_route_for_names_the_runner_s_version() {
     let server = runner_without_clear("26.16.0");
     let failure = ios(&server)
-        .clear(&text("Email"), None)
+        .clear(&text("Email"), None, smix_driver::TargetLook::usual())
         .await
         .expect_err("the runner has no /clear");
     let ours = env!("CARGO_PKG_VERSION");

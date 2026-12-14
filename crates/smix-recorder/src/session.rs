@@ -131,7 +131,9 @@ impl<'a> RecordingApp<'a> {
             selector: selector.clone(),
             timestamp_ms: now_ms(),
         });
-        self.app.clear(selector).await
+        self.app
+            .clear(selector, smix_sdk::TargetLook::usual())
+            .await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -163,7 +165,9 @@ impl<'a> RecordingApp<'a> {
             from: Some(from.clone()),
             timestamp_ms: now_ms(),
         });
-        self.app.swipe_from(direction, from).await
+        self.app
+            .swipe_from(direction, from, smix_sdk::TargetLook::usual())
+            .await
     }
 
     pub async fn go_back(&self) -> Result<(), ExpectationFailure> {

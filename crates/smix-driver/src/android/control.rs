@@ -185,8 +185,9 @@ impl Driver for AndroidDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include)
+        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include, look_for)
             .await
     }
 
@@ -195,6 +196,7 @@ impl Driver for AndroidDriver {
         _selector: &Selector,
         _mode: TapMode,
         _include: Option<IncludeScope>,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         Err(dispatch_unsupported_err())
     }
@@ -244,8 +246,9 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.double_tap_inner(selector, include).await
+        self.double_tap_inner(selector, include, look_for).await
     }
 
     async fn long_press_for(
@@ -297,29 +300,23 @@ impl Driver for AndroidDriver {
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.enter_text(
-            selector,
-            text,
-            include,
-            clear_first,
-            Entry::Set,
-            crate::TargetLook::usual(),
-        )
-        .await
+        self.enter_text(selector, text, include, clear_first, Entry::Set, look_for)
+            .await
     }
 
     async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         if matches!(selector, Selector::Focused { .. }) {
             return self.clear_focused_field("clear", None).await;
         }
         let ((nx, ny), rect) =
-            resolve_rect_with_implicit_wait(self, selector, include, crate::TargetLook::usual())
-                .await?;
+            resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
         let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
         self.told("clear: focus tap failed", tapped).await?;
         self.clear_focused_field("clear", Some(rect)).await

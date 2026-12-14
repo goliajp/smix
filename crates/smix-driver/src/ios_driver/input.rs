@@ -141,10 +141,10 @@ impl IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         if !matches!(selector, Selector::Focused { .. }) {
-            self.tap_the_field(selector, include, TargetLook::usual())
-                .await?;
+            self.tap_the_field(selector, include, look_for).await?;
             sleep(Duration::from_millis(300)).await;
         }
         let focused = Selector::Focused {

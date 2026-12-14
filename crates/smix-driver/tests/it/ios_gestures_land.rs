@@ -137,7 +137,7 @@ async fn a_double_tap_is_two_touches_on_the_tap_route_and_is_judged() {
         .mount(&server)
         .await;
     driver(&server)
-        .double_tap(&like(), None)
+        .double_tap(&like(), None, smix_driver::TargetLook::usual())
         .await
         .expect("a double tap that landed on its element");
     server.verify().await;
@@ -156,7 +156,7 @@ async fn a_double_tap_delivered_to_something_else_is_a_miss() {
         .mount(&server)
         .await;
     let err = driver(&server)
-        .double_tap(&like(), None)
+        .double_tap(&like(), None, smix_driver::TargetLook::usual())
         .await
         .expect_err("the touch went to the dialog");
     assert_eq!(err.code, FailureCode::TapMissed, "{}", err.to_prompt());
@@ -297,7 +297,14 @@ async fn a_burst_is_one_request_judged_on_its_first_touch() {
         .mount(&server)
         .await;
     driver(&server)
-        .tap_burst(&like(), 10, Some(200), None, None)
+        .tap_burst(
+            &like(),
+            10,
+            Some(200),
+            None,
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await
         .expect("a burst whose first touch landed on its element");
     server.verify().await;
@@ -316,7 +323,14 @@ async fn a_burst_whose_first_touch_went_elsewhere_is_a_miss() {
         .mount(&server)
         .await;
     let err = driver(&server)
-        .tap_burst(&like(), 10, Some(200), None, None)
+        .tap_burst(
+            &like(),
+            10,
+            Some(200),
+            None,
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await
         .expect_err("the first touch went to the dialog");
     assert_eq!(err.code, FailureCode::TapMissed, "{}", err.to_prompt());

@@ -40,10 +40,11 @@ impl AndroidDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            crate::TargetLook::usual(),
+            look_for,
             |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -68,11 +69,12 @@ impl AndroidDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         // Host-resolve + /double-tap-at-norm-coord (Kotlin
         // side dispatches 2 clicks 150ms apart), judged like a tap. The
         // trait has no outcome to return here, so a miss is the error.
-        let aim = resolve_aimed(self, selector, include, crate::TargetLook::usual()).await?;
+        let aim = resolve_aimed(self, selector, include, look_for).await?;
         let sent = crate::phases::time(
             "touch",
             self.runner

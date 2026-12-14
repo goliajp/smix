@@ -93,7 +93,7 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
 async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
     let server = runner();
     ios(&server)
-        .clear(&text("Email"), None)
+        .clear(&text("Email"), None, smix_driver::TargetLook::usual())
         .await
         .expect("the field is on screen");
     let ny = tapped_at(&server);

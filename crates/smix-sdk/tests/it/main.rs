@@ -6,6 +6,7 @@ mod a_gesture_is_given_its_bound;
 mod a_minimized_keyboard_is_named;
 mod a_permission_simctl_has_no_service_for_is_not_sent;
 mod a_runner_s_health_says_whose_failure_it_is;
+mod a_short_bound_gives_up_sooner;
 mod a_stop_that_did_not_happen;
 mod absence_needs_a_look;
 mod animation_scale_parse;

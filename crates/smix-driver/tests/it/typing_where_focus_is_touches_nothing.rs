@@ -81,7 +81,10 @@ async fn an_ios_clear_of_focus_just_sends_clear() {
     let server = runner_with_a_focused_field();
     let mut driver = ios(&server);
     driver.set_settle(Settle::new(std::time::Duration::ZERO, 1));
-    driver.clear(&focused(), None).await.expect("cleared");
+    driver
+        .clear(&focused(), None, smix_driver::TargetLook::usual())
+        .await
+        .expect("cleared");
     assert_eq!(server.1.methods(), ["POST /clear"]);
     assert_eq!(
         server.1.lock().expect("log")[0].1,
@@ -94,7 +97,10 @@ async fn an_android_clear_of_focus_just_sends_clear_text() {
     let server = runner_with_a_focused_field();
     let mut driver = AndroidDriver::new(HttpRunnerClient::with_base(base(&server)));
     driver.set_settle(Settle::new(std::time::Duration::ZERO, 1));
-    driver.clear(&focused(), None).await.expect("cleared");
+    driver
+        .clear(&focused(), None, smix_driver::TargetLook::usual())
+        .await
+        .expect("cleared");
     assert_eq!(server.1.methods(), ["POST /clear-text"]);
     assert_eq!(server.1.lock().expect("log")[0].1, serde_json::json!({}));
 }

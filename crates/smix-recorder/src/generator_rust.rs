@@ -87,7 +87,7 @@ fn emit_action(out: &mut String, action: &IRAction) {
         }
         IRAction::Clear { selector, .. } => {
             out.push_str(&format!(
-                "    app.clear(&{}).await?;\n",
+                "    app.clear(&{}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector)
             ));
         }
@@ -99,7 +99,7 @@ fn emit_action(out: &mut String, action: &IRAction) {
         } => match from {
             Some(from_sel) => {
                 out.push_str(&format!(
-                    "    app.swipe_from({}, &{}).await?;\n",
+                    "    app.swipe_from({}, &{}, smix_sdk::TargetLook::usual()).await?;\n",
                     emit_swipe(*direction),
                     emit_selector(from_sel),
                 ));

@@ -19,12 +19,13 @@ impl IosDriver {
         selector: &Selector,
         mode: TapMode,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         require_runner_resolvable_selector(selector, "/tap")?;
         let start = Instant::now();
         // the runner answers 404 not_found until the target is on screen, so
         // this loop is the tap's look for its target
-        let timeout = TargetLook::usual();
+        let timeout = look_for;
 
         loop {
             match self.runner.tap(selector, mode, include).await {

@@ -335,7 +335,9 @@ async fn clear_with_id_selector_focus_taps_then_clears_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.clear(&id_sel("login-btn"), None).await.unwrap();
+    d.clear(&id_sel("login-btn"), None, smix_driver::TargetLook::usual())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -862,6 +864,7 @@ async fn android_dispatch_override_explains_itself() {
         },
         TapMode::Resolve,
         None,
+        smix_driver::TargetLook::usual(),
     )
     .await
     .expect_err("dispatch has no meaning on Android");

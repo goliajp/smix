@@ -230,10 +230,11 @@ impl IosDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            TargetLook::usual(),
+            look_for,
             |left| self.resolve_aimed(selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
@@ -265,10 +266,9 @@ impl IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let aim = self
-            .resolve_aimed(selector, include, TargetLook::usual())
-            .await?;
+        let aim = self.resolve_aimed(selector, include, look_for).await?;
         let landed = phases::time(
             "touch",
             self.runner

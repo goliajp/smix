@@ -44,7 +44,7 @@ async fn copy_text_from_copies_the_source_that_arrives_at_the_third_look() {
     );
     let (device, calls) = RecordingDevice::new();
     app(port, device)
-        .copy_text_from(&source())
+        .copy_text_from(&source(), TargetLook::usual())
         .await
         .expect("the source arrives at the third look");
     let methods = asked.methods();
@@ -67,10 +67,13 @@ async fn copy_text_from_reports_not_found_after_its_usual_bound() {
     let app = app(port, device);
     let selector = source();
     let began = Instant::now();
-    let e = tokio::time::timeout(Duration::from_millis(5500), app.copy_text_from(&selector))
-        .await
-        .expect("copy should stop looking by 5.5 seconds")
-        .expect_err("the source never arrives");
+    let e = tokio::time::timeout(
+        Duration::from_millis(5500),
+        app.copy_text_from(&selector, TargetLook::usual()),
+    )
+    .await
+    .expect("copy should stop looking by 5.5 seconds")
+    .expect_err("the source never arrives");
     assert_eq!(e.code, FailureCode::ElementNotFound, "{e:?}");
     assert_eq!(e.cause, FailureCode::ElementNotFound.usual_cause());
     assert_eq!(e.selector, Some(selector));
