@@ -87,8 +87,9 @@ pub struct ExpectationFailure {
     /// failure read back from JSON was built on another process's port.
     #[serde(skip)]
     pub no_runner_answered: bool,
-    /// The runner took this failure's request and closed the connection
-    /// without answering it: a runner that stopped mid-request.
+    /// A runner that had answered is gone: it took this failure's request
+    /// and closed the connection without answering it, or it refused the
+    /// connection with its `/health` refused too.
     ///
     /// Set where the runner client's error is still a type, never read
     /// from `message`. A command exits 6 for it as for

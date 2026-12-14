@@ -113,11 +113,14 @@ async fn a_close_with_no_answer_still_does_not_say_whose_it_is() {
 }
 
 #[test]
-fn a_runner_that_died_after_answering_is_the_host_s() {
+fn a_runner_that_died_after_answering_is_the_host_s_and_exit_6() {
     let died = RunnerTransportError::RunnerDied {
         last_seen_ms: 12,
         last_error: "connection refused".to_string(),
     };
     assert_eq!(transport_cause(&died), Cause::Host);
-    assert!(!transport_to_failure(died).no_runner_answered);
+    let failure = transport_to_failure(died);
+    // it answered once: not a port nothing answered on, but gone all the same
+    assert!(!failure.no_runner_answered);
+    assert!(failure.runner_hung_up, "{}", failure.to_prompt());
 }

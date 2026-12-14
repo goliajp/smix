@@ -1,9 +1,9 @@
 //! A runner that answered `/health` and is then gone is the host's
-//! failure, however it went: the connection refused, or the connection
-//! reset or closed with the request unanswered. A runner that took the
-//! request and hung up stopped mid-request and exits 6, as a port nothing
-//! ever answered on does; a refused connection exits 1. The sentence never
-//! says nothing answered.
+//! failure, however it went: the connection refused with `/health` gone
+//! too, or the connection reset or closed with the request unanswered.
+//! Each exits 6, as a port nothing ever answered on does, wherever in the
+//! run the runner went: before the session opened or in a step. The
+//! sentence never says nothing answered.
 //!
 //! The refused case once read a reset instead: its fake dropped the
 //! listener and gave the port back, so a fake runner of a test running
@@ -146,13 +146,65 @@ fn is_the_host_s(out: &Output, what: &str, code: i32) -> Value {
 }
 
 #[test]
-fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_1_and_the_host_s() {
+fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_6_and_the_host_s() {
     let host = Host::new("health-then-refused");
     let port = answers_health_once_and_stops_listening();
     let out = run_on(&host, &port);
-    let said = is_the_host_s(&out, "smix run on a runner that left after /health", 1);
+    let said = is_the_host_s(&out, "smix run on a runner that left after /health", 6);
     let error = said["error"].as_str().expect("a sentence");
     assert!(error.contains("runner died mid-session"), "{said}");
+}
+
+/// Writes `body` as a JSON answer on `stream`, closing after it.
+fn answer(mut stream: TcpStream, body: &str) {
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\
+         Content-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).expect("the head");
+    stream.write_all(body.as_bytes()).expect("the body");
+    stream
+        .shutdown(Shutdown::Write)
+        .expect("closing the answer");
+    let _ = stream.read_to_end(&mut Vec::new());
+}
+
+/// A runner that opens a session and brings the app to the front, and
+/// stops listening before that last answer is written, so every request of
+/// the flow's steps is refused and `/health` with them.
+fn opens_a_session_and_stops_listening() -> NobodyListens {
+    let port = nobody_listens();
+    let listener = port.listener();
+    std::thread::spawn(move || {
+        loop {
+            let (stream, _) = listener.accept().expect("a connection");
+            match asked_for(&stream).as_str() {
+                "/health" => answer_health(stream),
+                "/session/open" => answer(stream, r#"{"sessionId":"S1","activatedOnce":true}"#),
+                "/foreground" => {
+                    drop(listener);
+                    answer(stream, r#"{"ok":true}"#);
+                    return;
+                }
+                _ => answer(stream, r#"{"ok":true}"#),
+            }
+        }
+    });
+    port
+}
+
+#[test]
+fn a_runner_that_died_in_a_flow_s_step_is_exit_6_and_the_host_s() {
+    let host = Host::new("died-in-a-step");
+    let port = opens_a_session_and_stops_listening();
+    let out = run_on(&host, &port);
+    let said = is_the_host_s(&out, "smix run on a runner that died after the session opened", 6);
+    // the session opened and the app came to the front: the run stopped in
+    // its step, not before it
+    assert_eq!(said["failure"]["stepIndex"], 1, "{said}");
+    let message = said["failure"]["message"].as_str().expect("a sentence");
+    assert!(message.contains("runner died mid-session"), "{said}");
 }
 
 #[test]

@@ -97,15 +97,18 @@ pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
     }
 }
 
-/// Whether `e` is a runner that took the request and closed the connection
-/// without answering it: the runner stopped mid-request. A command exits 6
-/// for it as for a port no runner answered on. A wait this side gave up on
-/// is not it: the runner may still be working on the request.
+/// Whether `e` is a runner that answered and is gone: it took the request
+/// and closed the connection without answering it, or it refused the
+/// connection at every try with `/health` gone too. A command exits 6 for
+/// it as for a port no runner answered on. A wait this side gave up on is
+/// not it: the runner may still be working on the request. Nor is a
+/// refusal while `/health` still answers: the runner is there.
 pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
     match e {
         RunnerTransportError::SentWithoutAnswer { .. } => {
             e.unanswered_because_the_host_stopped_waiting() == Some(false)
         }
+        RunnerTransportError::RunnerDied { .. } => true,
         // never answered, answered, or not sent: not a runner that left
         // with a request in hand
         RunnerTransportError::Unreachable { .. }
@@ -119,7 +122,6 @@ pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
         | RunnerTransportError::Refused { .. }
         | RunnerTransportError::AppUnavailable { .. }
         | RunnerTransportError::RunnerDegraded { .. }
-        | RunnerTransportError::RunnerDied { .. }
         | RunnerTransportError::RefusedNaming { .. } => false,
         // a variant added after this match was written exits 1 until it is
         // named above
