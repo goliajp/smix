@@ -304,9 +304,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // 178: eight unsupported-driver literals moved into one helper, and
     // waiting for an element to vanish gained one not-visible failure
     // 177: copy_text_from reuses the lookup failure on a miss
+    // 167: eleven runner calls that built the same failure from a transport
+    // error build it through one function
     assert_eq!(
         (named, spread),
-        (1, 177),
+        (1, 167),
         "literals that name the cause, and that spread it"
     );
     assert!(

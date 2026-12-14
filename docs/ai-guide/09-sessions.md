@@ -217,7 +217,7 @@ Behind the scenes:
 2. Every subsequent request in the flow carries `Session-Id`.
 3. On exit, CLI POSTs `/session/close`.
 
-If `/session/open` returns a non-2xx — a runner too old to open one — `smix run` prints the reason and exits 1, with `cause: "host"` under `--json`: the runner answered, so this is not exit 6, which is only for a port no runner answered on. The message names the version the runner's `/health` gives beside this CLI's; a runner older than that field is said to give none. There is nothing to fall through to: smix drives iOS through a session or not at all. Re-extract the runner this CLI ships with (`smix runner install --force`) and retry.
+If `/session/open` returns a non-2xx — a runner too old to open one — `smix run` prints the reason and exits 1, with `cause: "host"` under `--json`: the runner answered, so this is not exit 6, which is for a port no runner answered on and for a runner that took the request and closed or reset the connection without answering it. That one stopped mid-request: the message says `the request was sent and no answer came back` and does not tell you to re-extract the runner. The message names the version the runner's `/health` gives beside this CLI's; a runner older than that field is said to give none. There is nothing to fall through to: smix drives iOS through a session or not at all. Re-extract the runner this CLI ships with (`smix runner install --force`) and retry.
 
 ## Wire
 

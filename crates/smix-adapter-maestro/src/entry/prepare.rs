@@ -113,18 +113,6 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
     Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
-/// The exit code of a run stopped before it had a runner to drive through:
-/// 6 when no runner answered on the port or the runner hung up on the
-/// request, 1 for a port that reaches another device and for a runner that
-/// answered and opened no session.
-fn exit_with_no_session(e: &smix_sdk::ExpectationFailure) -> u8 {
-    if e.no_runner_answered || e.runner_hung_up {
-        6
-    } else {
-        1
-    }
-}
-
 /// What the runner on `port` says its version is, beside this CLI's.
 async fn runner_version_said(port: u16) -> String {
     let ours = env!("CARGO_PKG_VERSION");
@@ -276,21 +264,25 @@ pub(super) async fn open_session(
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
-                let never_answered = e.no_runner_answered;
-                let version = if never_answered {
-                    String::new()
+                // a runner gone before it answered is not one too old to open a session
+                let said = if e.no_runner_answered || e.runner_hung_up {
+                    format!("error: /session/open failed ({e}).")
                 } else {
-                    runner_version_said(args.runner_port).await
+                    let version = runner_version_said(args.runner_port).await;
+                    format!(
+                        "error: /session/open failed ({e}).{version} smix drives iOS through a \
+                         runner session; a runner too old to open one cannot be driven. \
+                         Fix: `smix runner install --force` to re-extract the runner this \
+                         CLI ships with, then retry."
+                    )
                 };
-                let said = format!(
-                    "error: /session/open failed ({e}).{version} smix drives iOS through a \
-                     runner session; a runner too old to open one cannot be driven. \
-                     Fix: `smix runner install --force` to re-extract the runner this \
-                     CLI ships with, then retry."
-                );
                 // a runner that answered and opens no session is one this machine
                 // installed: neither the device nor the app was asked anything
-                let cause = if never_answered { e.cause } else { Cause::Host };
+                let cause = if e.no_runner_answered {
+                    e.cause
+                } else {
+                    Cause::Host
+                };
                 return Err(Stopped::new(cause, exit_with_no_session(&e), said));
             }
         },
@@ -340,7 +332,7 @@ pub(super) async fn prepare_device(
         && let Err(e) = holder.app().foreground(&bundle_id).await
     {
         let said = format!("error: foreground({}) failed: {e}", bundle_id);
-        return Err((Stopped::new(e.cause, 3, said), holds_animations));
+        return Err((Stopped::new(e.cause, step_exit(&e), said), holds_animations));
     }
     Ok(holds_animations)
 }

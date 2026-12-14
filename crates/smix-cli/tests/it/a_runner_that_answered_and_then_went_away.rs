@@ -193,8 +193,12 @@ fn a_runner_that_answered_health_once_and_then_resets_even_health_is_exit_6_and_
         6,
     );
     let error = said["error"].as_str().expect("a sentence");
-    // the run's step client read `/health` first; the client that reads the
-    // runner's version for the sentence never did, met the reset too, and
-    // still does not turn the run into a port nothing answered on
-    assert!(error.contains("runner /health fetch failed"), "{said}");
+    // the runner went away mid-request: it is not said to be one too old
+    // to open a session, and not one that never answered
+    assert!(error.contains("It may have acted on the device"), "{said}");
+    assert!(!error.contains("runner install --force"), "{said}");
+    assert!(
+        !error.contains(smix_runner_client::NEVER_ANSWERED),
+        "{said}"
+    );
 }

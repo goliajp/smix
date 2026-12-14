@@ -897,7 +897,7 @@ script that branches on a code needs these changes:
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
 | no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
-| a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above, and `smix run` in a step | 1, and 3 for a step of `smix run` | 6 |
+| a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above; `smix run` in a step, or bringing the app to the front before the first step; `smix run` reaching the runner or opening its session | 1; 3 for `smix run` in a step or bringing the app to the front; 6 for `smix run` reaching the runner or opening its session | 6 |
 | the runner answered `/health` and refused the next connection | `smix run` | 6 | 1 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |
 | the runner answered and could not open a session (a runner too old for this CLI) | `smix run` | 6 | 1 |
@@ -939,12 +939,12 @@ an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
 | `errorClass` | 26 | 27 |
 |---|---|---|
 | `EXPECTATION_FAILURE` | exit 3 | exit 3 from a step that ran and failed; a run stopped before its first step is `PREPARE_FAILED` |
-| `PREPARE_FAILED` | not written: such a run was `EXPECTATION_FAILURE` | the device could not be made ready before the first step (animations could not be turned off, the app could not be brought to the front); the run's exit code is unchanged |
+| `PREPARE_FAILED` | not written: such a run was `EXPECTATION_FAILURE` | the device could not be made ready before the first step (animations could not be turned off, the app could not be brought to the front); the run's exit code is unchanged, except a runner that hung up on bringing the app to the front: exit 6, `RUNNER_UNREACHABLE` |
 | `PARSE_ERROR` | exit 2: YAML that does not parse | exit 4: the flow file is invalid, in any way |
 | `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
 | `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
 | `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and did not let the run start (a `/health` that is not 2xx, a session it did not open) |
-| `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered |
+| `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered, or a runner that had answered took a request and hung up without answering it, before the first step or in a step (a step's failure was `EXPECTATION_FAILURE`) |
 | `SIGNAL` | exit 130, 143 | unchanged |
 | `EXIT_<n>` | any other code | any other code |
 
@@ -977,8 +977,11 @@ twice the message ends `the request was sent once and not sent again`,
 and exit 6 does not show that the action did not happen. A runner that
 answered anything, its `/health` included, and then took a request and
 closed or reset the connection without answering it is 6 as well: it
-stopped mid-request, and the action may have happened. A wait this side
-gave up on is not that one, and stays 1. A runner that answered and then
+stopped mid-request, and the action may have happened. `smix run` exits
+6 for it in a step and in bringing the app to the front before the first
+step, where 26 exited 3, and while reaching the runner or opening its
+session, as 26 did. A wait this side gave up on is not that one, and
+stays 1. A runner that answered and then
 refused the connection is 1 with `cause: host`: it was there.
 In every command, a step whose connection the runner refused or reset
 after it had answered, or which found it gone (`runner died

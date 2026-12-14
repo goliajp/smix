@@ -311,18 +311,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   6.** A runner that had answered and then closed or reset the connection
   on a request it was sent, with no answer, stopped mid-request: every
   command that does its work through a runner exits 6 for it, as for a
-  port no runner answered on, and so does `smix run` stopped before its
-  first step or in a step (it exited 1, and 3 for a step). The message
-  still says `the request was sent and no answer came back`, and `cause`
-  is unchanged: `host` for a reset, `unknown` for a close, `host` for a
-  `smix run` stopped before its first step. A request this side stopped
+  port no runner answered on (they exited 1). `smix run` exits 6 for it in
+  a step and in bringing the app to the front before the first step (it
+  exited 3), and while reaching the runner or opening its session, as in
+  26; there its message no longer tells you to re-extract the runner. The
+  message still says `the request was sent and no answer came back`, and
+  `cause` is unchanged: `host` for a reset, `unknown` for a close, `host`
+  for a `smix run` stopped opening its iOS session. `smix diagnostic dump`
+  records such an attempt as `RUNNER_UNREACHABLE`, which now also covers a
+  runner that hung up mid-request; a step's was `EXPECTATION_FAILURE`, and
+  one stopped bringing the app to the front `PREPARE_FAILED`. A request this side stopped
   waiting for stays 1. The code is read from the runner client's error,
   never from the sentence. On an Android emulator whose runner was killed
   during `smix tap`, 2 runs in 12 got no answer and their tap had not
   reached the app; exit 6 still does not show that an action did not
   happen. For the library crates: `ExpectationFailure` and `FailureInit`
   gain the public field `runner_hung_up: bool` (not serialized), and
-  `smix_driver::the_runner_hung_up(&RunnerTransportError) -> bool` is new.
+  `smix_driver::the_runner_hung_up(&RunnerTransportError) -> bool` and
+  `smix_driver::runner_call_failure(message, hint, &RunnerTransportError) ->
+  ExpectationFailure`, the failure of a runner call with both marks set,
+  are new.
 
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own

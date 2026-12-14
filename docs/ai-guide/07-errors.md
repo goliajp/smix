@@ -469,9 +469,11 @@ the sentence every command says for a runner that never answered, and
 
 ### A runner that never answered, and one that answered and went away
 
-Exit 6 with `cause: "host"` means the command read nothing from the runner
-port, ever: nothing listens there, or something took the connection and
-closed it. Start a runner. When the command was an action that is not
+Exit 6 means no runner is there to answer. Either the command read
+nothing from the runner port, ever: nothing listens there, or something
+took the connection and closed it. Start a runner. Or a runner answered
+and then hung up on a request, below; its `cause` can be `"host"` too, so
+the message, not `cause`, says which of the two it was. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
@@ -479,7 +481,9 @@ included) and then took a request and closed or reset the connection
 without answering it stopped mid-request: that is exit 6 too, and the
 message says `the request was sent and no answer came back`. `cause` is
 `"host"` for a reset and `"unknown"` for a close, and a `smix run`
-stopped before its first step says `"host"`. A runner that answered once
+stopped opening its iOS session says `"host"`. `smix run` exits 6 for
+it wherever the request was: reaching the runner, opening the session,
+bringing the app to the front before the first step, or in a step. A runner that answered once
 and then refused the connection, or that was found gone when the read
 was tried again, is exit 1 with `cause: "host"`: the message says the
 runner died mid-session. A runner still there that closed the connection

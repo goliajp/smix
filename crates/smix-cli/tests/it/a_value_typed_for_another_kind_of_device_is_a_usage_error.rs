@@ -321,7 +321,9 @@ fn window_typed_for_a_simulator_is_refused_and_boots_nothing() {
 fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     let mut named = Vec::new();
     for (path, body) in super::source_tree::files(&src(), "rs") {
-        if path.ends_with("not_for_this_kind.rs") || path.ends_with("error.rs") {
+        // the refusal's own module, and the error type's constructor of it
+        let own = ["not_for_this_kind.rs", "error.rs", "error/build.rs"];
+        if own.iter().any(|f| path.ends_with(f)) {
             continue;
         }
         for (_, after) in body

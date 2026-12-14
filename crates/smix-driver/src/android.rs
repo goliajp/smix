@@ -79,11 +79,5 @@ pub(crate) fn runner_failure(
     method: &str,
     e: smix_runner_client::RunnerTransportError,
 ) -> ExpectationFailure {
-    ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::DriverError),
-        message: format!("AndroidDriver::{method}: {e}"),
-        no_runner_answered: crate::no_runner_answered(&e),
-        runner_hung_up: crate::the_runner_hung_up(&e),
-        ..FailureInit::caused_by(crate::transport_cause(&e))
-    })
+    crate::runner_call_failure(format!("AndroidDriver::{method}: {e}"), None, &e)
 }

@@ -283,13 +283,7 @@ impl App {
             })
         })?;
         let events = ios.runner().stop_record().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("stop_record failed: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("stop_record failed: {e}"), None, &e)
         })?;
         let issued = self.ledger.get_all();
         Ok(reconcile(

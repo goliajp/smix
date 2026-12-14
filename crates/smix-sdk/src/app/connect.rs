@@ -208,13 +208,7 @@ impl App {
             activate,
         };
         let resp = runner.open_session(&req).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("open_session wire: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("open_session wire: {e}"), None, &e)
         })?;
         self.driver.set_session_id(Some(resp.session_id));
         // Hook the state atomic into the client so future
@@ -273,14 +267,11 @@ impl App {
         Self::check_port_owner(port, named_device, &smix_driver::port_owner::ask_ios(port))?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: probe_said("runner", &e),
-                hint: Some(format!("check SmixRunner started on port {port}")),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(
+                probe_said("runner", &e),
+                Some(format!("check SmixRunner started on port {port}")),
+                &e,
+            )
         })?;
         Ok(App {
             driver: Box::new(SimctlDriver::new(client)),
@@ -339,16 +330,13 @@ impl App {
         )?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: probe_said("Android runner", &e),
-                hint: Some(format!(
+            smix_driver::runner_call_failure(
+                probe_said("Android runner", &e),
+                Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+                &e,
+            )
         })?;
         Ok(App {
             driver: Box::new(AndroidDriver::new(client)),

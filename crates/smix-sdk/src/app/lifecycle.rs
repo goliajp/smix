@@ -105,13 +105,7 @@ impl App {
             .terminate_session_app(&terminate_req)
             .await
             .map_err(|e| {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: format!("clear_app_data terminate: {e}"),
-                    no_runner_answered: smix_driver::no_runner_answered(&e),
-                    runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-                })
+                smix_driver::runner_call_failure(format!("clear_app_data terminate: {e}"), None, &e)
             })?;
         // The response's `ok` went unread — a failed cooperative
         // terminate (crash fallback answers 200 + ok:false) proceeded
@@ -142,13 +136,7 @@ impl App {
         // Step 3 — cooperative launch on runner side. Fresh app
         // instance sees the cleaned sandbox.
         let launched = runner.launch_session_app(&launch_req).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("clear_app_data launch: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                runner_hung_up: smix_driver::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("clear_app_data launch: {e}"), None, &e)
         })?;
         if !launched.ok {
             return Err(ExpectationFailure::new(FailureInit {

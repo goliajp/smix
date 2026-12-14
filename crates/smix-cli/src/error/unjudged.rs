@@ -127,8 +127,10 @@ fn count(dir: &Path, root: &Path, into: &mut Counted) {
             .to_str()
             .expect("a utf-8 path")
             .to_string();
-        // this file and the type's own speak of the variants, they build none
-        if !relative.ends_with(".rs") || relative == "error.rs" || relative == "error/unjudged.rs" {
+        // this file speaks of the variants and builds none; the type's own
+        // file and its constructors are where they are built
+        let own = ["error.rs", "error/build.rs", "error/unjudged.rs"];
+        if !relative.ends_with(".rs") || own.contains(&relative.as_str()) {
             continue;
         }
         into.files += 1;

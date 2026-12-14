@@ -232,15 +232,10 @@ impl IosDriver {
     /// JSON Value; surfaces bridge error / transport failure as
     /// DriverError.
     pub async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
-        self.runner.webview_eval(js).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("webview_eval: {e}"),
-                no_runner_answered: crate::no_runner_answered(&e),
-                runner_hung_up: crate::the_runner_hung_up(&e),
-                ..FailureInit::caused_by(crate::transport_cause(&e))
-            })
-        })
+        self.runner
+            .webview_eval(js)
+            .await
+            .map_err(|e| crate::runner_call_failure(format!("webview_eval: {e}"), None, &e))
     }
 
     /// `POST /find-text-by-ocr` passthru — Apple Vision OCR over the

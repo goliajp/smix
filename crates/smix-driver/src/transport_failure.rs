@@ -63,8 +63,6 @@ const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <de
 /// drifts from this one, and the thing that drifts first is the hint —
 /// which is the half a reader acts on.
 pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
-    let never = no_runner_answered(&e);
-    let hung_up = the_runner_hung_up(&e);
     let (code, hint) = match &e {
         RunnerTransportError::Unreachable { .. } => (
             FailureCode::DriverError,
@@ -223,8 +221,8 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
         code: Some(code),
         message,
         hint,
-        no_runner_answered: never,
-        runner_hung_up: hung_up,
+        no_runner_answered: no_runner_answered(&e),
+        runner_hung_up: the_runner_hung_up(&e),
         ..FailureInit::caused_by(cause)
     })
 }

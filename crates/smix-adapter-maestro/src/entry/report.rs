@@ -1,5 +1,9 @@
 use super::*;
 
+mod exit_code;
+pub use exit_code::parse_error_exit;
+pub(super) use exit_code::{exit_with_no_session, run_error_to_exit, step_exit};
+
 /// The run's time on one stderr line, before the summary line.
 pub(super) fn print_time(t: &crate::RunTiming) {
     let steps: u64 = t.steps.iter().map(|s| s.wall_ms).sum();
@@ -264,27 +268,6 @@ pub(super) fn stopped_before_a_step(
     s.code
 }
 
-/// What `smix run` exits with for a flow file that is wrong, in any way.
-const FLOW_INVALID: u8 = 4;
-
-/// The exit code for a flow that did not parse: the file is wrong, or it
-/// (or a file it names) could not be read.
-pub fn parse_error_exit(e: &crate::ParseError) -> u8 {
-    if e.flow_is_invalid() { FLOW_INVALID } else { 1 }
-}
-
-pub(super) fn run_error_to_exit(e: &RunError) -> u8 {
-    match e {
-        RunError::Parse(e) => parse_error_exit(e),
-        // a runner that hung up on a step stopped mid-request: the code of a
-        // runner that is not there, read from the failure's mark
-        RunError::Sdk(f) if f.runner_hung_up => 6,
-        RunError::Sdk(_) => 3,
-        RunError::UnknownDirection(_) | RunError::RunFlowCycle(_) => FLOW_INVALID,
-        RunError::Io(_) => 1,
-    }
-}
-
 pub(super) fn aggregate(
     report: &RunReport,
     total: &mut usize,
@@ -320,42 +303,4 @@ pub(super) fn print_summary(report: &RunReport) {
     eprintln!(
         "summary: {total} steps, {warnings} warnings, {skipped} skipped, {expanded} expanded subflows"
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use smix_sdk::{ExpectationFailure, FailureInit};
-
-    /// The exit code is how a script tells a flow file that is wrong from a
-    /// step that failed on the device: 4 is the file, whichever way it is
-    /// wrong, 3 the step, 1 a file that could not be read.
-    #[test]
-    fn a_run_error_exits_by_what_went_wrong() {
-        let sdk = ExpectationFailure::new(FailureInit {
-            message: "m".to_string(),
-            ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
-        });
-        let cases = [
-            (
-                RunError::Parse(crate::ParseError::MissingField("appId".into())),
-                4,
-            ),
-            (RunError::Parse(crate::ParseError::Io("gone".into())), 1),
-            (RunError::Sdk(sdk.clone()), 3),
-            (
-                RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    runner_hung_up: true,
-                    ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
-                })),
-                6,
-            ),
-            (RunError::UnknownDirection("sideways".into()), 4),
-            (RunError::RunFlowCycle("a.yaml".into()), 4),
-            (RunError::Io("gone".into()), 1),
-        ];
-        for (e, code) in &cases {
-            assert_eq!(run_error_to_exit(e), *code, "{e}");
-        }
-    }
 }

@@ -126,3 +126,20 @@ pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
         _ => false,
     }
 }
+
+/// The failure of a runner call, said as `message` with `hint`: whose it
+/// is, and the two marks a command reads exit 6 from, all read from `e`.
+pub fn runner_call_failure(
+    message: String,
+    hint: Option<String>,
+    e: &RunnerTransportError,
+) -> ExpectationFailure {
+    ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message,
+        hint,
+        no_runner_answered: no_runner_answered(e),
+        runner_hung_up: the_runner_hung_up(e),
+        ..FailureInit::caused_by(transport_cause(e))
+    })
+}
