@@ -1301,6 +1301,17 @@ A run whose settings could not be put back when it ended said
 gives the same setting. A script that read `"host"` there reads
 `"device"`, `"smix"` or `"unknown"` too.
 
+## Rust: what the Android launcher lookup read
+
+`smix_adb::Launcher::Missing` and `Launcher::NotInstalled` now carry the
+readings of the package queries (`Vec<Reading>`); a match on them binds or
+ignores the value (`Launcher::Missing(_)`). `DeviceControlError::NoLauncher`
+has a new field `readings: String` and `DeviceControlError::AppNotInstalled`
+a new field `readings: Option<String>`, `None` on iOS;
+`smix_capsule::AppUnsettled::NotInstalled` a new field
+`readings: Option<String>`. Code that builds these variants sets the field;
+a pattern that names every field adds it or ends with `..`.
+
 ## Rust errors of the simulator list
 
 `smix_simctl::devices::list_blocking` and `runtime_for_device` return

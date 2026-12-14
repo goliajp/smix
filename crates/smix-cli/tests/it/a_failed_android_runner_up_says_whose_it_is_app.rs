@@ -142,7 +142,15 @@ fn the_app_is_gone_by_the_lookup() -> Said {
         "*dumpsys\\ user*) ;;",
         "*dumpsys\\ package*) echo 'Unable to find package: com.example.app';;",
     ];
-    bring_forward("up-app-gone", &arms, sentence::not_installed())
+    let says = format!(
+        "{} What was read: `cmd package resolve-activity --brief -c \
+         android.intent.category.LAUNCHER com.example.app` answered exit 0 with \"No activity \
+         found\"; `dumpsys user` answered exit 0 with nothing; `dumpsys package com.example.app` \
+         answered exit 0 with 1 line on stdout, among them \"Unable to find package: \
+         com.example.app\"; no \"Activity Resolver Table:\" section; on stderr nothing",
+        sentence::not_installed()
+    );
+    bring_forward("up-app-gone", &arms, says)
 }
 
 fn the_package_manager_is_starting() -> Said {

@@ -161,6 +161,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             app(AppUnsettled::NotInstalled {
                 name: name(),
                 serial: serial(),
+                readings: None,
             }),
             true,
             Cause::Flow,

@@ -6,6 +6,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **Rust: the Android launcher lookup and its errors carry what each
+  package query answered.** `smix_adb::Launcher::Missing` and
+  `NotInstalled` carry the readings, `DeviceControlError::NoLauncher` gains
+  `readings: String` and `AppNotInstalled` gains `readings: Option<String>`
+  (`None` on iOS), and `smix_capsule::AppUnsettled::NotInstalled` gains
+  `readings: Option<String>`. Code that matches or builds these variants
+  adds the field.
 - **`setOrientation` on an iPhone or iPad reads the device's orientation
   back.** The iOS runner's `/set-orientation` reads
   `XCUIDevice.shared.orientation` until it is the one asked for, for up to
@@ -1410,10 +1417,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   rest counted) and what it wrote on stderr, such as `DEAD_OBJECT`. A dump
   cut short by a system still starting can be told from an app without a
   launcher by reading it. `runner up --app` says the same for an app with
-  no launcher. The code, cause and exit are as before. In Rust,
-  `smix_adb::Launcher::Missing` and `NotInstalled` carry the readings,
-  `DeviceControlError::NoLauncher` gains `readings` and `AppNotInstalled`
-  gains `readings: Option<String>` (`None` on iOS).
+  no launcher, and for one the launcher lookup found gone. The code, cause
+  and exit are as before. The Rust types changed with it (see Breaking).
 
 ### Added
 

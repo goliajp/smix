@@ -207,16 +207,17 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// rather than stacking a new activity on it — the same thing a tap on
 /// the app's icon does.
 fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
-    let not_installed = || {
+    let not_installed = |readings: Option<String>| {
         Unsettled::App(AppUnsettled::NotInstalled {
             name: name.to_string(),
             serial: serial.to_string(),
+            readings,
         })
     };
     let installed = smix_adb::packages::installed(serial, name)
         .map_err(|e| Unsettled::App(AppUnsettled::InstalledUnread(e)))?;
     if !installed {
-        return Err(not_installed());
+        return Err(not_installed(None));
     }
     let activity = match smix_adb::lookup_launcher(serial, name)
         .map_err(|error| Unsettled::App(AppUnsettled::LauncherUnread(error)))?
@@ -236,7 +237,9 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             }));
         }
         // uninstalled between the check above and the lookup
-        smix_adb::Launcher::NotInstalled(_) => return Err(not_installed()),
+        smix_adb::Launcher::NotInstalled(readings) => {
+            return Err(not_installed(Some(smix_adb::Reading::said(&readings))));
+        }
         smix_adb::Launcher::NotStarted(readings) => {
             return Err(Unsettled::App(AppUnsettled::Starting(
                 smix_simctl::DeviceControlError::DeviceStarting {
