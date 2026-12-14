@@ -65,3 +65,27 @@ extension FillSequence {
     }
   }
 }
+
+extension KeyboardRoute {
+  public struct ClearRequest: Equatable, Sendable {
+    public let selector: Selector
+    public let ask: FillSequence.Ask
+    public init(selector: Selector, ask: FillSequence.Ask? = nil) {
+      self.selector = selector
+      self.ask = ask ?? FillSequence.Ask(text: "", clearFirst: true)
+    }
+  }
+
+  static func ask(_ root: [String: Any], text: String, clearFirst: Bool) throws -> FillSequence.Ask {
+    do { return try FillSequence.ask(from: root, text: text, clearFirst: clearFirst) }
+    catch let refused as FillSequence.Refused { throw DecodeError.wrongType(refused.reason) }
+  }
+}
+
+extension KeyboardRoute.DecodeError {
+  /// The bad request's `reason`: a wrong type's own words, as they are.
+  public var reason: String {
+    if case .wrongType(let why) = self { return why }
+    return "\(self)"
+  }
+}

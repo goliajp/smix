@@ -48,15 +48,6 @@ public enum KeyboardRoute {
     }
   }
 
-  public struct ClearRequest: Equatable, Sendable {
-    public let selector: Selector
-    public let ask: FillSequence.Ask
-    public init(selector: Selector, ask: FillSequence.Ask? = nil) {
-      self.selector = selector
-      self.ask = ask ?? FillSequence.Ask(text: "", clearFirst: true)
-    }
-  }
-
   public struct PressKeyRequest: Equatable, Sendable {
     public let key: String
     public init(key: String) { self.key = key }
@@ -68,19 +59,6 @@ public enum KeyboardRoute {
     case missingText
     case missingKey
     case wrongType(String)
-
-    /// The bad request's `reason`: a wrong type's own words, as they are.
-    public var reason: String {
-      if case .wrongType(let why) = self { return why }
-      return "\(self)"
-    }
-  }
-
-  private static func ask(_ root: [String: Any], text: String, clearFirst: Bool) throws
-    -> FillSequence.Ask
-  {
-    do { return try FillSequence.ask(from: root, text: text, clearFirst: clearFirst) }
-    catch let refused as FillSequence.Refused { throw DecodeError.wrongType(refused.reason) }
   }
 
   public static func decodeFill(_ body: Data) throws -> FillRequest {

@@ -84,9 +84,8 @@ extension SmixRunnerServer {
         + "send one of \(known), or no header for `a11y`"
     }
   }
-  public typealias ClearHandler = @Sendable (
-    _ request: KeyboardRoute.ClearRequest, _ scope: String?
-  ) async -> KeyboardOutcome
+  public typealias ClearHandler =
+    @Sendable (_ request: KeyboardRoute.ClearRequest, _ scope: String?) async -> KeyboardOutcome
   public typealias PressKeyHandler = @Sendable (
     _ key: String
   ) async -> KeyboardOutcome
@@ -329,15 +328,12 @@ extension SmixRunnerServer {
   public typealias HideKeyboardHandler =
     @Sendable (_ deadline: Date?) async -> HideKeyboardRoute.Outcome
 
-  // POST /input-text handler. Types the given text into the
-  // CURRENTLY FOCUSED element (no selector, no focus-tap — the caller
-  // focused the field first; FFI App.fill taps then posts /input-text).
-  // Same wire contract as the Android runner's /input-text. Returns what
-  // the field read after the keys; a send that failed is answered
-  // `ok:false` (a refusal to the Rust OkEnvelope).
-  public typealias InputTextHandler = @Sendable (
-    _ request: InputTextRoute.InputTextRequest
-  ) async -> FillSequence.Answer
+  // POST /input-text handler: types into the CURRENTLY FOCUSED element (no
+  // selector, no focus-tap: FFI App.fill taps, then posts /input-text), as
+  // the Android runner's /input-text does, and returns what the field read
+  // after the keys; a send that failed is answered `ok:false`.
+  public typealias InputTextHandler =
+    @Sendable (_ request: InputTextRoute.InputTextRequest) async -> FillSequence.Answer
 
   // POST /system-popup-action {popupId, buttonId} — the act side.
   // Companion to SystemPopupsHandler (sense side). The handler walks the
