@@ -125,7 +125,8 @@ async fn the_verdicts_that_were_true_before_are_still_said() {
         ),
         (
             "dumpsys package example.app",
-            "echo 'Packages:'; echo '  Package [example.app] (fb0956):'",
+            "echo 'Activity Resolver Table:'; echo '  Non-Data Actions:'; \
+             echo 'Packages:'; echo '  Package [example.app] (fb0956):'",
         ),
     ])
     .await;
