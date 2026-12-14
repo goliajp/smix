@@ -375,11 +375,16 @@ fn orientation_mismatches_keep_the_observed_values() {
             ))))),
             ReadValue::word("landscapeRight"),
         ),
+        (
+            got(Read::IosRunnerOtherwise("landscapeLeft".into())),
+            ReadValue::word("landscapeLeft"),
+        ),
     ];
     let mut checked = 0;
     for (not, read) in cases {
         assert_eq!(not.read(), Some(&read), "{not:?}");
+        assert_eq!(not.whose(), Some(Cause::Device), "{not:?}");
         checked += 1;
     }
-    assert_eq!(checked, 4);
+    assert_eq!(checked, 5);
 }
