@@ -224,9 +224,17 @@ fn not_in_front(e: AppUnsettled, said: String) -> CliError {
         A::NotInstalled { .. } => Cause::Flow,
         // the device is locked since it booted, or still starting
         A::UserLocked { .. } | A::Starting(_) => Cause::Device,
-        // the app has no launcher activity, or it did not stay in front
-        // once started
+        // the app has no launcher activity, or it did not stay in front once
+        // started
         A::NoLauncher { .. } | A::OtherInFront { .. } | A::NotInFront { .. } => Cause::App,
+        // a dump without the activity table fits an app with no activities
+        // as well as a cut-short answer of the package manager
+        A::LauncherTableAbsent { .. } => {
+            return CliError::unjudged(
+                "an activity table in the package manager's dump of the app",
+                said,
+            );
+        }
         // am force-stop ended the app; the window list still naming it is
         // the runner's view, as with a runner that does not see the app in
         // front

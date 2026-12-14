@@ -36,7 +36,7 @@ fn some(lines: &[&str]) -> String {
 
 /// The non-empty lines of the `Activity Resolver Table:` section, trimmed;
 /// `None` when the dump has no such section.
-fn resolver_table(stdout: &str) -> Option<Vec<&str>> {
+pub(crate) fn resolver_table(stdout: &str) -> Option<Vec<&str>> {
     let mut lines = stdout.lines().skip_while(|line| line.trim_end() != TABLE);
     lines.next()?;
     Some(

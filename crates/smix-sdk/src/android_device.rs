@@ -100,6 +100,13 @@ impl AndroidDeviceControl {
                 udid: serial.into(),
                 readings: smix_adb::Reading::said(&readings),
             }),
+            smix_adb::Launcher::TableAbsent(readings) => {
+                Err(DeviceControlError::LauncherTableAbsent {
+                    bundle_id: bundle_id.into(),
+                    udid: serial.into(),
+                    readings: smix_adb::Reading::said(&readings),
+                })
+            }
             smix_adb::Launcher::NotInstalled(readings) => {
                 Err(DeviceControlError::AppNotInstalled {
                     bundle_id: bundle_id.into(),

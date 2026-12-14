@@ -235,7 +235,7 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   answered the screenshot request with
         // Truncated: whether the runner closed the connection or this
         //   machine stopped waiting for the body
-        // twelve in cmd/runner/whose_android.rs, a failed Android runner up:
+        // thirteen in cmd/runner/whose_android.rs, a failed Android runner up:
         // not_up: with the lock screen read as not showing, whether the
         //   display is on and whether the runner's accessibility connection
         //   serves the device's windows; whether the lock screen is showing,
@@ -246,8 +246,9 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // ended, not_healthy: a known cause in the runner's log; its log, unread
         // not_had: a typed reason from gradle for the failed build
         // not_in_front: a typed reason from adb for a failed launcher
-        //   lookup, and from the activity manager for a refused start
-        ("runner", 20),
+        //   lookup, from the activity manager for a refused start, and an
+        //   activity table in the package manager's dump of the app
+        ("runner", 21),
         // lease_cmd/upkeep.rs, one_failure_of: a typed reason in the first
         //   failed half of `lease migrate`, when that half named no party
         ("lease", 1),

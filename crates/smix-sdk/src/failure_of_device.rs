@@ -36,6 +36,11 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             FailureCode::AppNotRunning.usual_cause(),
             None,
         ),
+        // a dump without the activity table fits an app with no activities
+        // as well as a cut-short answer of the package manager
+        DeviceControlError::LauncherTableAbsent { .. } => {
+            (FailureCode::AppNotRunning, Cause::Unknown, None)
+        }
         DeviceControlError::Spawn(_) => (
             FailureCode::DriverError,
             Cause::Host,

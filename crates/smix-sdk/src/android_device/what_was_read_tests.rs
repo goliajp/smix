@@ -50,10 +50,18 @@ async fn an_app_without_a_launcher_in_a_full_answer_says_the_table_it_was_read_f
             resolve_and_user("exit 0 with ")
         )
     );
+    let failure = crate::simctl_to_failure(error);
+    assert_eq!(
+        (failure.code, failure.cause),
+        (
+            smix_error::FailureCode::AppNotRunning,
+            smix_error::Cause::App
+        )
+    );
 }
 
 #[tokio::test]
-async fn a_dump_cut_short_with_dead_object_says_so_beside_the_missing_launcher() {
+async fn a_dump_cut_short_with_dead_object_is_not_said_to_show_no_launcher() {
     let dump = format!(
         "echo 'Packages:'; echo '  Package [example.app] (fb0956):'; echo \"{DEAD_OBJECT}\" >&2"
     );
@@ -63,15 +71,31 @@ async fn a_dump_cut_short_with_dead_object_says_so_beside_the_missing_launcher()
         (PACKAGE, &dump),
     ])
     .await;
+    assert!(
+        matches!(error, DeviceControlError::LauncherTableAbsent { .. }),
+        "{error:?}"
+    );
     assert_eq!(
         error.to_string(),
         format!(
-            "example.app on emulator-6554 has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER \
-             — name the one to start with `activity:` in the flow's apps config. What was read: \
-             {}; `{PACKAGE}` answered exit 0 with 2 lines on stdout, among them \
+            "example.app on emulator-6554 was described by the package manager in a dump with \
+             no `Activity Resolver Table:` section, so whether it has a MAIN activity in \
+             LAUNCHER or LEANBACK_LAUNCHER was not read. Run the command again; if the section \
+             stays absent, name the activity to start with `activity:` in the flow's apps \
+             config. What was read: {}; `{PACKAGE}` answered exit 0 with 2 lines on stdout, among them \
              \"Package [example.app] (fb0956):\"; no \"Activity Resolver Table:\" section; on \
              stderr 1 line: {DEAD_OBJECT:?}",
             resolve_and_user("exit 0 with ")
+        )
+    );
+    // whose failure it is was not read: an app with no activities and a
+    // cut-short answer give the same dump
+    let failure = crate::simctl_to_failure(error);
+    assert_eq!(
+        (failure.code, failure.cause),
+        (
+            smix_error::FailureCode::AppNotRunning,
+            smix_error::Cause::Unknown
         )
     );
 }

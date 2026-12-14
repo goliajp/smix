@@ -151,6 +151,11 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         | E::NotApplied { .. }
         | E::Posture { .. } => Cause::Device,
         E::NoLauncher { .. } => Cause::App,
+        // a dump without the activity table fits an app with no activities
+        // as well as a cut-short answer of the package manager
+        E::LauncherTableAbsent { .. } => {
+            unjudged_cause("an activity table in the package manager's dump of the app")
+        }
         // the tool answered and smix could not read the answer
         E::Malformed { .. } => Cause::Smix,
         E::LockButton { source } => setting::keyboard_cause(source),
@@ -334,6 +339,19 @@ mod tests {
             udid: "made-up".into(),
         };
         assert_eq!(simctl_cause(&locked), Cause::Device);
+        // a dump without the activity table does not say whose it is
+        let no_table = DeviceControlError::LauncherTableAbsent {
+            bundle_id: "a.b".into(),
+            udid: "made-up".into(),
+            readings: "none".into(),
+        };
+        assert_eq!(simctl_cause(&no_table), Cause::Unknown);
+        let no_launcher = DeviceControlError::NoLauncher {
+            bundle_id: "a.b".into(),
+            udid: "made-up".into(),
+            readings: "none".into(),
+        };
+        assert_eq!(simctl_cause(&no_launcher), Cause::App);
         let paced = DeviceControlError::CaptureBackpressure {
             retry_after: Duration::from_millis(1),
         };

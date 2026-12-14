@@ -81,6 +81,23 @@ pub enum DeviceControlError {
         /// Which query got which answer, with its exit (since smix 27.0.0).
         readings: String,
     },
+    /// The package manager described the package in a dump with no
+    /// activity resolver table, so whether it has a launcher was not read.
+    #[error(
+        "{bundle_id} on {udid} was described by the package manager in a dump with no \
+         `Activity Resolver Table:` section, so whether it has a MAIN activity in LAUNCHER \
+         or LEANBACK_LAUNCHER was not read. Run the command again; if the section stays \
+         absent, name the activity to start with `activity:` in the flow's apps config. \
+         What was read: {readings}"
+    )]
+    LauncherTableAbsent {
+        /// The package.
+        bundle_id: String,
+        /// The device it is installed on.
+        udid: String,
+        /// Which query got which answer, with its exit.
+        readings: String,
+    },
     /// The device-control command exited non-zero.
     ///
     /// Carries the full `argv` and `wall_ms` so the `Display` impl

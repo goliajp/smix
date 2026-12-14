@@ -54,7 +54,7 @@ const NO_SERVICE_EXIT_0: &str = "echo \"Can't find service: package\" >&2";
 const NO_ACTIVITY: &str = "echo 'No activity found'";
 const UNLOCKED: &str = "echo '  Started users state: [0=RUNNING_UNLOCKED]'";
 const LOCKED: &str = "echo '  Started users state: [0=RUNNING_LOCKED]'";
-const DESCRIBED_WITHOUT_A_LAUNCHER: &str =
+const DESCRIBED_WITHOUT_A_TABLE: &str =
     "echo 'Packages:'; echo '  Package [example.app] (fb0956):'; echo '    userId=10190'";
 
 #[tokio::test]
@@ -154,16 +154,44 @@ async fn a_locked_user_is_a_credential_only_once_the_device_has_booted() {
 }
 
 #[tokio::test]
-async fn a_package_the_manager_described_without_a_launcher_has_none() {
+async fn a_package_the_manager_described_with_a_table_and_no_launcher_has_none() {
+    let dump = "echo 'Activity Resolver Table:'; echo '  Non-Data Actions:'; \
+                echo '      android.intent.action.VIEW:'; \
+                echo '        5aa0011 example.app/.Links filter 1100aa0'; echo; \
+                echo 'Packages:'; echo '  Package [example.app] (fb0956):'";
+    let result = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, UNLOCKED), (PACKAGE, dump)]).await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::Missing(vec![
+            reading(RESOLVE, "exit 0 with \"No activity found\""),
+            reading(
+                USER,
+                "exit 0 with \"Started users state: [0=RUNNING_UNLOCKED]\""
+            ),
+            reading(
+                PACKAGE,
+                "exit 0 with 7 lines on stdout, among them \"Package [example.app] (fb0956):\"; \
+                 its \"Activity Resolver Table:\" section, 3 lines: \"Non-Data Actions:\" / \
+                 \"android.intent.action.VIEW:\" / \"5aa0011 example.app/.Links filter 1100aa0\"; \
+                 on stderr nothing"
+            ),
+        ])
+    );
+}
+
+/// A dump cut short describes the package without the table, as one with
+/// no activities may: neither says the app has no launcher.
+#[tokio::test]
+async fn a_package_described_without_an_activity_table_is_not_said_to_have_no_launcher() {
     let result = lookup(&[
         (RESOLVE, NO_ACTIVITY),
         (USER, UNLOCKED),
-        (PACKAGE, DESCRIBED_WITHOUT_A_LAUNCHER),
+        (PACKAGE, DESCRIBED_WITHOUT_A_TABLE),
     ])
     .await;
     assert_eq!(
         result.unwrap(),
-        Launcher::Missing(vec![
+        Launcher::TableAbsent(vec![
             reading(RESOLVE, "exit 0 with \"No activity found\""),
             reading(
                 USER,

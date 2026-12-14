@@ -122,17 +122,39 @@ fn the_app_has_no_launcher() -> Said {
         INSTALLED,
         NO_RESOLVED,
         "*dumpsys\\ user*) ;;",
-        "*dumpsys\\ package*) echo '  Package [com.example.app] (abc):';;",
+        "*dumpsys\\ package*) echo 'Activity Resolver Table:'; echo '  Non-Data Actions:'; \
+         echo '        1 com.example.app/.Links filter 2'; echo 'Packages:'; \
+         echo '  Package [com.example.app] (abc):';;",
     ];
     let says = format!(
         "com.example.app is installed on {EMULATOR} and has no launcher activity to start. \
          What was read: `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER \
          com.example.app` answered exit 0 with \"No activity found\"; `dumpsys user` answered \
-         exit 0 with nothing; `dumpsys package com.example.app` answered exit 0 with 1 line on \
-         stdout, among them \"Package [com.example.app] (abc):\"; no \"Activity Resolver Table:\" \
-         section; on stderr nothing"
+         exit 0 with nothing; `dumpsys package com.example.app` answered exit 0 with 5 lines on \
+         stdout, among them \"Package [com.example.app] (abc):\"; its \"Activity Resolver Table:\" \
+         section, 2 lines: \"Non-Data Actions:\" / \"1 com.example.app/.Links filter 2\"; on \
+         stderr nothing"
     );
     bring_forward("up-app-no-launcher", &arms, says)
+}
+
+fn the_app_is_described_without_an_activity_table() -> Said {
+    let arms = [
+        INSTALLED,
+        NO_RESOLVED,
+        "*dumpsys\\ user*) ;;",
+        "*dumpsys\\ package*) echo '  Package [com.example.app] (abc):';;",
+    ];
+    let says = format!(
+        "com.example.app is installed on {EMULATOR}, and the package manager described it in a \
+         dump with no `Activity Resolver Table:` section, so whether it has a launcher activity \
+         to start was not read. What was read: `cmd package resolve-activity --brief -c \
+         android.intent.category.LAUNCHER com.example.app` answered exit 0 with \"No activity \
+         found\"; `dumpsys user` answered exit 0 with nothing; `dumpsys package com.example.app` \
+         answered exit 0 with 1 line on stdout, among them \"Package [com.example.app] (abc):\"; \
+         no \"Activity Resolver Table:\" section; on stderr nothing"
+    );
+    bring_forward("up-app-no-activity-table", &arms, says)
 }
 
 fn the_app_is_gone_by_the_lookup() -> Said {
@@ -189,7 +211,7 @@ fn the_app_never_comes_in_front() -> Said {
     bring_forward("up-app-not-in-front", &arms, says.to_string())
 }
 
-const ROWS: [Row; 10] = [
+const ROWS: [Row; 11] = [
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (installed, adb exited)",
         fails: "pm list packages ends in failure",
@@ -213,6 +235,12 @@ const ROWS: [Row; 10] = [
         fails: "the package manager describes the app and no launcher",
         cause: "app",
         drive: the_app_has_no_launcher,
+    },
+    Row {
+        origin: "smix-capsule android_bring_back.rs:start_app (no activity table)",
+        fails: "the package manager describes the app in a dump without its activity table",
+        cause: "unknown",
+        drive: the_app_is_described_without_an_activity_table,
     },
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (uninstalled after the check)",
@@ -256,7 +284,7 @@ const ROWS: [Row; 10] = [
 fn a_failed_android_runner_up_says_whose_failure_it_is_where_the_app_named_is_not_brought_in_front()
 {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 10);
+    assert_eq!(ROWS.len(), 11);
 }
 
 /// The place and cause of each row, for the list of every place.

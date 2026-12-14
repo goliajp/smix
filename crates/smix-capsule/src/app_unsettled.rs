@@ -39,6 +39,17 @@ pub enum AppUnsettled {
         /// still starting can answer the same.
         readings: String,
     },
+    /// The app is installed, and the package manager described it in a
+    /// dump with no activity resolver table: whether it has a launcher
+    /// activity was not read.
+    LauncherTableAbsent {
+        /// The app.
+        name: String,
+        /// The device.
+        serial: String,
+        /// Which query got which answer, with its exit.
+        readings: String,
+    },
     /// The device's package manager has not started yet.
     Starting(DeviceControlError),
     /// The app's running instance was not stopped before the relaunch.
@@ -102,6 +113,16 @@ impl std::fmt::Display for AppUnsettled {
                 f,
                 "{name} is installed on {serial} and has no launcher activity to start. \
                  What was read: {readings}"
+            ),
+            AppUnsettled::LauncherTableAbsent {
+                name,
+                serial,
+                readings,
+            } => write!(
+                f,
+                "{name} is installed on {serial}, and the package manager described it in a \
+                 dump with no `Activity Resolver Table:` section, so whether it has a launcher \
+                 activity to start was not read. What was read: {readings}"
             ),
             AppUnsettled::Starting(e) => write!(f, "{e}"),
             AppUnsettled::WindowStayed { name, secs } => write!(

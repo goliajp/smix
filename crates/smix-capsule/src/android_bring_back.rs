@@ -236,6 +236,13 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
                 readings: smix_adb::Reading::said(&readings),
             }));
         }
+        smix_adb::Launcher::TableAbsent(readings) => {
+            return Err(Unsettled::App(AppUnsettled::LauncherTableAbsent {
+                name: name.to_string(),
+                serial: serial.to_string(),
+                readings: smix_adb::Reading::said(&readings),
+            }));
+        }
         // uninstalled between the check above and the lookup
         smix_adb::Launcher::NotInstalled(readings) => {
             return Err(not_installed(Some(smix_adb::Reading::said(&readings))));

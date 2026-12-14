@@ -10,7 +10,7 @@
 use std::ops::ControlFlow;
 
 use crate::launcher::{UserState, started_users_line, user_state};
-use crate::package_answer::package_answer;
+use crate::package_answer::{package_answer, resolver_table};
 use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity};
 
 /// What Android reported for the package's launch activity.
@@ -25,6 +25,11 @@ pub enum Launcher {
     /// in its activity resolver table. Each query asked, with its exit and
     /// what it answered.
     Missing(Vec<Reading>),
+    /// The package manager described the package in a dump with no
+    /// activity resolver table, so whether it has a launcher was not read:
+    /// a dump cut short describes the package without the table too. Each
+    /// query asked, with its exit and what it answered.
+    TableAbsent(Vec<Reading>),
     /// The package manager answered that it has no such package. Each
     /// query asked, with its exit and what it answered.
     NotInstalled(Vec<Reading>),
@@ -213,7 +218,11 @@ impl Lookup<'_> {
                 if let Some(activity) = launcher_from_dumpsys(&stdout, self.package) {
                     Break(Launcher::Activity(activity))
                 } else if let Some(entry) = describes(&stdout, self.package) {
-                    self.settled(&stdout, &stderr, entry, Launcher::Missing)
+                    let verdict: fn(Vec<Reading>) -> Launcher = match resolver_table(&stdout) {
+                        Some(_) => Launcher::Missing,
+                        None => Launcher::TableAbsent,
+                    };
+                    self.settled(&stdout, &stderr, entry, verdict)
                 } else if let Some(line) = lacks(&stdout, self.package) {
                     self.settled(&stdout, &stderr, line, Launcher::NotInstalled)
                 } else {
