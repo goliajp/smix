@@ -3469,7 +3469,7 @@ These never read back, and say why in `why`, word for word:
 
 | Command | `why` |
 |---|---|
-| `press-key` (any key but `back` on Android; every key but a device button and `back`, where the runner reports no keyboard state, as on an Apple TV). On iOS `after.sentAs` says `runner key` | a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key; back is read from what the runner saw of the screen |
+| `press-key` (any key but `back` on Android; every key but a device button and `back`, where the runner reports no keyboard state, as on an Apple TV). On iOS `after.sentAs` says `runner key` | a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key |
 | `swipe` | a swipe names no target to read back |
 | `pinch` | a zoom level is the app's own state |
 | `rotate-crown` | a crown has no position to read |
@@ -4057,7 +4057,7 @@ See [the MCP guide](11-mcp.md#on-another-machine).
 smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false); an emulator whose console did not name its AVD stays listed with "avdUnread" saying why (smix asks the console itself for 2 s, then `adb emu avd name` for 5 s: about 7 s for a console that accepts and never answers); a device whose shell does not answer a release or form-factor read within 5 s stays listed without that field, said on stderr
 #   --json rows carry "formFactor": "phone" | "tablet" | "watch" | "tv" | "vision" — a simulator by its device type; a running emulator or registered phone by `ro.build.characteristics` naming tablet / tv / watch, else smallest width ≥ 600 dp is a tablet; absent for an attached phone nobody registered and for an Android device that does not answer
 smix sim resolve --device <ALIAS>       # alias → UDID
-smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it; `booted: <id>` is the last line printed, after `locale:` and `settings:`, and is not printed when one of smix's own calls on the device failed (exit 1, the device left running); an emulator alias whose emulator process is running while adb does not list it (its system is restarting) is waited for up to 30 s, said on stderr with the AVD and the pid, then read as already running, or failed (exit 1) naming the AVD and the pid: a second emulator of the same AVD is never started
+smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it; `booted: <id>` is the last line printed, after `locale:` and `settings:`, and is not printed when one of smix's own calls on the device failed (exit 1, the device left running); an emulator alias whose emulator process is running while adb does not list it (whether it is starting, restarting or shutting down is not read) is waited for up to 30 s, said on stderr with the AVD and the pid, then read as already running, or failed (exit 1) naming the AVD and the pid: a second emulator of the same AVD is never started
 smix sim create --android --image "system-images;android-37.0;default;arm64-v8a" --profile pixel_8 --name <AVD>   # make a new AVD from an image installed in the SDK whose emulator smix starts (ANDROID_HOME); --profile is a profile from `avdmanager list device -c`; refuses a name that exists; creates only — register and boot it as below
 smix sim create --ios --profile "iPhone 16" --name <NAME>   # make a new simulator with simctl, on the newest available iOS runtime (`--runtime <identifier>` to choose); creates only, prints the new UDID last; it is recorded as one smix made
 smix sim delete --device <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
@@ -5056,8 +5056,8 @@ checkout's book that gives the alias to another device stops the command
 (see *Which book answered*). An alias whose AVD no ready emulator answers as
 is refused with what this machine shows of it. Only an AVD with no emulator
 here is told `Start it with smix sim boot`. An emulator adb lists in a
-state other than `device` (`offline` while it starts, restarts or shuts
-down) is said with that state; an emulator process started for the AVD
+state other than `device` (such as `offline`; whether it is starting,
+restarting or shutting down is not read) is said with that state; an emulator process started for the AVD
 that adb does not list is said with its pid; an emulator adb lists that
 did not say which AVD it runs is said as that, since it may be this one.
 In those three cases the emulator is on the machine, and the command is to
@@ -6827,21 +6827,27 @@ suggestion and answered `verified: true`; now nothing is touched.
   A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
   entry; name one with `activity:` in the apps config. It is said only
-  when `dumpsys package` described the package; one the package manager
-  does not have is reported as not installed. Both messages end with
+  when `dumpsys package` described the package and its dump has an
+  `Activity Resolver Table:` section. A dump that describes the package
+  without that section is said as that: whether the app has a launcher
+  was not read, and the failure carries `cause: "unknown"`. A dump cut short by a package manager that did not finish
+  its answer looks like this, and so may the dump of an app with no
+  activities; run the command again, and if the section stays absent,
+  name the activity with `activity:`. One the package manager does not
+  have is reported as not installed. These messages end with
   `What was read:`, each query with its exit and answer. A `DEAD_OBJECT`
-  on the stderr of `dumpsys package`, or no `Activity Resolver Table:`
-  section for an app that has activities, points at a package manager that
-  did not finish its answer rather than at the app: run the command again
+  on the stderr of `dumpsys package` points at a package manager that did
+  not finish its answer rather than at the app: run the command again
   once the device has booted.
 - On Android, a message that the device "has not finished starting" means
   the queries that say how the app is started did not answer about it: the
   package service is not registered yet (`Can't find service: package`),
   the answers were empty, or the user is still `BOOTING`,
   `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
-  1. The message lists each query with what it answered. The device is
-  still booting, or its system restarted after it had booted; run the
-  command again once it is up. `smix sim boot --device <device>` waits for
+  1. The message lists each query with what it answered. These answers
+  come from a device still booting or from one whose system is restarting
+  after it had booted; which of the two was not read. Run the command
+  again once it is up. `smix sim boot --device <device>` waits for
   an emulator adb lists and returns when it has booted. Until 27.0 the
   same answers were reported as an app with no launcher activity, or as a
   locked device.
@@ -7135,7 +7141,7 @@ never read what was asked. The sentence names the bound; how long the
 reads took is in `lookedMs`, which can be more than 3000 when one read was
 slow itself. Look at the screen before acting again.
 
-A `press-key` (or `smix_press_key`) of any key but tab, return and shift+tab answers
+A `press-key` (or `smix_press_key`) of any key but tab, return, shift+tab and back answers
 `verified: false` at once with a `why` such as `an arrow key has no
 read-back: it may move a caret, a selection or nothing`: the key was
 pressed, and nothing the device shows says what it did. That is not a
@@ -8649,7 +8655,7 @@ and say in `after.read` where their read was made.
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
-| `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs` | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`; for `back`, which the command line sends to its own read, `back pressed as a key has no read-back: what the runner saw of the screen after it is not read on this path`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere, and so does the one for `back`. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
+| `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.
