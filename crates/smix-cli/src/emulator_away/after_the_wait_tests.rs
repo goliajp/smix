@@ -60,8 +60,9 @@ struct Here {
 impl Drop for Here {
     fn drop(&mut self) {
         for child in &mut self.children {
-            let _ = child.kill();
-            let _ = child.wait();
+            // a child that already exited is killed as Ok too
+            child.kill().expect("the child is ours");
+            child.wait().expect("the child is ours");
         }
     }
 }
