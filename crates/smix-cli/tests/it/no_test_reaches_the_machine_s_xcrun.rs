@@ -171,7 +171,7 @@ fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
 }
 
 /// Every file under `here` the test binary's module tree names, from
-/// `main.rs` down: a count read a different way from the walk above.
+/// `main.rs` down: the same set read a different way from the walk above.
 fn declared_modules(here: &Path) -> std::collections::BTreeSet<PathBuf> {
     let main = here.join("main.rs");
     let mut seen = std::collections::BTreeSet::new();
