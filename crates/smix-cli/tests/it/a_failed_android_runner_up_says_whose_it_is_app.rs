@@ -124,8 +124,14 @@ fn the_app_has_no_launcher() -> Said {
         "*dumpsys\\ user*) ;;",
         "*dumpsys\\ package*) echo '  Package [com.example.app] (abc):';;",
     ];
-    let says =
-        format!("com.example.app is installed on {EMULATOR} and has no launcher activity to start");
+    let says = format!(
+        "com.example.app is installed on {EMULATOR} and has no launcher activity to start. \
+         What was read: `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER \
+         com.example.app` answered exit 0 with \"No activity found\"; `dumpsys user` answered \
+         exit 0 with nothing; `dumpsys package com.example.app` answered exit 0 with 1 line on \
+         stdout, among them \"Package [com.example.app] (abc):\"; no \"Activity Resolver Table:\" \
+         section; on stderr nothing"
+    );
     bring_forward("up-app-no-launcher", &arms, says)
 }
 

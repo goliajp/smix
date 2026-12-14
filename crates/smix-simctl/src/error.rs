@@ -22,13 +22,17 @@ pub enum DeviceControlError {
     #[error(
         "app {bundle_id} is not installed on {udid} — install it \
          (`smix sim install --device <device> /path/to/YourApp.app`) or check the \
-         flow's `appId:` matches what is actually installed"
+         flow's `appId:` matches what is actually installed{}",
+        .readings.as_ref().map_or_else(String::new, |r| format!(". What was read: {r}"))
     )]
     AppNotInstalled {
         /// The bundle the caller asked about.
         bundle_id: String,
         /// The device it is missing from.
         udid: String,
+        /// Which query got which answer, when the verdict was read from
+        /// device queries (since smix 27.0.0).
+        readings: Option<String>,
     },
     /// An Android device whose user is still locked: a PIN, pattern or
     /// password is set and has not been entered since it booted, and until
@@ -62,16 +66,19 @@ pub enum DeviceControlError {
         /// Which query got which answer.
         readings: String,
     },
-    /// The package has no activity a launcher starts.
+    /// The package has no activity a launcher starts, by the answers said.
     #[error(
         "{bundle_id} on {udid} has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER \
-         — name the one to start with `activity:` in the flow's apps config"
+         — name the one to start with `activity:` in the flow's apps config. \
+         What was read: {readings}"
     )]
     NoLauncher {
         /// The package.
         bundle_id: String,
         /// The device it is installed on.
         udid: String,
+        /// Which query got which answer, with its exit (since smix 27.0.0).
+        readings: String,
     },
     /// The device-control command exited non-zero.
     ///

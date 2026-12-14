@@ -161,7 +161,21 @@ async fn a_package_the_manager_described_without_a_launcher_has_none() {
         (PACKAGE, DESCRIBED_WITHOUT_A_LAUNCHER),
     ])
     .await;
-    assert_eq!(result.unwrap(), Launcher::Missing);
+    assert_eq!(
+        result.unwrap(),
+        Launcher::Missing(vec![
+            reading(RESOLVE, "exit 0 with \"No activity found\""),
+            reading(
+                USER,
+                "exit 0 with \"Started users state: [0=RUNNING_UNLOCKED]\""
+            ),
+            reading(
+                PACKAGE,
+                "exit 0 with 3 lines on stdout, among them \"Package [example.app] (fb0956):\"; \
+                 no \"Activity Resolver Table:\" section; on stderr nothing"
+            ),
+        ])
+    );
 }
 
 #[tokio::test]
@@ -172,7 +186,21 @@ async fn a_package_the_manager_does_not_have_is_not_installed() {
         (PACKAGE, "echo 'Unable to find package: example.app'"),
     ])
     .await;
-    assert_eq!(result.unwrap(), Launcher::NotInstalled);
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotInstalled(vec![
+            reading(RESOLVE, "exit 0 with \"No activity found\""),
+            reading(
+                USER,
+                "exit 0 with \"Started users state: [0=RUNNING_UNLOCKED]\""
+            ),
+            reading(
+                PACKAGE,
+                "exit 0 with 1 line on stdout, among them \"Unable to find package: example.app\"; \
+                 no \"Activity Resolver Table:\" section; on stderr nothing"
+            ),
+        ])
+    );
 }
 
 #[test]

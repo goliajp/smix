@@ -32,6 +32,9 @@ pub enum AppUnsettled {
         name: String,
         /// The device.
         serial: String,
+        /// Which query got which answer, with its exit: a package manager
+        /// still starting can answer the same.
+        readings: String,
     },
     /// The device's package manager has not started yet.
     Starting(DeviceControlError),
@@ -78,9 +81,14 @@ impl std::fmt::Display for AppUnsettled {
                 f,
                 "{serial} is locked — its PIN has not been entered since it booted, and {name} cannot start until it is"
             ),
-            AppUnsettled::NoLauncher { name, serial } => write!(
+            AppUnsettled::NoLauncher {
+                name,
+                serial,
+                readings,
+            } => write!(
                 f,
-                "{name} is installed on {serial} and has no launcher activity to start"
+                "{name} is installed on {serial} and has no launcher activity to start. \
+                 What was read: {readings}"
             ),
             AppUnsettled::Starting(e) => write!(f, "{e}"),
             AppUnsettled::WindowStayed { name, secs } => write!(

@@ -84,6 +84,7 @@ fn a_missing_app_is_named_not_dumped() {
     let err = smix_simctl::DeviceControlError::AppNotInstalled {
         bundle_id: "com.example.app".into(),
         udid: "5D087114-ECB3-443C-8DDB-40EEF9CFB90C".into(),
+        readings: None,
     };
     let msg = err.to_string();
     assert!(msg.contains("com.example.app"), "must name the app: {msg}");

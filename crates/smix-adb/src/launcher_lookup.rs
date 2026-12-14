@@ -10,6 +10,7 @@
 use std::ops::ControlFlow;
 
 use crate::launcher::{UserState, started_users_line, user_state};
+use crate::package_answer::package_answer;
 use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity};
 
 /// What Android reported for the package's launch activity.
@@ -21,10 +22,12 @@ pub enum Launcher {
     /// set and has not been entered since the boot.
     UserLocked,
     /// The package manager described the package, and no launcher appears
-    /// in its activity resolver table.
-    Missing,
-    /// The package manager answered that it has no such package.
-    NotInstalled,
+    /// in its activity resolver table. Each query asked, with its exit and
+    /// what it answered.
+    Missing(Vec<Reading>),
+    /// The package manager answered that it has no such package. Each
+    /// query asked, with its exit and what it answered.
+    NotInstalled(Vec<Reading>),
     /// Nothing answered about the package, or the user is still being
     /// unlocked: the system has not finished starting. Each query asked,
     /// with what it answered.
@@ -94,22 +97,55 @@ fn first_line(stdout: &str, stderr: &str) -> String {
         .map_or_else(|| "nothing".to_string(), |line| format!("{line:?}"))
 }
 
-/// The queries asked so far that did not settle the lookup.
+/// The queries asked so far that did not settle the lookup, each marked
+/// when it exited 0 and its answer does not say so.
 struct Lookup<'a> {
     package: &'a str,
-    readings: Vec<Reading>,
+    readings: Vec<(Reading, bool)>,
 }
 
 impl Lookup<'_> {
     fn note(&mut self, query: Query, answer: String) {
-        self.readings.push(Reading {
-            query: query.args(self.package).join(" "),
-            answer,
-        });
+        self.noted(query, answer, true);
+    }
+
+    fn noted(&mut self, query: Query, answer: String, exit_unsaid: bool) {
+        let query = query.args(self.package).join(" ");
+        self.readings.push((Reading { query, answer }, exit_unsaid));
     }
 
     fn not_started(&mut self) -> ControlFlow<Launcher, Query> {
-        ControlFlow::Break(Launcher::NotStarted(std::mem::take(&mut self.readings)))
+        let readings = std::mem::take(&mut self.readings);
+        ControlFlow::Break(Launcher::NotStarted(
+            readings.into_iter().map(|(r, _)| r).collect(),
+        ))
+    }
+
+    /// The package table's answer, and a verdict read from it with every
+    /// query's exit said.
+    fn settled(
+        &mut self,
+        stdout: &str,
+        stderr: &str,
+        key: &str,
+        verdict: fn(Vec<Reading>) -> Launcher,
+    ) -> ControlFlow<Launcher, Query> {
+        let answer = package_answer(stdout, stderr, key);
+        self.noted(Query::Package, answer, false);
+        let readings = std::mem::take(&mut self.readings);
+        ControlFlow::Break(verdict(
+            readings
+                .into_iter()
+                .map(|(r, unsaid)| Reading {
+                    answer: if unsaid {
+                        format!("exit 0 with {}", r.answer)
+                    } else {
+                        r.answer
+                    },
+                    ..r
+                })
+                .collect(),
+        ))
     }
 
     /// Take one query's answer: the verdict, or the next query.
@@ -126,9 +162,10 @@ impl Lookup<'_> {
         use ControlFlow::{Break, Continue};
         let (stdout, stderr) = match (query, answer) {
             (Query::Resolve | Query::User, Err(AdbError::NonZeroExit { code, stderr, .. })) => {
-                self.note(
+                self.noted(
                     query,
                     format!("exit {code} with {}", first_line("", &stderr)),
+                    false,
                 );
                 return Ok(Continue(match query {
                     Query::Resolve => Query::User,
@@ -138,9 +175,10 @@ impl Lookup<'_> {
             (Query::Package, Err(AdbError::NonZeroExit { code, stderr, .. }))
                 if stderr.contains(NO_SERVICE) =>
             {
-                self.note(
+                self.noted(
                     query,
                     format!("exit {code} with {}", first_line("", &stderr)),
+                    false,
                 );
                 return Ok(self.not_started());
             }
@@ -174,10 +212,10 @@ impl Lookup<'_> {
             Query::Package => {
                 if let Some(activity) = launcher_from_dumpsys(&stdout, self.package) {
                     Break(Launcher::Activity(activity))
-                } else if describes(&stdout, self.package) {
-                    Break(Launcher::Missing)
-                } else if lacks(&stdout, self.package) {
-                    Break(Launcher::NotInstalled)
+                } else if let Some(entry) = describes(&stdout, self.package) {
+                    self.settled(&stdout, &stderr, entry, Launcher::Missing)
+                } else if let Some(line) = lacks(&stdout, self.package) {
+                    self.settled(&stdout, &stderr, line, Launcher::NotInstalled)
                 } else {
                     self.note(query, first_line(&stdout, &stderr));
                     self.not_started()
@@ -188,18 +226,19 @@ impl Lookup<'_> {
 }
 
 /// Whether `dumpsys package <pkg>` described the package: its
-/// `Package [<pkg>] (<id>):` entry under `Packages:`.
-fn describes(dumpsys_package: &str, package: &str) -> bool {
+/// `Package [<pkg>] (<id>):` entry under `Packages:`, that line when it did.
+fn describes<'a>(dumpsys_package: &'a str, package: &str) -> Option<&'a str> {
     let entry = format!("Package [{package}] ");
     dumpsys_package
         .lines()
-        .any(|line| line.trim_start().starts_with(&entry))
+        .find(|line| line.trim_start().starts_with(&entry))
 }
 
-/// Whether `dumpsys package <pkg>` said it has no such package.
-fn lacks(dumpsys_package: &str, package: &str) -> bool {
+/// Whether `dumpsys package <pkg>` said it has no such package, the line
+/// that says so when it did.
+fn lacks<'a>(dumpsys_package: &'a str, package: &str) -> Option<&'a str> {
     let line = format!("Unable to find package: {package}");
-    dumpsys_package.lines().any(|l| l.trim() == line)
+    dumpsys_package.lines().find(|l| l.trim() == line)
 }
 
 impl AdbClient {

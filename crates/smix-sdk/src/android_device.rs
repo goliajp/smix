@@ -95,14 +95,18 @@ impl AndroidDeviceControl {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
             }),
-            smix_adb::Launcher::Missing => Err(DeviceControlError::NoLauncher {
+            smix_adb::Launcher::Missing(readings) => Err(DeviceControlError::NoLauncher {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
+                readings: smix_adb::Reading::said(&readings),
             }),
-            smix_adb::Launcher::NotInstalled => Err(DeviceControlError::AppNotInstalled {
-                bundle_id: bundle_id.into(),
-                udid: serial.into(),
-            }),
+            smix_adb::Launcher::NotInstalled(readings) => {
+                Err(DeviceControlError::AppNotInstalled {
+                    bundle_id: bundle_id.into(),
+                    udid: serial.into(),
+                    readings: Some(smix_adb::Reading::said(&readings)),
+                })
+            }
             smix_adb::Launcher::NotStarted(readings) => Err(DeviceControlError::DeviceStarting {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
@@ -208,3 +212,6 @@ mod launch_and_link_tests;
 
 #[cfg(test)]
 mod a_device_still_starting_tests;
+
+#[cfg(test)]
+mod what_was_read_tests;

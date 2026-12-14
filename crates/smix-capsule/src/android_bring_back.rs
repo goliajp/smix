@@ -228,14 +228,15 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
                 name: name.to_string(),
             }));
         }
-        smix_adb::Launcher::Missing => {
+        smix_adb::Launcher::Missing(readings) => {
             return Err(Unsettled::App(AppUnsettled::NoLauncher {
                 name: name.to_string(),
                 serial: serial.to_string(),
+                readings: smix_adb::Reading::said(&readings),
             }));
         }
         // uninstalled between the check above and the lookup
-        smix_adb::Launcher::NotInstalled => return Err(not_installed()),
+        smix_adb::Launcher::NotInstalled(_) => return Err(not_installed()),
         smix_adb::Launcher::NotStarted(readings) => {
             return Err(Unsettled::App(AppUnsettled::Starting(
                 smix_simctl::DeviceControlError::DeviceStarting {

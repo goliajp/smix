@@ -200,6 +200,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             app(AppUnsettled::NoLauncher {
                 name: name(),
                 serial: serial(),
+                readings: "pm: no launcher".into(),
             }),
             true,
             Cause::App,

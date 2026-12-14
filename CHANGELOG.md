@@ -1401,6 +1401,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   start a runner: `smix_use` brings one up.
 - **The YAML reference no longer offers `evalScript` as runnable** or shows
   `tapOn: { anchor: …, below: … }`, a key the parser rejects.
+- **Android: a failure that says the app has no launcher, or is not
+  installed, ends with what the package manager answered.** After
+  `What was read:` comes each query (`cmd package resolve-activity`,
+  `dumpsys user`, `dumpsys package <app>`) with its exit and its answer;
+  for `dumpsys package` that is how many lines it wrote, the line about the
+  package, its `Activity Resolver Table:` section (at most 8 lines, the
+  rest counted) and what it wrote on stderr, such as `DEAD_OBJECT`. A dump
+  cut short by a system still starting can be told from an app without a
+  launcher by reading it. `runner up --app` says the same for an app with
+  no launcher. The code, cause and exit are as before. In Rust,
+  `smix_adb::Launcher::Missing` and `NotInstalled` carry the readings,
+  `DeviceControlError::NoLauncher` gains `readings` and `AppNotInstalled`
+  gains `readings: Option<String>` (`None` on iOS).
 
 ### Added
 

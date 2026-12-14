@@ -220,7 +220,12 @@ suggestion and answered `verified: true`; now nothing is touched.
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
   entry; name one with `activity:` in the apps config. It is said only
   when `dumpsys package` described the package; one the package manager
-  does not have is reported as not installed.
+  does not have is reported as not installed. Both messages end with
+  `What was read:`, each query with its exit and answer. A `DEAD_OBJECT`
+  on the stderr of `dumpsys package`, or no `Activity Resolver Table:`
+  section for an app that has activities, points at a package manager that
+  did not finish its answer rather than at the app: run the command again
+  once the device has booted.
 - On Android, a message that the device "has not finished starting" means
   the queries that say how the app is started did not answer about it: the
   package service is not registered yet (`Can't find service: package`),

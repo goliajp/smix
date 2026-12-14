@@ -21,7 +21,7 @@ pub(super) fn write_executable(path: &std::path::Path, script: &str) {
 
 /// The error `launch` ends in on a device whose shell answers each query
 /// with the given script lines; any other call exits 91.
-async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
+pub(super) async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
     let dir = tempfile::tempdir().unwrap();
     let adb = dir.path().join("adb");
     let mut script = String::from(
@@ -40,7 +40,7 @@ async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
         .expect_err("nothing here says how the app is started")
 }
 
-const RESOLVE: &str =
+pub(super) const RESOLVE: &str =
     "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER example.app";
 const NOT_A_LAUNCHER: &str = "has no MAIN activity";
 const NOT_A_CREDENTIAL: &str = "is locked";

@@ -26,6 +26,7 @@ impl App {
                     smix_simctl::DeviceControlError::AppNotInstalled {
                         bundle_id: bundle_id.to_string(),
                         udid: udid.to_string(),
+                        readings: None,
                     },
                 ));
             }

@@ -286,6 +286,7 @@ fn an_uninstalled_app_reads_as_app_not_installed_not_a_subprocess_error() {
     let e = smix_simctl::DeviceControlError::AppNotInstalled {
         bundle_id: "com.example.app".into(),
         udid: "5D087114-ECB3-443C-8DDB-40EEF9CFB90C".into(),
+        readings: None,
     };
     let f = smix_sdk::simctl_to_failure(e);
     assert_eq!(f.code, smix_sdk::FailureCode::AppNotRunning);
