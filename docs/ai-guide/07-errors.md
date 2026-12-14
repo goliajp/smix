@@ -500,7 +500,7 @@ read from the error the system gave, not from the words.
 
 Exit 6 does not mean the action did not happen. On an Android emulator,
 `smix tap` was run 12 times and the runner was killed 0 to 550 ms after
-the tap started, 50 ms apart. In 10 runs the runner answered before it
+the tap started, the delay raised by 50 ms each run. In 10 runs the runner answered before it
 died: the tap landed in the app and the command exited 0. In the other 2
 (killed at 0 ms and at 500 ms) no answer came back, the command failed
 with `the request was sent and no answer came back`, and the tap had not
