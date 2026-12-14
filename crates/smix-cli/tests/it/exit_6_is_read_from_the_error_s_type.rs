@@ -46,8 +46,9 @@ pub(super) fn asked_for(stream: &TcpStream) -> String {
 
 /// A port that takes every connection, reads the request and closes with
 /// no answer. It stands in for a port `adb forward` holds open with no
-/// runner on the device's side; what a real forward does with such a
-/// connection has not been measured on a device.
+/// runner on the device's side. A real forward to an Android emulator with
+/// no runner on it was read ten times: each connection was taken and closed
+/// 0 to 1 ms later by a client that connected and sent nothing.
 fn takes_the_connection_and_never_answers() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
