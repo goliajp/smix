@@ -49,8 +49,9 @@ async fn swipe_over_ocr_reads_once_each_look_and_uses_both_ends_of_the_hit() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn swipe_over_unread_text_sends_no_gesture() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(SWIPE).expect("an OCR swipe");
     let failure = Adapter::new(&app, fixtures_dir())
@@ -65,6 +66,7 @@ async fn swipe_over_unread_text_sends_no_gesture() {
     let (reads, swipes) = reads_and_swipes(&app);
     assert!(reads > 1, "looked again before giving up: {reads}");
     assert!(swipes.is_empty(), "{swipes:?}");
+    crate::looked_for_the_usual_bound(began);
 }
 
 // A consumer with a nameable timeline still had to measure it: 45.3–50.5%
@@ -104,8 +106,9 @@ async fn swipe_over_lands_inside_the_named_element() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn swipe_over_something_that_is_not_there_refuses_rather_than_sweeping_the_screen() {
+    let began = tokio::time::Instant::now();
     // The failure that matters. Falling back to shares of the display
     // would swipe across the middle of whatever is showing and report
     // the step done — which is the form `over:` exists to replace.
@@ -139,6 +142,7 @@ async fn swipe_over_something_that_is_not_there_refuses_rather_than_sweeping_the
     assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
     let reads = *app.tree_reads.lock().unwrap();
     assert!(reads > 1, "looked again before giving up: {reads}");
+    crate::looked_for_the_usual_bound(began);
 }
 
 /// The box is looked for like any element, and both ends come from the

@@ -49,8 +49,9 @@ pub(super) fn code_of(r: &Result<smix_adapter_maestro::RunReport, RunError>) -> 
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_chain_no_layer_of_which_is_there_is_walked_for_the_usual_bound() {
+    let began = tokio::time::Instant::now();
     let app = absent(absent(MockApp::new(), "a"), "b");
     let (r, chains) = run(&app, AB, None).await;
     assert_eq!(code_of(&r), FailureCode::ElementNotFound);
@@ -68,6 +69,7 @@ async fn a_chain_no_layer_of_which_is_there_is_walked_for_the_usual_bound() {
             }
         )]
     );
+    crate::looked_for_the_usual_bound(began);
 }
 
 #[tokio::test]

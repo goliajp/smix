@@ -4369,8 +4369,9 @@ async fn crop_on_hands_the_comparison_the_element_and_the_root() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn crop_on_an_element_that_is_not_there_says_so_and_shows_the_screen() {
+    let began = tokio::time::Instant::now();
     let flow = parse_inline(
         "appId: x\n---\n- assertScreenshot:\n    path: cropped.png\n    cropOn: { id: no-such-thing }\n",
     );
@@ -4393,6 +4394,7 @@ async fn crop_on_an_element_that_is_not_there_says_so_and_shows_the_screen() {
         app.last_screenshot_check.lock().unwrap().is_none(),
         "the comparison ran without its crop"
     );
+    crate::looked_for_the_usual_bound(began);
 }
 
 /// `thresholdPercentage` is maestro's measure, a share of pixels; it is
@@ -4738,8 +4740,9 @@ async fn pinch_over_an_element_meets_at_its_centre() {
     assert_eq!((sent[0].from_span, sent[0].to_span), (0.5, 0.25));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pinch_over_a_missing_element_sends_nothing() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- pinch: { over: { id: \"no-such-thing\" }, from: 1, to: 3 }\n",
@@ -4759,6 +4762,7 @@ async fn pinch_over_a_missing_element_sends_nothing() {
     );
     let reads = *app.tree_reads.lock().unwrap();
     assert!(reads > 1, "looked again before giving up: {reads}");
+    crate::looked_for_the_usual_bound(began);
 }
 
 #[tokio::test]
@@ -4877,8 +4881,9 @@ async fn a_drag_from_an_element_cut_by_the_edge_starts_inside_what_shows() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drag_from_a_missing_element_sends_nothing() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- drag: { from: { id: \"no-such-thing\" }, to: \"50%,8%\" }\n",
@@ -4893,13 +4898,14 @@ async fn drag_from_a_missing_element_sends_nothing() {
         drags(&app).is_empty(),
         "no drag from the middle of the screen instead"
     );
+    crate::looked_for_the_usual_bound(began);
 }
 
 /// A flow drag over a tree without an app frame looks for the usual bound
 /// and then says its end was not found, the flow's own failure, as it did
 /// before the ends were read in one look; the one look alone would fail at
 /// once with a driver error.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_bound() {
     let app = MockApp::new();
     *app.app_frame_from_read.lock().unwrap() = usize::MAX;
@@ -4907,7 +4913,7 @@ async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_b
         "appId: com.t\n---\n- drag: { from: { id: \"fixture-input\" }, to: \"50%,8%\" }\n",
     )
     .unwrap();
-    let began = std::time::Instant::now();
+    let began = tokio::time::Instant::now();
     let err = Adapter::new(&app, fixtures_dir())
         .run(&flow)
         .await
@@ -4978,8 +4984,9 @@ async fn a_drag_between_two_texts_waits_for_a_text_that_comes_late() {
 
 /// Both ends are read in every pass: an `ocrText` end that is there is
 /// read again with every tree read for the end that is not.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_drag_reads_both_ends_in_every_pass_until_the_bound() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
         nx: 0.2,
         ny: 0.2,
@@ -5006,6 +5013,7 @@ async fn a_drag_reads_both_ends_in_every_pass_until_the_bound() {
     assert!(tree_reads > 1, "{tree_reads}");
     assert_eq!(ocr_reads, tree_reads);
     assert!(drags(&app).is_empty());
+    crate::looked_for_the_usual_bound(began);
 }
 
 /// The anchor is read from the tree: `fixture-input`'s centre is
@@ -5276,7 +5284,7 @@ async fn a_secret_into_words_read_by_ocr_is_typed_where_the_touch_put_the_focus(
 
 /// A named place that is not there by the bound ends the step: nothing is
 /// typed into it or into whatever holds the focus, and nothing is touched.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn typing_into_words_that_never_come_types_nothing() {
     let mut ran = 0;
     for (step, verb) in [
@@ -5293,6 +5301,7 @@ async fn typing_into_words_that_never_come_types_nothing() {
             "setText: ",
         ),
     ] {
+        let began = tokio::time::Instant::now();
         let app = MockApp::new();
         let flow = parse_flow_yaml(&format!("appId: com.t\n---\n- {step}\n")).unwrap();
         let err = Adapter::new(&app, fixtures_dir())
@@ -5315,6 +5324,7 @@ async fn typing_into_words_that_never_come_types_nothing() {
             failure.message
         );
         assert_eq!(typed_and_touched(&app), (Vec::new(), 0), "{step}");
+        crate::looked_for_the_usual_bound(began);
         ran += 1;
     }
     assert_eq!(ran, 3);
@@ -5493,8 +5503,9 @@ async fn every_step_is_timed_and_a_repeat_holds_the_steps_it_ran() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_run_keeps_the_times_up_to_the_step_that_failed() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- tapOn: \"A\"\n- pinch: { over: { id: \"no-such-thing\" }, from: 1, to: 3 }\n- tapOn: \"C\"\n",
@@ -5506,6 +5517,17 @@ async fn a_failed_run_keeps_the_times_up_to_the_step_that_failed() {
     assert_eq!(
         t.iter().map(|s| s.verdict).collect::<Vec<_>>(),
         ["ok", "failed"]
+    );
+    crate::looked_for_the_usual_bound(began);
+}
+
+/// A wait for something never there ran the usual bound on the paused
+/// clock before it said so.
+fn looked_for_the_usual_bound(began: tokio::time::Instant) {
+    let took = began.elapsed();
+    assert!(
+        took >= smix_driver::TargetLook::usual(),
+        "looked for {took:?}, not the usual bound"
     );
 }
 
