@@ -1,5 +1,8 @@
 use super::*;
 
+mod sources;
+use sources::*;
+
 pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut FlowOutcome) -> u8 {
     let run_began = std::time::Instant::now();
     let (flow, apps, bundle_id) = match read_flow(&args, by) {
@@ -77,35 +80,15 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     }
 
     // Every log source feeds one tail, which `expect.signal` reads. The
-    // handles are dropped at scope exit, which stops their tasks.
+    // sources are stopped, and a log program waited for, before the
+    // session closes; the metro url source stops when its handle drops,
+    // since its connect runs outside any join.
     let tail = smix_metro_log::MetroLogTail::new();
     let any_source = args.metro_log_url.is_some() || args.app_log || !args.log_files.is_empty();
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());
     }
-    let mut _source_guards: Vec<smix_metro_log::SubscriberHandle> = Vec::new();
-    for path in &args.log_files {
-        _source_guards.push(smix_metro_log::FileTailSubscriber::start(
-            path.clone(),
-            tail.clone(),
-        ));
-    }
-    if args.app_log {
-        match args.udid.as_deref() {
-            Some(device) => {
-                match crate::app_log::for_app(args.platform, device, &bundle_id).await {
-                    Ok(Some((program, cmd_args))) => _source_guards.push(
-                        smix_metro_log::ProcessSubscriber::start(program, cmd_args, tail.clone()),
-                    ),
-                    Err(e) => eprintln!("WARN: --app-log: {e}"),
-                    Ok(None) => eprintln!(
-                        "WARN: --app-log: {bundle_id} is not installed on {device}, so it has no log to read"
-                    ),
-                }
-            }
-            None => eprintln!("WARN: --app-log needs --device to know whose log to read"),
-        }
-    }
+    let sources = start_sources(&args, &bundle_id, &tail).await;
     let _subscriber_guard = args
         .metro_log_url
         .as_deref()
@@ -166,6 +149,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
     let steps_ended = std::time::Instant::now();
     drop(adapter);
+    stop_sources(sources).await;
     close_down(holder, holds_animations).await;
     let timing = crate::RunTiming {
         total_ms: run_began.elapsed().as_millis() as u64,

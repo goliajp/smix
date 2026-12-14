@@ -221,7 +221,11 @@ crates/smix-mcp/src/main.rs	.ok()	optional	the resolve error is printed to stder
 crates/smix-mcp/src/main.rs	let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {	optional	SMIX_UDID is optional; unset leaves the session unbound until smix_use
 crates/smix-mcp/src/main.rs	let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;	optional	the idle limit variable is optional; a set value that is not valid is refused by limit_from's error
 crates/smix-mcp/src/session.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
-crates/smix-metro-log/src/process.rs	let _ = child.kill().await;	reaped	kills the log process on shutdown; its exit does not matter once the subscriber is told to stop
+crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the output could not be read, so the program is ended; the read error said right after is what matters, and the wait that follows reaps it
+crates/smix-metro-log/src/process.rs	let _ = child.wait().await;	reaped	reaps the program after its output could not be read; a wait error here is not said, since the program was being ended
+crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the program could not be waited for, which is said right after; the kill is the last thing tried before the handle is dropped, whose kill_on_drop tries again
+crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	reaped	the run stopped the source; a kill fails only for a program that already exited, and the wait right after reaps either
+crates/smix-metro-log/src/process.rs	let _ = child.wait().await;	reaped	reaps the program the run stopped; a wait error here is not said, since the program was being ended
 crates/smix-metro-log/src/subscriber.rs	let _ = h.await;	reaped	joins the subscriber task after shutdown; a cancelled or finished task has nothing more to report
 crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	best-effort	a send fails only when the subscriber task has already ended, which is the state shutdown asks for
 crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	best-effort	a send fails only when the subscriber task has already ended, which is the state shutdown asks for

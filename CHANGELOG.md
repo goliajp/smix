@@ -1774,6 +1774,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as it is and its warning names how to have it stopped first. A simulator
   and an Android device stop the app as before. Rust API: `App::terminate`
   returns `Option<String>`, the warning when the stop was not read back.
+- **The program `--app-log` reads the app's log from ended without a word
+  when it failed, and was killed as soon as its output ended or held a
+  line that was not UTF-8.** Its standard error went to `/dev/null`, so a
+  `simctl spawn … log stream` that could not start on its device said
+  nothing, and every later `expect: signal` reported only a line never
+  seen. When its output ended, or a line could not be read as UTF-8, the
+  program was killed at once, a program that had only closed its output
+  and kept running too, nothing was said, and its exit was collected at
+  no set time after. Now its standard error is read beside its output: a
+  program that ends with a failing status before the run stops it is said
+  on standard error once, with its exit status and up to 64 KiB of what it
+  said there (`stderr cut short` when there was more, or when something
+  it started still held standard error half a second after it exited). A
+  line that is not UTF-8 is kept with the bad bytes replaced. Output that
+  cannot be read ends the program and says the error. A program that
+  closes its output is no longer killed at once: it runs until it exits or
+  the run stops. The run stops each log program and waits for it to end
+  before it closes the runner session.
 - **`setPosture` on a physical iPhone or iPad said `this device is Ios`.**
   It now says the device is a physical iPhone or iPad.
 - **The runner on a physical iPhone died with `Accept(24): Too many open

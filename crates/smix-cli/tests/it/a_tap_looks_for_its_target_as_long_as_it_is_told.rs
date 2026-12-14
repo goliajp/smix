@@ -173,7 +173,7 @@ fn an_ocr_text_tap_with_a_timeout_of_0_looks_once() {
 }
 
 /// An iOS screen holding one button, `btn_go`.
-fn ios_screen() -> Answer {
+pub(super) fn ios_screen() -> Answer {
     answer(json!({
         "rawType": "application", "enabled": true, "selected": false,
         "hasFocus": false, "visible": true,
