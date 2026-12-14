@@ -34,8 +34,8 @@ fn a_string_continued_over_lines_reads_as_one() {
 fn the_reasons_shared_with_the_command_line_are_written_nowhere_here() {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&src_dir, "rs");
-    // 20 including timeout.rs and bounded/chain_actions.rs
-    assert_eq!(src.len(), 20, "source files read");
+    // 21 including timeout.rs, key_report.rs and bounded/chain_actions.rs
+    assert_eq!(src.len(), 21, "source files read");
     let mut walked = 0;
     for sentence in [DRAG, PRESS_KEY, SWIPE] {
         assert!(sentence.len() >= 30, "too short to look for: {sentence:?}");

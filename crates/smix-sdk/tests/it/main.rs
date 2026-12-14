@@ -3,6 +3,7 @@ mod a_copy_looks_for_its_source;
 mod a_device_lease_is_held_and_given_back;
 mod a_focused_fill_says_what_to_do;
 mod a_gesture_is_given_its_bound;
+mod a_key_claims_no_read_it_did_not_make;
 mod a_minimized_keyboard_is_named;
 mod a_permission_simctl_has_no_service_for_is_not_sent;
 mod a_runner_s_health_says_whose_failure_it_is;

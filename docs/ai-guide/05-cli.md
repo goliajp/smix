@@ -366,7 +366,7 @@ These never read back, and say why in `why`, word for word:
 
 | Command | `why` |
 |---|---|
-| `press-key` (any key but `back` on Android; every key but a device button and `back`, where the runner reports no keyboard state, as on an Apple TV). On iOS `after.sentAs` says `runner key` | a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key; back is read from what the runner saw of the screen |
+| `press-key` (any key but `back` on Android; every key but a device button and `back`, where the runner reports no keyboard state, as on an Apple TV). On iOS `after.sentAs` says `runner key` | a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key |
 | `swipe` | a swipe names no target to read back |
 | `pinch` | a zoom level is the app's own state |
 | `rotate-crown` | a crown has no position to read |

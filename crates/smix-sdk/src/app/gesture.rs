@@ -2,9 +2,10 @@ use crate::*;
 
 impl App {
     /// Press a key or a combination, and say how it was sent and what had
-    /// focus before and after. `None` on Android, where a key leaves
-    /// nothing that is read. `typed` is the key as the caller named it, and
-    /// how a refusal names it.
+    /// focus before and after. `None` on Android, where nothing is read
+    /// around a key here, back included: what the runner saw after back is
+    /// not read on this path. `typed` is the key as the caller named it,
+    /// and how a refusal names it.
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,

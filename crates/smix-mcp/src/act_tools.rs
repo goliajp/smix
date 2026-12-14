@@ -1,7 +1,7 @@
 use crate::*;
 use smix_mcp::read_again;
 use smix_mcp::read_back::{self, FieldRead, ReadBack};
-use smix_mcp::{bounded, timeout};
+use smix_mcp::{bounded, key_report, timeout};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -169,17 +169,9 @@ impl SmixMcpService {
             .parse()
             .map_err(|e: String| McpError::invalid_params(e, None))?;
         let app = self.bound_app().await?;
-        let pressed = app
-            .press_key_saying(&asked, params.key.trim())
+        key_report::press(&app, &asked, &params.key)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let sent = pressed.as_ref().map_or(String::new(), |p| {
-            format!(" (sent as: {})", p.sent_as.as_str())
-        });
-        Ok(tap_report::acted(
-            format!("pressed: {}{sent}", params.key),
-            &ReadBack::of_key(pressed.as_ref()).looked(pressed.as_ref().and_then(|p| p.looked)),
-        ))
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))
     }
 }
 

@@ -4,6 +4,7 @@ mod a_chain_is_walked_within_one_bound;
 mod a_chain_tap_then_screenshot;
 mod a_change_says_whether_it_was_read_back;
 mod a_handler_goes_through_its_row;
+mod a_key_claims_no_read_it_did_not_make;
 mod a_key_says_what_it_asks;
 mod a_read_is_made_again_until_the_bound;
 mod a_read_made_again_says_how_long;

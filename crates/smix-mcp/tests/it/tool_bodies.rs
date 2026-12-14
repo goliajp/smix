@@ -42,36 +42,60 @@ pub(crate) fn code_only(text: &str) -> String {
 }
 
 /// Every tool under `src/`, by name, with its own body: from the brace that
-/// opens the function to the one that closes it.
+/// opens the function to the one that closes it. A tool that hands its
+/// whole answer to a library function (`key_report::press`) has that
+/// function's body after its own, since the answer is made there.
 pub(crate) fn tools() -> BTreeMap<String, String> {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = BTreeMap::new();
-    for (_, text) in super::source_tree::files(&src_dir, "rs") {
+    let mut handed_to = BTreeMap::new();
+    for (path, text) in super::source_tree::files(&src_dir, "rs") {
         let code = code_only(&text);
+        if path.ends_with("key_report.rs") {
+            let part = code
+                .split("pub async fn press(")
+                .nth(1)
+                .expect("key_report::press");
+            handed_to.insert("key_report::press(", braced(part).to_string());
+        }
         for part in code.split("async fn smix_").skip(1) {
             let name: String = part
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase() || *c == '_')
                 .collect();
-            let open = part.find('{').expect("a tool has a body");
-            let mut depth = 0usize;
-            let mut close = None;
-            for (at, c) in part[open..].char_indices() {
-                match c {
-                    '{' => depth += 1,
-                    '}' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            close = Some(open + at);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
+            out.insert(format!("smix_{name}"), braced(part).to_string());
+        }
+    }
+    assert_eq!(
+        handed_to.len(),
+        1,
+        "the library functions a tool hands its answer to"
+    );
+    for body in out.values_mut() {
+        for (call, handed) in &handed_to {
+            if body.contains(call) {
+                body.push_str(handed);
             }
-            let close = close.expect("the tool's body closes");
-            out.insert(format!("smix_{name}"), part[open..=close].to_string());
         }
     }
     out
+}
+
+/// From the brace that opens `part`'s first body to the one that closes it.
+fn braced(part: &str) -> &str {
+    let open = part.find('{').expect("a function has a body");
+    let mut depth = 0usize;
+    for (at, c) in part[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &part[open..=open + at];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the function's body closes")
 }

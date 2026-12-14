@@ -10,8 +10,8 @@ use super::source_tree;
 use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
-// 20 including timeout.rs and bounded/chain_actions.rs
-const FILES: usize = 20;
+// 21 including timeout.rs, key_report.rs and bounded/chain_actions.rs
+const FILES: usize = 21;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.

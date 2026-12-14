@@ -12,6 +12,8 @@ use smix_sdk::looked::Unverified;
 use smix_sdk::{ActVerdict, Cause, FailureCode, KeyPressed, looked};
 use std::time::Duration;
 
+/// Why back sent as a key is not verified, where what the runner saw is not read.
+pub use smix_driver::key_asks::BACK;
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
 /// sentences `smix swipe`, `smix drag` and `smix press-key` give.
@@ -380,8 +382,14 @@ mod tests {
     fn the_reasons_are_the_command_lines() {
         assert_eq!(SWIPE, "a swipe names no target to read back");
         assert_eq!(DRAG, "where a drop lands is the app's to decide");
-        assert!(PRESS_KEY.starts_with("a device button, a key on Android and a key on a device"));
-        assert!(PRESS_KEY.ends_with("back is read from what the runner saw of the screen"));
+        // said for keys this crate reads nothing around, back among them
+        // where it is sent as a key: it claims no read of the screen
+        assert_eq!(
+            PRESS_KEY,
+            "a device button, a key on Android and a key on a device whose runner reports no \
+             keyboard state leave nothing that can be read; on an iPhone or iPad the focused \
+             element is read before and after the key"
+        );
     }
 
     #[test]

@@ -10,6 +10,7 @@
 pub mod bounded;
 pub mod chain_look;
 pub mod idle;
+pub mod key_report;
 pub mod read_again;
 pub mod read_back;
 mod selector_params;
