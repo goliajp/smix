@@ -39,7 +39,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
-                self.app.terminate(&bundle).await?;
+                warnings.extend(self.app.terminate(&bundle).await?);
                 Ok(RunStepReport::Ok)
             }
             Step::LaunchApp(crate::LaunchAppArgs {
@@ -191,8 +191,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::StopApp => {
                 match self.last_bundle.clone() {
                     Some(b) => {
-                        // an app that was not running is ended already; what fails here did not stop it
-                        self.app.terminate(&b).await?;
+                        // an app not running is ended already; a stop not read back is said
+                        warnings.extend(self.app.terminate(&b).await?);
                         Ok(RunStepReport::Ok)
                     }
                     None => {

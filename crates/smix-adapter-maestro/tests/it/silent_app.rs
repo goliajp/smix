@@ -19,6 +19,8 @@ pub(crate) struct SilentMockApp {
     pub(crate) asserts_fail: bool,
     /// The waits and looks asked for, in order.
     pub(crate) calls: Mutex<Vec<String>>,
+    /// What `terminate` says when the stop was not read back.
+    pub(crate) stop_not_read: Option<String>,
 }
 
 impl SilentMockApp {
@@ -134,8 +136,8 @@ impl AppLike for SilentMockApp {
     async fn launch(&self, _: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn terminate(&self, _: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn terminate(&self, _: &str) -> Result<Option<String>, ExpectationFailure> {
+        Ok(self.stop_not_read.clone())
     }
     async fn launch_fresh(
         &self,

@@ -27,7 +27,6 @@
 mod device_parts;
 mod drag;
 mod launch_env;
-mod stop_before_launch;
 pub use launch_env::LaunchAppOptions;
 pub(crate) mod png_gray;
 mod point_touch;

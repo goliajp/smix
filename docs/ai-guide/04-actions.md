@@ -759,6 +759,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 ```
 
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
+- Physical iPhone or iPad: `killApp` and `stopApp` end the app the runner session was opened for, through the runner, which reads its state back. Read as still running, the step fails; not read (the runner gave no state), the step passes with a warning that the stop was not read back. Another app is refused by name: devicectl cannot end an app by its bundle id. `launchApp` stops the app first the same way; with no session for the app it launches it as it is and warns.
 - Android: `am force-stop` + `pm clear` (clearState).
 
 ## Orientation

@@ -98,7 +98,8 @@ impl<'a> RecordingApp<'a> {
         self.app.launch(bundle_id).await
     }
 
-    pub async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    /// `Ok(Some(note))` when the stop was not read back.
+    pub async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
         self.app.terminate(bundle_id).await
     }
 

@@ -79,8 +79,8 @@ that is why.
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `launchApp` | ✅ | ✅ | `clearState`, `clearKeychain`, `arguments`, `permissions` |
-| `stopApp` / `terminate` | ✅ | ✅ | Bare, the flow's app; with `<appId>` or `{ appId }`, that app |
-| `killApp` / `terminate` | ✅ | ✅ | The same values and the same stop as `stopApp` |
+| `stopApp` / `terminate` | ✅ | ✅ | Bare, the flow's app; with `<appId>` or `{ appId }`, that app. On a registered physical iPhone the runner ends the app its session was opened for and reads its state back: still running fails, not read passes with a warning; another app is refused by name, since devicectl cannot end an app by its bundle id |
+| `killApp` / `terminate` | ✅ | ✅ | The same values and the same stop as `stopApp`, on a physical iPhone too |
 | `clearState` / `reset` | ✅ | ⚠️ | Android clears via `pm clear`, which also reverts the app's runtime permissions — app data is app-private, so the host has no way to wipe one without the other. iOS clears the sandbox and privacy separately |
 | `clearKeychain` / `resetKeychain` | ✅ | ❌ | Credentials live in each app's own KeyStore, out of the host's reach. Use `clearState` (a full `pm clear`), or have the app expose a sign-out path — `clearAppData` also errors on Android |
 | `clearUserDefaults` | ✅ | ❌ | v1.0.27 — per-key NSUserDefaults deletion via `simctl spawn defaults delete`; Android SharedPreferences has no host-side per-key path (explicit error; use `clearState` for a full wipe — `clearAppData` is iOS-only) |
@@ -122,7 +122,7 @@ that is why.
 | `setOrientation` | ✅ | ⚠️ | An app that has locked its orientation stays where it is; neither platform reports that as a failure. An iPhone or iPad reads the device's orientation back for up to 3 s and fails naming the orientation it reported when that is not the one asked for; it is the device's orientation, not the app's layout. Android reads the display's rotation back before answering, so a rotation that does not arrive is a failure rather than a silent no-op. A foldable iOS simulator ignores the system call, so it is turned the way Device Hub turns it and read back; a facing its posture cannot reach is refused |
 | `setWindowSize` | ❌ | ✅ | smix's own verb. An app's desktop window (Chromebook, Android's desktop mode) resized to a width and height in dp, caption bar included, then read back; another size read back fails naming it. A fullscreen app, a size below the system's smallest window or larger than the display are refused by name, and so is iOS |
 | `setEnvironment` | ✅ | ✅ | smix's own. `appearance`, `textSize`, `locale`, `timeZone`, `network`, each device setting read back after it is set (the step's `readBack` says `verified` for each; a launch argument on iOS is `verified: false`) and put back when the run ends; a killed run's values are kept in the device's ledger for `smix cleanup`. iOS: appearance and text size on the simulator, language and time zone on the app's next launch, `network` refused. Android: all five, `network` on emulators only |
-| `setPosture` | ✅ | ❌ | Foldable iOS simulators (iPhone Duo): `closed` / `halfOpen` / `open`, read back from which screen is lit. A one-screen device is refused, and Android refuses by name: nothing drives an emulator's hinge yet |
+| `setPosture` | ✅ | ❌ | Foldable iOS simulators (iPhone Duo): `closed` / `halfOpen` / `open`, read back from which screen is lit. A one-screen device is refused, a physical iPhone or iPad is refused as one, and Android refuses by name: nothing drives an emulator's hinge yet |
 | `rotateCrown` | ✅ | ❌ | Apple Watch and Apple Vision Pro simulators only: `rotateCrown: <turns>` or `{ rotations, velocity }`, through `XCUIDevice.rotateDigitalCrown`. A positive turn scrolls a list on; XCTest takes about 5 s for any turn. Every other device, and Android, refuses by name |
 
 ## smix-native extensions

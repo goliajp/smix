@@ -245,8 +245,8 @@ impl AppLike for MockApp {
         self.record(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, _bundle_id: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn terminate(&self, _bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
+        Ok(None)
     }
     async fn launch_fresh(
         &self,

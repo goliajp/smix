@@ -95,8 +95,8 @@ pub trait AppLike: Send + Sync {
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure>;
     /// Launch the app by bundle id. Mirrors [`App::launch`].
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
-    /// Terminate the app by bundle id. Mirrors [`App::terminate`].
-    async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
+    /// Mirrors [`App::terminate`]: `Ok(Some(note))` is a stop not read back.
+    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure>;
     /// Atomic fresh launch with state/keychain wipe. Mirrors
     /// [`App::launch_fresh`](smix_sdk::App::launch_fresh). Returns the
     /// warnings the planner emitted (e.g. graceful fallback when

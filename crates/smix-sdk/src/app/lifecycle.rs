@@ -1,5 +1,7 @@
 use crate::*;
 
+mod stop;
+
 impl App {
     // ---- lifecycle (simctl-bound, requires UDID) ----------------------
 
@@ -164,14 +166,6 @@ impl App {
             .map_err(simctl_to_failure)
     }
 
-    pub async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
-        let udid = self.require_udid()?;
-        self.device
-            .terminate(udid, bundle_id)
-            .await
-            .map_err(simctl_to_failure)
-    }
-
     pub async fn install(&self, app_path: &str) -> Result<(), ExpectationFailure> {
         let udid = self.require_udid()?;
         self.device
@@ -220,9 +214,7 @@ impl App {
         for op in &ops {
             match op {
                 LaunchFreshOp::Terminate => {
-                    let note =
-                        stop_before_launch::stop_before_launch(&*self.device, udid, bundle_id);
-                    warnings.extend(note.await.map_err(simctl_to_failure)?);
+                    warnings.extend(self.stop_before_launch(udid, bundle_id).await?);
                 }
                 LaunchFreshOp::Uninstall => {
                     self.device
@@ -315,8 +307,7 @@ impl App {
             )
             .await?
         } else {
-            let note = stop_before_launch::stop_before_launch(&*self.device, udid, &opts.bundle_id);
-            let warnings = Vec::from_iter(note.await.map_err(simctl_to_failure)?);
+            let warnings = Vec::from_iter(self.stop_before_launch(udid, &opts.bundle_id).await?);
             self.device
                 .launch_with_args(
                     udid,

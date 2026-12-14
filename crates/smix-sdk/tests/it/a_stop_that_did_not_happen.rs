@@ -1,27 +1,20 @@
 //! `launchApp` stops the app first, and a stop that did not happen is no
 //! longer read as "it was not running".
 //!
-//! The device here answers `terminate` the way it is told to: with a real
-//! failure (a shut-down simulator's answer), or with the physical-iPhone
-//! backend's own refusal, taken from that backend rather than retyped.
+//! The device here answers `terminate` with a real failure (a shut-down
+//! simulator's answer). A physical iPhone, which stops the app through
+//! its runner, is in `a_phone_stops_its_app_before_a_launch`.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use smix_sdk::devicectl_device::DevicectlClient;
 use smix_sdk::{
     App, DeviceControl, DeviceControlError, HttpRunnerClient, LaunchAppOptions, Permission,
     PermissionAction, SimctlDriver,
 };
 
-enum Stop {
-    Fails,
-    RefusedOnAPhone,
-}
-
 struct Device {
-    stop: Stop,
     launched: Arc<Mutex<bool>>,
 }
 
@@ -44,15 +37,12 @@ impl DeviceControl for Device {
         *self.launched.lock().unwrap() = true;
         Ok(1)
     }
-    async fn terminate(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
-        match self.stop {
-            Stop::Fails => Err(DeviceControlError::non_zero_exit(
-                "terminate",
-                149,
-                "Unable to lookup in current state: Shutdown",
-            )),
-            Stop::RefusedOnAPhone => DevicectlClient::new(udid).terminate(udid, bundle_id).await,
-        }
+    async fn terminate(&self, _: &str, _: &str) -> Result<(), DeviceControlError> {
+        Err(DeviceControlError::non_zero_exit(
+            "terminate",
+            149,
+            "Unable to lookup in current state: Shutdown",
+        ))
     }
     async fn install(&self, _: &str, _: &str) -> Result<(), DeviceControlError> {
         unreachable!()
@@ -142,10 +132,9 @@ impl DeviceControl for Device {
     }
 }
 
-fn launch_app(stop: Stop) -> (App, Arc<Mutex<bool>>) {
+fn launch_app() -> (App, Arc<Mutex<bool>>) {
     let launched = Arc::new(Mutex::new(false));
     let device = Device {
-        stop,
         launched: Arc::clone(&launched),
     };
     let runner = HttpRunnerClient::with_base("http://127.0.0.1:1");
@@ -169,7 +158,7 @@ fn options() -> LaunchAppOptions {
 
 #[tokio::test]
 async fn a_stop_that_failed_fails_the_launch() {
-    let (app, launched) = launch_app(Stop::Fails);
+    let (app, launched) = launch_app();
     let err = app
         .launch_app_with_options(&options())
         .await
@@ -179,20 +168,4 @@ async fn a_stop_that_failed_fails_the_launch() {
         !*launched.lock().unwrap(),
         "launched after a stop that failed"
     );
-}
-
-#[tokio::test]
-async fn a_phone_that_cannot_stop_launches_and_says_so() {
-    let (app, launched) = launch_app(Stop::RefusedOnAPhone);
-    let warnings = app
-        .launch_app_with_options(&options())
-        .await
-        .expect("a physical iPhone's refusal to stop by bundle id must not fail every launchApp");
-    assert!(*launched.lock().unwrap(), "not launched");
-    let said = warnings.join("\n");
-    assert!(
-        said.contains("com.example.subject was not stopped"),
-        "{said:?}"
-    );
-    assert!(said.contains("Instead:"), "{said:?}");
 }

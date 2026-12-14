@@ -776,12 +776,12 @@ impl AppLike for MockApp {
             .push(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::Terminate(bundle_id.to_string()));
-        Ok(())
+        Ok(None)
     }
     async fn launch_fresh(
         &self,

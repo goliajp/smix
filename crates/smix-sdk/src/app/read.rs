@@ -23,20 +23,13 @@ impl App {
         &self,
     ) -> Result<smix_simctl::surface_capture::CapturedFrame, ExpectationFailure> {
         let udid = self.require_udid()?;
-        if self.is_apple_device_not_simulator() {
+        if self.is_physical_apple() {
             return self.runner_frame().await;
         }
         self.device
             .capture_bgra(udid)
             .await
             .map_err(simctl_to_failure)
-    }
-
-    /// An Apple platform with no simulator behind it: the one kind whose
-    /// device control has no frame capture of its own.
-    fn is_apple_device_not_simulator(&self) -> bool {
-        self.device.platform() == smix_driver::Platform::Ios
-            && self.device.as_ios_simctl().is_none()
     }
 
     /// One frame from the runner's own screenshot route, the hand that

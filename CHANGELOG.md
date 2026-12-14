@@ -1757,6 +1757,25 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `run`, `runner`, `sim` and `lease` commands smix looks whether the
   simulators it has ledgers for are still there; when simctl could not list
   them it went on in silence, and now prints a warning with the reason.
+- **`stopApp` and `killApp` on a physical iPhone or iPad failed with
+  `terminate is not available on a physical device … Instead: do it
+  through the runner session`, inside a flow that was already in one.**
+  devicectl cannot end an app by its bundle id. On a phone the step now
+  asks the runner to end the app its session was opened for
+  (`POST /session/terminate-app`), which reads the app's state back: a state
+  read as running (`runningBackgroundSuspended`, `runningBackground`,
+  `runningForeground`) fails the step with `cause: device`, and an answer
+  that gives no state, or `ok: false`, passes with a warning that the stop
+  was not read back. Another app on a phone is refused by name
+  (`cause: flow`), with `--app <that app>` as the way to reach it. `killApp`
+  and `stopApp` still stop the app the same way as each other. `launchApp`
+  stops the app before it launches it through the same runner call, read
+  back the same way; with no session open for the app it launches the app
+  as it is and its warning names how to have it stopped first. A simulator
+  and an Android device stop the app as before. Rust API: `App::terminate`
+  returns `Option<String>`, the warning when the stop was not read back.
+- **`setPosture` on a physical iPhone or iPad said `this device is Ios`.**
+  It now says the device is a physical iPhone or iPad.
 - **The runner on a physical iPhone died with `Accept(24): Too many open
   files` after a dozen or so flows.** The host reaches a phone's runner
   through the port forward `runner up` starts, one tunnel per connection.

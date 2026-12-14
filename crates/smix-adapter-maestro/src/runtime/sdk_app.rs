@@ -93,7 +93,7 @@ impl AppLike for App {
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         App::launch(self, bundle_id).await
     }
-    async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
         App::terminate(self, bundle_id).await
     }
     async fn launch_fresh(
