@@ -53,7 +53,7 @@ const TAKEN: [(&str, usize); 46] = [
     ("smix-driver/src/traits/not_visible.rs", 1),
     ("smix-driver/src/transport_cause.rs", 4),
     ("smix-driver/src/transport_failure.rs", 1),
-    ("smix-mcp/src/read_back.rs", 5),
+    ("smix-mcp/src/read_back.rs", 4),
     ("smix-sdk/src/app/device.rs", 2),
     ("smix-sdk/src/app/gesture.rs", 1),
     ("smix-sdk/src/app/touch.rs", 2),
