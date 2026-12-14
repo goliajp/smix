@@ -11,6 +11,7 @@ use super::host_state_is_read_back::a_process_that_has_ended;
 use smix_lease::Resource;
 use smix_lease::store::{self, LeaseDir};
 use std::process::{Child, Command};
+use std::time::{Duration, Instant};
 
 /// What a row leaves running, ended when the row is over.
 struct Left(Option<Child>);
@@ -76,17 +77,37 @@ fn ended_recording(host: &Host, leases: &LeaseDir, content: Option<&[u8]>) -> Le
     nothing()
 }
 
-/// A process that runs and does not end when interrupted.
+/// What the process of [`running`] runs.
+const DEAF: &str = "$SIG{INT} = 'IGNORE'; alarm 120; sleep 120";
+
+/// The command line of the process of [`running`], as a ledger keeps it.
+fn deaf_cmd() -> String {
+    format!("perl -e {DEAF}")
+}
+
+/// A process that runs and does not end when interrupted, its identity read
+/// once its command line is its own: Linux hands the parent back while the
+/// child's is still empty, and a ledger written from that read names it
+/// `[perl]`.
 fn running() -> (Left, smix_lease::ProcIdentity) {
     let child = Command::new("perl")
-        .args(["-e", "$SIG{INT} = 'IGNORE'; alarm 120; sleep 120"])
+        .args(["-e", DEAF])
         .spawn()
         .expect("perl runs");
+    // held first so that Drop ends it even when the read below panics
     let left = Left(Some(child));
     let pid = left.0.as_ref().expect("just put there").id();
-    let proc = smix_lease::holder::identify_checked(pid)
-        .expect("the table answers")
-        .expect("the process is running");
+    let until = Instant::now() + Duration::from_secs(10);
+    let proc = loop {
+        let read = smix_lease::holder::identify_checked(pid)
+            .expect("the table answers")
+            .expect("the process is running");
+        if read.cmd == deaf_cmd() {
+            break read;
+        }
+        assert!(Instant::now() < until, "{read:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    };
     (left, proc)
 }
 
@@ -142,14 +163,10 @@ const ROWS: [Row; 8] = [
         cause: "host",
         says: |_, _, left| {
             let pid = left.0.as_ref().expect("a holder runs").id();
-            let cmd = smix_lease::holder::identify_checked(pid)
-                .expect("the table answers")
-                .expect("the holder is running")
-                .cmd;
             let in_use = smix_sdk::leased::AdmissionError::InUse {
                 device_id: SIMULATOR.into(),
                 holder_pid: pid,
-                holder_cmd: cmd,
+                holder_cmd: deaf_cmd(),
                 acquired_at: HELD_SINCE.into(),
                 idle_secs: None,
             };
