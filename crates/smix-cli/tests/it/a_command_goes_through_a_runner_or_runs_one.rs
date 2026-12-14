@@ -130,7 +130,7 @@ fn read_by(file: &str) -> (Vec<String>, Runner, usize) {
         // where each notification shows, beside the delivered or posted list
         "notification_cmd.rs" => (named(&["sim notification list"]), Runner::WhenRecorded, 1),
         // the app's window, read after the launch
-        "sim_launch.rs" => (named(&["sim launch"]), Runner::WhenRecorded, 1),
+        "sim_launch/read_back.rs" => (named(&["sim launch"]), Runner::WhenRecorded, 1),
         // refuses a reboot beside a runner, and names the port in a refusal
         "keyboard_cmd.rs" => (named(&["sim keyboard"]), Runner::ReadsOnly, 2),
         // refuses what restarts SpringBoard beside a runner

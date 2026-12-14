@@ -10,7 +10,7 @@ use super::a_read_back_looks_until_the_bound::{looked_ms, popups, took_the_bound
 use super::a_scope_is_taken_in_turn::machine;
 use super::an_act_is_read_back::{ok, result_of, window};
 use super::an_act_is_read_from_the_tree::field;
-use super::plain_runner::runner;
+use super::plain_runner::{Answer, runner};
 use std::time::{Duration, Instant};
 
 const PRESS: [&str; 3] = ["system-popup-action", "popup-1", "allow"];
@@ -90,6 +90,35 @@ fn a_read_back_made_once_says_no_time() {
     assert_eq!(said["verified"], true, "{said}");
     assert!(said.get("lookedMs").is_none(), "{said}");
     std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// `sim launch` on Android with a runner up waits until the runner's
+/// window list has the app, and says how long it waited.
+#[test]
+fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
+    use super::a_device_change_is_read_back::{APP, Host};
+    use super::a_failure_says_whose_it_is::emulator_with_a_notification;
+    use super::a_recorded_runner_that_does_not_answer_is_said::{finished, recorded_on};
+    use super::every_command_answers_in_json::EMULATOR;
+    let host = Host::new("looked-launch");
+    host.adb(&format!(
+        "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
+         *am\\ start*) echo 'Status: ok'; echo 'Activity: {APP}/.Main'; echo 'Complete'; exit 0;;\n\
+         *dumpsys\\ activity*) echo '    ResumedActivity: ActivityRecord{{27c u0 {APP}/.Main t12}}'; \
+         exit 0;;\n{}",
+        emulator_with_a_notification(&host)
+    ));
+    let windows = format!(
+        r#"{{"ok":true,"windows":[{{"package":"{APP}","type":1,"rootReadable":true,"focused":true}}]}}"#
+    );
+    let (port, _) = runner(&[("/windows", Answer::new("200 OK", windows))], ok());
+    recorded_on(&host, EMULATOR, "androidRunner", port);
+    let said = finished(
+        &host,
+        &["sim", "launch", "--device", EMULATOR, "--app", APP],
+    );
+    assert_eq!(said["verified"], true, "{said}");
+    assert!(said["lookedMs"].is_u64(), "{said}");
 }
 
 /// `keys` of a result without `lookedMs`, which only a read back made

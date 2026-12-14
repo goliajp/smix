@@ -35,7 +35,7 @@ fn recorded(host: &Host, device: &str, resource: &str) -> NobodyListens {
 }
 
 /// The same record, for a runner on `port`.
-fn recorded_on(host: &Host, device: &str, resource: &str, port: u16) {
+pub(super) fn recorded_on(host: &Host, device: &str, resource: &str, port: u16) {
     let me = serde_json::to_value(smix_lease::store::identify_self()).expect("an identity");
     let ledger = json!({
         "deviceId": device,
@@ -218,6 +218,8 @@ fn a_launch_on_android_is_unverified_with_the_same_sentence() {
     assert_eq!(said["verb"], "sim launch", "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["why"], sentence(&port, "its window list"), "{said}");
+    // a read that failed ended the looking and has no time
+    assert!(said.get("lookedMs").is_none(), "{said}");
 }
 
 /// A recorded runner that answers with an error is not one that did not

@@ -272,6 +272,8 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
         );
         assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
         read_back(&said, want.as_ref().map(|_| ()).map_err(String::as_str));
+        // the front is read again until it stays; a read that failed has no time
+        assert_eq!(said["lookedMs"].is_u64(), front_read.is_some(), "{said}");
         let mut after = object!({ "opened": TITLE });
         if let Some(front) = front_read {
             after["front"] = front;
@@ -391,6 +393,8 @@ fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() 
     assert_eq!(opened["device"], device, "{opened}");
     assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
     read_back(&opened, Ok(()));
+    // the delivered list is read again until the touched one has left it
+    assert!(opened["lookedMs"].is_u64(), "{opened}");
     assert_eq!(
         opened["after"],
         object!({ "opened": "T2", "readThrough": "the app's delivered notifications" }),

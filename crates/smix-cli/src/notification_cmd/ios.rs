@@ -178,11 +178,12 @@ pub(super) async fn tap(
         let now = screen.look().await?;
         if let Some(row) = row_of(all, i, &now.rows) {
             screen.open(row).await?;
+            let began = std::time::Instant::now();
             if opened(Duration::from_secs(4)).await? {
                 return Ok(Opened {
                     title: all[i].title.clone(),
                     read: Read::LeftTheDeliveredList,
-                    looked: None,
+                    looked: Some(began.elapsed()),
                 });
             }
             // a folded group unfolds at a touch
