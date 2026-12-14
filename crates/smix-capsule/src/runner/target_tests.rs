@@ -11,8 +11,30 @@ fn phone(team: &str) -> RunnerTarget<'_> {
     }
 }
 
+// The scheme is given rather than looked up: looking it up lists the
+// host's simulators, which these tests are not about and which on a cold
+// CI runner took a minute.
 fn argv_for(udid: &str, target: RunnerTarget<'_>) -> Vec<String> {
-    xcodebuild_argv_for(Path::new("/repo/SmixRunner.xcodeproj"), udid, target)
+    super::argv::argv_with_scheme(
+        Path::new("/repo/SmixRunner.xcodeproj"),
+        udid,
+        crate::runner_scheme::PHONE,
+        target,
+    )
+}
+
+#[test]
+fn a_phone_build_takes_the_phone_scheme_without_listing_simulators() {
+    // simctl lists no phone, so the public entry must not ask it: on a
+    // cold host that listing alone took a minute
+    let argv = xcodebuild_argv_for(
+        Path::new("/repo/SmixRunner.xcodeproj"),
+        PHONE,
+        phone("ABCDE12345"),
+    );
+    assert_eq!(argv, argv_for(PHONE, phone("ABCDE12345")));
+    let at = argv.iter().position(|a| a == "-scheme").unwrap();
+    assert_eq!(argv[at + 1], crate::runner_scheme::PHONE);
 }
 
 #[test]

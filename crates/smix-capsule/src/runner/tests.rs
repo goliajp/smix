@@ -121,9 +121,10 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn xcodebuild_argv_targets_explicit_udid() {
-    let argv = xcodebuild_argv_for(
+    let argv = super::argv::argv_with_scheme(
         Path::new("/repo/swift-bridge/SmixRunner.xcodeproj"),
         UDID,
+        "SmixRunner",
         RunnerTarget::Simulator,
     );
     assert_eq!(argv[0], "test");
