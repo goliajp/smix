@@ -103,7 +103,7 @@ public enum FillSequence {
       a.kind = .cleared
       a.heldLength = 0
     } else {
-      a.kind = .unread("no_value")
+      a.kind = .unread(first.present ? "no_value" : "field_left")
     }
     return a
   }

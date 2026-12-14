@@ -193,4 +193,21 @@ final class FillSequenceTests: XCTestCase {
     XCTAssertEqual(plain.log.first, "read")
     XCTAssertNil(c.focusJudged)
   }
+
+  // T5: a clear whose first read found no focused element says the field left
+  func testAClearThatFoundNoFieldSaysItLeft() async {
+    let gone = FillStandIn("zq-held")
+    gone.readOverride = { _ in .absent }
+    let a = await FillSequence.clear(.init(text: ""), gone.steps)
+    XCTAssertEqual(gone.log, ["read", "deletes(4)"])
+    XCTAssertEqual(a.kind, .unread("field_left"))
+    let noValue = FillStandIn("zq-held")
+    noValue.readOverride = { _ in
+      .of(.init(typeNumber: 49, identifier: "email", label: "", frame: [0, 100, 300, 40],
+                value: nil, placeholder: nil))
+    }
+    let b = await FillSequence.clear(.init(text: ""), noValue.steps)
+    XCTAssertEqual(noValue.log, ["read", "deletes(4)"])
+    XCTAssertEqual(b.kind, .unread("no_value"))
+  }
 }
