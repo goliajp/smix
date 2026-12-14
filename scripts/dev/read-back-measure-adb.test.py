@@ -81,7 +81,8 @@ READS = ["shell dumpsys power", "shell dumpsys activity activities", "shell dump
          "shell pidof dev.smix.fixture", "shell cat /proc/meminfo",
          "shell settings get global stay_on_while_plugged_in", "shell uiautomator dump /dev/tty",
          "shell wm size", "shell am stack list", "exec-out screencap -p", "forward --list",
-         "logcat -d", "logcat -d -t 200", "shell su 0 id -u"]
+         "logcat -d", "logcat -d -t 200", "shell su 0 id -u", "shell dumpsys package dev.smix.fixture",
+         "shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER dev.smix.fixture"]
 # a call one word past or beside a read form, or a write spelled as one argument
 NOT_READS = {
     'madb_read "$S" shell "dumpsys power; reboot"': "an argument with a space or a shell character: 'dumpsys power; reboot'",
@@ -94,6 +95,8 @@ NOT_READS = {
     'madb_read "$S" shell settings put global stay_on_while_plugged_in 1': f"{ONLY} shell settings put",
     'madb_read "$S" shell wm size 800x600': f"{ONLY} shell wm size 800x600",
     'madb_read "$S" shell dumpsys battery unplug': f"{ONLY} shell dumpsys battery unplug",
+    'madb_read "$S" shell dumpsys package dev.smix.fixture x': f"{ONLY} shell dumpsys package dev.smix.fixture x",
+    'madb_read "$S" shell cmd package clear dev.smix.fixture': f"{ONLY} shell cmd package clear",
     'madb_read "$S" shell cat /proc/../data/x': f"{ONLY} shell cat /proc/../data/x",
     'madb_read "$S" shell svc wifi disable': f"{ONLY} shell svc wifi disable",
     'madb_read "$S" shell su 0 setprop x 1': f"{ONLY} shell su 0 setprop x 1",
@@ -112,7 +115,7 @@ def reads_and_refusals(name: str) -> None:
         out, calls = drive(f'madb_read "$S" {form}', OURS)
         assert out.returncode == 0, (form, out.stderr)
         assert calls == [name, f"-s {SERIAL} {form}"], (form, calls)
-    assert len(READS) == 17, len(READS)
+    assert len(READS) == 19, len(READS)
     out, calls = drive('madb_do "$S" forward --remove tcp:40001', OURS)
     assert out.returncode == 0 and calls == [name, f"-s {SERIAL} forward --remove tcp:40001"], calls
     seen = 0
@@ -121,7 +124,7 @@ def reads_and_refusals(name: str) -> None:
         refused(out, calls, why)
         assert calls == [], (body, calls)
         seen += 1
-    assert seen == 20, seen
+    assert seen == 22, seen
 
 
 class Health(http.server.BaseHTTPRequestHandler):
