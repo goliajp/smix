@@ -57,15 +57,19 @@ pub(crate) fn said_or_registered(
     explicit: Option<RunPlatform>,
     device: Option<&str>,
     otherwise: RunPlatform,
-) -> Result<RunPlatform, String> {
-    match (
-        explicit,
-        device.and_then(crate::runner_target::known_device_kind),
-    ) {
-        (Some(p), _) => Ok(p),
-        (None, Some(kind)) => resolve_run_platform(None, Some(kind)),
-        (None, None) => Ok(otherwise),
+) -> Result<RunPlatform, smix_target::NoPlatform> {
+    if let Some(said) = explicit {
+        return Ok(said);
     }
+    let kind = device
+        .map(crate::runner_target::known_device_kind)
+        .transpose()?
+        .flatten();
+    Ok(match kind.map(smix_target::Platform::of) {
+        Some(smix_target::Platform::Android) => RunPlatform::Android,
+        Some(smix_target::Platform::Ios) => RunPlatform::Ios,
+        None => otherwise,
+    })
 }
 
 #[cfg(test)]

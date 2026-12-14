@@ -5,7 +5,7 @@ use smix_simctl::registry::{DeviceKind, MergedRegistry, RegisteredSim, SimRegist
 
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
-use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
+use crate::{AdbError, Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
 mod an_emulator_here_and_not_answering;
 
@@ -20,6 +20,8 @@ struct Fake {
     /// simctl gives no answer
     simctl_silent: bool,
     adb: Vec<&'static str>,
+    /// adb has not answered when its time is up
+    adb_silent: bool,
     live: Vec<(&'static str, &'static str)>,
     /// every emulator row of `adb devices`: serial, state, the AVD it named
     listed: Vec<(&'static str, &'static str, Option<&'static str>)>,
@@ -53,9 +55,16 @@ impl Sources for &Fake {
             })
             .collect())
     }
-    fn adb_serials(&self) -> Option<Vec<String>> {
+    fn adb_serials(&self) -> Result<Vec<String>, AdbError> {
         self.asked_adb.fetch_add(1, Relaxed);
-        Some(self.adb.iter().map(|s| s.to_string()).collect())
+        if self.adb_silent {
+            return Err(AdbError::TimedOut {
+                subcommand: "devices".into(),
+                serial: None,
+                after: smix_adb::bounded::SERVER_BOUND,
+            });
+        }
+        Ok(self.adb.iter().map(|s| s.to_string()).collect())
     }
     fn live_emulators(&self) -> Vec<(String, String)> {
         self.asked_live.fetch_add(1, Relaxed);
@@ -311,6 +320,44 @@ fn a_port_two_platforms_are_registered_on_is_refused_without_a_device() {
     ));
 }
 
+// red when a list that ran out of time is read as one without the device
+#[test]
+fn an_adb_that_did_not_answer_has_not_said_the_device_is_absent() {
+    let silent = Fake {
+        adb_silent: true,
+        ..Fake::default()
+    };
+    let h = host(&silent);
+    let why = h.adb_knows("emulator-6600").expect_err("not known");
+    assert_eq!(why.to_string(), "adb devices did not answer in 30 s");
+    let ask = Ask {
+        device: Some("emulator-6600"),
+        ..Ask::default()
+    };
+    let refused = h.target(&ask).expect_err("nothing says what it is");
+    assert!(
+        matches!(
+            refused,
+            TargetError::NoPlatform(NoPlatform::AdbUnanswered { .. })
+        ),
+        "{refused:?}"
+    );
+    let refused = refused.to_string();
+    assert!(refused.contains("did not answer in 30 s"), "{refused}");
+    assert!(!refused.contains("neither adb nor"), "{refused}");
+    let said = Ask {
+        platform: Some(Platform::Android),
+        ..ask
+    };
+    assert!(h.target(&said).is_ok(), "the platform was said");
+    assert_eq!(silent.asked_adb.load(Relaxed), 1);
+    let absent = Fake::default();
+    assert!(matches!(
+        host(&absent).adb_knows("emulator-6600"),
+        Ok(false)
+    ));
+}
+
 #[test]
 fn one_host_asks_each_tool_at_most_once() {
     let fake = Fake {
@@ -324,7 +371,7 @@ fn one_host_asks_each_tool_at_most_once() {
         h.address(SIM_UNREGISTERED).unwrap();
         h.address("pixel").unwrap();
         h.names("pixel");
-        h.kind_of("emulator-6600");
+        h.kind_of("emulator-6600").unwrap();
         h.target(&Ask {
             device: Some("emulator-6600"),
             ..Ask::default()

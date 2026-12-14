@@ -302,3 +302,16 @@ fn a_device_that_has_not_crashed_reports_nothing() {
     assert!(parse_crash_buffer("").is_empty());
     assert!(parse_crash_buffer("--------- beginning of crash\n").is_empty());
 }
+
+// red when the async client gives the list the limit of a transfer
+#[test]
+fn what_only_the_adb_server_answers_has_the_server_s_limit() {
+    for subcommand in ["devices", "forward"] {
+        assert_eq!(
+            command_limit(subcommand),
+            bounded::SERVER_BOUND,
+            "{subcommand}"
+        );
+    }
+    assert_eq!(command_limit("push").as_secs(), 300);
+}

@@ -97,6 +97,19 @@ pub enum NoPlatform {
          platform is read from the device."
     )]
     Device(String),
+    /// An emulator serial nobody registered, while adb did not answer
+    /// whether it lists it.
+    #[error(
+        "cannot tell which platform {device} is — it is not in the registry, and whether adb \
+         lists it could not be read: {why}. Run the command again once adb answers, or pass \
+         --platform android to say it once."
+    )]
+    AdbUnanswered {
+        /// The serial as named.
+        device: String,
+        /// What became of the list.
+        why: String,
+    },
     /// No device, and the port's registered devices disagree.
     #[error(
         "runner port {0} has devices of more than one platform registered on it \
@@ -182,7 +195,7 @@ impl<S: Sources> Host<S> {
         }
         if let Some(device) = ask.device {
             return self
-                .kind_of(device)
+                .kind_of(device)?
                 .map(Platform::of)
                 .ok_or_else(|| NoPlatform::Device(device.to_string()));
         }
@@ -225,10 +238,13 @@ impl<S: Sources> Host<S> {
         if let Some(p) = self.registered(device).and_then(|s| s.runner_port) {
             return Ok((p, PortFrom::Registry));
         }
-        let platform = ask
-            .platform
-            .or_else(|| self.kind_of(device).map(Platform::of))
-            .ok_or_else(|| NoPlatform::Device(device.to_string()))?;
+        let platform = match ask.platform {
+            Some(said) => said,
+            None => self
+                .kind_of(device)?
+                .map(Platform::of)
+                .ok_or_else(|| NoPlatform::Device(device.to_string()))?,
+        };
         Ok((platform.default_port(), PortFrom::Default))
     }
 

@@ -23,7 +23,7 @@ pub mod avd;
 mod avd_name;
 mod binary;
 mod boot_wait;
-mod bounded;
+pub mod bounded;
 pub mod broadcast;
 mod crash;
 pub mod device_state;
@@ -110,10 +110,10 @@ pub enum AdbError {
     /// The adb in use does not start; the reason is in the text.
     #[error("{0}")]
     CannotStart(String),
-    /// `adb <sub>` did not return within its limit.
-    #[error("adb {subcommand} did not return within {} s{}", after.as_secs(), serial.as_deref().map(|s| format!(" on {s}")).unwrap_or_default())]
+    /// `adb <sub>` did not answer within its limit.
+    #[error("adb {subcommand} did not answer in {} s{}", after.as_secs(), serial.as_deref().map(|s| format!(" on {s}")).unwrap_or_default())]
     TimedOut {
-        /// The subcommand as run.
+        /// The command as run, e.g. `"emu kill"`.
         subcommand: String,
         /// Device serial if scoped to one.
         serial: Option<String>,
@@ -160,6 +160,15 @@ pub enum AdbError {
     },
 }
 
+impl AdbError {
+    /// Whether adb was given up on at its limit, so what it would have
+    /// said is unknown.
+    #[must_use]
+    pub fn ran_out(&self) -> bool {
+        matches!(self, AdbError::TimedOut { .. })
+    }
+}
+
 /// One Android device known to `adb devices -l`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdbDevice {
@@ -196,6 +205,10 @@ fn command_limit(subcommand: &str) -> std::time::Duration {
         // asked while reporting a console that went silent; the report
         // waits no longer on it than on the read it reports
         Some("get-state") => AVD_NAME_BOUND.as_secs(),
+        // `kill` is the console command that takes longest
+        Some("emu") => bounded::KILL_BOUND.as_secs(),
+        // the server on this machine answers these, not a device
+        Some("devices" | "forward") => bounded::SERVER_BOUND.as_secs(),
         _ => 300,
     };
     std::time::Duration::from_secs(secs)

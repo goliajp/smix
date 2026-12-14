@@ -34,9 +34,9 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
     use AndroidUpError as E;
     let said = e.to_string();
     let cause = match e {
-        // adb does not start; no place for ledgers; another run holds the
-        // device, or whose it is did not read
-        E::Adb(_) | E::NoLedgers(_) | E::Held(_) => Cause::Host,
+        // adb does not start, or ran out of time; no place for ledgers;
+        // another run holds the device, or whose it is did not read
+        E::Adb(_) | E::ListNotRead { .. } | E::NoLedgers(_) | E::Held(_) => Cause::Host,
         // a registered device adb does not list as ready
         E::NotListed { .. } if registered => Cause::Device,
         // a serial nobody registered, which adb does not list either
@@ -79,9 +79,9 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
             );
         }
         E::NotReplaced { error, .. } => return super::whose::adb_said_no([&error], said),
-        E::Install(InstallError::NotRun(_))
+        E::Install(InstallError::NotRun(_) | InstallError::TimedOut { .. })
         | E::Forward {
-            error: ForwardError::NotRun(_),
+            error: ForwardError::NotRun(_) | ForwardError::TimedOut { .. },
             ..
         } => Cause::Host,
         E::Install(InstallError::Refused { .. }) => {
@@ -239,7 +239,7 @@ fn not_in_front(e: AppUnsettled, said: String) -> CliError {
         // the runner's view, as with a runner that does not see the app in
         // front
         A::WindowStayed { .. } => Cause::Smix,
-        A::NotStarted(LaunchError::NotRun { .. }) => Cause::Host,
+        A::NotStarted(LaunchError::NotRun { .. } | LaunchError::TimedOut { .. }) => Cause::Host,
         A::NotStarted(LaunchError::Refused { .. }) => {
             return CliError::unjudged(
                 "a typed reason from the device's activity manager for the refused start",

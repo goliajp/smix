@@ -49,6 +49,7 @@ const ORIGINS: &str = "\
 # up_with_options, before anything is installed
 smix-adb binary.rs:check_starts | host | driven
 smix-adb binary.rs:did_not_start | host | unit
+smix-capsule runner_android.rs:device_present (list not read) | host | unit
 smix-capsule runner_android/up.rs:up_with_options (not listed, unregistered) | flow | driven
 smix-capsule runner_android/up.rs:up_with_options (not listed, registered) | device | driven
 smix-capsule device_fence.rs:check (NoLedgerHome) | host | unit
@@ -168,10 +169,10 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
     );
     assert_eq!(in_process.len(), 8);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
-    assert_eq!(judged_elsewhere, 29);
+    assert_eq!(judged_elsewhere, 30);
     assert_eq!(
         judged_elsewhere + driven.len() + in_process.len(),
         origins.len()
     );
-    assert_eq!(origins.len(), 73);
+    assert_eq!(origins.len(), 74);
 }

@@ -366,6 +366,9 @@ fields. Three things a 26 script has to change:
   prints `ok: false`, `cause` and `message` with the Android devices in
   `devices`. 26 printed the Android devices alone and exited 0 when there
   was no `xcrun`, and listed nothing when `xcrun` failed.
+  When `adb devices` does not answer in 30 s, `sim list` exits 1 and prints
+  `ok: false`, `cause` and `message` with the simulators in `devices`; 26
+  waited on adb for as long as it stayed silent.
   `smix sim frontmost --json` printed `null` when nothing was in front and
   prints `{"ok": true, "package": null, "activity": null}`.
 - **`smix run --format` is gone.** `--format json` is `--json`, `--format

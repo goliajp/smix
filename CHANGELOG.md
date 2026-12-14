@@ -17,6 +17,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and `simulators_unread`, what stopped simctl when an emulator was weighed
   without the running simulators) in place of `Verdict`. Code that matched
   the verdict reads `.verdict`.
+- **For the library crates: an adb call that was given up says so in its
+  own variant.** `smix_adb::NoAnswer`, `InstallError`, `ForwardError`,
+  `LaunchError`, `packages::NotRemoved`, `forwarding::ReverseError` and
+  `shutdown::InventoryError` gain `TimedOut`, `shutdown::StopError` gains
+  `KillTimedOut`, `smix_target::environment::StepFailure` gains `TimedOut`;
+  each names the command and the limit that passed. `forwarding::list` and
+  `smix_capsule`'s `forward_receipt` carry `smix_adb::bounded::Unfinished`
+  in place of `std::io::Error`. `AdbError::TimedOut::subcommand` is the
+  whole command (`emu kill`, not `emu`), and the sentence reads `adb emu
+  kill did not answer in 60 s on emulator-5554`.
+  `smix_adb::listing::devices`, `smix_adb::ready_serials` and
+  `smix_target::Sources::adb_serials` return `Result<_, AdbError>` in place
+  of an empty list or `None`, and `Host::adb_serials`, `Host::adb_knows`
+  and `Host::kind_of` are results too: an adb that ran out of time
+  (`AdbError::ran_out`) has not said a device is absent.
+  `smix_target::NoPlatform` gains `AdbUnanswered` and
+  `smix_capsule`'s `AndroidUpError` gains `ListNotRead`.
+
 - **For the library crates: `smix_usbmux::forward::ReadWrite` has a new
   required method, `shutdown_write`,** which ends the sending side of a
   connection so the far end reads end of stream. An implementation adds it.
@@ -206,11 +224,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   not sent, a process outlived its signal, a runner's teardown did not
   finish or a ledger row was written by a newer smix; simctl's cause for a
   refused shutdown; for a setting not put back, `"host"` when adb could
-  not be started or the ledger names a setting this smix has no command
+  not be started, did not answer in its time or the ledger names a setting this smix has no command
   for, `"device"` when the device reads it back as another value or its
   network is set by something else, `"smix"` when its answer could not be
-  read; for a route, `"host"` when adb could not be started; for an
-  emulator, `"host"` when adb could not be started, `"smix"` when its
+  read; for a route, `"host"` when adb could not be started or did not
+  answer in its time; for an emulator, the same, `"smix"` when its
   device list could not be read, `"device"` when the emulator was still
   listed 60 s after `emu kill`; and `"unknown"` only
   where simctl or adb exited in failure and gave words only (it said
@@ -1889,6 +1907,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **An emulator whose console does not answer no longer holds `sim shutdown`, `sim list`, `sim resolve` and `lease status`**: the `adb emu avd name` read of its AVD name ends after 5 s and the adb call is ended. That read follows smix's own question to the console, which is given 2 s, so a console that accepts the connection and never answers is said unread after about 7 s. `sim list` keeps the emulator with `avdUnread` (its text row says `AVD name unread: …`), a command that names that AVD says the serial did not say its name and why, and the departure check before `sim` and `lease` verbs says it could not check that emulator.
 - **`sim register` and `sim boot` of a running emulator whose console does not answer `emu avd name` no longer wait on it**: the read ends after 5 s, the same bound `sim list` uses, and the adb call is ended. `sim register` refuses that emulator (it used to wait up to 300 s) and says its console did not answer within 5 s, that the emulator itself may be fine, what `adb get-state` read of it at that moment, and that the same command may be run again. `sim boot` of such an emulator boots it, says on stderr that its AVD was not read and that the device ledger records the boot without the AVD's name, and its `--json` result carries the reason in `after.avdUnread`.
+- **No adb call holds a command for as long as adb stays silent.** Stopping an emulator (`sim shutdown`, `cleanup`, `down`, `lease reconcile`) waited with no limit, or for 300 s, on an `adb emu kill` the console never answered. Every adb call that does its work and ends now has a limit, its adb is ended when that passes, and the failure says what `did not answer in <n> s`, with `cause: "host"`, as an emulator that does not say its AVD name has: 60 s for `emu kill` and any other console command, and for a shell command or a removed reverse route that had no limit (the shell commands that were given 300 s keep it); 30 s for what the adb server on this machine answers (`devices`, `forward`); 5 s for a flow setting the emulator's console holds; 300 s for an uninstall or a screenshot; 600 s for installing the runner. A dump smix goes on without (`dumpsys` of the screen or the app in front) is given 10 s and stderr names it. `sim log` without `--follow` ends after 60 s with nothing new from adb. `sim log --follow`, a running recording and the Android runner's own session run until they are stopped.
+- **An `adb devices` that runs out of time is no longer read as a machine with no Android devices.** The command that needed the list fails with `cause: "host"` and says that `adb devices` did not answer in 30 s: `runner up` on an Android device (it would have said there is no such device), `sim register` of an emulator serial (it would have recorded a running emulator as off), `sim boot` of an emulator (it would have started a second one), and a command naming an emulator serial nobody registered without `--platform` (it would have said adb lists no such device). `sim list` prints the simulators, says the Android devices are not in the list and exits 1; `status` names the running emulators and their memory in `unreadable` and exits 1; `doctor` says the check for devices started outside smix was not read. A machine with no adb, or one that fails, reads as before.
 - **A device whose shell does not answer no longer holds `sim list`**: each release and form-factor read `sim list` makes of a device ends after 5 s and the adb call is ended; the device stays listed without that field and stderr names the device and the question. `doctor` no longer asks any device its release.
 
 - **A read the runner took and never answered no longer says the runner

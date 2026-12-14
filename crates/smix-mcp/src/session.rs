@@ -349,8 +349,8 @@ mod resolve_tests {
         fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
             Ok(Vec::new())
         }
-        fn adb_serials(&self) -> Option<Vec<String>> {
-            Some(Vec::new())
+        fn adb_serials(&self) -> Result<Vec<String>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
         fn live_emulators(&self) -> Vec<(String, String)> {
             Vec::new()

@@ -6,10 +6,10 @@
 //! turned into one verdict, and the ledger row goes only when the
 //! verdict is that everything stopped.
 
-use std::io;
 use std::process::Output;
 
 use smix_adb::NoAnswer;
+use smix_adb::bounded::Unfinished;
 use smix_lease::store::{LeaseDir, LeaseError};
 
 use super::{DEFAULT_ANDROID_PORT, TEST_PACKAGE};
@@ -53,7 +53,7 @@ pub(crate) fn our_forward_ports(list: &str, serial: &str) -> Vec<u16> {
 /// answer to `adb forward --list` and a way to remove one.
 pub fn forward_receipt(
     serial: &str,
-    list: Result<Output, io::Error>,
+    list: Result<Output, Unfinished>,
     removed: impl Fn(u16) -> Result<(), NoAnswer>,
 ) -> ForwardReceipt {
     forward_receipt_guarded(serial, list, removed, || None).0
@@ -61,7 +61,7 @@ pub fn forward_receipt(
 
 fn forward_receipt_guarded(
     serial: &str,
-    list: Result<Output, io::Error>,
+    list: Result<Output, Unfinished>,
     removed: impl Fn(u16) -> Result<(), NoAnswer>,
     refusal: impl Fn() -> Option<String>,
 ) -> (ForwardReceipt, Option<String>) {
@@ -71,7 +71,7 @@ fn forward_receipt_guarded(
         Err(e) => {
             return (
                 ForwardReceipt {
-                    unread: Some(NoAnswer::not_run(command, &e)),
+                    unread: Some(NoAnswer::unfinished(command, e)),
                     ..ForwardReceipt::default()
                 },
                 None,
@@ -248,7 +248,7 @@ mod tests {
     fn a_list_that_could_not_be_run_is_unread_not_empty() {
         let r = forward_receipt(
             "emulator-6554",
-            Err(io::Error::new(io::ErrorKind::NotFound, "no adb")),
+            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no adb").into()),
             |_| Ok(()),
         );
         assert!(
@@ -319,7 +319,7 @@ mod tests {
         let unread = ForwardReceipt {
             unread: Some(NoAnswer::not_run(
                 "adb forward --list",
-                &io::Error::new(io::ErrorKind::NotFound, "adb not found"),
+                &std::io::Error::new(std::io::ErrorKind::NotFound, "adb not found"),
             )),
             ..ForwardReceipt::default()
         };

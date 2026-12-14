@@ -116,7 +116,7 @@ pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
         // the port answers for another device of this machine's, or for none it can name
         E::PortOwner { .. } => Some(Cause::Host),
         // a device nothing knows, or no device named where the port has two
-        E::NoPlatform(_) => Some(Cause::Flow),
+        E::NoPlatform(e) => Some(crate::cmd::runner::whose::no_platform_cause(e)),
     }
 }
 

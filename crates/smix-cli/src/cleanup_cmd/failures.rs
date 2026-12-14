@@ -96,16 +96,20 @@ pub(crate) fn party_of(why: &CloseFailure) -> Option<Cause> {
 
 fn reverse_party(error: &ReverseError) -> Option<Cause> {
     match error {
-        ReverseError::NoAdb(_) | ReverseError::NotRun { .. } => Some(Cause::Host),
+        ReverseError::NoAdb(_) | ReverseError::NotRun { .. } | ReverseError::TimedOut { .. } => {
+            Some(Cause::Host)
+        }
         ReverseError::Refused { .. } => None,
     }
 }
 
 fn stop_party(error: &StopError) -> Option<Cause> {
     match error {
-        StopError::NoAdb(_) | StopError::KillNotRun(_) | StopError::NotAuthorized(_) => {
-            Some(Cause::Host)
-        }
+        // an adb that did not come back is judged as `AdbError::TimedOut` is
+        StopError::NoAdb(_)
+        | StopError::KillNotRun(_)
+        | StopError::KillTimedOut { .. }
+        | StopError::NotAuthorized(_) => Some(Cause::Host),
         StopError::NotListed { why, .. } | StopError::NotListedAfterKill { why, .. } => {
             inventory_party(why)
         }
@@ -117,7 +121,7 @@ fn stop_party(error: &StopError) -> Option<Cause> {
 
 fn inventory_party(why: &InventoryError) -> Option<Cause> {
     match why {
-        InventoryError::NotRun(_) => Some(Cause::Host),
+        InventoryError::NotRun(_) | InventoryError::TimedOut { .. } => Some(Cause::Host),
         InventoryError::Exited { .. } => None,
         InventoryError::NotText(_) => Some(Cause::Smix),
         InventoryError::Unread(error) => crate::error::adb_whose(error),

@@ -50,7 +50,7 @@ pub fn up_with_options(
     let UpOptions {
         force, take_over, ..
     } = *opts;
-    if !device_present(serial) {
+    if !device_present(serial, smix_adb::listing::devices())? {
         return Err(AndroidUpError::NotListed {
             serial: serial.to_string(),
         });

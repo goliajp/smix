@@ -8,6 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 
 use crate::CliError;
+use smix_adb::bounded::DEVICE_BOUND;
 use smix_error::Cause;
 use smix_sdk::device_control::{Availability, command_availability};
 use smix_simctl::registry::DeviceKind;
@@ -97,6 +98,40 @@ fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     crate::outcome::fields!({ "line": text.trim_end_matches(['\n', '\r']) })
 }
 
+/// Hand on what adb prints: an object on a line of its own with `--json`,
+/// the bytes as they are without.
+///
+/// # Errors
+///
+/// `silent` passed with nothing new from adb and adb had not ended.
+async fn relay(out: tokio::process::ChildStdout, silent: Option<Duration>) -> Result<(), CliError> {
+    use tokio::io::AsyncBufReadExt;
+    let mut out = tokio::io::BufReader::new(out);
+    let mut raw = Vec::new();
+    loop {
+        let read = out.read_until(b'\n', &mut raw);
+        let read = match silent {
+            None => read.await,
+            Some(bound) => tokio::time::timeout(bound, read).await.map_err(|_| {
+                CliError::host(format!(
+                    "adb logcat did not answer in {} s: nothing new came and it had not ended, \
+                     so it was ended",
+                    bound.as_secs()
+                ))
+            })?,
+        };
+        if !read.is_ok_and(|n| n > 0) {
+            return Ok(());
+        }
+        if crate::outcome::json() {
+            crate::outcome::print_line(&line_fields(&raw));
+        } else {
+            crate::stdout::put_stdout_bytes(&raw);
+        }
+        raw.clear();
+    }
+}
+
 /// The sentence for a kind of device this command has no path to, or
 /// `None` for a kind it reads; the words are the platform table's.
 pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
@@ -158,46 +193,48 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         .map_err(CliError::host)?
         .into();
     cmd.kill_on_drop(true);
-    if crate::outcome::json() {
+    if crate::outcome::json() || !args.follow {
         cmd.stdout(std::process::Stdio::piped());
     }
     let mut child = cmd
         .spawn()
         .map_err(|e| CliError::host(format!("could not run adb: {e}")))?;
-    // with --json each line adb prints becomes an object on a line of its own
-    let relayed = child.stdout.take().map(|out| {
-        tokio::spawn(async move {
-            use tokio::io::AsyncBufReadExt;
-            let mut out = tokio::io::BufReader::new(out);
-            let mut raw = Vec::new();
-            while out.read_until(b'\n', &mut raw).await.is_ok_and(|n| n > 0) {
-                crate::outcome::print_line(&line_fields(&raw));
-                raw.clear();
-            }
-        })
-    });
+    // a log printed once ends by itself; one followed may be quiet for as
+    // long as the app is
+    let silent = (!args.follow).then_some(DEVICE_BOUND);
+    let relayed = child
+        .stdout
+        .take()
+        .map(|out| tokio::spawn(relay(out, silent)));
     let relayed = async move {
-        if let Some(relayed) = relayed {
-            relayed.await.expect("the relay does not panic");
+        match relayed {
+            Some(relayed) => relayed.await.expect("the relay does not panic"),
+            None => Ok(()),
         }
     };
     let status = match args.timeout_ms.filter(|_| args.follow) {
         Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), child.wait()).await {
-            Ok(status) => status,
+            Ok(status) => {
+                relayed.await?;
+                status
+            }
             Err(_) => {
                 child
                     .kill()
                     .await
                     .map_err(|e| CliError::host(e.to_string()))?;
-                relayed.await;
+                relayed.await?;
                 eprintln!("log: stopped following after {ms} ms");
                 return Ok(());
             }
         },
-        None => child.wait().await,
+        // an error here drops the child, which ends it
+        None => {
+            relayed.await?;
+            child.wait().await
+        }
     }
     .map_err(|e| CliError::host(e.to_string()))?;
-    relayed.await;
     if status.success() {
         Ok(())
     } else {
@@ -255,6 +292,25 @@ mod tests {
         );
         // a byte that is not UTF-8 does not end the stream
         assert_eq!(line_fields(b"a\xffb\n")["line"], "a\u{fffd}b");
+    }
+
+    // red when a log printed once is read with no limit
+    #[tokio::test]
+    async fn an_adb_that_goes_quiet_before_its_log_ends_is_given_up() {
+        let mut child = tokio::process::Command::new("/bin/sh")
+            .args(["-c", "echo first; exec sleep 60"])
+            .stdout(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("sh starts");
+        let out = child.stdout.take().expect("piped");
+        let began = std::time::Instant::now();
+        let why = relay(out, Some(Duration::from_secs(1)))
+            .await
+            .expect_err("a log that never ends was taken for one that did");
+        assert!(began.elapsed() < Duration::from_secs(20));
+        assert_eq!(why.whose(), Cause::Host);
+        assert!(why.to_string().contains("did not answer in 1 s"), "{why}");
     }
 
     #[test]

@@ -126,11 +126,9 @@ pub fn collapse_shade(serial: &str) -> Result<(), crate::AdbError> {
 
 /// Read the screen state of `serial` through adb.
 pub fn read(serial: &str) -> ScreenState {
+    use crate::bounded::{READ_BOUND, read_within};
     let dump = |args: &[&str]| {
-        crate::device_command(serial)
-            .args(args)
-            .output()
-            .ok()
+        read_within(crate::device_command(serial).args(args), READ_BOUND)
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     };
@@ -140,11 +138,11 @@ pub fn read(serial: &str) -> ScreenState {
         keyguard_showing: window.as_deref().and_then(parse_keyguard_showing),
         focus: window.as_deref().and_then(parse_current_focus),
         in_front: None,
-        system_ui_running: crate::device_command(serial)
-            .args(["shell", "pidof", SYSTEM_UI])
-            .output()
-            .ok()
-            .and_then(|out| pidof_result(&out)),
+        system_ui_running: read_within(
+            crate::device_command(serial).args(["shell", "pidof", SYSTEM_UI]),
+            READ_BOUND,
+        )
+        .and_then(|out| pidof_result(&out)),
         not_responding: dump(&["shell", "dumpsys", "window", "windows"])
             .and_then(|d| parse_not_responding(&d)),
     }

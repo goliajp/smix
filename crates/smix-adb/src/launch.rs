@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use crate::bounded::{DEVICE_BOUND, Unfinished, output_within};
 use crate::{AdbClient, AdbError};
 
 /// How long a launch waits for the app to draw before going on without it.
@@ -34,23 +35,28 @@ pub fn start_launcher_activity(
     activity: &str,
 ) -> Result<(), crate::LaunchError> {
     let component = format!("{name}/{activity}");
-    let out = crate::device_command(serial)
-        .args([
-            "shell",
-            "am",
-            "start",
-            "-a",
-            "android.intent.action.MAIN",
-            "-c",
-            "android.intent.category.LAUNCHER",
-            "-n",
-            &component,
-        ])
-        .output()
-        .map_err(|error| crate::LaunchError::NotRun {
+    let mut cmd = crate::device_command(serial);
+    cmd.args([
+        "shell",
+        "am",
+        "start",
+        "-a",
+        "android.intent.action.MAIN",
+        "-c",
+        "android.intent.category.LAUNCHER",
+        "-n",
+        &component,
+    ]);
+    let out = output_within(&mut cmd, DEVICE_BOUND).map_err(|why| match why {
+        Unfinished::NotRun(error) => crate::LaunchError::NotRun {
             component: component.clone(),
             error,
-        })?;
+        },
+        Unfinished::TimedOut { after } => crate::LaunchError::TimedOut {
+            component: component.clone(),
+            after,
+        },
+    })?;
     let said = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if let Some(detail) = launch_refusal(out.status.success(), &said, &stderr) {

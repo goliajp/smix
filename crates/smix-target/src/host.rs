@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use smix_adb::{EmulatorProcess, ListedDevice};
+use smix_adb::{AdbError, EmulatorProcess, ListedDevice};
 use smix_lease::store::LeaseDir;
 use smix_simctl::registry::{self, DeviceKind, EmulatorAddress, MergedRegistry, SimRegistry};
 use smix_simctl::{DeviceControlError, SimctlDevice};
+
+mod knows;
 
 /// Where a [`Host`] reads what is running. The system's tools in use; a
 /// test's own lists in tests.
@@ -19,9 +21,12 @@ pub trait Sources: Sync {
     ///
     /// What stopped simctl, as [`smix_simctl::devices::list_blocking`] says.
     fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError>;
-    /// The serials adb lists as ready (`device`), or `None` when adb could
-    /// not be asked.
-    fn adb_serials(&self) -> Option<Vec<String>>;
+    /// The serials adb lists as ready (`device`).
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list, as [`smix_adb::ready_serials`] says.
+    fn adb_serials(&self) -> Result<Vec<String>, AdbError>;
     /// Running emulators as `(serial, AVD)`. Asking costs one console
     /// round trip per emulator, so it is asked only for an emulator alias.
     fn live_emulators(&self) -> Vec<(String, String)>;
@@ -55,7 +60,7 @@ impl Sources for SystemSources {
         smix_simctl::devices::list_blocking()
     }
 
-    fn adb_serials(&self) -> Option<Vec<String>> {
+    fn adb_serials(&self) -> Result<Vec<String>, AdbError> {
         let _span = smix_timing::span("host: adb devices");
         smix_adb::ready_serials()
     }
@@ -79,7 +84,7 @@ pub struct Host<S: Sources = SystemSources> {
     leases: Option<LeaseDir>,
     src: S,
     simulators: OnceLock<Result<Vec<SimctlDevice>, DeviceControlError>>,
-    adb: OnceLock<Option<Vec<String>>>,
+    adb: OnceLock<Result<Vec<String>, AdbError>>,
     live: OnceLock<Vec<(String, String)>>,
     here: OnceLock<(Option<Vec<ListedDevice>>, Vec<EmulatorProcess>)>,
 }
@@ -165,8 +170,12 @@ impl<S: Sources> Host<S> {
             .unwrap_or_default()
     }
 
-    /// Serials adb listed as ready, or `None` when adb could not be asked.
-    pub fn adb_serials(&self) -> Option<&[String]> {
+    /// Serials adb listed as ready.
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list, the first time it was asked.
+    pub fn adb_serials(&self) -> Result<&[String], &AdbError> {
         self.adb.get_or_init(|| self.src.adb_serials()).as_deref()
     }
 
@@ -182,12 +191,6 @@ impl<S: Sources> Host<S> {
             .is_ok_and(|s| s.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)))
     }
 
-    /// Whether adb lists this serial as ready. Serials match verbatim.
-    pub fn adb_knows(&self, serial: &str) -> bool {
-        self.adb_serials()
-            .is_some_and(|s| s.iter().any(|x| x == serial))
-    }
-
     /// Every emulator adb lists, in any state (`None` when adb could not
     /// be asked), and every emulator process.
     pub(crate) fn emulators_here(&self) -> (Option<&[ListedDevice]>, &[EmulatorProcess]) {
@@ -195,20 +198,6 @@ impl<S: Sources> Host<S> {
             .here
             .get_or_init(|| (self.src.listed_emulators(), self.src.emulator_processes()));
         (listed.as_deref(), processes)
-    }
-
-    /// What kind of device a name is, when anything says: the registry,
-    /// else the platform itself — an emulator serial adb lists, or a UDID
-    /// simctl lists. `None` when nothing does.
-    pub fn kind_of(&self, device: &str) -> Option<DeviceKind> {
-        if let Some(sim) = self.registered(device) {
-            return Some(sim.kind);
-        }
-        if registry::is_emulator_serial(device) && self.adb_knows(device) {
-            return Some(DeviceKind::Emulator);
-        }
-        let udid = device.to_ascii_uppercase();
-        (registry::is_udid(&udid) && self.simctl_knows(&udid)).then_some(DeviceKind::Simulator)
     }
 
     /// The names `device` goes by without asking adb: as written,

@@ -82,7 +82,7 @@ pub enum Status {
     Ok,
     /// Not satisfied, and it is what stands between here and driving.
     Blocked,
-    /// Not looked at, because something it depends on is blocked.
+    /// Not looked at, something it depends on being blocked, or not answered in time.
     Skipped,
 }
 

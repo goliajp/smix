@@ -63,6 +63,12 @@ impl Host {
         self.tool(&tools, "adb", arms);
     }
 
+    /// Write a stand-in for the SDK's `emulator` that logs its call and ends.
+    pub(super) fn emulator(&self) {
+        let dir = self.dir.path().join("sdk").join("emulator");
+        self.tool(&dir, "emulator", "");
+    }
+
     /// Write the stand-in `xcrun` with these arms.
     pub(super) fn xcrun(&self, arms: &str) {
         self.tool(&self.dir.path().join("bin"), "xcrun", arms);
@@ -114,6 +120,11 @@ impl Host {
     /// Every call `adb` was given, in order.
     pub(super) fn asked(&self) -> Vec<String> {
         self.calls("adb")
+    }
+
+    /// Every call the stand-in `emulator` was given, in order.
+    pub(super) fn asked_emulator(&self) -> Vec<String> {
+        self.calls("emulator")
     }
 
     /// Every call `xcrun` was given, in order.

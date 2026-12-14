@@ -22,12 +22,6 @@ pub(crate) mod whose;
 mod whose_android;
 pub(crate) mod whose_ios;
 
-/// The platform of a device whose kind is known is always told: the
-/// refusal is for a device with no kind, which neither caller passes on.
-fn never_without_a_kind(said: String) -> CliError {
-    CliError::said(Cause::Smix, said)
-}
-
 pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCode, CliError> {
     match action {
         RunnerAction::Up {
@@ -92,7 +86,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         }
         RunnerAction::Uninstall { platform, device } => {
             let platform = said_or_registered(platform, Some(&device), RunPlatform::Android)
-                .map_err(never_without_a_kind)?;
+                .map_err(whose::no_platform)?;
             if platform != RunPlatform::Android {
                 return Err(CliError::said(
                     Cause::Flow,
@@ -130,7 +124,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         } => {
             // a capability that is not there is refused by name
             let platform = said_or_registered(platform, device.as_deref(), RunPlatform::Ios)
-                .map_err(never_without_a_kind)?;
+                .map_err(whose::no_platform)?;
             if platform == RunPlatform::Android {
                 return Err(CliError::said(
                     Cause::Flow,

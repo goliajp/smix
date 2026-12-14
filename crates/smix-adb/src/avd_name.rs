@@ -120,9 +120,9 @@ pub(crate) fn avd_name_of(
     }
     let mut cmd = std::process::Command::new(bin);
     cmd.args(["-s", serial, "emu", "avd", "name"]);
-    let out = match output_within(cmd, AVD_NAME_BOUND) {
+    let out = match output_within(&mut cmd, AVD_NAME_BOUND) {
         Ok(out) => out,
-        Err(Unfinished::TimedOut) => {
+        Err(Unfinished::TimedOut { .. }) => {
             let unread = NameUnread::NoAnswer {
                 serial: serial.to_string(),
                 after: AVD_NAME_BOUND,

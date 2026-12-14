@@ -1,5 +1,7 @@
 //! Read, change and restore settings on the selected simulator or emulator.
 
+use smix_adb::bounded::{DEVICE_BOUND, Unfinished, output_within};
+use smix_adb::environment::Channel;
 use smix_error::Cause;
 use smix_lease::environment::EnvChange;
 use smix_runner_wire::{ReadOutcome, ReadValue};
@@ -23,22 +25,32 @@ pub fn run(device_id: &str, c: &Command, adb: Adb<'_>) -> Result<String, String>
 }
 
 fn step(device_id: &str, c: &Command, adb: Adb<'_>) -> Result<String, StepFailure> {
-    let mut p = match c.tool {
-        Tool::Simctl => smix_simctl::blocking::command(),
-        Tool::AdbShell => smix_adb::environment::Channel::Shell
+    let over_adb = |channel: Channel, bound| {
+        let mut p = channel
             .command(device_id, adb)
-            .map_err(StepFailure::NoAdb)?,
-        Tool::AdbEmu => smix_adb::environment::Channel::Console
-            .command(device_id, adb)
-            .map_err(StepFailure::NoAdb)?,
+            .map_err(StepFailure::NoAdb)?;
+        Ok(output_within(p.args(&c.args), bound))
     };
-    let out = p
-        .args(&c.args)
-        .output()
-        .map_err(|error| StepFailure::NotStarted {
+    let ended = match c.tool {
+        Tool::Simctl => smix_simctl::blocking::command()
+            .args(&c.args)
+            .output()
+            .map_err(Unfinished::NotRun),
+        Tool::AdbShell => over_adb(Channel::Shell, DEVICE_BOUND)?,
+        // the console answers `network speed` as it answers its name: at
+        // once, or not at all
+        Tool::AdbEmu => over_adb(Channel::Console, smix_adb::AVD_NAME_BOUND)?,
+    };
+    let out = ended.map_err(|why| match why {
+        Unfinished::NotRun(error) => StepFailure::NotStarted {
             args: c.args.clone(),
             error,
-        })?;
+        },
+        Unfinished::TimedOut { after } => StepFailure::TimedOut {
+            args: c.args.clone(),
+            after,
+        },
+    })?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() && !stdout.starts_with("KO:") {
         Ok(stdout)

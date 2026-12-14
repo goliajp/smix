@@ -104,6 +104,17 @@ fn a_registered_android_phone_s_log_is_printed_line_by_line() {
 }
 
 #[test]
+fn without_json_the_log_is_printed_as_adb_prints_it() {
+    let host = host("phone-log-plain");
+    let out = host.run(&["sim", "log", "--device", "made-up-android"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "I/one: the first line\nW/two: the second line\n"
+    );
+}
+
+#[test]
 fn an_unregistered_phone_is_refused_as_sim_resolve_refuses_it() {
     let host = host("phone-log-unregistered");
     let (log, calls) = asked_during(&host, &["sim", "log", "--device", UNREGISTERED, "--json"]);

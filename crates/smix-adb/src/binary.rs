@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use crate::bounded::{DEVICE_BOUND, Unfinished, output_within};
+
 /// Where the adb in use was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdbSource {
@@ -106,7 +108,18 @@ pub(crate) fn shell_output(serial: &str, args: &[&str]) -> Result<String, crate:
 /// [`shell_output`] with what a query that exited 0 wrote to stderr too:
 /// `dumpsys` names a service it could not find there and exits 0.
 pub(crate) fn shell_said(serial: &str, args: &[&str]) -> Result<(String, String), crate::AdbError> {
-    let out = device_command(serial).arg("shell").args(args).output()?;
+    let mut cmd = device_command(serial);
+    let out = match output_within(cmd.arg("shell").args(args), DEVICE_BOUND) {
+        Ok(out) => out,
+        Err(Unfinished::NotRun(e)) => return Err(e.into()),
+        Err(Unfinished::TimedOut { after }) => {
+            return Err(crate::AdbError::TimedOut {
+                subcommand: format!("shell {}", args.join(" ")),
+                serial: Some(serial.to_owned()),
+                after,
+            });
+        }
+    };
     if out.status.success() {
         Ok((
             String::from_utf8_lossy(&out.stdout).into_owned(),

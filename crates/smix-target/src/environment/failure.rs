@@ -18,6 +18,14 @@ pub enum StepFailure {
         /// Why it did not start.
         error: std::io::Error,
     },
+    /// The command had not ended when its time was up, and was ended.
+    #[error("`{}` did not answer in {} s", args.join(" "), after.as_secs())]
+    TimedOut {
+        /// The command's arguments.
+        args: Vec<String>,
+        /// The limit that passed.
+        after: std::time::Duration,
+    },
     /// The command ran and answered in failure: a non-zero exit, or `KO:`
     /// from an emulator's console.
     #[error("`{}` answered {}{}", args.join(" "), stdout.trim(), stderr.trim())]
@@ -176,8 +184,11 @@ impl StepFailure {
     /// Whose failure it is, as [`NotPutBack::cause`] says.
     pub fn cause(&self) -> Cause {
         match self {
-            // the tool of this machine could not be had or started
-            StepFailure::NoAdb(_) | StepFailure::NotStarted { .. } => Cause::Host,
+            // the tool of this machine could not be had or started, or did
+            // not come back
+            StepFailure::NoAdb(_)
+            | StepFailure::NotStarted { .. }
+            | StepFailure::TimedOut { .. } => Cause::Host,
             StepFailure::Answered { .. } => Cause::Unknown,
         }
     }

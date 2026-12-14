@@ -4,9 +4,9 @@ impl AdbClient {
     /// `adb -s <serial> shell screencap -p` — capture device screen as PNG.
     /// Returns raw PNG bytes via stdout.
     pub async fn screenshot(&self, serial: &str) -> Result<Vec<u8>, AdbError> {
-        let mut cmd = self.cmd();
-        cmd.args(["-s", serial, "shell", "screencap", "-p"]);
-        let output = cmd.output().await.map_err(AdbError::from)?;
+        let output = self
+            .run_output(Some(serial), "shell", &["screencap", "-p"])
+            .await?;
         if !output.status.success() {
             return Err(AdbError::NonZeroExit {
                 subcommand: "shell screencap -p".into(),

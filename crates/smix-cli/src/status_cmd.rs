@@ -12,6 +12,7 @@
 //! runner: which sessions it has open.
 
 mod display;
+mod emulators;
 mod ledger;
 mod runners;
 
@@ -112,7 +113,9 @@ struct Unread {
 
 impl crate::outcome::Fields for Report {}
 
-pub(crate) async fn running_ids() -> Vec<String> {
+/// Every device that is on, and what is missing from them when adb did not
+/// say in time which emulators are.
+async fn running_ids() -> (Vec<String>, Option<String>) {
     let mut ids = Vec::new();
     if let Ok(devices) = crate::host_view::simulators().await {
         ids.extend(
@@ -122,17 +125,9 @@ pub(crate) async fn running_ids() -> Vec<String> {
                 .map(|d| d.udid.clone()),
         );
     }
-    if let Ok(devices) = smix_adb::AdbClient::new().devices().await {
-        ids.extend(
-            devices
-                .into_iter()
-                .filter(|d| {
-                    d.state == "device" && smix_simctl::registry::is_emulator_serial(&d.serial)
-                })
-                .map(|d| d.serial),
-        );
-    }
-    ids
+    let (emulators, unread) = emulators::running(smix_adb::AdbClient::new().devices().await);
+    ids.extend(emulators);
+    (ids, unread)
 }
 
 /// The device `--device` names. A ledger can outlive the device it was
@@ -155,7 +150,8 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
     let only = ask.device.as_deref().map(named).transpose()?;
     let mut rows: BTreeMap<String, DeviceRow> = BTreeMap::new();
     let read = ledger::rows(&mut rows, only.as_deref());
-    for id in running_ids().await {
+    let (running, emulators_unread) = running_ids().await;
+    for id in running {
         if only.as_ref().is_some_and(|o| *o != id) {
             continue;
         }
@@ -185,15 +181,17 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
             row.owner_why = Some(why);
         }
     }
+    let only_kind = only
+        .as_deref()
+        .map(|id| crate::device_resolve::classify_device(&registry.registry, id));
     // an Android runner has no socket on this host to find, so one device
     // of that kind is answered for without surveying the listeners
-    let survey = only.as_deref().is_none_or(|id| {
-        match crate::device_resolve::classify_device(&registry.registry, id) {
-            DeviceKind::Simulator | DeviceKind::PhysicalIos => true,
-            DeviceKind::Emulator | DeviceKind::PhysicalAndroid => false,
-        }
+    let survey = only_kind.is_none_or(|kind| match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => true,
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => false,
     });
     let mut read = read;
+    emulators::say_unread(&mut read.unreadable, emulators_unread, only_kind);
     let (mut runners, unread) = runners::read(&read.leases, survey);
     read.unreadable.extend(unread);
     if let Some(id) = &only {

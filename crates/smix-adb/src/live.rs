@@ -1,17 +1,18 @@
 //! Which devices adb has, and which AVD each emulator is.
 
-use crate::{AdbClient, adb_path, parse_devices_stdout};
+use crate::bounded::SERVER_BOUND;
+use crate::{AdbClient, AdbError, adb_path, parse_devices_stdout};
 
-/// Ready serials in server order, or `None` when the listing is unavailable
-/// or malformed. This query does not contact any of the devices it lists.
-pub fn ready_serials() -> Option<Vec<String>> {
-    let mut adb = crate::std_command().ok()?;
-    let out = adb.arg("devices").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let ready = kept(&String::from_utf8_lossy(&out.stdout), READY)?;
-    Some(ready.into_iter().map(|device| device.serial).collect())
+/// Ready serials in server order. This query does not contact any of the
+/// devices it lists.
+///
+/// # Errors
+///
+/// adb gave no list, or one that is malformed. [`AdbError::TimedOut`] is
+/// an adb that runs here and did not say what it has.
+pub fn ready_serials() -> Result<Vec<String>, AdbError> {
+    let ready = kept(&crate::listing::server_list(&[])?, READY)?;
+    Ok(ready.into_iter().map(|device| device.serial).collect())
 }
 
 /// Why it could not be said whether an AVD is running.
@@ -118,10 +119,10 @@ impl AdbClient {
         let listed = match crate::server::host_query("host:devices") {
             Ok(text) => text,
             Err(_) => {
-                let out = std::process::Command::new(&bin)
-                    .arg("devices")
-                    .output()
-                    .ok()?;
+                let out = crate::bounded::read_within(
+                    std::process::Command::new(&bin).arg("devices"),
+                    SERVER_BOUND,
+                )?;
                 if !out.status.success() {
                     return None;
                 }
@@ -129,7 +130,8 @@ impl AdbClient {
             }
         };
         Some(
-            kept(&listed, keep)?
+            kept(&listed, keep)
+                .ok()?
                 .into_iter()
                 .map(|d| {
                     let read = d
@@ -174,9 +176,9 @@ const HERE: fn(&str) -> bool = |_| true;
 const READY: fn(&str) -> bool = |state| state == "device";
 
 /// The rows of `adb devices` whose state `keep` accepts.
-fn kept(listed: &str, keep: fn(&str) -> bool) -> Option<Vec<crate::AdbDevice>> {
-    let devices = parse_devices_stdout(listed).ok()?;
-    Some(devices.into_iter().filter(|d| keep(&d.state)).collect())
+fn kept(listed: &str, keep: fn(&str) -> bool) -> Result<Vec<crate::AdbDevice>, AdbError> {
+    let devices = parse_devices_stdout(listed)?;
+    Ok(devices.into_iter().filter(|d| keep(&d.state)).collect())
 }
 
 #[cfg(test)]

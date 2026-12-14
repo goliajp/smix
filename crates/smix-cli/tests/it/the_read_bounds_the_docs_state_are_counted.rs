@@ -1,9 +1,10 @@
 //! The read bounds the CHANGELOG and the CLI guide state for an emulator's
-//! console and a device's shell are the ones in the code: each line states
-//! exactly the durations its constants give, so one changed or added
-//! duration on a line shows.
+//! console, a device's shell and adb's own list are the ones in the code:
+//! each line states exactly the durations its constants give, so one
+//! changed or added duration on a line shows.
 
 use smix_adb::AVD_NAME_BOUND;
+use smix_adb::bounded::SERVER_BOUND;
 use smix_adb::listing::SHELL_READ_BOUND;
 use std::time::Duration;
 
@@ -41,6 +42,7 @@ fn the_bounds_the_docs_state_are_the_ones_in_the_code() {
         at("for", name),
         at("about", console + name),
         at("within", shell),
+        at("in", SERVER_BOUND),
     ];
     let lines = [
         (
@@ -56,6 +58,11 @@ fn the_bounds_the_docs_state_are_the_ones_in_the_code() {
             "CHANGELOG.md",
             "A device whose shell does not answer no longer holds",
             vec![at("after", shell)],
+        ),
+        (
+            "CHANGELOG.md",
+            "An `adb devices` that runs out of time is no longer read as",
+            vec![at("in", SERVER_BOUND)],
         ),
         ("docs/ai-guide/05-cli.md", guide_line, guide.clone()),
         ("llms-full.txt", guide_line, guide),

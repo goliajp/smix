@@ -86,7 +86,7 @@ pub(crate) async fn register(
     runner_port: Option<u16>,
     kind: smix_simctl::registry::DeviceKind,
 ) -> Result<(), CliError> {
-    let seen = if crate::adb_knows(serial) {
+    let seen = if crate::adb_knows(serial)? {
         let adb = smix_adb::AdbClient::new();
         let avd = match adb.avd_name(serial).await {
             Ok(avd) => avd,

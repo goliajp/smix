@@ -246,11 +246,20 @@ pub fn runner_view_is_current(port: u16, foreground_package: &str) -> Result<(),
     })
 }
 
-/// Is this serial actually attached and ready?
-fn device_present(serial: &str) -> bool {
-    smix_adb::listing::devices()
+/// Is this serial attached and ready in what adb `listed`? An adb that ran
+/// out of time did not say.
+fn device_present(
+    serial: &str,
+    listed: Result<Vec<(String, String, String)>, smix_adb::AdbError>,
+) -> Result<bool, AndroidUpError> {
+    let listed =
+        smix_adb::listing::unless_ran_out(listed).map_err(|error| AndroidUpError::ListNotRead {
+            serial: serial.to_string(),
+            error,
+        })?;
+    Ok(listed
         .iter()
-        .any(|(listed, state, _)| listed == serial && state == "device")
+        .any(|(listed, state, _)| listed == serial && state == "device"))
 }
 
 #[cfg(test)]

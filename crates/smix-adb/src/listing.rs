@@ -1,23 +1,68 @@
 //! Synchronous inventory queries for a host listing Android devices.
 
+use std::process::Command;
 use std::time::Duration;
 
-use crate::bounded::Unfinished;
+use crate::AdbError;
+use crate::bounded::{READ_BOUND, SERVER_BOUND, Unfinished, output_within, read_within};
 
 /// Serial, connection state and model reported by the adb server.
-/// Returns an empty inventory when adb cannot be queried.
-pub fn devices() -> Vec<(String, String, String)> {
-    // An adb that cannot start has said why, once, on stderr.
-    let Ok(mut adb) = crate::std_command() else {
-        return Vec::new();
+///
+/// # Errors
+///
+/// adb gave no list: it could not be run, failed, or had not answered when
+/// its time was up.
+pub fn devices() -> Result<Vec<(String, String, String)>, AdbError> {
+    Ok(parse_adb_devices(&server_list(&["-l"])?))
+}
+
+/// A list as a machine with no working adb reads it: an adb that could not
+/// be run, or that failed, lists nothing.
+///
+/// # Errors
+///
+/// [`AdbError::TimedOut`]: adb runs here and did not say what it has, so
+/// nothing is known to be absent.
+pub fn unless_ran_out<T: Default>(read: Result<T, AdbError>) -> Result<T, AdbError> {
+    read.or_else(|e| {
+        if e.ran_out() {
+            Err(e)
+        } else {
+            Ok(T::default())
+        }
+    })
+}
+
+/// What `adb devices` with these options printed.
+pub(crate) fn server_list(options: &[&str]) -> Result<String, AdbError> {
+    let mut adb = crate::std_command().map_err(AdbError::CannotStart)?;
+    server_list_within(adb.arg("devices").args(options), SERVER_BOUND)
+}
+
+/// What `adb` printed, given `bound` to say it.
+fn server_list_within(adb: &mut Command, bound: Duration) -> Result<String, AdbError> {
+    let ended = output_within(adb, bound);
+    let subcommand = || {
+        let args: Vec<_> = adb.get_args().map(|a| a.to_string_lossy()).collect();
+        args.join(" ")
     };
-    let Ok(out) = adb.args(["devices", "-l"]).output() else {
-        return Vec::new();
-    };
+    let out = ended.map_err(|why| match why {
+        Unfinished::NotRun(e) => AdbError::Spawn(e),
+        Unfinished::TimedOut { after } => AdbError::TimedOut {
+            subcommand: subcommand(),
+            serial: None,
+            after,
+        },
+    })?;
     if !out.status.success() {
-        return Vec::new();
+        return Err(AdbError::NonZeroExit {
+            subcommand: subcommand(),
+            serial: None,
+            code: out.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
     }
-    parse_adb_devices(&String::from_utf8_lossy(&out.stdout))
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Parse `adb devices -l` output.
@@ -44,10 +89,10 @@ fn parse_adb_devices(list: &str) -> Vec<(String, String, String)> {
 
 /// The resumed package and activity when dumpsys can identify them.
 pub fn resumed_activity(serial: &str) -> Option<(String, String)> {
-    let out = crate::device_command(serial)
-        .args(["shell", "dumpsys", "activity", "activities"])
-        .output()
-        .ok()?;
+    let out = read_within(
+        crate::device_command(serial).args(["shell", "dumpsys", "activity", "activities"]),
+        READ_BOUND,
+    )?;
     if !out.status.success() {
         return None;
     }
@@ -77,13 +122,13 @@ pub struct ShellUnanswered {
 fn shell_read(serial: &str, question: &str) -> Result<Option<String>, ShellUnanswered> {
     let mut cmd = std::process::Command::new(&crate::adb_path().0);
     cmd.args(["-s", serial, "shell", question]);
-    match crate::bounded::output_within(cmd, SHELL_READ_BOUND) {
+    match crate::bounded::output_within(&mut cmd, SHELL_READ_BOUND) {
         Ok(out) => Ok(out
             .status
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned())),
         Err(Unfinished::NotRun(_)) => Ok(None),
-        Err(Unfinished::TimedOut) => Err(ShellUnanswered {
+        Err(Unfinished::TimedOut { .. }) => Err(ShellUnanswered {
             serial: serial.to_string(),
             question: question.to_string(),
             after: SHELL_READ_BOUND,
@@ -161,6 +206,78 @@ fn last_value<'a>(block: &'a str, label: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ran_out() -> AdbError {
+        AdbError::TimedOut {
+            subcommand: "devices -l".into(),
+            serial: None,
+            after: SERVER_BOUND,
+        }
+    }
+
+    // red when a timeout is read as any other failure of adb
+    #[test]
+    fn only_a_list_that_ran_out_of_time_stays_an_error() {
+        let kept = unless_ran_out::<Vec<u8>>(Err(ran_out()));
+        assert!(kept.as_ref().is_err_and(AdbError::ran_out), "{kept:?}");
+        for other in [
+            AdbError::CannotStart("no adb".into()),
+            AdbError::Spawn(std::io::Error::other("no adb")),
+            AdbError::NonZeroExit {
+                subcommand: "devices -l".into(),
+                serial: None,
+                code: 1,
+                stderr: "no server".into(),
+            },
+        ] {
+            let said = other.to_string();
+            let read = unless_ran_out::<Vec<u8>>(Err(other));
+            assert!(
+                matches!(&read, Ok(none) if none.is_empty()),
+                "{said}: {read:?}"
+            );
+        }
+        let listed = unless_ran_out(Ok(vec![7]));
+        assert!(matches!(&listed, Ok(all) if *all == [7]), "{listed:?}");
+    }
+
+    #[test]
+    fn an_adb_that_never_lists_ends_at_its_bound_and_is_reaped() {
+        let dir = tempfile::tempdir().expect("a temp dir is available in tests");
+        let wrote = dir.path().join("pid");
+        // a busy machine may not have started the shell in 300 ms: only a
+        // child that said its pid can be looked for afterwards
+        let pid = [300, 3_000, 15_000].into_iter().find_map(|ms| {
+            let bound = Duration::from_millis(ms);
+            let mut adb = Command::new("/bin/sh");
+            adb.args(["-c", "echo $$ > \"$0\"; exec sleep 600"])
+                .arg(&wrote);
+            let began = std::time::Instant::now();
+            let ended = server_list_within(&mut adb, bound);
+            assert!(
+                began.elapsed() < bound + Duration::from_secs(20),
+                "{ended:?} after {:?}",
+                began.elapsed()
+            );
+            let Err(AdbError::TimedOut {
+                subcommand,
+                serial: None,
+                after,
+            }) = &ended
+            else {
+                panic!("a list nobody gave was read: {ended:?}");
+            };
+            assert_eq!(*after, bound);
+            assert!(subcommand.starts_with("-c echo"), "{subcommand}");
+            std::fs::read_to_string(&wrote).ok()?.trim().parse().ok()
+        });
+        let pid: u32 = pid.expect("the shell started within 15 s");
+        assert_eq!(
+            smix_lease::procinfo::parent(pid),
+            Ok(None),
+            "its adb was left behind"
+        );
+    }
 
     #[test]
     fn the_build_naming_tablet_is_a_tablet_whatever_its_width() {

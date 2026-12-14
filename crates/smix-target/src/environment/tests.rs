@@ -125,6 +125,7 @@ fn a_setting_not_put_back_says_which_step_gave_up() {
             PutFailure::Step(StepFailure::NotStarted { .. }) => "not started",
             PutFailure::Step(StepFailure::NoAdb(_)) => "no adb",
             PutFailure::ReadsBack { .. } => "reads back",
+            PutFailure::Step(StepFailure::TimedOut { .. }) => "timed out",
             PutFailure::Step(StepFailure::Answered { .. }) => "answered",
             PutFailure::NoCommand(_) => "no command",
             PutFailure::NotReadBack { .. } => "not read back",
@@ -138,4 +139,31 @@ fn a_setting_not_put_back_says_which_step_gave_up() {
         seen += 1;
     }
     assert_eq!(seen, 5);
+}
+
+// red when a console command waits for as long as adb does
+#[test]
+fn a_console_that_never_answers_ends_the_command_and_is_the_hosts() {
+    let began = std::time::Instant::now();
+    let failed = step(
+        EMU,
+        &Command {
+            tool: Tool::AdbEmu,
+            args: vec!["network".into(), "status".into()],
+        },
+        &|| {
+            let mut c = std::process::Command::new("/bin/sh");
+            c.args(["-c", "exec sleep 60"]);
+            Ok(c)
+        },
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(30),
+        "{failed:?}"
+    );
+    let Err(why @ StepFailure::TimedOut { .. }) = failed else {
+        panic!("a console that never answers gave no answer: {failed:?}");
+    };
+    assert_eq!(why.to_string(), "`network status` did not answer in 5 s");
+    assert_eq!(why.cause(), Cause::Host);
 }

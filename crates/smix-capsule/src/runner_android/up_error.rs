@@ -21,6 +21,13 @@ pub enum AndroidUpError {
         /// The serial asked for.
         serial: String,
     },
+    /// adb did not say in time which devices are ready.
+    ListNotRead {
+        /// The serial asked for.
+        serial: String,
+        /// What became of `adb devices`.
+        error: smix_adb::AdbError,
+    },
     /// The emulator is not smix's to drive.
     Fenced(crate::device_fence::Refused),
     /// This machine has no place for device ledgers; the sentence.
@@ -129,6 +136,11 @@ impl std::fmt::Display for AndroidUpError {
                 f,
                 "adb has no ready device {serial:?}. Start the emulator with `smix \
                  sim boot --device <alias>`, or pass the serial of a running one."
+            ),
+            E::ListNotRead { serial, error } => write!(
+                f,
+                "whether {serial} is ready could not be read: {error}. Nothing was installed or \
+                 started on it. Run the command again once `adb devices` answers."
             ),
             E::Fenced(e) => write!(f, "{e}"),
             E::Held(e) => write!(f, "{e}"),

@@ -35,19 +35,9 @@ pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
     use crate::readiness::{Check, Status};
     let booted = crate::host_view::booted().await;
     // adb's own line is all this needs; no device is asked its release
-    let emulators = smix_adb::listing::devices()
-        .into_iter()
-        .filter(|(serial, state, _)| unanswered::is_running_emulator(serial, state))
-        .map(|(serial, _, _)| serial)
-        .collect::<Vec<_>>();
+    let (emulators, unread) = unanswered::running_emulators(smix_adb::listing::devices());
     let outside = unanswered::unanswered(booted.iter().chain(&emulators).map(String::as_str));
-    let (status, detail) = match unanswered::report(&outside) {
-        Some(report) => (Status::Blocked, report),
-        None => (
-            Status::Ok,
-            "every running device was started or claimed through smix".into(),
-        ),
-    };
+    let (status, detail) = unanswered::verdict(&outside, unread);
     checks.push(Check {
         id: "devices-outside-smix",
         status,

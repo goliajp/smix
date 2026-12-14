@@ -19,7 +19,7 @@ pub use address::{Addressed, PortReadError, TargetError};
 pub use env_port::{BadEnvPort, RUNNER_PORT_ENV, env_port, env_port_here};
 pub use host::{Host, ScopeNames, Sources, SystemSources};
 pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};
-pub use smix_adb::{EmulatorProcess, ListedDevice};
+pub use smix_adb::{AdbError, EmulatorProcess, ListedDevice};
 
 #[cfg(test)]
 mod tests;

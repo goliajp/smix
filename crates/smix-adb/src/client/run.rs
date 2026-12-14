@@ -1,5 +1,15 @@
 use crate::*;
 
+/// The command as an error names it: `emu kill`, not `emu`.
+fn as_run(subcommand: &str, args: &[&str]) -> String {
+    let mut full = subcommand.to_string();
+    for a in args {
+        full.push(' ');
+        full.push_str(a);
+    }
+    full
+}
+
 impl AdbClient {
     /// Default constructor — uses the adb [`adb_path`] resolves.
     #[must_use]
@@ -57,7 +67,7 @@ impl AdbClient {
         tokio::time::timeout(limit, cmd.output())
             .await
             .map_err(|_| AdbError::TimedOut {
-                subcommand: subcommand.to_string(),
+                subcommand: as_run(subcommand, args),
                 serial: serial.map(str::to_owned),
                 after: limit,
             })?
@@ -89,13 +99,8 @@ impl AdbClient {
             } else {
                 stderr
             };
-            let mut full = subcommand.to_string();
-            for a in args {
-                full.push(' ');
-                full.push_str(a);
-            }
             return Err(AdbError::NonZeroExit {
-                subcommand: full,
+                subcommand: as_run(subcommand, args),
                 serial: serial.map(str::to_owned),
                 code: output.status.code().unwrap_or(-1),
                 stderr,

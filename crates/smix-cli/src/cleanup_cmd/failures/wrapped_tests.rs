@@ -6,6 +6,8 @@
 use super::*;
 use smix_target::environment::{NotPutBack, PutFailure, ReadFailure, StepFailure, Unparsed};
 
+const MINUTE: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn io() -> std::io::Error {
     std::io::Error::from(std::io::ErrorKind::PermissionDenied)
 }
@@ -144,6 +146,15 @@ fn origins() -> Vec<(CloseFailure, String, Option<Cause>)> {
             Some(Cause::Host),
         ),
         (
+            CloseFailure::ReverseNotRemoved(ReverseError::TimedOut {
+                serial: serial(),
+                device_port: 8081,
+                after: MINUTE,
+            }),
+            "adb -s emulator-5998 reverse --remove tcp:8081 did not answer in 60 s".into(),
+            Some(Cause::Host),
+        ),
+        (
             CloseFailure::ReverseNotRemoved(ReverseError::Refused {
                 serial: serial(),
                 device_port: 8081,
@@ -180,6 +191,26 @@ fn origins() -> Vec<(CloseFailure, String, Option<Cause>)> {
         (
             CloseFailure::EmulatorNotStopped(StopError::KillNotRun(io())),
             format!("could not run adb emu kill: {DENIED}"),
+            Some(Cause::Host),
+        ),
+        (
+            CloseFailure::EmulatorNotStopped(StopError::KillTimedOut {
+                serial: serial(),
+                after: MINUTE,
+            }),
+            "adb -s emulator-5998 emu kill did not answer in 60 s, and whether emulator-5998 took \
+             it is unknown"
+                .into(),
+            Some(Cause::Host),
+        ),
+        (
+            CloseFailure::EmulatorNotStopped(StopError::NotListedAfterKill {
+                serial: serial(),
+                why: InventoryError::TimedOut { after: MINUTE },
+            }),
+            "`emu kill` was sent to emulator-5998, and whether it stopped is unknown: `adb \
+             devices` did not answer in 60 s"
+                .into(),
             Some(Cause::Host),
         ),
         (
@@ -223,7 +254,7 @@ fn a_close_that_wraps_another_crate_s_error_keeps_its_sentence_and_says_whose_it
         assert_eq!(party_of(&why), party, "{said}");
         judged += 1;
     }
-    assert_eq!(judged, 22);
+    assert_eq!(judged, 25);
 }
 
 /// Several settings not put back are judged by the first, the newest.

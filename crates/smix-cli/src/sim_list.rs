@@ -25,11 +25,20 @@ mod form_factor;
 async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
     let simulators = crate::host_view::simulators().await;
     let devices: &[SimctlDevice] = simulators.unwrap_or_default();
-    let not_listed = simulators
+    let simulators_unread = simulators
         .err()
         .and_then(|e| not_listed(e, cfg!(target_os = "macos")));
-    let android = android_devices();
-    let unread = names_unread();
+    let (android, android_unread) = match android_devices() {
+        Ok(listed) => (listed, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    // an adb that ran out of time is not asked again for the names
+    let unread = if android_unread.is_none() {
+        names_unread()
+    } else {
+        Vec::new()
+    };
+    let not_listed = with_android(simulators_unread, android_unread);
     let unread_of = |serial: &str| {
         unread
             .iter()
@@ -156,6 +165,23 @@ fn not_listed(e: &DeviceControlError, on_a_mac: bool) -> Option<CliError> {
         e,
         format!("the iOS simulators are not in this list: simctl could not list them: {e}"),
     ))
+}
+
+/// The failure of the whole list: `simulators` is what [`not_listed`] says,
+/// `android` an adb that ran out of time, which did not say there are no
+/// Android devices. Neither half hides the other's.
+fn with_android(
+    simulators: Option<CliError>,
+    android: Option<smix_adb::AdbError>,
+) -> Option<CliError> {
+    let Some(e) = android else {
+        return simulators;
+    };
+    let android = format!("the Android devices are not in this list: adb could not list them: {e}");
+    Some(CliError::host(match simulators {
+        Some(simulators) => format!("{android}\n{simulators}"),
+        None => android,
+    }))
 }
 
 /// The emulators whose AVD name could not be read, each with why. Each
@@ -287,6 +313,26 @@ mod tests {
             said.to_string().contains("not in this list"),
             "what is missing from the list is not said: {said}"
         );
+    }
+
+    // red when one half's failure takes the place of the other's
+    #[test]
+    fn both_halves_not_read_are_both_said() {
+        let ran_out = || smix_adb::AdbError::TimedOut {
+            subcommand: "devices -l".into(),
+            serial: None,
+            after: smix_adb::bounded::SERVER_BOUND,
+        };
+        let simulators = || not_listed(&spawn(std::io::ErrorKind::PermissionDenied), true);
+        let both = with_android(simulators(), Some(ran_out())).expect("neither was read");
+        assert_eq!(both.whose(), Cause::Host);
+        for half in ["the Android devices are", "the iOS simulators are"] {
+            let said = format!("{half} not in this list");
+            assert!(both.to_string().contains(&said), "{both}");
+        }
+        assert!(with_android(None, None).is_none());
+        let one = with_android(simulators(), None).expect("one was not read");
+        assert!(!one.to_string().contains("Android"), "{one}");
     }
 
     #[test]

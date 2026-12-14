@@ -75,7 +75,9 @@ pub(crate) fn emulator_alias_address(
     host::host().emulator_address(sim)
 }
 
+mod android;
 mod refusal;
+pub(crate) use android::android_devices;
 pub(crate) use refusal::{emulator_address_refusal, not_answering};
 
 /// Resolve a device ref to the identifier its platform addresses it by.
@@ -177,9 +179,15 @@ pub(crate) fn classify_device(
 }
 
 /// Does `adb` list a device with this serial, ready to drive? Case is
-/// preserved — `adb` matches serials verbatim.
-pub(crate) fn adb_knows(serial: &str) -> bool {
-    host::host().adb_knows(serial)
+/// preserved — `adb` matches serials verbatim. An adb that did not answer
+/// in time is an error: the device may be running.
+pub(crate) fn adb_knows(serial: &str) -> Result<bool, CliError> {
+    host::host().adb_knows(serial).map_err(|e| {
+        CliError::host(format!(
+            "whether {serial} is running could not be read: {e}. Run the command again once \
+             `adb devices` answers"
+        ))
+    })
 }
 
 /// Where a device fact is written: this machine.
@@ -320,33 +328,6 @@ pub(crate) struct AndroidDevice {
 /// release is left unasked.
 pub(crate) fn may_ask_release(serial: &str, registered: bool) -> bool {
     registered || smix_simctl::registry::is_emulator_serial(serial)
-}
-
-/// Every Android device adb can see, with its OS release.
-///
-/// A machine with no adb has no Android devices, which is the truthful
-/// answer rather than an error — the same way `simctl_knows` answers no
-/// on a machine with no Xcode.
-pub(crate) fn android_devices() -> Vec<AndroidDevice> {
-    let registry = load_registry().registry;
-    smix_adb::listing::devices()
-        .into_iter()
-        .map(|(serial, state, model)| {
-            let registered = registry.lookup(&serial).is_some();
-            let release = if may_ask_release(&serial, registered) {
-                smix_adb::listing::os_release(&serial).map(Option::unwrap_or_default)
-            } else {
-                Ok(String::new())
-            };
-            AndroidDevice {
-                serial,
-                state,
-                model,
-                release,
-                registered,
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]
