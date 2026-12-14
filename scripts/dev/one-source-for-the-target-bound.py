@@ -159,9 +159,6 @@ READS = [
      "find's /find and /tree reads asked again after a transport error"),
     ("crates/smix-driver/src/ios_driver/read.rs", "let timeout = TRANSPORT_RETRY_FOR;", RETRY,
      "perceived_with_retry's /tree read asked again after a transport error"),
-    ("crates/smix-driver/src/ios_driver/tap_mode.rs", "let timeout = TargetLook::usual();",
-     "TargetLook", "a daemonProxy tap is asked again while the runner answers 404 not_found: "
-     "that is the tap's look for its target"),
 ]
 
 

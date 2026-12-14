@@ -6,10 +6,11 @@ crates/smix-adapter-maestro/src/runtime/environment.rs	unread	by-design	-	-	not_
 crates/smix-cli/src/accessibility_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app}))	Miss::beside(Unverified::differs(	The value the app reports differs from the system's accessibility setting.
 crates/smix-cli/src/accessibility_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app}))	Unverified::differs(	After the wait, the app reports a value different from the system's setting.
 crates/smix-cli/src/accessibility_cmd.rs	unread	R	-	-	missed.extend(unread.map(|why| Miss::beside(Unverified::unread(why))));	The runner could not be reached to read what the app sees.
-crates/smix-cli/src/accessibility_cmd.rs	unread	failed	-	-	missed.push(Miss::read_failed(cause, words));	The runner answered with an error or took the request without an answer.
+crates/smix-cli/src/accessibility_cmd/app.rs	unread	failed	-	-	missed.push(Miss::read_failed(cause, words));	The runner answered with an error or took the request without an answer.
 crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	the screen could not be read after the keyboard was told to go: {}
 crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	The keyboard remained visible at the end of the wait.
 crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	The key did not produce a readable change of focus.
+crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	A device button or back pressed as a key has no read-back, with or without a keyboard state.
 crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	The landing check found a missed target, accepted under the explicit warning switch.
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	The landing check could not establish where the touch landed.
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Some(other) => Verified::unread(format!(	the runner did not see the screen change after the back press: it settled by {other}
@@ -170,26 +171,27 @@ crates/smix-cli/src/settings_cmd/result.rs	differs	D	smix	ReadValue::of(serde_js
 crates/smix-cli/src/settings_cmd/result.rs	unread	R	-	-	Verified::unread(format!("the defaults file could not be read back: {e}")),	the defaults file could not be read back: {e}
 crates/smix-cli/src/sim_delete.rs	unread	R	-	-	return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());	neither ANDROID_AVD_HOME nor HOME is set
 crates/smix-cli/src/sim_delete.rs	differs	D	host	ReadValue::flag(there)	Verified::differs(	{} is still there
-crates/smix-cli/src/sim_launch.rs	unread	by-design	-	-	return Err(Unverified::unread(crate::sim_read_back::NO_PHONE_READ));	The physical iOS device has no read-back path for this launch.
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	Unverified::unread(format!(	whether a runner is up for the device could not be read: {e}
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	.map_err(|e| Unverified::unread(format!("the wait for the app's window ended early: {e}")))?	the wait for the app's window ended early: {e}
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	NotListed::Unread(why) => Unverified::unread(why),	The runner's windows or the activity manager could not be read.
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotInForeground	ReadValue::flag(false)	NotListed::Elsewhere(why) | NotListed::NotWithin(why) => Unverified::differs(	The runner's window list and foreground activity did not show the target app.
-crates/smix-cli/src/sim_launch.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	System UI held focus, with no readable target window.
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Lost(lost))) => Err(Unverified::differs(	{app} had a process on {id} ({LIST}); it has none
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Never)) => Err(Unverified::differs(	{app} has no process on {id} ({LIST}),
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	Err(e) => Err(Unverified::unread(format!("the read back failed: {e}"))),	the read back failed: {e}
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	resumed.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	the read back failed: {e}
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Lost(lost), Resumed::Named { package, .. }) => Err(Unverified::differs(	{package} is resumed
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Lost(lost), Resumed::NoneResumed) => Err(Unverified::differs(	it names no resumed activity
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	(Stayed::Lost(lost), Resumed::NoLine | Resumed::Unparsed) => Err(Unverified::unread(	it names no resumed activity
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Never, Resumed::Named { package, .. }) => Err(Unverified::differs(	adb dumpsys activity says {package} is resumed, not {app} {UNREAD},
-crates/smix-cli/src/sim_launch.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Never, Resumed::NoneResumed) => Err(Unverified::differs(	The activity manager explicitly reported no resumed activity.
-crates/smix-cli/src/sim_launch.rs	unread	R	-	-	Err(Unverified::unread(never_none()))	No resumed activity line could be read or parsed.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	by-design	-	-	let not = Unverified::unread(crate::sim_read_back::NO_PHONE_READ);	The physical iOS device has no read-back path for this launch.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	let not = Unverified::unread(format!(	whether a runner is up for the device could not be read: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(Unverified::unread(format!(	the wait for the app's window ended early: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	NotListed::Unread(why) => Unverified::unread(why),	The runner's windows or the activity manager could not be read.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Ok((Err(NotListed::Unread(why)), _)) => (Err(Unverified::unread(why)), None),	The runner's windows or the activity manager could not be read.
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::flag(false)	NotListed::Elsewhere(why) | NotListed::NotWithin(why) => Unverified::differs(	The runner's window list and foreground activity did not show the target app.
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	System UI held focus, with no readable target window.
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Lost(lost))) => Err(Unverified::differs(	{app} had a process on {id} ({LIST}); it has none
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Never)) => Err(Unverified::differs(	{app} has no process on {id} ({LIST}),
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(e) => Err(Unverified::unread(format!("the read back failed: {e}"))),	the read back failed: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	resumed.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	the read back failed: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Lost(lost), Resumed::Named { package, .. }) => Err(Unverified::differs(	{package} is resumed
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Lost(lost), Resumed::NoneResumed) => Err(Unverified::differs(	it names no resumed activity
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	(Stayed::Lost(lost), Resumed::NoLine | Resumed::Unparsed) => Err(Unverified::unread(	it names no resumed activity
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Never, Resumed::Named { package, .. }) => Err(Unverified::differs(	adb dumpsys activity says {package} is resumed, not {app} {UNREAD},
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Never, Resumed::NoneResumed) => Err(Unverified::differs(	The activity manager explicitly reported no resumed activity.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(Unverified::unread(never_none()))	No resumed activity line could be read or parsed.
 crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::flag(is)	Ok(is) => Verified::differs(Cause::Device, ReadValue::flag(is), differs()),	The app or its process read back in the opposite state.
 crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
 crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => return Verified::unread(NO_PHONE_READ),	The physical iOS device has no app installation read-back path.
-crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => Verified::unread(NO_PHONE_READ),	The physical iOS device has no app process read-back path.
+crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => (Verified::unread(NO_PHONE_READ), None),	The physical iOS device has no app process read-back path.
 crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::word(state.clone())	Ok(Some(state)) => Verified::differs(	simctl says {udid} is {state}
 crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::of(json!({"listed": false}))	Ok(None) => Verified::differs(	simctl does not list {udid}
 crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
