@@ -45,14 +45,7 @@ pub(super) fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Val
         said.get("verified").is_some(),
         "`{what}` changes state and its result has no `verified`: {said}"
     );
-    let mut keys: Vec<&str> = said
-        .as_object()
-        .expect("checked")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
-    super::a_read_back_says_how_long_it_looked::looked_aside(&said, &mut keys);
+    let keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
     let mut wanted: Vec<&str> = RESULT_KEYS.iter().chain(own).copied().collect();
     wanted.sort_unstable();
     assert_eq!(keys, wanted, "`{what}`: {said}");

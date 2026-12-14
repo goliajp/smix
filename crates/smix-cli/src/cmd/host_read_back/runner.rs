@@ -92,8 +92,7 @@ pub(crate) fn cycled(
     now: Result<Option<(u16, ProcIdentity)>, String>,
     answers: impl Fn(u16) -> bool,
 ) -> (Option<Object>, Verified) {
-    let process = now.as_ref().ok().and_then(|n| n.as_ref()).map(|(_, p)| p);
-    let process = process.cloned();
+    let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);
     let (after, verified) = serving(asked, now.map(|n| n.map(|(port, _)| port)), answers);
     let after = after.map(|mut after| {
         let (pid, started) = match &process {
@@ -306,8 +305,7 @@ impl Runner {
     pub(crate) async fn stopped_on_android(self, serial: &str) {
         // the process ends a moment after the force-stop has returned
         let look = || smix_capsule::runner_android::runner_running(serial);
-        let running = looked::until(look, |running| !*running).await;
-        let (running, took) = looked::apart(running);
+        let (running, took) = looked::apart(looked::until(look, |running| !*running).await);
         let (after, verified) = stopped_on_android(serial, self.host_side(), running);
         changes::RUNNER_DOWN
             .done(device(serial), verified)

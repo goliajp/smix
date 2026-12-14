@@ -121,11 +121,57 @@ fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
     assert!(said["lookedMs"].is_u64(), "{said}");
 }
 
-/// `keys` of a result without `lookedMs`, which only a read back made
-/// again carries, and then as whole milliseconds.
-pub(super) fn looked_aside(said: &serde_json::Value, keys: &mut Vec<&str>) {
-    if let Some(ms) = said.get("lookedMs") {
-        assert!(ms.is_u64(), "lookedMs is not whole milliseconds: {said}");
+/// Whether `said` is a result that says how long its read-back looked: one
+/// of a verb whose read-back reads the device again until an answer, on a
+/// kind of device where it does. press-key reads again only for a key that
+/// asks the focus to move, where the focus was read after it.
+pub(super) fn looks_again(said: &serde_json::Value) -> bool {
+    let android = matches!(
+        said["device"]["kind"].as_str(),
+        Some("emulator" | "physical-android")
+    );
+    match said["verb"].as_str().unwrap_or_default() {
+        "sim terminate"
+        | "sim launch"
+        | "sim locale"
+        | "sim accessibility"
+        | "sim settings"
+        | "sim notification tap"
+        | "fill"
+        | "system-popup-action" => true,
+        "runner down" => android,
+        "sim orientation" => !android,
+        "press-key" => said["after"].get("focused").is_some(),
+        _ => false,
+    }
+}
+
+/// The names of `said`'s fields, sorted, without `lookedMs`, having
+/// asserted it is there exactly where the verb's read-back reads again.
+pub(super) fn result_keys(said: &serde_json::Value) -> Vec<&str> {
+    let mut keys: Vec<&str> = said
+        .as_object()
+        .expect("checked")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    looked_aside(said, &mut keys, looks_again(said));
+    keys
+}
+
+/// `keys` of a result without `lookedMs`, having asserted that it is there,
+/// as whole milliseconds, exactly when `looked` says the verb looks again.
+fn looked_aside(said: &serde_json::Value, keys: &mut Vec<&str>, looked: bool) {
+    match said.get("lookedMs") {
+        Some(ms) => assert!(
+            looked && ms.is_u64(),
+            "lookedMs where the read-back reads once, or not whole milliseconds: {said}"
+        ),
+        None => assert!(
+            !looked,
+            "no lookedMs where the read-back reads again: {said}"
+        ),
     }
     keys.retain(|key| *key != "lookedMs");
 }

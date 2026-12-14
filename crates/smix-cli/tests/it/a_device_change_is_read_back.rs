@@ -130,14 +130,7 @@ pub(super) const OFFLINE: &str = "echo 'error: device offline' >&2; exit 1";
 /// What a result that changes state carries, whatever it says.
 pub(super) fn result(out: &Output, what: &str) -> serde_json::Value {
     let said = object(out, what);
-    let mut keys: Vec<&str> = said
-        .as_object()
-        .expect("checked")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
-    super::a_read_back_says_how_long_it_looked::looked_aside(&said, &mut keys);
+    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
     // a result that is not ok says whose failure it is, and no other does
     assert_eq!(said["cause"].is_string(), said["ok"] == false, "{said}");
     keys.retain(|key| *key != "cause");

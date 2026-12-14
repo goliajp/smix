@@ -238,10 +238,8 @@ pub async fn cmd_fill(
     } else {
         ""
     };
-    println!(
-        "filled {selector_str} ({} chars{how})",
-        text.chars().count()
-    );
+    let chars = text.chars().count();
+    println!("filled {selector_str} ({chars} chars{how})");
     let read = field_after_typing(|| d.find_one(&selector, None), &text).await;
     let (read, took) = crate::outcome::looked::apart(read);
     let (held, verified) = typed_read_back(&selector_str, read, &text);
