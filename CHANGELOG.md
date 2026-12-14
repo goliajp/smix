@@ -32,6 +32,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `HttpRunnerClient::turn_answer` and `IosDriver::turn` return that
   orientation as `TurnAnswer::ReadOtherwise` in place of an error.
 
+- **A read-back that reads again names the bound in `why`, and its time is
+  in `lookedMs`.** The sentence at the end of the looking was `<read>
+  after looking for 3 s` and is now `<read> after looking until the 3 s
+  bound`, the same on every run. Every result of a read-back that reads
+  again until an answer (`sim terminate`, `sim launch`, `sim settings`,
+  `sim locale`, `sim accessibility`, `sim orientation` on an iPhone or iPad
+  that does not fold, `sim notification tap` on Android,
+  `system-popup-action`, `fill`, `runner down` on Android, and the MCP
+  tools `smix_fill` and `smix_stop_app`) carries `lookedMs`, the whole
+  milliseconds from the start of the first read to the end of the last,
+  whichever way the looking ended; it is more than 3000 where one read is
+  slow itself. A read-back that reads once has none. Rust:
+  `smix_sdk::looked::{until, until_for, until_settled,
+  until_kept_or_settled, until_it_stays}` return a `Looked` with the last
+  read in `read` and the time in `took`.
+
 - **`smix sim notification tap --app` waits for the specified app's delivery
   record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by
   default. When only a same-title banner appears, the command fails at

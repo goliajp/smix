@@ -288,6 +288,13 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
+`smix_fill` and `smix_stop_app` read again until they have an answer (the
+rows below say when), and their structured result also carries `lookedMs`:
+how long that took in whole milliseconds, from the start of the first read
+to the end of the last, whichever way it ended. A `why` at the 3 s bound
+names the bound (`after looking until the 3 s bound`), not the time taken.
+The other tools read once and have no `lookedMs` here.
+
 `verified: true` says what was read, and no more: each row below names the
 read. None of these tools reads back a setting it wrote itself; the
 commands that do (`smix sim orientation`, `sim settings`, `sim
@@ -299,10 +306,10 @@ and say in `after.read` where their read was made.
 |---|---|---|
 | `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking until the 3 s bound`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
-| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking for 3 s` |
+| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port refuses the connection, answers another status, or gives nothing in time |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | a runner still answers; or the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or nothing was bound, so nothing was done and nothing read |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |

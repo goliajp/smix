@@ -203,14 +203,24 @@ and `smix sim --json` are usage errors, exit 2.
 | `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. A command that reads back a setting it wrote itself names in `after.read` where it read it (below). |
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
+| `lookedMs` | How long a read-back that reads again took, in whole milliseconds (below). Absent from a result whose read-back reads once. |
 
 Some changes finish on the device after the call that asked for them has
 returned: a stopped app's process ends, a dismissed popup leaves the list,
 an app comes in front. A read-back of such a change reads again, with a
 0.1 s rest between two reads and none before the first, until it reads
 what was asked for or 3 s have passed. It then answers `verified: false`
-with what it last read, and `why` says `after looking for 3 s` (once for
-each setting, where a command sets several); the command took those 3 s.
+with what it last read, and `why` says `after looking until the 3 s bound`
+(once for each setting, where a command sets several). The sentence names
+the bound, not the time taken, so it is the same on every run. The time
+is in `lookedMs`: from the start of the first read to the end of the last,
+on every result of a read-back that reads again, whichever way the looking
+ended (what was asked was read, the same other value was read at two looks
+in a row, or the 3 s passed). The reads count in it, so where one read is
+slow itself (`sim settings` reads each setting with its own simctl or adb
+command) `lookedMs` is more than 3000. `sim accessibility` with a runner up
+reads twice this way, the setting and then what an app reads, and gives
+the sum. A read-back that reads once has no `lookedMs`.
 A read that fails is not made again: `why` is the read's error. One read
 through a runner that takes the connection and never answers can itself
 take a while, because each request to the runner is waited for its
@@ -256,7 +266,7 @@ read and a `why` that names both: `the runner read the device as portrait
 and it did not stay so for 0.5 s on end (once in the 3 s it was looked
 for): it now reads the device as landscapeRight`. A device never read as
 asked keeps `asked for <orientation> and the runner reads the device as
-<other> after looking for 3 s`; a 27 runner reads the device back itself for
+<other> after looking until the 3 s bound`; a 27 runner reads the device back itself for
 3 s before answering, and then the `why` is `asked for <orientation> and the
 runner read the device back as <other> after the turn` with no looks of its
 own, and a reading that is no orientation (`faceUp`, `faceDown`, `unknown`)
@@ -1283,7 +1293,7 @@ smix sim settings --default language=en region=US        # what every boot here 
   `on`, until it lets go, two reads in a row agree, or 3 s pass, and then
   `why` is `hardware-keyboard was set to off and the device still reports
   one connected` followed by `, and read the same at two looks in a row`
-  or `, after looking for 3 s`. Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
+  or `, after looking until the 3 s bound`. Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
   simulator and on Android (an emulator takes keys and combinations
   without it), and not kept as a `--default`: no runner is up at boot to
   read it.

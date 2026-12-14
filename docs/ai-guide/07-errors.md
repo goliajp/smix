@@ -521,6 +521,12 @@ test, for example on a main thread kept busy: look at the screen with
 `smix sim screenshot --device <device> <out.png>` and at the app's own
 log before reading again.
 
+A `why` that ends `after looking until the 3 s bound` is not a failure
+either: the command did what was asked, read the device again for 3 s and
+never read what was asked. The sentence names the bound; how long the
+reads took is in `lookedMs`, which can be more than 3000 when one read was
+slow itself. Look at the screen before acting again.
+
 `wait-for` whose look at the screen the runner answered with an error
 fails with that `DRIVER_ERROR` at once; it does not wait out its timeout
 and report `TIMEOUT`.

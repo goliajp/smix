@@ -633,6 +633,22 @@ fields it needs instead:
 smix sim orientation --device "$D" landscape --json | jq -e '.after.appTurned' >/dev/null
 ```
 
+### A read-back at its bound names the bound; the time is in `lookedMs`
+
+A read-back that reads again until 3 s have passed ended its `why` with
+`after looking for 3 s`; it now ends with `after looking until the 3 s
+bound`. A script that matched the old words matches the new ones. How long
+the looking really took is in `lookedMs` (whole milliseconds), on every
+result of a read-back that reads again, however it ended; a read-back
+that reads once has no `lookedMs`, so read it as optional:
+
+```bash
+smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
+```
+
+Rust code that called `smix_sdk::looked::until` and its siblings takes
+the last read from `.read` of the returned `Looked`; `.took` is the time.
+
 ### An emulator whose process is up while adb does not list it
 
 An Android guest can restart a few seconds after a boot from a snapshot:
