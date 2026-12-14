@@ -123,9 +123,21 @@ read it from a response, and do not OR-merge the two — a response has
 
 ### `POST /fill`
 
-Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope }`
+Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
 Header: `Input-Dispatch-Mode`
-Response: `{ ok: bool, focusMs?: u64, daemonSendMs?: u64 }`
+Response, one of these bodies, all `200`:
+
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength, heldLength, focusJudged?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text, which an empty field reads too)
+- `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row
+- `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after a second clear; nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`, the field held a value before the clear and gave none after it; nothing was typed
+- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, waitedMs, saw }`: nothing was cleared or typed
+
+`readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000.
+
+`tapped` names the element the caller tapped: the runner types only when the keyboard focus is in it, under it or drawn inside it, and answers `focus_not_in_target`, before any key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` says what was judged: `in` (the focus was in what was tapped), `noFocusSeen` (no element held the keyboard focus), `tappedNotSeen` (what was tapped was not in the runner's view of the screen); it is absent when the request carried no `tapped`. `tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`.
+
+POST /input-text on iOS types into the focused element without clearing and answers with the same bodies (no `stages`); it takes the same `reads`, `secret`, `readIntervalMs`, `readBoundMs`, `tapped` and `focusBoundMs`.
 
 `clearFirst` empties the field before typing, and is **true when
 absent** — typing appends, so a route named `fill` that did not clear
@@ -168,8 +180,15 @@ it) and type with no selector, the scalar `inputText: "…"`.
 
 ### `POST /clear`
 
-Body: `{ selector: Selector | "_focused_", include?: IncludeScope }`
-Response: `{ ok: bool }`
+Body: `{ selector: Selector | "_focused_", include?: IncludeScope, secret?: bool, readIntervalMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
+Response, one of these bodies, all `200`:
+
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy, beforeLength, heldLength: 0, clears, focusJudged?, stages }`: the field was read empty (`clears` 0 when it already was)
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause: "no_value" | "field_left" | "read_failed", saw, clears, beforeLength?, focusJudged? }`: the delete keys were sent and the field gives no value to read
+- `field_not_empty` — as for `/fill`: the field still held text `clearBoundMs` after the first clear ended, after a second clear
+- `focus_not_in_target` — as for `/fill`: nothing was deleted
+
+`tapped` and `focusBoundMs` are what they are for `/fill`: the runner deletes only when the keyboard focus is in what was tapped, under it or drawn inside it, and answers `focus_not_in_target`, before any delete key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` is written as for `/fill`.
 
 A selector that names a field clears the typable element it matches;
 when nothing typable matches, the runner answers `404 { ok: false,
