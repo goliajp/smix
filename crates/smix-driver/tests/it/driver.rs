@@ -190,8 +190,9 @@ async fn tap_resolves_then_tap_at_norm_coord() {
     server.verify().await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tap_miss_returns_element_not_found_after_implicit_wait() {
+    crate::time_runs_faster::time_runs_faster();
     let server = MockServer::start().await;
     // Empty tree — selector "DoesNotExist" never resolves.
     let empty_tree = mk_node(None, rect(0.0, 0.0, 390.0, 844.0), vec![]);
@@ -201,20 +202,18 @@ async fn tap_miss_returns_element_not_found_after_implicit_wait() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    // Override implicit wait via clock: 5s default. Since timer is real,
-    // we shorten by calling tap with a selector that fast-fails (root
-    // tree empty → all candidates fail). The poll loop sleeps 250ms but
-    // returns ELEMENT_NOT_FOUND after the 5s budget; we accept that wall
-    // time here (test takes ~5s).
+    let began = tokio::time::Instant::now();
     let err = d.tap(&text_sel("DoesNotExist"), None).await.unwrap_err();
     assert_eq!(err.code, FailureCode::ElementNotFound);
     assert!(err.message.contains("element not found"));
+    crate::time_runs_faster::looked_the_tap_bound(began);
 }
 
 // A list row held below the screen is in the tree and not on screen; the
 // miss says so and says to scroll, rather than "matched 0 nodes".
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tap_miss_on_an_element_held_off_screen_says_to_scroll_to_it() {
+    crate::time_runs_faster::time_runs_faster();
     let server = MockServer::start().await;
     let tree = mk_node(
         None,
@@ -1054,8 +1053,9 @@ fn tree_with_covered_login() -> A11yNode {
 /// The tree's "covered" is geometry; the runner's hit test on the element
 /// decides. A layer drawn on top that lets touches through must not cost a
 /// tap, and one that does not must refuse it without touching.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_covered_target_is_tapped_only_when_the_runner_says_a_touch_reaches_it() {
+    crate::time_runs_faster::time_runs_faster();
     for (reaches, taps) in [(true, 1u64), (false, 0u64)] {
         let server = MockServer::start().await;
         Mock::given(method("GET"))

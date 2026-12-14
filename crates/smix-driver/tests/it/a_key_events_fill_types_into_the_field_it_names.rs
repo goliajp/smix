@@ -7,8 +7,6 @@
 //! tapped in both modes, a miss types nothing, and the mode travels to the
 //! runner in the `Input-Dispatch-Mode` header of the request that types.
 
-use std::time::Instant;
-
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient};
 use smix_screen::Rect;
 
@@ -110,10 +108,11 @@ async fn a_fill_without_the_flag_carries_no_mode() {
     assert_eq!(modes[typed_at], None, "{modes:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_key_events_fill_of_an_absent_field_fails_and_sends_nothing_to_type() {
+    crate::time_runs_faster::time_runs_faster();
     let server = android_runner();
-    let began = Instant::now();
+    let began = tokio::time::Instant::now();
     let f = android(&server, true)
         .fill(&text("Email"), "secret", None, true)
         .await

@@ -139,8 +139,9 @@ fn serve(stream: std::net::TcpStream, log: &Mutex<Vec<(String, String)>>) {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_tap_names_its_target_and_a_target_gone_from_the_point_is_not_touched() {
+    crate::time_runs_faster::time_runs_faster();
     let (port, asked) = runner_whose_button_leaves();
     let driver = AndroidDriver::new(HttpRunnerClient::new(port));
     let selector = Selector::Id {

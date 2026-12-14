@@ -147,7 +147,7 @@ pub(crate) fn ios(runner: &Runner) -> SimctlDriver {
 
 /// The miss is not-found, names the selector, carries the screen, and came
 /// after the tap table's bound for a tree selector.
-pub(crate) fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
+pub(crate) fn assert_a_miss(f: &ExpectationFailure, began: tokio::time::Instant) {
     assert_eq!(f.code, FailureCode::ElementNotFound, "{}", f.message);
     assert_eq!(f.selector, Some(text("Email")));
     assert!(
@@ -177,10 +177,11 @@ pub(crate) fn assert_a_miss(f: &ExpectationFailure, began: Instant) {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_ios_fill_of_an_absent_field_fails_and_sends_nothing_to_type() {
+    crate::time_runs_faster::time_runs_faster();
     let server = runner();
-    let began = Instant::now();
+    let began = tokio::time::Instant::now();
     let f = ios(&server)
         .fill(&text("Email"), "secret", None, true)
         .await
@@ -195,10 +196,11 @@ async fn an_ios_fill_of_an_absent_field_fails_and_sends_nothing_to_type() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_ios_clear_of_an_absent_field_fails_and_sends_nothing_to_clear() {
+    crate::time_runs_faster::time_runs_faster();
     let server = runner();
-    let began = Instant::now();
+    let began = tokio::time::Instant::now();
     let f = ios(&server)
         .clear(&text("Email"), None, smix_driver::TargetLook::usual())
         .await
@@ -266,12 +268,13 @@ async fn an_ios_fill_that_names_no_field_types_where_focus_is_and_looks_for_noth
     assert_eq!(asked[0].1["selector"], serde_json::json!({"focused": true}));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_ios_fill_in_key_events_mode_looks_for_its_field_and_a_miss_types_nothing() {
+    crate::time_runs_faster::time_runs_faster();
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
-    let began = Instant::now();
+    let began = tokio::time::Instant::now();
     let f = d
         .fill(&text("Email"), "secret", None, true)
         .await
@@ -280,10 +283,11 @@ async fn an_ios_fill_in_key_events_mode_looks_for_its_field_and_a_miss_types_not
     assert_eq!(count(&asked(&server), "/fill"), 0);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_android_fill_of_an_absent_field_fails_the_same_way() {
+    crate::time_runs_faster::time_runs_faster();
     let server = runner();
-    let began = Instant::now();
+    let began = tokio::time::Instant::now();
     let f = AndroidDriver::new(HttpRunnerClient::with_base(base(&server)))
         .fill(&text("Email"), "secret", None, true)
         .await

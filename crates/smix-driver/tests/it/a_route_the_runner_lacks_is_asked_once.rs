@@ -139,8 +139,9 @@ async fn a_read_of_the_tree_ends_on_the_first_answer_that_there_is_no_tree_route
     assert!(took < FAR_BELOW_THE_TIMEOUT, "took {took:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_read_of_the_tree_that_failed_otherwise_is_still_tried_again() {
+    crate::time_runs_faster::time_runs_faster();
     let (port, asked) = runner(
         &[("/health", apple_health())],
         Answer::new(
@@ -186,8 +187,9 @@ async fn a_tap_by_selector_ends_on_the_first_answer_that_there_is_no_tap_route()
     assert_eq!(checked, 2);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_tap_by_selector_on_what_is_not_found_yet_is_still_tried_again() {
+    crate::time_runs_faster::time_runs_faster();
     let (port, asked) = runner(
         &[("/health", apple_health())],
         Answer::new("404 Not Found", r#"{"ok":false,"error":"not_found"}"#),

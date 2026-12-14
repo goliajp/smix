@@ -40,6 +40,7 @@ mod refuses_when_spaces_disagree;
 mod tap_hit_verdict;
 mod the_call_a_refusal_writes_compiles;
 mod the_language_sdks_default_from_the_table;
+mod time_runs_faster;
 mod typing_where_focus_is_touches_nothing;
 mod v6_android_driver;
 mod v6_android_tree_live;
