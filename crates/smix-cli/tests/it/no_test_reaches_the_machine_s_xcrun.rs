@@ -154,12 +154,15 @@ fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
         "files said to clear with their own tools only are missing"
     );
     let declared = declared_modules(&here);
+    let walked: std::collections::BTreeSet<_> = files.iter().cloned().collect();
     assert_eq!(
         files.len(),
         declared.len(),
-        "the walk read {} files, the module tree names {}: walked {files:?}",
+        "the walk read {} files, the module tree names {}; walked only {:?}, declared only {:?}",
         files.len(),
-        declared.len()
+        declared.len(),
+        walked.difference(&declared).collect::<Vec<_>>(),
+        declared.difference(&walked).collect::<Vec<_>>()
     );
     assert!(
         offenders.is_empty(),
