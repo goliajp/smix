@@ -3,7 +3,7 @@
 //! not read as asked fails with the orientation the device reported.
 
 use crate::plain_runner::{Answer, Asked};
-use smix_sdk::{App, HttpRunnerClient, MaestroOrientation, SimctlClient, SimctlDriver};
+use smix_sdk::{App, Cause, HttpRunnerClient, MaestroOrientation, SimctlClient, SimctlDriver};
 
 const TURN: &str = "/set-orientation";
 
@@ -44,6 +44,12 @@ async fn a_turn_the_device_read_otherwise_fails_naming_what_it_read() {
         "the failure names the orientation the device reported: {}",
         failed.message
     );
+    assert_eq!(
+        failed.cause,
+        Cause::Device,
+        "the device reported another orientation: {}",
+        failed.message
+    );
 }
 
 #[tokio::test]
@@ -68,4 +74,5 @@ async fn a_refusal_from_a_runner_that_reads_nothing_back_reads_as_before() {
         "{}",
         failed.message
     );
+    assert_eq!(failed.cause, Cause::Smix, "{}", failed.message);
 }

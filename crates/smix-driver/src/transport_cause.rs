@@ -52,6 +52,9 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
             }
         }
         RunnerTransportError::RefusedNaming { .. } => Cause::Unknown,
+        // a refusal that says what it read is the device reporting another
+        // state than the one asked for, the orientation of a turn
+        RunnerTransportError::Refused { saw: Some(_), .. } => Cause::Device,
         RunnerTransportError::AppUnavailable { category, .. } => {
             code_for_unavailable(category.as_deref()).usual_cause()
         }
@@ -61,7 +64,7 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
         | RunnerTransportError::NonJsonBody { .. }
         | RunnerTransportError::MalformedBody { .. }
         | RunnerTransportError::Preflight { .. }
-        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::Refused { saw: None, .. }
         | RunnerTransportError::RunnerDegraded { .. } => FailureCode::DriverError.usual_cause(),
         // a variant added after this match was written: smix not
         // understanding its own runner, until it is named above
