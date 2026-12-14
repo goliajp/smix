@@ -760,8 +760,9 @@ jobs:
     # measurements' stand-in self-tests were 452 s of source-gates' 896 s
     # on 48908037251 (899 s of a 900 s ceiling), and each new measurement
     # adds one. They need nothing but the checkout.
-    # Ceiling, not a target: about twice the 452 s they took there.
-    timeout-minutes: 15
+    # Ceiling, not a target: about twice the 794 to 877 s six green runs
+    # took; at 15 minutes one that was only slower was cut off at 915 s.
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
