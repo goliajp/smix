@@ -70,6 +70,7 @@ mod a_registered_phone_s_log_is_read;
 mod a_result_says_what_its_read_back_read;
 mod a_result_that_differs_still_ends_as_before;
 mod a_retired_variable_says_so;
+mod a_run_across_devices_keeps_its_log_sources;
 mod a_run_ends_its_log_program_before_it_closes_the_session;
 mod a_run_failure_says_whose_it_is;
 mod a_runner_bundle_prefix_is_for_a_physical_iphone;

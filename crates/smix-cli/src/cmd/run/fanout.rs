@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::federation;
+use crate::log_sources::LogSources;
 use crate::parallel;
 use crate::platform::RunPlatform;
 use smix_error::Cause;
@@ -27,8 +28,19 @@ pub(crate) async fn run_nodes(
     fail_fast: bool,
     retry: u32,
     junit: bool,
+    log_sources: LogSources,
     nodes_path: &Path,
 ) -> Result<ExitCode, CliError> {
+    if !log_sources.log_files.is_empty() {
+        // a usage error: the file is on this machine and every leaf runs on another
+        crate::outcome::failure::say(
+            Cause::Flow,
+            "error: smix run --nodes --log-file: the file is tailed by the run that reads \
+             it, and with --nodes every flow runs on another machine, where this path names \
+             nothing of this machine's; run the flows here to tail it, or without --log-file",
+        );
+        return Ok(ExitCode::from(2));
+    }
     let yaml = std::fs::read_to_string(nodes_path)
         .map_err(|e| said(Cause::Flow, format!("read {}: {e}", nodes_path.display())))?;
     // every way a roster does not parse is in the caller's file
@@ -106,6 +118,7 @@ pub(crate) async fn run_nodes(
         passthrough.push("--env".into());
         passthrough.push(format!("{k}={v}"));
     }
+    passthrough.extend(log_sources.flags());
     let passthrough: Vec<String> = passthrough
         .iter()
         .map(|t| federation::shell_quote(t))
@@ -162,6 +175,7 @@ pub(crate) async fn run_parallel(
     activate: bool,
     fail_fast: bool,
     retry: u32,
+    log_sources: LogSources,
     all_devices: Vec<String>,
     sim_count: usize,
 ) -> Result<ExitCode, CliError> {
@@ -234,6 +248,9 @@ pub(crate) async fn run_parallel(
         passthrough.push("--env".into());
         passthrough.push(format!("{k}={v}"));
     }
+    // each child reads its own device's app log, flow by flow, and
+    // refuses a device it cannot read before it runs
+    passthrough.extend(log_sources.flags());
     // each child answers for its flows, one object a line, and this
     // process hands the lines on: it adds no object of its own
     let json = crate::outcome::json();

@@ -20,6 +20,20 @@ pub struct LogSources {
 }
 
 impl LogSources {
+    /// The flags that give a child `smix run` these sources: each child
+    /// reads the app log of its own device and tails the same files.
+    pub(crate) fn flags(&self) -> Vec<String> {
+        let mut flags = Vec::new();
+        if self.app_log {
+            flags.push("--app-log".to_string());
+        }
+        for file in &self.log_files {
+            flags.push("--log-file".into());
+            flags.push(file.display().to_string());
+        }
+        flags
+    }
+
     /// A source typed for a run that cannot read it, refused before
     /// anything runs.
     pub(crate) fn refuse_for(&self, device: Option<&str>) -> Result<(), crate::CliError> {
@@ -96,5 +110,41 @@ fn kind_of(found: std::fs::FileType) -> &'static str {
         "a socket"
     } else {
         "a device"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Line {
+        #[command(flatten)]
+        sources: LogSources,
+    }
+
+    fn read_back(sources: &LogSources) -> LogSources {
+        let line = std::iter::once("run".to_string()).chain(sources.flags());
+        Line::try_parse_from(line).expect("the flags parse").sources
+    }
+
+    #[test]
+    fn the_flags_of_a_child_run_read_back_as_the_same_sources() {
+        for sources in [
+            LogSources::default(),
+            LogSources {
+                app_log: true,
+                log_files: Vec::new(),
+            },
+            LogSources {
+                app_log: true,
+                log_files: vec!["metro.log".into(), "dir with space/api.log".into()],
+            },
+        ] {
+            let back = read_back(&sources);
+            assert_eq!(back.app_log, sources.app_log, "{:?}", sources.flags());
+            assert_eq!(back.log_files, sources.log_files, "{:?}", sources.flags());
+        }
     }
 }

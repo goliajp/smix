@@ -8,7 +8,7 @@ use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::executable;
 use std::path::Path;
 
-const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors=\"0\" \
+pub(super) const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors=\"0\" \
     skipped=\"0\" time=\"1.500\">\n  <testcase name=\"a\" classname=\"smix.flow\" \
     time=\"1.500\">\n      <failure type=\"smix.sdk\" message=\"m\"><![CDATA[m]]></failure>\n  \
     </testcase>\n</testsuite>\n";
@@ -16,15 +16,18 @@ const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors
 /// A stand-in `ssh`: every node passes the readiness check, the node at
 /// host `lost` is not reached, and any other, asked for `--junit` and not
 /// for `--json`, prints the document in `near.xml` and exits `exit`.
-fn ssh(host: &Host, document: &str, exit: u8) {
+/// Each call is a line of [`asked`]: the host and the command.
+pub(super) fn ssh(host: &Host, document: &str, exit: u8) {
     let printed = host.at("near.xml");
     std::fs::write(&printed, document).expect("write a node's document");
+    let calls = host.at("ssh-calls");
     let bin = host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     executable(
         &bin.join("ssh"),
         &format!(
             "#!/bin/sh\n\
+             printf '%s\\n' \"$3 $4\" >> '{calls}'\n\
              case \"$3 $4\" in\n\
              *'test -f'*) exit 0;;\n\
              lost*) exit 255;;\n\
@@ -36,20 +39,36 @@ fn ssh(host: &Host, document: &str, exit: u8) {
     );
 }
 
+/// The commands the stand-in `ssh` was asked to run flows with, without
+/// the readiness checks.
+pub(super) fn asked(host: &Host) -> Vec<String> {
+    std::fs::read_to_string(host.at("ssh-calls"))
+        .expect("the stand-in was called")
+        .lines()
+        .filter(|call| !call.contains("test -f"))
+        .map(str::to_string)
+        .collect()
+}
+
 fn run_on_nodes(host: &Host, roster: &str) -> std::process::Output {
+    run_on_nodes_with(host, roster, &[])
+}
+
+pub(super) fn run_on_nodes_with(host: &Host, roster: &str, extra: &[&str]) -> std::process::Output {
     for flow in ["a.yaml", "b.yaml"] {
         std::fs::write(host.at(flow), "appId: com.example.app\n---\n- launchApp\n")
             .expect("write a flow");
     }
     std::fs::write(host.at("nodes.yaml"), roster).expect("write a roster");
-    host.run(&[
+    let line = [
         "run",
         "a.yaml",
         "b.yaml",
         "--nodes",
         "nodes.yaml",
         "--junit",
-    ])
+    ];
+    host.run(&[&line, extra].concat())
 }
 
 /// The `<testsuite …>` opening tags of `document`, in order.

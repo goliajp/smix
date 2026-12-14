@@ -1805,6 +1805,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   closes its output is no longer killed at once: it runs until it exits or
   the run stops. The run stops each log program and waits for it to end
   before it closes the runner session.
+- **`smix run --parallel` and `--nodes` dropped `--app-log` and
+  `--log-file` without a word**, for every kind of device, so
+  `expect: signal` read no log at all. With `--parallel` each device's
+  run now reads its own app log and tails the same files, and refuses
+  `--app-log` for a physical iPhone or iPad as a run on one device does.
+  `--nodes` passes `--app-log` to every node and refuses `--log-file` as
+  a usage error (exit 2, `cause: flow`): the file is on this machine and
+  every flow runs on another.
 - **`setPosture` on a physical iPhone or iPad said `this device is Ios`.**
   It now says the device is a physical iPhone or iPad.
 - **The runner on a physical iPhone died with `Accept(24): Too many open

@@ -91,14 +91,12 @@ pub(crate) async fn run(
         return run_check(flows, sw_auto_ocr, sw_ai_assertions, warn_if_env).await;
     }
 
-    // Federation lane: shard the flows across the nodes in a
-    // roster yaml. Devices come from the roster (`--nodes`
-    // conflicts with `--device`/`--also-device`/`--parallel`),
-    // the leaves run remotely under `--json`, and the
-    // merged report is one JSON document on stdout — exit is
-    // the worst of nodes. Sync/rebuild never happen here: the
-    // readiness gate only judges (repair is the sync script's
-    // job), and a red gate fast-fails before anything fans out.
+    // Federation lane: shard the flows across the roster yaml's nodes.
+    // Devices come from the roster (`--nodes` conflicts with `--device`,
+    // `--also-device`, `--parallel`); leaves run remotely under `--json`; the
+    // merged report is one JSON document on stdout, exit the worst of nodes.
+    // Sync/rebuild never happen here: the readiness gate only judges (repair
+    // is the sync script's job); a red gate fast-fails before anything fans out.
     if let Some(nodes_path) = &nodes {
         return run_nodes(
             flows,
@@ -114,6 +112,7 @@ pub(crate) async fn run(
             fail_fast,
             retry,
             junit,
+            log_sources,
             nodes_path,
         )
         .await;
@@ -156,6 +155,7 @@ pub(crate) async fn run(
             activate,
             fail_fast,
             retry,
+            log_sources,
             all_devices,
             sim_count,
         )

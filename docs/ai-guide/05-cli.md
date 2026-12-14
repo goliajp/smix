@@ -543,7 +543,7 @@ smix run [FLAGS] <FLOW.yaml>
 | `--debug-output <DIR>` | — | (unset) | Per-step JSON as each step ends, on-fail screenshot/tree, and `run-summary.json` with every step's time (see "Where the time went") |
 | `--nodes <PATH>` | — | (unset) | Distributed run across machines; see below |
 | `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device`. A physical iPhone or iPad is refused before the run (exit 2): smix has no way to read its log, and Console.app on this Mac does |
-| `--log-file <PATH>` | — | (none) | Tail this regular file as a source for `expect: signal` too (repeatable). It need not exist yet; a path that is there and is not a regular file (a fifo, a directory) is refused before the run (exit 2). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal |
+| `--log-file <PATH>` | — | (none) | Tail this regular file as a source for `expect: signal` too (repeatable). It need not exist yet; a path that is there and is not a regular file (a fifo, a directory) is refused before the run (exit 2). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal. With `--parallel` each device's run reads its own app log and tails the same files; `--nodes` refuses `--log-file` (exit 2) |
 
 Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
@@ -838,6 +838,9 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   the conflict — unset it when using `--nodes`.
 - **Not consulted** in this lane: `--runner-port` (ports are per-node —
   set `runnerPort` in the roster instead).
+- **Log sources**: `--app-log` is passed to every node, and each reads
+  the app log of its own device. `--log-file` exits 2: the file is on this
+  machine and every flow runs on another.
 
 ### Running smix on another Mac over ssh
 
