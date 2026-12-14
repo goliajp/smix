@@ -308,9 +308,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // error build it through one function
     // 169: a phone's frame taken by its runner fails with the runner's
     // reason or, with no runner, as the flow's
+    // 170: an app still running after it was stopped is the device's
     assert_eq!(
         (named, spread),
-        (1, 169),
+        (1, 170),
         "literals that name the cause, and that spread it"
     );
     assert!(
