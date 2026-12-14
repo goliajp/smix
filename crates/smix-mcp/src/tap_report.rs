@@ -3,6 +3,7 @@
 use crate::read_back::ReadBack;
 use rmcp::model::{CallToolResult, ContentBlock};
 use smix_runner_wire::ReadOutcome;
+use smix_sdk::looked::{Platform, ReadOnceAt};
 use smix_sdk::{ActOutcome, ScreenAtTouch, Selector};
 
 /// The answer of a tool that changed something: its sentence and whether
@@ -17,6 +18,19 @@ pub fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
             result
         }
     }
+}
+
+/// `result`, answered by [`acted`] from `read`, with `readOnce: true` where
+/// `read` is verified and the shared table says `at` answers at its first
+/// look on a simulator, the one device this server drives.
+pub fn read_once(mut result: CallToolResult, read: &ReadBack, at: ReadOnceAt) -> CallToolResult {
+    if read.is_verified()
+        && at.says_read_once(Platform::Ios)
+        && let Some(serde_json::Value::Object(fields)) = &mut result.structured_content
+    {
+        fields.insert("readOnce".into(), true.into());
+    }
+    result
 }
 
 /// `result` with how the chain ended and how long it was walked added to its
@@ -99,5 +113,28 @@ mod tests {
             }),
         );
         assert!(!r.contains("screen was"), "{r}");
+    }
+
+    /// The structured fields `read_once` leaves of an answer from `read`.
+    fn once(read: &ReadBack, at: ReadOnceAt) -> serde_json::Value {
+        let said = read_once(acted("x", read), read, at);
+        said.structured_content.expect("a structured result")
+    }
+
+    #[test]
+    fn a_verified_launch_or_stop_on_a_simulator_says_read_once() {
+        for at in [ReadOnceAt::McpLaunchApp, ReadOnceAt::SimTerminate] {
+            let fields = once(&ReadBack::of_app("x", true, Ok(true)), at);
+            assert_eq!(fields["readOnce"], true, "{at:?}: {fields}");
+        }
+    }
+
+    #[test]
+    fn an_unverified_read_or_one_a_simulator_does_not_make_says_nothing() {
+        let fields = once(&ReadBack::unread("x"), ReadOnceAt::McpLaunchApp);
+        assert!(fields.get("readOnce").is_none(), "{fields}");
+        let read = ReadBack::of_app("x", true, Ok(true));
+        let fields = once(&read, ReadOnceAt::SimLaunchWithRunner);
+        assert!(fields.get("readOnce").is_none(), "{fields}");
     }
 }

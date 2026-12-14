@@ -2,6 +2,7 @@ use crate::*;
 use smix_mcp::read_again;
 use smix_mcp::read_back::{self, FieldRead, ReadBack};
 use smix_mcp::{bounded, key_report, timeout};
+use smix_sdk::looked::ReadOnceAt;
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -126,10 +127,9 @@ impl SmixMcpService {
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = running(app.udid(), &params.bundle_id).await;
-        Ok(tap_report::acted(
-            format!("launched: {}", params.bundle_id),
-            &ReadBack::of_app(&params.bundle_id, true, read),
-        ))
+        let read = ReadBack::of_app(&params.bundle_id, true, read);
+        let said = tap_report::acted(format!("launched: {}", params.bundle_id), &read);
+        Ok(tap_report::read_once(said, &read, ReadOnceAt::McpLaunchApp))
     }
 
     #[tool(
@@ -150,10 +150,9 @@ impl SmixMcpService {
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
         let (read, took) = smix_sdk::looked::apart(read);
-        Ok(tap_report::acted(
-            format!("stopped: {}", params.bundle_id),
-            &ReadBack::of_app(&params.bundle_id, false, read).looked(took),
-        ))
+        let read = ReadBack::of_app(&params.bundle_id, false, read).looked(took);
+        let said = tap_report::acted(format!("stopped: {}", params.bundle_id), &read);
+        Ok(tap_report::read_once(said, &read, ReadOnceAt::SimTerminate))
     }
 
     #[tool(
