@@ -124,8 +124,14 @@ fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
 /// Whether `said` is a result that says how long its read-back looked: one
 /// of a verb whose read-back reads the device again until an answer, on a
 /// kind of device where it does. press-key reads again only for a key that
-/// asks the focus to move, where the focus was read after it.
+/// asks the focus to move, where the focus was read after it. A read that
+/// failed ended the looking and has no time: its `why` says it failed or
+/// could not be read.
 pub(super) fn looks_again(said: &serde_json::Value) -> bool {
+    let why = said["why"].as_str().unwrap_or_default();
+    if why.contains("failed") || why.contains("could not be read") {
+        return false;
+    }
     let android = matches!(
         said["device"]["kind"].as_str(),
         Some("emulator" | "physical-android")
