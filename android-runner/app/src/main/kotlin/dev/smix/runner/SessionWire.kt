@@ -19,22 +19,47 @@ internal object SessionWire {
     // not whether the clear was attempted. The two used to be the same
     // answer here, and the fallback path attempts fifty deletes with
     // nothing checking what they did.
-    fun clearTextBody(ok: Boolean, method: String, deletes: Int, held: Int): String = JSONObject()
-        .put("ok", ok)
-        .put(
-            "status",
-            when {
-                ok -> "ok"
-                // No focused field was found to ask: that is not a field
-                // with something left in it.
-                held < 0 -> "no_focused_field"
-                else -> "field_not_empty"
-            },
-        )
-        .put("method", method)
-        .put("deletes", deletes)
-        .put("held", held)
-        .toString()
+    // `held` stays the count it has always been: -1 for no field found.
+    // What the field still holds is `remainsText`, sent only for a field
+    // that does not mask and a caller that declared no secret.
+    fun clearTextBody(
+        method: String,
+        deletes: Int,
+        before: String?,
+        last: String?,
+        clears: Int,
+        masked: Boolean,
+        secret: Boolean,
+        judged: String?,
+    ): String {
+        val held = last?.length ?: -1
+        val ok = held == 0
+        val obj = JSONObject()
+            .put("ok", ok)
+            .put(
+                "status",
+                when {
+                    ok -> "ok"
+                    // No focused field was found to ask: that is not a field
+                    // with something left in it.
+                    held < 0 -> "no_focused_field"
+                    else -> "field_not_empty"
+                },
+            )
+            .put("method", method)
+            .put("deletes", deletes)
+            .put("held", held)
+            .put("masked", masked)
+            .putOpt("beforeLength", before?.length)
+            .put("clears", clears)
+            .putOpt("focusJudged", judged)
+        if (held > 0) {
+            obj.put("error", "field_not_empty").put("remainsLength", held)
+            if (!masked && !secret) obj.put("remainsText", last)
+            obj.put("saw", "the field held ${before?.length ?: 0} character(s) and still held $held after $clears clear(s)")
+        }
+        return obj.toString()
+    }
 
     /// The route's own limit ran out before it could read the field back.
     /// Not a field with text left in it and not a field it could not find:
@@ -194,7 +219,10 @@ internal object SessionWire {
             .toString()
     }
 
-    fun errorBody(kind: String, message: String): String = JSONObject()
+    fun errorBody(kind: String, message: String): String = errorBody(kind, message, JSONObject())
+
+    /** [extra]'s keys beside `error` and `message`. */
+    fun errorBody(kind: String, message: String, extra: JSONObject): String = extra
         .put("error", kind)
         .put("message", message)
         .toString()

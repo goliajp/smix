@@ -51,7 +51,7 @@ class SmixHttpServer(
     /// fails while the caller is watching rather than at some timeout
     /// nobody will sit through. A budget set to the measurement is a
     /// budget that fails half the time.
-    internal val FOCUS_SETTLE_MS = 6000L
+    internal val FOCUS_SETTLE_MS = RouteLimits.FOCUS_SETTLE_MS
 
     /// How long to keep watching for the characters to appear.
     ///
@@ -224,7 +224,7 @@ class SmixHttpServer(
                     serveLongPressAtNormCoord(session)
                 // LONGEST WAIT /input-text: from the request — budgetMs
                 uri == "/input-text" && session.method == Method.POST -> serveInputText(session)
-                // LONGEST WAIT /clear-text: 19000 ms — FOCUS_SETTLE_MS, a 0.5 s idle wait, the delete keys and TEXT_LAND_MS, and one look past each of its two polls
+                // LONGEST WAIT /clear-text: 21000 ms — FOCUS_SETTLE_MS, CLEAR_RUNS runs of DELETE_KEYS_MS, CLEAR_BOUND_MAX_MS, and one look past each of its two polls
                 uri == "/clear-text" && session.method == Method.POST -> serveClearText(session)
                 // LONGEST WAIT /windows: 0 ms
                 uri == "/windows" && session.method == Method.GET -> serveWindows()

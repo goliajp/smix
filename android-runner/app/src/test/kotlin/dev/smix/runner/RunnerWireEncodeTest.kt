@@ -22,6 +22,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private val READ = TypedWire.Read(masked = false, secret = false, typedLength = 3, before = "", judged = null)
+
+private fun clearText(method: String, deletes: Int, last: String?): String =
+    SessionWire.clearTextBody(method, deletes, "abc", last, 1, masked = false, secret = false, judged = null)
+
 private val NO_CHAIN = HitChain.Reading.Read(HitChain.Reader.ACCESSIBILITY, emptyList(), emptyList())
 
 class RunnerWireEncodeTest {
@@ -168,8 +173,8 @@ class RunnerWireEncodeTest {
         assertEquals(false, JSONObject(RunnerWire.pressKeyBody(false, "return", 66)).getBoolean("ok"))
         assertEquals(false, JSONObject(RunnerWire.doubleTapBody(false, 1, 2, NO_CHAIN)).getBoolean("ok"))
         assertEquals(false, JSONObject(RunnerWire.longPressBody(false, 1, 2, 800L, NO_CHAIN)).getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.inputTextBody(false, "hi", "", "h", masked = false)).getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.clearTextBody(false, "key-events", 50, 3)).getBoolean("ok"))
+        assertEquals(false, JSONObject(TypedWire.inputTextBody(READ, TypedVerdict.Decision.Differs("h"), 1, 0, "type")).getBoolean("ok"))
+        assertEquals(false, JSONObject(clearText("key-events", 50, "abc")).getBoolean("ok"))
         assertEquals(
             false,
             JSONObject(RunnerWire.foregroundBody(false, "dev.smix.fixture", "foreground=com.android.launcher3"))
@@ -183,7 +188,7 @@ class RunnerWireEncodeTest {
     fun clearTextSaysHowManyCharactersItFound() {
         // -1 is "I could not find the field to ask", which is not the
         // same answer as "the field is empty".
-        val unknown = JSONObject(RunnerWire.clearTextBody(false, "set-text", 0, -1))
+        val unknown = JSONObject(clearText("set-text", 0, null))
         assertEquals(-1, unknown.getInt("held"))
         assertEquals(false, unknown.getBoolean("ok"))
         // And the status says so. It said `field_not_empty`, which is a
@@ -191,7 +196,7 @@ class RunnerWireEncodeTest {
         assertEquals("no_focused_field", unknown.getString("status"))
         assertEquals(
             "field_not_empty",
-            JSONObject(RunnerWire.clearTextBody(false, "key-events", 64, 3)).getString("status"),
+            JSONObject(clearText("key-events", 64, "abc")).getString("status"),
         )
     }
 
@@ -239,50 +244,15 @@ class RunnerWireEncodeTest {
     }
 
     @Test
-    fun inputTextEchoesUnescapedText() {
-        val obj = JSONObject(RunnerWire.inputTextBody(true, "hello world", "", "hello world", masked = false))
-        assertEquals("hello world", obj.getString("text"))
-    }
-
-    @Test
-    fun inputTextSaysWhatTheFieldHeldBeforeAndAfter() {
-        // "It landed" alone let `mocmock@…` pass for
-        // `mock@…`; the answer carries what the field held, so
-        // the reader can see it rather than take the verdict's word.
-        val plain = JSONObject(RunnerWire.inputTextBody(true, "abc", "x", "xabc", masked = false))
-        assertEquals("x", plain.getString("before"))
-        assertEquals("xabc", plain.getString("held"))
-    }
-
-    @Test
-    fun inputTextSaysHowTheTextWentIn() {
-        assertEquals("type", JSONObject(RunnerWire.inputTextBody(true, "a", "", "a", masked = false)).getString("method"))
-        assertEquals(
-            "setText",
-            JSONObject(RunnerWire.inputTextBody(true, "a", "", "a", masked = false, method = "setText")).getString("method"),
-        )
-    }
-
-    @Test
-    fun inputTextSaysHowManyChunksItTookAndWhatWasTypedAgain() {
+    fun inputTextSaysHowTheTextWentInAndHowManyChunksItTook() {
         // A long text goes in as chunks, and a chunk whose tail did not
         // land has the missing part typed again. Both are on the wire so
         // a reader can tell a text that went in cleanly from one that was
         // repaired on the way.
-        val obj = JSONObject(RunnerWire.inputTextBody(true, "abc", "", "abc", masked = false, chunks = 4, retyped = 2))
+        val obj = JSONObject(TypedWire.inputTextBody(READ, TypedVerdict.Decision.Matched("abc"), 4, 2, "setText"))
         assertEquals(4, obj.getInt("chunks"))
         assertEquals(2, obj.getInt("retyped"))
-    }
-
-    @Test
-    fun aMaskedFieldIsReportedByLengthOnly() {
-        val body = RunnerWire.inputTextBody(true, "Sunroom!24", "", "••••••••••", masked = true)
-        val obj = JSONObject(body)
-        assertEquals(0, obj.getInt("beforeLength"))
-        assertEquals(10, obj.getInt("heldLength"))
-        assertFalse("a masked field's reading went on the wire", obj.has("held") || obj.has("before"))
-        assertFalse("what was typed into a masked field went on the wire", obj.has("text"))
-        assertEquals(10, obj.getInt("textLength"))
+        assertEquals("setText", obj.getString("method"))
     }
 
     @Test

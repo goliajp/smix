@@ -91,52 +91,12 @@ object RunnerWire {
         )
     }
 
-    /// What to type, and — when the caller named a field — where they
-    /// tapped to focus it.
-    ///
-    /// `focusAt` absent means "wherever focus is". That is what a bare
-    /// `inputText` step means, and what a client older than this field
-    /// sends, so it is a decision rather than an omission; see
-    /// `focusAccepts`.
-    /// `budgetMs` is how long the host will wait for the answer, less the
-    /// time it keeps for the answer to arrive; null from a caller that
-    /// named none, which leaves the typing unbounded as before.
-    /// `setText` puts the text in with `ACTION_SET_TEXT` whatever it is;
-    /// otherwise text `input text` can type is typed.
-    data class InputTextRequest(
-        val text: String,
-        val focusIn: NormRect?,
-        val budgetMs: Long?,
-        val setText: Boolean = false,
-    )
-
     /// The named element's own box, viewport-normalized.
     data class NormRect(val nx: Double, val ny: Double, val nw: Double, val nh: Double)
 
-    fun decodeInputText(payload: String): InputTextRequest {
-        val req = JSONObject(payload)
-        val budgetMs = if (req.has("budgetMs")) req.getLong("budgetMs") else null
-        val setText = when (val method = req.optString("method", "type")) {
-            "type" -> false
-            "setText" -> true
-            else -> throw IllegalArgumentException("method must be type or setText, not $method")
-        }
-        return InputTextRequest(req.getString("text"), focusRect(req), budgetMs, setText)
-    }
+    fun decodeInputText(payload: String): TypedRequest.InputText = TypedRequest.decodeInputText(payload)
 
-    /// The clear that precedes a fill needs the same target, or it
-    /// empties the field that happened to have focus — measured on
-    /// emulator-5554, a fill naming one field erased another.
-    fun decodeClearText(payload: String): NormRect? =
-        if (payload.isBlank()) null else focusRect(JSONObject(payload))
-
-    private fun focusRect(req: JSONObject): NormRect? =
-        if (req.has("focusRect")) {
-            val a = req.getJSONArray("focusRect")
-            NormRect(a.getDouble(0), a.getDouble(1), a.getDouble(2), a.getDouble(3))
-        } else {
-            null
-        }
+    fun decodeClearText(payload: String): TypedRequest.ClearText = TypedRequest.decodeClearText(payload)
 
     /// Screen-pixel containment, edges included. A tap on the boundary
     /// focuses the field, so a point on the boundary belongs to it.
@@ -379,23 +339,8 @@ object RunnerWire {
     fun longPressBody(ok: Boolean, x: Int, y: Int, durationMs: Long, landing: HitChain.Reading): String =
         GestureWire.longPressBody(ok, x, y, durationMs, landing)
 
-    fun inputTextBody(
-        ok: Boolean,
-        text: String,
-        before: String,
-        held: String,
-        masked: Boolean,
-        chunks: Int = 1,
-        retyped: Int = 0,
-        method: String = "type",
-    ): String =
-        GestureWire.inputTextBody(ok, text, before, held, masked, chunks, retyped, method)
-
     fun deleteKeysCommand(count: Int): String =
         SessionWire.deleteKeysCommand(count)
-
-    fun clearTextBody(ok: Boolean, method: String, deletes: Int, held: Int): String =
-        SessionWire.clearTextBody(ok, method, deletes, held)
 
     fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String =
         SessionWire.clearTextSpentBody(ok, method, deletes, saw)

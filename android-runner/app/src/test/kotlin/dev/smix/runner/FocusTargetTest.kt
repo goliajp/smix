@@ -50,11 +50,11 @@ class FocusTargetTest {
     fun clear_carries_the_same_box_and_tolerates_an_empty_body() {
         assertEquals(
             0.5,
-            RunnerWire.decodeClearText("""{"focusRect":[0.5,0.9,0.2,0.05]}""")!!.nx,
+            RunnerWire.decodeClearText("""{"focusRect":[0.5,0.9,0.2,0.05]}""").focusIn!!.nx,
             1e-9,
         )
-        assertNull(RunnerWire.decodeClearText("{}"))
-        assertNull(RunnerWire.decodeClearText(""))
+        assertNull(RunnerWire.decodeClearText("{}").focusIn)
+        assertNull(RunnerWire.decodeClearText("").focusIn)
     }
 
     @Test

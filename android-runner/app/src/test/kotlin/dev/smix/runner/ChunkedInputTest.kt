@@ -264,7 +264,7 @@ class ChunkedLoopTest {
             "abcd",
             listOf(ChunkedInput.Reading("ab", present = true, focused = false)),
         )
-        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(held = "ab", chunk = 0, of = 1), r)
+        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(held = "ab", chunk = 0, of = 1, short = true), r)
         assertEquals(1, calls)
     }
 
@@ -295,9 +295,9 @@ class ChunkedLoopTest {
     fun aSetWhoseFieldLeftSaysItWasASet() {
         // the host checks a set was answered as one: a runner that predates
         // `method` types instead, and this answer is a set's
-        val body = org.json.JSONObject(ChunkedInput.leftWithEverythingBody("8765", "", "", false, 1, "setText"))
-        assertEquals("setText", body.getString("method"))
-        assertEquals("unread", body.getString("readBack"))
-        assertFalse(org.json.JSONObject(ChunkedInput.leftWithEverythingBody("8765", "", "", false, 1)).has("method"))
+        val read = TypedWire.Read(masked = false, secret = false, typedLength = 4, before = "", judged = null)
+        val body = org.json.JSONObject(TypedWire.leftWithEverythingBody(read, "", 1, "setText"))
+        assertEquals(listOf("setText", "unread"), listOf(body.getString("method"), body.getString("readBack")))
+        assertFalse(org.json.JSONObject(TypedWire.leftWithEverythingBody(read, "", 1)).has("method"))
     }
 }
