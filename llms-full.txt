@@ -7563,6 +7563,13 @@ a phone's launcher entry first, a TV's (`LEANBACK_LAUNCHER`) when there is
 none. A device with a PIN that has not been unlocked since it booted
 cannot start the app at all, and the launch says so (`APP_NOT_RUNNING`,
 "is locked") rather than naming a missing activity.
+The activity the device names is started as named: an app whose
+applicationId differs from its namespace has its launcher class outside its
+package (`com.example.cpplus/com.example.nativeapp.MainActivity`), and that
+full name is what `am start -n` gets. An `activity` given here is passed to
+`am start -n <package>/<activity>` as written: a name starting with `.` is
+read by Android relative to the `package` (the applicationId), not to the
+namespace, so for such an app write the class in full.
 Set it when an app has more than one entry point and a flow wants a
 particular one.
 

@@ -1661,6 +1661,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **Android `runner up --app` did not start an app whose applicationId
+  differs from its namespace.** The launcher class of such an app lies
+  outside its package and the package manager names it in full
+  (`com.example.cpplus/com.example.nativeapp.MainActivity`); `runner up`
+  put a dot in front of that name, so `am start` asked for
+  `com.example.cpplus/.com.example.nativeapp.MainActivity`, a class that
+  does not exist. It now starts the class the device names, as `sim launch`
+  and `launchApp` already did. An `activity:` named in an apps config is
+  still used as given.
+
 - **A zero-time scroll succeeds when the first look finds the target wholly in view.** Previously `smix_scroll` with `timeoutMs: 0` and `scrollUntilVisible` with `timeout: 0` required a second look even when the first found the whole target. Both now look once and send no swipe. If the target falls short of the required visibility, the failure says it looked once and did not swipe.
 
 
