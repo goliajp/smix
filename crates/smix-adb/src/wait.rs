@@ -37,6 +37,13 @@ impl Deadline {
         Look(Instant::now())
     }
 
+    /// Mark a look beginning at `at`, for a wait that keeps another clock
+    /// than the system's, such as tokio's.
+    #[must_use]
+    pub fn look_at(&self, at: Instant) -> Look {
+        Look(at)
+    }
+
     /// Whether a "not yet" from `look` ends the wait: it does when the
     /// look began at or after the deadline.
     #[must_use]

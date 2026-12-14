@@ -2,7 +2,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::{AdbClient, AdbError, wait};
+use crate::{AdbClient, AdbError};
+
+mod hold;
 
 /// How long the device has to keep answering "booted", from the same
 /// kernel, before it is handed on.
@@ -237,40 +239,13 @@ impl AdbClient {
     /// asked during the same readings, so one that is up costs the wait no
     /// more than its read.
     pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<Held, AdbError> {
-        let deadline = wait::Deadline::after(within);
-        let mut steady = Steadiness::default();
-        loop {
-            let look = deadline.look();
-            let reading = self
-                .boot_reading(serial)
-                .await
-                .unwrap_or(BootReading::NoAnswer);
-            let held = steady.observe(Instant::now(), &reading);
-            for service in steady.unheard() {
-                if self.service_answers(serial, service).await {
-                    steady.heard(service);
-                }
-            }
-            if let Some(unanswered) = steady.hand_on(held, deadline.passed_by(look))
-                && let BootReading::Answer { boot_id, .. } = &reading
-            {
-                return Ok(Held {
-                    boot_id: boot_id.clone(),
-                    unanswered,
-                });
-            }
-            if deadline.passed_by(look) {
-                return Err(AdbError::Malformed {
-                    subcommand: "getprop sys.boot_completed".to_string(),
-                    detail: format!(
-                        "{serial} did not report a completed boot that held for {}s \
-                         (last reading: {reading:?})",
-                        STEADY_FOR.as_secs()
-                    ),
-                });
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
+        hold::hold(
+            serial,
+            within,
+            || self.boot_reading(serial),
+            |service| self.service_answers(serial, service),
+        )
+        .await
     }
 }
 

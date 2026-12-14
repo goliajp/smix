@@ -1,6 +1,8 @@
 //! `AdbClient::wait_for_boot` hands on an emulator whose boot held but one
 //! of whose services never answered once its time has run out, naming that
-//! service, and not before.
+//! service, and not before. One run through the client and its stand-in
+//! adb waits the real time; each service, and the time taken, is read on
+//! tokio's paused clock beside the wait itself.
 
 use smix_adb::{AdbClient, Held, Service};
 use std::process::Command;
@@ -68,22 +70,6 @@ async fn a_silent_power_is_named_when_the_time_runs_out() {
         Held {
             boot_id: "id-a".into(),
             unanswered: vec![Service::Power],
-        }
-    );
-    assert!(
-        took >= WITHIN,
-        "handed on after {took:?}, before {WITHIN:?}"
-    );
-}
-
-#[tokio::test]
-async fn a_silent_window_is_named_when_the_time_runs_out() {
-    let (held, took) = held_with_silent(Service::Window).await;
-    assert_eq!(
-        held,
-        Held {
-            boot_id: "id-a".into(),
-            unanswered: vec![Service::Window],
         }
     );
     assert!(
