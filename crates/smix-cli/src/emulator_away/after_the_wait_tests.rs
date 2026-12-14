@@ -94,17 +94,16 @@ impl Here {
         // pushed first so that Drop ends it even when the read below panics
         self.children.push(child);
         let until = std::time::Instant::now() + Duration::from_secs(10);
-        let read = loop {
+        loop {
             let read = holder::identify_checked(pid)
                 .expect("the process table answers")
                 .expect("the child is running");
             if read.cmd == "sleep 300" {
-                break read;
+                return read;
             }
             assert!(std::time::Instant::now() < until, "{read:?}");
             std::thread::sleep(Duration::from_millis(10));
-        };
-        read
+        }
     }
 
     /// The ledger `sim boot` leaves once its own process has exited.
