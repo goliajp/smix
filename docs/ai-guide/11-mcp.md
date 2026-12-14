@@ -288,8 +288,9 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
-`smix_fill` and `smix_stop_app` read again until they have an answer (the
-rows below say when), and their structured result also carries `lookedMs`:
+`smix_fill`, `smix_stop_app` and `smix_press_key` (tab, return and
+shift+tab) read again until they have an answer (the rows below say when),
+and their structured result also carries `lookedMs`:
 how long that took in whole milliseconds, from the start of the first read
 to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
@@ -315,7 +316,7 @@ and say in `after.read` where their read was made.
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
-| `smix_press_key` | tab and return: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs` | tab or return whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; every other key and every combination at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`); or nothing was read around tab or return: a runner that reports no keyboard state |
+| `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs` | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`; for `back`, which the command line sends to its own read, `back pressed as a key has no read-back: what the runner saw of the screen after it is not read on this path`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere, and so does the one for `back`. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.
