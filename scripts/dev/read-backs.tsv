@@ -31,6 +31,7 @@ crates/smix-cli/src/act/tap_look.rs	unread	by-design	-	-	.done(super::acted_on()
 crates/smix-cli/src/app_data_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"paths": left}))	Some(Ok(left)) => Verified::differs(	The sandbox still contains paths after the clear.
 crates/smix-cli/src/app_data_cmd.rs	unread	R	-	-	Some(Err(e)) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
 crates/smix-cli/src/boot_said.rs	unread	failed	-	-	.done(device, Verified::unread(why.clone()))	The boot failed before a successful read-back could be reported.
+crates/smix-cli/src/boot_said.rs	unread	R	-	-	Verified::unread(format!(	a held boot's system service did not answer before the boot's time ran out: {}
 crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread("--dry-run changes nothing, so there is nothing to read back")	A dry run changes nothing. The false result may be reconsidered separately.
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the stamp in {at} could not be read: {e}")),	the stamp in {at} could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(other.as_str().into())	Some(other) => Verified::differs(	{at} holds the stamp {other:?}, which is not this smix's

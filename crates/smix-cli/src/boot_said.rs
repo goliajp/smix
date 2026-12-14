@@ -259,7 +259,7 @@ mod tests {
         };
         let named = |s: Service| format!("`dumpsys {}`", s.name());
         for silent in Service::ALL {
-            let verified = services_said("made-up", "emulator-5554", &[silent], &reading);
+            let verified = services_said("made-up", "emulator-6554", &[silent], &reading);
             let said = changes::SIM_BOOT.done(None, verified);
             let json = serde_json::to_value(&said).expect("a result serializes");
             assert_eq!(json["ok"], true, "{json}");
@@ -273,7 +273,7 @@ mod tests {
             }
             assert!(why.contains("smix sim boot --device made-up"), "{why}");
         }
-        let all = services_said("made-up", "emulator-5554", &[], &reading);
+        let all = services_said("made-up", "emulator-6554", &[], &reading);
         let json = serde_json::to_value(changes::SIM_BOOT.done(None, all)).expect("serializes");
         assert_eq!(json["verified"], true, "{json}");
         assert!(json["why"].is_null(), "{json}");

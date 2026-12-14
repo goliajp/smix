@@ -147,7 +147,9 @@ crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes t
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-adb/src/system_ui.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-adb/src/system_ui.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
+crates/smix-cli/src/orientation_cmd.rs	let app = app.map(|frame| (args.orientation, frame.ok()));	optional	the error was printed on the line above as `app frame not read`; the result keeps the documented null for a frame not read
 crates/smix-cli/src/parallel.rs	.ok()	reaped	a child whose wait fails counts as exit 1, so the parallel run fails rather than passes
+crates/smix-cli/src/push_cmd.rs	let read = simctl.notification_authorization(udid, bundle).await.ok();	optional	the read only picks the sentence for a push simctl already refused; an authorization that cannot be read gives simctl's own words, and the refusal is still returned
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.font_scale unset until changed, and 1.0 is its default
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.time_12_24 unset to follow the locale, which is reported as Default
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse::<f64>().ok())	optional	Android leaves the animation scales unset until changed, and 1.0 is their default
