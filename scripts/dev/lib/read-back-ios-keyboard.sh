@@ -99,6 +99,10 @@ ios_keyboard() {
   ask IOS-Q-MINIMISED-READ 90 sim settings --device "$UDID"
   was="$(field IOS-Q-MINIMISED-READ '{True: "on", False: "off"}[r["settings"]["hardware-keyboard"]]')"
   keyboard_closes IOS-HIDE-KEYBOARD-RETURN -live live-input live-keyboard key:Return "$was"
+  # asked only where a keyboard came up to hide; where none did, keyboard_closes has said so
+  [ ! -f "$WORK/IOS-HIDE-KEYBOARD-RETURN.json" ] || holds IOS-HIDE-KEYBOARD-READ-ONCE IOS-HIDE-KEYBOARD-RETURN \
+    "hide-keyboard is verified, and says with readOnce that the keyboard it read gone was read once" \
+    'r["ok"] is True and r["verified"] is True and r.get("readOnce") is True'
   keyboard_closes IOS-HIDE-KEYBOARD-TOUCH -uikit-signin-taps-away uks_email uks_keyboard tap-above-keyboard "$was"
   keyboard_refused "$was" || return 0
 

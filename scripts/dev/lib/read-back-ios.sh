@@ -189,19 +189,7 @@ ios_unread_and_books() {
   witness IOS-RECORD-STOP-WITNESS independent "the recorder's pid is gone" 10 pid_gone "${pid:-0}"
   note IOS-RECORD-FILE "the file recorded: $(wc -c <"$WORK/recording.mp4" 2>&1 | tr -d ' ') bytes"
 
-  ask IOS-RUNNER-CYCLE 900 runner cycle --device "$UDID"
-  # a cycle that started another runner process is read from the ledger naming it; one that restarted the runner
-  # inside the process it had changes nothing the host reads, and the answer for it is not verified, with the process named
-  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) != (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is True and r["why"] is None'; then
-    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, another runner process than before, verified in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
-  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) == (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is False and ("pid %d" % r["after"]["pid"]) in r["why"]'; then
-    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, the same runner process as before, not verified and the reason names it :: $(said IOS-RUNNER-CYCLE)"
-  else
-    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither another process and verified nor the same process and not verified :: $(said IOS-RUNNER-CYCLE)"
-  fi
-  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers" \
-    'r["after"]["port"] == int(a) and r["after"]["answers"] is True' "$IOS_PORT"
-  witness IOS-RUNNER-CYCLE-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
+  ios_runner_cycle
   reconcile IOS-RECONCILE
 
   # a file planted in the sandbox, read from the host's file system
@@ -220,6 +208,53 @@ ios_unread_and_books() {
   runner_fields IOS-RUNNER-DOWN "$IOS_PORT" false
   witness IOS-RUNNER-DOWN-WITNESS independent "the port no longer answers /health to curl" 15 health_silent "$IOS_PORT"
 
+}
+
+# ios_runner_cycle: `runner cycle` on the runner up and answering, then on
+# one whose process ended under it
+ios_runner_cycle() {
+  local pid
+  ask IOS-RUNNER-CYCLE 900 runner cycle --device "$UDID"
+  # a cycle that started another runner process is read from the ledger naming it; one that restarted the runner
+  # inside the process it had changes nothing the host reads, and the answer for it is not verified, with the process named
+  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) != (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is True and r["why"] is None'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, another runner process than before, verified in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
+  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) == (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is False and ("pid %d" % r["after"]["pid"]) in r["why"]'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, the same runner process as before, not verified and the reason names it :: $(said IOS-RUNNER-CYCLE)"
+  else
+    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither another process and verified nor the same process and not verified :: $(said IOS-RUNNER-CYCLE)"
+  fi
+  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers" \
+    'r["after"]["port"] == int(a) and r["after"]["answers"] is True' "$IOS_PORT"
+  witness IOS-RUNNER-CYCLE-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
+  # with no runner answering there is no process to bounce in place: the cycle starts another, and reads it as another
+  pid="$(field IOS-RUNNER-CYCLE 'r["after"]["pid"]')"
+  case "$pid" in
+    [1-9]*) kill -INT "$pid" 2>/dev/null ;;
+    *) flunk IOS-RUNNER-CYCLE-HARD "the cycle before named no runner process to end :: $(said IOS-RUNNER-CYCLE)"; return 0 ;;
+  esac
+  until_ok 60 health_silent "$IOS_PORT" || { flunk IOS-RUNNER-CYCLE-HARD "the runner process $pid was sent SIGINT and its port still answers :: $SAW"; return 0; }
+  ask IOS-RUNNER-CYCLE-HARD 900 runner cycle --device "$UDID"
+  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE-HARD 'r["ok"] is True and r["before"]["pid"] == int(a) and r["after"]["pid"] != int(a) and r["verified"] is True and r["why"] is None' "$pid"; then
+    pass IOS-RUNNER-CYCLE-HARD "runner cycle with the runner's process ended: exit 0, before.pid is $pid, after.pid another, verified :: $(said IOS-RUNNER-CYCLE-HARD)"
+  else
+    flunk IOS-RUNNER-CYCLE-HARD "runner cycle with the runner's process $pid ended: exit $RC, expected before.pid $pid, another after.pid, verified :: $(said IOS-RUNNER-CYCLE-HARD)"
+  fi
+  witness IOS-RUNNER-CYCLE-HARD-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
+}
+
+# ios_families: what --only names, on the simulator booted and the app on it
+ios_families() {
+  if wants launch; then
+    ask IOS-LAUNCH 120 sim launch --device "$UDID" --app "$IOS_APPID"
+    verified IOS-LAUNCH "sim launch"
+    witness IOS-LAUNCH-WITNESS-LAUNCHD same-source "launchd on the simulator lists a process of the app" 15 ios_running
+  fi
+  wants runner-cycle || return 0
+  ask IOS-RUNNER-UP 900 runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT"
+  IOS_UP=1
+  verified IOS-RUNNER-UP "runner up"
+  ios_runner_cycle
 }
 
 # capsule up and down, on a simulator with no runner up

@@ -16,8 +16,13 @@
 # asked. A failed check does not stop the run. The last line is
 # `C11-RESULTS-PASS`, or `C11-RESULTS-FAIL n=<failed checks>`.
 #
-#   v27.0-c11-what-a-command-says-is-read-back-e2e.sh [--no-reboots] [--no-capsule] [--android-only | --ios-only]
+#   v27.0-c11-what-a-command-says-is-read-back-e2e.sh [--no-reboots] [--no-capsule] [--android-only | --ios-only] [--only <families>]
 #
+#   --only launch,runner-cycle  ask only these families' checks after the
+#                 boot and the install (and the runner, which both need);
+#                 launch: the twenty launches and the one handed over;
+#                 runner-cycle: `runner cycle` in place and with a new
+#                 process (iOS; Android has no runner cycle)
 #   --android-only, --ios-only  drive one of the two devices; the other is
 #                 neither read nor booted, and the summary names what ran
 #   --no-reboots  leave out the six rounds of `sim boot` followed at once by
@@ -36,16 +41,24 @@ set -uo pipefail
 unset SMIX_E2E_PHYSICAL_ANDROID SMIX_E2E_PHYSICAL_IOS
 
 # shellcheck disable=SC2034  # CAPSULE is read by lib/read-back-ios.sh
-REBOOTS=1 CAPSULE=1 LEGS="android ios"
-for arg in "$@"; do
-  case "$arg" in
+REBOOTS=1 CAPSULE=1 LEGS="android ios" ONLY=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --no-reboots) REBOOTS=0 ;;
     --no-capsule) CAPSULE=0 ;;
     --android-only) [ "$LEGS" = "android ios" ] || { echo "one of --android-only and --ios-only" >&2; exit 2; }; LEGS="android" ;;
     --ios-only) [ "$LEGS" = "android ios" ] || { echo "one of --android-only and --ios-only" >&2; exit 2; }; LEGS="ios" ;;
-    *) sed -n '2,30p' "$0" >&2; exit 2 ;;
+    --only)
+      ONLY="${2:-}"
+      case ",$ONLY," in ,, | *,,*) echo "--only takes launch, runner-cycle or both, comma-separated" >&2; exit 2 ;; esac
+      for f in ${ONLY//,/ }; do case "$f" in launch | runner-cycle) ;; *) echo "--only: no family \"$f\" (launch, runner-cycle)" >&2; exit 2 ;; esac; done
+      shift ;;
+    *) sed -n '2,37p' "$0" >&2; exit 2 ;;
   esac
+  shift
 done
+# wants <family>: whether this run asks it; `rest` is every check outside a family --only names
+wants() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) true ;; *) false ;; esac; }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../lib/e2e-binary.sh
@@ -64,6 +77,8 @@ source "$ROOT/scripts/dev/lib/read-back-android-turn.sh"
 source "$ROOT/scripts/dev/lib/read-back-android-awake.sh"
 # shellcheck source=lib/read-back-adb-state.sh
 source "$ROOT/scripts/dev/lib/read-back-adb-state.sh"
+# shellcheck source=lib/read-back-android-launch.sh
+source "$ROOT/scripts/dev/lib/read-back-android-launch.sh"
 
 AND="$E2E_ANDROID"
 IOS="$E2E_IOS"
@@ -196,7 +211,7 @@ notification_listed() {
 }
 
 android_leg() {
-  local pre was i s listed took="" own
+  local pre was i s listed
   log "android: $AND"
   command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
   [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
@@ -223,40 +238,22 @@ android_leg() {
   verified AND-INSTALL "sim install"
   holds AND-INSTALL-APP AND-INSTALL "after.app is the package installed" 'r["after"]["app"] == a' "$AND_APPID"
   witness AND-INSTALL-WITNESS same-source "pm has a path for the package (the product reads pm's list)" 15 and_has "$AND_APPID"
-  appearance_checks AND "$SERIAL" and_night independent "the secure setting, which the product's \`cmd uimode night\` read does not ask"
+  ! wants rest || appearance_checks AND "$SERIAL" and_night independent "the secure setting, which the product's \`cmd uimode night\` read does not ask"
 
   ask AND-RUNNER-UP 600 runner up --device "$SERIAL" --platform android --app "$AND_APPID" --runner-port "$AND_PORT"
   AND_UP=1
   verified AND-RUNNER-UP "runner up"
   runner_fields AND-RUNNER-UP "$AND_PORT" true
   witness AND-RUNNER-UP-WITNESS independent "the port answers /health to curl" 15 health_answers "$AND_PORT"
-
-  # a launch, then at once a tree that names no app: it must read the app launched. The runner's tree carries
-  # resource ids without their package (`fixture_input`), so the app's elements are the ones named `fixture_…`;
-  # the same count read after the terminate must be 0, or the count could not tell the app from the launcher
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-    ask "AND-TERMINATE-$i" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
-    if [ "$i" = 1 ]; then
-      verified AND-TERMINATE-1 "sim terminate"
-      SAW="pidof says \"$(and_sh pidof "$AND_APPID")\""
-      if [ "$SAW" = 'pidof says ""' ]; then pass AND-TERMINATE-WITNESS "[same-source] $SAW"; else flunk AND-TERMINATE-WITNESS "[same-source] $SAW"; fi
-    fi
-    look "$SERIAL" "$AND_PORT"
-    gone="$(tree_counts fixture_)"
-    ask "AND-LAUNCH-$i" 120 sim launch --device "$SERIAL" --app "$AND_APPID"
-    look "$SERIAL" "$AND_PORT"
-    own="$(tree_counts fixture_)"
-    took="$took $(cat "$WORK/AND-LAUNCH-$i.took")"
-    if [ "$RC" = 0 ] && is "AND-LAUNCH-$i" 'r["verified"] is True and r["after"]["readThrough"] == a' "the runner's window list" && [ "${own%% *}" -gt 0 ] && [ "${gone%% *}" = 0 ]; then
-      pass "AND-LAUNCH-WIN-$i" "sim launch took $(cat "$WORK/AND-LAUNCH-$i.took") s and the tree read next has ${own%% *} element(s) of $AND_APPID (elements, all, keyboards: $own); after the terminate it had ${gone%% *} ($gone)"
-    else
-      flunk "AND-LAUNCH-WIN-$i" "sim launch exit $RC in $(cat "$WORK/AND-LAUNCH-$i.took") s :: $(said "AND-LAUNCH-$i") :: the tree read next has (elements of $AND_APPID, all, keyboards) = ($own), and after the terminate ($gone) $(tail -1 "$WORK/tree.err")"
-    fi
-  done
-  note AND-LAUNCH-WIN-TOOK "seconds each sim launch took:$took"
-  witness AND-LAUNCH-WITNESS independent "adb dumpsys activity names the app as resumed (the product read the runner's window list)" 15 resumed_has " $AND_APPID/"
+  ! wants launch || { and_launch_window; and_launch_hands_over; }
+  # what is left on the emulator is put back by the teardown
+  wants rest || return 0
 
   fill_checks AND fixture_input "$TYPED"
+  # the field just filled has the focus, and the next field takes it on tab: the keyboard stays for the check after
+  on AND-PRESS-KEY-TAB 90 press-key tab
+  holds AND-PRESS-KEY-READ-ONCE AND-PRESS-KEY-TAB "press-key tab is verified, and says with readOnce that the focus it read was read once" \
+    'r["ok"] is True and r["verified"] is True and r.get("readOnce") is True'
   if until_ok 10 ime_shown true; then
     on AND-HIDE-KEYBOARD 90 hide-keyboard
     verified AND-HIDE-KEYBOARD "hide-keyboard"
@@ -400,7 +397,7 @@ ios_leg() {
   state="$(simulator_state "$UDID")"
   [ "$state" = Shutdown ] || cannot_judge "$UDID is $state on arrival — this boots it from nothing"
   DEV="$UDID" PORT="$IOS_PORT"
-  ios_made
+  ! wants rest || ios_made
 
   # without --json: the line a script reads the device from comes last
   IOS_WE_BOOTED=1
@@ -419,6 +416,8 @@ ios_leg() {
   verified IOS-INSTALL "sim install"
   holds IOS-INSTALL-APP IOS-INSTALL "after.app is the bundle id installed" 'r["after"]["app"] == a' "$IOS_APPID"
   witness IOS-INSTALL-WITNESS same-source "simctl has an app container for the bundle id" 15 ios_has
+  # what is left on the simulator is put back by the teardown
+  wants rest || { ios_families; return 0; }
   appearance_checks IOS "$UDID" ios_appearance same-source "\`simctl ui appearance\`, which is also what the product reads"
 
   ios_permission_and_launch
@@ -469,7 +468,7 @@ table_read "$ROOT/crates/smix-cli/src/outcome/changes.rs"
 case " $LEGS " in *" android "*) android_leg ;; esac
 case " $LEGS " in *" ios "*) ios_leg ;; esac
 
-note LEGS "devices driven by this run: $LEGS"
+note LEGS "devices driven by this run: $LEGS${ONLY:+, and only the families $ONLY}"
 note TABLE-NOT-ASKED "commands of the table this run did not ask: $(table_not_asked)"
 note SUMMARY "passed $PASSES, failed $FAILS, skipped $SKIPS"
 if [ "$FAILS" = 0 ]; then
