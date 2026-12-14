@@ -17,6 +17,8 @@
 
 package dev.smix.runner
 
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -141,5 +143,49 @@ class TextLandedTest {
                 isPassword = false,
             ),
         )
+    }
+
+    // The cases both runners and the host are held to, read from the one
+    // file they share. Gradle runs a module's tests from the module's own
+    // directory, so the repository root is two levels up.
+    @Test
+    fun the_shared_cases_land_as_the_file_says() {
+        val cases = JSONArray(java.io.File("../../test-fixtures/text-landed/cases.json").readText())
+        assertEquals(12, cases.length())
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            assertEquals(
+                c.getString("name"),
+                c.getBoolean("landed"),
+                FieldWire.textLanded(c.getString("before"), c.getString("after"), c.getString("want"), c.getBoolean("masked")),
+            )
+        }
+    }
+
+    // Android's node says when it shows its hint, and FieldText reads that
+    // as empty before the decision, so the placeholder case is not Android's.
+    @Test
+    fun the_shared_clear_cases_decide_as_the_file_says() {
+        val cases = JSONArray(java.io.File("../../test-fixtures/text-landed/clear-cases.json").readText())
+        assertEquals(7, cases.length())
+        val android = (0 until cases.length()).map { cases.getJSONObject(it) }.filter { it.isNull("placeholder") }
+        assertEquals(6, android.size)
+        for (c in android) {
+            val step = ClearLoop.decide(
+                c.getString("last").length,
+                c.getInt("clearsSent"),
+                (c.getDouble("sinceFirst") * 1000).toLong(),
+                RouteLimits.CLEAR_BOUND_MAX_MS,
+            )
+            val word = when (step) {
+                ClearLoop.Step.Empty -> "empty"
+                ClearLoop.Step.NoField -> "noField"
+                ClearLoop.Step.Residue -> "residue"
+                ClearLoop.Step.ClearAgain -> "clearAgain"
+                ClearLoop.Step.LookAgain -> "lookAgain"
+            }
+            // a count after the word, as in `clearAgain(9)`, is the host's: the runner's step carries none
+            assertEquals(c.getString("name"), c.getString("expect").substringBefore('('), word)
+        }
     }
 }
