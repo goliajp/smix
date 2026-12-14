@@ -69,6 +69,15 @@ pub(super) fn attempts() -> Vec<(AttemptError, Cause)> {
             Cause::Device,
         ),
         (
+            AttemptError::AutomationModeTimedOut {
+                device: "U".into(),
+                said: "Timed out while enabling automation mode.".into(),
+                status,
+                log: "t".into(),
+            },
+            Cause::Device,
+        ),
+        (
             AttemptError::NoCommonWire {
                 ours: &[1],
                 theirs: vec![9],

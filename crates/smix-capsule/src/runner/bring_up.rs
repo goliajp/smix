@@ -107,7 +107,7 @@ fn one_bring_up(
     let mut last_session_gap: Option<String> = None;
     loop {
         let look = deadline.look();
-        if !announced_block && let Some(blocked) = device_preflight_block(&log) {
+        if !announced_block && let Some(blocked) = crate::device_build_log::preflight_block(&log) {
             println!("runner up: waiting on the device — {blocked}");
             announced_block = true;
         }
@@ -118,14 +118,11 @@ fn one_bring_up(
         }
         if let Ok(Some(status)) = child.try_wait() {
             forget_runner_row(ledger, udid);
-            let crash = bundle
-                .zip(crate::launch_crash::reports_dir())
-                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after));
-            return Err(AttemptError::ExitedEarly {
-                crash,
-                status,
-                log: crate::runner_log::early_exit(&log, 25, udid),
-            });
+            return Err(AttemptError::exited(&log, status, udid, target, || {
+                bundle
+                    .zip(crate::launch_crash::reports_dir())
+                    .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after))
+            }));
         }
         // health-decider: whether the bring-up is finished — which has to
         // mean a flow can run, not that a socket answers. The Android
@@ -156,7 +153,7 @@ fn one_bring_up(
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
-    if let Some(blocked) = device_preflight_block(&log) {
+    if let Some(blocked) = crate::device_build_log::preflight_block(&log) {
         return Err(AttemptError::DeviceNotReady {
             blocked,
             timeout_secs,
@@ -367,31 +364,6 @@ fn confirm_ready(
         }
     }
     Ok(Attempt::Up)
-}
-
-/// What the device is waiting for, if `xcodebuild` said so.
-///
-/// A locked phone does not fail a build — it parks it. `xcodebuild`
-/// writes `Run Destination Preflight: The destination is not ready` and
-/// then waits, so a caller polling `/health` sees nothing at all until
-/// the timeout, and the one sentence that would have taken a second to
-/// act on ("Unlock panda's iphone to Continue") stays in a file nobody
-/// was told to open.
-fn device_preflight_block(log: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(log).ok()?;
-    if !text.contains("Run Destination Preflight") {
-        return None;
-    }
-    // `NSLocalizedRecoverySuggestion=` carries the sentence written for
-    // a person; the quoted error description is the terse version.
-    let suggestion = text.find("NSLocalizedRecoverySuggestion=").map(|at| {
-        let rest = &text[at + "NSLocalizedRecoverySuggestion=".len()..];
-        let end = rest.find(", DVT").or_else(|| rest.find('\n')).unwrap_or(0);
-        rest[..end].trim().to_string()
-    });
-    suggestion
-        .filter(|s| !s.is_empty())
-        .or_else(|| Some("the destination is not ready".to_string()))
 }
 
 /// Stop a runner that never became healthy, then drop its row. Gone

@@ -181,7 +181,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 18 + 16 + 8 + 8);
+    assert_eq!(read_rows, 19 + 16 + 8 + 8);
 }
 
 mod bring_up;

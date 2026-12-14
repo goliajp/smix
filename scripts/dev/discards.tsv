@@ -77,7 +77,7 @@ crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_write_timeout(Som
 crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
 crates/smix-capsule/src/runner/screenshot.rs	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	optional	a status line that is not UTF-8 has no status, and the caller reports no status
 crates/smix-capsule/src/runner.rs	let root = workspace_root(&std::env::current_dir().ok()?)?;	optional	.smix/config.yaml is optional; with no working directory the runner uses its bundled defaults
-crates/smix-capsule/src/runner/bring_up.rs	let text = std::fs::read_to_string(log).ok()?;	optional	the xcodebuild log may not exist yet while the build starts; the poll reads it again next round
+crates/smix-capsule/src/device_build_log.rs	let text = std::fs::read_to_string(log).ok()?;	optional	the xcodebuild log may not exist yet while the build starts; the poll reads it again next round
 crates/smix-capsule/src/runner.rs	let text = std::fs::read_to_string(root.join(".smix/config.yaml")).ok()?;	optional	.smix/config.yaml is optional, documented as None when absent or unreadable
 crates/smix-capsule/src/runner/health.rs	let value: serde_json::Value = serde_json::from_slice(json_bytes).ok()?;	optional	a health body that is not JSON is the legacy runner shape, documented as too old to tell
 crates/smix-capsule/src/runner/screenshot.rs	line.split_whitespace().nth(1)?.parse::<u16>().ok()	optional	a status token that is not a number means no status, and the caller reports no status

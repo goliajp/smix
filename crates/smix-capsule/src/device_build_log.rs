@@ -1,5 +1,6 @@
 //! What an xcodebuild log says when the runner could not be signed for a
-//! physical device, or could not be installed on it.
+//! physical device, could not be installed on it, or the device would not
+//! run it.
 //!
 //! Pure functions over the log text: nothing here asks the device.
 
@@ -125,6 +126,40 @@ pub(crate) fn cause(log: &str, device: &str) -> Option<String> {
     ))
 }
 
+/// What the device is waiting for, if `xcodebuild` said so.
+///
+/// A locked phone does not fail a build — it parks it. `xcodebuild`
+/// writes `Run Destination Preflight: The destination is not ready` and
+/// then waits, so a caller polling `/health` sees nothing at all until
+/// the timeout, and the one sentence that would have taken a second to
+/// act on ("Unlock panda's iphone to Continue") stays in a file nobody
+/// was told to open.
+pub(crate) fn preflight_block(log: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(log).ok()?;
+    if !text.contains("Run Destination Preflight") {
+        return None;
+    }
+    // `NSLocalizedRecoverySuggestion=` carries the sentence written for
+    // a person; the quoted error description is the terse version.
+    let suggestion = text.find("NSLocalizedRecoverySuggestion=").map(|at| {
+        let rest = &text[at + "NSLocalizedRecoverySuggestion=".len()..];
+        let end = rest.find(", DVT").or_else(|| rest.find('\n')).unwrap_or(0);
+        rest[..end].trim().to_string()
+    });
+    suggestion
+        .filter(|s| !s.is_empty())
+        .or_else(|| Some("the destination is not ready".to_string()))
+}
+
+/// What the test runner on a phone says when it gave up turning on
+/// automation mode, which a phone with UI Automation off in its developer
+/// settings does: the line, as written.
+pub(crate) fn automation_mode_timed_out(log: &str) -> Option<&str> {
+    log.lines()
+        .map(str::trim)
+        .find(|l| l.contains("Timed out while enabling automation mode"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +171,32 @@ mod tests {
     /// `xcodebuild` can print the same text.
     fn reconstructed_rejection_log() -> &'static str {
         include_str!("../tests/data/a-refused-install.txt")
+    }
+
+    /// What a phone's xcodebuild ends with when the test runner gave up
+    /// turning on automation mode: the line as reported from a device, in
+    /// made-up surroundings, not captured from a log.
+    fn automation_mode_log() -> &'static str {
+        include_str!("../tests/data/automation-mode-timed-out.txt")
+    }
+
+    #[test]
+    fn a_runner_that_gave_up_turning_on_automation_mode_is_named_by_its_line() {
+        assert_eq!(
+            automation_mode_timed_out(automation_mode_log()),
+            Some(
+                "The test runner failed to initialize for UI testing. (Underlying Error: \
+                 Timed out while enabling automation mode.)"
+            )
+        );
+        for log in [
+            "",
+            "** TEST FAILED **\n",
+            reconstructed_rejection_log(),
+            "The test runner failed to initialize for UI testing.\n",
+        ] {
+            assert_eq!(automation_mode_timed_out(log), None, "{log:?}");
+        }
     }
 
     #[test]

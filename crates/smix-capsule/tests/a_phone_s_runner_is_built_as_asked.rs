@@ -1,6 +1,7 @@
 //! The `xcodebuild` a bring-up on a phone starts is given the team and
-//! the bundle id prefix it was asked for, and a refused install is said
-//! from what the build wrote.
+//! the bundle id prefix it was asked for, and a refused install or a
+//! phone that would not turn on automation mode is said from what the
+//! build wrote.
 //!
 //! Each case runs the real bring-up in a process of its own, under a
 //! disposable machine directory, with stand-ins on `PATH` for the port
@@ -31,6 +32,10 @@ const PREFIX: &str = "SMIX_TEST_BUNDLE_PREFIX";
 
 /// What the device is known to say when it refuses the install.
 const REFUSED_INSTALL: &str = include_str!("data/a-refused-install.txt");
+
+/// What a phone's test runner is known to say when it gave up turning on
+/// automation mode.
+const AUTOMATION_MODE: &str = include_str!("data/automation-mode-timed-out.txt");
 
 /// Writes its arguments one to a line beside itself, says what the file
 /// beside it holds, and fails as a build does. It takes a moment to fail:
@@ -185,6 +190,37 @@ fn a_prefix_reaches_xcodebuild_once_and_a_refused_install_is_said_first() {
         build_record::read(&LeaseDir::at(root.join("leases")), PHONE),
         Ok(None),
         "how the runner was signed is still recorded after the bring-up that failed:\n{said}"
+    );
+}
+
+/// The phone's test runner gave up turning on automation mode: the
+/// failure says the switch is the likely reason, and keeps the line.
+#[test]
+fn a_phone_that_would_not_turn_on_automation_mode_names_the_switch_as_likely() {
+    if std::env::var(CASE).is_ok() {
+        return the_bring_up();
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    std::fs::write(root.join("xcodebuild.says"), AUTOMATION_MODE).expect("what the build says");
+    let said = bring_up_in(
+        root,
+        "a_phone_that_would_not_turn_on_automation_mode_names_the_switch_as_likely",
+        "phone",
+        &[],
+    );
+    xcrun_never_asked(root, &said);
+    let leads = format!(
+        "bring-up error: likely: UI Automation is off on {PHONE} (Settings → Developer → \
+         Enable UI Automation)."
+    );
+    assert!(said.contains(&leads), "{said}");
+    assert!(
+        said.contains(
+            "xcodebuild said: The test runner failed to initialize for UI testing. \
+             (Underlying Error: Timed out while enabling automation mode.)"
+        ),
+        "the line xcodebuild wrote is not kept:\n{said}"
     );
 }
 

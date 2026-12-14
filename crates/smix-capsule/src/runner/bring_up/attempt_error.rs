@@ -38,6 +38,26 @@ pub enum AttemptError {
         /// The end of its log, read for the reason.
         log: String,
     },
+    /// `xcodebuild` ended on a phone after the test runner timed out
+    /// turning on automation mode.
+    #[error(
+        "likely: UI Automation is off on {device} (Settings → Developer → Enable UI \
+         Automation). The test runner timed out turning on automation mode, which a \
+         phone does when that switch is off; turn it on, keep the phone unlocked, and \
+         run the same command again.\n\
+         xcodebuild said: {said}\n\
+         xcodebuild exited early ({status}) — {log}"
+    )]
+    AutomationModeTimedOut {
+        /// The phone.
+        device: String,
+        /// The test runner's line, as written.
+        said: String,
+        /// How `xcodebuild` ended.
+        status: std::process::ExitStatus,
+        /// The end of its log.
+        log: String,
+    },
     /// The device waited on something before it would run the build.
     #[error(
         "the device never became ready, so the runner never started: {blocked}\n\
@@ -126,6 +146,39 @@ pub enum AttemptError {
     },
 }
 
+impl AttemptError {
+    /// `xcodebuild` ended before the runner answered, judged from its log
+    /// `log`: on a phone, by what the phone said; otherwise by the app's
+    /// crash report `crash` finds.
+    pub(crate) fn exited(
+        log: &Path,
+        status: std::process::ExitStatus,
+        udid: &str,
+        target: RunnerTarget<'_>,
+        crash: impl FnOnce() -> Option<String>,
+    ) -> Self {
+        let tail = crate::runner_log::early_exit(log, 25, udid);
+        let text = match target {
+            RunnerTarget::Physical { .. } => std::fs::read_to_string(log).unwrap_or_default(),
+            // a simulator has no such switch, and its failures are read as before
+            RunnerTarget::Simulator => String::new(),
+        };
+        if let Some(said) = crate::device_build_log::automation_mode_timed_out(&text) {
+            return AttemptError::AutomationModeTimedOut {
+                device: udid.to_string(),
+                said: said.to_string(),
+                status,
+                log: tail,
+            };
+        }
+        AttemptError::ExitedEarly {
+            crash: crash(),
+            status,
+            log: tail,
+        }
+    }
+}
+
 fn either(said: &Result<String, String>) -> &str {
     match said {
         Ok(said) | Err(said) => said,
@@ -194,6 +247,21 @@ mod tests {
                  xcodebuild waits for this rather than failing, so it sat for 9s — sent \
                  SIGINT. Clear it and run the same command again."
                     .into(),
+            ),
+            (
+                AttemptError::AutomationModeTimedOut {
+                    device: "P".into(),
+                    said: "line".into(),
+                    status,
+                    log: "tail".into(),
+                },
+                format!(
+                    "likely: UI Automation is off on P (Settings → Developer → Enable UI \
+                     Automation). The test runner timed out turning on automation mode, which \
+                     a phone does when that switch is off; turn it on, keep the phone \
+                     unlocked, and run the same command again.\nxcodebuild said: line\n\
+                     xcodebuild exited early ({status}) — tail"
+                ),
             ),
             (
                 AttemptError::NoCommonWire {
@@ -268,6 +336,54 @@ mod tests {
             assert_eq!(error.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 16);
+        assert_eq!(read, 17);
+    }
+
+    const AUTOMATION_MODE: &str = include_str!("../../../tests/data/automation-mode-timed-out.txt");
+
+    fn exited_on(target: RunnerTarget<'_>) -> AttemptError {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("runner.log");
+        std::fs::write(&log, AUTOMATION_MODE).unwrap();
+        let status = std::process::ExitStatus::from_raw(65 << 8);
+        AttemptError::exited(&log, status, "00008999-000A11C0FFEE003E", target, || None)
+    }
+
+    #[test]
+    fn a_phone_that_timed_out_turning_on_automation_mode_names_the_switch_as_likely() {
+        let phone = RunnerTarget::Physical {
+            team: "ZZTEAM0002",
+            bundle_prefix: None,
+        };
+        let e = exited_on(phone);
+        assert!(
+            matches!(e, AttemptError::AutomationModeTimedOut { .. }),
+            "{e:?}"
+        );
+        let said = e.to_string();
+        assert!(
+            said.starts_with(
+                "likely: UI Automation is off on 00008999-000A11C0FFEE003E (Settings → \
+                 Developer → Enable UI Automation)."
+            ),
+            "{said}"
+        );
+        let line = "xcodebuild said: The test runner failed to initialize for UI testing. \
+                    (Underlying Error: Timed out while enabling automation mode.)\n";
+        assert_eq!(said.matches(line).count(), 1, "{said}");
+        assert!(
+            said.contains("xcodebuild exited early (exit status: 65)"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_simulator_whose_log_says_the_same_is_read_as_before() {
+        let e = exited_on(RunnerTarget::Simulator);
+        assert!(
+            matches!(e, AttemptError::ExitedEarly { crash: None, .. }),
+            "{e:?}"
+        );
+        assert!(!e.to_string().contains("UI Automation is off"), "{e}");
     }
 }

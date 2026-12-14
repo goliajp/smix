@@ -126,8 +126,12 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
                 said,
             );
         }
-        // the device waited on its owner (locked, not trusted)
-        AttemptError::DeviceNotReady { .. } => Cause::Device,
+        // the device waited on its owner (locked, not trusted), or the
+        // phone did not turn on automation mode, which its owner's
+        // developer setting decides
+        AttemptError::DeviceNotReady { .. } | AttemptError::AutomationModeTimedOut { .. } => {
+            Cause::Device
+        }
         // the attempt's own failure decides, the forwarder's is said after
         AttemptError::ForwarderAfter { attempt, .. } => {
             return reworded(&not_attempted(*attempt), said);
