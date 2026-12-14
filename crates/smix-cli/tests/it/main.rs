@@ -111,6 +111,7 @@ mod a_window_is_not_resized_where_there_is_none;
 mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
 mod an_act_refused_prints_the_failure_shape;
+mod an_app_whose_namespace_differs_starts;
 mod an_authoring_failure_says_whose_it_is;
 mod an_authoring_failure_says_whose_it_is_propose;
 mod an_authoring_failure_says_whose_it_is_recording;
