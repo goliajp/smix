@@ -54,6 +54,11 @@ object StaysRule {
     fun <T> verdictIfRead(held: Poll.Held<T>?, describe: (T) -> String): Verdict =
         if (held == null) Verdict(true, "nothing was read") else verdict(held, describe)
 
-    /** [body], marked `readOnce` when it is a success read at one look. */
-    fun mark(body: JSONObject, staysMs: Int): JSONObject = body
+    /**
+     * [body], marked `readOnce` when it is a success that rests on a state
+     * read at one look: [held] is what the route read, `null` where it
+     * made no look.
+     */
+    fun mark(body: JSONObject, staysMs: Int, held: Poll.Held<*>?): JSONObject =
+        if (staysMs == 0 && held != null && body.optBoolean("ok")) body.put("readOnce", true) else body
 }

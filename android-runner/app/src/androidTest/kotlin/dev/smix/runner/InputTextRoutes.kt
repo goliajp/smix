@@ -98,7 +98,7 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
                     ChunkedInput.focusNow(fieldPackage, focusedWindowPackage()),
             )
         }
-        return inputTextAnswer(RunnerWire.inputTextBody(true, text, before, held, masked, method = "setText"))
+        return inputTextAnswer(RunnerWire.inputTextBody(true, text, before, held, masked, method = "setText"), readHeld)
     }
     // In chunks, each read back before the next. One `input text` of
     // 120 characters came back short under load (2 of 10 whole at load
@@ -160,7 +160,7 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
     }
     val after = done.held
     val landed = landedAndStayed(lastRead, RunnerWire.textLanded(before, after, text, masked))
-    return inputTextAnswer(RunnerWire.inputTextBody(landed, text, before, after, masked, done.chunks, done.retyped))
+    return inputTextAnswer(RunnerWire.inputTextBody(landed, text, before, after, masked, done.chunks, done.retyped), lastRead)
 }
 
 /// Whether the text landed, and the read that found it so stayed; with
@@ -168,8 +168,8 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
 private fun landedAndStayed(read: Poll.Held<ChunkedInput.Reading>?, landed: Boolean): Boolean =
     landed && StaysRule.verdictIfRead(read) { "${it.text.length} character(s)" }.ok
 
-private fun inputTextAnswer(body: String): Response {
-    val marked = StaysRule.mark(JSONObject(body), StaysRule.INPUT_TEXT_STAYS_MS)
+private fun inputTextAnswer(body: String, read: Poll.Held<ChunkedInput.Reading>?): Response {
+    val marked = StaysRule.mark(JSONObject(body), StaysRule.INPUT_TEXT_STAYS_MS, read)
     return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
 }
 

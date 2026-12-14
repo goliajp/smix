@@ -87,6 +87,6 @@ private fun SmixHttpServer.clearTextAnswer(clock: RouteClock, focusPx: IntArray?
         val verdict = StaysRule.verdict(held) { "$it character(s)" }
         RunnerWire.clearTextBody(verdict.ok, method, deletes, held.last)
     }
-    val marked = StaysRule.mark(JSONObject(body), StaysRule.CLEAR_TEXT_STAYS_MS)
+    val marked = StaysRule.mark(JSONObject(body), StaysRule.CLEAR_TEXT_STAYS_MS, held)
     return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
 }

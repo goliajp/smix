@@ -28,7 +28,9 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     //
     // An input-method window is the evidence, and it is the same
     // window list /windows already serves.
-    if (!keyboardIsUp()) return hideKeyboardAnswer(true)
+    // That one look is what the answer rests on, so it stayed only while
+    // the route asks for no longer than a look.
+    if (!keyboardIsUp()) return hideKeyboardAnswer(Poll.Held(false, stayed = StaysRule.HIDE_KEYBOARD_STAYS_MS == 0, left = 0))
     // The key's own answer is about the injection, not the outcome: a
     // consumer measured `pressBack()` answering false while the
     // keyboard came down, `{"ok":false}` with the IME gone from the
@@ -37,11 +39,14 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     val clock = routeClock("/hide-keyboard")
     input.key(KeyEvent.KEYCODE_BACK)
     val gone = clock.stage("keyboard-gone") { awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS)) }
-    return hideKeyboardAnswer(StaysRule.verdict(gone) { up -> if (up) "keyboard up" else "keyboard gone" }.ok)
+    return hideKeyboardAnswer(gone)
 }
 
-private fun hideKeyboardAnswer(gone: Boolean): Response {
-    val body = StaysRule.mark(JSONObject(RunnerWire.hideKeyboardBody(gone)), StaysRule.HIDE_KEYBOARD_STAYS_MS)
+/// The answer to what was read of the keyboard being up; `null` when the
+/// route's limit let no look finish.
+private fun hideKeyboardAnswer(up: Poll.Held<Boolean>?): Response {
+    val gone = StaysRule.verdict(up) { if (it) "keyboard up" else "keyboard gone" }.ok
+    val body = StaysRule.mark(JSONObject(RunnerWire.hideKeyboardBody(gone)), StaysRule.HIDE_KEYBOARD_STAYS_MS, up)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }
 

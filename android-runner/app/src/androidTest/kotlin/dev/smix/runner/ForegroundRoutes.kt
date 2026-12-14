@@ -36,6 +36,7 @@ internal fun SmixHttpServer.serveForeground(session: IHTTPSession): Response {
     val body = StaysRule.mark(
         JSONObject(RunnerWire.foregroundBody(verdict.ok, bundleId, verdict.saw)),
         StaysRule.FOREGROUND_STAYS_MS,
+        held,
     )
     return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }

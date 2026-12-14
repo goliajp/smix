@@ -76,15 +76,28 @@ class StaysRuleTest {
     }
 
     @Test
+    fun aSuccessReadAtOneLookSaysReadOnce() {
+        val body = StaysRule.mark(JSONObject().put("ok", true), 0, held(0, null).first)
+        assertTrue(body.toString(), body.optBoolean("readOnce"))
+    }
+
+    @Test
     fun aSuccessThatHadToStayDoesNotSayReadOnce() {
-        val body = StaysRule.mark(JSONObject().put("ok", true), 500)
+        val body = StaysRule.mark(JSONObject().put("ok", true), 500, held(500, null).first)
+        assertFalse(body.toString(), body.has("readOnce"))
+    }
+
+    @Test
+    fun aSuccessThatReadNothingDoesNotSayReadOnce() {
+        // an empty /input-text answers ok and made no look to say so
+        val body = StaysRule.mark(JSONObject().put("ok", true), 0, null)
         assertFalse(body.toString(), body.has("readOnce"))
     }
 
     @Test
     fun aFailureNeverSaysReadOnce() {
         for (stays in listOf(0, 500)) {
-            val body = StaysRule.mark(JSONObject().put("ok", false), stays)
+            val body = StaysRule.mark(JSONObject().put("ok", false), stays, held(stays, null).first)
             assertFalse("$stays: $body", body.has("readOnce"))
         }
     }
@@ -110,5 +123,40 @@ class StaysRuleTest {
             }
             assertEquals("$name: StaysRule.mark(", 1, Regex("""StaysRule\.mark\(""").findAll(text).count())
         }
+    }
+
+    /** The arguments of every call of [callee] in [text], split at the top level; its declaration left out. */
+    private fun calls(callee: String, text: String): List<List<String>> =
+        Regex("""(?<!fun )(?<![\w.])${Regex.escape(callee)}\(""").findAll(text).map { call ->
+            val args = mutableListOf(StringBuilder())
+            var depth = 1
+            for (c in text.substring(call.range.last + 1)) {
+                if (c in "([{") depth++
+                if (c in ")]}") depth--
+                if (depth == 0) break
+                if (c == ',' && depth == 1) args.add(StringBuilder()) else args.last().append(c)
+            }
+            args.map { it.toString().trim() }.filter { it.isNotEmpty() }
+        }.toList()
+
+    @Test
+    fun everyRouteHandsTheRuleWhatItRead() {
+        // `readOnce` is claimed of a read, so a route that passes a constant claims one it may not have made
+        val dir = File("src/androidTest/kotlin/dev/smix/runner")
+        val sources = dir.listFiles { f -> f.name.endsWith(".kt") }!!.associate { it.name to it.readText() }
+        val marks = sources.values.flatMap { calls("StaysRule.mark", it) }
+        assertEquals("$marks", StaysRule.ROUTES.size, marks.size)
+        val name = Regex("[a-z][A-Za-z]*")
+        for (args in marks) {
+            assertEquals("$args", 3, args.size)
+            assertTrue("$args", name.matches(args[2]) && args[2] !in listOf("null", "true", "false"))
+        }
+        // the argument is named in the functions that mark, and the read is handed to those
+        val keyboard = sources.getValue("KeyboardRoutes.kt")
+        val alreadyGone = "Poll.Held(false, stayed = StaysRule.HIDE_KEYBOARD_STAYS_MS == 0, left = 0)"
+        assertEquals(listOf(listOf(alreadyGone), listOf("gone")), calls("hideKeyboardAnswer", keyboard))
+        assertEquals(1, keyboard.split("if (!keyboardIsUp()) return hideKeyboardAnswer($alreadyGone)").size - 1)
+        val input = calls("inputTextAnswer", sources.getValue("InputTextRoutes.kt"))
+        assertEquals(listOf("readHeld", "lastRead"), input.map { it.last() })
     }
 }
