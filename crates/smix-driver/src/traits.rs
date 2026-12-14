@@ -240,12 +240,9 @@ pub trait Driver: Send + Sync {
         ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure>;
 
-    /// Double-tap at a viewport-normalized coordinate.
-    ///
-    /// Defaulted so an implementor outside this workspace keeps
-    /// compiling, and the default refuses rather than doing nothing:
-    /// a gesture that silently does not happen is the failure mode this
-    /// whole line of work is about. Both drivers here override it.
+    /// Double-tap at a viewport-normalized coordinate. Defaulted so an implementor outside
+    /// this workspace keeps compiling, and to a refusal: a gesture that silently does not
+    /// happen is the failure this guards against. Both drivers here override it.
     async fn double_tap_at_norm_coord(
         &self,
         _nx: f64,
@@ -459,17 +456,20 @@ pub trait Driver: Send + Sync {
     }
 
     /// Trigger "back" gesture (iOS edge-swipe / Android KEYCODE_BACK).
-    async fn back(&self) -> Result<(), ExpectationFailure>;
+    async fn back(&self) -> Result<(), ExpectationFailure> {
+        self.back_saying().await.map(drop)
+    }
+
+    /// [`Driver::back`], and the runner's reading that settled it (`settledBy`), if it says.
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure>;
 
     /// Rotate the device.
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure>;
 
-    /// Turn the Digital Crown `rotations` turns, at `velocity` turns a
-    /// second when given. One is a full turn; a positive turn scrolls a
-    /// list on towards its later rows. Callers check the turn with
-    /// [`crate::crown_turn_check`] first. Only an Apple Watch and an Apple
-    /// Vision Pro have a crown, so this is defaulted to a refusal, which the
-    /// Android driver keeps.
+    /// Turn the Digital Crown `rotations` turns (one is a full turn), at `velocity` turns a
+    /// second when given; a positive turn scrolls a list on towards its later rows. Callers
+    /// check the turn with [`crate::crown_turn_check`] first. Only an Apple Watch and an
+    /// Apple Vision Pro have a crown, so this defaults to a refusal, which Android keeps.
     async fn rotate_crown(
         &self,
         _rotations: f64,

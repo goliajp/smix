@@ -13,6 +13,9 @@ use std::path::PathBuf;
 
 const ROSTER: &[&str] = &[
     "back",
+    // back with the reading the runner settled it by: the SDK holds a
+    // `dyn Driver` and judges back the way the command line does
+    "back_saying",
     "clear",
     // Replaced `scroll` in v10.2-C5. The scroll loop moved out of the
     // drivers into `smix_driver::scroll_until`, one for both platforms;

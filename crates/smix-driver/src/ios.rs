@@ -350,8 +350,8 @@ impl Driver for IosDriver {
         IosDriver::hide_keyboard(self).await
     }
 
-    async fn back(&self) -> Result<(), ExpectationFailure> {
-        IosDriver::back(self).await
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        IosDriver::back_saying(self).await
     }
 
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {

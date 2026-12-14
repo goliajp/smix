@@ -2,6 +2,7 @@ use super::*;
 use smix_driver::AfterKey;
 use smix_driver::KeyAsks;
 use smix_driver::key_route::SentAs;
+use smix_input::KeyName;
 use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
 
 fn element(identifier: &str) -> FocusedElement {

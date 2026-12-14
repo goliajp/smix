@@ -410,8 +410,8 @@ impl Driver for AndroidDriver {
             .map(|_| ())
     }
 
-    async fn back(&self) -> Result<(), ExpectationFailure> {
-        self.back_saying().await.map(|_| ())
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        AndroidDriver::back_saying(self).await
     }
 
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {

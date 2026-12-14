@@ -24,19 +24,6 @@ pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
     }
 }
 
-/// What the runner's answer to a back press says of the screen. The runner
-/// names the reading that settled it: only a title or a screen it saw
-/// change is the press seen to have gone back.
-pub(crate) fn back_seen(settled_by: Option<&str>) -> Verified {
-    match settled_by {
-        Some("titleChanged" | "screenChanged") => Verified::read_as_asked(&settled_by),
-        Some(other) => Verified::unread(format!(
-            "the runner did not see the screen change after the back press: it settled by {other}"
-        )),
-        None => Verified::unread("the runner did not say what it saw after the back press"),
-    }
-}
-
 /// The verdict on a scroll that returned: the loop's last look found the
 /// target, and a look by OCR finds a text frame, not an element.
 pub(crate) fn scrolled_to(by_ocr: bool) -> Verified {
@@ -410,20 +397,6 @@ mod tests {
             let (_, verified) = read_back("id:f", Ok(Some(field)), "ada");
             assert!(why(&verified).contains("2 characters"), "{role}");
         }
-    }
-
-    #[test]
-    fn only_a_screen_the_runner_saw_change_is_a_back_press_verified() {
-        for seen in ["titleChanged", "screenChanged"] {
-            assert_eq!(back_seen(Some(seen)), Verified::read_in_a_test(), "{seen}");
-        }
-        let mut unseen = 0;
-        for word in ["noIdentity", "sustainedAbsence", "gaveUp", "anything else"] {
-            assert!(why(&back_seen(Some(word))).contains(word));
-            unseen += 1;
-        }
-        assert_eq!(unseen, 4);
-        assert!(why(&back_seen(None)).contains("did not say"));
     }
 
     #[test]

@@ -1,12 +1,12 @@
 use super::*;
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, fields};
-use smix_driver::KeyPressed;
 use smix_driver::key_route::KeyAsked;
+use smix_driver::{KeyPressed, KeyRead, press_key_read};
 use smix_runner_client::FocusedElement;
 
 /// The key the command line names: a key as a flow's `pressKey` names it
-/// ([`KeyName::from_name`]), or with a `+` a combination (`shift+tab`).
+/// ([`smix_input::KeyName::from_name`]), or with a `+` a combination (`shift+tab`).
 fn asked(key_str: &str) -> Result<KeyAsked, ActError> {
     key_str
         .parse::<KeyAsked>()
@@ -16,41 +16,21 @@ fn asked(key_str: &str) -> Result<KeyAsked, ActError> {
 /// `smix press-key <key>` — press a key, or a key with modifiers held.
 pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Result<(), ActError> {
     let key = asked(&key_str)?;
-    let failed = ActError::line;
-    if key == KeyAsked::Key(KeyName::Back) {
-        // the trait's back drops which of its readings the runner settled by
-        let settled_by = match platform {
-            Platform::Ios => {
-                let d = SimctlDriver::new(runner_client(port));
-                d.back_saying().await
-            }
-            Platform::Android => {
-                let d = AndroidDriver::new(runner_client(port));
-                d.back_saying().await
-            }
-        };
-        let verified = back_seen(settled_by.map_err(failed)?.as_deref());
-        println!("pressed key:{key_str}");
-        changes::PRESS_KEY.read(acted_on(), verified).print();
-        return Ok(());
-    }
-    match platform {
-        Platform::Android => {
-            let driver = driver_for(platform, port);
-            match key {
-                KeyAsked::Key(name) => driver.press_key(name).await,
-                KeyAsked::Combo(combo) => driver.press_key_combo(&combo).await,
-            }
-            .map_err(failed)?;
-            println!("pressed key:{key_str}");
-            changes::PRESS_KEY.unread(acted_on()).print();
+    let driver = driver_for(platform, port);
+    let read = press_key_read(driver.as_ref(), &key, key_str.trim())
+        .await
+        .map_err(ActError::line)?;
+    println!("pressed key:{key_str}");
+    match read {
+        KeyRead::Back(back) => {
+            let verified = match back.seen() {
+                Ok(()) => Verified::read_as_asked(&back),
+                Err(why) => why.into(),
+            };
+            changes::PRESS_KEY.read(acted_on(), verified).print();
         }
-        Platform::Ios => {
-            let pressed = SimctlDriver::new(runner_client(port))
-                .press_key_saying(&key, key_str.trim())
-                .await
-                .map_err(failed)?;
-            println!("pressed key:{key_str}");
+        KeyRead::Nothing => changes::PRESS_KEY.unread(acted_on()).print(),
+        KeyRead::Key(pressed) => {
             println!("  sent as: {}", pressed.sent_as.as_str());
             if let (Some(before), Some(after)) = (&pressed.before, pressed.after_state()) {
                 println!(

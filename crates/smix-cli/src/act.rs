@@ -22,7 +22,7 @@
 //!   visible id=home-counter-label (waited 12ms)
 
 use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver, TargetLook};
-use smix_input::{KeyName, SwipeDirection};
+use smix_input::SwipeDirection;
 use smix_selector::{Modifiers, Pattern, Selector};
 use std::time::Duration;
 
@@ -42,7 +42,7 @@ mod read_back;
 mod tap_look;
 pub(crate) mod target_wait;
 pub(crate) use read_back::hit_check;
-use read_back::{back_seen, field_after_typing, popup_gone, scrolled_to, typed_read_back};
+use read_back::{field_after_typing, popup_gone, scrolled_to, typed_read_back};
 
 use crate::outcome::{Verified, changes, looked};
 use crate::runner_target::acted_on;
