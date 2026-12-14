@@ -1742,6 +1742,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   is reached without the forward and was not affected. A forward started
   by smix 26 or earlier keeps leaking until it is restarted: `smix runner
   down --device <udid>`, then `smix runner up`.
+- **`waitForAnimationToEnd` on a physical iPhone or iPad failed every time
+  with `capture_bgra is not available on a physical device`.** The step
+  compares frames until two in a row match, and took them by surface
+  capture, which only a simulator has. On a phone the frames now come from
+  the runner on the device (`GET /screenshot`, the same route
+  `smix_tap_then_screenshot` uses), compared by the same rule, with the
+  same ceiling and no fixed sleep; a runner capture is slower than a
+  simulator's, so each look takes longer. A runner that took no picture
+  fails the step with the runner's own reason, and a runner older than the
+  route is told to be brought up again. `App::capture_bgra` gives the
+  runner's PNG frame on a phone in the same way. A simulator's frames are
+  taken as before.
 - **`runner up` on a physical iPhone stopped with `"SmixRunnerUITests"
   requires a provisioning profile`, whatever the team.** smix 26 passed the
   team and `-allowProvisioningUpdates` to `xcodebuild` and no signing

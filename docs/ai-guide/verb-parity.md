@@ -162,7 +162,7 @@ Written inside a selector, not as a step.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `waitForAnimationToEnd` | ✅ | ✅ | Bare form compares frames until the screen holds still. A screen that never settles — a spinner, a caret — is not a failure; the wait just ends at its ceiling. `: N` / `{ timeout: N }` sets that ceiling |
+| `waitForAnimationToEnd` | ✅ | ✅ | Bare form compares frames until the screen holds still. A screen that never settles — a spinner, a caret — is not a failure; the wait just ends at its ceiling. `: N` / `{ timeout: N }` sets that ceiling. On a registered physical iPhone the frames are taken by the runner on the device, compared by the same rule; each look takes longer than on a simulator |
 | `evalScript` | ❌ | ❌ | Errors unconditionally on both platforms ("a complete JS runtime is not supported") with an `assertTrue` pointer. No debug-bridge path exists |
 | `runScript` | ❌ | ❌ | Sibling of `evalScript`; same unconditional error |
 | `clearAppData` | ✅ | ❌ | iOS session-scoped in-place wipe (cooperative terminate → sandbox rm → relaunch). Android errors — use `clearState` |
