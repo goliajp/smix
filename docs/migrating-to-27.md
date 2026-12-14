@@ -853,7 +853,10 @@ In 26 the flow step `setOrientation` on an iPhone or iPad that does not
 fold set the device's orientation, waited 0.2 s and passed without reading
 anything. In 27 the runner reads the orientation back for up to 3 s, and
 a step whose device reported another orientation fails with
-`DRIVER_ERROR` (exit 1), the message naming the orientation reported. The
+`DRIVER_ERROR` (exit 1) and cause `device`, the message naming the
+orientation reported. `smix sim orientation` answers the same turn with
+exit 0 and `verified: false`, the orientation reported in
+`after.orientation` and cause `device`. The
 read is of the device's orientation, the value the runner has just set,
 not of the app's layout: a flow against an app that only lays out
 portrait passes as before. A flow that needs the app to have turned
