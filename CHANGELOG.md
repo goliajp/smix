@@ -1661,8 +1661,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
-- **Android `runner up --app` did not start an app whose applicationId
-  differs from its namespace.** The launcher class of such an app lies
+- **Android `runner up --app` (`--bundle` in 26) did not start an app whose
+  applicationId differs from its namespace.** The launcher class of such an app lies
   outside its package and the package manager names it in full
   (`com.example.cpplus/com.example.nativeapp.MainActivity`); `runner up`
   put a dot in front of that name, so `am start` asked for
