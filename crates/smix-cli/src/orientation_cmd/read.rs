@@ -59,6 +59,19 @@ pub(super) fn turned_to(device_orientation: &str) -> Option<Orientation> {
     }
 }
 
+/// The orientation `/set-orientation` names in `read`: the names a turn is
+/// sent in, so not swapped as `/coordinate-space`'s are. `faceUp`,
+/// `faceDown` and `unknown` are no orientation a turn asks for.
+fn sent_as(read: &str) -> Option<Orientation> {
+    match read {
+        "portrait" => Some(Orientation::Portrait),
+        "portraitUpsideDown" => Some(Orientation::PortraitUpsideDown),
+        "landscapeLeft" => Some(Orientation::LandscapeLeft),
+        "landscapeRight" => Some(Orientation::LandscapeRight),
+        _ => None,
+    }
+}
+
 pub(super) fn turned_otherwise(now: String, why: String) -> Unverified {
     Unverified::differs(Cause::Device, ReadValue::word(now), why)
 }
@@ -89,9 +102,7 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
             "the device's orientation could not be read after the turn: {e}"
         )),
         Read::IosRunnerOtherwise(said) => {
-            let now = super::parse_orientation(&said)
-                .ok()
-                .map(Orientation::as_wire);
+            let now = sent_as(&said).map(Orientation::as_wire);
             let why = format!(
                 "asked for {} and the runner read the device back as {said} after the turn",
                 asked.as_wire()
