@@ -67,18 +67,21 @@ public enum HideKeyboardRoute {
     case couldNotTell(why: String)
   }
 
+  /// A success says `readOnce`: the keyboard is read gone at one look and
+  /// not watched after, and an iOS keyboard has been seen to leave the
+  /// tree and come back about a second later.
   public static func outcome(_ o: Outcome) -> HTTPResponse {
     switch o {
     case .alreadyGone:
-      return success(ok: true)
+      return envelope(.ok, Data(#"{"ok":true,"readOnce":true}"#.utf8))
     case .dismissed(let by):
       let b = jsonEscape(by)
-      return envelope(.ok, Data(#"{"ok":true,"saw":"dismissed by \#(b)"}"#.utf8))
+      return envelope(.ok, Data(#"{"ok":true,"readOnce":true,"saw":"dismissed by \#(b)"}"#.utf8))
     case .offScreen(let focus, let seen):
       let f = jsonEscape(focus)
       let w = jsonEscape(seen)
       return envelope(.ok, Data(
-        #"{"ok":true,"saw":"the keyboard is below the screen (minimized) and covers nothing — \#(w); focus stays on \#(f)"}"#.utf8))
+        #"{"ok":true,"readOnce":true,"saw":"the keyboard is below the screen (minimized) and covers nothing — \#(w); focus stays on \#(f)"}"#.utf8))
     case .stillPresent(let tried):
       let t = jsonEscape(tried)
       return envelope(.ok, Data(

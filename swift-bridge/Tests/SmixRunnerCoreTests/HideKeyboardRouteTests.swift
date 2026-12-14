@@ -121,6 +121,34 @@ final class HideKeyboardOutcomeTests: XCTestCase {
     XCTAssertTrue(saw.contains("y=918"), "where it was seen travels with the answer: \(saw)")
   }
 
+  // the keyboard is read gone once and not watched after: an iOS keyboard
+  // has been seen to leave the tree and come back a second later
+  func test_every_success_says_it_was_read_once() async throws {
+    let successes: [HideKeyboardRoute.Outcome] = [
+      .alreadyGone,
+      .dismissed(by: "Return"),
+      .offScreen(focus: "f", seen: "at y=918"),
+    ]
+    for outcome in successes {
+      let json = try await parse(HideKeyboardRoute.outcome(outcome))
+      XCTAssertEqual(json["ok"] as? Bool, true, "\(outcome)")
+      XCTAssertEqual(json["readOnce"] as? Bool, true, "\(outcome)")
+    }
+    XCTAssertEqual(successes.count, 3)
+  }
+
+  func test_a_keyboard_that_did_not_close_does_not_say_read_once() async throws {
+    let failures: [HideKeyboardRoute.Outcome] = [
+      .stillPresent(tried: "Return"),
+      .couldNotTell(why: "x"),
+    ]
+    for outcome in failures {
+      let json = try await parse(HideKeyboardRoute.outcome(outcome))
+      XCTAssertEqual(json["ok"] as? Bool, false, "\(outcome)")
+      XCTAssertNil(json["readOnce"], "\(outcome)")
+    }
+  }
+
   func test_on_screen_is_any_overlap_with_the_app() {
     let app = CGRect(x: 0, y: 0, width: 402, height: 874)
     // the consumer's minimized keyboard
