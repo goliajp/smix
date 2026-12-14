@@ -156,12 +156,12 @@ impl Driver for IosDriver {
         &self,
         selector: &Selector,
         times: u32,
-        interval: Option<u32>,
-        hold: Option<u32>,
+        interval_ms: Option<u32>,
+        hold_ms: Option<u32>,
         include: Option<IncludeScope>,
-        look: Duration,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_burst(self, selector, times, interval, hold, include, look).await
+        IosDriver::tap_burst(self, selector, times, interval_ms, hold_ms, include, look_for).await
     }
 
     async fn tap_with_mode(

@@ -49,7 +49,7 @@ impl AppLike for App {
         App::clear_user_defaults(self, bundle_id, keys).await
     }
     async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
-        App::fill(self, selector, text, TargetLook::usual()).await
+        App::fill(self, selector, text, smix_driver::TargetLook::usual()).await
     }
     async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
         App::set_text(self, selector, text, TargetLook::usual()).await
@@ -86,7 +86,7 @@ impl AppLike for App {
         App::wait_for_not_visible(self, selector, timeout).await
     }
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        App::assert_visible(self, selector, TargetLook::usual()).await
+        App::assert_visible(self, selector, smix_driver::TargetLook::usual()).await
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         App::find(self, selector).await
@@ -237,10 +237,10 @@ impl AppLike for App {
         &self,
         selector: &Selector,
         times: u32,
-        interval: Option<u32>,
-        hold: Option<u32>,
+        interval_ms: Option<u32>,
+        hold_ms: Option<u32>,
     ) -> Result<(), ExpectationFailure> {
-        App::tap_burst(self, selector, times, interval, hold, TargetLook::usual()).await
+        App::tap_burst(self, selector, times, interval_ms, hold_ms, TargetLook::usual()).await
     }
     async fn go_back(&self) -> Result<(), ExpectationFailure> {
         App::go_back(self).await
@@ -250,7 +250,7 @@ impl AppLike for App {
         selector: &Selector,
         duration: Duration,
     ) -> Result<(), ExpectationFailure> {
-        App::long_press(self, selector, duration, TargetLook::usual()).await
+        App::long_press(self, selector, duration, smix_driver::TargetLook::usual()).await
     }
     async fn long_press_capturing(
         &self,
