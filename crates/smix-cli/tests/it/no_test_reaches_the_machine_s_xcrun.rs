@@ -103,6 +103,12 @@ fn rust_files(dir: &Path, into: &mut Vec<PathBuf>) {
     }
 }
 
+/// A call that clears a command's environment, spelled so this file's own
+/// text is not read as making one.
+const CLEARS: &str = concat!(".env_clear", "()");
+const CLEARED_UNSET: &str =
+    "a cleared environment (env_clear) without system_path() or host_path()";
+
 /// What one test file does that could reach the machine's `xcrun`.
 fn offences(text: &str) -> Vec<&'static str> {
     let mut found: Vec<&str> = HOST_PATH_READS
@@ -110,11 +116,8 @@ fn offences(text: &str) -> Vec<&'static str> {
         .filter(|p| text.contains(p))
         .collect();
     // a cleared environment with no PATH falls back to /usr/bin:/bin
-    if text.contains(".env_clear()")
-        && !text.contains("system_path()")
-        && !text.contains("host_path()")
-    {
-        found.push("env_clear() without system_path() or host_path()");
+    if text.contains(CLEARS) && !text.contains("system_path()") && !text.contains("host_path()") {
+        found.push(CLEARED_UNSET);
     }
     found
 }
@@ -143,7 +146,7 @@ fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
         let mut found = offences(&text);
         if CLEARS_WITH_OWN_TOOLS_ONLY.contains(&name.as_str()) {
             cleared_own += 1;
-            found.retain(|o| !o.starts_with("env_clear()"));
+            found.retain(|o| *o != CLEARED_UNSET);
         }
         offenders.extend(found.into_iter().map(|o| format!("{name}: {o}")));
     }
