@@ -34,6 +34,12 @@ Every route accepts these OPTIONAL headers; absent = default behavior
 
 ## Routes
 
+`readOnce: true` on a successful answer says the state it reports was
+read so at one look and not required to stay. A runner older than 27
+does not send it. The host does not read the field: its own result says
+the same from its table of read-backs (see [the CLI guide](05-cli.md)),
+and the runner and the host are built from sources held to agree.
+
 ### `POST /tap`
 
 Body: `{ selector: { text | id | label: string }, mode?: "resolve" | "resolveAndTap" | "daemonProxySynthesize" }`
@@ -224,6 +230,9 @@ This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
 began clearing first, and still wrong past fifty characters.
 
+An `ok: true` answer carries `readOnce: true`: the field was read empty
+at one look and not watched after.
+
 ### `POST /input-text` (Android)
 
 Body: `{ text: string, method?: "type" | "setText", focusRect?: [nx, ny, nw, nh], budgetMs?: number }`
@@ -279,6 +288,11 @@ whether the node took the action and what the field held. Any other
 When typed ASCII leaves characters past ASCII in the field, the
 `text_did_not_land` message says the keyboard composed them, names the
 input method's package, and points at `method: setText`.
+
+An `ok: true` answer that read the text back (`status: "ok"`) carries
+`readOnce: true`: the field was read holding the text at one look and
+not watched after. An empty `text` that is typed sends nothing and reads
+nothing back, and `status: "field_left"` read nothing back: neither carries it.
 
 ### `POST /press-key`
 
@@ -388,6 +402,10 @@ keyboard is up). The Android runner ignores `budgetMs`. On iOS an
 `ok:true` that took a keyboard down carries `saw: "dismissed by
 <strategy>"` naming the strategy.
 
+Every `ok:true`, on both runners, carries `readOnce: true`: the keyboard
+was read gone at one look and not watched after, and a field that takes
+the focus back can bring it up again.
+
 ### `POST /back`
 
 Body: `{}` — empty.
@@ -425,6 +443,19 @@ than quietly photographing the screen with something else.
 
 Body: `{ bundle: string }` — sends to system `XCUIApplication(bundleId).activate()`.
 Response: `{ ok: bool }`
+
+On Android an `ok: true` carries `readOnce: true`: the package was read
+in front at one look and not watched after.
+
+### `POST /window-size` (Android)
+
+Body: `{ widthDp: number, heightDp: number, package?: string }`
+Response: `{ ok: bool, widthDp, heightDp, package }`
+
+`ok` is whether the app's window reads back at the size asked for; the
+size given is the one it reads back at. An `ok: true` carries
+`readOnce: true`: the window was read at that size at one look and not
+watched after.
 
 ### `POST /set-orientation`
 

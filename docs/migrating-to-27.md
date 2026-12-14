@@ -923,6 +923,25 @@ The iOS runner's `/set-orientation` answer gains `orientation` and
 builds the variant adds `saw: None`, and a pattern that names its fields
 adds `saw` or `..`.
 
+### A popup pressed on Android must stay gone
+
+`system-popup-action` on an emulator or an Android phone answers
+`verified: true` only once the popup has been read gone at every look for
+0.5 s; a popup that an app puts back at once answers `verified: false`,
+`why` naming the read that found it gone and the one that found it listed
+again. A verified press therefore takes at least 0.5 s longer than in 26.
+
+### A result read at one look says `readOnce`
+
+A `--json` result whose `verified: true` came from a read made once, of a
+state the device can undo after it (a keyboard a field brings back, an app
+something starts again), carries `readOnce: true` beside `verified`. A
+reader that lists a result's fields expects it there; one that reads
+`verified` alone is unchanged. On Android, `hide-keyboard` right after a
+tap on a field is one to read again: the keyboard was up at the first read
+after the answer in every such round. The CLI guide's table names each
+such read and what was seen to undo it.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A

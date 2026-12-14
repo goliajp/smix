@@ -39,6 +39,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   required method, `shutdown_write`,** which ends the sending side of a
   connection so the far end reads end of stream. An implementation adds it.
 
+- **`system-popup-action` on Android reads the popup gone until it has
+  stayed gone 0.5 s.** An app that asks for the same permission again puts
+  the popup back within a quarter of a second, and the first look that
+  read it gone used to be the answer. A popup read gone and then listed
+  again answers `verified: false`, `why` naming both reads (`the popup
+  titled "<title>" was read gone after <popup> was pressed and it did not
+  stay so for 0.5 s on end (once in the 3 s it was looked for): it is
+  listed again`). A verified press on Android takes at least 0.5 s longer.
+  Given only a `--runner-port` that no recorded runner is on, and no
+  `--platform`, the command cannot tell the platform and reads the same way.
 - **`smix_press_key` and `App::press_key_saying` read back what the runner
   saw after back, as `smix press-key back` does.** On either platform back
   goes through the runner's back, and `verified` is true when the runner
@@ -1546,6 +1556,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **A `verified: true` read at one look says `readOnce: true`.** Ten
+  read-backs read a state the device can undo after the answer; seven were
+  read on a device after a `verified: true`. These answer at their first
+  look and now say so beside `verified` in `--json` results:
+  `hide-keyboard`, `sim launch` on Android with a runner up,
+  `system-popup-action` on iOS, `sim terminate`
+  (with or without `--reclaim`), `sim accessibility` where an app read the
+  setting, and `press-key` where the focus was read; the MCP tools
+  `smix_launch_app` and `smix_stop_app` say it in their structured result.
+  `window-size` on Android says it too. It was not read on a device, and
+  `sim launch` with a runner up had no verified launch in the rounds read,
+  so whether their state is undone is not known. On Android,
+  `hide-keyboard` right after the tap that raised the keyboard was followed
+  by a keyboard read up in 10 of 10 rounds, six of them answered
+  `verified: true`: read again there when a later step depends on it.
+  `sim wake` and `sim lock` read once and do not say it yet: they were read
+  in part, not enough to tell whether their state is undone.
+  The CLI guide's table lists each read, what can undo it and what was
+  read. The Android runner's `/foreground`, `/hide-keyboard`, `/clear-text`,
+  `/input-text` and `/window-size`, and the iOS runner's `/hide-keyboard`,
+  add `readOnce: true` to a successful answer; a host reads them as before.
 - **`chainHit` records every walked fallback chain** in `smix run --json` and `run-summary.json`, on success or failure. A run that fails before its first step has an empty list. Each item has `step`, `layer`, `selector`, `pass` and `outcome` (`hit`, `missed` or `failed`). Hits and layer failures name the layer, selector and pass. Misses, including optional skips, have null layer and selector and the number of passes walked. The console reports each outcome, and `--debug-output` includes the object in `steps[]` without `step`. Chain taps and `smix_assert_visible` return it in structured MCP results or error `data`.
 - **A command that reads back a setting it wrote says where it read it,
   as `after.read`.** `sim orientation` and `window-size` say

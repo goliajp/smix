@@ -296,6 +296,14 @@ to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
 The other tools read once and have no `lookedMs` here.
 
+`smix_launch_app` and `smix_stop_app` answer at the first read that finds
+the app listed or gone, and nothing after it is read: a `verified: true`
+from them also carries `readOnce: true` in the structured result. An app
+that crashes a moment after it was listed, or that something starts again
+after it stopped, can undo it; on a simulator neither was seen in 20 and
+10 rounds read after the answer. The same flag on the CLI is described in
+[the CLI guide](05-cli.md).
+
 `verified: true` says what was read, and no more: each row below names the
 read. None of these tools reads back a setting it wrote itself; the
 commands that do (`smix sim orientation`, `sim settings`, `sim

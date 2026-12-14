@@ -259,18 +259,23 @@ for 0.5 s on end (once in the 3 s it was looked for): it has none`; `adb
 dumpsys activity said <app> was resumed and it did not stay so for 0.5 s
 on end (once in the 3 s it was looked for): <other> is resumed`.
 
-Ten read-backs read a state the device can undo after the answer. Eight
+Ten read-backs read a state the device can undo after the answer. Seven
 of them were read on a device after a `verified: true` to see whether it
-did. One seen undone within half a second reads until the state has
-stayed 0.5 s, like `sim launch` above; one undone later, or never seen
-undone in the rounds read, answers at the first look that reads what was
-asked and says so with `readOnce: true` beside `verified`. `window-size`
-was not read on a device; it answers at the first look and says so,
-because nothing has been seen to undo it. `sim wake` and `sim lock` were
-read in part, not enough to say which of the two they need: they answer
-at the first look and do not say so yet. A result with `readOnce: true`
-says the state was so at that look and no more: read again when a later
-step depends on it. A cell with `—` is a read the platform does not make.
+did. One, `system-popup-action` on Android, was seen undone within half a
+second and reads until the state has stayed 0.5 s, like `sim launch`
+above. The others answer at the first look that reads what was asked and
+say so with `readOnce: true` beside `verified`. Two were not read after a
+`verified: true`, and they too answer at the first look and say so:
+`window-size`, and `sim launch` with a runner up, where no launch was
+verified in the rounds read. `sim wake` and `sim lock` were read in part,
+not enough to say which of the two they need: they answer at the first
+look and do not say so yet. A result with `readOnce: true` says the state
+was so at that look and no more: read again when a later step depends on
+it. A cell with `—` is a read the platform does not make.
+
+On Android, when a later step depends on the keyboard being down and
+`hide-keyboard` came right after a tap on a field, read again: the
+keyboard was up at the first read after the answer in every such round.
 
 `system-popup-action` goes by the device's own platform, or by
 `--platform` where the device is not known. Given a `--runner-port` that
@@ -280,21 +285,23 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 
 | Read-back | iOS | Android | What can undo it | What was read |
 |---|---|---|---|---|
-| `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again | the keyboard did not come back within 2 s in 20 of 20 rounds on each platform (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later) |
+| `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again; on Android possibly also a keyboard that was still coming up when it was asked to go, which is not known | iOS: the keyboard did not come back within 2 s in 40 of 40 rounds, on two screens (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later). Android: hidden right after the tap that raised it, it was up at the first read after the answer in 10 of 10 rounds, six of which had answered `verified: true`, and the time between the answer and that read was not recorded; hidden after it had been up for 2 s, it stayed down for 2 s in 10 of 10 |
 | `window-size` | — | read once | the app or the system resizing the window again | not read: the emulator's app filled the display and has no window size to set |
-| `sim launch (runner up)` | — | read once | an app that hands over to another activity right after it starts | the app stayed resumed for 2 s in 20 of 20 rounds |
-| `smix_launch_app` | read once | — | an app that crashes a moment after it is listed as running | the app stayed listed for 2 s in 20 of 20 rounds |
-| `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: the popup was back within 237 ms in 5 of 7 rounds; iOS: an app asking again did not show it, 5 of 5 rounds |
-| `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform |
+| `sim launch (runner up)` | — | read once | the app crashing, or another activity coming in front after the launch was read | no verified launch was read: in 20 of 20 rounds the app had handed over to the settings before the answer, which was `verified: false` |
+| `smix_launch_app` | read once | — | an app that crashes a moment after it is listed as running | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
+| `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
+| `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
-| `sim wake / sim lock` | read once, not yet said | read once, not yet said | the screen timing out, a notification lighting it | read in part: on a simulator a lock held for 5 s in the 4 of 10 rounds that could be judged, with no control round; on an emulator a wake held for 10 s in 3 of 3 rounds, and the screen was never read locked after `sim lock`. Whether the state is undone is not known, and these results do not carry `readOnce` yet |
-| `sim accessibility (app side)` | read once | read once | an app that reads the setting once and keeps it | what the app read did not change within 5 s in 10 of 10 rounds on each platform |
-| `press-key (focus)` | read once | — | the app moving the focus again | tab moved the focus in 10 of 10 rounds and it did not move back within 2 s |
+| `sim wake / sim lock` | read once, not yet said | read once, not yet said | the screen timing out, a notification lighting it | read in part. iOS: a lock held at every look, the first 0.12 to 0.16 s after the answer, one every 0.2 s and the last at 4.9 s, in the 4 of 10 rounds that could be judged, with no control round. Android: a wake held for 9 s in 3 of 3 rounds, read every second; after `sim lock` the screen read `Asleep` or `Dozing` at every look of 10 rounds, the first 0.12 to 0.14 s after the answer, but the check also asked for a lock screen, which the emulator does not have, so those rounds were not judged. Whether the state is undone is not known, and these results do not carry `readOnce` yet |
+| `sim accessibility (app side)` | read once | read once | an app that reads the setting once and keeps it | what the app read did not change within 5 s in 10 of 10 rounds on each platform; the first look came 0.3 to 0.6 s after the answer on Android, with one every 0.2 s, and 1.1 to 2.0 s after it on iOS, with one every 1 to 2 s |
+| `press-key (focus)` | read once | — | the app moving the focus again | tab moved the focus in 10 of 10 rounds, return took it off the field in 10 of 10, and neither was undone within 2 s |
 
-A read never seen undone was read in 20 rounds (a state undone in more
-than about 14% of runs would have shown, at 95% confidence), in 10 (about
-26%) or, for `system-popup-action` on iOS, in 5 (about 45%). The runner's own answers carry the same flag: see
-[the wire format](wire-format.md).
+A read never seen undone was read in 40 rounds for `hide-keyboard` on iOS
+(a state undone in more than about 7% of runs would have shown, at 95%
+confidence), in 20 for `smix_launch_app` (about 14%), in 10 (about 26%)
+or, for `system-popup-action` on iOS, in 5 (about 45%). What happened
+between the answer and the first look was not seen. The runner's own
+answers carry the same flag: see [the wire format](wire-format.md).
 
 For `sim orientation`: on an emulator and on an iPhone or iPad that does not fold it
 answers `verified: true` only when the
