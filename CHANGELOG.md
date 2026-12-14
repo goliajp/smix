@@ -6,6 +6,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **For the library crates: `smix_usbmux::forward::ReadWrite` has a new
+  required method, `shutdown_write`,** which ends the sending side of a
+  connection so the far end reads end of stream. An implementation adds it.
+
 - **`smix_press_key` and `App::press_key_saying` read back what the runner
   saw after back, as `smix press-key back` does.** On either platform back
   goes through the runner's back, and `verified` is true when the runner
@@ -1727,6 +1731,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **The runner on a physical iPhone died with `Accept(24): Too many open
+  files` after a dozen or so flows.** The host reaches a phone's runner
+  through the port forward `runner up` starts, one tunnel per connection.
+  When the host closed a connection, the forward did not pass the close on,
+  so the runner, which keeps a connection open for its next request until
+  the client ends it, held one descriptor for every request it had ever
+  answered. The forward now ends the tunnel's sending side as soon as the
+  host's side closes, and the runner closes its end. A simulator's runner
+  is reached without the forward and was not affected. A forward started
+  by smix 26 or earlier keeps leaking until it is restarted: `smix runner
+  down --device <udid>`, then `smix runner up`.
 - **`runner up` on a physical iPhone stopped with `"SmixRunnerUITests"
   requires a provisioning profile`, whatever the team.** smix 26 passed the
   team and `-allowProvisioningUpdates` to `xcodebuild` and no signing
