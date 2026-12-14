@@ -542,8 +542,8 @@ smix run [FLAGS] <FLOW.yaml>
 | `--junit` | — | (off) | One JUnit XML document on stdout once every flow has run |
 | `--debug-output <DIR>` | — | (unset) | Per-step JSON as each step ends, on-fail screenshot/tree, and `run-summary.json` with every step's time (see "Where the time went") |
 | `--nodes <PATH>` | — | (unset) | Distributed run across machines; see below |
-| `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device` |
-| `--log-file <PATH>` | — | (none) | Tail this file as a source for `expect: signal` too (repeatable). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal |
+| `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device`. A physical iPhone or iPad is refused before the run (exit 2): smix has no way to read its log, and Console.app on this Mac does |
+| `--log-file <PATH>` | — | (none) | Tail this regular file as a source for `expect: signal` too (repeatable). It need not exist yet; a path that is there and is not a regular file (a fifo, a directory) is refused before the run (exit 2). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal |
 
 Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
@@ -618,6 +618,8 @@ shape every command's failure has, with `cause: "flow"` and `code:
 | `sim launch` | `--child-env` | anything but a simulator |
 | `sim terminate` | `--reclaim` | an Android phone |
 | `sim locale` | `--reboot` | an emulator |
+| `run` | `--app-log` | a physical iPhone or iPad |
+| `run` | `--log-file` | a path that is there and is not a regular file: a fifo, a directory, a socket, a device |
 | `sim settings`, `sim accessibility`, `sim locale` | a setting the platform does not have (`time-zone` on a simulator, `reduce-transparency` on an emulator); a value only the other platform takes (`appearance=auto` on a simulator) | the device's platform |
 
 The kind of a registered device is read from its record, so these are

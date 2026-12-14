@@ -1774,6 +1774,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as it is and its warning names how to have it stopped first. A simulator
   and an Android device stop the app as before. Rust API: `App::terminate`
   returns `Option<String>`, the warning when the stop was not read back.
+- **`smix run --app-log` on a physical iPhone or iPad ran, read nothing,
+  and failed every `expect: signal` as a line never seen.** The app's log
+  was read with `simctl spawn <udid> log stream`, which cannot start for a
+  phone. The flag is now refused for a registered physical iPhone or iPad
+  before the run starts, as a usage error (exit 2, `cause: flow`), and the
+  sentence says what there is instead: Console.app on this Mac, with the
+  device chosen in its sidebar.
+- **`smix run --log-file` on a fifo, a directory, a socket or a device ran,
+  read nothing, and failed every `expect: signal` as a line never seen.** A
+  tail starts at the file's end, and only a regular file has one. A path
+  that is there and is not a regular file is now refused by name before the
+  run starts, as a usage error (exit 2, `cause: flow`). A file that does not
+  exist yet is tailed once it does, as before.
 - **The program `--app-log` reads the app's log from ended without a word
   when it failed, and was killed as soon as its output ended or held a
   line that was not UTF-8.** Its standard error went to `/dev/null`, so a

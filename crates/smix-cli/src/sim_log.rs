@@ -100,14 +100,18 @@ fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
 /// The sentence for a kind of device this command has no path to, or
 /// `None` for a kind it reads; the words are the platform table's.
 pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
-    match command_availability("log", kind)
-        .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
-    {
+    match refusal_cell(kind) {
         Availability::Works => None,
         Availability::RefusedByName { why, instead } => {
             Some(crate::sim_guard::refused_by_name(device, why, instead))
         }
     }
+}
+
+/// The platform table's cell for reading a log on `kind`.
+pub(crate) fn refusal_cell(kind: DeviceKind) -> Availability {
+    command_availability("log", kind)
+        .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {

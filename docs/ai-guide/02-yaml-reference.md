@@ -658,8 +658,12 @@ the run (`window:` narrows it). `smix run` reads:
   uid. Live matters: a query of the iOS log after the fact lags the write
   by seconds. When the program that reads it ends in failure, the run
   says so on standard error with its exit status and what it said there.
+  A physical iPhone or iPad is refused before the run: its log is read
+  through simctl on a simulator only, and devicectl has no verb that
+  reads one.
 - `--log-file <path>` (repeatable): a file tailed from the start of the run,
-  such as a dev server's log.
+  such as a dev server's log. It need not exist yet. A path that is there
+  and is not a regular file, such as a fifo, is refused before the run.
 - `--metro-log-url`: a Metro dev server, or a file.
 
 Every source feeds the same `expect: signal`, so one run can wait on the

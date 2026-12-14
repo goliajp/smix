@@ -41,6 +41,16 @@ fn declared() -> BTreeSet<String> {
         .collect()
 }
 
+/// Refusals whose command answers in another shape, each driven by the
+/// test file named beside it: `run` answers with one object a flow.
+const DRIVEN_ELSEWHERE: [(&str, &str); 2] = [
+    ("RunAppLog", "a_phone_s_app_log_is_refused_before_the_run"),
+    (
+        "RunLogFile",
+        "a_log_file_that_is_no_regular_file_is_refused_before_the_run",
+    ),
+];
+
 /// A command line for each refusal, and words its sentence has.
 pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
     let on = |device: &'static str, before: &[&'static str], after: &[&'static str]| {
@@ -221,13 +231,17 @@ fn sent(host: &Host) -> Vec<String> {
 fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
     let host = a_host("typed-for-another-kind");
     let table = lines();
-    let driven: BTreeSet<String> = table.iter().map(|(typed, ..)| typed.to_string()).collect();
+    let driven: BTreeSet<String> = table
+        .iter()
+        .map(|(typed, ..)| typed.to_string())
+        .chain(DRIVEN_ELSEWHERE.iter().map(|(typed, _)| typed.to_string()))
+        .collect();
     assert_eq!(
         driven,
         declared(),
         "a command line for each declared refusal"
     );
-    assert_eq!(declared().len(), 12);
+    assert_eq!(declared().len(), 14);
 
     // the premise: the emulator is registered and not running, so a value
     // it does take is refused for the device's state, which is not usage
@@ -341,8 +355,8 @@ fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     }
     // two sites build three of them (a permission of the other platform,
     // either way round; `sim register`'s prefix and its AVD), so the sites
-    // are two more than the twelve declared
-    assert_eq!(named.len(), 14, "{named:?}");
+    // are two more than the fourteen declared
+    assert_eq!(named.len(), 16, "{named:?}");
     let built: BTreeSet<String> = named.into_iter().map(|(_, variant)| variant).collect();
     assert_eq!(built, declared());
 }

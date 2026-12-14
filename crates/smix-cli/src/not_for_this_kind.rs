@@ -1,6 +1,6 @@
 //! A value typed on the command line that cannot apply to this kind of
-//! device: the command line is at fault, nothing has been sent, and the
-//! command exits as a usage error. A refusal decided from what the device
+//! device, or a path to this kind of file: the command line is at fault,
+//! nothing has been sent, and the command exits as a usage error. A refusal decided from what the device
 //! or a record says is not one of these.
 
 use crate::outcome::Failure;
@@ -9,7 +9,7 @@ use smix_error::{Cause, FailureCode};
 /// What a usage error exits with.
 const USAGE: u8 = 2;
 
-/// Each typed value smix refuses for the kind of device it was typed for.
+/// Each typed value smix refuses for the kind of device or file it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Typed {
     /// `sim permission`: a permission the other platform has.
@@ -24,6 +24,10 @@ pub(crate) enum Typed {
     LaunchChildEnv,
     /// `sim terminate --reclaim` for a phone.
     TerminateReclaim,
+    /// `run --app-log` for a physical iPhone or iPad.
+    RunAppLog,
+    /// `run --log-file` for a path that is there and is no regular file.
+    RunLogFile,
     /// `sim locale --reboot` for an emulator.
     LocaleReboot,
     /// A setting the device's platform does not have.

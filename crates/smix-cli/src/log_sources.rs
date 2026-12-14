@@ -1,5 +1,6 @@
 //! Signal sources a `smix run` reads beside `--metro-log-url`.
 
+use crate::not_for_this_kind::Typed;
 use std::path::PathBuf;
 
 #[derive(clap::Args, Debug, Clone, Default)]
@@ -11,9 +12,89 @@ pub struct LogSources {
     /// begins. Needs `--device`.
     #[arg(long = "app-log", default_value_t = false)]
     pub app_log: bool,
-    /// Tail this file as a signal source too (repeatable), beside the app's
+    /// Tail this regular file as a signal source too (repeatable), beside the app's
     /// log and `--metro-log-url`: a dev server's log, say. Every source
     /// feeds the same `expect: { signal }`.
     #[arg(long = "log-file")]
     pub log_files: Vec<PathBuf>,
+}
+
+impl LogSources {
+    /// A source typed for a run that cannot read it, refused before
+    /// anything runs.
+    pub(crate) fn refuse_for(&self, device: Option<&str>) -> Result<(), crate::CliError> {
+        self.refuse_unless_files()?;
+        self.refuse_app_log_for(device)
+    }
+
+    /// `--log-file` naming what is there and is not a regular file: a tail
+    /// seeks to the file's end, and only a regular file has one. A file
+    /// that is not there yet is tailed once it is.
+    fn refuse_unless_files(&self) -> Result<(), crate::CliError> {
+        for path in &self.log_files {
+            let Ok(found) = std::fs::metadata(path) else {
+                continue;
+            };
+            if !found.is_file() {
+                return Err(crate::CliError::not_for_this_kind(
+                    Typed::RunLogFile,
+                    format!(
+                        "--log-file tails a regular file from its end, and {} is {}\nInstead: \
+                         write the log to a regular file and name that; it need not exist yet",
+                        path.display(),
+                        kind_of(found.file_type())
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `--app-log` typed for a physical iPhone or iPad. The run reads an
+    /// iOS app's log with `simctl spawn`, which reaches only a simulator,
+    /// so a phone is refused before anything runs whatever `sim log` can
+    /// do there; only the words for why and what instead are the platform
+    /// table's. Refused here, a run does not go on to report every
+    /// `expect: signal` as a line never seen.
+    fn refuse_app_log_for(&self, device: Option<&str>) -> Result<(), crate::CliError> {
+        use smix_sdk::device_control::Availability;
+        use smix_simctl::registry::DeviceKind;
+
+        let Some(device) = device.filter(|_| self.app_log) else {
+            return Ok(());
+        };
+        match crate::device_kind_of(device) {
+            DeviceKind::PhysicalIos => {}
+            DeviceKind::Simulator | DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
+                return Ok(());
+            }
+        }
+        let said = match crate::sim_log::refusal_cell(DeviceKind::PhysicalIos) {
+            Availability::RefusedByName { why, instead } => format!("{why}\nInstead: {instead}"),
+            Availability::Works => format!(
+                "the run reads an iOS app's log with `simctl spawn`, which reaches only a \
+                 simulator\nInstead: read it with `smix sim log --device {device}`"
+            ),
+        };
+        Err(crate::CliError::not_for_this_kind(
+            Typed::RunAppLog,
+            format!(
+                "--app-log reads the app's own log on its device, and {device} is a physical \
+                 iPhone or iPad: {said}"
+            ),
+        ))
+    }
+}
+
+fn kind_of(found: std::fs::FileType) -> &'static str {
+    use std::os::unix::fs::FileTypeExt;
+    if found.is_dir() {
+        "a directory"
+    } else if found.is_fifo() {
+        "a fifo (a named pipe)"
+    } else if found.is_socket() {
+        "a socket"
+    } else {
+        "a device"
+    }
 }

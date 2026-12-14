@@ -75,10 +75,10 @@ pub(crate) async fn run_sequential(
         })
     })?;
     let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
+    log_sources.refuse_for(device.as_deref())?;
     fence::refuse_if_outside(udid.as_deref()).await?;
-    // Announce the run before it starts, and hold the device for
-    // as long as this command lasts — every flow, every retry.
-    // Released when this binding goes out of scope.
+    // Announce the run, and hold the device for as long as this command
+    // lasts (every flow, every retry) until this binding goes out of scope.
     let _run_lease = hold_run_lease(udid.as_deref())?;
     // No placeholder default: run_flow resolves the app from the
     // flow's own appId when the flag is absent. The literal
