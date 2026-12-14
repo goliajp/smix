@@ -6,6 +6,12 @@
 //! some seconds. `sim boot` used to start another emulator of the same
 //! AVD, and `sim shutdown` exited 1 while the process kept the machine's
 //! device budget.
+//!
+//! Each run here that stays away waits the real 30 s. The wait itself is
+//! read on tokio's paused clock, and the refusals of a shutdown (no
+//! record, another holder, another process on the pid) against a ledger,
+//! in the binary's own tests; the one with no ledger is also said whole by
+//! a run in `an_emulator_adb_does_not_list_is_said_whole`.
 
 use super::a_boot_is_said_last::boots_then;
 use super::a_device_change_is_read_back::{Host, result};
@@ -25,15 +31,12 @@ pub(super) struct Away {
     pub(super) avd: String,
     pub(super) serial: String,
     pub(super) emulator: Child,
-    others: Vec<Child>,
 }
 
 impl Drop for Away {
     fn drop(&mut self) {
-        for child in std::iter::once(&mut self.emulator).chain(self.others.iter_mut()) {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        let _ = self.emulator.kill();
+        let _ = self.emulator.wait();
     }
 }
 
@@ -86,7 +89,6 @@ impl Away {
             avd,
             serial,
             emulator,
-            others: Vec::new(),
         }
     }
 
@@ -167,26 +169,6 @@ impl Away {
     fn shutdown(&self) -> Output {
         self.run(&["sim", "shutdown", "--device", &self.alias, "--json"])
     }
-
-    /// The refusal: exit 1, one object, and the process still running.
-    fn refused(&mut self, out: &Output) -> String {
-        assert_eq!(out.status.code(), Some(1), "{}", text(out));
-        let said = object(out, "smix sim shutdown --json");
-        assert_eq!(said["ok"], false, "{said}");
-        // a ledger, a holder or a process table of this machine's
-        assert_eq!(said["cause"], "host", "{said}");
-        assert!(
-            self.emulator_runs(),
-            "the process was ended by a shutdown that refused: {}",
-            text(out)
-        );
-        let why = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert!(
-            why.contains(&format!("pid {}", self.pid())) && why.contains(&self.avd),
-            "the refusal does not name the AVD and the process: {why}"
-        );
-        why
-    }
 }
 
 fn nothing_listed(_: &Host, _: &str) -> String {
@@ -224,86 +206,6 @@ fn a_shutdown_ends_the_process_smix_started_and_says_how() {
         serde_json::json!({ "endedBy": "process", "pid": pid, "snapshotSaved": false }),
         "{said}"
     );
-}
-
-#[test]
-fn a_shutdown_without_a_record_of_the_process_ends_nothing() {
-    let mut cases = 0;
-    for (tag, port, recorded) in [("no-ledger", 5904, false), ("no-process", 5906, true)] {
-        let mut away = Away::new(tag, port, nothing_listed);
-        if recorded {
-            // the ledger a smix that kept no process identity wrote
-            away.booted_by_smix(None);
-        }
-        let out = away.shutdown();
-        let why = away.refused(&out);
-        assert!(
-            why.contains("no record that smix started this process"),
-            "{tag}: {why}"
-        );
-        assert_eq!(away.says_smix_booted_it(), recorded, "{tag}");
-        cases += 1;
-    }
-    assert_eq!(cases, 2);
-}
-
-/// The identity of `child` once its command line reads `cmd`. Linux hands
-/// the parent back while the child still shows the parent's command line,
-/// and an identity read then names this test binary as the holder.
-fn identity_once_it_reads(child: &Child, cmd: &str) -> ProcIdentity {
-    let until = Instant::now() + Duration::from_secs(10);
-    loop {
-        let read = smix_lease::holder::identify_checked(child.id())
-            .expect("the process table answers")
-            .expect("the child is running");
-        if read.cmd == cmd {
-            return read;
-        }
-        assert!(
-            Instant::now() < until,
-            "the child never showed its command line: {read:?}"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-#[test]
-fn a_shutdown_is_refused_while_another_live_process_holds_the_emulator() {
-    let mut away = Away::new("held", 5908, nothing_listed);
-    away.booted_by_smix(Some(away.process()));
-    let holder = Command::new("sleep")
-        .arg("300")
-        .spawn()
-        .expect("sleep runs");
-    let held_by = identity_once_it_reads(&holder, "sleep 300");
-    away.others.push(holder);
-    store::set_holder(&away.leases(), &away.serial, held_by.clone()).expect("writable");
-    let out = away.shutdown();
-    let why = away.refused(&out);
-    // the whole sentence: a note about the ledger names the holder too
-    assert!(
-        why.contains(&format!(
-            "{} is held by pid {} (`sleep 300`), which is still alive, so nothing was ended",
-            away.serial, held_by.pid
-        )),
-        "the refusal does not name the holder: {why}"
-    );
-    assert!(away.says_smix_booted_it());
-}
-
-#[test]
-fn a_shutdown_ends_nothing_when_the_pid_is_another_process_than_the_one_recorded() {
-    let mut away = Away::new("reused", 5910, nothing_listed);
-    let mut recorded = away.process();
-    recorded.started_at = "Thu Jan  1 00:00:00 2026".into();
-    away.booted_by_smix(Some(recorded));
-    let out = away.shutdown();
-    let why = away.refused(&out);
-    assert!(
-        why.contains("is not the process smix recorded starting"),
-        "{why}"
-    );
-    assert!(away.says_smix_booted_it());
 }
 
 /// Write `marker` after `after`, as a guest that came back to adb.

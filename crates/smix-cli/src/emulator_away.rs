@@ -16,10 +16,12 @@ use smix_lease::holder::{self, Refusal};
 use smix_lease::{Lease, ProcIdentity, Resource};
 use smix_runner_wire::ReadValue;
 use smix_simctl::registry::{DeviceKind, EmulatorAddress, RegisteredSim, Unanswering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 mod end;
 use end::{end, still_there};
+#[cfg(test)]
+mod after_the_wait_tests;
 
 /// How long an emulator that left adb is given to return.
 const RETURN_WAIT: Duration = Duration::from_secs(30);
@@ -87,17 +89,30 @@ async fn after_the_wait(sim: &RegisteredSim, first: EmulatorAddress) -> Emulator
     }
     eprintln!("{}", waiting_for(avd, seen));
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let until = Instant::now() + RETURN_WAIT;
+    let last = wait_for_return(first, || {
+        smix_target::Host::open(&cwd).emulator_address(sim)
+    })
+    .await;
+    // this command's own look was taken before the wait
+    crate::host::forget();
+    last
+}
+
+/// `look` once a [`POLL`] until it reads the emulator back or
+/// [`RETURN_WAIT`] has passed on tokio's clock; the last read either way.
+async fn wait_for_return(
+    first: EmulatorAddress,
+    mut look: impl FnMut() -> EmulatorAddress,
+) -> EmulatorAddress {
+    let until = tokio::time::Instant::now() + RETURN_WAIT;
     let mut last = first;
-    while Instant::now() < until {
+    while tokio::time::Instant::now() < until {
         tokio::time::sleep(POLL).await;
-        last = smix_target::Host::open(&cwd).emulator_address(sim);
+        last = look();
         if !away(&last) {
             break;
         }
     }
-    // this command's own look was taken before the wait
-    crate::host::forget();
     last
 }
 
@@ -163,20 +178,50 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         | EmulatorAddress::NotRunning { .. }
         | EmulatorAddress::NoIdentityRecorded { .. } => return Ok(None),
     };
-    let named = format!(
-        "{device} names the AVD `{avd}`, whose emulator process is running (pid {pid}) and \
-         adb lists no device for it {}s after smix began waiting",
-        RETURN_WAIT.as_secs()
-    );
-    // each refusal below is a ledger, a holder or a process of this machine's
-    let refuse = |why: String| CliError::host(format!("{named}. {why}"));
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
-    let lease = smix_lease::store::read(&leases, &serial).map_err(|e| {
+    let recorded = to_end(device, &avd, pid, &serial, &leases)?;
+    let signal = end(&recorded).map_err(|why| refusal(device, &avd, pid, why))?;
+    println!(
+        "shutdown: {serial}: emulator process {pid} ended with {signal}; adb did not list \
+         it, so no snapshot was saved"
+    );
+    crate::sim_shutdown::forget_the_boot(&serial);
+    crate::sim_shutdown::end_the_keeper(&serial);
+    let verified = read_gone(&recorded, &serial).await;
+    Ok(Some(Ended {
+        serial,
+        pid,
+        verified,
+    }))
+}
+
+/// A refusal to end the process `pid`: what was seen after the wait, then
+/// `why`. Each refusal is a ledger, a holder or a process of this machine's.
+fn refusal(device: &str, avd: &str, pid: u32, why: String) -> CliError {
+    CliError::host(format!(
+        "{device} names the AVD `{avd}`, whose emulator process is running (pid {pid}) and \
+         adb lists no device for it {}s after smix began waiting. {why}",
+        RETURN_WAIT.as_secs()
+    ))
+}
+
+/// The process to end for `device` once the wait is over: the one the
+/// ledgers in `leases` say smix started as `avd`'s emulator, still alive as
+/// `pid`, and that no other live process holds.
+fn to_end(
+    device: &str,
+    avd: &str,
+    pid: u32,
+    serial: &str,
+    leases: &smix_lease::store::LeaseDir,
+) -> Result<ProcIdentity, CliError> {
+    let refuse = |why: String| refusal(device, avd, pid, why);
+    let lease = smix_lease::store::read(leases, serial).map_err(|e| {
         refuse(format!(
             "The ledger of {serial} could not be read ({e}), so nothing was ended."
         ))
     })?;
-    let Some(recorded) = lease.as_ref().and_then(|l| started_by_smix(l, &avd)) else {
+    let Some(recorded) = lease.as_ref().and_then(|l| started_by_smix(l, avd)) else {
         return Err(refuse(
             "This machine's ledger has no record that smix started this process, so nothing \
              was ended: whoever started it stops it."
@@ -184,7 +229,7 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         ));
     };
     // ending the process ends whatever runs on the device
-    holder_allows(&serial, holder::foreign_holder(&leases, &serial)).map_err(&refuse)?;
+    holder_allows(serial, holder::foreign_holder(leases, serial)).map_err(&refuse)?;
     let live = holder::probe_checked(recorded).map_err(|e| {
         refuse(format!(
             "The process table could not be read ({e}), so nothing was ended."
@@ -197,19 +242,7 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
             recorded.pid, recorded.started_at
         )));
     }
-    let signal = end(recorded).map_err(&refuse)?;
-    println!(
-        "shutdown: {serial}: emulator process {pid} ended with {signal}; adb did not list \
-         it, so no snapshot was saved"
-    );
-    crate::sim_shutdown::forget_the_boot(&serial);
-    crate::sim_shutdown::end_the_keeper(&serial);
-    let verified = read_gone(recorded, &serial).await;
-    Ok(Some(Ended {
-        serial,
-        pid,
-        verified,
-    }))
+    Ok(recorded.clone())
 }
 
 /// The process the ledger says smix started as this AVD's emulator.
