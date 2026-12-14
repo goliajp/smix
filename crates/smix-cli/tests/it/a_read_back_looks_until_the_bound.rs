@@ -78,7 +78,14 @@ pub(super) fn popups(listed: &[(&str, &str)]) -> Answer {
 #[test]
 fn a_popup_still_listed_at_the_first_look_is_looked_for_again() {
     let m = machine("popup-leaving");
-    let args = ["system-popup-action", "popup-1", "allow"];
+    // on iOS the first look that reads it gone is the last
+    let args = [
+        "system-popup-action",
+        "popup-1",
+        "allow",
+        "--platform",
+        "ios",
+    ];
     let camera = [("popup-1", "Allow camera?")];
     let (port, asked) = runner(
         &[

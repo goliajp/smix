@@ -11,6 +11,7 @@ crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	
 crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	The keyboard remained visible at the end of the wait.
 crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	The key did not produce a readable change of focus.
 crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	A device button or back pressed as a key has no read-back, with or without a keyboard state.
+crates/smix-cli/src/act/popups.rs	differs	D	device	ReadValue::flag(true)	verified = Verified::differs(smix_error::Cause::Device, ReadValue::flag(true), why);	The popup was read gone after the press and was listed again within 0.5 s.
 crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	The landing check found a missed target, accepted under the explicit warning switch.
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	The landing check could not establish where the touch landed.
 crates/smix-cli/src/act/read_back.rs	unread	by-design	-	-	Verified::unread(	OCR found a text frame without an element in the accessibility tree.

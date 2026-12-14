@@ -27,7 +27,7 @@ fn turned(orientation: &str) -> (&'static str, super::plain_runner::Answer) {
 /// runner answers `/coordinate-space` with `reads` in that order and the
 /// last of them from then on: what it printed, how long it took, and the
 /// reads of the orientation it made after the turn.
-fn turned_to_portrait(name: &str, reads: &[&str]) -> (Value, Duration, usize) {
+pub(super) fn turned_to_portrait(name: &str, reads: &[&str]) -> (Value, Duration, usize) {
     let host = Host::new(name);
     // one screen: a simulator that does not fold takes the runner's turn
     host.xcrun(&format!(

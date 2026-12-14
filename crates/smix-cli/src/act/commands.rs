@@ -364,11 +364,14 @@ pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActE
         None => println!("keyboard hidden"),
     }
     let (after, verified) = keyboard_left(d.as_ref(), LEAVES_WITHIN).await;
-    let result = changes::HIDE_KEYBOARD.done(acted_on(), verified);
-    match after {
-        Some(after) => result.after(&after),
-        None => result,
-    }
-    .print();
+    changes::HIDE_KEYBOARD
+        .done(acted_on(), verified)
+        // a bare port is driven as iOS whatever is there, and either platform reads once
+        .read_at_on(
+            crate::outcome::read_once::ReadOnceAt::HideKeyboard,
+            platform,
+        )
+        .after_read(after.as_ref())
+        .print();
     Ok(())
 }

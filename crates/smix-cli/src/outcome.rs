@@ -7,6 +7,7 @@ pub(crate) mod failure;
 pub(crate) mod held;
 pub(crate) mod looked;
 pub(crate) mod read_from;
+pub(crate) mod read_once;
 pub(crate) mod result;
 pub(crate) mod unparsed;
 pub(crate) mod verified;
@@ -78,8 +79,7 @@ pub(crate) fn exit(ran: ExitCode) -> ExitCode {
     EXIT_ASKED.exit(ran)
 }
 
-/// `cli` with `--json` on every leaf command that does not declare one,
-/// [`NO_JSON`] excepted.
+/// `cli` with `--json` on every leaf command that does not declare one, [`NO_JSON`] excepted.
 pub(crate) fn with_json_everywhere(cli: clap::Command) -> clap::Command {
     fn walk(cmd: clap::Command, path: &str) -> clap::Command {
         if cmd.has_subcommands() {

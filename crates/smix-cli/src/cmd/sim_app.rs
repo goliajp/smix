@@ -30,9 +30,17 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 sim_launch::launch(&simctl, &device, &bundle_id, &child_env, &launch_args).await?;
             let acted_on = sim_read_back::device(&device, &launched.id);
             match launched.read {
-                Ok(through) => changes::SIM_LAUNCH
-                    .done(acted_on, Verified::read_as_asked(&through))
-                    .after(&fields!({ "running": bundle_id, "readThrough": through })),
+                Ok(through) => {
+                    let read = changes::SIM_LAUNCH
+                        .done(acted_on, Verified::read_as_asked(&through))
+                        .after(&fields!({ "running": bundle_id, "readThrough": through }));
+                    // the window list is read until it has the app, and not after
+                    if through == crate::sim_launch::RUNNER_WINDOW_LIST {
+                        read.read_at(crate::outcome::read_once::ReadOnceAt::SimLaunchWithRunner)
+                    } else {
+                        read
+                    }
+                }
                 Err(not) => changes::SIM_LAUNCH.done(acted_on, not.into()),
             }
             .looked(launched.looked)

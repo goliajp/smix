@@ -79,6 +79,9 @@ async fn window_listed(
     window_list_says(id, app, port).await
 }
 
+/// What `readThrough` says of the runner's window list.
+pub(crate) const RUNNER_WINDOW_LIST: &str = "the runner's window list";
+
 /// The runner's window list, waited on until it has the app, with how
 /// long the wait looked; a read that failed has no time, as in
 /// [`looked::apart`].
@@ -106,9 +109,7 @@ async fn window_list_says(
         ),
         Ok((Err(NotListed::Unread(why)), _)) => (Err(Unverified::unread(why)), None),
         Ok((listed, took)) => (
-            listed
-                .map_err(not_listed)
-                .map(|()| "the runner's window list"),
+            listed.map_err(not_listed).map(|()| RUNNER_WINDOW_LIST),
             Some(took),
         ),
     }

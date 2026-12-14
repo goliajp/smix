@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::not_for_this_kind::Typed;
+use crate::outcome::read_once::ReadOnceAt;
 use crate::outcome::{Verified, changes};
 use crate::sim_read_back;
 use smix_error::Cause;
@@ -40,6 +41,7 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
                 sim_read_back::device(&args.device, &serial),
                 Verified::read_as_asked(&running),
             )
+            .read_at(ReadOnceAt::SimTerminateReclaim)
             .print();
         return Ok(());
     }
@@ -60,6 +62,11 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let (verified, took) = sim_read_back::stopped(kind, &udid, app).await;
     changes::SIM_TERMINATE
         .done(sim_read_back::device(&args.device, &udid), verified)
+        .read_at(if args.reclaim {
+            ReadOnceAt::SimTerminateReclaim
+        } else {
+            ReadOnceAt::SimTerminate
+        })
         .looked(took)
         .print();
     Ok(())

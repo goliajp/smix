@@ -11,6 +11,8 @@ use std::time::Duration;
 // tokio's clock, so a test that pauses time moves the bound with it
 use tokio::time::Instant;
 
+mod read_once;
+pub use read_once::{Platform, ReadOnceAt, ReadRule};
 mod stays;
 pub use stays::{STAYS, Stayed, and_did_not_stay, until_it_stays};
 mod unverified;

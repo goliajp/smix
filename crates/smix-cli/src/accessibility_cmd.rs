@@ -9,7 +9,7 @@ use smix_error::Cause;
 use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 
-use crate::outcome::looked;
+use crate::outcome::{looked, read_once::ReadOnceAt};
 use crate::settings_cmd::key::{Key, Platform, Value};
 use crate::settings_cmd::miss::{self, Miss};
 
@@ -202,8 +202,7 @@ fn read_only_said(
     ))
 }
 
-/// The result of changing switches: all of them as read before and
-/// after, what an app reads beside the ones after, and what was missed.
+/// The result of changing switches: before, after with what an app reads, and what was missed.
 fn said(
     device: crate::outcome::Device,
     before: &BTreeMap<Key, Value>,
@@ -212,7 +211,7 @@ fn said(
     missed: &[Miss],
 ) -> crate::outcome::Outcome {
     let mut now = switches(read);
-    now.insert("app".into(), app.unwrap_or(serde_json::Value::Null));
+    now.insert("app".into(), app.clone().unwrap_or(serde_json::Value::Null));
     crate::outcome::changes::SIM_ACCESSIBILITY
         .done(
             Some(device),
@@ -220,6 +219,7 @@ fn said(
         )
         .before(&switches(before))
         .after(&now)
+        .read_at(app.map(|_| ReadOnceAt::AccessibilityAppSide))
 }
 
 /// The switches and the text size as the JSON fields this command prints.

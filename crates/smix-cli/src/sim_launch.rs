@@ -8,6 +8,7 @@ use crate::not_for_this_kind::Typed;
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
 mod read_back;
+pub(crate) use read_back::RUNNER_WINDOW_LIST;
 use read_back::read_back;
 
 /// A launch that was carried out.

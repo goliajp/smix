@@ -2,6 +2,7 @@
 //! what was asked, and whether what it changed was read back.
 
 use super::changes::{Read, ReadInPart, Unread};
+use super::read_once::ReadOnce;
 pub(crate) use super::verified::Verified;
 use super::{ExitAsked, Fields};
 use serde::Serialize;
@@ -12,6 +13,7 @@ use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+mod once;
 mod read_at;
 
 /// The device a command acted on.
@@ -51,6 +53,9 @@ pub(crate) struct Outcome {
     /// How long the read back looked, when it read the device again until
     /// what was asked held, the read settled or the bound passed.
     looked: Option<Duration>,
+    /// The read-back whose answer can be undone, when one was made, and
+    /// its platform where the command knows it without a device.
+    read_once: Option<ReadOnce>,
     /// The command's own text already says the change was not verified.
     noted: bool,
     /// The fields the command printed before it had a result, beside it.
@@ -58,8 +63,8 @@ pub(crate) struct Outcome {
 }
 
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 9] = [
-    "ok", "cause", "device", "verb", "before", "after", "verified", "why", "lookedMs",
+const RESULT_FIELDS: [&str; 10] = [
+    "ok", "cause", "device", "verb", "before", "after", "verified", "why", "lookedMs", "readOnce",
 ];
 
 impl Serialize for Outcome {
@@ -79,6 +84,10 @@ impl Serialize for Outcome {
         result.serialize_entry("after", &self.after)?;
         result.serialize_entry("verified", &verified)?;
         result.serialize_entry("why", &why)?;
+        let kind = self.device.as_ref().map(|d| d.kind);
+        if verified && super::read_once::says(self.read_once, kind) {
+            result.serialize_entry("readOnce", &true)?;
+        }
         if let Some(took) = self.looked {
             let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
             result.serialize_entry("lookedMs", &ms)?;
@@ -113,6 +122,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         read_from: None,
         verified,
         looked: None,
+        read_once: None,
         noted,
         own: Object::new(),
     }

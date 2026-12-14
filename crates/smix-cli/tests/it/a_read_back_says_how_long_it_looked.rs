@@ -185,6 +185,15 @@ pub(super) fn result_keys_as<'a>(said: &'a serde_json::Value, looked: Looked) ->
         }
     };
     looked_aside(said, &mut keys, looks);
+    // which results carry it is held by the_read_once_table_names_what_can_undo_it
+    if let Some(once) = said.get("readOnce") {
+        assert_eq!(once, true, "readOnce is there only as true: {said}");
+        assert_eq!(
+            said["verified"], true,
+            "readOnce beside verified: false: {said}"
+        );
+        keys.retain(|key| *key != "readOnce");
+    }
     keys
 }
 

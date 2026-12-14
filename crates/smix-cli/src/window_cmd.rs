@@ -7,6 +7,7 @@ use smix_input::WindowSize;
 use smix_runner_wire::ReadValue;
 
 use crate::act::driver_for;
+use crate::outcome::read_once::ReadOnceAt;
 use crate::outcome::{Verified, changes, fields};
 use crate::platform::RunPlatform;
 use crate::runner_target::{acted_on, runner_client};
@@ -59,18 +60,20 @@ pub async fn cmd_window_size(
         same_px,
         ReadValue::of(serde_json::json!({ "widthDp": got.width_dp, "heightDp": got.height_dp })),
     );
-    sized(acted_on(), got, verified).print();
+    sized(acted_on(), platform, got, verified).print();
     Ok(())
 }
 
 /// The result of a resize, with the size the window read back at.
 fn sized(
     device: Option<crate::outcome::Device>,
+    platform: Platform,
     got: WindowSize,
     verified: Verified,
 ) -> crate::outcome::Outcome {
     changes::WINDOW_SIZE
         .done(device, verified)
+        .read_at_on(ReadOnceAt::WindowSize, platform)
         .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
 }
 
@@ -133,7 +136,7 @@ mod tests {
                                     serde_json::json!({ "widthDp": got.width_dp, "heightDp": got.height_dp }),
                                 ),
                             );
-                            sized(device, got, verified)
+                            sized(device, Platform::Android, got, verified)
                         });
                         built += 1;
                         as_asked += usize::from(yes);

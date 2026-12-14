@@ -1,4 +1,5 @@
 use super::*;
+use crate::outcome::read_once::ReadOnceAt;
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, fields};
 use smix_driver::key_route::KeyAsked;
@@ -70,6 +71,7 @@ fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
     };
     let read = changes::PRESS_KEY
         .read(device, verified)
+        .read_at_on(ReadOnceAt::PressKeyFocus, Platform::Ios)
         .looked(pressed.looked)
         .before(&fields!({ "focused": before.focused }));
     match pressed.after_state() {
