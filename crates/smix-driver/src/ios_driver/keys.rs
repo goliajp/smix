@@ -290,28 +290,20 @@ impl IosDriver {
         self
     }
 
-    /// Press `asked`, and say how it was sent and what had focus before
-    /// and after. `typed` is the key as the caller named it, and how a
-    /// refusal names it.
+    /// Press `asked`, and say how it was sent and what had focus before and after. `typed` is
+    /// the key as the caller named it, and how a refusal names it.
     ///
     /// The key goes where the device's keyboard state says
     /// ([`crate::key_route::route`]); a press never connects a keyboard.
-    /// back is refused: [`IosDriver::back_saying`] presses it and gives what
-    /// the runner saw after it, which a [`KeyPressed`] has no place for.
+    /// back is refused: [`IosDriver::back_saying`] reads what the runner saw.
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,
         typed: &str,
     ) -> Result<KeyPressed, ExpectationFailure> {
         if *asked == KeyAsked::Key(KeyName::Back) {
-            return Err(not_pressed(
-                smix_error::Cause::Flow,
-                format!(
-                    "pressing {typed}: back is pressed with back_saying or press_key_read, which \
-                     read what the runner saw of the screen after it; a key's answer has no \
-                     place for that, so back is not pressed here"
-                ),
-            ));
+            let why = format!("pressing {typed}: {}", key_asks::BACK_REFUSED);
+            return Err(not_pressed(smix_error::Cause::Flow, why));
         }
         self.press(asked, typed, true).await
     }

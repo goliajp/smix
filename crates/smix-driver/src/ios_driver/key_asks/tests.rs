@@ -50,6 +50,15 @@ fn of_the_keys_only_tab_and_return_ask_that_the_focus_moves() {
     // every key is in one of the two, and each why names a kind of key
     assert_eq!(focus.len() + nothing.len(), KeyName::ALL.len());
     assert_eq!(nothing.len(), 12);
+    let buttons = nothing
+        .iter()
+        .filter(|(_, why)| *why == DEVICE_BUTTON)
+        .count();
+    assert_eq!(buttons, 4, "home, lock and the two volume buttons");
+    assert!(
+        nothing.contains(&(KeyName::Back, BACK_AS_KEY)),
+        "{nothing:?}"
+    );
     for (key, why) in &nothing {
         assert!(why.contains("has no read-back: "), "{key}: {why}");
     }
