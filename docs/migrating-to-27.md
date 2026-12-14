@@ -847,6 +847,25 @@ under the keys. Put the keyboard away first (`hideKeyboard`, `smix
 hide-keyboard`). A key or a suggestion is touched as before, and so is a
 point (`tap point:…`, the SDK's `tap_at_coord`), wherever it falls.
 
+### `setOrientation` on an iPhone or iPad reads the orientation back
+
+In 26 the flow step `setOrientation` on an iPhone or iPad that does not
+fold set the device's orientation, waited 0.2 s and passed without reading
+anything. In 27 the runner reads the orientation back for up to 3 s, and
+a step whose device reported another orientation fails with
+`DRIVER_ERROR` (exit 1), the message naming the orientation reported. The
+read is of the device's orientation, the value the runner has just set,
+not of the app's layout: a flow against an app that only lays out
+portrait passes as before. A flow that needs the app to have turned
+asserts on something the turned layout shows.
+
+The iOS runner's `/set-orientation` answer gains `orientation` and
+`read`; a host reads `read` as optional. In Rust,
+`smix_runner_client::RunnerTransportError::Refused` has a second field,
+`saw: Option<String>`, the orientation reported for a turn; code that
+builds the variant adds `saw: None`, and a pattern that names its fields
+adds `saw` or `..`.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A

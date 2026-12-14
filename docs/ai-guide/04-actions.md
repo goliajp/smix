@@ -768,7 +768,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - setOrientation: PORTRAIT
 ```
 
-- iOS: the runner sets `XCUIDevice.shared.orientation`. On an iPhone or iPad that does not fold the step reads nothing afterwards, so a step that passed says the turn was sent; `smix sim orientation` reads the orientation and says `verified`.
+- iOS: the runner sets `XCUIDevice.shared.orientation` and reads it back for up to 3 s. On an iPhone or iPad that does not fold, a step that passed says the device reported the orientation asked for; a step whose device reported another one fails and names it. What is read is the device's orientation, the value the runner has just set, not the app's layout: an app that only lays out portrait stays portrait and the step still passes. `smix sim orientation` reports whether the app turned as `after.appTurned`.
 - iOS foldable simulator (iPhone Duo): it ignores `XCUIDevice.orientation`, folded or not, so smix turns it the way Device Hub's orientation picker does and waits until the device reads the new orientation back. The orientation is measured against the lit screen. Folded, `PORTRAIT_UPSIDE_DOWN` cannot be reached; unfolded, `LANDSCAPE_LEFT` cannot. Either one is refused by name rather than ignored.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.

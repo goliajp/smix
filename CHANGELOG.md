@@ -6,6 +6,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`setOrientation` on an iPhone or iPad reads the device's orientation
+  back.** The iOS runner's `/set-orientation` reads
+  `XCUIDevice.shared.orientation` until it is the one asked for, for up to
+  3 s, in place of a fixed 0.2 s wait, and answers `{ok, orientation,
+  read}`. A step whose device reported another orientation fails, naming
+  it; it read nothing and passed in 26. The read is of the device's
+  orientation, not the app's layout, so an app that only lays out portrait
+  still passes. Wire: `orientation` and `read` are new on the iOS answer;
+  the host reads `read` as optional, and an older runner's answer reads as
+  before. The route's longest wait is 3000 ms on iOS. Rust API:
+  `smix_runner_client::RunnerTransportError::Refused` gains
+  `saw: Option<String>`, which carries the orientation reported.
+
 - **`smix sim notification tap --app` waits for the specified app's delivery
   record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by
   default. When only a same-title banner appears, the command fails at

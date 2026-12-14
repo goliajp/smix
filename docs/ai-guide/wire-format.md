@@ -426,6 +426,24 @@ than quietly photographing the screen with something else.
 Body: `{ bundle: string }` — sends to system `XCUIApplication(bundleId).activate()`.
 Response: `{ ok: bool }`
 
+### `POST /set-orientation`
+
+Body: `{ orientation: "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight" }`
+Response (iOS): `{ ok: bool, orientation: string, read?: string }`
+
+The iOS runner sets `XCUIDevice.shared.orientation` and reads it back until
+it is the one asked for, for up to 3 s; the last read started after that
+time is the answer. `orientation` is what was asked and `read` what the
+device reported, in the same names (plus `faceUp`, `faceDown`, `unknown`);
+`ok` is whether they are equal. This is the device's orientation, the
+value the route has just set, not the app's layout. An answer with no
+`read` is `{ ok: false }` from a runner where XCUITest raised or the
+platform has no orientation, or comes from a runner older than 27.0.0;
+the host reads `read` as optional.
+
+The Android runner answers `{ ok, status, orientation, rotation }`, and
+on `ok: false` `error: "rotation_did_not_take"` and `saw`.
+
 ### `GET /system-popups`
 
 Response: `{ popups: [{ id, type, source, title, body, buttons: [{ id,

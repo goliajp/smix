@@ -2967,7 +2967,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - setOrientation: PORTRAIT
 ```
 
-- iOS: the runner sets `XCUIDevice.shared.orientation`. On an iPhone or iPad that does not fold the step reads nothing afterwards, so a step that passed says the turn was sent; `smix sim orientation` reads the orientation and says `verified`.
+- iOS: the runner sets `XCUIDevice.shared.orientation` and reads it back for up to 3 s. On an iPhone or iPad that does not fold, a step that passed says the device reported the orientation asked for; a step whose device reported another one fails and names it. What is read is the device's orientation, the value the runner has just set, not the app's layout: an app that only lays out portrait stays portrait and the step still passes. `smix sim orientation` reports whether the app turned as `after.appTurned`.
 - iOS foldable simulator (iPhone Duo): it ignores `XCUIDevice.orientation`, folded or not, so smix turns it the way Device Hub's orientation picker does and waits until the device reads the new orientation back. The orientation is measured against the lit screen. Folded, `PORTRAIT_UPSIDE_DOWN` cannot be reached; unfolded, `LANDSCAPE_LEFT` cannot. Either one is refused by name rather than ignored.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.
@@ -9213,6 +9213,24 @@ than quietly photographing the screen with something else.
 Body: `{ bundle: string }` — sends to system `XCUIApplication(bundleId).activate()`.
 Response: `{ ok: bool }`
 
+### `POST /set-orientation`
+
+Body: `{ orientation: "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight" }`
+Response (iOS): `{ ok: bool, orientation: string, read?: string }`
+
+The iOS runner sets `XCUIDevice.shared.orientation` and reads it back until
+it is the one asked for, for up to 3 s; the last read started after that
+time is the answer. `orientation` is what was asked and `read` what the
+device reported, in the same names (plus `faceUp`, `faceDown`, `unknown`);
+`ok` is whether they are equal. This is the device's orientation, the
+value the route has just set, not the app's layout. An answer with no
+`read` is `{ ok: false }` from a runner where XCUITest raised or the
+platform has no orientation, or comes from a runner older than 27.0.0;
+the host reads `read` as optional.
+
+The Android runner answers `{ ok, status, orientation, rotation }`, and
+on `ok: false` `error: "rotation_did_not_take"` and `saw`.
+
 ### `GET /system-popups`
 
 Response: `{ popups: [{ id, type, source, title, body, buttons: [{ id,
@@ -9508,7 +9526,7 @@ that is why.
 | `setLocation` | ✅ | ✅ | Android sends `geo fix` on the emulator console. The fix persists and replays when an app starts listening, so setting it early is not a race. On a registered physical iPhone it needs Xcode 27, and the location stays until `xcrun devicectl device simulate location clear --device <UDID>` |
 | `travel` | ✅ | ⚠️ | iOS hands the route to CoreSimulator. Android has no route primitive — the emulator console takes one position at a time — so smix walks it from the host, one `geo fix` a second. Both return immediately and travel in the background. A registered physical iPhone takes the route through `devicectl` (Xcode 27), with the same caveat as `setLocation` |
 | `setPermissions` | ✅ | ✅ | `pm grant` / `pm revoke` per permission on Android; `simctl privacy` on iOS |
-| `setOrientation` | ✅ | ⚠️ | An app that has locked its orientation stays where it is; neither platform reports that as a failure. Android reads the display's rotation back before answering, so a rotation that does not arrive is a failure rather than a silent no-op. A foldable iOS simulator ignores the system call, so it is turned the way Device Hub turns it and read back; a facing its posture cannot reach is refused |
+| `setOrientation` | ✅ | ⚠️ | An app that has locked its orientation stays where it is; neither platform reports that as a failure. An iPhone or iPad reads the device's orientation back for up to 3 s and fails naming the orientation it reported when that is not the one asked for; it is the device's orientation, not the app's layout. Android reads the display's rotation back before answering, so a rotation that does not arrive is a failure rather than a silent no-op. A foldable iOS simulator ignores the system call, so it is turned the way Device Hub turns it and read back; a facing its posture cannot reach is refused |
 | `setWindowSize` | ❌ | ✅ | smix's own verb. An app's desktop window (Chromebook, Android's desktop mode) resized to a width and height in dp, caption bar included, then read back; another size read back fails naming it. A fullscreen app, a size below the system's smallest window or larger than the display are refused by name, and so is iOS |
 | `setEnvironment` | ✅ | ✅ | smix's own. `appearance`, `textSize`, `locale`, `timeZone`, `network`, each device setting read back after it is set (the step's `readBack` says `verified` for each; a launch argument on iOS is `verified: false`) and put back when the run ends; a killed run's values are kept in the device's ledger for `smix cleanup`. iOS: appearance and text size on the simulator, language and time zone on the app's next launch, `network` refused. Android: all five, `network` on emulators only |
 | `setPosture` | ✅ | ❌ | Foldable iOS simulators (iPhone Duo): `closed` / `halfOpen` / `open`, read back from which screen is lit. A one-screen device is refused, and Android refuses by name: nothing drives an emulator's hinge yet |
