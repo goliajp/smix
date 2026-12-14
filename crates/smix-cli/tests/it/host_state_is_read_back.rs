@@ -9,8 +9,7 @@
 //! identifiers of a made-up shape, and nothing is asked of a device.
 
 use super::a_changed_state_is_read_back::table_reason;
-use super::a_json_answer_is_one_object::object;
-use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::every_command_answers_in_json::{EMULATOR, host_tools};
 use super::nobody_listens::NobodyListens;
 use serde_json::{Value, json};
@@ -19,40 +18,11 @@ use smix_lease::{ProcIdentity, Resource};
 use std::path::Path;
 use std::process::Command;
 
-const RESULT_KEYS: [&str; 7] = ["after", "before", "device", "ok", "verb", "verified", "why"];
+pub(super) const RESULT_KEYS: [&str; 7] =
+    ["after", "before", "device", "ok", "verb", "verified", "why"];
+pub(super) use super::read_back_results::result_with;
 
 const LEFT_BEHIND: &str = "0C0C0C0C-1111-2222-3333-555555555555";
-
-/// The result `command` printed with `--json`, having exited 0: the seven
-/// fields of a result and, beside them, exactly `own`.
-pub(super) fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Value {
-    let out = command
-        .arg("--json")
-        .env_remove("SMIX_RUNNER_PORT")
-        .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_OWNER")
-        .output()
-        .expect("smix runs");
-    let what = format!("smix {verb} --json");
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}",
-        text(&out)
-    );
-    let said = object(&out, &what);
-    assert!(
-        said.get("verified").is_some(),
-        "`{what}` changes state and its result has no `verified`: {said}"
-    );
-    let keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
-    let mut wanted: Vec<&str> = RESULT_KEYS.iter().chain(own).copied().collect();
-    wanted.sort_unstable();
-    assert_eq!(keys, wanted, "`{what}`: {said}");
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    assert_eq!(said["verb"], verb, "`{what}`: {said}");
-    said
-}
 
 pub(super) fn result(m: &Path, verb: &str, args: &[&str]) -> Value {
     let mut line: Vec<&str> = verb.split(' ').collect();

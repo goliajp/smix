@@ -454,17 +454,17 @@ pub(super) fn adb_answering_pidof(dir: &Path, pidof: &str) -> (String, std::path
 /// still runs, so the device is asked for the process itself.
 #[test]
 fn an_android_runner_is_down_when_its_process_has_left_the_device() {
+    use super::a_device_change_is_read_back::OFFLINE;
+    use super::a_read_back_says_how_long_it_looked::Looked::{ByVerb, FailedRead};
+    let gone = "whether the runner's process still runs on emulator-5998 could not be read: \
+                adb shell pidof dev.smix.runner.test exited 1: error: device offline\n";
     let cases = [
-        ("exit 1", Some(false), None),
-        ("echo 4242", Some(true), Some("is still running")),
-        (
-            "echo 'error: device offline' >&2; exit 1",
-            None,
-            Some("could not be read"),
-        ),
+        ("exit 1", Some(false), None, ByVerb),
+        ("echo 4242", Some(true), Some("is still running"), ByVerb),
+        (OFFLINE, None, Some("could not be read"), FailedRead(gone)),
     ];
     let mut read = 0;
-    for (pidof, running, why) in cases {
+    for (pidof, running, why, looked) in cases {
         let (m, port) = a_workspace("host-android-down");
         let (path, sdk) = adb_answering_pidof(&m, pidof);
         let leases = LeaseDir::at(m.join("leases"));
@@ -488,7 +488,7 @@ fn an_android_runner_is_down_when_its_process_has_left_the_device() {
             .env_remove("ANDROID_SDK_ROOT")
             .env("HOME", &m)
             .current_dir(&m);
-        let said = result_with(c, "runner down", &[]);
+        let said = super::read_back_results::result_with_as(c, "runner down", &[], looked);
         assert_eq!(
             said["device"],
             json!({ "id": EMULATOR, "kind": "emulator" }),

@@ -124,14 +124,8 @@ fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
 /// Whether `said` is a result that says how long its read-back looked: one
 /// of a verb whose read-back reads the device again until an answer, on a
 /// kind of device where it does. press-key reads again only for a key that
-/// asks the focus to move, where the focus was read after it. A read that
-/// failed ended the looking and has no time: its `why` says it failed or
-/// could not be read.
+/// asks the focus to move, where the focus was read after it.
 pub(super) fn looks_again(said: &serde_json::Value) -> bool {
-    let why = said["why"].as_str().unwrap_or_default();
-    if why.contains("failed") || why.contains("could not be read") {
-        return false;
-    }
     let android = matches!(
         said["device"]["kind"].as_str(),
         Some("emulator" | "physical-android")
@@ -152,9 +146,25 @@ pub(super) fn looks_again(said: &serde_json::Value) -> bool {
     }
 }
 
+/// What a result's `lookedMs` is checked against.
+#[derive(Clone, Copy)]
+pub(super) enum Looked<'a> {
+    /// There exactly where the verb's read-back reads again.
+    ByVerb,
+    /// A read that fails by construction ended the looking: no `lookedMs`,
+    /// and `why` is this sentence whole, a tool's run time in it written
+    /// `(…ms)`.
+    FailedRead(&'a str),
+}
+
 /// The names of `said`'s fields, sorted, without `lookedMs`, having
 /// asserted it is there exactly where the verb's read-back reads again.
 pub(super) fn result_keys(said: &serde_json::Value) -> Vec<&str> {
+    result_keys_as(said, Looked::ByVerb)
+}
+
+/// [`result_keys`], with `lookedMs` checked as `looked` says.
+pub(super) fn result_keys_as<'a>(said: &'a serde_json::Value, looked: Looked) -> Vec<&'a str> {
     let mut keys: Vec<&str> = said
         .as_object()
         .expect("checked")
@@ -162,7 +172,19 @@ pub(super) fn result_keys(said: &serde_json::Value) -> Vec<&str> {
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
-    looked_aside(said, &mut keys, looks_again(said));
+    let looks = match looked {
+        Looked::ByVerb => looks_again(said),
+        Looked::FailedRead(why) => {
+            let said_why = said["why"].as_str().map(without_run_time);
+            assert_eq!(
+                said_why.as_deref(),
+                Some(why),
+                "a failed read says why: {said}"
+            );
+            false
+        }
+    };
+    looked_aside(said, &mut keys, looks);
     keys
 }
 
@@ -180,4 +202,24 @@ fn looked_aside(said: &serde_json::Value, keys: &mut Vec<&str>, looked: bool) {
         ),
     }
     keys.retain(|key| *key != "lookedMs");
+}
+
+/// `why` with each `(<n>ms)` a tool's run took written `(…ms)`.
+fn without_run_time(why: &str) -> String {
+    let mut out = String::new();
+    let mut rest = why;
+    while let Some(at) = rest.find('(') {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        let digits = tail[1..].chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && tail[1 + digits..].starts_with("ms)") {
+            out.push_str("(…ms)");
+            rest = &tail[1 + digits + 3..];
+        } else {
+            out.push('(');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }

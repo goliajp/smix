@@ -157,6 +157,7 @@ mod only_a_runner_that_never_answered_is_exit_6;
 mod parallel_run;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
+mod read_back_results;
 mod runner_command_lines;
 mod runner_cycle_on_a_phone;
 mod runner_cycle_restarts_a_runner_that_cannot_soft_cycle;

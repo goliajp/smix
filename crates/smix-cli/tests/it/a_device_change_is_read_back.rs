@@ -8,10 +8,11 @@
 //! `sim uninstall`, `sim terminate` and `sim install` printed what they had
 //! asked for. Each now reads the device once more and says what it read.
 
-use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::process::Output;
+
+pub(super) use super::read_back_results::{done, result};
 
 pub(super) const APP: &str = "com.example.app";
 
@@ -127,40 +128,6 @@ pub(super) fn listed() -> String {
 
 pub(super) const OFFLINE: &str = "echo 'error: device offline' >&2; exit 1";
 
-/// What a result that changes state carries, whatever it says.
-pub(super) fn result(out: &Output, what: &str) -> serde_json::Value {
-    let said = object(out, what);
-    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
-    // a result that is not ok says whose failure it is, and no other does
-    assert_eq!(said["cause"].is_string(), said["ok"] == false, "{said}");
-    keys.retain(|key| *key != "cause");
-    assert_eq!(
-        keys,
-        ["after", "before", "device", "ok", "verb", "verified", "why"],
-        "`{what}`: {said}"
-    );
-    said
-}
-
-/// The result of a command that exited 0, with the device it acted on.
-pub(super) fn done(host: &Host, args: &[&str]) -> serde_json::Value {
-    let mut line = args.to_vec();
-    line.push("--json");
-    let out = host.run(&line);
-    let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
-    let said = result(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    assert_eq!(said["verb"], args[..2].join(" "), "`{what}`: {said}");
-    said
-}
-
 fn emulator() -> serde_json::Value {
     serde_json::json!({ "id": EMULATOR, "kind": "emulator" })
 }
@@ -215,18 +182,19 @@ fn an_uninstall_is_read_back_from_the_package_list() {
 
 #[test]
 fn a_terminate_is_read_back_from_the_process_list() {
+    use super::a_read_back_says_how_long_it_looked::Looked::{ByVerb, FailedRead};
+    let offline = "the read back failed: adb shell pidof com.example.app exited 1: error: \
+                   device offline\n";
     let cases = [
-        ("echo 4242; exit 0", Err("still running")),
-        ("exit 1", Ok(())),
-        (OFFLINE, Err("device offline")),
+        ("echo 4242; exit 0", Err("still running"), ByVerb),
+        ("exit 1", Ok(()), ByVerb),
+        (OFFLINE, Err("device offline"), FailedRead(offline)),
     ];
     let mut read = 0;
-    for (pidof, want) in cases {
+    for (pidof, want, looked) in cases {
         let host = Host::with_adb("terminate", &format!("{}\n*pidof*) {pidof};;", listed()));
-        let said = done(
-            &host,
-            &["sim", "terminate", "--device", EMULATOR, "--app", APP],
-        );
+        let args = ["sim", "terminate", "--device", EMULATOR, "--app", APP];
+        let said = super::read_back_results::done_as(&host, &args, looked);
         assert_eq!(said["device"], emulator(), "{said}");
         read_back(&said, want);
         let asked = host.asked();

@@ -92,33 +92,39 @@ fn a_simulator_s_shutdown_is_read_back_from_the_device_list() {
 /// a pid while it runs.
 #[test]
 fn a_simulator_s_launch_is_read_back_from_its_launchd() {
+    use super::a_read_back_says_how_long_it_looked::Looked::{ByVerb, FailedRead};
     let job = format!("UIKitApplication:{APP}[ab12][rb-legacy]");
+    let unanswered = format!(
+        "the read back failed: xcrun simctl spawn {SIMULATOR} launchctl list exited 1 (…ms): \
+         launchd is not answering\n"
+    );
     let cases = [
         (
             format!("printf '%s\\t0\\t%s\\n' 4242 '{job}'; exit 0"),
             Ok(()),
+            ByVerb,
         ),
         (
             format!("printf '%s\\t0\\t%s\\n' - '{job}'; exit 0"),
             Err("has no process"),
+            ByVerb,
         ),
         (
             "echo 'launchd is not answering' >&2; exit 1".to_string(),
             Err("launchd is not answering"),
+            FailedRead(&unanswered),
         ),
     ];
     let mut read = 0;
-    for (launchctl, want) in cases {
+    for (launchctl, want, looked) in cases {
         let host = Host::new("sim-launch");
         host.xcrun(&format!(
             "simctl\\ launch*) echo '{APP}: 4242'; exit 0;;\n\
              simctl\\ spawn*launchctl\\ list*) {launchctl};;\n{}",
             simulator(&host)
         ));
-        let said = done(
-            &host,
-            &["sim", "launch", "--device", SIMULATOR, "--app", APP],
-        );
+        let args = ["sim", "launch", "--device", SIMULATOR, "--app", APP];
+        let said = super::read_back_results::done_as(&host, &args, looked);
         assert_eq!(said["device"], device(), "{said}");
         read_back(&said, want);
         if want.is_ok() {

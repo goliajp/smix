@@ -6,9 +6,8 @@
 //! touched on a stand-in runner, with what is read afterwards made to
 //! agree and to disagree. Every identifier is of a made-up shape.
 
-use super::a_device_change_is_read_back::{
-    APP, Host, OFFLINE, listed, read_back, reason_of, result,
-};
+use super::a_device_change_is_read_back::{APP, Host, OFFLINE, listed, read_back, reason_of};
+use super::a_read_back_says_how_long_it_looked::Looked;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok};
@@ -18,33 +17,10 @@ use serde_json::{Value, json as object};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+pub(super) use super::read_back_results::said;
+
 pub(super) const TAP: &str = "POST /tap-at-norm-coord";
 pub(super) const TITLE: &str = "Order shipped";
-
-/// `smix` on `host`, exited 0, with its result; the adb server's port is
-/// one nothing listens on, so an adb server this machine runs is not asked.
-pub(super) fn said(host: &Host, args: &[&str]) -> Value {
-    let refused = super::nobody_listens::nobody_listens();
-    let mut line = args.to_vec();
-    line.push("--json");
-    let out = host
-        .command(&line)
-        .env("ANDROID_ADB_SERVER_PORT", &refused)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
-    let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
-    let said = result(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    said
-}
 
 fn payload(host: &Host, body: &Value) -> String {
     let file = host.at("payload.json");
@@ -261,9 +237,20 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
         ),
         (OFFLINE.to_string(), Err("device offline".to_string()), None),
     ];
+    let offline = format!(
+        "the notification was touched and left the shade; the read of the app in front failed: \
+         adb -s {EMULATOR} shell dumpsys activity activities exited 1 (…ms): error: device \
+         offline\n"
+    );
     let mut read = 0;
     for (front, want, front_read) in cases {
-        let (_host, said, asked) = super::a_later_look_reads_the_change::tapped_on_android(&front);
+        // the one case whose read of the front fails is the one with nothing read
+        let looked = match front_read {
+            Some(_) => Looked::ByVerb,
+            None => Looked::FailedRead(&offline),
+        };
+        let (_host, said, asked) =
+            super::a_later_look_reads_the_change::tapped_on_android_as(&front, looked);
         assert_eq!(said["verb"], "sim notification tap", "{said}");
         assert_eq!(
             said["device"],

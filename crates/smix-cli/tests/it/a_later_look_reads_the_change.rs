@@ -3,8 +3,9 @@
 
 use super::a_device_change_is_read_back::{APP, Host, listed, read_back};
 use super::a_host_change_is_read_where_it_was_made::adb_answering_pidof;
-use super::a_push_or_an_opened_notification_is_read_back::{TITLE, once_touched, said, shade_row};
+use super::a_push_or_an_opened_notification_is_read_back::{TITLE, once_touched, shade_row};
 use super::a_read_back_looks_until_the_bound::{changing_after, count, took_the_bound};
+use super::a_read_back_says_how_long_it_looked::Looked;
 use super::a_scope_is_taken_in_turn::smix;
 use super::an_act_is_read_back::{android_runner, android_screen, ok};
 use super::every_command_answers_in_json::EMULATOR;
@@ -85,11 +86,16 @@ fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for(
 /// is touched, on an emulator whose `dumpsys activity` answers with the
 /// shell line `front`.
 pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
+    tapped_on_android_as(front, Looked::ByVerb)
+}
+
+/// [`tapped_on_android`], with `lookedMs` checked as `looked` says.
+pub(super) fn tapped_on_android_as(front: &str, looked: Looked) -> (Host, Value, Asked) {
     let (host, port, asked) = notification_on_android(front, 0);
     let port = port.to_string();
     let mut line = NOTIFICATION_TAP.to_vec();
     line.extend(["--runner-port", &port]);
-    let said = said(&host, &line);
+    let said = super::read_back_results::said_as(&host, &line, looked);
     (host, said, asked)
 }
 
