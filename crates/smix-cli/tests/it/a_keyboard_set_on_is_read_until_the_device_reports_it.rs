@@ -99,7 +99,7 @@ fn a_keyboard_the_device_never_reports_connected_is_looked_for_until_the_bound()
             "hardware-keyboard was set to on and was not read back: hardware-keyboard was set \
              on for {SIMULATOR} through smix and the device now reports none connected; set it \
              again with `smix sim settings --device {SIMULATOR} hardware-keyboard=on`, after \
-             looking for 3 s"
+             looking until the 3 s bound"
         ),
         "{said}"
     );
@@ -165,7 +165,7 @@ fn a_keyboard_set_off_the_device_still_reports_is_looked_for_until_the_bound() {
     assert_eq!(
         said["why"],
         "hardware-keyboard was set to off and the device still reports one connected, after \
-         looking for 3 s",
+         looking until the 3 s bound",
         "{said}"
     );
     assert!(

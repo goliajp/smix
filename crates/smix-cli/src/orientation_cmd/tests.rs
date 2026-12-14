@@ -130,7 +130,7 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
                 Cause::Device,
                 ReadValue::word("portrait"),
                 "asked for landscapeLeft and the runner reads the device as portrait after looking \
-                 for 3 s"
+                 until the 3 s bound"
             )
         )
     );
@@ -142,7 +142,7 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
                 Cause::Device,
                 ReadValue::word("landscapeRight"),
                 "asked for landscapeLeft and the runner reads the device as landscapeRight after \
-                 looking for 3 s"
+                 looking until the 3 s bound"
             )
         )
     );

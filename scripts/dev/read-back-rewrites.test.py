@@ -77,7 +77,7 @@ def main() -> int:
         # an answer that says the text is there, or a why of another kind, is a failure
         for wrong in ({"ok": True, "verified": True, "why": None},
                       {"ok": True, "verified": False, "why": "the field reads back 15 characters that are not "
-                       "the 15 typed, after looking for 3 s"}):
+                       "the 15 typed, after looking until the 3 s bound"}):
             out, _ = drive(p, json.dumps(wrong), "READ BACK LOWER")
             assert verdicts(out)[f"{p}-REWRITE"] == "FAIL", out.stdout
         # the field holds the lower-case text: the witness fails

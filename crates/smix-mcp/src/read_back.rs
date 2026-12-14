@@ -343,7 +343,7 @@ mod tests {
             at_the_bound.why(),
             Some(
                 "the field reads back 7 characters that are not the ones typed after looking \
-                 for 3 s"
+                 until the 3 s bound"
             )
         );
         assert_eq!(settled.read_outcome(), ReadOutcome::Differs);
