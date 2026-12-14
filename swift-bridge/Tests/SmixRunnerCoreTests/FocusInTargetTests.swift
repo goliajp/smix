@@ -25,7 +25,11 @@ final class FocusInTargetTests: XCTestCase {
     let heading = N(label: "Name", type: 48, frame: top)
     let table: [(row: String, holds: () -> Bool)] = [
       ("1", { self.seen(one, id: "email") == .inTarget }),
-      ("2", { self.seen(N([N(id: "w", [N([N(type: 49, focused: true)])])]), id: "w") == .inTarget }),
+      // the input lies outside the wrapper's frame, so only its ancestry makes it `in`
+      ("2", {
+        self.seen(N([N(id: "w", frame: [0, 100, 300, 60], [N([N(type: 49, frame: self.low, focused: true)])])]),
+                  id: "w") == .inTarget
+      }),
       ("3", {
         self.seen(N([N(id: "w", frame: [0, 100, 300, 60]), N(type: 49, frame: [10, 110, 200, 40], focused: true)]),
                   id: "w") == .inTarget
