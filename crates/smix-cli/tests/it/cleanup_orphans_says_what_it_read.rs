@@ -211,12 +211,13 @@ fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
             "verified": true, "why": null, "settingsLeft": [],
         }),
     );
-    // once for the cleanup, once for the look afterwards
-    assert_eq!(place.listings(), LISTINGS, "{said}");
+    // for the cleanup alone: afterwards no ledger has a setting left to ask about
+    assert_eq!(place.listings(), 1, "{said}");
 }
 
 /// How often one `cleanup --orphans` that reclaims no device (the idle
-/// limit is off) asks for the list: before it acts, and after.
+/// limit is off) and leaves a simulator's settings as they are asks for the
+/// list: before it acts, and after.
 pub(super) const LISTINGS: usize = 2;
 
 /// The list answers for the cleanup, which finds the simulator off and

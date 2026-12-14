@@ -5,6 +5,7 @@ use smix_adb::AdbError;
 use smix_error::Cause;
 use smix_simctl::DeviceControlError;
 use smix_simctl::registry::{DeviceKind, SimRegistry};
+use std::sync::OnceLock;
 
 /// What the lists say of one device.
 #[derive(Debug, PartialEq, Eq)]
@@ -91,24 +92,16 @@ impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
 }
 
 /// The simulators simctl calls booted and the emulators adb calls ready,
-/// each list kept apart with the reason when it could not be read.
+/// each list kept apart with the reason when it could not be read. simctl
+/// is asked the first time a simulator is asked about, and never when none is.
 pub(crate) struct Running {
     registry: SimRegistry,
-    simulators: Result<Vec<String>, ListUnread>,
+    simulators: OnceLock<Result<Vec<String>, ListUnread>>,
     emulators: Result<Vec<String>, ListUnread>,
 }
 
 impl Running {
     pub(crate) async fn listed() -> Self {
-        let simulators = smix_simctl::devices::list_blocking()
-            .map(|devices| {
-                devices
-                    .into_iter()
-                    .filter(|d| d.state == "Booted")
-                    .map(|d| d.udid)
-                    .collect()
-            })
-            .map_err(ListUnread::Simulators);
         let emulators = smix_adb::AdbClient::new()
             .devices()
             .await
@@ -122,9 +115,23 @@ impl Running {
             .map_err(ListUnread::Emulators);
         Self {
             registry: crate::load_registry().registry,
-            simulators,
+            simulators: OnceLock::new(),
             emulators,
         }
+    }
+
+    fn simulators(&self) -> &Result<Vec<String>, ListUnread> {
+        self.simulators.get_or_init(|| {
+            smix_simctl::devices::list_blocking()
+                .map(|devices| {
+                    devices
+                        .into_iter()
+                        .filter(|d| d.state == "Booted")
+                        .map(|d| d.udid)
+                        .collect()
+                })
+                .map_err(ListUnread::Simulators)
+        })
     }
 
     /// The kind `id` is known as, when anything says.
@@ -142,7 +149,7 @@ impl Running {
     /// a physical device is in neither list and is not asked about.
     pub(crate) fn has(&self, id: &str) -> Result<Runs, NotRead<'_>> {
         let list = match kind_known(&self.registry, id) {
-            Some(DeviceKind::Simulator) => &self.simulators,
+            Some(DeviceKind::Simulator) => self.simulators(),
             Some(DeviceKind::Emulator) => &self.emulators,
             Some(kind @ (DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid)) => {
                 return Ok(Runs::NotAsked(

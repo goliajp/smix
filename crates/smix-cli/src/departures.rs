@@ -6,6 +6,7 @@
 
 use smix_lease::store::{self, LeaseDir};
 use smix_lease::vanish::{self, AdbDevice, LiveDevices, Presence, Vanished};
+use smix_simctl::DeviceControlError;
 
 /// How much of a dead emulator's console to keep with its departure.
 ///
@@ -36,7 +37,13 @@ pub async fn notice(noticed_by: &str) {
     if ids.is_empty() {
         return;
     }
-    let live = ask_what_is_here(&ids).await;
+    let (live, simulators_unread) = ask_what_is_here(&ids).await;
+    if let Some(why) = simulators_unread {
+        eprintln!(
+            "warning: could not check whether the simulators this machine has ledgers \
+             for are still here: simctl could not list them ({why})"
+        );
+    }
     for id in ids {
         if let Err(e) = notice_one(&leases, &id, &live, noticed_by) {
             eprintln!("warning: could not check whether {id} is still here: {e}");
@@ -114,7 +121,10 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
 /// What adb and simctl say is here. Each is asked only when a ledger
 /// names a device of its kind; each answers `None` when it could not be
 /// asked, which `presence` reads as "cannot tell", never as "gone".
-pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
+/// Beside them, what stopped simctl: [`notice`] says it, once a command.
+pub(crate) async fn ask_what_is_here(
+    ids: &[String],
+) -> (LiveDevices, Option<&'static DeviceControlError>) {
     let wants_apple = ids.iter().any(|id| smix_simctl::registry::is_udid(id));
     let wants_adb = ids.iter().any(|id| !smix_simctl::registry::is_udid(id));
     let adb = wants_adb
@@ -138,21 +148,24 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
                 })
                 .collect()
         });
-    let simulators = if wants_apple {
-        crate::host_view::simulators().await.ok().map(|ds| {
-            ds.iter()
-                .map(|d| (d.udid.clone(), d.state == "Booted"))
-                .collect()
-        })
+    let (simulators, simulators_unread) = if wants_apple {
+        match crate::host_view::simulators().await {
+            Ok(ds) => {
+                let on = ds.iter().map(|d| (d.udid.clone(), d.state == "Booted"));
+                (Some(on.collect()), None)
+            }
+            Err(e) => (None, Some(e)),
+        }
     } else {
-        None
+        (None, None)
     };
     let consoles = consoles_off_adb(ids, adb.as_deref());
-    LiveDevices {
+    let live = LiveDevices {
         adb,
         simulators,
         consoles,
-    }
+    };
+    (live, simulators_unread)
 }
 
 /// The console answers of the ledgers' emulators adb did not list. Asked

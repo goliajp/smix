@@ -92,6 +92,7 @@ mod a_setting_command_failure_says_whose_it_is_made;
 mod a_setting_command_failure_says_whose_it_is_removed;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
+mod a_simulator_list_that_was_not_read_is_said;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
@@ -115,6 +116,7 @@ mod a_window_is_not_resized_where_there_is_none;
 mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
 mod an_act_refused_prints_the_failure_shape;
+mod an_android_command_needs_nothing_from_simctl;
 mod an_app_whose_namespace_differs_starts;
 mod an_authoring_failure_says_whose_it_is;
 mod an_authoring_failure_says_whose_it_is_propose;

@@ -6,6 +6,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`smix sim list` on a Mac with no `xcrun` fails instead of listing no
+  simulators.** It exits 1 and says the iOS simulators are not in the list
+  and why, with the Android devices still listed; with `--json` the failure
+  object (`ok: false`, `cause`, `message`) has them in `devices`. It
+  printed `ok: true` and exited 0, which read as a Mac with no simulators.
+  An `xcrun` that fails already exited 1, and now keeps the Android devices
+  too. Off a Mac a host with no `xcrun` still answers `ok: true`.
+- **Rust: `smix_capsule::budget::check_boot` returns `Room`** (`verdict`,
+  and `simulators_unread`, what stopped simctl when an emulator was weighed
+  without the running simulators) in place of `Verdict`. Code that matched
+  the verdict reads `.verdict`.
 - **For the library crates: `smix_usbmux::forward::ReadWrite` has a new
   required method, `shutdown_write`,** which ends the sending side of a
   connection so the far end reads end of stream. An implementation adds it.
@@ -1731,6 +1742,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim boot` of an Android emulator no longer fails when simctl
+  does.** On a Mac every such boot ran `xcrun simctl list devices -j` twice,
+  and ended in simctl's error when it failed. An emulator that is already
+  running is now booted without asking simctl. Starting one that is off
+  lists the simulators once, because they share the machine's memory with
+  it; when that list cannot be read, the emulator starts without that check:
+  neither the memory running simulators hold nor the rule that a Vision Pro
+  or an Apple TV runs alone is applied, and stderr says both and why.
+  Devices left behind are looked for in simctl's list only when one of them
+  is a simulator, and `smix run` on a registered Android phone no longer
+  asks for the list.
+- **A check of the ledgers that simctl did not answer is said.** Before
+  `run`, `runner`, `sim` and `lease` commands smix looks whether the
+  simulators it has ledgers for are still there; when simctl could not list
+  them it went on in silence, and now prints a warning with the reason.
 - **The runner on a physical iPhone died with `Accept(24): Too many open
   files` after a dozen or so flows.** The host reaches a phone's runner
   through the port forward `runner up` starts, one tunnel per connection.

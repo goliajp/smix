@@ -362,6 +362,10 @@ fields. Three things a 26 script has to change:
   `kind` uses the same four words: `physical-ios` where 26 printed
   `physicalIos`, `physical-android` where it printed `physicalAndroid`.
   The registry file itself is unchanged.
+  On a Mac whose simulators simctl did not list, `sim list` exits 1 and
+  prints `ok: false`, `cause` and `message` with the Android devices in
+  `devices`. 26 printed the Android devices alone and exited 0 when there
+  was no `xcrun`, and listed nothing when `xcrun` failed.
   `smix sim frontmost --json` printed `null` when nothing was in front and
   prints `{"ok": true, "package": null, "activity": null}`.
 - **`smix run --format` is gone.** `--format json` is `--json`, `--format

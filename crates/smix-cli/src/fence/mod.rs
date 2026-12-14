@@ -70,9 +70,10 @@ pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
 pub(crate) async fn refuse_if_outside(device: Option<&str>) -> Result<(), crate::CliError> {
     let Some(id) = device else { return Ok(()) };
     let running = id.starts_with("emulator-")
-        || crate::host_view::booted()
-            .await
-            .contains(&id.to_uppercase());
+        || (smix_simctl::registry::is_udid(id)
+            && crate::host_view::booted()
+                .await
+                .contains(&id.to_uppercase()));
     if running {
         smix_capsule::device_fence::check(id).map_err(refused)?;
     }

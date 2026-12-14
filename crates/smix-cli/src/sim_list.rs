@@ -23,17 +23,11 @@ mod form_factor;
 /// identifier on an emulator, and inventing one would make the listing
 /// agree with a schema by lying about the device.
 async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
-    let devices: &[SimctlDevice] = match crate::host_view::simulators().await {
-        Ok(d) => d,
-        // A host with no Xcode has no simulators to list, and its Android
-        // devices are still there: the whole command used to fail here
-        // before it reached them.
-        Err(e) if no_xcrun(e) => {
-            eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
-            &[]
-        }
-        Err(e) => return Err(CliError::tool_said(e, e.to_string())),
-    };
+    let simulators = crate::host_view::simulators().await;
+    let devices: &[SimctlDevice] = simulators.unwrap_or_default();
+    let not_listed = simulators
+        .err()
+        .and_then(|e| not_listed(e, cfg!(target_os = "macos")));
     let android = android_devices();
     let unread = names_unread();
     let unread_of = |serial: &str| {
@@ -103,7 +97,11 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             }
             all.push(row);
         }
-        print_read(true, &crate::outcome::fields!({ "devices": all }));
+        let fields = crate::outcome::fields!({ "devices": all });
+        if let Some(why) = not_listed {
+            return Err(why.beside(fields));
+        }
+        print_read(true, &fields);
         return Ok(());
     }
     // Compact human-readable table.
@@ -143,7 +141,21 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
     if let Some(report) = crate::fence::unanswered::report(&outside) {
         println!("\n{report}");
     }
-    Ok(())
+    not_listed.map_or(Ok(()), Err)
+}
+
+/// The failure of a list without its simulators. Off a Mac a host with no
+/// `xcrun` has no simulators, and nothing was left unread; on a Mac what
+/// simctl did not list is not "none".
+fn not_listed(e: &DeviceControlError, on_a_mac: bool) -> Option<CliError> {
+    if !on_a_mac && no_xcrun(e) {
+        eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
+        return None;
+    }
+    Some(CliError::tool_said(
+        e,
+        format!("the iOS simulators are not in this list: simctl could not list them: {e}"),
+    ))
 }
 
 /// The emulators whose AVD name could not be read, each with why. Each
@@ -261,16 +273,28 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_missing_xcrun_is_a_host_without_xcode() {
-        let e = DeviceControlError::Spawn(std::io::Error::from(std::io::ErrorKind::NotFound));
-        assert!(no_xcrun(&e));
+    fn spawn(kind: std::io::ErrorKind) -> DeviceControlError {
+        DeviceControlError::Spawn(std::io::Error::from(kind))
     }
 
     #[test]
-    fn any_other_failure_to_start_it_is_still_an_error() {
-        let e =
-            DeviceControlError::Spawn(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
-        assert!(!no_xcrun(&e));
+    fn a_missing_xcrun_is_no_simulators_only_off_a_mac() {
+        let missing = spawn(std::io::ErrorKind::NotFound);
+        assert!(not_listed(&missing, false).is_none());
+        let said = not_listed(&missing, true).expect("a Mac's simulators were not read");
+        assert_eq!(said.whose(), Cause::Host);
+        assert!(
+            said.to_string().contains("not in this list"),
+            "what is missing from the list is not said: {said}"
+        );
+    }
+
+    #[test]
+    fn any_other_failure_is_said_on_either() {
+        let refused = spawn(std::io::ErrorKind::PermissionDenied);
+        for on_a_mac in [false, true] {
+            let said = not_listed(&refused, on_a_mac).expect("the list was not read");
+            assert_eq!(said.whose(), Cause::Host);
+        }
     }
 }

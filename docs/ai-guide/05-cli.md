@@ -111,6 +111,8 @@ protocol on stdin and its exit code).
   no `cause` key. These are the results of `sim boot`, `runner up`,
   `runner down`, `capsule down`, `cleanup --orphans` and `migrate` (the
   sentence is `why`) and of `status` (the sentences are in `unreadable`).
+  `sim list` whose simulators simctl did not list prints the failure
+  shape of the item above with `devices`, the Android rows, in it.
   `sim budget` with no room has `cause: "host"` beside `room` and `short`,
   and `bench` with a metric past its baseline `cause: "unknown"` (the code
   measured, or the load on the machine that measured it).
@@ -951,7 +953,7 @@ See [the MCP guide](11-mcp.md#on-another-machine).
 ### Sim management (`smix sim …`)
 
 ```bash
-smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false); an emulator whose console did not name its AVD stays listed with "avdUnread" saying why (smix asks the console itself for 2 s, then `adb emu avd name` for 5 s: about 7 s for a console that accepts and never answers); a device whose shell does not answer a release or form-factor read within 5 s stays listed without that field, said on stderr
+smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false); an emulator whose console did not name its AVD stays listed with "avdUnread" saying why (smix asks the console itself for 2 s, then `adb emu avd name` for 5 s: about 7 s for a console that accepts and never answers); a device whose shell does not answer a release or form-factor read within 5 s stays listed without that field, said on stderr; on a Mac where simctl gives no list (no `xcrun`, or one that fails) the Android devices are still listed and the command fails, exit 1, saying the iOS simulators are not in the list and why
 #   --json rows carry "formFactor": "phone" | "tablet" | "watch" | "tv" | "vision" — a simulator by its device type; a running emulator or registered phone by `ro.build.characteristics` naming tablet / tv / watch, else smallest width ≥ 600 dp is a tablet; absent for an attached phone nobody registered and for an Android device that does not answer
 smix sim resolve --device <ALIAS>       # alias → UDID
 smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it; `booted: <id>` is the last line printed, after `locale:` and `settings:`, and is not printed when one of smix's own calls on the device failed (exit 1, the device left running); an emulator alias whose emulator process is running while adb does not list it (whether it is starting, restarting or shutting down is not read) is waited for up to 30 s, said on stderr with the AVD and the pid, then read as already running, or failed (exit 1) naming the AVD and the pid: a second emulator of the same AVD is never started
@@ -2445,13 +2447,23 @@ when:
 (what each holds idle, measured on an Apple-silicon Mac; Vision Pro at what
 it reached with an app open). The budget is 60% of physical memory, or
 `SMIX_DEVICE_BUDGET_GIB`. A Vision Pro or an Apple TV runs alone — it is
-refused beside anything else, and nothing boots beside it —
+refused beside anything else, and nothing boots beside it, except an Android
+emulator while simctl cannot list the simulators (below) —
 unless `SMIX_HEAVY_DEVICES_ALONE=0`. Whatever the weights say, nothing boots
 while the kernel reports critical memory pressure or less than 15% of memory
 is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
 Emulators are read from the machine's process table, so every emulator
-counts, whoever started it. `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counts only
+counts, whoever started it. Simulators are read from simctl's list. When it
+cannot be read on a Mac, a simulator is not booted and `smix sim budget`
+fails (exit 1), since the machine would count as empty; an Android emulator,
+which needs nothing else from simctl, is weighed against the running
+emulators alone. It then boots even beside a Vision Pro or an Apple TV
+simulator, and whatever memory the running simulators hold. A line on stderr
+says so: `note: running simulators are not counted in the room for <device>,
+neither the memory they hold nor whether one is a Vision Pro or an Apple TV,
+which run alone: simctl could not list them (…)`. An
+emulator that is already running is booted without asking simctl. `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counts only
 the emulators whose AVD this AVD home holds (an `<avd>.ini` in
 `ANDROID_AVD_HOME`, else `~/.android/avd`), although memory is shared by
 every emulator on the machine, whichever AVD home it comes from: it exists

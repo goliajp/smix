@@ -41,21 +41,19 @@ pub(crate) enum CliError {
 }
 
 impl CliError {
-    /// This failure with `steps` beside it: a failure built from several
-    /// failed steps is the first one's, and each keeps its own cause there.
+    /// This failure with the command's `own` fields beside it.
     ///
     /// # Panics
     ///
     /// On an error that is not a failure a command names itself or leaves
     /// unjudged: a mistake in the command.
-    pub(crate) fn with_steps(self, steps: &[FailedStep]) -> Self {
-        let own = steps::listed(steps);
+    pub(crate) fn beside(self, own: serde_json::Map<String, serde_json::Value>) -> Self {
         match self {
             CliError::Failed { said, failure } => CliError::Failed {
                 said,
                 failure: Box::new(failure.with(own)),
             },
-            // still unknown: printed as the unjudged error is, with the steps
+            // still unknown: printed as the unjudged error is, with the fields
             CliError::Unjudged(said) => CliError::Failed {
                 failure: Box::new(
                     Failure::said(Cause::Unknown, FailureCode::DriverError, said.clone()).with(own),
@@ -68,7 +66,7 @@ impl CliError {
             | CliError::NotForThisKind(_)
             | CliError::NoRunnerAnswered { .. }
             | CliError::RunnerHungUp { .. }) => {
-                panic!("steps are listed only beside a failure the command names: {other}")
+                panic!("fields are put only beside a failure the command names: {other}")
             }
         }
     }
