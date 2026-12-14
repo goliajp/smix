@@ -5,9 +5,9 @@ import FlyingFox
 // SetOrientationRoute POCO unit tests — decode + envelope.
 //
 // The four orientation literals are the wire contract with the Rust
-// client (smix-runner-client set_orientation / Orientation::as_wire);
-// the response body is discarded on the Rust side, so the `{ok}`
-// envelope follows the BackRoute precedent.
+// client (smix-runner-client set_orientation / Orientation::as_wire).
+// The answer carries what the device read back, which the host puts in
+// the failure of a turn that did not read as asked.
 final class SetOrientationRouteTests: XCTestCase {
   // -- decode --
 
@@ -81,6 +81,47 @@ final class SetOrientationRouteTests: XCTestCase {
     XCTAssertEqual(resp.statusCode, .ok)
     let body = try await String(decoding: resp.bodyData, as: UTF8.self)
     XCTAssertEqual(body, #"{"ok":false}"#)
+  }
+
+  // -- read back --
+
+  private func wire(_ outcome: SetOrientationRoute.Outcome) async throws -> [String: Any] {
+    let resp = SetOrientationRoute.success(outcome)
+    XCTAssertEqual(resp.statusCode, .ok)
+    let data = try await resp.bodyData
+    return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+  }
+
+  func test_readBack_aTurnThatNeverReadsAsAsked_isNotOk_andSaysWhatItRead() async throws {
+    var reads = 0
+    let outcome = SetOrientationRoute.readBack(
+      asked: "landscapeLeft", budget: PollBudget(limit: 0.2),
+      read: { reads += 1; return "portrait" },
+      pause: { Thread.sleep(forTimeInterval: 0.05) })
+    XCTAssertEqual(outcome.read, "portrait")
+    XCTAssertGreaterThanOrEqual(reads, 2, "a read begun after the budget must still be made")
+    let body = try await wire(outcome)
+    XCTAssertEqual(body["ok"] as? Bool, false)
+    XCTAssertEqual(body["orientation"] as? String, "landscapeLeft")
+    XCTAssertEqual(body["read"] as? String, "portrait")
+  }
+
+  func test_readBack_aTurnThatReadsAsAskedAtTheThirdRead_isOk_afterExactlyThreeReads()
+    async throws
+  {
+    var reads = 0
+    let outcome = SetOrientationRoute.readBack(
+      asked: "landscapeLeft", budget: PollBudget(limit: 3.0),
+      read: {
+        reads += 1
+        return reads >= 3 ? "landscapeLeft" : "portrait"
+      },
+      pause: {})
+    XCTAssertEqual(reads, 3)
+    XCTAssertEqual(outcome, SetOrientationRoute.Outcome(asked: "landscapeLeft", read: "landscapeLeft"))
+    let body = try await wire(outcome)
+    XCTAssertEqual(body["ok"] as? Bool, true)
+    XCTAssertEqual(body["read"] as? String, "landscapeLeft")
   }
 
   func test_badRequest_400ExactBody() async throws {
