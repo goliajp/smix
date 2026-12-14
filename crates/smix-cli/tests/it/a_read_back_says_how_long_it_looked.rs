@@ -91,3 +91,12 @@ fn a_read_back_made_once_says_no_time() {
     assert!(said.get("lookedMs").is_none(), "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
+
+/// `keys` of a result without `lookedMs`, which only a read back made
+/// again carries, and then as whole milliseconds.
+pub(super) fn looked_aside(said: &serde_json::Value, keys: &mut Vec<&str>) {
+    if let Some(ms) = said.get("lookedMs") {
+        assert!(ms.is_u64(), "lookedMs is not whole milliseconds: {said}");
+    }
+    keys.retain(|key| *key != "lookedMs");
+}

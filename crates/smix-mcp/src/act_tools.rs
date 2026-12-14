@@ -90,8 +90,8 @@ impl SmixMcpService {
                 Err(e) => Err(e.message),
             }
         };
-        let read = read_again::after_a_fill(&params.text, field).await;
-        let took = read.as_ref().ok().map(|read| read.took);
+        let (read, took) =
+            smix_sdk::looked::apart(read_again::after_a_fill(&params.text, field).await);
         // The value never comes back out — see `cmd_fill` in smix-cli
         // for why the length is the whole confirmation. This surface is
         // the more exposed of the two: an MCP result is written into the
@@ -103,7 +103,7 @@ impl SmixMcpService {
         );
         Ok(tap_report::acted(
             said,
-            &ReadBack::of_fill(&params.text, read.map(|read| read.read)).looked(took),
+            &ReadBack::of_fill(&params.text, read).looked(took),
         ))
     }
 
@@ -149,10 +149,10 @@ impl SmixMcpService {
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
-        let took = read.as_ref().ok().map(|read| read.took);
+        let (read, took) = smix_sdk::looked::apart(read);
         Ok(tap_report::acted(
             format!("stopped: {}", params.bundle_id),
-            &ReadBack::of_app(&params.bundle_id, false, read.map(|read| read.read)).looked(took),
+            &ReadBack::of_app(&params.bundle_id, false, read).looked(took),
         ))
     }
 

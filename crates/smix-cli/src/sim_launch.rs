@@ -152,10 +152,8 @@ async fn read_back(
         DeviceKind::Simulator => {
             let simctl = &SimctlClient::new();
             let look = || async move { simctl.app_is_running(id, app).await };
-            let read = looked::until_it_stays(look, |is| *is).await;
-            let took = read.as_ref().ok().map(|read| read.took);
-            let read = read.map(|read| read.read).map_err(|e| e.to_string());
-            return (listed_says(read, app, id), took);
+            let (read, took) = looked::apart(looked::until_it_stays(look, |is| *is).await);
+            return (listed_says(read.map_err(|e| e.to_string()), app, id), took);
         }
         DeviceKind::PhysicalIos => {
             let not = Unverified::unread(crate::sim_read_back::NO_PHONE_READ);
@@ -190,9 +188,8 @@ async fn window_listed(
         let look = || async move { adb.resumed(id).await };
         let is_the_app =
             |resumed: &Resumed| matches!(resumed, Resumed::Named { package, .. } if package == app);
-        let read = looked::until_it_stays(look, is_the_app).await;
-        let took = read.as_ref().ok().map(|read| read.took);
-        return (resumed_says(read.map(|read| read.read), app), took);
+        let (read, took) = looked::apart(looked::until_it_stays(look, is_the_app).await);
+        return (resumed_says(read, app), took);
     };
     (window_list_says(id, app, port).await, None)
 }

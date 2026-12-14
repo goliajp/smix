@@ -243,8 +243,8 @@ pub async fn cmd_fill(
         text.chars().count()
     );
     let read = field_after_typing(|| d.find_one(&selector, None), &text).await;
-    let took = read.as_ref().ok().map(|read| read.took);
-    let (held, verified) = typed_read_back(&selector_str, read.map(|read| read.read), &text);
+    let (read, took) = crate::outcome::looked::apart(read);
+    let (held, verified) = typed_read_back(&selector_str, read, &text);
     let result = changes::FILL.done(acted_on(), verified).looked(took);
     match held {
         Some(held) => result.after(&held),

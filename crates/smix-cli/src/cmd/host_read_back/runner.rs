@@ -307,8 +307,7 @@ impl Runner {
         // the process ends a moment after the force-stop has returned
         let look = || smix_capsule::runner_android::runner_running(serial);
         let running = looked::until(look, |running| !*running).await;
-        let took = running.as_ref().ok().map(|running| running.took);
-        let running = running.map(|running| running.read);
+        let (running, took) = looked::apart(running);
         let (after, verified) = stopped_on_android(serial, self.host_side(), running);
         changes::RUNNER_DOWN
             .done(device(serial), verified)

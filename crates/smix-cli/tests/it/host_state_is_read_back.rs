@@ -52,6 +52,7 @@ pub(super) fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Val
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
+    super::a_read_back_says_how_long_it_looked::looked_aside(&said, &mut keys);
     let mut wanted: Vec<&str> = RESULT_KEYS.iter().chain(own).copied().collect();
     wanted.sort_unstable();
     assert_eq!(keys, wanted, "`{what}`: {said}");

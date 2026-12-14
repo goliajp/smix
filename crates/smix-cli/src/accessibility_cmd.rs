@@ -125,8 +125,8 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
                 asked.is_empty() || app_disagrees(platform, &read, app).is_empty()
             };
             let answer = looked::until(|| client.accessibility(), agrees).await;
-            app_looked = answer.as_ref().ok().map(|answer| answer.took);
-            let answer = answer.map(|answer| answer.read);
+            let (answer, took) = looked::apart(answer);
+            app_looked = took;
             let (app, unread, cause) = asked_of_the_runner(port, answer, &mut missed);
             runner_cause = cause;
             (app, unread)

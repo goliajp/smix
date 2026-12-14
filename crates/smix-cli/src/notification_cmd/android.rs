@@ -193,10 +193,11 @@ pub(super) async fn tap(
                     .map(|f| f.map(|f| f.package))
             };
             let front = looked::until_it_stays(look, |f| f.as_deref() == Some(bundle)).await;
+            let (front, took) = looked::apart(front);
             return Ok(Opened {
                 title: n.title.clone(),
-                looked: front.as_ref().ok().map(|front| front.took),
-                read: Read::Front(front.map(|front| front.read).map_err(|e| e.to_string())),
+                looked: took,
+                read: Read::Front(front.map_err(|e| e.to_string())),
             });
         }
     }

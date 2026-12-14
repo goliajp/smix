@@ -76,6 +76,7 @@ pub(super) fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
+    super::a_read_back_says_how_long_it_looked::looked_aside(&said, &mut keys);
     assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
     assert_eq!(said["ok"], true, "`{what}`: {said}");
     assert_eq!(said["verb"], format!("sim {}", args[0]), "`{what}`: {said}");

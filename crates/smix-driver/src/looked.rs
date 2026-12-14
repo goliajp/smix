@@ -31,6 +31,15 @@ pub struct Looked<T> {
     pub took: Duration,
 }
 
+/// What a looking read last, apart from how long it took; a read that
+/// failed ended the looking and has no time of its own.
+pub fn apart<T, E>(looked: Result<Looked<T>, E>) -> (Result<T, E>, Option<Duration>) {
+    match looked {
+        Ok(Looked { read, took }) => (Ok(read), Some(took)),
+        Err(e) => (Err(e), None),
+    }
+}
+
 /// `read` with the time since `began`.
 fn looked<T>(read: T, began: Instant) -> Looked<T> {
     Looked {

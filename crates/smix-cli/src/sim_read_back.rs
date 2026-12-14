@@ -112,8 +112,8 @@ fn looked_held(
     read: Result<looked::Looked<bool>, String>,
     differs: impl FnOnce() -> String,
 ) -> (Verified, Option<Duration>) {
-    let took = read.as_ref().ok().map(|read| read.took);
-    (held(read.map(|read| read.read), false, differs), took)
+    let (read, took) = looked::apart(read);
+    (held(read, false, differs), took)
 }
 
 /// Whether simctl lists `udid`, held against `want`.
