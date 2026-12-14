@@ -43,6 +43,7 @@ mod a_failure_says_whose_it_is;
 mod a_fill_answers_once_the_field_has_settled;
 mod a_flow_that_was_not_run_says_so;
 mod a_host_change_is_read_where_it_was_made;
+mod a_host_without_xcrun_still_answers;
 mod a_json_answer_is_one_object;
 mod a_json_answer_is_one_object_over_ssh;
 mod a_key_claims_no_read_it_did_not_make;

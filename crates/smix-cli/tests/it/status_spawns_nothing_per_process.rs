@@ -128,13 +128,13 @@ fn seed_ledger(machine: &Path, simulators: usize) {
 }
 
 /// What one `smix <args>` spawned, and how it ended.
-struct Ran {
-    spawned: Vec<String>,
-    out: std::process::Output,
+pub(super) struct Ran {
+    pub(super) spawned: Vec<String>,
+    pub(super) out: std::process::Output,
 }
 
 impl Ran {
-    fn count(&self, tool: &str) -> usize {
+    pub(super) fn count(&self, tool: &str) -> usize {
         let prefix = format!("{tool} ");
         self.spawned
             .iter()
@@ -144,7 +144,7 @@ impl Ran {
 
     /// The survey of every listening socket and of the sessions, apart
     /// from the one `lsof` per port a runner is asked through.
-    fn surveys(&self) -> (usize, usize) {
+    pub(super) fn surveys(&self) -> (usize, usize) {
         let all_sockets = self
             .spawned
             .iter()
@@ -157,7 +157,13 @@ impl Ran {
 /// Run `smix <args>` over `simulators` simulator ledgers and one
 /// emulator's. `lsof` and `pgrep` are quiet stand-ins; with `host_path`
 /// off, the stand-ins named in `on_path` are the only tools there are.
-fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path: bool) -> Ran {
+pub(super) fn run(
+    args: &[&str],
+    tag: &str,
+    simulators: usize,
+    on_path: &[&str],
+    host_path: bool,
+) -> Ran {
     let dir = scratch(tag);
     let machine = dir.join("machine");
     let work = dir.join("work");
@@ -273,42 +279,6 @@ fn status_asks_lsof_and_pgrep_once_each_however_many_ledgers_there_are() {
             ran.spawned
         );
     }
-}
-
-/// A host with no `xcrun` at all, as Linux is: `status` and `sim list`
-/// still answer, and list no simulator.
-#[test]
-fn a_host_without_xcrun_still_answers_status_and_sim_list() {
-    let tools = ["lsof", "pgrep"];
-    let status = run(&["status"], "no-xcrun-status", 1, &tools, false);
-    assert!(
-        status.out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&status.out.stderr)
-    );
-    assert_eq!(status.count("xcrun"), 0, "{:?}", status.spawned);
-    // the stand-ins on this PATH were asked, so smix ran with it
-    assert_eq!(status.surveys(), (1, 1), "{:?}", status.spawned);
-
-    let list = run(
-        &["sim", "list", "--json"],
-        "no-xcrun-list",
-        1,
-        &tools,
-        false,
-    );
-    assert!(
-        list.out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&list.out.stderr)
-    );
-    let said: serde_json::Value = serde_json::from_slice(&list.out.stdout).expect("json");
-    assert_eq!(
-        said,
-        serde_json::json!({ "devices": [], "ok": true }),
-        "no simulator is listed"
-    );
-    assert_eq!(list.count("xcrun"), 0, "{:?}", list.spawned);
 }
 
 /// An Android runner has no socket on this host, so one emulator is

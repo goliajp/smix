@@ -156,8 +156,8 @@ fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
     let declared = declared_modules(&here);
     let walked: std::collections::BTreeSet<_> = files.iter().cloned().collect();
     assert_eq!(
-        files.len(),
-        declared.len(),
+        walked,
+        declared,
         "the walk read {} files, the module tree names {}; walked only {:?}, declared only {:?}",
         files.len(),
         declared.len(),
