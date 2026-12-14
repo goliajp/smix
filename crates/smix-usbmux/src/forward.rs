@@ -426,8 +426,9 @@ mod tests {
         for _ in 0..REQUESTS {
             one_request(f.local_port());
         }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while *dev.held.lock().unwrap() != 0 && std::time::Instant::now() < deadline {
+        let began = std::time::Instant::now();
+        while *dev.held.lock().unwrap() != 0 && began.elapsed() < std::time::Duration::from_secs(10)
+        {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(

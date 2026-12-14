@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 47
+COUNT = 48
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -147,9 +147,11 @@ PLACES = [
     ("crates/smix-simctl/src/surface_capture.rs", "tokio::time::timeout(Duration::from_secs(5)",
      "how long a capture process takes to print its header"),
     ("crates/smix-usbmux/src/forward.rs", "s.set_read_timeout(Some(std::time::Duration::from_secs(5)))",
-     "a socket read timeout on a forwarded connection (first of two)"),
+     "a socket read timeout on a forwarded connection (first of three)"),
     ("crates/smix-usbmux/src/forward.rs", "s.set_read_timeout(Some(std::time::Duration::from_secs(5)))",
-     "a socket read timeout on a forwarded connection (second of two)"),
+     "a socket read timeout on a forwarded connection (second of three)"),
+    ("crates/smix-usbmux/src/forward.rs", "s.set_read_timeout(Some(std::time::Duration::from_secs(5)))",
+     "a socket read timeout on a forwarded connection (third of three)"),
 ]
 
 # (file, text on the line, what it reads, why): every code read of
