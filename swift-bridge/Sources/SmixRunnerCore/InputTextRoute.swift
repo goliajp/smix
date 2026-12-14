@@ -1,8 +1,9 @@
 import FlyingFox
 import Foundation
 
-// POST /input-text {"text": <string>} → 200 {ok:<bool>}.
-// Mirrors BackRoute / HideKeyboardRoute envelope shape. Types the text into
+// POST /input-text {"text": <string>, …} → 200 with what the field read
+// after the keys (`FillSequence.body`), or {ok:false} when the send failed.
+// Types the text into
 // the CURRENTLY FOCUSED element — no selector, no focus-tap: the caller
 // (FFI SmixSession.input_text; Rust HttpRunnerClient::input_text) is
 // responsible for focusing the field first. Same wire contract as the
