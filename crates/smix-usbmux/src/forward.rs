@@ -48,17 +48,32 @@ pub trait ReadWrite: io::Read + io::Write + Send {
     ///
     /// Propagates the underlying duplication failure.
     fn try_clone_box(&self) -> io::Result<Box<dyn ReadWrite>>;
+
+    /// Say end of stream to the other side while still reading its answer.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the underlying shutdown failure.
+    fn shutdown_write(&self) -> io::Result<()>;
 }
 
 impl ReadWrite for std::os::unix::net::UnixStream {
     fn try_clone_box(&self) -> io::Result<Box<dyn ReadWrite>> {
         Ok(Box::new(self.try_clone()?))
     }
+
+    fn shutdown_write(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Write)
+    }
 }
 
 impl ReadWrite for TcpStream {
     fn try_clone_box(&self) -> io::Result<Box<dyn ReadWrite>> {
         Ok(Box::new(self.try_clone()?))
+    }
+
+    fn shutdown_write(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Write)
     }
 }
 
@@ -186,6 +201,11 @@ fn pump(client: &TcpStream, connector: &dyn Connector) {
     let up = std::thread::spawn(move || {
         let _ = io::copy(&mut client_read, &mut device_write);
         let _ = device_write.flush();
+        // Dropping this handle closes only a duplicate: the read half still
+        // holds the socket, so the device would never learn the host hung
+        // up. A keep-alive server there then holds one descriptor for every
+        // connection it was ever sent, until it runs out.
+        let _ = device_write.shutdown_write();
     });
     let _ = io::copy(&mut device_read, &mut client_write);
     let _ = client_write.shutdown(std::net::Shutdown::Write);
@@ -322,6 +342,104 @@ mod tests {
         let mut buf = Vec::new();
         let n = s.read_to_end(&mut buf).unwrap_or(0);
         assert_eq!(n, 0, "expected an immediate EOF, got {buf:?}");
+    }
+
+    /// A device-side server shaped like the runner's: it keeps every
+    /// connection open for the next request until it reads end of stream,
+    /// and counts the connections it still holds a descriptor for.
+    struct KeepAliveDevice {
+        port: u16,
+        accepted: Arc<Mutex<usize>>,
+        held: Arc<Mutex<usize>>,
+    }
+
+    impl KeepAliveDevice {
+        fn start() -> Self {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind device");
+            let port = listener.local_addr().unwrap().port();
+            let accepted = Arc::new(Mutex::new(0));
+            let held = Arc::new(Mutex::new(0));
+            let (a, h) = (Arc::clone(&accepted), Arc::clone(&held));
+            std::thread::spawn(move || {
+                for s in listener.incoming() {
+                    let Ok(s) = s else { continue };
+                    *a.lock().unwrap() += 1;
+                    *h.lock().unwrap() += 1;
+                    let h = Arc::clone(&h);
+                    std::thread::spawn(move || {
+                        serve_until_end_of_stream(s);
+                        *h.lock().unwrap() -= 1;
+                    });
+                }
+            });
+            Self {
+                port,
+                accepted,
+                held,
+            }
+        }
+    }
+
+    fn serve_until_end_of_stream(mut s: TcpStream) {
+        let mut buf = [0u8; 1024];
+        while let Ok(n) = s.read(&mut buf) {
+            if n == 0 {
+                return;
+            }
+            let reply = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+            if s.write_all(reply).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// One request on a fresh connection, answer read, connection closed:
+    /// what the runner client does for every request.
+    fn one_request(port: u16) {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect forwarder");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        s.write_all(b"GET /health HTTP/1.1\r\nHost: runner\r\n\r\n")
+            .unwrap();
+        let mut got = Vec::new();
+        let mut buf = [0u8; 256];
+        while !got.ends_with(b"ok") {
+            let n = s.read(&mut buf).expect("read answer");
+            assert_ne!(n, 0, "the device closed before answering");
+            got.extend_from_slice(&buf[..n]);
+        }
+    }
+
+    #[test]
+    fn a_connection_the_host_closes_is_closed_on_the_device_too() {
+        // A server that keeps connections alive holds one descriptor per
+        // connection until it reads end of stream. When the host's close
+        // stopped at the forwarder, the phone's runner kept every
+        // connection it was ever sent and died on "Too many open files".
+        const REQUESTS: usize = 40;
+        let dev = KeepAliveDevice::start();
+        let connector: Arc<dyn Connector> = Arc::new(EchoConnector {
+            port: dev.port,
+            opens: Arc::new(Mutex::new(0)),
+        });
+        let f = forward_with(connector, 0).expect("forward");
+        for _ in 0..REQUESTS {
+            one_request(f.local_port());
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while *dev.held.lock().unwrap() != 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(
+            *dev.accepted.lock().unwrap(),
+            REQUESTS,
+            "connections the device accepted"
+        );
+        assert_eq!(
+            *dev.held.lock().unwrap(),
+            0,
+            "connections the device still holds open after the host closed all {REQUESTS}"
+        );
     }
 
     #[test]
