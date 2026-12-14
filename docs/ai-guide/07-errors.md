@@ -231,9 +231,10 @@ suggestion and answered `verified: true`; now nothing is touched.
   package service is not registered yet (`Can't find service: package`),
   the answers were empty, or the user is still `BOOTING`,
   `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
-  1. The message lists each query with what it answered. The device is
-  still booting, or its system restarted after it had booted; run the
-  command again once it is up. `smix sim boot --device <device>` waits for
+  1. The message lists each query with what it answered. These answers
+  come from a device still booting or from one whose system is restarting
+  after it had booted; which of the two was not read. Run the command
+  again once it is up. `smix sim boot --device <device>` waits for
   an emulator adb lists and returns when it has booted. Until 27.0 the
   same answers were reported as an app with no launcher activity, or as a
   locked device.

@@ -677,8 +677,10 @@ and `looked`.
 
 ### An emulator whose process is up while adb does not list it
 
-An Android guest can restart a few seconds after a boot from a snapshot:
-the emulator process stays and adb stops listing its serial for a while.
+After `smix sim boot` has returned, adb can stop listing an emulator's
+serial for some seconds while the emulator process stays. One such gap
+was read as a kernel restart (a new boot id); what started that restart
+was not read.
 
 - `smix sim boot --device <alias>` in 26 started a second emulator of the
   same AVD. In 27 it waits up to 30 seconds for the first one to return

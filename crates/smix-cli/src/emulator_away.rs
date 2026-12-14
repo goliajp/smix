@@ -1,12 +1,14 @@
 //! An emulator that is on this machine while adb will not carry a command
 //! to it.
 //!
-//! A guest that restarts after a boot from a snapshot leaves adb for some
-//! seconds while its process stays. `sim boot` used to start a second
-//! emulator of the same AVD then, and `sim shutdown` exited 1 and left the
-//! process holding the machine's device budget. Both wait a bounded time
-//! for it to return; a shutdown it does not return to ends the process,
-//! and only the process this machine's ledger says smix started.
+//! After `sim boot` has returned, adb can stop listing an emulator's serial
+//! for some seconds while its process stays; one such gap was read as a
+//! kernel restart (a new boot id), and what started it was not read.
+//! `sim boot` used to start a second emulator of the same AVD then, and
+//! `sim shutdown` exited 1 and left the process holding the machine's
+//! device budget. Both wait a bounded time for it to return; a shutdown
+//! it does not return to ends the process, and only the process this
+//! machine's ledger says smix started.
 
 use crate::CliError;
 use crate::device_resolve::not_answering;

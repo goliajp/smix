@@ -2,10 +2,11 @@
 //! `sim boot` does not start a second one, and `sim shutdown` ends the
 //! process only when this machine's ledger says smix started exactly it.
 //!
-//! A guest that restarts after a boot from a snapshot is in this state for
-//! some seconds. `sim boot` used to start another emulator of the same
-//! AVD, and `sim shutdown` exited 1 while the process kept the machine's
-//! device budget.
+//! After `sim boot` has returned, adb can stop listing an emulator's serial
+//! for some seconds while its process stays; one such gap was read as a
+//! kernel restart (a new boot id), and what started it was not read.
+//! `sim boot` used to start another emulator of the same AVD, and `sim
+//! shutdown` exited 1 while the process kept the machine's device budget.
 //!
 //! Each run here that stays away waits the real 30 s. The wait itself is
 //! read on tokio's paused clock, and the refusals of a shutdown (no

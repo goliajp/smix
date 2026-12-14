@@ -1930,10 +1930,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   two reads the MCP server makes with it.
 
 - **`smix sim boot` does not start a second emulator of an AVD whose
-  emulator is already on the machine.** An Android guest that restarts
-  after a boot from a snapshot leaves adb for some seconds while its
-  emulator process stays. A `sim boot` of its alias in those seconds
-  started another emulator of the same AVD. It now writes `waiting up to
+  emulator is already on the machine.** After a `sim boot` has returned,
+  adb can stop listing an emulator's serial for some seconds while its
+  process stays; one such gap was read as a kernel restart (a new boot
+  id), and what started that restart was not read. A `sim boot` of its
+  alias in those seconds started another emulator of the same AVD. It now writes `waiting up to
   30s for the emulator of <AVD> to answer adb as device: …` with the pid
   to stderr, and when the emulator returns goes on as for one already
   running; when it does not, it exits 1 naming the AVD and the pid, and
