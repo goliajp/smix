@@ -11,9 +11,16 @@ hand-writes all fifteen of them; nothing said so until the eighth dry
 run reached the fuzz smoke and stopped there. The error was one missing
 line, and it had been sitting in the tree for days.
 
-This asks the cheap question early: does each fuzz crate typecheck? Five
-seconds each, no nightly, no sanitizer, no corpus. It does not replace
-the fuzz smoke -- that one runs them.
+This asks the cheap question early: does each fuzz crate typecheck? No
+nightly, no sanitizer, no corpus. It does not replace the fuzz smoke --
+that one runs them.
+
+Every fuzz crate is its own workspace with its own target directory, so
+left alone each one compiles libfuzzer-sys, serde and the rest of its
+graph from nothing: 14 cold checks took 259-350 s on the CI macOS runner
+(seven runs, 2026-12-12 to 12-14). They pin the same versions, so here
+they share one target directory under the workspace's: measured on one
+machine, 83 s apart against 35 s shared.
 
 The list of crates comes from the filesystem, so a new fuzz crate is
 covered the day it is added rather than the day someone remembers to
@@ -42,12 +49,18 @@ if not manifests:
     )
     sys.exit(1)
 
+# The workspace's own profile.dev differs from a fuzz crate's, so its
+# artifacts cannot be reused; a directory of their own beside them can.
+target_root = os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target")
+env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(target_root, "fuzz-check"))
+
 problems: list[str] = []
 for manifest in manifests:
     rel = os.path.relpath(manifest, ROOT)
     proc = subprocess.run(
         ["cargo", "check", "--manifest-path", manifest, "--message-format", "short"],
         cwd=ROOT,
+        env=env,
         capture_output=True,
         text=True,
     )

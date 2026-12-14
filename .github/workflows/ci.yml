@@ -28,7 +28,10 @@ jobs:
     # macOS because the workspace is inseparable from the Swift runner:
     # tap_route_shape.rs / schema_negotiation.rs include_str! the Swift
     # sources, and the runner suite itself is swift-test.
-    # Ceiling, not a target: it took 13m56s–18m15s (14 runs, 2026-11-30 to 12-04).
+    # Ceiling, not a target: it took 13m56s–18m15s (14 runs, 2026-11-30 to
+    # 12-04), then 19m47s–24m43s (2026-12-12 to 12-14), when 14 fuzz crates
+    # each compiled their graph from nothing (4–6 min) and three argv tests
+    # waited a minute on a cold runner's first simulator listing.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 25
@@ -81,8 +84,9 @@ jobs:
       # outside the workspace, so nothing else builds one until the
       # ship's fuzz smoke hours in -- but asking on a machine with no
       # Rust and no target dir cost that job its whole ten minutes and
-      # cancelled it three pushes running. This one has just built the
-      # workspace, so the fuzz crates' dependency graph is already there.
+      # cancelled it three pushes running. Each fuzz crate is a workspace
+      # of its own, so the script gives them one shared target directory
+      # under target/ rather than fourteen built from nothing.
       - name: fuzz targets compile
         run: python3 scripts/dev/fuzz-targets-compile.py
       - name: swift test
