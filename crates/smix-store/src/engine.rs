@@ -16,31 +16,32 @@ use crate::{StoreError, kevy_config};
 /// started while it is held has a copy of that descriptor too, and a
 /// close here would leave the lock with the child until its exec, so the
 /// engine would be refused again.
+///
+/// One wait is enough: once it has unlocked, no descriptor in this process
+/// or its children holds the engine's lock, so a second refusal is another
+/// engine and is said.
 pub(crate) fn open_engine(dir: &Path) -> Result<KevyStore, StoreError> {
-    let mut attempts = 0;
-    loop {
-        match KevyStore::open(kevy_config(dir)) {
-            Err(kevy_embedded::KevyError::Io(e))
-                if e.kind() == std::io::ErrorKind::WouldBlock && attempts < 20 =>
-            {
-                attempts += 1;
-                let claim = std::fs::File::open(dir.join("LOCK"))
-                    .and_then(|f| f.lock().map(|()| f))
-                    .map_err(|source| StoreError::Open {
-                        path: dir.join("LOCK"),
-                        source,
-                    })?;
-                claim.unlock().map_err(|source| StoreError::Open {
+    match KevyStore::open(kevy_config(dir)) {
+        Err(kevy_embedded::KevyError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            std::fs::File::open(dir.join("LOCK"))
+                .and_then(|f| f.lock().map(|()| f))
+                .and_then(|f| f.unlock())
+                .map_err(|source| StoreError::Open {
                     path: dir.join("LOCK"),
                     source,
                 })?;
-            }
-            r => {
-                return r.map_err(|source| StoreError::Open {
-                    path: dir.to_path_buf(),
-                    source: std::io::Error::other(source),
-                });
-            }
+            opened(dir, KevyStore::open(kevy_config(dir)))
         }
+        r => opened(dir, r),
     }
+}
+
+fn opened(
+    dir: &Path,
+    r: Result<KevyStore, kevy_embedded::KevyError>,
+) -> Result<KevyStore, StoreError> {
+    r.map_err(|source| StoreError::Open {
+        path: dir.to_path_buf(),
+        source: std::io::Error::other(source),
+    })
 }
