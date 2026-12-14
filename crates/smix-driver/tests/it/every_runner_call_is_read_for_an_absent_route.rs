@@ -217,10 +217,11 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
 /// failure.
 const SAID_IN_A_RESULT: [(&str, &str, &str); 1] = [(
     "ios_driver/keys.rs",
-    "AfterKey::Unread(e.to_string())",
-    "the key is already down when the keyboard is read again, so a read that \
-     fails is said in the result's `why` and the press is not reported as failed; \
-     a runner without `/keyboard-state` answers `Ok(None)` and never reaches here",
+    "AfterKey::Unread(why)",
+    "the key is already down when the keyboard is read again until the focus moves, \
+     so a read that fails ends the looking, is said in the result's `why` and the \
+     press is not reported as failed; a runner without `/keyboard-state` answers \
+     `Ok(None)`, which the looking turns into a sentence of this crate's own",
 )];
 
 /// The scan above sees calls on the runner client; a runner error that a
@@ -263,5 +264,9 @@ fn every_runner_error_said_in_a_result_is_named() {
         "a runner error said in a result and not named"
     );
     assert_eq!(named, [1; SAID_IN_A_RESULT.len()], "each named one, once");
-    assert_eq!(own, 1, "the sentence for a runner without the route");
+    // the sentence for a runner without the route is the looking's own read error
+    assert_eq!(
+        own, 0,
+        "a sentence of this crate's own put in AfterKey::Unread"
+    );
 }
