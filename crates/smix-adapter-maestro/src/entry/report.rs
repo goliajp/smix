@@ -276,6 +276,9 @@ pub fn parse_error_exit(e: &crate::ParseError) -> u8 {
 pub(super) fn run_error_to_exit(e: &RunError) -> u8 {
     match e {
         RunError::Parse(e) => parse_error_exit(e),
+        // a runner that hung up on a step stopped mid-request: the code of a
+        // runner that is not there, read from the failure's mark
+        RunError::Sdk(f) if f.runner_hung_up => 6,
         RunError::Sdk(_) => 3,
         RunError::UnknownDirection(_) | RunError::RunFlowCycle(_) => FLOW_INVALID,
         RunError::Io(_) => 1,
@@ -339,7 +342,14 @@ mod tests {
                 4,
             ),
             (RunError::Parse(crate::ParseError::Io("gone".into())), 1),
-            (RunError::Sdk(sdk), 3),
+            (RunError::Sdk(sdk.clone()), 3),
+            (
+                RunError::Sdk(ExpectationFailure::new(FailureInit {
+                    runner_hung_up: true,
+                    ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
+                })),
+                6,
+            ),
             (RunError::UnknownDirection("sideways".into()), 4),
             (RunError::RunFlowCycle("a.yaml".into()), 4),
             (RunError::Io("gone".into()), 1),

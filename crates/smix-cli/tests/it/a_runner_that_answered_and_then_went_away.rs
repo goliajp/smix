@@ -1,7 +1,9 @@
 //! A runner that answered `/health` and is then gone is the host's
-//! failure and exits 1, however it went: the connection refused or the
-//! connection reset, or the connection closed with no answer. Exit 6 is
-//! only for a port nothing ever answered on.
+//! failure, however it went: the connection refused, or the connection
+//! reset or closed with the request unanswered. A runner that took the
+//! request and hung up stopped mid-request and exits 6, as a port nothing
+//! ever answered on does; a refused connection exits 1. The sentence never
+//! says nothing answered.
 //!
 //! The refused case once read a reset instead: its fake dropped the
 //! listener and gave the port back, so a fake runner of a test running
@@ -123,13 +125,13 @@ fn answers_health_and_hangs_up_on_the_rest() -> NobodyListens {
     port
 }
 
-/// What `smix run` said, judged the same way for both: exit 1, the
+/// What `smix run` said, judged the same way for each: exit `code`, the
 /// host's, and not the sentence of a port nothing answered on.
-fn is_exit_1_and_the_host_s(out: &Output, what: &str) -> Value {
+fn is_the_host_s(out: &Output, what: &str, code: i32) -> Value {
     let said = object(out, what);
     assert_eq!(
         out.status.code(),
-        Some(1),
+        Some(code),
         "a runner answered on this port: {}",
         text(out)
     );
@@ -148,17 +150,17 @@ fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_1_and_t
     let host = Host::new("health-then-refused");
     let port = answers_health_once_and_stops_listening();
     let out = run_on(&host, &port);
-    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that left after /health");
+    let said = is_the_host_s(&out, "smix run on a runner that left after /health", 1);
     let error = said["error"].as_str().expect("a sentence");
     assert!(error.contains("runner died mid-session"), "{said}");
 }
 
 #[test]
-fn a_runner_that_answered_health_and_then_resets_the_connection_is_exit_1_and_the_host_s() {
+fn a_runner_that_answered_health_and_then_resets_the_connection_is_exit_6_and_the_host_s() {
     let host = Host::new("health-then-reset");
     let port = answers_health_and_resets_the_rest();
     let out = run_on(&host, &port);
-    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that resets after /health");
+    let said = is_the_host_s(&out, "smix run on a runner that resets after /health", 6);
     let error = said["error"].as_str().expect("a sentence");
     // the request went out before the reset: the sentence says it may have
     // acted and never that nothing reached the device
@@ -168,11 +170,11 @@ fn a_runner_that_answered_health_and_then_resets_the_connection_is_exit_1_and_th
 }
 
 #[test]
-fn a_runner_that_answered_health_and_then_hangs_up_is_exit_1_and_the_host_s() {
+fn a_runner_that_answered_health_and_then_hangs_up_is_exit_6_and_the_host_s() {
     let host = Host::new("health-then-hangs-up");
     let port = answers_health_and_hangs_up_on_the_rest();
     let out = run_on(&host, &port);
-    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that hangs up after /health");
+    let said = is_the_host_s(&out, "smix run on a runner that hangs up after /health", 6);
     let error = said["error"].as_str().expect("a sentence");
     assert!(
         error.contains("the request was sent and no answer came back"),
@@ -181,13 +183,14 @@ fn a_runner_that_answered_health_and_then_hangs_up_is_exit_1_and_the_host_s() {
 }
 
 #[test]
-fn a_runner_that_answered_health_once_and_then_resets_even_health_is_exit_1_and_the_host_s() {
+fn a_runner_that_answered_health_once_and_then_resets_even_health_is_exit_6_and_the_host_s() {
     let host = Host::new("health-once-then-reset");
     let port = answers_health_once_and_resets_the_rest();
     let out = run_on(&host, &port);
-    let said = is_exit_1_and_the_host_s(
+    let said = is_the_host_s(
         &out,
         "smix run on a runner that resets every connection after its first",
+        6,
     );
     let error = said["error"].as_str().expect("a sentence");
     // the run's step client read `/health` first; the client that reads the

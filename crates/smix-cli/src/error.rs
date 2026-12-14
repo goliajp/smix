@@ -26,6 +26,14 @@ pub(crate) enum CliError {
         said: String,
         failure: Box<Failure>,
     },
+    /// The runner took the request and closed the connection without
+    /// answering it: it stopped mid-request. Exit 6 as for
+    /// [`CliError::NoRunnerAnswered`], read from the same typed error;
+    /// the failure keeps the cause that error names.
+    RunnerHungUp {
+        said: String,
+        failure: Box<Failure>,
+    },
     /// A sentence of another program or of the system with nothing in it
     /// to branch on: printed as `unknown`. Only [`CliError::unjudged`]
     /// builds one.
@@ -61,6 +69,8 @@ impl CliError {
     pub(crate) fn runner(e: &smix_driver::RunnerTransportError, said: impl Into<String>) -> Self {
         if smix_driver::no_runner_answered(e) {
             Self::no_runner_answered(said)
+        } else if smix_driver::the_runner_hung_up(e) {
+            Self::hung_up(smix_driver::transport_cause(e), said)
         } else {
             Self::said(smix_driver::transport_cause(e), e.and_what_next(said))
         }
@@ -74,6 +84,8 @@ impl CliError {
     ) -> Self {
         if failure.no_runner_answered {
             Self::no_runner_answered(said)
+        } else if failure.runner_hung_up {
+            Self::hung_up(failure.cause, said)
         } else {
             Self::said(failure.cause, said)
         }
@@ -88,6 +100,17 @@ impl CliError {
                 FailureCode::DriverError,
                 said.clone(),
             )),
+            said,
+        }
+    }
+
+    /// A runner that hung up on the request, said as `said`: the failure of
+    /// `cause`, which the transport error named.
+    pub(crate) fn hung_up(cause: Cause, said: impl Into<String>) -> Self {
+        let said = said.into();
+        let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
+        CliError::RunnerHungUp {
+            failure: Box::new(failure),
             said,
         }
     }
@@ -124,7 +147,8 @@ impl CliError {
             | CliError::Registry(_)
             | CliError::DeviceInUse(_)
             | CliError::NotForThisKind(_)
-            | CliError::NoRunnerAnswered { .. }) => {
+            | CliError::NoRunnerAnswered { .. }
+            | CliError::RunnerHungUp { .. }) => {
                 panic!("steps are listed only beside a failure the command names: {other}")
             }
         }
@@ -150,9 +174,9 @@ impl CliError {
             CliError::DeviceInUse(_) => Cause::Host,
             // the caller's own writing
             CliError::NotForThisKind(_) => Cause::Flow,
-            CliError::Failed { failure, .. } | CliError::NoRunnerAnswered { failure, .. } => {
-                failure.cause()
-            }
+            CliError::Failed { failure, .. }
+            | CliError::NoRunnerAnswered { failure, .. }
+            | CliError::RunnerHungUp { failure, .. } => failure.cause(),
             CliError::Simctl(e) => simctl_cause(e),
             CliError::Registry(e) => registry_cause(e),
             CliError::Unjudged(_) => Cause::Unknown,
@@ -177,7 +201,8 @@ impl CliError {
                 (refused.exit(), Some(Box::new(refused.failure())))
             }
             CliError::Failed { said, failure } => (fail(&said), Some(failure)),
-            CliError::NoRunnerAnswered { said, failure } => {
+            CliError::NoRunnerAnswered { said, failure }
+            | CliError::RunnerHungUp { said, failure } => {
                 (crate::runner_target::unanswered::exit(&said), Some(failure))
             }
             CliError::Simctl(e) => {
@@ -295,9 +320,9 @@ impl std::fmt::Display for CliError {
             CliError::DeviceInUse(s) | CliError::Unjudged(s) => {
                 write!(f, "{s}")
             }
-            CliError::Failed { said, .. } | CliError::NoRunnerAnswered { said, .. } => {
-                write!(f, "{said}")
-            }
+            CliError::Failed { said, .. }
+            | CliError::NoRunnerAnswered { said, .. }
+            | CliError::RunnerHungUp { said, .. } => write!(f, "{said}"),
             CliError::NotForThisKind(refused) => write!(f, "{}", refused.why),
         }
     }
@@ -344,6 +369,7 @@ mod tests {
             },
             CliError::not_for_this_kind(Typed::BootFlag, "not here"),
             CliError::no_runner_answered("nothing answered"),
+            CliError::hung_up(Cause::Host, "it reset the connection"),
             CliError::unjudged("anything in the tool's words", "a sentence"),
         ]
     }
@@ -352,13 +378,14 @@ mod tests {
     fn every_error_ends_in_a_failure_and_only_a_bare_sentence_is_not_judged() {
         let mut judged = 0;
         let all = one_of_each();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 8);
         for e in all {
             // one arm a variant, so a new variant is a compile error here
             let cause = match &e {
                 CliError::Simctl(_)
                 | CliError::DeviceInUse(_)
-                | CliError::NoRunnerAnswered { .. } => Cause::Host,
+                | CliError::NoRunnerAnswered { .. }
+                | CliError::RunnerHungUp { .. } => Cause::Host,
                 CliError::Registry(_) | CliError::NotForThisKind(_) => Cause::Flow,
                 CliError::Failed { .. } => Cause::App,
                 CliError::Unjudged(_) => Cause::Unknown,
@@ -374,7 +401,7 @@ mod tests {
             }
             judged += usize::from(cause != Cause::Unknown);
         }
-        assert_eq!(judged, 6);
+        assert_eq!(judged, 7);
     }
 
     #[test]

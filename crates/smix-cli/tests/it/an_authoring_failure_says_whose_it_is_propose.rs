@@ -57,7 +57,8 @@ const ROWS: [Row; 7] = [
                  {words}\", selector: None, suggestions: [], visible_elements: [], hint: \
                  Some(\"install the claude CLI, or point claude_bin at it (currently `claude`)\"), \
                  smix_version: \"{version}\", screenshot: None, device_log: [], visible_total: \
-                 None, windows: [], unreadable_windows: None, no_runner_answered: false }})"
+                 None, windows: [], unreadable_windows: None, no_runner_answered: false, \
+                 runner_hung_up: false }})"
             )
         },
     },

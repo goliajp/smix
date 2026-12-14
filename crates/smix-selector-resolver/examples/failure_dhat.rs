@@ -72,6 +72,7 @@ fn main() {
             }],
             unreadable_windows: Some(1),
             no_runner_answered: false,
+            runner_hung_up: false,
         });
         let p = f.to_prompt();
         black_box(p.len());

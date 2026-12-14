@@ -73,13 +73,43 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
 }
 
 /// Whether `e` is the runner client saying no runner ever answered on the
-/// port: the one error a command exits 6 for.
+/// port. A command exits 6 for it and for [`the_runner_hung_up`].
 pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
     match e {
         RunnerTransportError::Unreachable { .. } => true,
-        // a runner that answered, or a request not sent: exit 1
+        // a runner that answered, took the request, or was not sent it
         RunnerTransportError::FetchFailed { .. }
         | RunnerTransportError::SentWithoutAnswer { .. }
+        | RunnerTransportError::OutlastsTheRunner { .. }
+        | RunnerTransportError::NoAnswerWithin { .. }
+        | RunnerTransportError::NonSuccessStatus { .. }
+        | RunnerTransportError::NonJsonBody { .. }
+        | RunnerTransportError::MalformedBody { .. }
+        | RunnerTransportError::Preflight { .. }
+        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::AppUnavailable { .. }
+        | RunnerTransportError::RunnerDegraded { .. }
+        | RunnerTransportError::RunnerDied { .. }
+        | RunnerTransportError::RefusedNaming { .. } => false,
+        // a variant added after this match was written is not this one
+        // until it is named above
+        _ => false,
+    }
+}
+
+/// Whether `e` is a runner that took the request and closed the connection
+/// without answering it: the runner stopped mid-request. A command exits 6
+/// for it as for a port no runner answered on. A wait this side gave up on
+/// is not it: the runner may still be working on the request.
+pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
+    match e {
+        RunnerTransportError::SentWithoutAnswer { .. } => {
+            e.unanswered_because_the_host_stopped_waiting() == Some(false)
+        }
+        // never answered, answered, or not sent: not a runner that left
+        // with a request in hand
+        RunnerTransportError::Unreachable { .. }
+        | RunnerTransportError::FetchFailed { .. }
         | RunnerTransportError::OutlastsTheRunner { .. }
         | RunnerTransportError::NoAnswerWithin { .. }
         | RunnerTransportError::NonSuccessStatus { .. }

@@ -87,6 +87,15 @@ pub struct ExpectationFailure {
     /// failure read back from JSON was built on another process's port.
     #[serde(skip)]
     pub no_runner_answered: bool,
+    /// The runner took this failure's request and closed the connection
+    /// without answering it: a runner that stopped mid-request.
+    ///
+    /// Set where the runner client's error is still a type, never read
+    /// from `message`. A command exits 6 for it as for
+    /// [`ExpectationFailure::no_runner_answered`]; unlike that one, the
+    /// request reached a runner and may have acted. Not on the wire.
+    #[serde(skip)]
+    pub runner_hung_up: bool,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -133,6 +142,8 @@ pub struct FailureInit {
     pub unreadable_windows: Option<u32>,
     /// See [`ExpectationFailure::no_runner_answered`].
     pub no_runner_answered: bool,
+    /// See [`ExpectationFailure::runner_hung_up`].
+    pub runner_hung_up: bool,
 }
 
 impl FailureInit {
@@ -154,6 +165,7 @@ impl FailureInit {
             windows: Vec::new(),
             unreadable_windows: None,
             no_runner_answered: false,
+            runner_hung_up: false,
         }
     }
 
@@ -209,6 +221,7 @@ impl ExpectationFailure {
             windows: init.windows,
             unreadable_windows: init.unreadable_windows,
             no_runner_answered: init.no_runner_answered,
+            runner_hung_up: init.runner_hung_up,
         }
     }
 }

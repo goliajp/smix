@@ -91,6 +91,7 @@ fn bench_to_prompt(c: &mut Criterion) {
         }],
         unreadable_windows: Some(1),
         no_runner_answered: false,
+        runner_hung_up: false,
     });
     c.bench_function("to_prompt full failure", |b| {
         b.iter(|| black_box(&f).to_prompt())

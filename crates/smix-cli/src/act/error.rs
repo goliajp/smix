@@ -116,8 +116,14 @@ impl From<ActError> for crate::CliError {
         let said = e.to_string();
         // read from the driver's mark, set where the runner client's error
         // was still a type
-        let no_runner =
-            matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
+        let (no_runner, hung_up) = match &e {
+            ActError::Failed { failure, .. } => {
+                (failure.no_runner_answered, failure.runner_hung_up)
+            }
+            ActError::BadSelector(..) | ActError::Said { .. } | ActError::Timeout { .. } => {
+                (false, false)
+            }
+        };
         let failure = match e {
             // what was typed does not parse: nothing was sent
             ActError::BadSelector(..) => {
@@ -146,6 +152,8 @@ impl From<ActError> for crate::CliError {
         let failure = Box::new(failure);
         if no_runner {
             crate::CliError::NoRunnerAnswered { said, failure }
+        } else if hung_up {
+            crate::CliError::RunnerHungUp { said, failure }
         } else {
             crate::CliError::Failed { said, failure }
         }

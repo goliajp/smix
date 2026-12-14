@@ -57,6 +57,7 @@ pub struct Answer {
     status: &'static str,
     body: String,
     cut_short: bool,
+    hangs_up: bool,
     held: std::time::Duration,
     before_file_exists: Option<(std::path::PathBuf, Box<Self>)>,
 }
@@ -67,6 +68,7 @@ impl Answer {
             status,
             body: body.into(),
             cut_short: false,
+            hangs_up: false,
             held: std::time::Duration::ZERO,
             before_file_exists: None,
         }
@@ -77,6 +79,14 @@ impl Answer {
     #[allow(dead_code)] // shared by path with crates whose tests cut no body short
     pub fn cut_short(mut self) -> Self {
         self.cut_short = true;
+        self
+    }
+
+    /// No answer: the request is read whole and the connection closed, as
+    /// a runner that stops mid-request leaves it.
+    #[allow(dead_code)] // shared by path with crates whose tests hang up on nothing
+    pub fn hangs_up(mut self) -> Self {
+        self.hangs_up = true;
         self
     }
 
@@ -197,6 +207,9 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             &answer.body[..]
         };
         std::thread::sleep(answer.held);
+        if answer.hangs_up {
+            return;
+        }
         let response = format!(
             "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
             answer.status,

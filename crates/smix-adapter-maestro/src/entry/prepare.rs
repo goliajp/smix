@@ -114,10 +114,15 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
 }
 
 /// The exit code of a run stopped before it had a runner to drive through:
-/// 6 only when no runner answered on the port, 1 for a port that reaches
-/// another device and for a runner that answered and opened no session.
+/// 6 when no runner answered on the port or the runner hung up on the
+/// request, 1 for a port that reaches another device and for a runner that
+/// answered and opened no session.
 fn exit_with_no_session(e: &smix_sdk::ExpectationFailure) -> u8 {
-    if e.no_runner_answered { 6 } else { 1 }
+    if e.no_runner_answered || e.runner_hung_up {
+        6
+    } else {
+        1
+    }
 }
 
 /// What the runner on `port` says its version is, beside this CLI's.

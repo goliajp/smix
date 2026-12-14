@@ -77,6 +77,7 @@ mod a_runner_or_a_capsule_changed_is_read_back;
 mod a_runner_or_a_capsule_changed_is_read_back_with_no_record;
 mod a_runner_that_answered_and_then_went_away;
 mod a_runner_that_answers_after_its_stop_fails_the_down;
+mod a_runner_that_hung_up_mid_request_is_exit_6;
 mod a_scope_is_taken_in_turn;
 mod a_scope_protects_cleanup;
 mod a_setting_command_failure_says_whose_it_is;

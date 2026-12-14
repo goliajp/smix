@@ -166,7 +166,7 @@ mod transport_cause;
 mod transport_failure;
 pub use act_outcome::*;
 pub use press_timing::*;
-pub use transport_cause::{no_runner_answered, transport_cause};
+pub use transport_cause::{no_runner_answered, the_runner_hung_up, transport_cause};
 pub use transport_failure::*;
 pub mod key_route;
 pub use ios_driver::keyboard_record::KeyboardRecord;

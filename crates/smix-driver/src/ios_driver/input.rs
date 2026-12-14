@@ -237,6 +237,7 @@ impl IosDriver {
                 code: Some(FailureCode::DriverError),
                 message: format!("webview_eval: {e}"),
                 no_runner_answered: crate::no_runner_answered(&e),
+                runner_hung_up: crate::the_runner_hung_up(&e),
                 ..FailureInit::caused_by(crate::transport_cause(&e))
             })
         })
