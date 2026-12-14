@@ -127,9 +127,24 @@ with tempfile.TemporaryDirectory() as t:
     expect("a missing gate is red", code != 0, f"exit 0:\n{out}")
     expect("and named", "gone.py" in out, f"gone.py not named:\n{out}")
 
+# 8. A shell self-test is a gate, run with bash; one that fails is named,
+#    and another shell script CI runs is not taken for one.
+with tempfile.TemporaryDirectory() as t:
+    write(os.path.join(t, "scripts", "dev", "a.test.sh"), "echo a-ran\nexit 0\n")
+    write(os.path.join(t, "scripts", "dev", "b.selftest.sh"), "echo b-says-why\nexit 4\n")
+    write(os.path.join(t, "scripts", "dev", "c.sh"), "exit 9\n")
+    workflow(t, "bash scripts/dev/a.test.sh", "bash scripts/dev/b.selftest.sh", "bash scripts/dev/c.sh")
+    code, out = run(t)
+    expect("a red shell self-test fails the run", code != 0, f"exit 0:\n{out}")
+    expect("and is named with what it said", "b.selftest.sh" in out and "b-says-why" in out,
+           f"b.selftest.sh not named:\n{out}")
+    expect("two shell self-tests and nothing else were run", "of 2 gate" in out, f"no count of two in:\n{out}")
+    expect("a shell script that is not a self-test is not a gate", "c.sh" not in out, f"c.sh named:\n{out}")
+    expect("a green shell self-test is run by bash and not named", "a.test.sh" not in out, f"a.test.sh named:\n{out}")
+
 if problems:
     print("all-gates.test: FAIL")
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print("all-gates.test: 7 cases pass")
+print("all-gates.test: 8 cases pass")
