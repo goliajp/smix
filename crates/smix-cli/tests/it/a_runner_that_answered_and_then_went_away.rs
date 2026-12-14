@@ -199,12 +199,19 @@ fn a_runner_that_died_in_a_flow_s_step_is_exit_6_and_the_host_s() {
     let host = Host::new("died-in-a-step");
     let port = opens_a_session_and_stops_listening();
     let out = run_on(&host, &port);
-    let said = is_the_host_s(&out, "smix run on a runner that died after the session opened", 6);
+    let said = object(&out, "smix run on a runner that died after the session opened");
+    assert_eq!(out.status.code(), Some(6), "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     // the session opened and the app came to the front: the run stopped in
     // its step, not before it
     assert_eq!(said["failure"]["stepIndex"], 1, "{said}");
+    assert_eq!(said["failure"]["cause"], "host", "{said}");
     let message = said["failure"]["message"].as_str().expect("a sentence");
     assert!(message.contains("runner died mid-session"), "{said}");
+    assert!(
+        !message.contains(smix_runner_client::NEVER_ANSWERED),
+        "{said}"
+    );
 }
 
 #[test]
