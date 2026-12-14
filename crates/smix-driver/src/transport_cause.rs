@@ -99,10 +99,11 @@ pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
 
 /// Whether `e` is a runner that answered and is gone: it took the request
 /// and closed the connection without answering it, or it refused the
-/// connection at every try with `/health` gone too. A command exits 6 for
-/// it as for a port no runner answered on. A wait this side gave up on is
-/// not it: the runner may still be working on the request. Nor is a
-/// refusal while `/health` still answers: the runner is there.
+/// connection at every try with `/health` not answering healthy (2xx)
+/// within a second. A command exits 6 for it as for a port no runner
+/// answered on. A wait this side gave up on is not it: the runner may still
+/// be working on the request. Nor is a refusal while `/health` still
+/// answers healthy: the runner is there.
 pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
     match e {
         RunnerTransportError::SentWithoutAnswer { .. } => {

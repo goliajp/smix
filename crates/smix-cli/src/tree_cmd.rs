@@ -89,8 +89,8 @@ async fn units_per_point(
         {
             Ok(1.0)
         }
-        Err(e) => Err(ActError::said(
-            smix_driver::transport_cause(&e),
+        Err(e) => Err(ActError::transport_saying(
+            &e,
             format!(
                 "/display: {e} — the tree's bounds are in pixels and this runner does not \
                  say its density; `smix runner up --force` installs a runner that does"

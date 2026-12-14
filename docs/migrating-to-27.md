@@ -898,7 +898,7 @@ script that branches on a code needs these changes:
 | a file a step writes could not be written | `smix run` | 5 | 1 |
 | no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
 | a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above; `smix run` in a step, or bringing the app to the front before the first step; `smix run` reaching the runner or opening its session | 1; 3 for `smix run` in a step or bringing the app to the front; 6 for `smix run` reaching the runner or opening its session | 6 |
-| a runner that had answered refused the connection at every try, with its `/health` refused too: it is gone (`runner died mid-session`) | the commands in the no-runner row; `smix run` reaching the runner or opening its session; `smix run` in a step, or bringing the app to the front before the first step | 1; 6 for `smix run` reaching the runner or opening its session (no change); 3 for `smix run` in a step or bringing the app to the front | 6 |
+| a runner that had answered refused the connection at every try, with its `/health` not answering healthy (2xx) within a second: it is gone (`runner died mid-session`) | the commands in the no-runner row; `smix run` reaching the runner or opening its session; `smix run` in a step, or bringing the app to the front before the first step | 1; 6 for `smix run` reaching the runner or opening its session (no change); 3 for `smix run` in a step or bringing the app to the front | 6 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |
 | the runner answered and could not open a session (a runner too old for this CLI) | `smix run` | 6 | 1 |
 | the app is not installed | `smix sim push` | 4 | 1 |
@@ -944,7 +944,7 @@ an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
 | `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
 | `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
 | `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and did not let the run start (a `/health` that is not 2xx, a session it did not open) |
-| `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered, or a runner that had answered took a request and hung up without answering it, or refused the connection with its `/health` gone too, before the first step or in a step (a step's failure was `EXPECTATION_FAILURE`) |
+| `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered, or a runner that had answered took a request and hung up without answering it, or refused the connection with its `/health` not answering healthy (2xx) within a second, before the first step or in a step (a step's failure was `EXPECTATION_FAILURE`) |
 | `SIGNAL` | exit 130, 143 | unchanged |
 | `EXIT_<n>` | any other code | any other code |
 
@@ -982,12 +982,12 @@ stopped mid-request, and the action may have happened. `smix run` exits
 step, where 26 exited 3, and while reaching the runner or opening its
 session, as 26 did. A wait this side gave up on is not that one, and
 stays 1. A runner that answered and then refused the connection at every
-try, with its `/health` refused too, is gone and is 6 with `cause: host`:
+try, with its `/health` not answering healthy (2xx) within a second, is gone and is 6 with `cause: host`:
 the message says `runner died mid-session`. Every command other than
 `smix run` exited 1 for it in 26. `smix run` exits 6 for it while
 reaching the runner or opening its session, as 26 did, and in a step and
 in bringing the app to the front before the first step, where 26 exited
-3. A connection refused at every try while `/health` still answers is a
+3. A connection refused at every try while `/health` still answers healthy is a
 runner that is there and refused the request: never 6, `cause: host`.
 In every command, a step whose connection the runner refused or reset
 after it had answered, or which found it gone (`runner died

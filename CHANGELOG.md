@@ -276,8 +276,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once is not said never to have answered.** No sentence can ask for exit
   6: a selector, an app's text or a runner's own answer that holds the
   words `SmixRunner never answered at` does not change the code. A runner
-  that answered `/health` and then refused the connection with `/health`
-  refused too, or took a request and then reset or closed the connection
+  that answered `/health` and then refused the connection with `/health` not answering healthy (2xx) within a second, or took a request and then reset or closed the connection
   without answering, is exit 6, below. In
   every command, a step whose connection the runner refused or reset after
   it had answered, or which found it gone, says `cause: "host"`; a reset
@@ -333,12 +332,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **A runner that answered and is then gone exits 6.** A runner that had
   answered and then refused the connection at every try, with its
-  `/health` refused too, says `runner died mid-session` and exits 6 with
+  `/health` not answering healthy (2xx) within a second, says `runner died mid-session` and exits 6 with
   `cause: "host"` from every command that does its work through a runner
   (they exited 1). `smix run` exits 6 for it while reaching the runner or
   opening its session, as in 26, and in a step and in bringing the app to
   the front before the first step (it exited 3). A connection refused at
-  every try while `/health` still answers is a runner that is there and
+  every try while `/health` still answers healthy is a runner that is there and
   refused the request: never 6, `cause: "host"`. For the library crates:
   `smix_driver::the_runner_hung_up` returns true for
   `RunnerTransportError::RunnerDied`, so `runner_hung_up` is set on its

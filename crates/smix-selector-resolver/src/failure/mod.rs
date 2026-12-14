@@ -89,7 +89,7 @@ pub struct ExpectationFailure {
     pub no_runner_answered: bool,
     /// A runner that had answered is gone: it took this failure's request
     /// and closed the connection without answering it, or it refused the
-    /// connection with its `/health` refused too.
+    /// connection with its `/health` not answering healthy (2xx) within a second.
     ///
     /// Set where the runner client's error is still a type, never read
     /// from `message`. A command exits 6 for it as for

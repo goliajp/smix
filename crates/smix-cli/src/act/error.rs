@@ -55,6 +55,17 @@ impl ActError {
         }
     }
 
+    /// A runner call that failed on `e`, said as `message`: whose it is and
+    /// whether a runner answered are read from `e`, as for [`Self::transport`].
+    pub(crate) fn transport_saying(e: &smix_driver::RunnerTransportError, message: String) -> Self {
+        ActError::Failed {
+            said: format!("runner transport: {message}"),
+            failure: Box::new(smix_driver::runner_call_failure(message, None, e)),
+            after: None,
+            own: Object::new(),
+        }
+    }
+
     /// A failure no driver built, said as a runner's failures are.
     pub(crate) fn said(cause: Cause, message: String) -> Self {
         ActError::Said {
