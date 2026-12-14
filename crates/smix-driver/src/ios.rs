@@ -1,18 +1,17 @@
-//! iOS `Driver` impl. Pure delegation layer onto the existing
-//! `IosDriver` (renamed from `SimctlDriver`) inherent methods.
+//! iOS `Driver` impl: delegation onto `IosDriver`'s inherent methods.
 
 use async_trait::async_trait;
 use std::time::Duration;
 
 use smix_error::FailureCode;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{IncludeScope, OcrFrame, SystemPopup, TapMode};
+use smix_runner_client::{IncludeScope, InputDispatchMode, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::traits::{Driver, Platform};
-use crate::{IosDriver, Orientation};
+use crate::{IosDriver, Orientation, key_route::KeyAsked};
 
 #[async_trait]
 impl Driver for IosDriver {
@@ -53,7 +52,6 @@ impl Driver for IosDriver {
     /// runner's `/fill` then types into the focus without asking the
     /// tree for evidence of it.
     fn set_force_key_events(&mut self, force: bool) {
-        use smix_runner_client::InputDispatchMode;
         if force {
             self.runner_mut()
                 .set_input_dispatch_mode(InputDispatchMode::KeyEvents);
@@ -161,7 +159,16 @@ impl Driver for IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_burst(self, selector, times, interval_ms, hold_ms, include, look_for).await
+        IosDriver::tap_burst(
+            self,
+            selector,
+            times,
+            interval_ms,
+            hold_ms,
+            include,
+            look_for,
+        )
+        .await
     }
 
     async fn tap_with_mode(
@@ -332,8 +339,7 @@ impl Driver for IosDriver {
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        self.press_routed(&crate::key_route::KeyAsked::Combo(*combo))
-            .await
+        self.press_routed(&KeyAsked::Combo(*combo)).await
     }
 
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {

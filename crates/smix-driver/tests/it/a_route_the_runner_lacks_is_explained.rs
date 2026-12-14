@@ -2,7 +2,7 @@
 //! and the failure says what that read found: on every route, from both
 //! drivers.
 
-use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver};
+use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
 use smix_runner_client::identity::{ANDROID_RUNNER_NAME, RunnerIdentity};
@@ -234,16 +234,11 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         text: smix_selector::Pattern::text("Email"),
         modifiers: smix_selector::Modifiers::default(),
     };
-    let mut said = Vec::new();
     // a device button: a keyboard key asks /keyboard-state first
-    said.push(driver.press_key(KeyName::Home).await.unwrap_err());
+    let mut said = vec![driver.press_key(KeyName::Home).await.unwrap_err()];
     // a clear reads the tree for its field first; a focused fill asks /fill
-    said.push(
-        driver
-            .clear(&selector, None, smix_driver::TargetLook::usual())
-            .await
-            .unwrap_err(),
-    );
+    let cleared = driver.clear(&selector, None, TargetLook::usual()).await;
+    said.push(cleared.unwrap_err());
     let focused = smix_selector::Selector::Focused {
         focused: smix_selector::True(true),
     };

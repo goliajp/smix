@@ -21,7 +21,7 @@
 //!   $ smix wait-for 'id:home-counter-label' --timeout-ms 5000
 //!   visible id=home-counter-label (waited 12ms)
 
-use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver};
+use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver, TargetLook};
 use smix_input::{KeyName, SwipeDirection};
 use smix_selector::{Modifiers, Pattern, Selector};
 use std::time::Duration;

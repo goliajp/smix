@@ -1,6 +1,6 @@
 //! Wiremock-based driver integration tests.
 
-use smix_driver::{HttpRunnerClient, SimctlDriver};
+use smix_driver::{HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
 use smix_screen::Role;
@@ -335,7 +335,7 @@ async fn clear_with_id_selector_focus_taps_then_clears_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.clear(&id_sel("login-btn"), None, smix_driver::TargetLook::usual())
+    d.clear(&id_sel("login-btn"), None, TargetLook::usual())
         .await
         .unwrap();
 }
@@ -853,18 +853,14 @@ async fn system_popup_action_returns_false_on_runner_404_not_found() {
 async fn android_dispatch_override_explains_itself() {
     use smix_driver::AndroidDriver;
     use smix_runner_client::{HttpRunnerClient, TapMode};
-    use smix_selector::Selector;
 
     let driver = AndroidDriver::new(HttpRunnerClient::new(1));
     let err = smix_driver::Driver::tap_with_mode(
         &driver,
-        &Selector::Id {
-            id: "x".into(),
-            modifiers: Default::default(),
-        },
+        &id_sel("x"),
         TapMode::Resolve,
         None,
-        smix_driver::TargetLook::usual(),
+        TargetLook::usual(),
     )
     .await
     .expect_err("dispatch has no meaning on Android");

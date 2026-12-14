@@ -30,7 +30,6 @@ impl AppLike for App {
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         App::webview_eval(self, js).await
     }
-
     async fn tap_at_coord(&self, nx: f64, ny: f64) -> Result<ScreenAtTouch, ExpectationFailure> {
         App::tap_at_coord(self, nx, ny).await
     }
@@ -240,7 +239,8 @@ impl AppLike for App {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
     ) -> Result<(), ExpectationFailure> {
-        App::tap_burst(self, selector, times, interval_ms, hold_ms, TargetLook::usual()).await
+        let look = TargetLook::usual();
+        App::tap_burst(self, selector, times, interval_ms, hold_ms, look).await
     }
     async fn go_back(&self) -> Result<(), ExpectationFailure> {
         App::go_back(self).await

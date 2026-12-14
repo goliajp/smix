@@ -206,14 +206,13 @@ pub async fn cmd_fill(
     // is typed into. See `App::fill`.
     let names_a_field = !matches!(selector, smix_selector::Selector::Focused { .. });
     let entered = if set {
-        d.set_text(&selector, &text, None, names_a_field, smix_driver::TargetLook::usual())
+        d.set_text(&selector, &text, None, names_a_field, TargetLook::usual())
             .await
     } else {
         d.fill(&selector, &text, None, names_a_field).await
     };
     entered
-        // Same refusal, same sentence, one definition of it — see
-        // `smix_sdk::focused_fill_refusal`.
+        // Same refusal, same sentence, one definition: `smix_sdk::focused_fill_refusal`.
         .map_err(|e| {
             if names_a_field {
                 e
