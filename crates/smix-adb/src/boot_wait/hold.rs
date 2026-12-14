@@ -8,13 +8,13 @@ use std::time::Duration;
 use super::{BootReading, Held, STEADY_FOR, Service, Steadiness};
 use crate::{AdbError, wait};
 
-/// Read with `read` once a second until the boot holds and every service
+/// Read with `read_boot` once a second until the boot holds and every service
 /// `answers`, or the boot holds when `within` has run out; see
 /// `AdbClient::wait_for_boot`.
 pub(super) async fn hold<R, A>(
     serial: &str,
     within: Duration,
-    mut read: impl FnMut() -> R,
+    mut read_boot: impl FnMut() -> R,
     mut answers: impl FnMut(Service) -> A,
 ) -> Result<Held, AdbError>
 where
@@ -26,7 +26,7 @@ where
     let mut steady = Steadiness::default();
     loop {
         let look = deadline.look_at(now());
-        let reading = read().await.unwrap_or(BootReading::NoAnswer);
+        let reading = read_boot().await.unwrap_or(BootReading::NoAnswer);
         let held = steady.observe(now(), &reading);
         for service in steady.unheard() {
             if answers(service).await {
