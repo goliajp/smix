@@ -32,10 +32,6 @@ fn bring_forward(tag: &str, arms: &[&str], says: String) -> Said {
     Said { out, says }
 }
 
-/// The runner's windows when the app named is the one in front.
-const THE_APP: &str =
-    r#"[{"package":"com.example.app","type":1,"rootReadable":true,"focused":true}]"#;
-
 /// `runner up --app com.example.app` whose runner, once started, sees
 /// `windows` while the device resumes `resumed`, so the app is relaunched;
 /// the stand-in adb answers `arms` first; `says` is what it says before
@@ -68,21 +64,6 @@ fn the_app_is_not_stopped_for_the_relaunch() -> Said {
         "com.example.other",
         &arms,
         &sentence::not_stopped("com.example.app", "force-stop refused here"),
-    )
-}
-
-fn the_stopped_app_s_window_stays() -> Said {
-    let arms = [
-        INSTALLED,
-        RESOLVED,
-        "*am\\ force-stop\\ com.example.app*) ;;",
-    ];
-    relaunched(
-        "up-app-window-stays",
-        THE_APP,
-        "com.example.app",
-        &arms,
-        "com.example.app was stopped and its window was still listed 20s later",
     )
 }
 
@@ -204,14 +185,7 @@ fn am_start_refuses() -> Said {
     bring_forward("up-app-start-refused", &arms, says.to_string())
 }
 
-fn the_app_never_comes_in_front() -> Said {
-    let arms = [INSTALLED, RESOLVED, "*am\\ start*) echo Starting;;"];
-    let says = "com.example.app was started and is not the resumed activity 20s later — \
-                com.example.other is";
-    bring_forward("up-app-not-in-front", &arms, says.to_string())
-}
-
-const ROWS: [Row; 11] = [
+const ROWS: [Row; 9] = [
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (installed, adb exited)",
         fails: "pm list packages ends in failure",
@@ -261,22 +235,10 @@ const ROWS: [Row; 11] = [
         drive: am_start_refuses,
     },
     Row {
-        origin: "smix-capsule android_bring_back.rs:await_in_front",
-        fails: "the app was started and another stays resumed",
-        cause: "app",
-        drive: the_app_never_comes_in_front,
-    },
-    Row {
         origin: "smix-capsule android_bring_back.rs:start_app (force-stop, adb exited)",
         fails: "am force-stop of the app before its relaunch ends in failure",
         cause: "unknown",
         drive: the_app_is_not_stopped_for_the_relaunch,
-    },
-    Row {
-        origin: "smix-capsule android_bring_back.rs:start_app (window still listed)",
-        fails: "the app was stopped for its relaunch and the runner still lists its window",
-        cause: "smix",
-        drive: the_stopped_app_s_window_stays,
     },
 ];
 
@@ -284,7 +246,7 @@ const ROWS: [Row; 11] = [
 fn a_failed_android_runner_up_says_whose_failure_it_is_where_the_app_named_is_not_brought_in_front()
 {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 11);
+    assert_eq!(ROWS.len(), 9);
 }
 
 /// The place and cause of each row, for the list of every place.

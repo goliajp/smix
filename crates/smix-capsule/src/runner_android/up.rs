@@ -190,31 +190,13 @@ fn judge_running_runner(
     opts: &UpOptions,
     force: bool,
 ) -> Result<(bool, Result<(), ViewBehind>), AndroidUpError> {
-    let settled = match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), false)
-    {
-        Ok(()) => true,
-        Err(crate::android_bring_back::Unsettled::App(why)) => {
-            return Err(AndroidUpError::App(why));
-        }
-        // Not the runner's doing, so neither its replacement nor
-        // `--force` is offered: the window in front stays there.
-        Err(crate::android_bring_back::Unsettled::Covered(why)) => {
-            return Err(AndroidUpError::Covered { port, why });
-        }
-        Err(crate::android_bring_back::Unsettled::Screen(why)) if !force => {
-            return Err(AndroidUpError::Unsettled {
-                port,
-                serial: serial.to_string(),
-                why,
-                keyguard_showing: crate::android_screen_state::read(serial).keyguard_showing,
-            });
-        }
-        Err(crate::android_bring_back::Unsettled::Screen(why)) => {
-            println!("[runner] {why}");
-            println!("[runner] --force: replacing it");
-            false
-        }
-    };
+    let settled = answering_settled(
+        crate::android_bring_back::settle(serial, port, opts.app.as_deref(), false),
+        serial,
+        port,
+        force,
+        &mut crate::android_bring_back::Adb { serial, port },
+    )?;
     let foreground = resumed_package(serial);
     // Retried rather than asked once, and the retry lives here
     // rather than inside the predicate: a window list that has
@@ -247,6 +229,40 @@ fn judge_running_runner(
         }
     }
     Ok((settled, verdict))
+}
+
+/// What the screen under a runner already answering came to: whether it
+/// settled, or the refusal. `device` is asked whether the lock screen is
+/// showing only of a screen left with system UI alone.
+pub(super) fn answering_settled(
+    settled: Result<(), crate::android_bring_back::Unsettled>,
+    serial: &str,
+    port: u16,
+    force: bool,
+    device: &mut impl crate::android_bring_back::Device,
+) -> Result<bool, AndroidUpError> {
+    match settled {
+        Ok(()) => Ok(true),
+        Err(crate::android_bring_back::Unsettled::App(why)) => Err(AndroidUpError::App(why)),
+        // Not the runner's doing, so neither its replacement nor
+        // `--force` is offered: the window in front stays there.
+        Err(crate::android_bring_back::Unsettled::Covered(why)) => {
+            Err(AndroidUpError::Covered { port, why })
+        }
+        Err(crate::android_bring_back::Unsettled::Screen(why)) if !force => {
+            Err(AndroidUpError::Unsettled {
+                port,
+                serial: serial.to_string(),
+                why,
+                keyguard_showing: device.screen_state().keyguard_showing,
+            })
+        }
+        Err(crate::android_bring_back::Unsettled::Screen(why)) => {
+            println!("[runner] {why}");
+            println!("[runner] --force: replacing it");
+            Ok(false)
+        }
+    }
 }
 
 pub(super) fn install_and_forward(

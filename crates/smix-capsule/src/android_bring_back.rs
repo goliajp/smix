@@ -8,12 +8,13 @@
 //! cycling one is `--force`'s decision), and nothing waits a fixed time:
 //! each step ends when the device says it is done, or at the deadline.
 
-use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
-use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
+use crate::android_foreground::{Screen, Step, describe, next_step};
 use crate::app_unsettled::AppUnsettled;
-use crate::runner_android::{get_body, resumed_package};
+
+mod device;
+pub(crate) use device::{Adb, Clock, Deadline, Device, SystemClock};
 
 /// Why the screen could not be put right, split by what the caller can
 /// do about it.
@@ -55,16 +56,26 @@ pub(crate) fn settle(
     app: Option<&str>,
     relaunch: bool,
 ) -> Result<(), Unsettled> {
-    let deadline = Deadline::after(SETTLE);
+    settle_on(&mut Adb { serial, port }, &SystemClock, app, relaunch)
+}
+
+/// [`settle`] over `device`, waiting on `clock`.
+pub(crate) fn settle_on(
+    device: &mut impl Device,
+    clock: &impl Clock,
+    app: Option<&str>,
+    relaunch: bool,
+) -> Result<(), Unsettled> {
+    let deadline = Deadline::after(clock, SETTLE);
     let mut collapsed = false;
     let mut started = false;
     let mut covered_since: Option<Instant> = None;
     loop {
-        let look = deadline.look();
+        let look = clock.now();
         // A runner too old to serve /windows, or a transport hiccup,
         // gives nothing to plan from. That is not a verdict: what came
         // after this call before it existed runs as it always did.
-        let Some(screen) = read_screen(serial, port) else {
+        let Some(screen) = device.screen() else {
             return Ok(());
         };
         let step = next_step(&screen, app, collapsed);
@@ -81,19 +92,19 @@ pub(crate) fn settle(
                 }
             }
         {
-            start_app(serial, port, name, true)?;
+            start_app(device, clock, name, true)?;
             started = true;
             println!(
                 "[runner] relaunched {name}{}",
                 instead_of(screen.resumed.as_deref(), name)
             );
-            await_in_front(serial, name, deadline)?;
+            await_in_front(device, clock, name, deadline)?;
             continue;
         }
         match step {
             Step::Ready => return Ok(()),
             Step::CollapseShade => {
-                match smix_adb::screen_state::collapse_shade(serial) {
+                match device.collapse_shade() {
                     Ok(()) => {
                         println!("[runner] asked System UI to collapse the notification shade")
                     }
@@ -105,21 +116,21 @@ pub(crate) fn settle(
                 // Whether that was enough is the planner's next answer,
                 // not this wait's: it looks until an app window can be
                 // read or the deadline passes, and either way asks again.
-                wait_until(deadline, || {
-                    read_screen(serial, port).is_some_and(|s| an_app_can_be_read(&s))
+                wait_until(clock, deadline, || {
+                    device.screen().is_some_and(|s| an_app_can_be_read(&s))
                 });
             }
             Step::BringForward { app: name, was } => {
                 if started {
                     return Err(Unsettled::App(AppUnsettled::OtherInFront { name, was }));
                 }
-                start_app(serial, port, &name, false)?;
+                start_app(device, clock, &name, false)?;
                 started = true;
                 println!(
                     "[runner] brought {name} forward{}",
                     instead_of(was.as_deref(), &name)
                 );
-                await_in_front(serial, &name, deadline)?;
+                await_in_front(device, clock, &name, deadline)?;
             }
             Step::NotYet => {
                 if deadline.passed_by(look) {
@@ -129,14 +140,14 @@ pub(crate) fn settle(
                         describe(&screen.windows)
                     )));
                 }
-                std::thread::sleep(LOOK_AGAIN);
+                clock.sleep(LOOK_AGAIN);
             }
             Step::Covered { by } => {
-                let since = *covered_since.get_or_insert_with(Instant::now);
-                if since.elapsed() >= COVERED_FOR || deadline.passed_by(look) {
+                let since = *covered_since.get_or_insert(look);
+                if look - since >= COVERED_FOR || deadline.passed_by(look) {
                     return Err(Unsettled::Covered(covered(&by, &screen)));
                 }
-                std::thread::sleep(LOOK_AGAIN);
+                clock.sleep(LOOK_AGAIN);
             }
             Step::Refuse(why) => return Err(Unsettled::Screen(why)),
         }
@@ -166,39 +177,34 @@ fn an_app_can_be_read(screen: &Screen) -> bool {
     matches!(next_step(screen, None, false), Step::Ready)
 }
 
-/// The runner's windows and the platform's resumed activity, or `None`
-/// when the runner cannot be asked.
-fn read_screen(serial: &str, port: u16) -> Option<Screen> {
-    let windows = parse_windows(&get_body(port, "/windows").ok()?)?;
-    Some(Screen {
-        resumed: resumed_package(serial),
-        windows,
-    })
-}
-
-fn wait_until(deadline: Deadline, mut done: impl FnMut() -> bool) -> bool {
+fn wait_until(clock: &impl Clock, deadline: Deadline, mut done: impl FnMut() -> bool) -> bool {
     loop {
-        let look = deadline.look();
+        let look = clock.now();
         if done() {
             return true;
         }
         if deadline.passed_by(look) {
             return false;
         }
-        std::thread::sleep(LOOK_AGAIN);
+        clock.sleep(LOOK_AGAIN);
     }
 }
 
-fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Unsettled> {
-    if wait_until(deadline, || {
-        resumed_package(serial).as_deref() == Some(name)
+fn await_in_front(
+    device: &mut impl Device,
+    clock: &impl Clock,
+    name: &str,
+    deadline: Deadline,
+) -> Result<(), Unsettled> {
+    if wait_until(clock, deadline, || {
+        device.resumed().as_deref() == Some(name)
     }) {
         return Ok(());
     }
     Err(Unsettled::App(AppUnsettled::NotInFront {
         name: name.to_string(),
         secs: SETTLE.as_secs(),
-        now: resumed_package(serial),
+        now: device.resumed(),
     }))
 }
 
@@ -206,66 +212,23 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// `relaunch`. The launcher intent brings an existing task to the front
 /// rather than stacking a new activity on it — the same thing a tap on
 /// the app's icon does.
-fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
-    let not_installed = |readings: Option<String>| {
-        Unsettled::App(AppUnsettled::NotInstalled {
-            name: name.to_string(),
-            serial: serial.to_string(),
-            readings,
-        })
-    };
-    let installed = smix_adb::packages::installed(serial, name)
-        .map_err(|e| Unsettled::App(AppUnsettled::InstalledUnread(e)))?;
-    if !installed {
-        return Err(not_installed(None));
-    }
-    let activity = match smix_adb::lookup_launcher(serial, name)
-        .map_err(|error| Unsettled::App(AppUnsettled::LauncherUnread(error)))?
-    {
-        smix_adb::Launcher::Activity(activity) => activity,
-        smix_adb::Launcher::UserLocked => {
-            return Err(Unsettled::App(AppUnsettled::UserLocked {
-                serial: serial.to_string(),
-                name: name.to_string(),
-            }));
-        }
-        smix_adb::Launcher::Missing(readings) => {
-            return Err(Unsettled::App(AppUnsettled::NoLauncher {
-                name: name.to_string(),
-                serial: serial.to_string(),
-                readings: smix_adb::Reading::said(&readings),
-            }));
-        }
-        smix_adb::Launcher::TableAbsent(readings) => {
-            return Err(Unsettled::App(AppUnsettled::LauncherTableAbsent {
-                name: name.to_string(),
-                serial: serial.to_string(),
-                readings: smix_adb::Reading::said(&readings),
-            }));
-        }
-        // uninstalled between the check above and the lookup
-        smix_adb::Launcher::NotInstalled(readings) => {
-            return Err(not_installed(Some(smix_adb::Reading::said(&readings))));
-        }
-        smix_adb::Launcher::NotStarted(readings) => {
-            return Err(Unsettled::App(AppUnsettled::Starting(
-                smix_simctl::DeviceControlError::DeviceStarting {
-                    bundle_id: name.to_string(),
-                    udid: serial.to_string(),
-                    readings: smix_adb::Reading::said(&readings),
-                },
-            )));
-        }
-    };
+fn start_app(
+    device: &mut impl Device,
+    clock: &impl Clock,
+    name: &str,
+    relaunch: bool,
+) -> Result<(), Unsettled> {
+    let activity = device.launcher(name)?;
     if relaunch {
-        smix_adb::packages::force_stop(serial, name)
-            .map_err(|e| Unsettled::App(AppUnsettled::NotStopped(e)))?;
+        device.force_stop(name)?;
         // Until the stopped instance's window has left the runner's list,
         // that window is what "in front" would be read from. Measured: a
         // relaunch answered while the old window was still listed, and the
         // runner's next read found only system UI.
-        let gone = wait_until(Deadline::after(SETTLE), || {
-            read_screen(serial, port).is_some_and(|s| !s.windows.iter().any(|w| w.package == name))
+        let gone = wait_until(clock, Deadline::after(clock, SETTLE), || {
+            device
+                .screen()
+                .is_some_and(|s| !s.windows.iter().any(|w| w.package == name))
         });
         if !gone {
             return Err(Unsettled::App(AppUnsettled::WindowStayed {
@@ -274,8 +237,7 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             }));
         }
     }
-    smix_adb::start_launcher_activity(serial, name, &activity)
-        .map_err(|e| Unsettled::App(AppUnsettled::NotStarted(e)))
+    device.start(name, &activity)
 }
 
 #[cfg(test)]

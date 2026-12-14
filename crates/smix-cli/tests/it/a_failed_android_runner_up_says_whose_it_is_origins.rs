@@ -1,9 +1,11 @@
 //! Every place a failed Android `runner up` first builds its sentence,
 //! with whose failure it is and what drives it. A place driven through the
-//! binary is named exactly as its row; the others are judged by the unit
-//! test that hands the judgement the error value the place builds, and are
-//! driven nowhere because they need a device, a race or a machine without
-//! a home.
+//! binary is named exactly as its row; a place reached only after the
+//! screen's settle has waited out its whole limit is read in process on a
+//! clock that does not move by itself, named exactly as a row there; the
+//! others are judged by the unit test that hands the judgement the error
+//! value the place builds, and are driven nowhere because they need a
+//! device, a race or a machine without a home.
 
 /// The places not driven through the binary are judged, with the error
 /// value each builds, by
@@ -12,6 +14,21 @@ const UNIT: &str = "unit";
 /// A row of the first file, of `_started`, of `_answering`, of `_app`, of
 /// `_held` or of `_unrecorded` drives it.
 const DRIVEN: &str = "driven";
+/// A row of `runner_android::tests::said_in_process` in smix-capsule reads
+/// its whole sentence and how long the settle before it took; whose
+/// failure it is, from the error value, is judged with the unit places.
+const PROCESS: &str = "process";
+
+/// The places the in-process rows name, read from their table.
+fn read_in_process() -> Vec<String> {
+    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../smix-capsule/src/runner_android/tests/said_in_process.rs");
+    let text = std::fs::read_to_string(&table).expect("the in-process table");
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("origin: \""))
+        .map(|l| l.trim_end_matches("\",").to_string())
+        .collect()
+}
 
 /// (place, cause, how it is tested), one per line of [`ORIGINS`].
 fn origins() -> Vec<(&'static str, &'static str, &'static str)> {
@@ -63,15 +80,15 @@ smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flo
 smix-capsule android_bring_back.rs:start_app (device starting) | device | driven
 smix-capsule android_bring_back.rs:start_app (force-stop, adb not run) | host | unit
 smix-capsule android_bring_back.rs:start_app (force-stop, adb exited) | unknown | driven
-smix-capsule android_bring_back.rs:start_app (window still listed) | smix | driven
+smix-capsule android_bring_back.rs:start_app (window still listed) | smix | process
 smix-adb launch.rs:start_launcher_activity (adb not run) | host | unit
 smix-adb launch.rs:start_launcher_activity (am start refused) | unknown | driven
 smix-capsule android_bring_back.rs:settle (another app in front) | app | unit
-smix-capsule android_bring_back.rs:await_in_front | app | driven
+smix-capsule android_bring_back.rs:await_in_front | app | process
 # a runner already answering
-smix-capsule runner_android/up.rs:judge_running_runner (covered) | device | driven
-smix-capsule android_screen_state.rs:unsettled_refusal (locked) | device | driven
-smix-capsule android_screen_state.rs:unsettled_refusal (read unlocked) | unknown | driven
+smix-capsule runner_android/up.rs:judge_running_runner (covered) | device | process
+smix-capsule android_screen_state.rs:unsettled_refusal (locked) | device | process
+smix-capsule android_screen_state.rs:unsettled_refusal (read unlocked) | unknown | process
 smix-capsule android_screen_state.rs:unsettled_refusal (not known locked) | unknown | unit
 smix-capsule runner_android.rs:runner_view_is_current (no windows) | smix | unit
 smix-capsule runner_android.rs:runner_view_is_current (another app) | smix | driven
@@ -103,10 +120,10 @@ smix-capsule runner_android/unfinished.rs:wait_for_health (timed out, not attach
 # the runner answered and its automation sees no app
 smix-capsule android_screen_state.rs:no_app_refusal (system UI not running) | device | unit
 smix-capsule android_screen_state.rs:no_app_refusal (not responding) | device | unit
-smix-capsule android_screen_state.rs:no_app_refusal (display off) | device | driven
-smix-capsule android_screen_state.rs:no_app_refusal (locked) | device | driven
+smix-capsule android_screen_state.rs:no_app_refusal (display off) | device | process
+smix-capsule android_screen_state.rs:no_app_refusal (locked) | device | process
 smix-capsule android_screen_state.rs:no_app_refusal (covered) | device | unit
-smix-capsule android_screen_state.rs:no_app_refusal (awake and unlocked) | smix | driven
+smix-capsule android_screen_state.rs:no_app_refusal (awake and unlocked) | smix | process
 smix-capsule android_screen_state.rs:no_app_refusal (screen not read) | unknown | unit
 # what a bring-up that started something took back, said after the failure
 smix-capsule runner_android/unfinished.rs:take_back | the failure it follows | unit
@@ -136,8 +153,25 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 44);
+    assert_eq!(driven.len(), 36);
+    let mut in_process: Vec<&str> = origins
+        .iter()
+        .filter(|(_, _, how)| *how == PROCESS)
+        .map(|(place, _, _)| *place)
+        .collect();
+    in_process.sort_unstable();
+    let mut table = read_in_process();
+    table.sort_unstable();
+    assert_eq!(
+        in_process, table,
+        "the places read in process and the rows of their table differ"
+    );
+    assert_eq!(in_process.len(), 8);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
-    assert_eq!(judged_elsewhere + driven.len(), origins.len());
+    assert_eq!(judged_elsewhere, 29);
+    assert_eq!(
+        judged_elsewhere + driven.len() + in_process.len(),
+        origins.len()
+    );
     assert_eq!(origins.len(), 73);
 }

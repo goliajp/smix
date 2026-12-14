@@ -123,38 +123,6 @@ pub(super) fn not_healthy(port: &str, because: &str, tail: &str) -> String {
     )
 }
 
-/// How a lock screen is put away, as both refusals over one say it.
-pub(super) fn unlock() -> String {
-    format!(
-        "smix sim boot --device {EMULATOR} --unlock-pin <pin>\nenters its PIN (or \
-         SMIX_UNLOCK_PIN) and dismisses a lock screen without one; it answers once the lock \
-         screen is gone."
-    )
-}
-
-/// The windows a runner that sees only system UI serves.
-pub(super) const SYSTEM_UI: &str = "com.android.systemui (an input method window, focused)";
-
-/// The runner this bring-up started on `port` serves no application
-/// window; `screen` is what the device said of its screen.
-pub(super) fn no_app(port: &str, screen: &str) -> String {
-    format!(
-        "the runner answers /health on {port} but its automation is not usable: no readable \
-         application window is attached — the windows are {SYSTEM_UI}. Every tree it serves \
-         would carry those and nothing else\n{screen}{}",
-        taken_back(port)
-    )
-}
-
-/// The windows a runner answering serves when they are system UI only.
-pub(super) fn only_system_ui() -> String {
-    format!(
-        "only system UI is on the screen, and it is still there after putting the notification \
-         shade away (windows: {SYSTEM_UI}). Either a lock screen is up or the instrumentation \
-         crashed and was restarted and sees nothing else"
-    )
-}
-
 /// The runner's APK as the checkout's runner tree builds it.
 pub(super) const APK: &str =
     "android-runner/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk";

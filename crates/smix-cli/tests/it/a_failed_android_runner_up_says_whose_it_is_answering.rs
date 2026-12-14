@@ -42,10 +42,6 @@ pub(super) fn a_runner(windows: &'static str, started: Option<PathBuf>) -> Strin
     port.to_string()
 }
 
-const SYSTEM_UI_ONLY: &str =
-    r#"[{"package":"com.android.systemui","type":2,"rootReadable":true,"focused":true}]"#;
-const A_DIALOG: &str =
-    r#"[{"package":"com.example.dialog","type":2,"rootReadable":true,"focused":true}]"#;
 pub(super) const ANOTHER_APP: &str =
     r#"[{"package":"com.example.other","type":1,"rootReadable":true,"focused":true}]"#;
 
@@ -95,34 +91,6 @@ pub(super) fn up_more(host: &Host, port: &str, more: &[&str]) -> Output {
         .expect("smix runs")
 }
 
-/// A bring-up whose runner, once started, sees only system UI, on a
-/// screen the stand-in adb describes with `power` and `window`: what it
-/// printed, and the port.
-fn started_seeing_no_app(tag: &str, power: &str, window: &str) -> (Output, String) {
-    let arms = format!(
-        "{}\n*am\\ instrument*) echo $$ >> \"$0.pids\"; exec sleep 300;;",
-        screen(power, window)
-    );
-    let host = claimed(tag, &arms);
-    a_current_apk(&host);
-    let started = host.dir.path().join("sdk/platform-tools/adb.pids");
-    let port = a_runner(SYSTEM_UI_ONLY, Some(started));
-    (up_with(&host, &port, &[]), port)
-}
-
-fn a_dialog_covers_the_app() -> Said {
-    let arms = screen("  mWakefulness=Awake", "  isKeyguardShowing=false");
-    let (out, port) = already_answering("up-covered", A_DIALOG, &arms, &[]);
-    let says = format!(
-        "port {port} answers /health, but a window of com.example.dialog holds the focus and no \
-         application window can be read behind it (windows: com.example.dialog (an input \
-         method window, focused)) — a system dialog or an input method's own screen is in \
-         front of the app. smix does not dismiss it: a BACK key would answer it for whoever \
-         uses the device. Close it on the device and bring the runner up again."
-    );
-    Said { out, says }
-}
-
 /// How a runner answering and out of place is brought back.
 fn in_place(bring: &str) -> String {
     format!(
@@ -160,84 +128,7 @@ fn the_app_named_is_not_installed() -> Said {
     Said { out, says }
 }
 
-fn the_lock_screen_over_a_runner_answering() -> Said {
-    let arms = screen("  mWakefulness=Awake", "  isKeyguardShowing=true");
-    let (out, port) = already_answering("up-unsettled-locked", SYSTEM_UI_ONLY, &arms, &[]);
-    let says = format!(
-        "port {port} answers /health, but the lock screen is showing: the app is behind it, \
-         where the automation cannot read it. The runner is fine. Unlock the device and bring \
-         the runner up again:\n  {}\n(what was read: {})",
-        sentence::unlock(),
-        sentence::only_system_ui()
-    );
-    Said { out, says }
-}
-
-fn only_system_ui_on_a_runner_answering() -> Said {
-    let arms = screen("  mWakefulness=Awake", "  isKeyguardShowing=false");
-    let (out, port) = already_answering("up-unsettled", SYSTEM_UI_ONLY, &arms, &[]);
-    let says = format!(
-        "port {port} answers /health, but {}.\n\nIf no lock screen is up, the runner itself is \
-         stuck; {}",
-        sentence::only_system_ui(),
-        in_place("bring")
-    );
-    Said { out, says }
-}
-
-fn on_and_unlocked_and_no_app() -> Said {
-    let (out, port) = started_seeing_no_app(
-        "up-no-app-awake",
-        "  mWakefulness=Awake",
-        "  isKeyguardShowing=false",
-    );
-    let screen = format!(
-        "The display is on and unlocked, so this is what a crashed-and-restarted \
-         instrumentation looks like — the server is up, `getWindows()` is not. Bring the \
-         runner up again:\n  smix runner up --platform android --device {EMULATOR}"
-    );
-    let says = sentence::no_app(&port, &screen);
-    Said { out, says }
-}
-
-fn locked_and_no_app() -> Said {
-    let (out, port) = started_seeing_no_app(
-        "up-no-app-locked",
-        "  mWakefulness=Awake",
-        "  isKeyguardShowing=true",
-    );
-    let screen = format!(
-        "The lock screen is showing: the app is behind it, where the automation cannot read \
-         it. The runner was not at fault. Unlock the device and bring the runner up again:\n  \
-         {}",
-        sentence::unlock()
-    );
-    let says = sentence::no_app(&port, &screen);
-    Said { out, says }
-}
-
-fn off_and_no_app() -> Said {
-    let (out, port) = started_seeing_no_app(
-        "up-no-app-off",
-        "  mWakefulness=Asleep",
-        "  isKeyguardShowing=false",
-    );
-    let screen = format!(
-        "The display is off (Asleep): nothing is drawn, so there is no application window to \
-         read. The runner was not at fault. Wake the device and bring the runner up again:\n  \
-         smix sim wake --device {EMULATOR}\nsmix does not turn a device's screen on by itself."
-    );
-    let says = sentence::no_app(&port, &screen);
-    Said { out, says }
-}
-
-const ROWS: [Row; 8] = [
-    Row {
-        origin: "smix-capsule runner_android/up.rs:judge_running_runner (covered)",
-        fails: "a dialog of another package holds the focus in front of the app",
-        cause: "device",
-        drive: a_dialog_covers_the_app,
-    },
+const ROWS: [Row; 2] = [
     Row {
         origin: "smix-capsule runner_android.rs:runner_view_is_current (another app)",
         fails: "the runner answering sees another app than the one the device resumed",
@@ -250,42 +141,12 @@ const ROWS: [Row; 8] = [
         cause: "flow",
         drive: the_app_named_is_not_installed,
     },
-    Row {
-        origin: "smix-capsule android_screen_state.rs:unsettled_refusal (locked)",
-        fails: "a runner answering, and the lock screen over the app",
-        cause: "device",
-        drive: the_lock_screen_over_a_runner_answering,
-    },
-    Row {
-        origin: "smix-capsule android_screen_state.rs:unsettled_refusal (read unlocked)",
-        fails: "a runner answering, only system UI readable, the lock screen read as not showing",
-        cause: "unknown",
-        drive: only_system_ui_on_a_runner_answering,
-    },
-    Row {
-        origin: "smix-capsule android_screen_state.rs:no_app_refusal (awake and unlocked)",
-        fails: "the runner started serves no window on a screen on and unlocked",
-        cause: "smix",
-        drive: on_and_unlocked_and_no_app,
-    },
-    Row {
-        origin: "smix-capsule android_screen_state.rs:no_app_refusal (locked)",
-        fails: "the runner started, and the lock screen over the app",
-        cause: "device",
-        drive: locked_and_no_app,
-    },
-    Row {
-        origin: "smix-capsule android_screen_state.rs:no_app_refusal (display off)",
-        fails: "the runner started, and the display is off",
-        cause: "device",
-        drive: off_and_no_app,
-    },
 ];
 
 #[test]
 fn a_failed_android_runner_up_says_whose_failure_it_is_where_a_runner_answers() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 8);
+    assert_eq!(ROWS.len(), 2);
 }
 
 /// The place and cause of each row, for the list of every place.

@@ -3,7 +3,8 @@
 //! without a launcher. It runs again as its own process: the adb it asks
 //! is resolved once per process, from `ANDROID_HOME`.
 
-use super::{Unsettled, start_app};
+use super::Unsettled;
+use super::device::launcher;
 use crate::app_unsettled::AppUnsettled;
 
 const CASE: &str = "SMIX_TEST_BRING_BACK_STARTING";
@@ -13,8 +14,7 @@ const NAME: &str =
 #[test]
 fn an_app_on_a_device_still_starting_is_not_said_to_lack_a_launcher() {
     if std::env::var_os(CASE).is_some() {
-        // the port is not dialed: the lookup ends it before any runner call
-        let said = match start_app("emulator-6620", 1, "example.app", false) {
+        let said = match launcher("emulator-6620", "example.app") {
             Err(Unsettled::App(AppUnsettled::Starting(e))) => e.to_string(),
             other => panic!("not a device still starting: {other:?}"),
         };
