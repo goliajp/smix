@@ -62,7 +62,7 @@ fn a_line_handed_on_from_another_host_exits_1_and_stops_ssh() {
     let path = format!(
         "{}:{}",
         bin.path().display(),
-        std::env::var("PATH").expect("PATH is set")
+        super::xcrun_stand_in::host_path()
     );
     let mut command = smix(&m, &["--host", "far-host", "sim", "list"]);
     command.env("PATH", path);

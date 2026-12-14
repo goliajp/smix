@@ -115,7 +115,14 @@ pub(super) fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) 
     .env("SMIX_MACHINE_DIR", &machine)
     .env("SMIX_WORKSPACE", root)
     .env("HOME", root)
-    .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+    .env(
+        "PATH",
+        format!(
+            "{}:{}",
+            tools.display(),
+            super::xcrun_stand_in::system_path()
+        ),
+    )
     .env("ANDROID_HOME", root.join("sdk"))
     .current_dir(root)
     .output()

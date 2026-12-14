@@ -180,7 +180,7 @@ fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path:
             "{}:{}:{}",
             quiet_bin.display(),
             bin.display(),
-            std::env::var("PATH").unwrap()
+            super::xcrun_stand_in::host_path()
         )
     } else {
         quiet_bin.display().to_string()

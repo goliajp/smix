@@ -242,7 +242,7 @@ fn failed(row: &Row) -> (serde_json::Value, String) {
             std::fs::write(&claude, format!("#!/bin/sh\necho '{reply}'\n")).expect("a claude");
             std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755))
                 .expect("it can run");
-            let rest = std::env::var("PATH").expect("a PATH");
+            let rest = super::xcrun_stand_in::host_path();
             command.env("PATH", format!("{}:{rest}", tools.display()));
         }
     }

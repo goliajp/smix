@@ -83,7 +83,7 @@ impl Host {
             "{}:{}:{}",
             sdk.join("platform-tools").display(),
             self.dir.path().join("bin").display(),
-            std::env::var("PATH").expect("PATH is set")
+            super::xcrun_stand_in::host_path()
         );
         let mut command = smix(&self.machine, args);
         command

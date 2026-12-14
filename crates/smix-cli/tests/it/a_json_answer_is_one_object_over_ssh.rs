@@ -41,7 +41,7 @@ fn ssh_that_ends_after_the_command_started_leaves_one_failure_object() {
         let path = format!(
             "{}:{}",
             bin.path().display(),
-            std::env::var("PATH").expect("PATH is set")
+            super::xcrun_stand_in::host_path()
         );
         let out = smix(&m, &["--host", "far-host", "sim", "list", "--json"])
             .env("PATH", path)

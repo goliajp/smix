@@ -64,7 +64,7 @@ impl Place {
         let path = format!(
             "{}:{}",
             self.tools.path().display(),
-            std::env::var("PATH").expect("PATH is set")
+            super::xcrun_stand_in::host_path()
         );
         let mut c = smix(&self.machine, args);
         c.env("PATH", path)

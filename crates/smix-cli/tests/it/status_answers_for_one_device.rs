@@ -71,11 +71,7 @@ impl Machine {
         let log = at("spawned.log");
         let tools = quiet(self.root.path(), &log, &["xcrun", "lsof", "pgrep"]);
         let sdk = empty_sdk(self.root.path(), &log);
-        let path = format!(
-            "{}:{}",
-            tools.display(),
-            std::env::var("PATH").expect("a PATH")
-        );
+        let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
         super::the_smix_binary::smix()
             .args(args)
             .current_dir(at("cwd/nested"))

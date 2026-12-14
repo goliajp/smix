@@ -83,11 +83,7 @@ pub(super) fn host_tools(dir: &Path) -> (String, std::path::PathBuf) {
              \"deviceTypeIdentifier\":\"com.apple.CoreSimulator.SimDeviceType.iPhone-16\"}}]}}}}'\n"
         ),
     );
-    let path = format!(
-        "{}:{}",
-        dir.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", dir.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 

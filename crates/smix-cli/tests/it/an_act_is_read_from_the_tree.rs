@@ -305,11 +305,7 @@ pub(super) fn adb_reading_stay_awake(dir: &Path, read: &str) -> (String, std::pa
             log = dir.join("adb.log").display()
         ),
     );
-    let path = format!(
-        "{}:{}",
-        tools.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 

@@ -130,7 +130,7 @@ fn failed(row: &Row) -> serde_json::Value {
                 .expect("a fake ssh");
             std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755))
                 .expect("it can run");
-            let rest = std::env::var("PATH").expect("a PATH");
+            let rest = super::xcrun_stand_in::host_path();
             smix.env("PATH", format!("{}:{rest}", tools.display()));
         }
         Tools::None => {

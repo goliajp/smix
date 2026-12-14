@@ -34,11 +34,7 @@ pub(super) fn adb_answering(dir: &Path, arms: &str) -> (String, std::path::PathB
             log = dir.join("adb.log").display()
         ),
     );
-    let path = format!(
-        "{}:{}",
-        tools.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 

@@ -130,7 +130,14 @@ fn runner_up_on_android_builds_the_apk_and_brings_the_runner_up() {
         .env("SMIX_MACHINE_DIR", &machine)
         .env("SMIX_WORKSPACE", root)
         .env("HOME", root)
-        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                tools.display(),
+                super::xcrun_stand_in::system_path()
+            ),
+        )
         .env("ANDROID_HOME", root.join("sdk"))
         .current_dir(root)
         .output()

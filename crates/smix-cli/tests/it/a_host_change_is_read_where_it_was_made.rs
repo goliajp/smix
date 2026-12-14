@@ -323,7 +323,7 @@ fn a_device_list_that_could_not_be_read_is_not_a_machine_with_nothing_left() {
     let path = format!(
         "{}:{}",
         bin.path().display(),
-        std::env::var("PATH").expect("PATH is set")
+        super::xcrun_stand_in::host_path()
     );
     let leases = LeaseDir::at(m.join("leases"));
     smix_lease::store::add_resource(&leases, IDLE, Resource::Booted { by_us: true })
@@ -441,11 +441,7 @@ pub(super) fn adb_answering_pidof(dir: &Path, pidof: &str) -> (String, std::path
              esac\n"
         ),
     );
-    let path = format!(
-        "{}:{}",
-        tools.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 
