@@ -74,10 +74,9 @@ impl KeyPressed {
     }
 
     /// Whether the key did what it asks: for tab, return and shift+tab, that
-    /// the focused element is another one after it. `Err` says why not, for
-    /// any other key the kind of key it is. `None` where no keyboard state
-    /// was read before the key (a runner that reports none), but for a
-    /// device button and back, whose sentence holds everywhere.
+    /// the focused element is another one after it; `Err` says why not, for
+    /// any other key its kind. `None` where no keyboard state was read before
+    /// it, but for a device button and back, whose sentence holds everywhere.
     #[must_use]
     pub fn focus_moved(&self) -> Option<Result<(), String>> {
         let Some(before) = self.before.as_ref() else {

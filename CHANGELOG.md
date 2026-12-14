@@ -38,7 +38,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   bound`, the same on every run. Every result of a read-back that reads
   again until an answer (`sim terminate`, `sim launch`, `sim settings`,
   `sim locale`, `sim accessibility`, `sim orientation` on an iPhone or iPad
-  that does not fold, `sim notification tap`, `system-popup-action`,
+  that does not fold where the host reads it after the turn (not when the
+  runner already read another orientation itself), `sim notification tap`, `system-popup-action`,
   `fill`, `press-key` for tab, return and shift+tab on an iPhone or iPad,
   `runner down` on Android, and the MCP tools `smix_fill`,
   `smix_stop_app` and `smix_press_key`) carries `lookedMs`, the whole
@@ -61,10 +62,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   sentence each for delete, space, escape, the device buttons and
   combinations; before, an arrow key read the focus once and said it had
   stayed. Where the runner reports no keyboard state (an Apple TV), only a
-  device button keeps its sentence; every other key gives `press-key`'s
-  general reason. `smix_press_key` answers the same way, and `back` sent
-  through it says `back pressed as a key has no read-back: what the runner
-  saw of the screen after it is not read on this path`. Rust: `KeyPressed` has `asks` (`smix_sdk::KeyAsks`) and `looked`.
+  device button and `back` keep their sentence; every other key gives
+  `press-key`'s general reason. `smix_press_key` answers the same way, and
+  `back` sent through it says `back pressed as a key has no read-back: what
+  the runner saw of the screen after it is not read on this path`. Rust:
+  `KeyPressed` has `asks` (`smix_sdk::KeyAsks`) and `looked`.
 
 - **`smix sim notification tap --app` waits for the specified app's delivery
   record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by
