@@ -29,6 +29,7 @@ BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 HOST_DIR = "crates/smix-runner-client/src"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
+STAYS = ANDROID_MAIN + "/StaysRule.kt"
 
 # (name, file, old, new, what the verdict must mention)
 RED = [
@@ -92,6 +93,9 @@ RED = [
     ("a reading that finds no polls",
      KEYBOARD, "Poll.until", "Poll.wait",
      "/hide-keyboard: the android handler reaches 0 poll(s) and"),
+    ("a route that comes to wait for its state to stay, still allowed one look",
+     STAYS, "const val FOREGROUND_STAYS_MS = 0", "const val FOREGROUND_STAYS_MS = 500",
+     "/foreground: the android handler reaches 2 poll(s) and"),
     ("a poll that waits for a state to stay, read as no poll",
      ORIENTATION, "Poll.untilItStays", "Poll.waitItStays",
      "/set-orientation: the android handler reaches 0 poll(s) and"),

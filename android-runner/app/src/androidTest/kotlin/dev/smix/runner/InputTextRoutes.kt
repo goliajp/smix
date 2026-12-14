@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
+import org.json.JSONObject
 
 internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
     // OK MEANS: outcome — the characters are in the field, read
@@ -83,12 +84,13 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
                 TextEntry.maskedRefusal(whichField, asked = req.setText),
             )
         val took = TextEntry.set(focused, value)
-        val read = awaitChunk(focused, before, text, masked, TEXT_LAND_MS).also { focused.recycle() }
+        val readHeld = awaitChunk(focused, before, text, masked, TEXT_LAND_MS).also { focused.recycle() }
+        val read = readHeld.last
         if (TextEntry.leftAfterSet(took, read.present)) {
             return newFixedLengthResponse(Response.Status.OK, "application/json", ChunkedInput.leftWithEverythingBody(text, before, read.text, masked, 1, "setText"))
         }
         val held = read.text
-        if (!took || !RunnerWire.textLanded(before, held, text, masked)) {
+        if (!took || !landedAndStayed(readHeld, RunnerWire.textLanded(before, held, text, masked))) {
             return errorJson(
                 Response.Status.INTERNAL_ERROR,
                 "text_did_not_land",
@@ -96,17 +98,14 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
                     ChunkedInput.focusNow(fieldPackage, focusedWindowPackage()),
             )
         }
-        return newFixedLengthResponse(
-            Response.Status.OK,
-            "application/json",
-            RunnerWire.inputTextBody(true, text, before, held, masked, method = "setText"),
-        )
+        return inputTextAnswer(RunnerWire.inputTextBody(true, text, before, held, masked, method = "setText"))
     }
     // In chunks, each read back before the next. One `input text` of
     // 120 characters came back short under load (2 of 10 whole at load
     // 11–15) while 64 held every time; a chunk read back on its own can
     // also tell a dropped tail, which typing its missing part repairs,
     // from anything else, which typing more cannot.
+    var lastRead: Poll.Held<ChunkedInput.Reading>? = null
     val result = ChunkedInput.typeInChunks(
         text,
         before,
@@ -119,12 +118,13 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
         // host's table allows for.
         { req.budgetMs?.let { android.os.SystemClock.elapsedRealtime() - started + TEXT_LAND_MS > it } ?: false },
     ) { erase, sent, base, chunk ->
+        // the last chunk's read is the one the answer rests on
         // No `waitForIdle` here: `awaitChunk` polls until the chunk has
         // landed, and the idle wait spent 0.5–0.9 s of every chunk
         // (measured, 2026-09-27) before a read that did not need it.
         if (erase > 0) runShellCommand(RunnerWire.deleteKeysCommand(erase))
         runShellCommand(RunnerWire.inputTextCommand(sent))
-        awaitChunk(focused, base, chunk, masked, TEXT_LAND_MS)
+        awaitChunk(focused, base, chunk, masked, TEXT_LAND_MS).also { lastRead = it }.last
     }
     focused.recycle()
     val done = when (result) {
@@ -159,9 +159,18 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
         is ChunkedInput.ChunkedResult.Done -> result
     }
     val after = done.held
-    val landed = RunnerWire.textLanded(before, after, text, masked)
-    val body = RunnerWire.inputTextBody(landed, text, before, after, masked, done.chunks, done.retyped)
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    val landed = landedAndStayed(lastRead, RunnerWire.textLanded(before, after, text, masked))
+    return inputTextAnswer(RunnerWire.inputTextBody(landed, text, before, after, masked, done.chunks, done.retyped))
+}
+
+/// Whether the text landed, and the read that found it so stayed; with
+/// no text no chunk is sent and nothing is read.
+private fun landedAndStayed(read: Poll.Held<ChunkedInput.Reading>?, landed: Boolean): Boolean =
+    landed && StaysRule.verdictIfRead(read) { "${it.text.length} character(s)" }.ok
+
+private fun inputTextAnswer(body: String): Response {
+    val marked = StaysRule.mark(JSONObject(body), StaysRule.INPUT_TEXT_STAYS_MS)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
 }
 
 /// Read the field until the chunk has landed whole, or the budget
@@ -172,10 +181,11 @@ internal fun SmixHttpServer.awaitChunk(
     chunk: String,
     masked: Boolean,
     budgetMs: Long,
-): ChunkedInput.Reading {
-    return Poll.until(
+): Poll.Held<ChunkedInput.Reading> {
+    return Poll.untilItStays(
         budgetMs,
         50,
+        StaysRule.INPUT_TEXT_STAYS_MS.toLong(),
         {
             // `refresh` answers whether the node is still in the hierarchy.
             // Ignoring that read a field that had left as holding nothing.

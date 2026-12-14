@@ -63,6 +63,7 @@ TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 ROUTE_LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
+STAYS_RULE = ANDROID_MAIN + "/StaysRule.kt"
 
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
@@ -176,12 +177,17 @@ def kotlin_functions(text: str) -> dict[str, str]:
     return out
 
 
-def polls_in(body: str) -> int:
+def polls_in(body: str, at_once: frozenset[str] = frozenset()) -> int:
     """Looks a handler can make past its budgets: one for each `Poll.until` and
-    hand-written loop that sleeps between looks, two for each `Poll.untilItStays`."""
+    hand-written loop that sleeps between looks, two for each `Poll.untilItStays`
+    but one where its span is a `StaysRule` constant named in `at_once`."""
     # a look begun past the budget may be the first to read the state asked
-    # for, and untilItStays then makes one more to read whether it stayed
-    n = len(re.findall(r"\bPoll\.until\b", body)) + 2 * len(re.findall(r"\bPoll\.untilItStays\b", body))
+    # for, and untilItStays then makes one more to read whether it stayed;
+    # with a span of 0 that first look is the answer, as with Poll.until
+    n = len(re.findall(r"\bPoll\.until\b", body))
+    for m in re.finditer(r"\bPoll\.untilItStays\b", body):
+        span = re.match(r"\s*\([^,]+,[^,]+,\s*StaysRule\.(\w+)", body[m.end():])
+        n += 1 if span and span.group(1) in at_once else 2
     for m in re.finditer(r"\bwhile\s*\(", body):
         i = body.find("{", m.end())
         depth, e = 0, i
@@ -208,6 +214,9 @@ def android_polls(root, entries):
             for k, v in kotlin_functions(code_only(path.read_text())).items():
                 funcs.setdefault(k, v)
 
+    # the spans the stays rule sets to 0: a poll that answers at its first yes
+    at_once = frozenset(re.findall(r"\bconst val (\w+_STAYS_MS) = 0\b", read(root, STAYS_RULE)))
+
     def reached(start: str) -> set[str]:
         seen: set[str] = set()
         todo = [start]
@@ -226,7 +235,7 @@ def android_polls(root, entries):
         if handler not in funcs:
             lost.append(f"android: {path} is served by handler {handler} not found in {ANDROID} or {ANDROID_MAIN}")
         calls = reached(handler)
-        out[path] = sum(polls_in(funcs[f]) for f in calls)
+        out[path] = sum(polls_in(funcs[f], at_once) for f in calls)
         for fn in calls:
             for clock in re.findall(r'\brouteClock\("/([^"]+)"\)', funcs[fn]):
                 clock = "/" + clock

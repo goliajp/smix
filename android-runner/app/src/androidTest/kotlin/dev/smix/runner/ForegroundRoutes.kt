@@ -3,6 +3,7 @@ package dev.smix.runner
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
+import org.json.JSONObject
 
 internal fun SmixHttpServer.serveForeground(session: IHTTPSession): Response {
     // OK MEANS: outcome — the named package owns the foreground
@@ -21,13 +22,20 @@ internal fun SmixHttpServer.serveForeground(session: IHTTPSession): Response {
     idle(500)
     // An activity takes a moment to come forward, so this is a
     // deadline on something that has usually already happened.
-    val current = clock.stage("arrives") {
-        Poll.until(clock.budget(FOREGROUND_ARRIVES_MS), 50, { device.currentPackageName }, { it == bundleId })
+    val held = clock.stage("arrives") {
+        Poll.untilItStays(
+            clock.budget(FOREGROUND_ARRIVES_MS),
+            50,
+            StaysRule.FOREGROUND_STAYS_MS.toLong(),
+            { device.currentPackageName },
+            { it == bundleId },
+        )
     }
-    val body = RunnerWire.foregroundBody(
-        current == bundleId,
-        bundleId,
-        "foreground=${current ?: "<none>"}",
+    // a stage the route's limit did not let run read no package, as before
+    val verdict = StaysRule.verdict(held ?: Poll.Held<String?>(null, false, 0)) { "foreground=${it ?: "<none>"}" }
+    val body = StaysRule.mark(
+        JSONObject(RunnerWire.foregroundBody(verdict.ok, bundleId, verdict.saw)),
+        StaysRule.FOREGROUND_STAYS_MS,
     )
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }

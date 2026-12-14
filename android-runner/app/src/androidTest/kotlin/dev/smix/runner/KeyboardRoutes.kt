@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
+import org.json.JSONObject
 
 internal fun SmixHttpServer.serveHideKeyboard(): Response {
     // OK MEANS: outcome — the input-method window is gone, read
@@ -27,10 +28,7 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     //
     // An input-method window is the evidence, and it is the same
     // window list /windows already serves.
-    if (!keyboardIsUp()) {
-        val body = RunnerWire.hideKeyboardBody(true)
-        return newFixedLengthResponse(Response.Status.OK, "application/json", body)
-    }
+    if (!keyboardIsUp()) return hideKeyboardAnswer(true)
     // The key's own answer is about the injection, not the outcome: a
     // consumer measured `pressBack()` answering false while the
     // keyboard came down, `{"ok":false}` with the IME gone from the
@@ -38,9 +36,13 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     // the same the no-op decision above uses. Ask it afterwards.
     val clock = routeClock("/hide-keyboard")
     input.key(KeyEvent.KEYCODE_BACK)
-    val gone = clock.stage("keyboard-gone") { awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS)) } == true
-    val body = RunnerWire.hideKeyboardBody(gone)
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    val gone = clock.stage("keyboard-gone") { awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS)) }
+    return hideKeyboardAnswer(StaysRule.verdict(gone) { up -> if (up) "keyboard up" else "keyboard gone" }.ok)
+}
+
+private fun hideKeyboardAnswer(gone: Boolean): Response {
+    val body = StaysRule.mark(JSONObject(RunnerWire.hideKeyboardBody(gone)), StaysRule.HIDE_KEYBOARD_STAYS_MS)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }
 
 /// How many characters the field holds once the clear has had time
@@ -54,13 +56,19 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
 /// (the behaviour gate's A10, emulator-5554, 2026-09-25). Returns as
 /// soon as the field reads empty; otherwise what it held when the
 /// budget ran out.
-internal fun SmixHttpServer.awaitEmptied(focusPx: IntArray?, budgetMs: Long): Int {
+internal fun SmixHttpServer.awaitEmptied(focusPx: IntArray?, budgetMs: Long): Poll.Held<Int> {
     // The budget is the whole wait. Each look used to wait for focus on
     // a budget of its own — FOCUS_SETTLE_MS, 6 s since 2026-09-23 —
     // so with no field in focus this 2-second wait took 6, and a clear
     // on a screen with nothing to clear took 12 s to say so (measured
     // 2026-09-25; the e2e that asks gives it 10).
-    return Poll.until(budgetMs, 50, { left -> focusedTextLength(focusPx, left) }, { it == 0 })
+    return Poll.untilItStays(
+        budgetMs,
+        50,
+        StaysRule.CLEAR_TEXT_STAYS_MS.toLong(),
+        { left -> focusedTextLength(focusPx, left) },
+        { it == 0 },
+    )
 }
 
 /// How many characters the focused field holds, or -1 when no
@@ -85,9 +93,8 @@ private fun SmixHttpServer.focusedTextLength(focusPx: IntArray?, budgetMs: Long)
 /// it still there and call a working dismissal a failure. Same
 /// shape as the text read-back next door — one instant cannot
 /// answer a question about a transition.
-private fun SmixHttpServer.awaitKeyboardGone(budgetMs: Long): Boolean {
-    return !Poll.until(budgetMs, 50, { keyboardIsUp() }, { !it })
-}
+private fun SmixHttpServer.awaitKeyboardGone(budgetMs: Long): Poll.Held<Boolean> =
+    Poll.untilItStays(budgetMs, 50, StaysRule.HIDE_KEYBOARD_STAYS_MS.toLong(), { keyboardIsUp() }, { !it })
 
 /// Is an input-method window on screen?
 ///

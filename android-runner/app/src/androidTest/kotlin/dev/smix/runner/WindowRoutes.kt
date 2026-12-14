@@ -3,6 +3,7 @@ package dev.smix.runner
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
+import org.json.JSONObject
 
 internal fun SmixHttpServer.serveWindowSize(session: IHTTPSession): Response {
     // OK MEANS: outcome — the app's window reads back from the window manager at the size asked for; otherwise the body names the size it reads back at (the app or the system kept another).
@@ -54,10 +55,17 @@ internal fun SmixHttpServer.serveWindowSize(session: IHTTPSession): Response {
         "${req.widthDp}x${req.heightDp} dp does not fit this display's app area of ${dp(area.width)}x${dp(area.height)} dp",
     )
     clock.stage("resize") { runShellCommand(WindowResize.resizeCommand(task, to)) }
-    val seen = clock.stage("readback") {
+    val held = clock.stage("readback") {
         // a look's own limit is not what is left of the poll: a limit of 0 would wait without end
-        Poll.until(clock.budget(RESIZE_ARRIVES_MS), 100, { list(LOOK_SHELL_MS) }, { it?.bounds == to })
+        Poll.untilItStays(
+            clock.budget(RESIZE_ARRIVES_MS),
+            100,
+            StaysRule.WINDOW_SIZE_STAYS_MS.toLong(),
+            { list(LOOK_SHELL_MS) },
+            { it?.bounds == to },
+        )
     }
+    val seen = held?.last
     if (seen == null) {
         return errorJson(
             Response.Status.INTERNAL_ERROR,
@@ -65,13 +73,15 @@ internal fun SmixHttpServer.serveWindowSize(session: IHTTPSession): Response {
             if (clock.spent) clock.saw() else "${task.pkg}'s window was not there to read back after the resize",
         )
     }
+    val verdict = StaysRule.verdict(held) { "${it?.bounds}" }
     val body = RunnerWire.windowSizeBody(
-        ok = seen.bounds == to,
+        ok = verdict.ok,
         widthDp = dp(seen.bounds.width),
         heightDp = dp(seen.bounds.height),
         pkg = seen.pkg,
     )
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    val marked = StaysRule.mark(JSONObject(body), StaysRule.WINDOW_SIZE_STAYS_MS)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
 }
 
 internal fun SmixHttpServer.serveWindowBounds(session: IHTTPSession): Response {

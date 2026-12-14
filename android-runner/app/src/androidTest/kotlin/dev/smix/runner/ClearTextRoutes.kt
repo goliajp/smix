@@ -4,6 +4,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
+import org.json.JSONObject
 
 /// Empty the focused field in one request.
 ///
@@ -83,7 +84,9 @@ private fun SmixHttpServer.clearTextAnswer(clock: RouteClock, focusPx: IntArray?
     val body = if (held == null) {
         RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())
     } else {
-        RunnerWire.clearTextBody(held == 0, method, deletes, held)
+        val verdict = StaysRule.verdict(held) { "$it character(s)" }
+        RunnerWire.clearTextBody(verdict.ok, method, deletes, held.last)
     }
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    val marked = StaysRule.mark(JSONObject(body), StaysRule.CLEAR_TEXT_STAYS_MS)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
 }
