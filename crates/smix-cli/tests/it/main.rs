@@ -175,6 +175,7 @@ mod swipe_cli;
 mod tap_then_screenshot_flag;
 mod text_read_by_ocr_is_waited_for_by_a_flow_and_a_long_press;
 mod the_debug_only_tests_run_in_a_debug_build;
+mod the_exit_6_list_is_the_commands_that_ask_a_runner;
 mod the_measurement_names_the_runner_as_the_code_does;
 mod the_no_runner_sentence_is_written_once;
 mod the_read_bounds_the_docs_state_are_counted;

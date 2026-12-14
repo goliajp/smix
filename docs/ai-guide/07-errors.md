@@ -475,14 +475,26 @@ closed it. Start a runner. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
-included) and then refused the connection or reset it, or that was found
-gone when the read was tried again, is exit 1 with `cause: "host"`: the
-message says the runner died mid-session, or that the request was sent and
-no answer came back, and an action it names may have happened on the
-device. A runner still there that closed the connection without an answer
-is `cause: "smix"` for a read and `"unknown"` for an action. Whether the
-connection was refused or reset is read from the error the system gave,
-not from the words. The code comes from what was read from the port, not
+included) and then took a request and closed or reset the connection
+without answering it stopped mid-request: that is exit 6 too, and the
+message says `the request was sent and no answer came back`. `cause` is
+`"host"` for a reset and `"unknown"` for a close, and a `smix run`
+stopped before its first step says `"host"`. A runner that answered once
+and then refused the connection, or that was found gone when the read
+was tried again, is exit 1 with `cause: "host"`: the message says the
+runner died mid-session. A runner still there that closed the connection
+on a read it is allowed to send again, at every try, is exit 1 with
+`cause: "smix"`. Whether the connection was refused, reset or closed is
+read from the error the system gave, not from the words.
+
+Exit 6 does not mean the action did not happen. On an Android emulator,
+`smix tap` was run 12 times and the runner was killed 0 to 550 ms after
+the tap started, 50 ms apart. In 10 runs the runner answered before it
+died: the tap landed in the app and the command exited 0. In the other 2
+(killed at 0 ms and at 500 ms) no answer came back, the command failed
+with `the request was sent and no answer came back`, and the tap had not
+reached the app. Twelve runs do not show that a runner can never act and then die
+before it answers: look at the screen before sending the action again. The code comes from what was read from the port, not
 from the words of the message: a selector that holds the no-runner
 sentence does not turn a `TIMEOUT` into exit 6.
 

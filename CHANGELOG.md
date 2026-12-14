@@ -276,10 +276,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once is not said never to have answered.** No sentence can ask for exit
   6: a selector, an app's text or a runner's own answer that holds the
   words `SmixRunner never answered at` does not change the code. A runner
-  that answered `/health` and then refused the connection, reset it, or
-  closed it before answering is exit 1 with `cause: "host"` (`smix run`
-  exited 6 for the first of these in 26); the message says the runner died
-  mid-session, or that the request was sent and no answer came back. In
+  that answered `/health` and then refused the connection is exit 1 with
+  `cause: "host"` (`smix run` exited 6 for it in 26); the message says the
+  runner died mid-session. One that took a request and then reset or
+  closed the connection without answering is exit 6, below. In
   every command, a step whose connection the runner refused or reset after
   it had answered, or which found it gone, says `cause: "host"`; a reset
   is read from the error's kind, not its words. A
@@ -307,6 +307,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
   error type gained a variant. `smix_adapter_maestro::StoppedAt` stays
   exhaustive: a variant added to it is a major change.
 
+- **A runner that took a request and hung up without answering it exits
+  6.** A runner that had answered and then closed or reset the connection
+  on a request it was sent, with no answer, stopped mid-request: every
+  command that does its work through a runner exits 6 for it, as for a
+  port no runner answered on, and so does `smix run` stopped before its
+  first step or in a step (it exited 1, and 3 for a step). The message
+  still says `the request was sent and no answer came back`, and `cause`
+  is unchanged: `host` for a reset, `unknown` for a close, `host` for a
+  `smix run` stopped before its first step. A request this side stopped
+  waiting for stays 1. The code is read from the runner client's error,
+  never from the sentence. On an Android emulator whose runner was killed
+  during `smix tap`, 2 runs in 12 got no answer and their tap had not
+  reached the app; exit 6 still does not show that an action did not
+  happen. For the library crates: `ExpectationFailure` and `FailureInit`
+  gain the public field `runner_hung_up: bool` (not serialized), and
+  `smix_driver::the_runner_hung_up(&RunnerTransportError) -> bool` is new.
+
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
   answers: `doctor`, `diagnostic dump`, `down`, `capsule`, `runner cycle`,
@@ -318,8 +335,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `system-popups`, `system-popup-action`, `sim orientation`, `sim
   notification tap`, `sim screenshot` of a phone and `authoring` exited 1, the code of a command its
   runner refused. They exit 6 now, and with `--json` the failure's `cause`
-  is `host`; a runner that answered and refused, or went away before it
-  answered, is still 1. `wait-for` with no runner used to wait out its
+  is `host`; a runner that answered and refused, or refused the
+  connection after it had answered, is still 1. `wait-for` with no runner used to wait out its
   timeout and say the element was not found; it now says no runner
   answered. `smix sim push` exited 4 for an app that is not installed, 5
   for one that may not show notifications and 6 for a payload the platform

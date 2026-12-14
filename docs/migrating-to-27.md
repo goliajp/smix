@@ -897,6 +897,7 @@ script that branches on a code needs these changes:
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
 | no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
+| a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above, and `smix run` in a step | 1, and 3 for a step of `smix run` | 6 |
 | the runner answered `/health` and refused the next connection | `smix run` | 6 | 1 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |
 | the runner answered and could not open a session (a runner too old for this CLI) | `smix run` | 6 | 1 |
@@ -973,9 +974,12 @@ from the port, never by the words of a message. Nothing listening is 6.
 A port that takes the connection and closes it without the command ever
 having read an answer from it is 6 as well; for an action that is not sent
 twice the message ends `the request was sent once and not sent again`,
-and exit 6 does not show that the action did not happen. A runner that answered
-anything, its `/health` included, and then refused the connection, reset
-it, or closed it before answering is 1 with `cause: host`: it was there.
+and exit 6 does not show that the action did not happen. A runner that
+answered anything, its `/health` included, and then took a request and
+closed or reset the connection without answering it is 6 as well: it
+stopped mid-request, and the action may have happened. A wait this side
+gave up on is not that one, and stays 1. A runner that answered and then
+refused the connection is 1 with `cause: host`: it was there.
 In every command, a step whose connection the runner refused or reset
 after it had answered, or which found it gone (`runner died
 mid-session`), says `cause: host`. For the library crates: `RunnerTransportError::the_runner_reset_the_connection` is
