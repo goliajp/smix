@@ -192,8 +192,11 @@ final class InputTextRouteTests: XCTestCase {
       reason { try fill(#","tapped":{"identifier":"email"},"focusBoundMs":"6000""#) },
       reason { try fill(#","tapped":{"identifier":"email"},"focusBoundMs":-1"#) },
       reason { try clear(#","tapped":{"label":"Email"}"#) },
+      reason { try fill(#","tapped":{"identifier":"","label":"Email"},"focusBoundMs":6000"#) },
+      reason { try type(#","tapped":{"label":""},"focusBoundMs":6000"#) },
     ]
-    XCTAssertEqual(reasons, [required, notWhole, notWhole, required])
+    XCTAssertEqual(
+      reasons, [required, notWhole, notWhole, required, "tapped.identifier is empty", "tapped.label is empty"])
     XCTAssertNotNil(reason { try fill(#","tapped":{},"focusBoundMs":6000"#) })
     XCTAssertNotNil(reason { try fill(#","tapped":{"text":"x"},"focusBoundMs":6000"#) })
     XCTAssertNotNil(reason { try type(#","tapped":{"text":"x"},"focusBoundMs":6000"#) })

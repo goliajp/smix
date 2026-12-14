@@ -54,9 +54,12 @@ extension FillSequence {
     }
   }
 
+  // an empty name would be looked for as `identifier == ""`, which every
+  // element without an identifier matches, the app's window among them
   private static func optionalString(_ obj: [String: Any], _ key: String) throws -> String? {
     switch obj[key] {
     case nil, is NSNull: return nil
+    case let s as String where s.isEmpty: throw Refused(reason: "tapped.\(key) is empty")
     case let s as String: return s
     default: throw Refused(reason: "tapped.\(key) not string")
     }
