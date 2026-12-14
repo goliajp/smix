@@ -1,16 +1,17 @@
 //! What a key asks of the device that can be read back afterwards.
 //!
-//! tab and return move the focus to another element in a form, and the
-//! focused element is read until it is another one or the bound has
-//! passed. No other key has an effect the focused element shows: an arrow
-//! key may move a caret, a selection or nothing. Those are answered at once,
-//! unverified, with why for their kind of key, and nothing is waited for.
+//! tab, return and shift+tab move the focus to another element in a form,
+//! and the focused element is read until it is another one or the bound has
+//! passed. No other key or combination has an effect the focused element
+//! shows: an arrow key may move a caret, a selection or nothing. Those are
+//! answered at once, unverified, with why for their kind of key, and nothing
+//! is waited for.
 
 use std::time::Duration;
 
 use crate::key_route::KeyAsked;
 use crate::looked;
-use smix_input::KeyName;
+use smix_input::{ComboKey, KeyName};
 use smix_runner_client::{FocusedElement, KeyboardState};
 
 /// What a key asks that can be read back.
@@ -38,8 +39,8 @@ pub const ESCAPE: &str =
 pub const DEVICE_BUTTON: &str = "a device button has no read-back: it acts on the device and \
      not on the focused element";
 /// Why back pressed as a key is not verified.
-pub const BACK: &str = "back pressed as a key has no read-back: `smix back` reads what the \
-     runner saw of the screen";
+pub const BACK: &str = "back pressed as a key has no read-back: what the runner saw of the \
+     screen after it is not read on this path";
 /// Why a key pressed with modifiers held is not verified.
 pub const COMBINATION: &str = "a key pressed with modifiers held has no read-back: it may run \
      a key command of the app, move the focus or nothing";
@@ -50,6 +51,12 @@ impl KeyAsks {
     pub fn of(asked: &KeyAsked) -> Self {
         match asked {
             KeyAsked::Key(key) => of_key(*key),
+            // shift+tab is tab's move, backwards
+            KeyAsked::Combo(c)
+                if c.key == ComboKey::Tab && c.shift && !c.ctrl && !c.alt && !c.meta =>
+            {
+                KeyAsks::FocusMoves
+            }
             KeyAsked::Combo(_) => KeyAsks::Nothing(COMBINATION),
         }
     }

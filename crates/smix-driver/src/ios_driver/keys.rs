@@ -73,16 +73,26 @@ impl KeyPressed {
         }
     }
 
-    /// Whether the key did what it asks: for tab and return, that the
-    /// focused element is another one after it. `None` where no keyboard
-    /// state was asked for around a key that asks it; `Err` says why not,
-    /// for any other key the kind of key it is.
+    /// Whether the key did what it asks: for tab, return and shift+tab, that
+    /// the focused element is another one after it. `Err` says why not, for
+    /// any other key the kind of key it is. `None` where no keyboard state
+    /// was read before the key (a runner that reports none), but for a
+    /// device button and back, whose sentence holds everywhere.
     #[must_use]
     pub fn focus_moved(&self) -> Option<Result<(), String>> {
+        let Some(before) = self.before.as_ref() else {
+            return match self.asks {
+                KeyAsks::Nothing(why)
+                    if why == key_asks::DEVICE_BUTTON || why == key_asks::BACK =>
+                {
+                    Some(Err(why.into()))
+                }
+                KeyAsks::Nothing(_) | KeyAsks::FocusMoves => None,
+            };
+        };
         if let KeyAsks::Nothing(why) = self.asks {
             return Some(Err(why.into()));
         }
-        let before = self.before.as_ref()?;
         match &self.after {
             AfterKey::NotAsked => None,
             AfterKey::Unread(why) => Some(Err(format!(

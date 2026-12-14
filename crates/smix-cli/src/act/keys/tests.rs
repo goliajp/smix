@@ -294,3 +294,5 @@ fn every_key_sent_ends_in_a_result_whatever_was_read_around_it() {
     assert_eq!(built, 4 * 4 * 17 * 18 * 2);
     assert!(as_asked > 0, "no walk read a focus that moved");
 }
+
+mod arrow;

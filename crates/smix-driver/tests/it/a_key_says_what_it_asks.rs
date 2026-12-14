@@ -1,10 +1,11 @@
-//! What a key asks, read around it: tab and return ask that the focus
-//! moves, and the focused element is read until another element has it or
-//! the bound has passed; any other key is answered at once, with nothing
-//! read after it. Two focused elements are one by identifier where both
-//! have one.
+//! What a key asks, read around it: tab, return and shift+tab ask that the
+//! focus moves, and the focused element is read until another element has
+//! it or the bound has passed; any other key or combination is answered at
+//! once, with nothing read after it. Where the runner reports no keyboard
+//! state, only a device button and back keep their sentence. Two focused
+//! elements are one by identifier where both have one.
 
-use smix_driver::key_route::SentAs;
+use smix_driver::key_route::{KeyAsked, SentAs};
 use smix_driver::{AfterKey, KeyAsks, KeyPressed};
 use smix_input::KeyName;
 use smix_runner_client::KeyboardState;
@@ -12,6 +13,7 @@ use smix_runner_client::KeyboardState;
 use super::a_key_goes_where_the_keyboard_state_says::{
     Pressed, UDID, device, device_unset, key, no_keys, state,
 };
+use crate::plain_runner::Answer;
 
 #[tokio::test]
 async fn an_arrow_key_is_answered_at_once_with_nothing_read_after_it() {
@@ -52,6 +54,91 @@ async fn tab_is_read_until_the_focus_moved_and_says_how_long_it_looked() {
     assert_eq!(pressed.focus_moved(), Some(Ok(())));
     assert!(pressed.looked.is_some(), "{pressed:?}");
     assert_eq!(asked.methods(), ["GET /keyboard-state"; 3]);
+}
+
+#[tokio::test]
+async fn shift_tab_is_read_until_the_focus_moved_as_tab_is() {
+    let one = || state("connected", "simulator", Some("hk_one"));
+    let (driver, asked, host) = device(
+        &[
+            one(),
+            one(),
+            state("connected", "simulator", Some("hk_two")),
+        ],
+        Pressed::default(),
+    );
+    let combo = KeyAsked::Combo("shift+tab".parse().expect("a combination"));
+    let pressed = driver
+        .press_key_saying(&combo, "shift+tab")
+        .await
+        .expect("pressed");
+    assert_eq!(host.keys(), [(UDID.to_string(), "shift+tab".to_string())]);
+    assert_eq!(pressed.asks, KeyAsks::FocusMoves);
+    assert_eq!(pressed.focus_moved(), Some(Ok(())));
+    assert!(pressed.looked.is_some(), "{pressed:?}");
+    // one read before the key and two after it
+    assert_eq!(asked.methods(), ["GET /keyboard-state"; 3]);
+}
+
+#[tokio::test]
+async fn another_combination_is_answered_at_once_with_nothing_read_after_it() {
+    let (driver, asked, host) = device(
+        &[state("connected", "simulator", Some("hk_one"))],
+        Pressed::default(),
+    );
+    let combo = KeyAsked::Combo("cmd+a".parse().expect("a combination"));
+    let pressed = driver
+        .press_key_saying(&combo, "cmd+a")
+        .await
+        .expect("pressed");
+    assert_eq!(host.keys(), [(UDID.to_string(), "meta+a".to_string())]);
+    assert_eq!(
+        pressed.focus_moved(),
+        Some(Err(
+            "a key pressed with modifiers held has no read-back: it may run a key \
+             command of the app, move the focus or nothing"
+                .to_string()
+        ))
+    );
+    assert_eq!((pressed.after, pressed.looked), (AfterKey::NotAsked, None));
+    assert_eq!(asked.methods(), ["GET /keyboard-state"]);
+}
+
+#[tokio::test]
+async fn back_keeps_its_sentence_with_no_keyboard_state_read() {
+    let (driver, asked, _host) = device(
+        &[state("connected", "simulator", Some("hk_one"))],
+        Pressed::default(),
+    );
+    let pressed = driver
+        .press_key_saying(&key(KeyName::Back), "back")
+        .await
+        .expect("pressed");
+    assert_eq!(pressed.before, None);
+    assert_eq!(
+        pressed.focus_moved(),
+        Some(Err(
+            "back pressed as a key has no read-back: what the runner saw of the \
+             screen after it is not read on this path"
+                .to_string()
+        ))
+    );
+    assert!(
+        !asked.methods().contains(&"GET /keyboard-state".to_string()),
+        "{:?}",
+        asked.methods()
+    );
+}
+
+#[tokio::test]
+async fn an_arrow_where_the_runner_reports_no_keyboard_state_has_the_general_reason() {
+    let (driver, _asked, _host) = device(&[Answer::new("404 Not Found", "")], Pressed::default());
+    let pressed = driver
+        .press_key_saying(&key(KeyName::ArrowDown), "down")
+        .await
+        .expect("an Apple TV's remote");
+    assert_eq!(pressed.before, None);
+    assert_eq!(pressed.focus_moved(), None);
 }
 
 #[tokio::test]

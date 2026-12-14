@@ -19,7 +19,7 @@ fn state(focused: Option<&str>) -> KeyboardState {
 }
 
 #[test]
-fn only_tab_and_return_ask_that_the_focus_moves() {
+fn of_the_keys_only_tab_and_return_ask_that_the_focus_moves() {
     let mut focus = Vec::new();
     let mut nothing = Vec::new();
     for key in KeyName::ALL {
@@ -60,7 +60,17 @@ fn only_tab_and_return_ask_that_the_focus_moves() {
         meta: false,
         key: ComboKey::Tab,
     });
-    assert_eq!(KeyAsks::of(&combo), KeyAsks::Nothing(COMBINATION));
+    assert_eq!(KeyAsks::of(&combo), KeyAsks::FocusMoves);
+}
+
+#[test]
+fn shift_tab_alone_of_the_combinations_asks_that_the_focus_moves() {
+    let asks = |s: &str| KeyAsks::of(&KeyAsked::Combo(s.parse().expect("a combination")));
+    assert_eq!(asks("shift+tab"), KeyAsks::FocusMoves);
+    assert_eq!(asks("shift+ctrl+tab"), KeyAsks::Nothing(COMBINATION));
+    assert_eq!(asks("cmd+a"), KeyAsks::Nothing(COMBINATION));
+    assert_eq!(asks("ctrl+tab"), KeyAsks::Nothing(COMBINATION));
+    assert_eq!(asks("shift+enter"), KeyAsks::Nothing(COMBINATION));
 }
 
 #[test]
