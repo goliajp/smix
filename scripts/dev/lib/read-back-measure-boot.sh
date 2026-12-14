@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Measurements of the emulator's own life, sourced by the device job:
-# the system services right after `sim boot` returns (M6), and what three
-# commands say while the guest reboots under them (M7).
+# Measurements of the emulator's own life, sourced by the device job: the
+# system services right after `sim boot` returns (M6), and what three
+# commands say while the guest reboots under them (M7), each `sim launch`
+# with the package queries it reads its launcher from kept raw beside it.
 #
 # Readings are `MEASURE <id> …` lines; a control that did not read the
 # other outcome prints `MEASURE-UNJUDGED <id> <why>`. Raw adb goes only
@@ -22,20 +23,18 @@ BOOT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$BOOT_LIB/read-back-measure-android.sh"
 # shellcheck source=SCRIPTDIR/read-back-adb-state.sh
 source "$BOOT_LIB/read-back-adb-state.sh"
+# shellcheck source=SCRIPTDIR/read-back-measure-launch-queries.sh
+source "$BOOT_LIB/read-back-measure-launch-queries.sh"
 
-# how long after `sim boot` returned the services are polled, how often,
-# and when the control asks them once more
+# after `sim boot` returned: how long the services are polled, how often, when the control asks
 BOOT_WATCH_MS=10000
 BOOT_POLL_S=0.2
 BOOT_CONTROL_MS=30000
-# how long a round watches for the guest to come back: one reboot was
-# seen offline for the whole of 150 s
+# how long a round watches for the guest to come back (one reboot was offline 150 s)
 REBOOT_WATCH_S=240
-# how long the end of a reboot job waits for the emulator it booted to be
-# gone after `sim shutdown`, and again after the process is ended
+# how long a reboot job's end waits for its emulator to go, after the shutdown and the kill
 REBOOT_OFF_S=30
-# set by m7_off, cleared before each boot; read by the job's exit path
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034  # set by m7_off, cleared before each boot; read by the job's exit path
 M7_OFF_DONE=""
 
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
@@ -173,7 +172,8 @@ m7_three() {
   for c in launch lock shutdown; do
     [ "$c" != shutdown ] || [ "$when" = absent ] || continue
     case "$c" in
-      launch) msmix "M7-$r-$when-$c" 60 sim launch --device "$SMIX_E2E_ANDROID" --app "$FIXTURE_PKG" ;;
+      launch) msmix "M7-$r-$when-$c" 60 sim launch --device "$SMIX_E2E_ANDROID" --app "$FIXTURE_PKG"
+        launch_queries "M7-$r-$when-$c" ;;
       lock) msmix "M7-$r-$when-$c" 60 sim lock --device "$SMIX_E2E_ANDROID" ;;
       shutdown) msmix "M7-$r-$when-$c" 120 sim shutdown --device "$SMIX_E2E_ANDROID" ;;
     esac

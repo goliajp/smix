@@ -23,7 +23,9 @@
 #                               shell uiautomator dump /dev/tty, shell wm
 #                               size, shell am stack list, exec-out screencap
 #                               -p, forward --list, logcat -d [-t <n>],
-#                               shell su 0 id -u
+#                               shell su 0 id -u, shell dumpsys package <pkg>,
+#                               shell cmd package resolve-activity --brief -c
+#                               android.intent.category.LAUNCHER <pkg>
 #   madb_round <serial>         reads the AVD name in the job's own shell at
 #                               the start of a polling round, so the reads in
 #                               command substitutions after it are covered
@@ -206,6 +208,9 @@ madb_reads() {
     "exec-out screencap -p" | "forward --list" | "logcat -d") ;;
     # whether the shell can become root: `id -u` run as uid 0 prints a number and changes nothing
     "shell su 0 id -u") ;;
+    # the two package-manager forms sim launch reads its launcher from
+    "shell dumpsys package "*) [ $# = 4 ] ;;
+    "shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "*) [ $# = 8 ] ;;
     "shell dumpsys "* | "shell getprop "* | "shell pidof "*) [ $# = 3 ] ;;
     "shell settings get "*) [ $# = 5 ] ;;
     "shell cat /proc/"*) [ $# = 3 ] && case "$3" in *..*) false ;; esac ;;

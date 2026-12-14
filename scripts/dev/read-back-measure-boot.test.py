@@ -26,6 +26,8 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-boot-test-"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
 SERIAL = "stand-in-serial-5570"
+# what the stand-in package dump writes on stderr, to be found in the kept answers
+DEAD_OBJECT = "Error dumping service info: (Status(-32, EX_TRANSACTION_FAILED): 'DEAD_OBJECT') package"
 # smix's real answers from an emulator, printed by the stand-in smix
 FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
@@ -44,8 +46,13 @@ case "$*" in
   *"dumpsys power") [ "$SERVICES" = silent ] && echo "Can't find service: power" || echo "POWER MANAGER (dumpsys power)" ;;
   *"dumpsys window") [ "$SERVICES" = silent ] && echo "Can't find service: window" || echo "WINDOW MANAGER LAST ANR (dumpsys window lastanr)" ;;
   *"shell dumpsys user") echo "  UserInfo{0:Owner:c13} running"; echo "    State: RUNNING_UNLOCKED" ;;
+  *"shell cmd package resolve-activity "*) echo 'No activity found' ;;
+  *"shell getprop sys.boot_completed") echo 1 ;;
+  *"shell dumpsys package "*) echo 'Packages:'; echo "  Package [$6] (fb0956):"; echo "$DEAD_OBJECT" >&2 ;;
+  # after a reboot get-state answers not found this many times: the round's own look, then one each
+  # for the queries kept beside the launch, the launch's reading and the lock's
   *" reboot") [ -e "$MEASURE_REBOOT_WINDOW" ] && echo open >> "$D/window-at-reboot"
-    echo "${REBOOT_DOWN:-3}" > "$D/down"; echo "booted-$(date +%s%N)" > "$D/boot_id" ;;
+    echo "${REBOOT_DOWN:-4}" > "$D/down"; echo "booted-$(date +%s%N)" > "$D/boot_id" ;;
 esac
 """
 
@@ -113,7 +120,7 @@ def drive(body: str, others: tuple[str, ...] = (), **env_extra: str) -> tuple[su
     open(os.path.join(d, "boot_id"), "w").write("first\n")
     avd = f"stand-in-avd-{os.getpid()}-{os.path.basename(d)}"
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", D=d, AVD=avd, SERIAL=SERIAL, FIXTURES=FIXTURES,
-               SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID=avd,
+               SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID=avd, DEAD_OBJECT=DEAD_OBJECT,
                MEASURE_REBOOT_WINDOW=os.path.join(d, "reboot-window"),
                **{"MEASURE_KIND": "measure-reboot-a", "SERVICES": "answer", "LAUNCH": "ok", "SHUTDOWN": "obeyed", "BOOT": "always", **env_extra})
     env.pop("ADB", None)
@@ -144,11 +151,14 @@ def drive(body: str, others: tuple[str, ...] = (), **env_extra: str) -> tuple[su
     WINDOWS[out.stdout] = {n: read_lines(os.path.join(d, n)) for n in
                            ("window-at-reboot", "window-at-boot-id", "launch-in-window")}
     WINDOWS[out.stdout]["window-open-at-end"] = os.path.exists(os.path.join(d, "reboot-window"))
+    QUERIES[out.stdout] = {n: open(os.path.join(d, n)).read() for n in os.listdir(d) if n.endswith(".queries")}
     return out, adb, smix
 
 
 # what each drive's stand-ins saw of the reboot window, by its output
 WINDOWS: dict[str, dict] = {}
+# the package queries each drive kept beside its launches, file name to text, by its output
+QUERIES: dict[str, dict[str, str]] = {}
 
 
 def read_lines(p: str) -> list[str]:
@@ -171,6 +181,37 @@ TALLY = '\nmeasure_tally k; echo "tally-rc=$?"'
 def tallied(out: subprocess.CompletedProcess, counts: str, rc: int) -> None:
     got = [l for l in out.stdout.splitlines() if l.startswith(("MEASURE-TALLY ", "tally-rc="))]
     assert got == [f"MEASURE-TALLY kind=k {counts}", f"tally-rc={rc}"], (got, out.stdout[-800:])
+
+
+def lookup_queries() -> list[str]:
+    """The queries smix's launcher lookup asks, read from its source, the package named."""
+    src = open(os.path.join(HERE, "..", "..", "crates", "smix-adb", "src", "launcher_lookup.rs")).read()
+    body = re.search(r"fn args<'a>\(&self, package: &'a str\) -> Vec<&'a str> \{(.*?)\n    \}\n", src, re.S)
+    assert body, "the lookup's query list is not where this test reads it"
+    vecs = re.findall(r"vec!\[(.*?)\]", body[1], re.S)
+    words = [[w if w else "dev.smix.fixture" for w in re.findall(r'"([^"]*)"|package', v)] for v in vecs]
+    assert len(words) == 4, words
+    return ["shell " + " ".join(w) for w in words]
+
+
+def launch_queries_kept(out: subprocess.CompletedProcess, first: int, last: int) -> None:
+    # beside every launch: before the reboot the four queries smix asks, each with its exit and both
+    # streams; in the window, where adb does not list the serial, a file saying nothing was read
+    kept = QUERIES[out.stdout]
+    rounds = range(first, last + 1)
+    assert sorted(kept) == sorted([f"M7-{r}-{w}-launch.queries" for r in rounds for w in ("before", "absent")]), kept
+    asked = lookup_queries()
+    for r in rounds:
+        text = kept[f"M7-{r}-before-launch.queries"]
+        got = re.findall(rf"^== query: adb -s {SERIAL} (.*)$", text, re.M)
+        assert got == asked, (got, asked)
+        assert re.findall(r"^== exit: (.*)$", text, re.M) == ["0"] * 4, text
+        assert "\n  Package [dev.smix.fixture] (fb0956):\n" in text and f"\n{DEAD_OBJECT}\n" in text, text
+        assert re.match(r"# the package queries .*\n== not read: adb says absent:", kept[f"M7-{r}-absent-launch.queries"]), kept
+    said = lines(out, "MEASURE M7-queries tag=")
+    assert [l.split(" file=")[0] for l in said] == [x for r in rounds for x in (
+        f"MEASURE M7-queries tag=M7-{r}-before-launch exited_0=4 adb=device",
+        f"MEASURE M7-queries tag=M7-{r}-absent-launch exited_0=0 adb=absent:error:_device_'{SERIAL}'_not_found")], said
 
 
 def stops_answering() -> None:
@@ -232,6 +273,7 @@ def main() -> int:
         assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
         assert lines(out, "MEASURE M7 end emulator_pid= avd_processes= "), out.stdout
         every_adb_call_names_the_serial(adb)
+        launch_queries_kept(out, first, last)
         # the window was open at each reboot, each launch in it saw the pid
         # kept at that boot still running, and it is closed after the last
         w = WINDOWS[out.stdout]
