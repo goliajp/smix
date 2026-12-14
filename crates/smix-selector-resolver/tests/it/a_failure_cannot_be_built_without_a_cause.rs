@@ -306,9 +306,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // 177: copy_text_from reuses the lookup failure on a miss
     // 167: eleven runner calls that built the same failure from a transport
     // error build it through one function
+    // 169: a phone's frame taken by its runner fails with the runner's
+    // reason or, with no runner, as the flow's
     assert_eq!(
         (named, spread),
-        (1, 167),
+        (1, 169),
         "literals that name the cause, and that spread it"
     );
     assert!(
