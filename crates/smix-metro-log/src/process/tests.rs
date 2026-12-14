@@ -5,6 +5,9 @@ use std::time::Instant;
 
 mod failing_pipes;
 
+/// How long a test lets a program or a stop take before it counts as hung.
+const HUNG_AFTER: Duration = Duration::from_secs(5);
+
 /// Warnings a test pump said, each with the moment it arrived.
 #[derive(Clone, Default)]
 struct Said(Arc<Mutex<Vec<(Instant, String)>>>);
@@ -105,10 +108,7 @@ async fn first_line_pid(tail: &MetroLogTail) -> u32 {
         if let Some(first) = tail.snapshot().first() {
             return first.message.parse().expect("the first line is a pid");
         }
-        assert!(
-            began.elapsed() < Duration::from_secs(5),
-            "the pid was never printed"
-        );
+        assert!(began.elapsed() < HUNG_AFTER, "the pid was never printed");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -206,7 +206,7 @@ async fn a_line_that_is_not_utf8_is_kept_and_the_source_keeps_running() {
 #[tokio::test]
 async fn a_program_that_ends_well_says_nothing() {
     let said = Said::default();
-    let (tail, _) = run_to_end("echo hi", &said, Duration::from_secs(5)).await;
+    let (tail, _) = run_to_end("echo hi", &said, HUNG_AFTER).await;
     assert_eq!(messages(&tail), vec!["hi".to_string()]);
     assert_eq!(said.all(), Vec::<String>::new());
 }
@@ -216,7 +216,7 @@ async fn a_program_that_ends_in_failure_says_its_status_and_its_words() {
     let script = "printf '%s%s\\n' b ad >&2; exit 3";
     not_in_script(script, &["bad"]);
     let said = Said::default();
-    run_to_end(script, &said, Duration::from_secs(5)).await;
+    run_to_end(script, &said, HUNG_AFTER).await;
     let w = said.one();
     assert!(w.contains("exit status: 3") && w.contains("bad"), "{w}");
     assert!(w.contains("expect: signal"), "{w}");
@@ -228,7 +228,7 @@ async fn standard_error_that_is_not_utf8_keeps_its_other_words() {
     let script = "printf 'In%s \\377 d%s\\n' valid ev >&2; exit 148";
     not_in_script(script, &["Invalid", "dev"]);
     let said = Said::default();
-    run_to_end(script, &said, Duration::from_secs(5)).await;
+    run_to_end(script, &said, HUNG_AFTER).await;
     let w = said.one();
     assert!(w.contains("Invalid \u{FFFD} dev"), "{w}");
     assert!(w.contains("exit status: 148"), "{w}");
@@ -250,7 +250,7 @@ async fn output_is_read_after_the_exit_and_the_warning_is_said_at_the_deadline()
     let script = "printf '%s%s\\n' bo om >&2; (sleep 1; echo late) & exit 3";
     not_in_script(script, &["boom"]);
     let said = Said::default();
-    let (tail, _) = run_to_end(script, &said, Duration::from_secs(5)).await;
+    let (tail, _) = run_to_end(script, &said, HUNG_AFTER).await;
     assert!(
         messages(&tail).contains(&"late".to_string()),
         "{:?}",
@@ -290,7 +290,7 @@ async fn a_program_stopped_by_the_run_is_gone_when_the_stop_returns() {
 async fn a_program_that_ended_well_keeps_its_descendants_lines() {
     let script = "(i=0; while [ $i -lt 3 ]; do echo line$i; sleep 0.5; i=$((i+1)); done) & exit 0";
     let said = Said::default();
-    let (tail, _) = run_to_end(script, &said, Duration::from_secs(5)).await;
+    let (tail, _) = run_to_end(script, &said, HUNG_AFTER).await;
     assert!(
         messages(&tail).contains(&"line2".to_string()),
         "{:?}",
@@ -302,7 +302,7 @@ async fn a_program_that_ended_well_keeps_its_descendants_lines() {
 #[tokio::test]
 async fn a_last_line_without_a_newline_is_an_entry() {
     let said = Said::default();
-    let (tail, _) = run_to_end("printf 'a\\nlast'", &said, Duration::from_secs(5)).await;
+    let (tail, _) = run_to_end("printf 'a\\nlast'", &said, HUNG_AFTER).await;
     assert_eq!(messages(&tail), vec!["a".to_string(), "last".to_string()]);
     assert_eq!(said.all(), Vec::<String>::new());
 }

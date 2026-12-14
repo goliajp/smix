@@ -113,7 +113,7 @@ async fn standard_error_that_fails_to_read_keeps_what_was_read_and_says_the_erro
         &mut rx,
         &mut sink,
     );
-    tokio::time::timeout(Duration::from_secs(5), pumped)
+    tokio::time::timeout(HUNG_AFTER, pumped)
         .await
         .expect("the pump returned");
     let w = said.one();

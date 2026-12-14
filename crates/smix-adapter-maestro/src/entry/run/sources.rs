@@ -47,6 +47,9 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    /// How long a stop of the sources may take before it counts as hung.
+    const HUNG_AFTER: Duration = Duration::from_secs(5);
+
     fn stat(pid: u32) -> String {
         let out = std::process::Command::new("ps")
             .args(["-o", "stat=", "-p", &pid.to_string()])
@@ -69,7 +72,7 @@ mod tests {
             if let Some(first) = tail.snapshot().first() {
                 break first.message.parse().expect("the first line is a pid");
             }
-            assert!(began.elapsed() < Duration::from_secs(5), "no pid printed");
+            assert!(began.elapsed() < HUNG_AFTER, "no pid printed");
             tokio::time::sleep(Duration::from_millis(10)).await;
         };
         let before = stat(pid);
@@ -92,8 +95,7 @@ mod tests {
             smix_metro_log::MetroLogTail::new(),
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let stopped =
-            tokio::time::timeout(Duration::from_secs(5), stop_sources(vec![source])).await;
+        let stopped = tokio::time::timeout(HUNG_AFTER, stop_sources(vec![source])).await;
 
         // a writer's open returns only once a reader is in its own: it says
         // the tail was blocked there, and lets that open go, which the
@@ -101,7 +103,7 @@ mod tests {
         let (opened, writer) = std::sync::mpsc::channel();
         std::thread::spawn(move || opened.send(std::fs::File::options().write(true).open(fifo)));
         writer
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(HUNG_AFTER)
             .expect("the tail was in the fifo's open")
             .expect("the fifo opens for writing");
         assert!(stopped.is_ok(), "stop_sources waited for the fifo's writer");
