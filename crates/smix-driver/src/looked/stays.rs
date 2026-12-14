@@ -2,7 +2,7 @@
 //! display that reads the rotation asked for while it is still turning
 //! and comes to rest the other way.
 
-use super::{BETWEEN_LOOKS, BOUND};
+use super::{BETWEEN_LOOKS, BOUND, Looked, looked};
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -33,7 +33,7 @@ pub enum Stayed {
 pub async fn until_it_stays<T, E, Fut>(
     look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<(T, Stayed), E>
+) -> Result<Looked<(T, Stayed)>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -46,7 +46,7 @@ async fn until_it_stays_within<T, E, Fut>(
     rest: Duration,
     mut look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<(T, Stayed), E>
+) -> Result<Looked<(T, Stayed)>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -58,7 +58,7 @@ where
         let read = look().await?;
         if asked(&read) {
             if at.duration_since(*as_asked_since.get_or_insert(at)) >= stays {
-                return Ok((read, Stayed::Stayed));
+                return Ok(looked((read, Stayed::Stayed), began));
             }
         } else {
             if as_asked_since.take().is_some() {
@@ -70,7 +70,7 @@ where
                 } else {
                     Stayed::Lost(lost)
                 };
-                return Ok((read, ended));
+                return Ok(looked((read, ended), began));
             }
         }
         tokio::time::sleep(rest).await;
@@ -118,7 +118,11 @@ mod tests {
             |n| *n == 7,
         )
         .await;
-        (last, looks.get(), began.elapsed())
+        let took = began.elapsed();
+        if let Ok(last) = &last {
+            assert_eq!(last.took, took, "the time it says it took");
+        }
+        (last.map(|last| last.read), looks.get(), took)
     }
 
     /// The looks a run that stays takes: its first and one per rest until

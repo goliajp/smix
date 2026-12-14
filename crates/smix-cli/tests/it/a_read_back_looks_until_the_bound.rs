@@ -26,25 +26,39 @@ pub(super) fn changing_after(counter: &str, looks: u32, first: &str, then: &str)
     )
 }
 
-/// How long the result says it looked, from the words `looking for N s`.
-fn looked_for(said: &serde_json::Value) -> Duration {
+/// The bound the result says it looked until, from the words `looking
+/// until the N s bound`.
+fn bound_of(said: &serde_json::Value) -> Duration {
     let why = said["why"].as_str().expect("a reason");
     let seconds = why
-        .split("after looking for ")
+        .split("after looking until the ")
         .nth(1)
-        .and_then(|rest| rest.strip_suffix(" s"))
+        .and_then(|rest| rest.strip_suffix(" s bound"))
         .and_then(|n| n.parse::<u64>().ok())
-        .unwrap_or_else(|| panic!("the reason does not end in how long it looked: {said}"));
+        .unwrap_or_else(|| panic!("the reason does not end in the bound it looked until: {said}"));
     assert!(seconds > 0, "{said}");
     Duration::from_secs(seconds)
 }
 
-/// The command took as long as it says it looked, and not much longer.
+/// How long the result says it looked, from `lookedMs`.
+pub(super) fn looked_ms(said: &serde_json::Value) -> Duration {
+    let ms = said["lookedMs"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("the result does not say how long it looked: {said}"));
+    Duration::from_millis(ms)
+}
+
+/// The command looked until the bound it names, says so in `lookedMs`,
+/// and took as long as that and not much longer.
 pub(super) fn took_the_bound(said: &serde_json::Value, took: Duration) {
-    let bound = looked_for(said);
+    let (bound, looked) = (bound_of(said), looked_ms(said));
     assert!(
-        took >= bound && took < bound + Duration::from_secs(20),
-        "it says it looked for {bound:?} and returned after {took:?}: {said}"
+        looked >= bound && looked <= took,
+        "it says it looked for {looked:?} until the {bound:?} bound and returned after {took:?}: {said}"
+    );
+    assert!(
+        took < bound + Duration::from_secs(20),
+        "it names the {bound:?} bound and returned after {took:?}: {said}"
     );
 }
 

@@ -185,7 +185,7 @@ fn held_instead<'a>(node: &'a A11yNode, typed: &str) -> Option<(&'a str, Option<
 pub(crate) async fn field_after_typing<Fut>(
     look: impl FnMut() -> Fut,
     typed: &str,
-) -> Result<(Option<A11yNode>, looked::Ended), ExpectationFailure>
+) -> Result<looked::Looked<(Option<A11yNode>, looked::Ended)>, ExpectationFailure>
 where
     Fut: Future<Output = Result<Option<A11yNode>, ExpectationFailure>>,
 {
@@ -353,7 +353,7 @@ mod tests {
         );
         assert_eq!(
             why(&verified),
-            "the field reads back 7 characters that are not the 7 typed, after looking for 3 s"
+            "the field reads back 7 characters that are not the 7 typed, after looking until the 3 s bound"
         );
     }
 

@@ -10,11 +10,11 @@
 use std::future::Future;
 
 use crate::read_back::FieldRead;
-use smix_sdk::looked::{self, Ended};
+use smix_sdk::looked::{self, Ended, Looked};
 
 /// Whether an app that was stopped is still running, read with `running`
-/// until it is not.
-pub async fn after_a_stop<Fut>(running: impl FnMut() -> Fut) -> Result<bool, String>
+/// until it is not, and how long that took.
+pub async fn after_a_stop<Fut>(running: impl FnMut() -> Fut) -> Result<Looked<bool>, String>
 where
     Fut: Future<Output = Result<bool, String>>,
 {
@@ -22,7 +22,7 @@ where
 }
 
 /// A field after `typed` went into it, read with `field` until it has
-/// come to rest, with how the looking ended. An empty field, its
+/// come to rest, with how the looking ended and how long it took. An empty field, its
 /// placeholder and the start of the text are text still on its way in and
 /// are looked at for the bound; other text is the answer once two looks in
 /// a row read it, since a field that reformats what it is given goes on
@@ -31,7 +31,7 @@ where
 pub async fn after_a_fill<Fut>(
     typed: &str,
     field: impl FnMut() -> Fut,
-) -> Result<(FieldRead, Ended), String>
+) -> Result<Looked<(FieldRead, Ended)>, String>
 where
     Fut: Future<Output = Result<FieldRead, String>>,
 {

@@ -57,6 +57,7 @@ mod a_line_that_names_no_command_fails_in_json;
 mod a_phone_is_never_the_default_device;
 mod a_push_or_an_opened_notification_is_read_back;
 mod a_read_back_looks_until_the_bound;
+mod a_read_back_says_how_long_it_looked;
 mod a_reader_that_left;
 mod a_recorded_runner_that_does_not_answer_is_said;
 mod a_recorder_that_ends_at_once_says_whose_it_is;

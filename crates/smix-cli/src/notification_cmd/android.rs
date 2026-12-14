@@ -195,7 +195,8 @@ pub(super) async fn tap(
             let front = looked::until_it_stays(look, |f| f.as_deref() == Some(bundle)).await;
             return Ok(Opened {
                 title: n.title.clone(),
-                read: Read::Front(front.map_err(|e| e.to_string())),
+                looked: front.as_ref().ok().map(|front| front.took),
+                read: Read::Front(front.map(|front| front.read).map_err(|e| e.to_string())),
             });
         }
     }

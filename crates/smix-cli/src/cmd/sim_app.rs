@@ -35,6 +35,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     .after(&fields!({ "running": bundle_id, "readThrough": through })),
                 Err(not) => changes::SIM_LAUNCH.done(acted_on, not.into()),
             }
+            .looked(launched.looked)
             .print();
         }
         SimAction::Terminate(args) => terminate_cmd::run(args).await?,

@@ -151,7 +151,7 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         (
             None,
             Verified::unread(
-                "the runner reads the device's orientation as unknown after looking for 3 s"
+                "the runner reads the device's orientation as unknown after looking until the 3 s bound"
             )
         )
     );

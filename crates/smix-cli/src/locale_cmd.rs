@@ -58,6 +58,7 @@ async fn set(
         before,
         after: read,
         missed,
+        looked,
         ..
     } = crate::settings_cmd::apply(simctl, platform, id, asked).await?;
     let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
@@ -71,7 +72,7 @@ async fn set(
         kind: crate::device_kind_of(&args.device),
     };
     if platform == Platform::Android {
-        said(device, &before, &read, &missed).print();
+        said(device, &before, &read, &missed).looked(looked).print();
         return Ok(());
     }
     // a booted simulator always reports its appearance
@@ -91,7 +92,7 @@ async fn set(
              --reboot to restart the simulator"
         ),
     }
-    said(device, &before, &read, &missed).print();
+    said(device, &before, &read, &missed).looked(looked).print();
     Ok(())
 }
 

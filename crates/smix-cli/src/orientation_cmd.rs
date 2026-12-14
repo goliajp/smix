@@ -84,14 +84,14 @@ async fn cmd_orientation(
             Orientation::LandscapeRight => Facing::LandscapeRight,
         };
         match simctl.turn_foldable(udid, facing).await {
-            Ok(Turned::Done) => return done(&args, device, Read::Devicectl, None),
+            Ok(Turned::Done) => return done(&args, device, Read::Devicectl, None, None),
             Ok(Turned::ReadOtherwise { now, why }) => {
                 let read = Read::DevicectlNot(turned_otherwise(now, why));
-                return done(&args, device, read, None);
+                return done(&args, device, read, None, None);
             }
             Ok(Turned::NotRead(why)) => {
                 let read = Read::DevicectlNot(Unverified::unread(why));
-                return done(&args, device, read, None);
+                return done(&args, device, read, None, None);
             }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
@@ -101,6 +101,7 @@ async fn cmd_orientation(
     if udid.is_none() {
         lay_emulator(&args).await?;
     }
+    let mut looked_for = None;
     let (read, app) = match platform {
         Platform::Android => {
             let runner = crate::runner_target::runner_client(port);
@@ -110,9 +111,13 @@ async fn cmd_orientation(
                 .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
             (Read::AndroidRunner(turn), None)
         }
-        Platform::Ios => ios_turn(&args, port, may_fold).await?,
+        Platform::Ios => {
+            let (read, app, took) = ios_turn(&args, port, may_fold).await?;
+            looked_for = took;
+            (read, app)
+        }
     };
-    done(&args, device, read, app)
+    done(&args, device, read, app, looked_for)
 }
 
 /// The iOS runner's turn and what was read of the device after it, with
@@ -121,18 +126,25 @@ async fn ios_turn(
     args: &OrientationArgs,
     port: u16,
     may_fold: bool,
-) -> Result<(Read, Option<Result<Rect, String>>), CliError> {
+) -> Result<
+    (
+        Read,
+        Option<Result<Rect, String>>,
+        Option<std::time::Duration>,
+    ),
+    CliError,
+> {
     let runner = crate::runner_target::runner_client(port);
     let answer = smix_driver::SimctlDriver::new(runner)
         .turn(args.orientation)
         .await
         .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
     if may_fold {
-        return Ok((Read::MayFold, None));
+        return Ok((Read::MayFold, None, None));
     }
     match answer {
         // the runner read the device back for its own bound before it refused
-        TurnAnswer::ReadOtherwise(said) => return Ok((Read::IosRunnerOtherwise(said), None)),
+        TurnAnswer::ReadOtherwise(said) => return Ok((Read::IosRunnerOtherwise(said), None, None)),
         TurnAnswer::Turned => {}
     }
     // the runner's turn answers before anything is read, and a
@@ -146,7 +158,7 @@ async fn ios_turn(
     };
     let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
     Ok(match looked::until_it_stays(look, as_asked).await {
-        Ok(read) => {
+        Ok(looked::Looked { read, took }) => {
             // the orientation read is the runner's own value;
             // whether the app's layout followed it is its frame
             let frame = match runner.coordinate_space(0.5, 0.5).await {
@@ -154,10 +166,10 @@ async fn ios_turn(
                 Ok(None) => Err("this runner has no /coordinate-space route".into()),
                 Err(e) => Err(e.and_what_next(e.to_string())),
             };
-            (Read::IosRunner(Ok(Some(read))), Some(frame))
+            (Read::IosRunner(Ok(Some(read))), Some(frame), Some(took))
         }
-        Err(None) => (Read::IosRunner(Ok(None)), None),
-        Err(Some(e)) => (Read::IosRunner(Err(e)), None),
+        Err(None) => (Read::IosRunner(Ok(None)), None, None),
+        Err(Some(e)) => (Read::IosRunner(Err(e)), None, None),
     })
 }
 
@@ -186,12 +198,14 @@ fn facing(
 }
 
 /// `app` is the app's frame read after the turn, or why it was not read;
-/// `None` where the turn's path reads no frame.
+/// `None` where the turn's path reads no frame. `looked` is how long the
+/// facing was read until it stayed, where it was.
 fn done(
     args: &OrientationArgs,
     device: crate::outcome::Device,
     read: Read,
     app: Option<Result<Rect, String>>,
+    looked: Option<std::time::Duration>,
 ) -> Result<(), CliError> {
     let asked = args.orientation.as_wire();
     let from = read_from(&read);
@@ -205,7 +219,9 @@ fn done(
         println!("  app frame not read: {e}");
     }
     let app = app.map(|frame| (args.orientation, frame.ok()));
-    read::turned(device, now, verified, from, app).print();
+    read::turned(device, now, verified, from, app)
+        .looked(looked)
+        .print();
     Ok(())
 }
 

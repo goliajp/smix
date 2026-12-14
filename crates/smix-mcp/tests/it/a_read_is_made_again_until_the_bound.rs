@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use smix_mcp::read_again::{after_a_fill, after_a_stop};
 use smix_mcp::read_back::{FieldRead, ReadBack};
-use smix_sdk::looked::{BOUND, Ended, for_the_bound};
+use smix_sdk::looked::{BOUND, Ended, Looked, for_the_bound};
 
 /// What a field reads at the look of that number.
 type Read = Box<dyn Fn(u32) -> Result<FieldRead, String>>;
@@ -19,6 +19,11 @@ fn field(value: &str) -> Result<FieldRead, String> {
         value: Some(value.into()),
         placeholder: Some("Email".into()),
     })
+}
+
+/// What was read last, without how long the looking took.
+fn kept<T>(read: Result<Looked<T>, String>) -> Result<T, String> {
+    read.map(|read| read.read)
 }
 
 /// `read(n)` as the answer to the n-th look, counted in `looks`.
@@ -37,7 +42,7 @@ async fn an_app_still_listed_at_the_first_look_is_looked_for_again() {
     let looks = Cell::new(0);
     let read = after_a_stop(counted(&looks, |n| Ok(n < 2))).await;
     assert_eq!(looks.get(), 2, "looks after the stop");
-    assert!(ReadBack::of_app(APP, false, read).is_verified());
+    assert!(ReadBack::of_app(APP, false, kept(read)).is_verified());
 }
 
 #[tokio::test]
@@ -48,7 +53,7 @@ async fn an_app_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
     let took = began.elapsed();
     assert!(looks.get() > 1, "{} looks", looks.get());
     assert!(took >= BOUND, "returned after {took:?} for {BOUND:?}");
-    let back = ReadBack::of_app(APP, false, read);
+    let back = ReadBack::of_app(APP, false, kept(read));
     let said = for_the_bound(format_args!(
         "{APP} is still among the simulator's running apps"
     ));
@@ -70,14 +75,14 @@ async fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
     let read = after_a_fill("ada", counted(&looks, arriving)).await;
     // the two on its way, and the text typed at two looks in a row
     assert_eq!(looks.get(), 4, "looks after the fill");
-    assert!(ReadBack::of_fill("ada", read).is_verified());
+    assert!(ReadBack::of_fill("ada", kept(read)).is_verified());
 
     // the placeholder is an empty field: text may still be on its way in
     let looks = Cell::new(0);
     let arriving = |n| field(if n < 2 { "Email" } else { "ada" });
     let read = after_a_fill("ada", counted(&looks, arriving)).await;
     assert_eq!(looks.get(), 3, "looks after the fill");
-    assert!(ReadBack::of_fill("ada", read).is_verified());
+    assert!(ReadBack::of_fill("ada", kept(read)).is_verified());
 }
 
 /// An app that keeps the field's value itself can write its old value
@@ -88,9 +93,9 @@ async fn the_text_typed_read_once_and_then_other_text_is_not_verified() {
     let written_back = |n| field(if n == 1 { "ada" } else { "ADA" });
     let read = after_a_fill("ada", counted(&looks, written_back)).await;
     assert_eq!(looks.get(), 3, "the text typed once, the other text twice");
-    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Settled));
+    assert_eq!(read.as_ref().map(|read| read.read.1), Ok(Ended::Settled));
     assert_eq!(
-        ReadBack::of_fill("ada", read).why(),
+        ReadBack::of_fill("ada", kept(read)).why(),
         Some(
             "the field reads back 3 characters that are not the ones typed and read the same \
              at two looks in a row"
@@ -103,14 +108,14 @@ async fn the_text_typed_is_the_answer_at_the_second_look_in_a_row_that_reads_it(
     let looks = Cell::new(0);
     let read = after_a_fill("ada", counted(&looks, |_| field("ada"))).await;
     assert_eq!(looks.get(), 2, "looks at a field that kept the text");
-    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Answered));
-    assert!(ReadBack::of_fill("ada", read).is_verified());
+    assert_eq!(read.as_ref().map(|read| read.read.1), Ok(Ended::Answered));
+    assert!(ReadBack::of_fill("ada", kept(read)).is_verified());
 
     // nothing typed into a field that goes on showing its placeholder
     let looks = Cell::new(0);
     let read = after_a_fill("", counted(&looks, |_| field("Email"))).await;
     assert_eq!(looks.get(), 2, "looks at a field that stayed empty");
-    assert!(ReadBack::of_fill("", read).is_verified());
+    assert!(ReadBack::of_fill("", kept(read)).is_verified());
 }
 
 /// The start of the text is text still arriving, so it is looked at for
@@ -122,9 +127,12 @@ async fn a_field_that_never_takes_the_text_is_said_with_how_long_it_was_looked_f
     let read = after_a_fill("ada", counted(&looks, |_| field("ad"))).await;
     assert!(began.elapsed() >= BOUND);
     assert!(looks.get() > 2, "{} looks", looks.get());
-    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Bound));
+    assert_eq!(read.as_ref().map(|read| read.read.1), Ok(Ended::Bound));
     let said = for_the_bound("the field reads back 2 characters where 3 were typed");
-    assert_eq!(ReadBack::of_fill("ada", read).why(), Some(said.as_str()));
+    assert_eq!(
+        ReadBack::of_fill("ada", kept(read)).why(),
+        Some(said.as_str())
+    );
 }
 
 #[tokio::test]
@@ -136,7 +144,7 @@ async fn other_text_read_the_same_at_two_looks_is_the_answer_at_the_second() {
     assert_eq!(looks.get(), 2, "looks at a field that had settled");
     assert!(took < BOUND / 3, "returned after {took:?} for {BOUND:?}");
     assert_eq!(
-        ReadBack::of_fill("ada", read).why(),
+        ReadBack::of_fill("ada", kept(read)).why(),
         Some(
             "the field reads back 3 characters that are not the ones typed and read the same \
              at two looks in a row"
@@ -159,7 +167,7 @@ async fn text_that_changes_at_every_look_is_looked_at_for_the_bound() {
     let said_longer = for_the_bound(format_args!(
         "the field reads back {last} characters where 3 were typed"
     ));
-    let back = ReadBack::of_fill("ada", read);
+    let back = ReadBack::of_fill("ada", kept(read));
     let why = back.why().expect("a reason");
     assert!(why == said || why == said_longer, "{why}");
 }

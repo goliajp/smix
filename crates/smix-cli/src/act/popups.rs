@@ -77,8 +77,12 @@ pub async fn cmd_system_popup_action(
         |after| !titled(title, after),
     )
     .await;
+    let took = after.as_ref().ok().map(|after| after.took);
+    let after = after.map(|after| after.read);
     let (before, after, verified) = popup_gone(popup_id, before, after);
-    let mut result = changes::SYSTEM_POPUP_ACTION.done(acted_on(), verified);
+    let mut result = changes::SYSTEM_POPUP_ACTION
+        .done(acted_on(), verified)
+        .looked(took);
     if let Some(before) = before {
         result = result.before(&before);
     }

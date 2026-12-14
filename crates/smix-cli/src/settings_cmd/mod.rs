@@ -108,6 +108,9 @@ pub(crate) struct Applied {
     pub(crate) missed: Vec<miss::Miss>,
     /// What reading the hardware keyboard said beside its value in `after`.
     pub(crate) keyboard: hardware_keyboard::KeyboardRead,
+    /// How long the read back looked; `None` when nothing was asked and
+    /// the one read is the answer.
+    pub(crate) looked: Option<std::time::Duration>,
 }
 
 /// Make `asked` so on the device and read every setting back.
@@ -124,19 +127,21 @@ pub(crate) async fn apply(
             after: now,
             missed: Vec::new(),
             keyboard,
+            looked: None,
         });
     }
     match platform {
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,
     }
-    let (after, keyboard, missed) =
+    let (after, keyboard, missed, took) =
         read_back::read_back(simctl, platform, id, asked, (&now, &keyboard)).await?;
     Ok(Applied {
         before: now,
         after,
         missed,
         keyboard,
+        looked: Some(took),
     })
 }
 
@@ -178,6 +183,7 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         after: read,
         mut missed,
         keyboard,
+        looked,
     } = applied(simctl, &device, platform, &id, &asked).await?;
     let app = match &args.app {
         Some(app) => {
@@ -215,7 +221,9 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
     }
     // the text is the same listing; with --json the result stands in for it
     print(&acted_on, platform, &read, &keyboard, app.as_ref(), false);
-    result::changed(acted_on, &before, &read, app.as_ref(), &missed).print();
+    result::changed(acted_on, &before, &read, app.as_ref(), &missed)
+        .looked(looked)
+        .print();
     Ok(())
 }
 

@@ -2,10 +2,10 @@
 //! that still shows the old state at the first look after the change and
 //! the asked state at the second.
 //!
-//! The sentence `after looking for 3 s` is put together apart from the
-//! looking, so a command that looked once still said it: only the count
-//! of looks the device received, and the time the command took, tell the
-//! two apart.
+//! The sentence `after looking until the 3 s bound` is put together apart
+//! from the looking, so a command that looked once still said it: only
+//! the count of looks the device received, and the time the command took,
+//! tell the two apart.
 
 use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
 use super::a_json_answer_is_one_object::object;
@@ -118,7 +118,7 @@ fn a_setting_that_never_reads_as_asked_is_said_with_how_long_it_was_looked_for()
     ));
     let (said, took) = changed(&host, &TEXT_SIZE);
     read_back(&said, Err("text-size was set to 1.3 and reads"));
-    read_back(&said, Err("after looking for 3 s"));
+    read_back(&said, Err("after looking until the 3 s bound"));
     took_the_bound(&said, took);
     assert!(
         took >= Duration::from_secs(3),
@@ -158,7 +158,7 @@ fn a_setting_that_came_to_rest_on_another_value_is_said_at_the_second_look() {
         Err("text-size was set to 1.3 and reads 1.15, and read the same at two looks in a row"),
     );
     let why = said["why"].as_str().expect("a reason");
-    assert!(!why.contains("after looking for"), "{said}");
+    assert!(!why.contains("after looking until"), "{said}");
 }
 
 /// Write down in the host's machine directory that `runner` is up for

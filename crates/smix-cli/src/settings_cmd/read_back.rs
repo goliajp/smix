@@ -16,7 +16,8 @@ use crate::outcome::looked;
 
 /// Every setting as it reads once `asked` was set over `now`, beside which
 /// reading the hardware keyboard said `was`; what reading it said after
-/// the change, and each setting asked for that does not read as asked.
+/// the change, each setting asked for that does not read as asked, and how
+/// long the looking took.
 pub(super) async fn read_back(
     simctl: &SimctlClient,
     platform: Platform,
@@ -28,6 +29,7 @@ pub(super) async fn read_back(
         BTreeMap<Key, Value>,
         hardware_keyboard::KeyboardRead,
         Vec<Miss>,
+        std::time::Duration,
     ),
     crate::CliError,
 > {
@@ -77,7 +79,10 @@ pub(super) async fn read_back(
             .iter()
             .all(|(k, _)| agree(seen(a, ka, *k).as_ref(), seen(b, kb, *k).as_ref()))
     };
-    let ((after, keyboard), ended) = looked::until_settled(
+    let looked::Looked {
+        read: ((after, keyboard), ended),
+        took,
+    } = looked::until_settled(
         || super::read(simctl, platform, id),
         none_reads_otherwise,
         as_before,
@@ -85,7 +90,7 @@ pub(super) async fn read_back(
     )
     .await?;
     let missed = misses_of(asked, &after, &keyboard, ended);
-    Ok((after, keyboard, missed))
+    Ok((after, keyboard, missed, took))
 }
 
 fn misses_of(
@@ -261,7 +266,7 @@ mod tests {
                 " and read the same at two looks in a row",
                 true,
             ),
-            (Ended::Bound, " after looking for 3 s", false),
+            (Ended::Bound, " after looking until the 3 s bound", false),
         ] {
             check(
                 &on,

@@ -8,6 +8,7 @@ use smix_driver::looked::Unverified;
 use smix_error::Cause;
 use smix_runner_wire::ReadValue;
 use smix_simctl::registry::DeviceKind;
+use std::time::Duration;
 
 /// The device a command named, for its result.
 pub(crate) fn device(device_ref: &str, id: &str) -> Option<Device> {
@@ -82,8 +83,9 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
 
 /// Whether `app` has no process on the device after it was stopped. A
 /// process ends a moment after the call that stopped it has returned, so
-/// the list is read until the app is off it or the bound has passed.
-pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> Verified {
+/// the list is read until the app is off it or the bound has passed; with
+/// the verdict, how long that took.
+pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> (Verified, Option<Duration>) {
     let differs =
         |list: &str| looked::for_the_bound(format!("{app} is still running on {id} ({list}),"));
     match kind {
@@ -91,7 +93,7 @@ pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> Verified {
             let simctl = &smix_simctl::SimctlClient::new();
             let look = || async move { simctl.app_is_running(id, app).await };
             let read = looked::until(look, |is| !*is).await;
-            held(read.map_err(|e| e.to_string()), false, || {
+            looked_held(read.map_err(|e| e.to_string()), || {
                 differs("the simulator's launchd")
             })
         }
@@ -99,10 +101,19 @@ pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> Verified {
             let adb = &smix_adb::AdbClient::new();
             let look = || async move { adb.process_running(id, app).await };
             let read = looked::until(look, |is| !*is).await;
-            held(read.map_err(|e| e.to_string()), false, || differs("pidof"))
+            looked_held(read.map_err(|e| e.to_string()), || differs("pidof"))
         }
-        DeviceKind::PhysicalIos => Verified::unread(NO_PHONE_READ),
+        DeviceKind::PhysicalIos => (Verified::unread(NO_PHONE_READ), None),
     }
+}
+
+/// [`held`] for a process read until it was gone, with how long it was read.
+fn looked_held(
+    read: Result<looked::Looked<bool>, String>,
+    differs: impl FnOnce() -> String,
+) -> (Verified, Option<Duration>) {
+    let took = read.as_ref().ok().map(|read| read.took);
+    (held(read.map(|read| read.read), false, differs), took)
 }
 
 /// Whether simctl lists `udid`, held against `want`.

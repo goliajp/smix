@@ -10,6 +10,7 @@ use smix_error::Cause;
 use smix_runner_wire::ReadOutcome;
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 mod read_at;
 
@@ -47,6 +48,9 @@ pub(crate) struct Outcome {
     /// Where a setting the command wrote was read back, said in `after`.
     read_from: Option<super::read_from::ReadFrom>,
     verified: Verified,
+    /// How long the read back looked, when it read the device again until
+    /// what was asked held, the read settled or the bound passed.
+    looked: Option<Duration>,
     /// The command's own text already says the change was not verified.
     noted: bool,
     /// The fields the command printed before it had a result, beside it.
@@ -54,8 +58,8 @@ pub(crate) struct Outcome {
 }
 
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 8] = [
-    "ok", "cause", "device", "verb", "before", "after", "verified", "why",
+const RESULT_FIELDS: [&str; 9] = [
+    "ok", "cause", "device", "verb", "before", "after", "verified", "why", "lookedMs",
 ];
 
 impl Serialize for Outcome {
@@ -75,6 +79,10 @@ impl Serialize for Outcome {
         result.serialize_entry("after", &self.after)?;
         result.serialize_entry("verified", &verified)?;
         result.serialize_entry("why", &why)?;
+        if let Some(took) = self.looked {
+            let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+            result.serialize_entry("lookedMs", &ms)?;
+        }
         for (name, value) in &self.own {
             result.serialize_entry(name, value)?;
         }
@@ -104,6 +112,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         after: None,
         read_from: None,
         verified,
+        looked: None,
         noted,
         own: Object::new(),
     }
@@ -184,6 +193,13 @@ impl Outcome {
                 .map(|from| ("read".into(), from.word().into())),
         );
         self.after = Some(after);
+        self
+    }
+
+    /// How long the read back looked for what was asked. Only a read back
+    /// that reads again until an answer has it; one read once has `None`.
+    pub(crate) fn looked(mut self, took: Option<Duration>) -> Self {
+        self.looked = took;
         self
     }
 

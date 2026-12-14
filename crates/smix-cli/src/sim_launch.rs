@@ -19,6 +19,8 @@ pub(crate) struct Launched {
     pub(crate) id: String,
     /// What read the app as running afterwards, or why nothing did.
     pub(crate) read: Result<&'static str, Unverified>,
+    /// How long the read looked, when it was read again until it stayed.
+    pub(crate) looked: Option<std::time::Duration>,
 }
 
 /// Start the app and say so, for a command that reports something else:
@@ -45,11 +47,12 @@ pub(crate) async fn launch(
     launch_args: &[String],
 ) -> Result<Launched, CliError> {
     let started = start(simctl, device, bundle_id, child_env, launch_args).await?;
-    let read = read_back(device, started.kind, &started.udid, bundle_id).await;
+    let (read, looked) = read_back(device, started.kind, &started.udid, bundle_id).await;
     started.say(bundle_id);
     Ok(Launched {
         id: started.udid,
         read,
+        looked,
     })
 }
 
@@ -132,37 +135,70 @@ async fn start(
 /// frame, tens to hundreds of milliseconds before the accessibility
 /// window list shows the window, and a screen read in between finds the
 /// launcher.
+///
+/// With it how long the looks took, for the reads made through
+/// [`looked::until_it_stays`].
 async fn read_back(
     device: &str,
     kind: DeviceKind,
     id: &str,
     app: &str,
-) -> Result<&'static str, Unverified> {
+) -> (
+    Result<&'static str, Unverified>,
+    Option<std::time::Duration>,
+) {
     match kind {
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {}
         DeviceKind::Simulator => {
             let simctl = &SimctlClient::new();
             let look = || async move { simctl.app_is_running(id, app).await };
             let read = looked::until_it_stays(look, |is| *is).await;
-            return listed_says(read.map_err(|e| e.to_string()), app, id);
+            let took = read.as_ref().ok().map(|read| read.took);
+            let read = read.map(|read| read.read).map_err(|e| e.to_string());
+            return (listed_says(read, app, id), took);
         }
         DeviceKind::PhysicalIos => {
-            return Err(Unverified::unread(crate::sim_read_back::NO_PHONE_READ));
+            let not = Unverified::unread(crate::sim_read_back::NO_PHONE_READ);
+            return (Err(not), None);
         }
     }
-    let port = crate::runner_target::recorded_runner_port(device).map_err(|e| {
-        Unverified::unread(format!(
-            "whether a runner is up for the device could not be read: {e}"
-        ))
-    })?;
+    window_listed(device, id, app).await
+}
+
+/// [`read_back`] on Android: the runner's window list when a runner is up,
+/// the activity manager's resumed activity otherwise.
+async fn window_listed(
+    device: &str,
+    id: &str,
+    app: &str,
+) -> (
+    Result<&'static str, Unverified>,
+    Option<std::time::Duration>,
+) {
+    let port = match crate::runner_target::recorded_runner_port(device) {
+        Ok(port) => port,
+        Err(e) => {
+            let not = Unverified::unread(format!(
+                "whether a runner is up for the device could not be read: {e}"
+            ));
+            return (Err(not), None);
+        }
+    };
     let Some(port) = port else {
         // the activity manager names the app as resumed a moment after the start
         let adb = &AdbClient::new();
         let look = || async move { adb.resumed(id).await };
         let is_the_app =
             |resumed: &Resumed| matches!(resumed, Resumed::Named { package, .. } if package == app);
-        return resumed_says(looked::until_it_stays(look, is_the_app).await, app);
+        let read = looked::until_it_stays(look, is_the_app).await;
+        let took = read.as_ref().ok().map(|read| read.took);
+        return (resumed_says(read.map(|read| read.read), app), took);
     };
+    (window_list_says(id, app, port).await, None)
+}
+
+/// The runner's window list, waited on until it has the app.
+async fn window_list_says(id: &str, app: &str, port: u16) -> Result<&'static str, Unverified> {
     let (serial, name) = (id.to_string(), app.to_string());
     tokio::task::spawn_blocking(move || {
         smix_capsule::android_app_window::await_listed(&serial, port, &name)
@@ -295,7 +331,7 @@ mod tests {
             Ok("adb dumpsys activity")
         );
         let none = format!(
-            "{APP} was started and adb dumpsys activity names no resumed activity {NO_RUNNER}, after looking for 3 s"
+            "{APP} was started and adb dumpsys activity names no resumed activity {NO_RUNNER}, after looking until the 3 s bound"
         );
         let cases = [
             (Resumed::NoneResumed, Differs, none.clone()),
@@ -305,7 +341,7 @@ mod tests {
                 resumed(OTHER),
                 Differs,
                 format!(
-                    "adb dumpsys activity says {OTHER} is resumed, not {APP} {NO_RUNNER}, after looking for 3 s"
+                    "adb dumpsys activity says {OTHER} is resumed, not {APP} {NO_RUNNER}, after looking until the 3 s bound"
                 ),
             ),
         ];
@@ -387,7 +423,7 @@ mod tests {
             (
                 Ok((false, Stayed::Never)),
                 Differs,
-                "dev.smix.fixture has no process on A1 (the simulator's launchd), after looking for 3 s",
+                "dev.smix.fixture has no process on A1 (the simulator's launchd), after looking until the 3 s bound",
             ),
             (
                 Err("offline".into()),

@@ -110,11 +110,13 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         before,
         after: read,
         mut missed,
+        looked: settings_looked,
         ..
     } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
     // whose a miss of the runner's read is, when the read itself failed
     let mut runner_cause = None;
+    let mut app_looked = None;
     let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
         Some(port) => {
             let client = smix_runner_client::HttpRunnerClient::new(port);
@@ -123,6 +125,8 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
                 asked.is_empty() || app_disagrees(platform, &read, app).is_empty()
             };
             let answer = looked::until(|| client.accessibility(), agrees).await;
+            app_looked = answer.as_ref().ok().map(|answer| answer.took);
+            let answer = answer.map(|answer| answer.read);
             let (app, unread, cause) = asked_of_the_runner(port, answer, &mut missed);
             runner_cause = cause;
             (app, unread)
@@ -170,7 +174,14 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     print(&device, platform, &read, app.as_ref(), unread, false);
     // a change whose app view was not read is not read as asked
     missed.extend(unread.map(|why| Miss::beside(Unverified::unread(why))));
-    said(device, &before, &read, app, &missed).print();
+    // the two read backs, the settings' and the app's, are one command's
+    let took = [settings_looked, app_looked]
+        .into_iter()
+        .flatten()
+        .reduce(|a, b| a + b);
+    said(device, &before, &read, app, &missed)
+        .looked(took)
+        .print();
     Ok(())
 }
 

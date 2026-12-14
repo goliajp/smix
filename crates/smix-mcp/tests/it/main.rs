@@ -5,6 +5,7 @@ mod a_chain_tap_then_screenshot;
 mod a_change_says_whether_it_was_read_back;
 mod a_handler_goes_through_its_row;
 mod a_read_is_made_again_until_the_bound;
+mod a_read_made_again_says_how_long;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;

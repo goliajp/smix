@@ -14,6 +14,8 @@ type Object = serde_json::Map<String, serde_json::Value>;
 pub(super) struct Opened {
     pub(super) title: String,
     pub(super) read: Read,
+    /// How long the app in front was read until it stayed, where it was.
+    pub(super) looked: Option<std::time::Duration>,
 }
 
 /// The read made after the touch.
@@ -103,6 +105,7 @@ impl Opened {
         changes::SIM_NOTIFICATION_TAP
             .done(device, verified)
             .after(&after)
+            .looked(self.looked)
     }
 }
 
@@ -149,6 +152,7 @@ mod tests {
                     let opened = Opened {
                         title: title.into(),
                         read,
+                        looked: None,
                     };
                     let at = format!("{device:?} {opened:?}");
                     let device = device.clone();
@@ -168,6 +172,7 @@ mod tests {
         let opened = Opened {
             title: "Order shipped".into(),
             read,
+            looked: None,
         };
         verdict(&opened, APP)
     }

@@ -182,6 +182,7 @@ pub(super) async fn tap(
                 return Ok(Opened {
                     title: all[i].title.clone(),
                     read: Read::LeftTheDeliveredList,
+                    looked: None,
                 });
             }
             // a folded group unfolds at a touch

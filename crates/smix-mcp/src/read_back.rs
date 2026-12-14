@@ -10,6 +10,7 @@ use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
 use smix_sdk::{ActVerdict, Cause, FailureCode, KeyPressed, looked};
+use std::time::Duration;
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
@@ -43,6 +44,9 @@ pub struct FieldRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
     not_verified: Option<Unverified>,
+    /// How long a read made again until an answer looked; `None` for a
+    /// read made once.
+    looked: Option<Duration>,
 }
 
 impl ReadBack {
@@ -52,7 +56,17 @@ impl ReadBack {
     /// with nothing read in hand.
     #[must_use]
     pub fn verified<T: ?Sized>(_read: &T) -> Self {
-        Self { not_verified: None }
+        Self {
+            not_verified: None,
+            looked: None,
+        }
+    }
+
+    /// With how long the read was made again for, said as `lookedMs`.
+    #[must_use]
+    pub fn looked(mut self, took: Option<Duration>) -> Self {
+        self.looked = took;
+        self
     }
 
     /// Whether the change was read back and read as asked.
@@ -261,7 +275,13 @@ impl ReadBack {
     /// whose act failed answers with an error instead.
     #[must_use]
     pub fn fields(&self) -> serde_json::Value {
-        serde_json::json!({ "ok": true, "verified": self.is_verified(), "why": self.why() })
+        let mut fields =
+            serde_json::json!({ "ok": true, "verified": self.is_verified(), "why": self.why() });
+        if let Some(took) = self.looked {
+            let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+            fields["lookedMs"] = ms.into();
+        }
+        fields
     }
 }
 
@@ -269,6 +289,7 @@ impl From<Unverified> for ReadBack {
     fn from(unverified: Unverified) -> Self {
         Self {
             not_verified: Some(unverified),
+            looked: None,
         }
     }
 }

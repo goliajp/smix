@@ -113,7 +113,7 @@ fn a_setting_read_neither_before_nor_after_keeps_one_at_rest_beside_it_read_for_
     read_back(
         &said,
         Err(
-            "text-size was set to 1.3 and reads 1.15, after looking for 3 s; \
+            "text-size was set to 1.3 and reads 1.15, after looking until the 3 s bound; \
              time-zone was set to Asia/Tokyo and reads nothing",
         ),
     );

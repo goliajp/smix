@@ -4,7 +4,7 @@
 //! One look right after the call reads the state on its way out and says
 //! the change did not happen. The read is made again until it is what was
 //! asked for, or for [`BOUND`]; what was read last is then the answer,
-//! said with how long it was looked for.
+//! with how long the looking took.
 
 use std::future::Future;
 use std::time::Duration;
@@ -22,11 +22,31 @@ pub const BOUND: Duration = Duration::from_secs(3);
 /// The rest between two looks.
 const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
 
+/// What the looking read last, and how long it took from the start of the
+/// first look to the end of the last. The reads are counted in it, so a
+/// read that is slow itself makes it longer than [`BOUND`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Looked<T> {
+    pub read: T,
+    pub took: Duration,
+}
+
+/// `read` with the time since `began`.
+fn looked<T>(read: T, began: Instant) -> Looked<T> {
+    Looked {
+        read,
+        took: began.elapsed(),
+    }
+}
+
 /// Read with `look` until `asked` holds of what was read or [`BOUND`] has
 /// passed; the last thing read is returned either way. A read that fails
 /// ends the looking at once: the failure is the answer, since a device
 /// that cannot be read is not a change still on its way.
-pub async fn until<T, E, Fut>(look: impl FnMut() -> Fut, asked: impl Fn(&T) -> bool) -> Result<T, E>
+pub async fn until<T, E, Fut>(
+    look: impl FnMut() -> Fut,
+    asked: impl Fn(&T) -> bool,
+) -> Result<Looked<T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -39,7 +59,7 @@ pub async fn until_for<T, E, Fut>(
     bound: Duration,
     look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<T, E>
+) -> Result<Looked<T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -51,7 +71,7 @@ async fn until_within<T, E, Fut>(
     rest: Duration,
     mut look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<T, E>
+) -> Result<Looked<T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -59,7 +79,7 @@ where
     loop {
         let read = look().await?;
         if asked(&read) || began.elapsed() >= bound {
-            return Ok(read);
+            return Ok(looked(read, began));
         }
         tokio::time::sleep(rest).await;
     }
@@ -89,7 +109,7 @@ pub async fn until_settled<T, E, Fut>(
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<(T, Ended), E>
+) -> Result<Looked<(T, Ended)>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -116,7 +136,7 @@ pub async fn until_kept_or_settled<T, E, Fut>(
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<(T, Ended), E>
+) -> Result<Looked<(T, Ended)>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -140,7 +160,7 @@ async fn until_settled_within<T, E, Fut>(
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<(T, Ended), E>
+) -> Result<Looked<(T, Ended)>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -150,18 +170,18 @@ where
         let read = look().await?;
         if asked_twice(&read) {
             if before.as_ref().is_some_and(&asked_twice) {
-                return Ok((read, Ended::Answered));
+                return Ok(looked((read, Ended::Answered), began));
             }
         } else {
             if answered(&read) {
-                return Ok((read, Ended::Answered));
+                return Ok(looked((read, Ended::Answered), began));
             }
             let stayed = before.as_ref().is_some_and(|before| same(before, &read));
             if stayed && !on_its_way(&read) {
-                return Ok((read, Ended::Settled));
+                return Ok(looked((read, Ended::Settled), began));
             }
             if began.elapsed() >= bound {
-                return Ok((read, Ended::Bound));
+                return Ok(looked((read, Ended::Bound), began));
             }
         }
         before = Some(read);
@@ -170,8 +190,8 @@ where
 }
 
 /// `read`, the sentence for what was last read, as [`until_settled`]
-/// ended: alone, with its having stayed so across two looks, or with how
-/// long it was looked for.
+/// ended: alone, with its having stayed so across two looks, or with the
+/// bound it was looked for until.
 #[must_use]
 pub fn as_it_ended(ended: Ended, read: impl std::fmt::Display) -> String {
     match ended {
@@ -181,11 +201,12 @@ pub fn as_it_ended(ended: Ended, read: impl std::fmt::Display) -> String {
     }
 }
 
-/// `read`, the sentence for what was last read, with how long it was
-/// looked for.
+/// `read`, the sentence for what was last read when the looking reached
+/// [`BOUND`]. It names the bound and not the time taken, which a result
+/// carries apart, so the sentence is the same however long the reads took.
 #[must_use]
 pub fn for_the_bound(read: impl std::fmt::Display) -> String {
-    format!("{read} after looking for {} s", BOUND.as_secs())
+    format!("{read} after looking until the {} s bound", BOUND.as_secs())
 }
 
 #[cfg(test)]
@@ -211,6 +232,7 @@ mod tests {
             |n| *n >= asked,
         )
         .await
+        .map(|last| last.read)
     }
 
     #[tokio::test]
@@ -270,7 +292,8 @@ mod tests {
             |n| *n < arrived,
             |a, b| a == b,
         )
-        .await;
+        .await
+        .map(|last| last.read);
         (last, began.elapsed())
     }
 
@@ -288,7 +311,8 @@ mod tests {
             |_| false,
             |a, b| a == b,
         )
-        .await;
+        .await
+        .map(|last| last.read);
         (last, looks.get())
     }
 
@@ -407,7 +431,96 @@ mod tests {
         );
         assert_eq!(
             for_the_bound("still listed"),
-            format!("still listed after looking for {} s", BOUND.as_secs())
+            "still listed after looking until the 3 s bound"
         );
+    }
+
+    const READ_TAKES: Duration = Duration::from_secs(2);
+
+    /// `until_settled_within` over looks that each take [`READ_TAKES`] and
+    /// read `read(n)` as the n-th, `asked` being what was asked for.
+    async fn slow(
+        bound: Duration,
+        rest: Duration,
+        read: impl Fn(u32) -> u32,
+        asked: u32,
+    ) -> Looked<(u32, Ended)> {
+        let looks = Cell::new(0);
+        let look = || {
+            looks.set(looks.get() + 1);
+            let n = read(looks.get());
+            async move {
+                tokio::time::sleep(READ_TAKES).await;
+                Ok::<_, String>(n)
+            }
+        };
+        until_settled_within(
+            bound,
+            rest,
+            look,
+            |_| false,
+            |n| *n == asked,
+            |_| false,
+            |a, b| a == b,
+        )
+        .await
+        .expect("no read fails")
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_reads_of_two_seconds_took_four_thousand_ms() {
+        let last = slow(BOUND, Duration::ZERO, |_| 5, 9).await;
+        assert_eq!(last.read, (5, Ended::Settled));
+        assert_eq!(last.took.as_millis(), 4000);
+        // the rest between the two looks is counted too
+        let last = until_settled(
+            || async {
+                tokio::time::sleep(READ_TAKES).await;
+                Ok::<_, String>(5)
+            },
+            |n| *n == 9,
+            |_| false,
+            |a, b| a == b,
+        )
+        .await
+        .expect("no read fails");
+        assert_eq!(last.read, (5, Ended::Settled));
+        assert_eq!(last.took, READ_TAKES * 2 + BETWEEN_LOOKS);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_way_the_looking_ends_says_how_long_it_took() {
+        let answered = slow(BOUND, REST, |_| 9, 9).await;
+        assert_eq!(answered.read, (9, Ended::Answered));
+        assert_eq!(answered.took, READ_TAKES);
+
+        // a bound long enough for three slow reads
+        let settled = slow(BOUND * 3, REST, |n| if n == 1 { 4 } else { 5 }, 9).await;
+        assert_eq!(settled.read, (5, Ended::Settled));
+        assert_eq!(settled.took, READ_TAKES * 3 + REST * 2);
+
+        // a new number at every look: the third read ends past the bound
+        let bound = slow(BOUND, REST, |n| n, 9).await;
+        assert_eq!(bound.read, (2, Ended::Bound));
+        assert_eq!(bound.took, READ_TAKES * 2 + REST);
+        assert!(
+            bound.took > BOUND,
+            "a slow read takes the time past the bound"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_plain_looking_says_how_long_it_took() {
+        let last = until(
+            || async {
+                tokio::time::sleep(READ_TAKES).await;
+                Ok::<_, String>(0)
+            },
+            |n| *n == 1,
+        )
+        .await
+        .expect("no read fails");
+        assert_eq!(last.read, 0);
+        assert_eq!(last.took, READ_TAKES * 2 + BETWEEN_LOOKS);
     }
 }

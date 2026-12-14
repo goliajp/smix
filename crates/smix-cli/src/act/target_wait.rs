@@ -14,7 +14,9 @@ pub(crate) async fn target<T, E, Fut>(
 where
     Fut: std::future::Future<Output = Result<T, E>>,
 {
-    smix_sdk::looked::until_for(Duration::from_millis(timeout_ms), look, there).await
+    smix_sdk::looked::until_for(Duration::from_millis(timeout_ms), look, there)
+        .await
+        .map(|found| found.read)
 }
 
 #[cfg(test)]
