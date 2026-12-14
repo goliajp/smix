@@ -9,7 +9,11 @@
 //! or with the file a test names in `XCRUN_STAND_IN_DEVICES`, and fails
 //! every other call with a line naming it. Each call is appended, its
 //! arguments on one line, to the file `XCRUN_STAND_IN_CALLS` names, or to
-//! one log for the whole test binary when a test names none.
+//! one log for the whole test binary when a test names none. That shared
+//! log is read by no test: it is only for a person looking into what a run
+//! asked. Every test binary sharing the target directory appends to it, so
+//! a test that needs its own calls names its own log with `xcrun_lists`
+//! (or `XCRUN_STAND_IN_CALLS`) and reads it with `xcrun_calls`.
 //!
 //! A test with an `xcrun` of its own puts that directory before the
 //! stand-in, so its own answers win. On Linux, which has no `xcrun`,
@@ -34,9 +38,12 @@ pub(crate) fn stand_in_bin() -> &'static Path {
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).expect("the target directory is writable");
         let calls = dir.join("calls.log");
-        // this run's calls only; a log left by an earlier run is not one
-        if calls.exists() {
-            std::fs::remove_file(&calls).expect("the target directory is writable");
+        // this run's calls only; a log left by an earlier run is not one.
+        // another test binary may have removed it first
+        if let Err(e) = std::fs::remove_file(&calls)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            panic!("the target directory is writable: {e}");
         }
         let script = format!(
             "#!/bin/sh\n\
