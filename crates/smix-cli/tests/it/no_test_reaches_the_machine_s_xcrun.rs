@@ -2,25 +2,14 @@
 //! comes first on every `PATH` the tests give it, and no test builds a
 //! `PATH` of its own from the one the tests were started with.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use super::scratch::scratch;
 use super::the_smix_binary::smix;
 use super::xcrun_stand_in::{
-    CALLS, DEVICES, host_path, stand_in_bin, system_path, xcrun_calls, xcrun_lists,
+    CALLS, DEVICES, first_on, host_path, stand_in_bin, system_path, xcrun_calls, xcrun_lists,
 };
-
-/// The first directory on `path` holding an executable `xcrun`.
-fn first_xcrun(path: &str) -> Option<PathBuf> {
-    path.split(':').map(Path::new).find_map(|dir| {
-        let xcrun = dir.join("xcrun");
-        std::fs::metadata(&xcrun)
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .then(|| dir.to_path_buf())
-    })
-}
 
 #[test]
 fn every_path_given_to_smix_here_finds_the_stand_in_xcrun_first() {
@@ -37,8 +26,8 @@ fn every_path_given_to_smix_here_finds_the_stand_in_xcrun_first() {
         ("system_path()", system_path()),
     ] {
         assert_eq!(
-            first_xcrun(&path).as_deref(),
-            Some(stand_in_bin()),
+            first_on(&path, "xcrun"),
+            Some(stand_in_bin().join("xcrun")),
             "{name} reaches another xcrun first: {path}"
         );
     }
@@ -88,7 +77,12 @@ fn the_stand_in_lists_no_simulator_or_the_test_s_own_and_refuses_the_rest() {
 
 /// Ways a test could hand smix the `PATH` it was started with, and with it
 /// the machine's `xcrun`.
-const HOST_PATH_READS: [&str; 3] = ["var(\"PATH\")", "var_os(\"PATH\")", ":/usr/bin"];
+const HOST_PATH_READS: [&str; 4] = [
+    "var(\"PATH\")",
+    "var_os(\"PATH\")",
+    ":/usr/bin",
+    "command -v",
+];
 
 #[test]
 fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {

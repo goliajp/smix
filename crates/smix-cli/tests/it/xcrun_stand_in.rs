@@ -72,6 +72,23 @@ pub(crate) fn host_path() -> String {
     )
 }
 
+/// The first executable `tool` in the directories of `path`.
+pub(crate) fn first_on(path: &str, tool: &str) -> Option<PathBuf> {
+    path.split(':')
+        .map(|dir| Path::new(dir).join(tool))
+        .find(|path| {
+            std::fs::metadata(path).is_ok_and(|m| {
+                m.is_file()
+                    && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+            })
+        })
+}
+
+/// The first executable `tool` on `host_path()`: for `xcrun`, the stand-in.
+pub(crate) fn on_host_path(tool: &str) -> Option<PathBuf> {
+    first_on(&host_path(), tool)
+}
+
 /// The stand-in, then the system's own directories, for a test that
 /// clears the environment.
 pub(crate) fn system_path() -> String {

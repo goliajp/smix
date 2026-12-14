@@ -9,7 +9,6 @@
 //! for the listing.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn scratch(tag: &str) -> super::scratch::Scratch {
     super::scratch::scratch(&format!("spawns-{tag}"))
@@ -22,16 +21,10 @@ fn shims(dir: &Path, log: &Path, tools: &[&str]) -> PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     for tool in tools {
-        let Ok(out) = Command::new("sh")
-            .args(["-c", &format!("command -v {tool}")])
-            .output()
-        else {
+        let Some(real) = super::xcrun_stand_in::on_host_path(tool) else {
             continue;
         };
-        let real = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-        if real.is_empty() {
-            continue;
-        }
+        let real = real.display();
         let shim = bin.join(tool);
         super::every_command_answers_in_json::executable(
             &shim,
