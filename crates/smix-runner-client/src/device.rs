@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{HttpRunnerClient, OkEnvelope, RunnerTransportError};
 
@@ -38,18 +38,38 @@ impl HttpRunnerClient {
         self.json_get("/accessibility", None).await
     }
 
-    /// `POST /set-orientation` — rotate sim via swift
-    /// `XCUIDevice.shared.orientation` setter. `orientation` literal:
+    /// `POST /set-orientation` — turn the device. `orientation` literal:
     /// "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight".
+    ///
+    /// The iOS runner reads the device's orientation back and answers it as
+    /// `read`; a refusal that carries one says what the device reported. A
+    /// runner built before it sends no `read` and its refusal reads as before.
     pub async fn set_orientation(&self, orientation: &str) -> Result<(), RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             orientation: &'a str,
         }
-        let body: OkEnvelope = self
+        #[derive(Deserialize)]
+        struct Turned {
+            #[serde(flatten)]
+            envelope: OkEnvelope,
+            #[serde(default)]
+            read: Option<String>,
+        }
+        let body: Turned = self
             .json_post("/set-orientation", &Req { orientation }, None)
             .await?;
-        body.require_ok("/set-orientation")
+        match body.read {
+            Some(read) if body.envelope.ok == Some(false) && body.envelope.error.is_none() => {
+                Err(RunnerTransportError::Refused {
+                    endpoint: "/set-orientation".to_string(),
+                    saw: Some(format!(
+                        "the device reported {read} after the turn to {orientation}"
+                    )),
+                })
+            }
+            _ => body.envelope.require_ok("/set-orientation"),
+        }
     }
 
     /// `POST /rotate-crown` — turn the Digital Crown `rotations` turns, at `velocity` turns a

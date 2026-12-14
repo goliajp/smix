@@ -55,3 +55,17 @@ async fn a_turn_the_device_read_as_asked_passes() {
         .expect("a turn read as asked passes");
     assert_eq!(turns(&asked), 1, "the turn was sent once");
 }
+
+#[tokio::test]
+async fn a_refusal_from_a_runner_that_reads_nothing_back_reads_as_before() {
+    let (_, app) = app_answering(r#"{"ok":false}"#);
+    let failed = app
+        .set_orientation(MaestroOrientation::LandscapeLeft)
+        .await
+        .expect_err("ok:false is a failed turn");
+    assert!(
+        failed.message.contains("the action did not happen"),
+        "{}",
+        failed.message
+    );
+}

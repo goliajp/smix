@@ -2,7 +2,8 @@ import FlyingFox
 import Foundation
 
 // POST /set-orientation {"orientation": "portrait|portraitUpsideDown
-// |landscapeLeft|landscapeRight"} → 200 {ok:true|false}.
+// |landscapeLeft|landscapeRight"} → 200 {ok, orientation, read}: the
+// orientation asked for and the one the device reported afterwards.
 // Drives `XCUIDevice.shared.orientation`, a documented public framework
 // property — no private symbol needs to be dlsym'd for this route.
 public enum SetOrientationRoute {
@@ -62,11 +63,25 @@ public enum SetOrientationRoute {
   public static func readBack(
     asked: String, budget: PollBudget, read: () -> String, pause: () -> Void
   ) -> Outcome {
-    Outcome(asked: asked, read: asked)
+    while true {
+      let began = budget.look()
+      let now = read()
+      if now == asked || budget.spent(by: began) {
+        return Outcome(asked: asked, read: now)
+      }
+      pause()
+    }
   }
 
+  /// `ok` is whether the device reported the orientation asked for: the
+  /// value this route just set, which can read as asked while the app's
+  /// own layout stays as it was.
   public static func success(_ outcome: Outcome) -> HTTPResponse {
-    success(ok: outcome.read == outcome.asked)
+    let ok = outcome.read == outcome.asked
+    let asked = jsonEscape(outcome.asked)
+    let read = jsonEscape(outcome.read)
+    let body = Data(#"{"ok":\#(ok),"orientation":"\#(asked)","read":"\#(read)"}"#.utf8)
+    return envelope(.ok, body)
   }
 
   public static func success(ok: Bool) -> HTTPResponse {

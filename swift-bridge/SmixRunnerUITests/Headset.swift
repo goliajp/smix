@@ -30,6 +30,22 @@ func smixDeviceOrientationNow() -> UIDeviceOrientation {
   #endif
 }
 
+/// The device's orientation in the names `/set-orientation` is asked in,
+/// which are the device's own: not the interface's, whose two landscapes
+/// are the other way round.
+func smixDeviceOrientationName(_ o: UIDeviceOrientation) -> String {
+  switch o {
+  case .portrait: return "portrait"
+  case .portraitUpsideDown: return "portraitUpsideDown"
+  case .landscapeLeft: return "landscapeLeft"
+  case .landscapeRight: return "landscapeRight"
+  case .faceUp: return "faceUp"
+  case .faceDown: return "faceDown"
+  case .unknown: return "unknown"
+  @unknown default: return "unknown"
+  }
+}
+
 /// Turn the device to `asked` and read it back; nil, said on stderr, where
 /// there is no orientation.
 func smixSetDeviceOrientation(
@@ -37,11 +53,10 @@ func smixSetDeviceOrientation(
 ) -> SetOrientationRoute.Outcome? {
   #if os(iOS)
     XCUIDevice.shared.orientation = orientation
-    // settle: orientation change is asynchronous in sim;
-    // 200ms aligns with iOS rotation animation budget.
-    Thread.sleep(forTimeInterval: 0.2)
     return SetOrientationRoute.readBack(
-      asked: asked, budget: PollBudget(limit: 3.0), read: { asked }, pause: {})
+      asked: asked, budget: PollBudget(limit: 3.0),
+      read: { smixDeviceOrientationName(smixDeviceOrientationNow()) },
+      pause: { Thread.sleep(forTimeInterval: 0.05) })
   #else
     FileHandle.standardError.write(
       Data("smix-runner: set-orientation: this platform has no device orientation\n".utf8))

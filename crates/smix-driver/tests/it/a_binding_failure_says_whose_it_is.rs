@@ -143,6 +143,7 @@ async fn one_of_each() -> Vec<(RunnerTransportError, FailureCode, Cause)> {
         (
             RunnerTransportError::Refused {
                 endpoint: endpoint(),
+                saw: None,
             },
             FailureCode::DriverError,
             Cause::Smix,

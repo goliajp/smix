@@ -107,7 +107,11 @@ impl App {
     /// Rotate sim. Maestro `setOrientation: portrait |
     /// portraitUpsideDown | landscapeLeft | landscapeRight`.
     /// Walks `driver.set_orientation` → POST /set-orientation → swift
-    /// `XCUIDevice.shared.orientation`.
+    /// `XCUIDevice.shared.orientation`, which the iOS runner reads back
+    /// until it is the one asked for: a turn the device reported otherwise
+    /// fails, naming the orientation it reported. That is the device's
+    /// orientation, not the app's layout: an app that stays portrait still
+    /// passes.
     ///
     /// A foldable simulator ignores `XCUIDevice.orientation`, folded or
     /// not, so on one the turn goes through

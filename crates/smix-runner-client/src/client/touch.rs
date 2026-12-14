@@ -107,6 +107,7 @@ impl HttpRunnerClient {
                 },
                 None => RunnerTransportError::Refused {
                     endpoint: "/clear-text".to_string(),
+                    saw: None,
                 },
             });
         }
@@ -323,6 +324,7 @@ impl HttpRunnerClient {
         if !resp.error.is_empty() {
             return Err(RunnerTransportError::Refused {
                 endpoint: "/webview-eval".to_string(),
+                saw: None,
             });
         }
         Ok(resp.result)

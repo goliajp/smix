@@ -85,8 +85,13 @@ pub enum RunnerTransportError {
     /// act routes used to discard the body as `serde_json::Value`, so
     /// this signal was invisible: a tap whose terminal synthesis failed
     /// reported success all the way up.
-    #[error("runner {endpoint} answered ok:false — the action did not happen")]
-    Refused { endpoint: String },
+    #[error("runner {endpoint} answered ok:false — {}", saw.as_deref().unwrap_or("the action did not happen"))]
+    Refused {
+        endpoint: String,
+        /// What the route read while refusing, when it says: the
+        /// orientation an iOS turn read back. `None` for a bare `ok:false`.
+        saw: Option<String>,
+    },
     /// The runner returned
     /// `{"ok":false,"error":"snapshot_unavailable"}` (or the enriched
     /// body with `target`/`reason` fields). This is not a network

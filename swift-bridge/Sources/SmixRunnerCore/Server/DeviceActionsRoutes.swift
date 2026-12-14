@@ -12,8 +12,8 @@ extension SmixRunnerServer {
     // POST /set-orientation. XCUIDevice.shared.orientation public
     // XCUI API. Body {orientation: "portrait|portraitUpsideDown|landscapeLeft|landscapeRight"}.
     if let setOrientationHandler {
-      // OK MEANS: outcome — the device reported the orientation asked for after being turned.
-      // LONGEST WAIT /set-orientation: 200 ms — a 0.2 s settle
+      // OK MEANS: outcome — the device reported the orientation asked for, the value this route just set; the app's layout is not read.
+      // LONGEST WAIT /set-orientation: 3000 ms — reads of the device's orientation until it is the one asked for
       await server.appendRoute("POST /set-orientation") { request in
         let body: Data
         do {

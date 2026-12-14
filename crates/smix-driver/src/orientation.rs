@@ -114,6 +114,7 @@ mod tests {
         assert!(turn_of(Err(other)).is_err());
         let unnamed = RunnerTransportError::Refused {
             endpoint: "/set-orientation".into(),
+            saw: None,
         };
         assert!(turn_of(Err(unnamed)).is_err());
     }

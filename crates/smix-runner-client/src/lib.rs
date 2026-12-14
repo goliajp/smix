@@ -415,6 +415,7 @@ impl OkEnvelope {
             }
             return Err(RunnerTransportError::Refused {
                 endpoint: endpoint.to_string(),
+                saw: None,
             });
         }
         Ok(())
