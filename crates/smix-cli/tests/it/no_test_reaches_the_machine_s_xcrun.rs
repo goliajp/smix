@@ -2,7 +2,7 @@
 //! comes first on every `PATH` the tests give it, and no test builds a
 //! `PATH` of its own from the one the tests were started with.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::scratch::scratch;
@@ -75,14 +75,49 @@ fn the_stand_in_lists_no_simulator_or_the_test_s_own_and_refuses_the_rest() {
     );
 }
 
-/// Ways a test could hand smix the `PATH` it was started with, and with it
-/// the machine's `xcrun`.
-const HOST_PATH_READS: [&str; 4] = [
+/// Ways a test could hand smix the `PATH` it was started with, or the
+/// system's own directories without the stand-in before them, and with
+/// either the machine's `xcrun`.
+const HOST_PATH_READS: [&str; 6] = [
     "var(\"PATH\")",
     "var_os(\"PATH\")",
     ":/usr/bin",
+    "/usr/bin:",
+    "env_remove(\"PATH\")",
     "command -v",
 ];
+
+/// Files that clear the environment and give smix only tools of their
+/// own, so no `xcrun` is reachable at all. None does today.
+const CLEARS_WITH_OWN_TOOLS_ONLY: [&str; 0] = [];
+
+/// Every `.rs` file under `dir`, at any depth.
+fn rust_files(dir: &Path, into: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).expect("a test directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            rust_files(&path, into);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            into.push(path);
+        }
+    }
+}
+
+/// What one test file does that could reach the machine's `xcrun`.
+fn offences(text: &str) -> Vec<&'static str> {
+    let mut found: Vec<&str> = HOST_PATH_READS
+        .into_iter()
+        .filter(|p| text.contains(p))
+        .collect();
+    // a cleared environment with no PATH falls back to /usr/bin:/bin
+    if text.contains(".env_clear()")
+        && !text.contains("system_path()")
+        && !text.contains("host_path()")
+    {
+        found.push("env_clear() without system_path() or host_path()");
+    }
+    found
+}
 
 #[test]
 fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
@@ -93,40 +128,98 @@ fn no_test_here_builds_a_path_from_the_one_it_was_started_with() {
         "xcrun_stand_in.rs",
         "no_test_reaches_the_machine_s_xcrun.rs",
     ];
-    let (mut skipped, mut read) = (0, 0);
+    let mut files = Vec::new();
+    rust_files(&here, &mut files);
+    let (mut skipped, mut cleared_own) = (0, 0);
     let mut offenders = Vec::new();
-    for entry in std::fs::read_dir(&here).expect("the test directory") {
-        let path = entry.expect("an entry").path();
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
-        let name = path
-            .file_name()
-            .expect("a file name")
-            .to_string_lossy()
-            .into_owned();
+    for path in &files {
+        let name = path.strip_prefix(&here).expect("under the test directory");
+        let name = name.to_string_lossy().into_owned();
         if exempt.contains(&name.as_str()) {
             skipped += 1;
             continue;
         }
-        let text = std::fs::read_to_string(&path).expect("a test file");
-        read += 1;
-        offenders.extend(
-            HOST_PATH_READS
-                .iter()
-                .filter(|p| text.contains(*p))
-                .map(|p| format!("{name}: {p}")),
-        );
+        let text = std::fs::read_to_string(path).expect("a test file");
+        let mut found = offences(&text);
+        if CLEARS_WITH_OWN_TOOLS_ONLY.contains(&name.as_str()) {
+            cleared_own += 1;
+            found.retain(|o| !o.starts_with("env_clear()"));
+        }
+        offenders.extend(found.into_iter().map(|o| format!("{name}: {o}")));
     }
+    assert_eq!(skipped, exempt.len(), "exempt files missing");
     assert_eq!(
-        skipped,
-        exempt.len(),
-        "the exempt files were not all found in {}",
-        here.display()
+        cleared_own,
+        CLEARS_WITH_OWN_TOOLS_ONLY.len(),
+        "files said to clear with their own tools only are missing"
     );
-    assert!(read > 0, "no test file was read from {}", here.display());
+    let declared = declared_modules(&here);
+    assert_eq!(
+        files.len(),
+        declared.len(),
+        "the walk read {} files, the module tree names {}: walked {files:?}",
+        files.len(),
+        declared.len()
+    );
     assert!(
         offenders.is_empty(),
         "use host_path() or system_path(): {offenders:?}"
     );
+}
+
+/// Every file under `here` the test binary's module tree names, from
+/// `main.rs` down: a count read a different way from the walk above.
+fn declared_modules(here: &Path) -> std::collections::BTreeSet<PathBuf> {
+    let main = here.join("main.rs");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut todo = vec![main];
+    while let Some(file) = todo.pop() {
+        if !file.starts_with(here) || !seen.insert(file.clone()) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a declared module");
+        let parent = file.parent().expect("a directory");
+        let own_dir = match file.file_name().and_then(|n| n.to_str()) {
+            Some("main.rs" | "mod.rs") => parent.to_path_buf(),
+            _ => parent.join(file.file_stem().expect("a stem")),
+        };
+        let mut attr: Option<&str> = None;
+        for line in text.lines().map(str::trim) {
+            if let Some(p) = line
+                .strip_prefix("#[path = \"")
+                .and_then(|r| r.strip_suffix("\"]"))
+            {
+                attr = Some(p);
+                continue;
+            }
+            let decl = line
+                .strip_prefix("pub(super) ")
+                .or_else(|| line.strip_prefix("pub(crate) "))
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            if let Some(name) = decl.strip_prefix("mod ").and_then(|r| r.strip_suffix(';')) {
+                let target = match attr {
+                    Some(p) => parent.join(p),
+                    None => own_dir.join(format!("{name}.rs")),
+                };
+                todo.push(normal(&target));
+            }
+            attr = None;
+        }
+    }
+    seen
+}
+
+/// `path` with its `..` steps taken, without asking the file system.
+fn normal(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
