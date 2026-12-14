@@ -1,31 +1,8 @@
-//! A device and a clock for reading a settle in process: a screen that
-//! never changes, and a clock that stands still until it is slept on.
+//! A device for reading a settle in process: a screen that never changes.
 
-use std::cell::Cell;
-use std::time::{Duration, Instant};
-
-use crate::android_bring_back::{Clock, Device, Unsettled};
+use crate::android_bring_back::{Device, Unsettled};
 use crate::android_foreground::Screen;
 use crate::android_screen_state::ScreenState;
-
-/// A clock that stands still until it is slept on.
-pub(super) struct Paused(Cell<Instant>);
-
-impl Paused {
-    pub(super) fn at(start: Instant) -> Self {
-        Self(Cell::new(start))
-    }
-}
-
-impl Clock for Paused {
-    fn now(&self) -> Instant {
-        self.0.get()
-    }
-
-    fn sleep(&self, time: Duration) {
-        self.0.set(self.0.get() + time);
-    }
-}
 
 /// A device whose screen never changes, whose app has a launcher activity
 /// and on which every stop and start is accepted: the windows the runner

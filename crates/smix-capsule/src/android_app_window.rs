@@ -6,9 +6,9 @@
 //! reads is later: measured at 42 to 418 ms behind on one image, and a
 //! screen read in that gap finds the launcher and system UI only.
 
-use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
+use crate::android_bring_back::{Clock, Deadline, SystemClock};
 use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
 use crate::runner_android::{NoBody, get_body};
 
@@ -30,7 +30,7 @@ const ELSEWHERE_FOR: Duration = Duration::from_secs(2);
 /// What was read instead when [`WITHIN`] ran out or another app stayed
 /// resumed, or which of the two reads failed.
 pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), NotListed> {
-    await_with(app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
+    await_with(&SystemClock, app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
         let body = get_body(port, "/windows").map_err(|e| match e {
             NoBody::NoAnswer => {
                 smix_runner_client::recorded_and_unanswered(port, "its window list")
@@ -100,17 +100,17 @@ impl NotListed {
 }
 
 fn await_with(
+    clock: &impl Clock,
     app: &str,
     within: Duration,
     look_again: Duration,
     elsewhere_for: Duration,
     mut read: impl FnMut() -> Result<Screen, String>,
 ) -> Result<(), NotListed> {
-    let deadline = Deadline::after(within);
+    let deadline = Deadline::after(clock, within);
     let mut elsewhere: Option<(Instant, String)> = None;
     loop {
-        let look = deadline.look();
-        let looked = Instant::now();
+        let looked = clock.now();
         let screen = read().map_err(NotListed::Unread)?;
         let step = next_step(&screen, Some(app), false);
         if step == Step::Ready {
@@ -135,10 +135,10 @@ fn await_with(
                 describe(&screen.windows)
             )));
         }
-        if deadline.passed_by(look) {
+        if deadline.passed_by(looked) {
             return Err(not_listed(app, &step, &screen, within));
         }
-        std::thread::sleep(look_again);
+        clock.sleep(look_again);
     }
 }
 
@@ -171,6 +171,7 @@ fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> NotL
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::android_bring_back::Paused;
     use crate::android_foreground::Window;
 
     const APP: &str = "dev.smix.fixture";
@@ -200,8 +201,6 @@ mod tests {
         screen
     }
 
-    const LONG: Duration = Duration::from_secs(5);
-
     fn elsewhere() -> Screen {
         let mut screen = listed();
         screen.resumed = Some("com.example.other".to_string());
@@ -217,54 +216,62 @@ mod tests {
         })
     }
 
+    /// The wait of a launch, with the limits it has, on a clock that moves
+    /// only when the wait sleeps: what it came to, and how long it took.
+    fn waited(
+        mut read: impl FnMut() -> Result<Screen, String>,
+    ) -> (Result<(), NotListed>, Duration) {
+        let began = Instant::now();
+        let clock = Paused::at(began);
+        let waited = await_with(&clock, APP, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, &mut read);
+        (waited, clock.now() - began)
+    }
+
     #[test]
     fn the_wait_ends_at_the_first_read_that_lists_the_app() {
         let mut reads = 0;
-        let waited = await_with(APP, LONG, Duration::ZERO, LONG, || {
+        let (waited, took) = waited(|| {
             reads += 1;
             Ok(if reads < 3 { launcher_only() } else { listed() })
         });
         assert_eq!(waited, Ok(()));
         assert_eq!(reads, 3);
+        assert_eq!(took, 2 * LOOK_AGAIN);
     }
 
     #[test]
-    fn an_app_never_listed_is_said_with_the_windows_that_were() {
+    fn an_app_never_listed_is_said_with_the_windows_that_were_once_the_limit_ran_out() {
+        assert_eq!(WITHIN, Duration::from_secs(20));
         let mut reads = 0;
-        let why = await_with(
-            APP,
-            Duration::from_millis(30),
-            Duration::from_millis(5),
-            LONG,
-            || {
-                reads += 1;
-                Ok(launcher_only())
-            },
-        )
-        .unwrap_err();
-        let why = why.why();
-        assert!(reads >= 2, "read {reads} time(s)");
-        assert!(
-            why.contains("no readable window of dev.smix.fixture"),
-            "{why}"
+        let (waited, took) = waited(|| {
+            reads += 1;
+            Ok(launcher_only())
+        });
+        assert_eq!(
+            waited,
+            Err(NotListed::NotWithin(
+                "the runner's window list had no readable window of dev.smix.fixture within \
+                 20s of the launch: it never appeared (windows: com.android.launcher3 (an app \
+                 window), com.android.systemui (a system window))"
+                    .into()
+            ))
         );
-        assert!(why.contains("it never appeared"), "{why}");
-        assert!(why.contains("com.android.launcher3"), "{why}");
+        assert_eq!(took, WITHIN);
+        // a read at every look from the first to the one that began at the limit
+        assert_eq!(reads, 401);
     }
 
     #[test]
     fn another_app_resumed_when_the_time_is_up_is_named() {
-        let why = await_with(
-            APP,
-            Duration::ZERO,
-            Duration::ZERO,
-            LONG,
-            || Ok(elsewhere()),
-        )
+        let clock = Paused::at(Instant::now());
+        let long = Duration::from_secs(5);
+        let why = await_with(&clock, APP, Duration::ZERO, Duration::ZERO, long, || {
+            Ok(elsewhere())
+        })
         .unwrap_err();
         let why = why.why();
         assert!(why.contains("com.example.other is resumed"), "{why}");
-        let none = await_with(APP, Duration::ZERO, Duration::ZERO, LONG, || {
+        let none = await_with(&clock, APP, Duration::ZERO, Duration::ZERO, long, || {
             let mut screen = listed();
             screen.resumed = None;
             Ok(screen)
@@ -276,46 +283,40 @@ mod tests {
     }
 
     #[test]
-    fn another_app_that_stays_resumed_ends_the_wait_before_its_limit() {
-        let started = Instant::now();
-        let mut reads = 0;
-        let stays = Duration::from_millis(40);
-        let why = await_with(APP, LONG, Duration::from_millis(5), stays, || {
-            reads += 1;
-            Ok(elsewhere())
-        })
-        .unwrap_err();
-        assert!(matches!(why, NotListed::Elsewhere(_)), "{why:?}");
-        let why = why.why();
-        assert!(
-            why.contains("com.example.other is resumed, not dev.smix.fixture"),
-            "{why}"
+    fn another_app_that_stays_resumed_ends_the_wait_once_it_held_for_its_time() {
+        assert_eq!(ELSEWHERE_FOR, Duration::from_secs(2));
+        let (waited, took) = waited(|| Ok(elsewhere()));
+        assert_eq!(
+            waited,
+            Err(NotListed::Elsewhere(
+                "the platform has said com.example.other is resumed, not dev.smix.fixture, \
+                 for 2s since the launch, so the wait for a window of dev.smix.fixture ended \
+                 there (windows: com.android.launcher3 (an app window), com.android.systemui \
+                 (a system window), dev.smix.fixture (an app window, focused))"
+                    .into()
+            ))
         );
-        assert!(reads >= 2, "read {reads} time(s)");
-        let took = started.elapsed();
-        assert!(
-            took < Duration::from_secs(4),
-            "the wait ran {took:?} of its 5s with another app resumed at every look"
-        );
+        assert_eq!(took, ELSEWHERE_FOR);
     }
 
     #[test]
     fn an_app_resumed_after_another_was_is_still_waited_for() {
         let mut reads = 0;
-        let stays = Duration::from_millis(200);
-        let waited = await_with(APP, LONG, Duration::from_millis(5), stays, || {
+        let (waited, took) = waited(|| {
             reads += 1;
             Ok(if reads < 4 { elsewhere() } else { listed() })
         });
         assert_eq!(waited, Ok(()));
         assert_eq!(reads, 4);
+        assert_eq!(took, 3 * LOOK_AGAIN);
     }
 
     #[test]
     fn a_read_that_failed_ends_the_wait_with_what_failed() {
         let unanswered = "the runner did not answer /windows".to_string();
-        let why = await_with(APP, LONG, Duration::ZERO, LONG, || Err(unanswered.clone()));
-        assert_eq!(why, Err(NotListed::Unread(unanswered)));
+        let (waited, took) = waited(|| Err(unanswered.clone()));
+        assert_eq!(waited, Err(NotListed::Unread(unanswered)));
+        assert_eq!(took, Duration::ZERO);
     }
 
     #[test]
@@ -338,13 +339,14 @@ mod tests {
 
     #[test]
     fn system_ui_holding_focus_is_reported_at_the_deadline() {
-        let not = await_with(APP, Duration::ZERO, Duration::ZERO, LONG, || {
+        let (not, took) = waited(|| {
             Ok(Screen {
                 resumed: Some(APP.into()),
                 windows: vec![window("com.android.systemui", 3, true)],
             })
-        })
-        .unwrap_err();
+        });
+        assert_eq!(took, WITHIN);
+        let not = not.unwrap_err();
         assert!(matches!(not, NotListed::SystemInFront(_)), "{not:?}");
         assert!(not.why().contains("system UI holds the focus"), "{not:?}");
     }

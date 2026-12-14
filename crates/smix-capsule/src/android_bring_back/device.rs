@@ -30,6 +30,29 @@ impl Clock for SystemClock {
     }
 }
 
+/// A clock that stands still until it is slept on, for a test that reads a
+/// wait without sitting it out.
+#[cfg(test)]
+pub(crate) struct Paused(std::cell::Cell<Instant>);
+
+#[cfg(test)]
+impl Paused {
+    pub(crate) fn at(start: Instant) -> Self {
+        Self(std::cell::Cell::new(start))
+    }
+}
+
+#[cfg(test)]
+impl Clock for Paused {
+    fn now(&self) -> Instant {
+        self.0.get()
+    }
+
+    fn sleep(&self, time: Duration) {
+        self.0.set(self.0.get() + time);
+    }
+}
+
 /// When a wait on `clock` ends. A "not yet" ends it once a look that began
 /// at or after the end still says so; judged by when the look began, as
 /// `smix_adb::wait::Deadline` judges it.

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use super::super::unfinished::started_settled;
 use super::super::up::answering_settled;
 use super::super::{AndroidUpError, sees_an_app};
-use super::still::{Paused, Still};
-use crate::android_bring_back::{Clock, settle_on};
+use super::still::Still;
+use crate::android_bring_back::{Clock, Paused, settle_on};
 use crate::android_foreground::{Screen, Window, parse_windows};
 use crate::android_screen_state::ScreenState;
 

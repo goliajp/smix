@@ -14,6 +14,8 @@ use crate::android_foreground::{Screen, Step, describe, next_step};
 use crate::app_unsettled::AppUnsettled;
 
 mod device;
+#[cfg(test)]
+pub(crate) use device::Paused;
 pub(crate) use device::{Adb, Clock, Deadline, Device, SystemClock};
 
 /// Why the screen could not be put right, split by what the caller can
