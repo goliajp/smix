@@ -637,10 +637,17 @@ smix sim orientation --device "$D" landscape --json | jq -e '.after.appTurned' >
 
 A read-back that reads again until 3 s have passed ended its `why` with
 `after looking for 3 s`; it now ends with `after looking until the 3 s
-bound`. A script that matched the old words matches the new ones. How long
-the looking really took is in `lookedMs` (whole milliseconds), on every
-result of a read-back that reads again, however it ended; a read-back
-that reads once has no `lookedMs`, so read it as optional:
+bound`. A script that matched `after looking for 3 s` no longer matches
+anything and must match the new words instead:
+
+```bash
+smix sim terminate --device "$D" --app "$APP" --json \
+  | jq -e '.why // "" | test("after looking until the 3 s bound$")'
+```
+
+How long the looking really took is in `lookedMs` (whole milliseconds), on
+every result of a read-back that reads again, however it ended; a
+read-back that reads once has no `lookedMs`, so read it as optional:
 
 ```bash
 smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
