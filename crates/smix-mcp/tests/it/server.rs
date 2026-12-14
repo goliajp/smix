@@ -11,6 +11,11 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    /// [`Self::start`], with `env` set over what it sets.
+    pub(super) fn start_with(env: &[(&str, String)]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
             // nothing listens on port 1 and the only adb fails: no adb server
             // of the machine is asked, and none is started
@@ -18,6 +23,7 @@ impl Server {
             .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
             .env_remove("ANDROID_SDK_ROOT")
             .env("SMIX_RUNNER_PORT", "1")
+            .envs(env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -55,7 +61,12 @@ impl Drop for Server {
 
 impl Server {
     pub(super) fn initialized() -> Self {
-        let mut server = Self::start();
+        Self::start().shaken()
+    }
+
+    /// This server, once the handshake is done.
+    pub(super) fn shaken(self) -> Self {
+        let mut server = self;
         let init = server.call(json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
