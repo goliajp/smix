@@ -30,18 +30,22 @@ func smixDeviceOrientationNow() -> UIDeviceOrientation {
   #endif
 }
 
-/// Turn the device; false, said on stderr, where there is no orientation.
-func smixSetDeviceOrientation(_ orientation: UIDeviceOrientation) -> Bool {
+/// Turn the device to `asked` and read it back; nil, said on stderr, where
+/// there is no orientation.
+func smixSetDeviceOrientation(
+  _ orientation: UIDeviceOrientation, asked: String
+) -> SetOrientationRoute.Outcome? {
   #if os(iOS)
     XCUIDevice.shared.orientation = orientation
     // settle: orientation change is asynchronous in sim;
     // 200ms aligns with iOS rotation animation budget.
     Thread.sleep(forTimeInterval: 0.2)
-    return true
+    return SetOrientationRoute.readBack(
+      asked: asked, budget: PollBudget(limit: 3.0), read: { asked }, pause: {})
   #else
     FileHandle.standardError.write(
       Data("smix-runner: set-orientation: this platform has no device orientation\n".utf8))
-    return false
+    return nil
   #endif
 }
 

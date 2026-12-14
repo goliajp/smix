@@ -32,8 +32,10 @@ extension SmixRunnerServer {
         return await Self.contextGuardedResponse(request: request,
           fallback: SetOrientationRoute.success(ok: false)
         ) {
-          let ok = await setOrientationHandler(req.orientation)
-          return SetOrientationRoute.success(ok: ok)
+          guard let outcome = await setOrientationHandler(req.orientation) else {
+            return SetOrientationRoute.success(ok: false)
+          }
+          return SetOrientationRoute.success(outcome)
         }
       }
     }

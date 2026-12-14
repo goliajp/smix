@@ -301,10 +301,10 @@ extension SmixRunnerServer {
   /// POST /set-orientation handler. XCUIDevice.shared.orientation is a
   /// framework-documented public XCUI property, so the rule requiring
   /// private symbols to be resolved via dlsym does not apply here.
-  /// Returns true on dispatch, false on smixGuarded NSException.
+  /// Nil where nothing was read: XCUITest raised, or no orientation.
   public typealias SetOrientationHandler = @Sendable (
     _ orientation: String
-  ) async -> Bool
+  ) async -> SetOrientationRoute.Outcome?
 
   /// POST /rotate-crown handler: an Apple Watch's Digital Crown turned.
   public typealias CrownHandler = @Sendable (CrownRoute.Request) async -> CrownRoute.Outcome

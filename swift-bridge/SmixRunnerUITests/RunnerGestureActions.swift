@@ -203,7 +203,7 @@ extension RunnerActions {
     // raw values via switch mapping.
   var setOrientationHandler: SmixRunnerServer.SetOrientationHandler {
     { orientationStr in
-      return smixGuarded("set-orientation") { () -> Bool in
+      return smixGuarded("set-orientation") { () -> SetOrientationRoute.Outcome? in
         let mapped: UIDeviceOrientation
         switch orientationStr {
         case "portrait": mapped = .portrait
@@ -213,10 +213,10 @@ extension RunnerActions {
         default:
           FileHandle.standardError.write(
             Data("smix-runner: set-orientation: unknown orientation '\(orientationStr)'\n".utf8))
-          return false
+          return nil
         }
-        return smixSetDeviceOrientation(mapped)
-      } ?? false
+        return smixSetDeviceOrientation(mapped, asked: orientationStr)
+      } ?? nil
     }
   }
 

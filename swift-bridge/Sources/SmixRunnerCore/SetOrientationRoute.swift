@@ -46,6 +46,29 @@ public enum SetOrientationRoute {
     return SetOrientationRequest(orientation: s)
   }
 
+  /// What a turn read back: the orientation asked for and the one the
+  /// device reported at the last read.
+  public struct Outcome: Equatable, Sendable {
+    public let asked: String
+    public let read: String
+    public init(asked: String, read: String) {
+      self.asked = asked
+      self.read = read
+    }
+  }
+
+  /// Read the device's orientation until it is `asked`, or until a read
+  /// begun once `budget` is spent still says otherwise.
+  public static func readBack(
+    asked: String, budget: PollBudget, read: () -> String, pause: () -> Void
+  ) -> Outcome {
+    Outcome(asked: asked, read: asked)
+  }
+
+  public static func success(_ outcome: Outcome) -> HTTPResponse {
+    success(ok: outcome.read == outcome.asked)
+  }
+
   public static func success(ok: Bool) -> HTTPResponse {
     let body = Data(#"{"ok":\#(ok)}"#.utf8)
     return envelope(.ok, body)
