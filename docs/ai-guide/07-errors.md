@@ -472,8 +472,9 @@ the sentence every command says for a runner that never answered, and
 Exit 6 means no runner is there to answer. Either the command read
 nothing from the runner port, ever: nothing listens there, or something
 took the connection and closed it. Start a runner. Or a runner answered
-and then hung up on a request, below; its `cause` can be `"host"` too, so
-the message, not `cause`, says which of the two it was. When the command was an action that is not
+and then went away: it hung up on a request, or it refused the connection
+with `/health` gone too, below; its `cause` can be `"host"` too, so the
+message, not `cause`, says which of the two it was. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
@@ -483,10 +484,16 @@ message says `the request was sent and no answer came back`. `cause` is
 `"host"` for a reset and `"unknown"` for a close, and a `smix run`
 stopped opening its iOS session says `"host"`. `smix run` exits 6 for
 it wherever the request was: reaching the runner, opening the session,
-bringing the app to the front before the first step, or in a step. A runner that answered once
-and then refused the connection, or that was found gone when the read
-was tried again, is exit 1 with `cause: "host"`: the message says the
-runner died mid-session. A runner still there that closed the connection
+bringing the app to the front before the first step, or in a step. A
+runner that answered once and then refused the connection at every try,
+with its `/health` refused too, is gone: exit 6 with `cause: "host"`, and
+the message says `runner died mid-session`. `smix run`
+exits 6 for it wherever the request was, as for a runner that hung up.
+One refusal is not exit 6: a connection refused at every try while
+`/health` still answers. The runner is there and refused this request:
+`cause: "host"`, a command exits 1, `smix run` exits as for any other
+failure at that point, and the message is `runner <route> fetch failed: …`
+naming the refusal. A runner still there that closed the connection
 on a read it is allowed to send again, at every try, is exit 1 with
 `cause: "smix"`. Whether the connection was refused, reset or closed is
 read from the error the system gave, not from the words.

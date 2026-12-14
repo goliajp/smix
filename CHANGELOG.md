@@ -276,10 +276,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once is not said never to have answered.** No sentence can ask for exit
   6: a selector, an app's text or a runner's own answer that holds the
   words `SmixRunner never answered at` does not change the code. A runner
-  that answered `/health` and then refused the connection is exit 1 with
-  `cause: "host"` (`smix run` exited 6 for it in 26); the message says the
-  runner died mid-session. One that took a request and then reset or
-  closed the connection without answering is exit 6, below. In
+  that answered `/health` and then refused the connection with `/health`
+  refused too, or took a request and then reset or closed the connection
+  without answering, is exit 6, below. In
   every command, a step whose connection the runner refused or reset after
   it had answered, or which found it gone, says `cause: "host"`; a reset
   is read from the error's kind, not its words. A
@@ -331,6 +330,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_driver::runner_call_failure(message, hint, &RunnerTransportError) ->
   ExpectationFailure`, the failure of a runner call with both marks set,
   are new.
+
+- **A runner that answered and is then gone exits 6.** A runner that had
+  answered and then refused the connection at every try, with its
+  `/health` refused too, says `runner died mid-session` and exits 6 with
+  `cause: "host"` from every command that does its work through a runner
+  (they exited 1). `smix run` exits 6 for it while reaching the runner or
+  opening its session, as in 26, and in a step and in bringing the app to
+  the front before the first step (it exited 3). A connection refused at
+  every try while `/health` still answers is a runner that is there and
+  refused the request: never 6, `cause: "host"`. For the library crates:
+  `smix_driver::the_runner_hung_up` returns true for
+  `RunnerTransportError::RunnerDied`, so `runner_hung_up` is set on its
+  failure.
 
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
