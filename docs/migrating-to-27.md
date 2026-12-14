@@ -856,7 +856,7 @@ a step whose device reported another orientation fails with
 `DRIVER_ERROR` (exit 1) and cause `device`, the message naming the
 orientation reported. `smix sim orientation` answers the same turn with
 exit 0 and `verified: false`, the orientation reported in
-`after.orientation` and cause `device`. The
+`after.orientation` (a result that passes prints no cause). The
 read is of the device's orientation, the value the runner has just set,
 not of the app's layout: a flow against an app that only lays out
 portrait passes as before. A flow that needs the app to have turned

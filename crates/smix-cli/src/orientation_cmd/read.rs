@@ -102,12 +102,15 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
             "the device's orientation could not be read after the turn: {e}"
         )),
         Read::IosRunnerOtherwise(said) => {
-            let now = sent_as(&said).map(Orientation::as_wire);
             let why = format!(
                 "asked for {} and the runner read the device back as {said} after the turn",
                 asked.as_wire()
             );
-            (now, turned_otherwise(said, why).into())
+            // faceUp, faceDown or unknown is no orientation: read nothing, as /coordinate-space does
+            match sent_as(&said) {
+                Some(now) => (Some(now.as_wire()), turned_otherwise(said, why).into()),
+                None => unread(why),
+            }
         }
         Read::IosRunner(Ok(None)) => unread(
             "this runner has no /coordinate-space route, so the device's orientation was not \

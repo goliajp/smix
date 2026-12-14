@@ -323,7 +323,7 @@ fn orientation_read_classification_covers_each_source_and_ending() {
         (ios("landscapeLeft", Stayed::Lost(1)), Differs),
         (ios("landscapeLeft", Stayed::Never), Differs),
         (Read::IosRunnerOtherwise("landscapeLeft".into()), Differs),
-        (Read::IosRunnerOtherwise("faceUp".into()), Differs),
+        (Read::IosRunnerOtherwise("faceUp".into()), Unread),
         (Read::DevicectlNot(Unverified::unread("w")), Unread),
         (Read::MayFold, Unread),
         (Read::IosRunner(Err("w".into())), Unread),

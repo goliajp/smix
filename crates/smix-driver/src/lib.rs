@@ -182,6 +182,7 @@ mod ios_driver {
     mod set_text;
     mod tap_mode;
     mod touch;
+    mod turn;
     mod wait;
 }
 

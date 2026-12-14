@@ -164,6 +164,14 @@ pub enum RunnerTransportError {
 }
 
 impl RunnerTransportError {
+    /// A bare `ok:false` from `endpoint`, with nothing read.
+    pub fn refused(endpoint: &str) -> Self {
+        Self::Refused {
+            endpoint: endpoint.to_string(),
+            saw: None,
+        }
+    }
+
     /// The variant's name. The match is exhaustive here, where the enum is
     /// defined, so a test outside this crate that holds a table of one error
     /// per variant can tell which variant each entry is. Not part of the

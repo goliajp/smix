@@ -107,11 +107,8 @@ impl App {
     /// Rotate sim. Maestro `setOrientation: portrait |
     /// portraitUpsideDown | landscapeLeft | landscapeRight`.
     /// Walks `driver.set_orientation` → POST /set-orientation → swift
-    /// `XCUIDevice.shared.orientation`, which the iOS runner reads back
-    /// until it is the one asked for: a turn the device reported otherwise
-    /// fails, naming the orientation it reported. That is the device's
-    /// orientation, not the app's layout: an app that stays portrait still
-    /// passes.
+    /// `XCUIDevice.shared.orientation`; a device read back otherwise fails naming its
+    /// orientation (the device's, not the app's layout, which may stay portrait).
     ///
     /// A foldable simulator ignores `XCUIDevice.orientation`, folded or
     /// not, so on one the turn goes through
@@ -185,9 +182,8 @@ impl App {
         Ok(())
     }
 
-    /// Look for a matching element for `look_for` (zero is one look) and write
-    /// its text to the device pasteboard: maestro's `copyTextFrom:`. Field priority
-    /// is maestro's iOS one, `value → text → label`; all three empty is `AssertionFailed`.
+    /// Look for `look_for` (zero is one look), then copy `value → text → label` to the
+    /// pasteboard: maestro's `copyTextFrom:`; all three empty is `AssertionFailed`.
     pub async fn copy_text_from(
         &self,
         selector: &Selector,

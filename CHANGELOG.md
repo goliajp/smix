@@ -13,8 +13,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   read}`. A step whose device reported another orientation fails, naming
   it, with cause `device`; it read nothing and passed in 26. `smix sim
   orientation` answers such a turn as a read that did not match: exit 0,
-  `verified: false`, the reported orientation in `after.orientation`,
-  cause `device`. The read is of the device's
+  `verified: false`, the reported orientation in `after.orientation`
+  (a result that passes prints no cause). The read is of the device's
   orientation, not the app's layout, so an app that only lays out portrait
   still passes. Wire: `orientation` and `read` are new on the iOS answer;
   the host reads `read` as optional, and an older runner's answer reads as

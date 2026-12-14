@@ -414,10 +414,7 @@ impl OkEnvelope {
                     saw: self.saw.unwrap_or_else(|| "no detail given".to_string()),
                 });
             }
-            return Err(RunnerTransportError::Refused {
-                endpoint: endpoint.to_string(),
-                saw: None,
-            });
+            return Err(RunnerTransportError::refused(endpoint));
         }
         Ok(())
     }

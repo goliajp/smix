@@ -105,10 +105,7 @@ impl HttpRunnerClient {
                     }),
                     kind,
                 },
-                None => RunnerTransportError::Refused {
-                    endpoint: "/clear-text".to_string(),
-                    saw: None,
-                },
+                None => RunnerTransportError::refused("/clear-text"),
             });
         }
         Ok(res.method.unwrap_or_else(|| "unknown".to_string()))
@@ -322,10 +319,7 @@ impl HttpRunnerClient {
         }
         let resp: Resp = self.json_post("/webview-eval", &Req { js }, None).await?;
         if !resp.error.is_empty() {
-            return Err(RunnerTransportError::Refused {
-                endpoint: "/webview-eval".to_string(),
-                saw: None,
-            });
+            return Err(RunnerTransportError::refused("/webview-eval"));
         }
         Ok(resp.result)
     }
