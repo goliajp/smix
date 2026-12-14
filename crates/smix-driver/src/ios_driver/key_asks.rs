@@ -35,12 +35,9 @@ pub const SPACE: &str =
 /// Why escape is not verified.
 pub const ESCAPE: &str =
     "an escape key has no read-back: it may dismiss something, cancel an edit or nothing";
-/// Why home, lock and the volume buttons are not verified.
+/// Why home, lock, back and the volume buttons are not verified.
 pub const DEVICE_BUTTON: &str = "a device button has no read-back: it acts on the device and \
      not on the focused element";
-/// Why back pressed as a key is not verified.
-pub const BACK: &str = "back pressed as a key has no read-back: what the runner saw of the \
-     screen after it is not read on this path";
 /// Why a key pressed with modifiers held is not verified.
 pub const COMBINATION: &str = "a key pressed with modifiers held has no read-back: it may run \
      a key command of the app, move the focus or nothing";
@@ -71,10 +68,9 @@ fn of_key(key: KeyName) -> KeyAsks {
         KeyName::Delete => KeyAsks::Nothing(DELETE),
         KeyName::Space => KeyAsks::Nothing(SPACE),
         KeyName::Escape => KeyAsks::Nothing(ESCAPE),
-        KeyName::Home | KeyName::Lock | KeyName::VolumeUp | KeyName::VolumeDown => {
+        KeyName::Home | KeyName::Lock | KeyName::VolumeUp | KeyName::VolumeDown | KeyName::Back => {
             KeyAsks::Nothing(DEVICE_BUTTON)
         }
-        KeyName::Back => KeyAsks::Nothing(BACK),
     }
 }
 

@@ -21,7 +21,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the runner's word; `smix_driver::press_key_read` presses a key on either
   platform; the `Driver` trait gains `back_saying`, which gives the
   runner's word, and `back` is now provided by it, so an implementor
-  writes `back_saying` in place of `back`.
+  writes `back_saying` in place of `back`. `SimctlDriver::press_key_saying`
+  refuses back with `cause: flow`, naming `back_saying` and
+  `press_key_read`: it pressed back and had no place for what the runner
+  saw after it.
 
 - **Rust: the Android launcher lookup and its errors carry what each
   package query answered.** `smix_adb::Launcher::Missing` and

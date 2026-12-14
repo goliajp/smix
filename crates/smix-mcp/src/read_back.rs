@@ -117,7 +117,7 @@ impl ReadBack {
     /// one than before. `pressed` is `None` where the driver reads nothing
     /// around a key; a key with no keyboard state read before it says what
     /// [`KeyPressed::focus_moved`] says, the general reason but for a
-    /// device button and back.
+    /// device button.
     #[must_use]
     pub fn of_key(pressed: Option<&KeyPressed>) -> Self {
         match pressed.and_then(KeyPressed::focus_moved) {

@@ -2,7 +2,8 @@
 //! focus moves, and the focused element is read until another element has
 //! it or the bound has passed; any other key or combination is answered at
 //! once, with nothing read after it. Where the runner reports no keyboard
-//! state, only a device button and back keep their sentence. Two focused
+//! state, only a device button keeps its sentence. back is refused: what
+//! the runner saw after it has no place in a key's answer. Two focused
 //! elements are one by identifier where both have one.
 
 use smix_driver::key_route::{KeyAsked, SentAs};
@@ -105,29 +106,24 @@ async fn another_combination_is_answered_at_once_with_nothing_read_after_it() {
 }
 
 #[tokio::test]
-async fn back_keeps_its_sentence_with_no_keyboard_state_read() {
-    let (driver, asked, _host) = device(
+async fn back_is_refused_and_nothing_is_sent() {
+    let (driver, asked, host) = device(
         &[state("connected", "simulator", Some("hk_one"))],
         Pressed::default(),
     );
-    let pressed = driver
+    let failure = driver
         .press_key_saying(&key(KeyName::Back), "back")
         .await
-        .expect("pressed");
-    assert_eq!(pressed.before, None);
+        .expect_err("refused");
+    assert_eq!(failure.cause, smix_error::Cause::Flow);
     assert_eq!(
-        pressed.focus_moved(),
-        Some(Err(
-            "back pressed as a key has no read-back: what the runner saw of the \
-             screen after it is not read on this path"
-                .to_string()
-        ))
+        failure.message,
+        "pressing back: back is pressed with back_saying or press_key_read, which read what \
+         the runner saw of the screen after it; a key's answer has no place for that, so back \
+         is not pressed here"
     );
-    assert!(
-        !asked.methods().contains(&"GET /keyboard-state".to_string()),
-        "{:?}",
-        asked.methods()
-    );
+    assert_eq!(asked.methods(), Vec::<String>::new());
+    assert_eq!(host.keys(), no_keys());
 }
 
 #[tokio::test]

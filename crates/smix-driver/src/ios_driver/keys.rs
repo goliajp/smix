@@ -76,16 +76,12 @@ impl KeyPressed {
     /// Whether the key did what it asks: for tab, return and shift+tab, that
     /// the focused element is another one after it; `Err` says why not, for
     /// any other key its kind. `None` where no keyboard state was read before
-    /// it, but for a device button and back, whose sentence holds everywhere.
+    /// it, but for a device button, whose sentence holds everywhere.
     #[must_use]
     pub fn focus_moved(&self) -> Option<Result<(), String>> {
         let Some(before) = self.before.as_ref() else {
             return match self.asks {
-                KeyAsks::Nothing(why)
-                    if why == key_asks::DEVICE_BUTTON || why == key_asks::BACK =>
-                {
-                    Some(Err(why.into()))
-                }
+                KeyAsks::Nothing(why) if why == key_asks::DEVICE_BUTTON => Some(Err(why.into())),
                 KeyAsks::Nothing(_) | KeyAsks::FocusMoves => None,
             };
         };
@@ -300,11 +296,23 @@ impl IosDriver {
     ///
     /// The key goes where the device's keyboard state says
     /// ([`crate::key_route::route`]); a press never connects a keyboard.
+    /// back is refused: [`IosDriver::back_saying`] presses it and gives what
+    /// the runner saw after it, which a [`KeyPressed`] has no place for.
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,
         typed: &str,
     ) -> Result<KeyPressed, ExpectationFailure> {
+        if *asked == KeyAsked::Key(KeyName::Back) {
+            return Err(not_pressed(
+                smix_error::Cause::Flow,
+                format!(
+                    "pressing {typed}: back is pressed with back_saying or press_key_read, which \
+                     read what the runner saw of the screen after it; a key's answer has no \
+                     place for that, so back is not pressed here"
+                ),
+            ));
+        }
         self.press(asked, typed, true).await
     }
 

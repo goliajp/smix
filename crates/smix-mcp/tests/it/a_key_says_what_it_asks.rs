@@ -2,7 +2,8 @@
 //! back: tab, return and shift+tab by whether the focus moved, with how
 //! long it was looked for; every other key at once, unverified, with why
 //! for its kind of key and no `lookedMs`. Where the runner reports no
-//! keyboard state, only a device button and back keep their sentence.
+//! keyboard state, only a device button keeps its sentence; back is read
+//! from what the runner saw after it, which is not a key's answer.
 
 use std::time::Duration;
 
@@ -102,19 +103,12 @@ fn unread(key: KeyName) -> KeyPressed {
 }
 
 #[test]
-fn where_no_keyboard_state_is_read_only_back_and_a_device_button_keep_their_sentence() {
+fn where_no_keyboard_state_is_read_only_a_device_button_keeps_its_sentence() {
     let why = |key| {
         ReadBack::of_key(Some(&unread(key)))
             .why()
             .map(str::to_owned)
     };
-    assert_eq!(
-        why(KeyName::Back).as_deref(),
-        Some(
-            "back pressed as a key has no read-back: what the runner saw of the screen after \
-             it is not read on this path"
-        )
-    );
     assert_eq!(
         why(KeyName::Home).as_deref(),
         Some(
