@@ -1,8 +1,9 @@
 //! What `sim shutdown` and `sim boot` decide once the wait for an emulator
 //! is over, read in this process: the wait on tokio's paused clock, and
 //! each refusal against a ledger in a temporary directory and a live
-//! process standing in for the emulator. One run of the binary per
-//! sentence waits the real 30 s.
+//! process standing in for the emulator. Only the refusal for a device
+//! with no ledger is also run through the binary, which waits the real
+//! 30 s; the others are read here only.
 
 use super::*;
 use smix_lease::store::{self, LeaseDir};
@@ -89,9 +90,12 @@ impl Here {
             .arg("300")
             .spawn()
             .expect("sleep runs");
+        let pid = child.id();
+        // pushed first so that Drop ends it even when the read below panics
+        self.children.push(child);
         let until = std::time::Instant::now() + Duration::from_secs(10);
         let read = loop {
-            let read = holder::identify_checked(child.id())
+            let read = holder::identify_checked(pid)
                 .expect("the process table answers")
                 .expect("the child is running");
             if read.cmd == "sleep 300" {
@@ -100,7 +104,6 @@ impl Here {
             assert!(std::time::Instant::now() < until, "{read:?}");
             std::thread::sleep(Duration::from_millis(10));
         };
-        self.children.push(child);
         read
     }
 

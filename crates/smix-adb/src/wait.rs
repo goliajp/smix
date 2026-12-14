@@ -40,7 +40,7 @@ impl Deadline {
     /// Mark a look beginning at `at`, for a wait that keeps another clock
     /// than the system's, such as tokio's.
     #[must_use]
-    pub fn look_at(&self, at: Instant) -> Look {
+    pub(crate) fn look_at(&self, at: Instant) -> Look {
         Look(at)
     }
 
