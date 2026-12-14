@@ -14,15 +14,64 @@ impl App {
     /// the direct IOSurface path is unavailable. See
     /// [`DeviceControl::capture_bgra`].
     ///
+    /// On a physical iPhone or iPad the frame is a PNG taken by the runner
+    /// on the device: surface capture is a CoreSimulator facility, and the
+    /// phone's device control refuses it.
+    ///
     /// Since smix 2.0.0.
     pub async fn capture_bgra(
         &self,
     ) -> Result<smix_simctl::surface_capture::CapturedFrame, ExpectationFailure> {
         let udid = self.require_udid()?;
+        if self.is_apple_device_not_simulator() {
+            return self.runner_frame().await;
+        }
         self.device
             .capture_bgra(udid)
             .await
             .map_err(simctl_to_failure)
+    }
+
+    /// An Apple platform with no simulator behind it: the one kind whose
+    /// device control has no frame capture of its own.
+    fn is_apple_device_not_simulator(&self) -> bool {
+        self.device.platform() == smix_driver::Platform::Ios
+            && self.device.as_ios_simctl().is_none()
+    }
+
+    /// One frame from the runner's own screenshot route, the hand that
+    /// drives the device.
+    async fn runner_frame(
+        &self,
+    ) -> Result<smix_simctl::surface_capture::CapturedFrame, ExpectationFailure> {
+        let runner = self.driving()?.runner_client().ok_or_else(|| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: "capture: a frame of a physical device comes from its runner, \
+                          and this driver has no runner"
+                    .into(),
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
+            })
+        })?;
+        let png = runner.screenshot().await.map_err(|e| {
+            if screenshot_route_absent(&e) {
+                return ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::DriverError),
+                    message: format!(
+                        "capture: a frame of a physical device comes from its runner, \
+                         and the runner answered `{e}`. That runner predates the /screenshot route."
+                    ),
+                    hint: Some(
+                        "bring the runner up again so it matches this smix: \
+                         `smix runner up --device <device>`"
+                            .into(),
+                    ),
+                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                });
+            }
+            smix_driver::transport_to_failure(e)
+        })?;
+        Ok(smix_simctl::surface_capture::CapturedFrame::Png(png))
     }
 
     /// Register a fixture-side action anchor in the SDK ledger so that

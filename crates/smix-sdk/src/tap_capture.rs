@@ -70,7 +70,7 @@ pub async fn tap_then_capture_with(
 /// before the route existed, which is a reinstall. Telling someone with
 /// a black screen to reinstall the runner sends them to the wrong half
 /// of the problem.
-fn screenshot_route_absent(err: &smix_runner_client::RunnerTransportError) -> bool {
+pub(crate) fn screenshot_route_absent(err: &smix_runner_client::RunnerTransportError) -> bool {
     matches!(
         err,
         smix_runner_client::RunnerTransportError::NonSuccessStatus { endpoint, status, .. }

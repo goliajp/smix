@@ -55,7 +55,7 @@ pub type Asked = Arc<Log>;
 #[derive(Clone)]
 pub struct Answer {
     status: &'static str,
-    body: String,
+    body: Vec<u8>,
     cut_short: bool,
     hangs_up: bool,
     held: std::time::Duration,
@@ -66,11 +66,20 @@ impl Answer {
     pub fn new(status: &'static str, body: impl Into<String>) -> Self {
         Answer {
             status,
-            body: body.into(),
+            body: body.into().into_bytes(),
             cut_short: false,
             hangs_up: false,
             held: std::time::Duration::ZERO,
             before_file_exists: None,
+        }
+    }
+
+    /// An answer whose body is not text, such as a screenshot's PNG.
+    #[allow(dead_code)] // shared by path with crates whose tests serve only text
+    pub fn bytes(status: &'static str, body: Vec<u8>) -> Self {
+        Answer {
+            body,
+            ..Answer::new(status, "")
         }
     }
 
@@ -210,13 +219,12 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         if answer.hangs_up {
             return;
         }
-        let response = format!(
-            "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        let head = format!(
+            "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
             answer.status,
             answer.body.len(),
-            sent
         );
-        if writer.write_all(response.as_bytes()).is_err() || answer.cut_short {
+        if writer.write_all(&[head.as_bytes(), sent].concat()).is_err() || answer.cut_short {
             return;
         }
     }

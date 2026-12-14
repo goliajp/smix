@@ -2,6 +2,7 @@ mod a_flow_drag_asks_a_lost_tree_read_again;
 mod a_line_break_in_a_flow;
 mod a_listed_key_is_read;
 mod a_message_names_a_flag_its_binary_has;
+mod a_phone_waits_for_its_animation;
 mod a_repeat_without_a_count_stops;
 mod a_report_a_test_framework_can_read;
 mod a_setting_says_whether_it_was_read_back;
