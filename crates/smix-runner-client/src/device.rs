@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::{HttpRunnerClient, OkEnvelope, RunnerTransportError};
 
+/// What the runner answered to a turn of the device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TurnAnswer {
+    /// `ok: true`, with or without a read.
+    Turned,
+    /// The iOS runner read the device back and it reported this
+    /// orientation, in the names a turn is sent in (or `faceUp`,
+    /// `faceDown`, `unknown`), which is not the one asked for.
+    ReadOtherwise(String),
+}
+
 /// What XCTest takes for a turn of any size before the time the turn
 /// itself takes: 5.3 s, measured on watchOS 27.2 for a tenth of a turn and
 /// for three turns at half a turn a second (11.2 s), with a margin.
@@ -45,6 +56,20 @@ impl HttpRunnerClient {
     /// `read`; a refusal that carries one says what the device reported. A
     /// runner built before it sends no `read` and its refusal reads as before.
     pub async fn set_orientation(&self, orientation: &str) -> Result<(), RunnerTransportError> {
+        match self.turn_answer(orientation).await? {
+            TurnAnswer::Turned => Ok(()),
+            TurnAnswer::ReadOtherwise(read) => Err(RunnerTransportError::Refused {
+                endpoint: "/set-orientation".to_string(),
+                saw: Some(format!(
+                    "the device reported {read} after the turn to {orientation}"
+                )),
+            }),
+        }
+    }
+
+    /// `POST /set-orientation`, with a refusal that carries a read kept as
+    /// the read rather than turned into an error.
+    pub async fn turn_answer(&self, orientation: &str) -> Result<TurnAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             orientation: &'a str,
@@ -61,14 +86,12 @@ impl HttpRunnerClient {
             .await?;
         match body.read {
             Some(read) if body.envelope.ok == Some(false) && body.envelope.error.is_none() => {
-                Err(RunnerTransportError::Refused {
-                    endpoint: "/set-orientation".to_string(),
-                    saw: Some(format!(
-                        "the device reported {read} after the turn to {orientation}"
-                    )),
-                })
+                Ok(TurnAnswer::ReadOtherwise(read))
             }
-            _ => body.envelope.require_ok("/set-orientation"),
+            _ => body
+                .envelope
+                .require_ok("/set-orientation")
+                .map(|()| TurnAnswer::Turned),
         }
     }
 

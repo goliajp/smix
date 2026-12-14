@@ -99,3 +99,40 @@ fn a_simulator_that_reads_as_asked_once_and_then_otherwise_is_not_verified() {
     );
     assert!(looks > 2, "{looks} reads of the orientation");
 }
+
+/// A runner that read the device back after its turn and refused it, the
+/// device reporting portrait: the read did not match, it is the device's,
+/// and it is not a failure of the command.
+#[test]
+fn a_turn_the_runner_refused_with_a_read_is_a_read_that_did_not_match() {
+    let host = Host::new("orientation-refused-with-a-read");
+    host.xcrun(&format!(
+        "devicectl*displays*) \
+         echo '{{\"result\":{{\"displays\":[{{\"displayId\":1,\"primary\":true}}]}}}}'; exit 0;;\n{}",
+        simulator(&host)
+    ));
+    let refused = value!({ "ok": false, "orientation": "landscapeLeft", "read": "portrait" });
+    let (port, asked) = runner(&[("/set-orientation", json(refused))], ok());
+    let port = port.to_string();
+    let (said, _) = changed(
+        &host,
+        &[
+            "sim",
+            "orientation",
+            "landscapeLeft",
+            "--device",
+            SIMULATOR,
+            "--runner-port",
+            &port,
+        ],
+    );
+    read_back(&said, Err("the runner read the device back as portrait"));
+    assert_eq!(said["after"]["orientation"], "portrait", "{said}");
+    assert_eq!(said["cause"], "device", "{said}");
+    let asked = asked.methods();
+    assert_eq!(
+        looks_after(&asked, "POST /set-orientation", "GET /coordinate-space"),
+        0,
+        "the runner's own read is the answer: {asked:?}"
+    );
+}

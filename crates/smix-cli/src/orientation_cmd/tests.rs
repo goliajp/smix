@@ -25,6 +25,7 @@ pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
         (Read::MayFold, false),
         (Read::IosRunner(Err("connection refused".into())), false),
         (Read::IosRunner(Ok(None)), false),
+        (Read::IosRunnerOtherwise("faceUp".into()), false),
         (Read::AndroidRunner(Turn::Read), true),
         (
             Read::AndroidRunner(Turn::ReadOtherwise("the display stayed".into())),
@@ -62,6 +63,7 @@ pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
             | Read::DevicectlNot(_)
             | Read::MayFold
             | Read::IosRunner(_)
+            | Read::IosRunnerOtherwise(_)
             | Read::AndroidRunner(Turn::Read | Turn::ReadOtherwise(_)) => {}
         }
     }
@@ -99,7 +101,7 @@ fn every_turn_ends_in_a_result_whatever_was_read_of_the_device() {
         }
     }
     assert_eq!(asked_for, 4);
-    assert_eq!(built, 4 * 4 * 16);
+    assert_eq!(built, 4 * 4 * 17);
     assert_eq!(as_asked, 4 * 4 * 3);
 }
 
@@ -320,6 +322,8 @@ fn orientation_read_classification_covers_each_source_and_ending() {
         ),
         (ios("landscapeLeft", Stayed::Lost(1)), Differs),
         (ios("landscapeLeft", Stayed::Never), Differs),
+        (Read::IosRunnerOtherwise("landscapeLeft".into()), Differs),
+        (Read::IosRunnerOtherwise("faceUp".into()), Differs),
         (Read::DevicectlNot(Unverified::unread("w")), Unread),
         (Read::MayFold, Unread),
         (Read::IosRunner(Err("w".into())), Unread),
@@ -333,7 +337,7 @@ fn orientation_read_classification_covers_each_source_and_ending() {
         assert_eq!(verified.read_outcome(), expected, "{verified:?}");
         checked += 1;
     }
-    assert_eq!(checked, 13);
+    assert_eq!(checked, 15);
     let (now, verified) = verdict(Orientation::Portrait, ios("faceUp", Stayed::Lost(1)));
     assert_eq!(now, None);
     assert_eq!(

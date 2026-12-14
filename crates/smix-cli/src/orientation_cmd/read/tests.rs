@@ -113,7 +113,10 @@ fn a_turn_says_which_reader_its_result_stands_on() {
         let from = read_from(&read);
         let want = match read {
             Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
-            Read::MayFold | Read::IosRunner(_) | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
+            Read::MayFold
+            | Read::IosRunner(_)
+            | Read::IosRunnerOtherwise(_)
+            | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
         };
         assert_eq!(from, want, "{read:?}");
         assert!(

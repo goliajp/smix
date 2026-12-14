@@ -22,6 +22,9 @@ pub(super) enum Read {
     /// after its turn, as it was last read and whether it stayed the way
     /// asked; `None` from a runner without the route.
     IosRunner(Result<Option<(String, Stayed)>, String>),
+    /// The iOS runner read the device back after its turn and refused it:
+    /// the orientation the device reported, in the names a turn is sent in.
+    IosRunnerOtherwise(String),
     /// The Android runner's own read of the display's rotation.
     AndroidRunner(Turn),
 }
@@ -33,7 +36,10 @@ pub(super) enum Read {
 pub(super) fn read_from(read: &Read) -> ReadFrom {
     match read {
         Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
-        Read::MayFold | Read::IosRunner(_) | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
+        Read::MayFold
+        | Read::IosRunner(_)
+        | Read::IosRunnerOtherwise(_)
+        | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
     }
 }
 
@@ -82,6 +88,16 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
         Read::IosRunner(Err(e)) => unread(format!(
             "the device's orientation could not be read after the turn: {e}"
         )),
+        Read::IosRunnerOtherwise(said) => {
+            let now = super::parse_orientation(&said)
+                .ok()
+                .map(Orientation::as_wire);
+            let why = format!(
+                "asked for {} and the runner read the device back as {said} after the turn",
+                asked.as_wire()
+            );
+            (now, turned_otherwise(said, why).into())
+        }
         Read::IosRunner(Ok(None)) => unread(
             "this runner has no /coordinate-space route, so the device's orientation was not \
              read after the turn"

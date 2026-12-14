@@ -40,7 +40,7 @@ pub use orientation::{Orientation, Turn};
 
 pub use smix_runner_client::{
     HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, RunnerTransportError, SystemPopup,
-    TapMode,
+    TapMode, TurnAnswer,
 };
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.

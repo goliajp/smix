@@ -5,7 +5,7 @@
 use crate::CliError;
 use crate::outcome::Verified;
 use crate::outcome::looked;
-use smix_driver::{Orientation, Platform, looked::Unverified};
+use smix_driver::{Orientation, Platform, TurnAnswer, looked::Unverified};
 use smix_runner_wire::Rect;
 use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
@@ -110,42 +110,55 @@ async fn cmd_orientation(
                 .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
             (Read::AndroidRunner(turn), None)
         }
-        Platform::Ios => {
-            crate::act::driver_for(platform, port)
-                .set_orientation(args.orientation)
-                .await
-                .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
-            if may_fold {
-                (Read::MayFold, None)
-            } else {
-                // the runner's turn answers before anything is read, and a
-                // device still turning can read the way asked and come to
-                // rest another way: it is asked until it has stayed that way
-                let runner = crate::runner_target::runner_client(port);
-                // a runner without the route ends the looking as a failed read does
-                let look = || async {
-                    let read = runner.coordinate_space(0.5, 0.5).await;
-                    facing(read.map(|space| space.map(|s| s.device_orientation)))
-                };
-                let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
-                match looked::until_it_stays(look, as_asked).await {
-                    Ok(read) => {
-                        // the orientation read is the runner's own value;
-                        // whether the app's layout followed it is its frame
-                        let frame = match runner.coordinate_space(0.5, 0.5).await {
-                            Ok(Some(space)) => Ok(space.app_frame),
-                            Ok(None) => Err("this runner has no /coordinate-space route".into()),
-                            Err(e) => Err(e.and_what_next(e.to_string())),
-                        };
-                        (Read::IosRunner(Ok(Some(read))), Some(frame))
-                    }
-                    Err(None) => (Read::IosRunner(Ok(None)), None),
-                    Err(Some(e)) => (Read::IosRunner(Err(e)), None),
-                }
-            }
-        }
+        Platform::Ios => ios_turn(&args, port, may_fold).await?,
     };
     done(&args, device, read, app)
+}
+
+/// The iOS runner's turn and what was read of the device after it, with
+/// the app's frame when the orientation read as asked.
+async fn ios_turn(
+    args: &OrientationArgs,
+    port: u16,
+    may_fold: bool,
+) -> Result<(Read, Option<Result<Rect, String>>), CliError> {
+    let runner = crate::runner_target::runner_client(port);
+    let answer = smix_driver::SimctlDriver::new(runner)
+        .turn(args.orientation)
+        .await
+        .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
+    if may_fold {
+        return Ok((Read::MayFold, None));
+    }
+    match answer {
+        // the runner read the device back for its own bound before it refused
+        TurnAnswer::ReadOtherwise(said) => return Ok((Read::IosRunnerOtherwise(said), None)),
+        TurnAnswer::Turned => {}
+    }
+    // the runner's turn answers before anything is read, and a
+    // device still turning can read the way asked and come to
+    // rest another way: it is asked until it has stayed that way
+    let runner = crate::runner_target::runner_client(port);
+    // a runner without the route ends the looking as a failed read does
+    let look = || async {
+        let read = runner.coordinate_space(0.5, 0.5).await;
+        facing(read.map(|space| space.map(|s| s.device_orientation)))
+    };
+    let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
+    Ok(match looked::until_it_stays(look, as_asked).await {
+        Ok(read) => {
+            // the orientation read is the runner's own value;
+            // whether the app's layout followed it is its frame
+            let frame = match runner.coordinate_space(0.5, 0.5).await {
+                Ok(Some(space)) => Ok(space.app_frame),
+                Ok(None) => Err("this runner has no /coordinate-space route".into()),
+                Err(e) => Err(e.and_what_next(e.to_string())),
+            };
+            (Read::IosRunner(Ok(Some(read))), Some(frame))
+        }
+        Err(None) => (Read::IosRunner(Ok(None)), None),
+        Err(Some(e)) => (Read::IosRunner(Err(e)), None),
+    })
 }
 
 /// Turn an emulator as a hand would: its gravity sensor reads the side
