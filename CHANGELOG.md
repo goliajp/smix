@@ -1577,6 +1577,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   read. The Android runner's `/foreground`, `/hide-keyboard`, `/clear-text`,
   `/input-text` and `/window-size`, and the iOS runner's `/hide-keyboard`,
   add `readOnce: true` to a successful answer; a host reads them as before.
+- **The Android runner's `/hide-keyboard` answer says what it did, as
+  `saw`,** the field the iOS runner's answer has: no keyboard was up at the
+  first look and no key was pressed, the keyboard was dismissed by the back
+  key, or the key was pressed and the keyboard was still up at the last
+  look. `smix hide-keyboard` on a bare `--runner-port` with no platform
+  said prints it after `keyboard hidden —`. A failure's message does not
+  repeat it: it is as before.
 - **`chainHit` records every walked fallback chain** in `smix run --json` and `run-summary.json`, on success or failure. A run that fails before its first step has an empty list. Each item has `step`, `layer`, `selector`, `pass` and `outcome` (`hit`, `missed` or `failed`). Hits and layer failures name the layer, selector and pass. Misses, including optional skips, have null layer and selector and the number of passes walked. The console reports each outcome, and `--debug-output` includes the object in `steps[]` without `step`. Chain taps and `smix_assert_visible` return it in structured MCP results or error `data`.
 - **A command that reads back a setting it wrote says where it read it,
   as `after.read`.** `sim orientation` and `window-size` say

@@ -162,9 +162,11 @@ internal object GestureWire {
             .put("injected", injected)
             .toString()
 
-    fun hideKeyboardBody(ok: Boolean): String = JSONObject()
+    // `saw` is the field the iOS runner says the same in
+    fun hideKeyboardBody(ok: Boolean, saw: String): String = JSONObject()
         .put("ok", ok)
         .put("status", if (ok) "ok" else "press_back_returned_false")
+        .put("saw", saw)
         .toString()
 
     fun statusOkBody(): String = JSONObject().put("status", "ok").toString()

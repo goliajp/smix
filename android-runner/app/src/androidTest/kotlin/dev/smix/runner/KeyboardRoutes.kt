@@ -28,25 +28,20 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     //
     // An input-method window is the evidence, and it is the same
     // window list /windows already serves.
-    // That one look is what the answer rests on, so it stayed only while
-    // the route asks for no longer than a look.
-    if (!keyboardIsUp()) return hideKeyboardAnswer(Poll.Held(false, stayed = StaysRule.HIDE_KEYBOARD_STAYS_MS == 0, left = 0))
-    // The key's own answer is about the injection, not the outcome: a
-    // consumer measured `pressBack()` answering false while the
-    // keyboard came down, `{"ok":false}` with the IME gone from the
-    // window list one call later. The outcome has its own evidence,
-    // the same the no-op decision above uses. Ask it afterwards.
-    val clock = routeClock("/hide-keyboard")
-    input.key(KeyEvent.KEYCODE_BACK)
-    val gone = clock.stage("keyboard-gone") { awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS)) }
-    return hideKeyboardAnswer(gone)
-}
-
-/// The answer to what was read of the keyboard being up; `null` when the
-/// route's limit let no look finish.
-private fun hideKeyboardAnswer(up: Poll.Held<Boolean>?): Response {
+    val (up, saw) = KeyboardDismissal.putKeyboardAway({ KeyboardDismissal.awaitKeyboardGone(0, { keyboardIsUp() }) }) {
+        // The key's own answer is about the injection, not the outcome: a
+        // consumer measured `pressBack()` answering false while the
+        // keyboard came down, `{"ok":false}` with the IME gone from the
+        // window list one call later. The outcome has its own evidence,
+        // the same the no-op decision uses. Ask it afterwards.
+        val clock = routeClock("/hide-keyboard")
+        input.key(KeyEvent.KEYCODE_BACK)
+        clock.stage("keyboard-gone") {
+            KeyboardDismissal.awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS), { keyboardIsUp() })
+        }
+    }
     val gone = StaysRule.verdict(up) { if (it) "keyboard up" else "keyboard gone" }.ok
-    val body = StaysRule.mark(JSONObject(RunnerWire.hideKeyboardBody(gone)), StaysRule.HIDE_KEYBOARD_STAYS_MS, up)
+    val body = StaysRule.mark(JSONObject(RunnerWire.hideKeyboardBody(gone, saw)), StaysRule.HIDE_KEYBOARD_STAYS_MS, up)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }
 
@@ -90,16 +85,6 @@ private fun SmixHttpServer.focusedTextLength(focusPx: IntArray?, budgetMs: Long)
         node.recycle()
     }
 }
-
-/// Wait for the input-method window to leave, up to a budget.
-///
-/// The dismissal is animated, so the window outlives the key press
-/// by a frame or two; a single look straight afterwards can catch
-/// it still there and call a working dismissal a failure. Same
-/// shape as the text read-back next door — one instant cannot
-/// answer a question about a transition.
-private fun SmixHttpServer.awaitKeyboardGone(budgetMs: Long): Poll.Held<Boolean> =
-    Poll.untilItStays(budgetMs, 50, StaysRule.HIDE_KEYBOARD_STAYS_MS.toLong(), { keyboardIsUp() }, { !it })
 
 /// Is an input-method window on screen?
 ///

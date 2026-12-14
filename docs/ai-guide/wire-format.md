@@ -398,13 +398,27 @@ dismissal is not bounded. `ok:false` carries `error`:
 `keyboard_did_not_close` (the keyboard was there and is still there —
 `saw` lists the strategies tried, and says so when the budget ran out
 first) or `keyboard_state_unknown` (looking failed; not evidence the
-keyboard is up). The Android runner ignores `budgetMs`. On iOS an
-`ok:true` that took a keyboard down carries `saw: "dismissed by
-<strategy>"` naming the strategy.
+keyboard is up). On iOS an `ok:true` that took a keyboard down carries
+`saw: "dismissed by <strategy>"` naming the strategy.
+
+The Android runner ignores `budgetMs`, presses the back key, and answers
+`{ ok: bool, status: string, saw: string }` with no `error`. Every answer
+carries `saw`, a sentence for a reader, not a word to compare: whether
+the key was pressed and what was read. It is one of
+
+- `no keyboard was up at the first look, so no key was pressed` (`ok:true`;
+  a keyboard still coming up reads the same)
+- `dismissed by the back key` (`ok:true`)
+- `the back key was pressed and the keyboard was still up at the last look`
+  (`ok:false`)
+- `the back key was pressed and the route's time ran out before the
+  keyboard was looked at again` (`ok:false`)
 
 Every `ok:true`, on both runners, carries `readOnce: true`: the keyboard
 was read gone at one look and not watched after, and a field that takes
-the focus back can bring it up again.
+the focus back can bring it up again. On Android, hidden right after the
+tap that raised it, the keyboard was up at the first read after the
+answer in 10 of 10 rounds.
 
 ### `POST /back`
 

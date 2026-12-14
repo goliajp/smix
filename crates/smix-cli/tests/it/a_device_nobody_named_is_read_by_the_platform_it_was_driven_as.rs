@@ -5,7 +5,7 @@
 //! nothing of the device.
 
 use super::a_read_back_looks_until_the_bound::{looked_ms, popups};
-use super::a_scope_is_taken_in_turn::machine;
+use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::an_act_is_read_back::{ok, result_of, window};
 use super::plain_runner::{Answer, runner};
 use serde_json::Value;
@@ -84,27 +84,54 @@ fn a_popup_that_stays_gone_is_verified_with_the_flag_only_on_ios() {
     assert_eq!(ios["readOnce"], true, "{ios}");
 }
 
+fn no_keyboard() -> Answer {
+    let bounds = serde_json::json!({"x": 0, "y": 0, "w": 1080, "h": 2340});
+    let empty = serde_json::json!({
+        "rawType": "hierarchy", "enabled": true, "selected": false, "hasFocus": false,
+        "visible": true, "bounds": bounds, "children": []
+    });
+    Answer::new("200 OK", empty.to_string())
+}
+
 /// With no platform said a bare port is driven as iOS, and the result says
 /// `readOnce` whichever device is there: both platforms read once.
 #[test]
 fn a_keyboard_read_gone_says_read_once_on_either_platform_and_with_none_said() {
     let rules = [Platform::Ios, Platform::Android].map(|on| ReadOnceAt::HideKeyboard.rule(on));
     assert_eq!(rules, [Some(ReadRule::Once); 2]);
-    let bounds = serde_json::json!({"x": 0, "y": 0, "w": 1080, "h": 2340});
-    let empty = serde_json::json!({
-        "rawType": "hierarchy", "enabled": true, "selected": false, "hasFocus": false,
-        "visible": true, "bounds": bounds, "children": []
-    });
     for (tag, platform) in [
         ("bare-hide-android", Some("android")),
         ("bare-hide-ios", Some("ios")),
         ("bare-hide-unsaid", None),
     ] {
-        let paths = [("/tree", Answer::new("200 OK", empty.to_string()))];
+        let paths = [("/tree", no_keyboard())];
         let said = said(tag, &paths, &["hide-keyboard"], platform);
         assert_eq!(said["verified"], true, "{platform:?}: {said}");
         assert_eq!(said["readOnce"], true, "{platform:?}: {said}");
     }
+}
+
+/// What an Android runner says it did is printed where a bare port is
+/// driven as iOS: the words after `keyboard hidden` are the runner's.
+#[test]
+fn what_an_android_runner_did_to_the_keyboard_is_printed_on_a_bare_port() {
+    let m = machine("bare-hide-said");
+    let saw = "no keyboard was up at the first look, so no key was pressed";
+    let answer = serde_json::json!({"ok": true, "status": "ok", "saw": saw, "readOnce": true});
+    let hidden = Answer::new("200 OK", answer.to_string());
+    let (port, _) = runner(
+        &[("/hide-keyboard", hidden), ("/tree", no_keyboard())],
+        ok(),
+    );
+    let out = smix(&m, &["hide-keyboard", "--runner-port", &port.to_string()])
+        .env_remove("SMIX_RUNNER_PORT")
+        .env_remove("SMIX_DEVICE")
+        .output()
+        .expect("smix runs");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let first = format!("keyboard hidden — {saw}");
+    assert_eq!(printed.lines().next(), Some(first.as_str()), "{out:?}");
 }
 
 #[test]

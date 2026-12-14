@@ -23,6 +23,7 @@ IOS_DIR = "swift-bridge/Sources/SmixRunnerCore"
 ANDROID_DIR = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
 ANDROID = ANDROID_DIR + "/SmixHttpServer.kt"
 KEYBOARD = ANDROID_DIR + "/KeyboardRoutes.kt"
+DISMISSAL = "android-runner/app/src/main/kotlin/dev/smix/runner/KeyboardDismissal.kt"
 ORIENTATION = ANDROID_DIR + "/OrientationRoutes.kt"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
@@ -91,7 +92,7 @@ RED = [
      LIMITS, '        "/foreground" to 7_500L,\n', "",
      "android: /foreground keeps a clock and"),
     ("a reading that finds no polls",
-     KEYBOARD, "Poll.until", "Poll.wait",
+     DISMISSAL, "Poll.until", "Poll.wait",
      "/hide-keyboard: the android handler reaches 0 poll(s) and"),
     ("a route that comes to wait for its state to stay, still allowed one look",
      STAYS, "const val FOREGROUND_STAYS_MS = 0", "const val FOREGROUND_STAYS_MS = 500",

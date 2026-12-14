@@ -384,10 +384,14 @@ class RunnerWireEncodeTest {
     }
 
     @Test
-    fun hideKeyboardBodyCarriesTheOkFieldTheClientReads() {
-        val obj = JSONObject(RunnerWire.hideKeyboardBody(true))
+    fun hideKeyboardBodyCarriesTheOkFieldTheClientReadsAndWhatTheRouteSaw() {
+        val obj = JSONObject(RunnerWire.hideKeyboardBody(true, "went"))
         assertEquals(true, obj.getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.hideKeyboardBody(false)).getBoolean("ok"))
+        assertEquals("went", obj.getString("saw"))
+        val bad = JSONObject(RunnerWire.hideKeyboardBody(false, "stayed"))
+        assertEquals(false, bad.getBoolean("ok"))
+        assertEquals("press_back_returned_false", bad.getString("status"))
+        assertEquals("stayed", bad.getString("saw"))
     }
 }
 

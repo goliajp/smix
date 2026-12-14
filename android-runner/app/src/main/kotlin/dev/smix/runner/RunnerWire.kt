@@ -355,8 +355,8 @@ object RunnerWire {
     fun backBody(ok: Boolean, settledBy: String, saw: String, injected: Boolean): String =
         GestureWire.backBody(ok, settledBy, saw, injected)
 
-    fun hideKeyboardBody(ok: Boolean): String =
-        GestureWire.hideKeyboardBody(ok)
+    fun hideKeyboardBody(ok: Boolean, saw: String): String =
+        GestureWire.hideKeyboardBody(ok, saw)
 
     fun statusOkBody(): String =
         GestureWire.statusOkBody()

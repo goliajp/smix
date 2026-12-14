@@ -453,7 +453,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
   holds focus with no keyboard in the tree yet (the first keyboard on a
   simulator just booted comes up slowly) is given up to 2 s for the
   keyboard to arrive before the answer is "no keyboard".
-- Android: Kotlin runner `/hide-keyboard` → `IME.hide()`.
+- Android: the Kotlin runner's `/hide-keyboard` presses back when a
+  keyboard is up, and presses nothing when none is.
 
 **It answers about the keyboard, not about itself.** No keyboard present
 is success (there is nothing to hide). A keyboard still up after every

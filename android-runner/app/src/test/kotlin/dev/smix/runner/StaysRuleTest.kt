@@ -153,9 +153,12 @@ class StaysRuleTest {
         }
         // the argument is named in the functions that mark, and the read is handed to those
         val keyboard = sources.getValue("KeyboardRoutes.kt")
-        val alreadyGone = "Poll.Held(false, stayed = StaysRule.HIDE_KEYBOARD_STAYS_MS == 0, left = 0)"
-        assertEquals(listOf(listOf(alreadyGone), listOf("gone")), calls("hideKeyboardAnswer", keyboard))
-        assertEquals(1, keyboard.split("if (!keyboardIsUp()) return hideKeyboardAnswer($alreadyGone)").size - 1)
+        assertEquals(1, keyboard.split("val (up, saw) = KeyboardDismissal.putKeyboardAway(").size - 1)
+        assertEquals("up", calls("StaysRule.mark", keyboard).single().last())
+        // the look before the key and the looks after it ask the same of the keyboard
+        val looks = calls("KeyboardDismissal.awaitKeyboardGone", keyboard)
+        assertEquals(listOf("0", "clock.budget(KEYBOARD_GONE_MS)"), looks.map { it.first() })
+        assertEquals(setOf("{ keyboardIsUp() }"), looks.map { it.last() }.toSet())
         val input = calls("inputTextAnswer", sources.getValue("InputTextRoutes.kt"))
         assertEquals(listOf("readHeld", "lastRead"), input.map { it.last() })
     }
