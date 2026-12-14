@@ -275,6 +275,42 @@ fn status_asks_lsof_and_pgrep_once_each_however_many_ledgers_there_are() {
     }
 }
 
+/// A host with no `xcrun` at all, as Linux is: `status` and `sim list`
+/// still answer, and list no simulator.
+#[test]
+fn a_host_without_xcrun_still_answers_status_and_sim_list() {
+    let tools = ["lsof", "pgrep"];
+    let status = run(&["status"], "no-xcrun-status", 1, &tools, false);
+    assert!(
+        status.out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&status.out.stderr)
+    );
+    assert_eq!(status.count("xcrun"), 0, "{:?}", status.spawned);
+    // the stand-ins on this PATH were asked, so smix ran with it
+    assert_eq!(status.surveys(), (1, 1), "{:?}", status.spawned);
+
+    let list = run(
+        &["sim", "list", "--json"],
+        "no-xcrun-list",
+        1,
+        &tools,
+        false,
+    );
+    assert!(
+        list.out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&list.out.stderr)
+    );
+    let said: serde_json::Value = serde_json::from_slice(&list.out.stdout).expect("json");
+    assert_eq!(
+        said,
+        serde_json::json!({ "devices": [], "ok": true }),
+        "no simulator is listed"
+    );
+    assert_eq!(list.count("xcrun"), 0, "{:?}", list.spawned);
+}
+
 /// An Android runner has no socket on this host, so one emulator is
 /// answered for without the survey; a simulator's runner is found by it.
 #[test]
