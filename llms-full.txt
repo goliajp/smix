@@ -7197,6 +7197,22 @@ after a version bump can genuinely need more than the default 300 s —
 `SMIX_RUNNER_UP_TIMEOUT_SECS` raises it. On Android the same variable
 sets the wait (default 180 s).
 
+### "likely: UI Automation is off on …" (physical iPhone)
+
+`xcodebuild` for a physical iPhone ended after the test runner wrote `The
+test runner failed to initialize for UI testing. (Underlying Error: Timed
+out while enabling automation mode.)`. A phone does that when Enable UI
+Automation is off in its developer settings, so the message names that
+switch as the likely reason; it does not know the switch's state. The
+message keeps `xcodebuild`'s line after `xcodebuild said:` and ends with
+the log tail. `cause` is `device`, as for a phone that is locked or does
+not trust this Mac. A simulator's log with the same line is not read this
+way.
+
+**Fix**: on the phone, Settings → Developer → Enable UI Automation, keep
+the phone unlocked, and run the same `smix runner up` again. If the switch
+is already on, the log tail is where to look next.
+
 ### "the runner's instrumentation ended … before it answered /health" (Android)
 
 The instrumentation that serves the runner exited during bring-up, so

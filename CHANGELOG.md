@@ -1727,6 +1727,25 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`runner up` on a physical iPhone stopped with `"SmixRunnerUITests"
+  requires a provisioning profile`, whatever the team.** smix 26 passed the
+  team and `-allowProvisioningUpdates` to `xcodebuild` and no signing
+  style; the runner project sets none, and Xcode then signed the test
+  target manually. A build for a phone now also passes
+  `CODE_SIGN_STYLE=Automatic`, which signs every target of the runner
+  automatically under the team, with no copy of the runner project and no
+  `--runner-project`. A simulator build is given nothing about signing, as
+  before.
+- **`runner up` on a physical iPhone whose test runner timed out turning on
+  automation mode says the likely reason.** When `xcodebuild` ends after
+  `The test runner failed to initialize for UI testing. (Underlying Error:
+  Timed out while enabling automation mode.)`, the failure begins `likely:
+  UI Automation is off on <device> (Settings → Developer → Enable UI
+  Automation)`, then gives `xcodebuild`'s line as written and the log tail,
+  with `cause: device`, as for a phone that is locked or does not trust
+  this Mac. Before, the failure was the log tail with `cause: unknown`. A
+  simulator's log is read as before.
+
 - **Android `runner up --app` (`--bundle` in 26) did not start an app whose
   applicationId differs from its namespace.** The launcher class of such an app lies
   outside its package and the package manager names it in full
