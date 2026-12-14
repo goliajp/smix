@@ -127,8 +127,8 @@ pub use smix_driver::looked;
 pub use smix_driver::port_owner;
 pub use smix_driver::{
     ActOutcome, ActVerdict, AfterKey, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope,
-    KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
-    TargetLook, tv_swipe,
+    KeyAsks, KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup,
+    TapMode, TargetLook, tv_swipe,
 };
 pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};

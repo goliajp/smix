@@ -297,6 +297,7 @@ impl From<Unverified> for ReadBack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_sdk::KeyAsks;
 
     #[test]
     fn the_read_outcome_leaves_the_tool_output_unchanged() {
@@ -399,6 +400,8 @@ mod tests {
             before: Some(state(before)),
             after: AfterKey::Read(state(after)),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
@@ -407,7 +410,7 @@ mod tests {
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
             ReadBack::unread(
-                "the focused element is the same before and after the key (the button \"two\"); what else the \
+                "the focused element is the same before and after the key (the button \"two\"), after looking until the 3 s bound; what else the \
                  key did is the app's state"
             )
         );
@@ -417,6 +420,8 @@ mod tests {
             before: Some(state(Some("one"))),
             after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         assert_eq!(
             ReadBack::of_key(Some(&failed)),
@@ -430,6 +435,8 @@ mod tests {
             before: None,
             after: AfterKey::NotAsked,
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         assert_eq!(ReadBack::of_key(Some(&unread)), ReadBack::unread(PRESS_KEY));
         assert_eq!(ReadBack::of_key(None), ReadBack::unread(PRESS_KEY));

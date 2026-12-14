@@ -74,10 +74,15 @@ fn named(focused: Option<&FocusedElement>) -> String {
 fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
     let sent_as = pressed.sent_as.as_str();
     let (Some(before), Some(moved)) = (&pressed.before, pressed.focus_moved()) else {
-        // a device button, or a device whose runner reports no keyboard state
-        return changes::PRESS_KEY
-            .unread(device)
-            .after(&fields!({ "sentAs": sent_as }));
+        let after = fields!({ "sentAs": sent_as });
+        return match pressed.focus_moved() {
+            // a device button: no state is read around it
+            Some(Err(why)) => changes::PRESS_KEY
+                .read(device, Verified::unread(why))
+                .after(&after),
+            // a device whose runner reports no keyboard state
+            Some(Ok(())) | None => changes::PRESS_KEY.unread(device).after(&after),
+        };
     };
     let verified = match moved {
         Ok(()) => Verified::read_as_asked(&pressed.after),
@@ -85,6 +90,7 @@ fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
     };
     let read = changes::PRESS_KEY
         .read(device, verified)
+        .looked(pressed.looked)
         .before(&fields!({ "focused": before.focused }));
     match pressed.after_state() {
         Some(after) => read.after(&fields!({

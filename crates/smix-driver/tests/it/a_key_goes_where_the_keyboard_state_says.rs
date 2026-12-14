@@ -207,30 +207,6 @@ async fn without_a_keyboard_tab_is_refused_naming_the_setting_and_nothing_is_pre
 }
 
 #[tokio::test]
-async fn without_a_keyboard_return_is_the_software_keyboard_s_key() {
-    let (driver, asked, host) = device_unset(
-        &[state("not-connected", "simulator", Some("field"))],
-        Pressed::default(),
-    );
-    let pressed = driver
-        .press_key_saying(&key(KeyName::Return), "return")
-        .await
-        .expect("pressed");
-    assert_eq!(pressed.sent_as, SentAs::SoftwareKeyboard);
-    assert_eq!(host.keys(), no_keys());
-    assert_eq!(
-        asked.methods(),
-        [
-            "GET /keyboard-state",
-            "POST /press-key",
-            "GET /keyboard-state"
-        ]
-    );
-    let requests = asked.lock().expect("log");
-    assert_eq!(requests[1].1["key"], "return");
-}
-
-#[tokio::test]
 async fn a_physical_device_is_told_it_is_one() {
     for keyboard in ["connected", "not-connected"] {
         let (driver, asked, host) =

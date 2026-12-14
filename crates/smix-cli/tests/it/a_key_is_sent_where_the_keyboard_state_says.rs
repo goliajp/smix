@@ -97,51 +97,34 @@ fn a_device_button_asks_for_no_keyboard_state() {
 #[test]
 fn the_software_keyboard_s_return_is_read_by_the_focus_around_it() {
     let m = machine("key-return");
-    let moved = [
-        state("not-connected", Some("field")),
-        state("not-connected", None),
-    ];
-    let stayed = [state("not-connected", Some("field"))];
-    let mut read = 0;
-    for (states, verified) in [(&moved[..], true), (&stayed[..], false)] {
-        let paths: Vec<(&str, Answer)> = states
-            .iter()
-            .map(|s| ("/keyboard-state", s.clone()))
-            .collect();
-        let (port, asked) = runner(&paths, ok());
-        let said = result_of(&m, &["press-key", "return", "--platform", "ios"], port);
-        assert_eq!(said["verified"], verified, "{said}");
-        assert_eq!(
-            said["before"],
-            serde_json::json!({
-                "focused": { "identifier": "field", "label": "field", "role": "textField" }
-            }),
-            "{said}"
-        );
-        assert_eq!(said["after"]["hardwareKeyboard"], "not-connected", "{said}");
-        assert_eq!(said["after"]["sentAs"], "software keyboard", "{said}");
-        if verified {
-            assert!(said["after"]["focused"].is_null(), "{said}");
-            assert!(said["why"].is_null(), "{said}");
-        } else {
-            assert_eq!(
-                said["why"],
-                "the focused element is the same before and after the key (the textField \
-                 \"field\"); what else the key did is the app's state",
-                "{said}"
-            );
-        }
-        assert_eq!(
-            asked.methods(),
-            [
-                "GET /keyboard-state",
-                "POST /press-key",
-                "GET /keyboard-state"
-            ]
-        );
-        read += 1;
-    }
-    assert_eq!(read, 2);
+    let (port, asked) = runner(
+        &[
+            ("/keyboard-state", state("not-connected", Some("field"))),
+            ("/keyboard-state", state("not-connected", None)),
+        ],
+        ok(),
+    );
+    let said = result_of(&m, &["press-key", "return", "--platform", "ios"], port);
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(
+        said["before"],
+        serde_json::json!({
+            "focused": { "identifier": "field", "label": "field", "role": "textField" }
+        }),
+        "{said}"
+    );
+    assert_eq!(said["after"]["hardwareKeyboard"], "not-connected", "{said}");
+    assert_eq!(said["after"]["sentAs"], "software keyboard", "{said}");
+    assert!(said["after"]["focused"].is_null(), "{said}");
+    assert!(said["why"].is_null(), "{said}");
+    assert_eq!(
+        asked.methods(),
+        [
+            "GET /keyboard-state",
+            "POST /press-key",
+            "GET /keyboard-state"
+        ]
+    );
     std::fs::remove_dir_all(&m).unwrap();
 }
 

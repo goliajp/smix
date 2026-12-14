@@ -1,5 +1,6 @@
 use super::*;
 use smix_driver::AfterKey;
+use smix_driver::KeyAsks;
 use smix_driver::key_route::SentAs;
 use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
 
@@ -58,6 +59,8 @@ fn a_key_that_moved_focus_is_verified_and_both_elements_are_carried() {
         before: Some(state(Some("hk_one"))),
         after: AfterKey::Read(state(Some("hk_two"))),
         hardware_keyboard_set: true,
+        asks: KeyAsks::FocusMoves,
+        looked: None,
     };
     assert_eq!(
         said(&pressed_on_ios(None, &pressed)),
@@ -85,12 +88,15 @@ fn a_key_that_left_focus_where_it_was_is_not_verified_and_names_the_element() {
         before: Some(state(focused)),
         after: AfterKey::Read(state(focused)),
         hardware_keyboard_set: false,
+        asks: KeyAsks::FocusMoves,
+        looked: None,
     };
     let got = said(&pressed_on_ios(None, &pressed(Some("hk_two"))));
     assert_eq!(got["verified"], false);
     assert_eq!(
         got["why"],
-        "the focused element is the same before and after the key (the button \"hk_two\"); \
+        "the focused element is the same before and after the key (the button \"hk_two\"), \
+         after looking until the 3 s bound; \
          what else the key did is the app's state"
     );
     assert_eq!(got["after"]["sentAs"], "software keyboard");
@@ -100,7 +106,8 @@ fn a_key_that_left_focus_where_it_was_is_not_verified_and_names_the_element() {
     let got = said(&pressed_on_ios(None, &pressed(None)));
     assert_eq!(
         got["why"],
-        "the focused element is the same before and after the key (nothing is focused); \
+        "the focused element is the same before and after the key (nothing is focused), \
+         after looking until the 3 s bound; \
          what else the key did is the app's state"
     );
     assert!(got["before"]["focused"].is_null());
@@ -115,6 +122,8 @@ fn focus_gained_or_lost_is_a_move() {
             before: Some(state(before)),
             after: AfterKey::Read(state(after)),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         said(&pressed_on_ios(None, &pressed))["verified"].clone()
     };
@@ -140,6 +149,8 @@ fn focus_that_could_not_be_read_is_not_verified_and_says_which_read() {
             before: Some(before),
             after: AfterKey::Read(after),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         let got = said(&pressed_on_ios(None, &pressed));
         assert_eq!(got["verified"], false, "{when}");
@@ -163,6 +174,8 @@ fn a_key_whose_read_afterwards_failed_is_printed_as_sent_and_not_verified() {
         before: Some(state(Some("hk_one"))),
         after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
         hardware_keyboard_set: true,
+        asks: KeyAsks::FocusMoves,
+        looked: None,
     };
     let got = said(&pressed_on_ios(None, &pressed));
     assert_eq!(got["ok"], true);
@@ -188,6 +201,8 @@ fn a_key_with_no_keyboard_state_read_gives_the_table_s_reason_and_how_it_was_sen
             before: None,
             after: AfterKey::NotAsked,
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         let got = said(&pressed_on_ios(None, &pressed));
         assert_eq!(got["verified"], false);
@@ -259,6 +274,8 @@ fn every_key_sent_ends_in_a_result_whatever_was_read_around_it() {
                             before: before.clone(),
                             after: after.clone(),
                             hardware_keyboard_set,
+                            asks: KeyAsks::FocusMoves,
+                            looked: None,
                         };
                         let yes = pressed.focus_moved() == Some(Ok(()));
                         let at = format!("{device:?} {pressed:?}");

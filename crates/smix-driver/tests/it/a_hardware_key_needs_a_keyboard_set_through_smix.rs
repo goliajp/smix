@@ -145,7 +145,8 @@ async fn a_physical_device_s_record_is_not_looked_up() {
     let (driver, asked, _host) = device_recorded(
         &[
             state("connected", "physical", None),
-            state("connected", "physical", None),
+            // the focus moves, so return's read ends at the first look
+            state("connected", "physical", Some("next")),
         ],
         Pressed::default(),
         Recorded(Err("nobody asks")),

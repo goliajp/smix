@@ -315,7 +315,7 @@ and say in `after.read` where their read was made.
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
-| `smix_press_key` | the focused element read after the key is another one than before it (an iPhone or iPad whose runner reports the keyboard state) | focus stayed on the same element, which `why` names; or nothing was read around the key: a device button, or a runner that reports no keyboard state |
+| `smix_press_key` | tab and return: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs` | tab or return whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; every other key and every combination at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`); or nothing was read around tab or return: a runner that reports no keyboard state |
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

@@ -527,6 +527,16 @@ never read what was asked. The sentence names the bound; how long the
 reads took is in `lookedMs`, which can be more than 3000 when one read was
 slow itself. Look at the screen before acting again.
 
+A `press-key` (or `smix_press_key`) of any key but tab and return answers
+`verified: false` at once with a `why` such as `an arrow key has no
+read-back: it may move a caret, a selection or nothing`: the key was
+pressed, and nothing the device shows says what it did. That is not a
+failure either; read the screen to see the key's effect. A letter or a
+digit alone is not a key: `smix press-key a` exits 1 with `cause: flow`
+and ``invalid selector `key:a`: unknown key "a"; the keys are …``, before
+anything is pressed. Type text with `smix fill`; a letter with modifiers
+held is a combination (`cmd+a`).
+
 `wait-for` whose look at the screen the runner answered with an error
 fails with that `DRIVER_ERROR` at once; it does not wait out its timeout
 and report `TIMEOUT`.

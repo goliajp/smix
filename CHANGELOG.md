@@ -38,15 +38,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
   bound`, the same on every run. Every result of a read-back that reads
   again until an answer (`sim terminate`, `sim launch`, `sim settings`,
   `sim locale`, `sim accessibility`, `sim orientation` on an iPhone or iPad
-  that does not fold, `sim notification tap` on Android,
-  `system-popup-action`, `fill`, `runner down` on Android, and the MCP
-  tools `smix_fill` and `smix_stop_app`) carries `lookedMs`, the whole
+  that does not fold, `sim notification tap`, `system-popup-action`,
+  `fill`, `press-key tab` and `press-key return` on an iPhone or iPad,
+  `runner down` on Android, and the MCP tools `smix_fill`,
+  `smix_stop_app` and `smix_press_key`) carries `lookedMs`, the whole
   milliseconds from the start of the first read to the end of the last,
   whichever way the looking ended; it is more than 3000 where one read is
   slow itself. A read-back that reads once has none. Rust:
   `smix_sdk::looked::{until, until_for, until_settled,
   until_kept_or_settled, until_it_stays}` return a `Looked` with the last
   read in `read` and the time in `took`.
+
+- **`press-key` says what each key asks that can be read back.** On an
+  iPhone or iPad, tab and return read the focused element again until it
+  is another one or 3 s have passed, with `lookedMs`; one that stayed says
+  `… (<element>), after looking until the 3 s bound; what else the key did
+  is the app's state` where it said `… (<element>); what else the key did
+  is the app's state` after one read. Every other key and every
+  combination answers at once, `verified: false`, with no wait and a `why`
+  naming its kind of key: `an arrow key has no read-back: it may move a
+  caret, a selection or nothing`, and one sentence each for delete, space,
+  escape, the device buttons and combinations; before, an arrow key read
+  the focus once and said it had stayed. `smix_press_key` answers the same
+  way. Rust: `KeyPressed` has `asks` (`smix_sdk::KeyAsks`) and `looked`.
 
 - **`smix sim notification tap --app` waits for the specified app's delivery
   record on an iOS simulator.** It waits up to `--timeout-ms`, 5 s by

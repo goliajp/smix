@@ -656,6 +656,25 @@ smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
 Rust code that called `smix_sdk::looked::until` and its siblings takes
 the last read from `.read` of the returned `Looked`; `.took` is the time.
 
+### `press-key` answers each key by what it asks
+
+On an iPhone or iPad only tab and return are read back: the focused
+element is read until it is another one or 3 s have passed, and a focus
+that stayed says `…, after looking until the 3 s bound; what else the key
+did is the app's state`. Every other key and every combination answers at
+once with `verified: false` and a `why` that names the kind of key, such
+as `an arrow key has no read-back: it may move a caret, a selection or
+nothing`. A script that treated `verified: false` after an arrow key as
+"the focus did not move" reads the screen instead:
+
+```bash
+smix press-key down --json | jq -r '.why'   # an arrow key has no read-back: …
+smix tree --json | jq '.'                   # what the key did
+```
+
+Rust code that builds a `KeyPressed` sets `asks` (`smix_sdk::KeyAsks::of`)
+and `looked`.
+
 ### An emulator whose process is up while adb does not list it
 
 An Android guest can restart a few seconds after a boot from a snapshot:

@@ -1,12 +1,11 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::ios_driver::key_asks::{self, KeyAsks};
 use crate::ios_driver::keyboard_record::{KeyboardRecord, MachineRecord};
 use crate::key_route::{KeyAsked, KeyRoute, SentAs, is_device_button, refusal, route};
 use crate::*;
-use smix_runner_client::{
-    Focus, FocusedElement, KeyboardDevice, KeyboardState, RunnerTransportError,
-};
+use smix_runner_client::{Focus, KeyboardDevice, KeyboardState, RunnerTransportError};
 use smix_simctl::keyboard::Chord;
 
 /// The host's side of a simulator's hardware keyboard.
@@ -50,30 +49,18 @@ pub struct KeyPressed {
     /// button, which does not depend on it, and for a runner that reports
     /// none.
     pub before: Option<KeyboardState>,
-    /// The keyboard state after the key.
+    /// The keyboard state after the key: the last one read, for a key
+    /// whose ask is read until it holds.
     pub after: AfterKey,
+    /// What the key asks that can be read back.
+    pub asks: KeyAsks,
+    /// How long the state after the key was looked at, where it was read
+    /// until the focus moved or the bound passed.
+    pub looked: Option<std::time::Duration>,
     /// Whether a hardware keyboard was set on for this simulator through
     /// smix: what the key was routed by, beside what the device reports.
     /// False on a physical device and where no keyboard state was read.
     pub hardware_keyboard_set: bool,
-}
-
-/// Whether `a` and `b` are one element: by identifier where both have one,
-/// so a label that changed on it is no other element.
-fn same_element(a: &FocusedElement, b: &FocusedElement) -> bool {
-    if !a.identifier.is_empty() && !b.identifier.is_empty() {
-        a.identifier == b.identifier
-    } else {
-        a == b
-    }
-}
-
-fn unread(when: &str) -> String {
-    format!(
-        "the focused element could not be read {when} the key (the read was skipped, the app \
-         was not in front, or its elements could not be read), so whether the key moved the \
-         focus is not known"
-    )
 }
 
 impl KeyPressed {
@@ -86,37 +73,23 @@ impl KeyPressed {
         }
     }
 
-    /// Whether the focused element is another one after the key: the one
-    /// thing read around a key. `None` where no keyboard state was asked
-    /// for around it; `Err` says focus stayed, and on what, or that it
-    /// could not be read before or after.
+    /// Whether the key did what it asks: for tab and return, that the
+    /// focused element is another one after it. `None` where no keyboard
+    /// state was asked for around a key that asks it; `Err` says why not,
+    /// for any other key the kind of key it is.
     #[must_use]
     pub fn focus_moved(&self) -> Option<Result<(), String>> {
+        if let KeyAsks::Nothing(why) = self.asks {
+            return Some(Err(why.into()));
+        }
         let before = self.before.as_ref()?;
-        let after = match &self.after {
-            AfterKey::NotAsked => return None,
-            AfterKey::Unread(why) => {
-                return Some(Err(format!(
-                    "the key was sent, and the keyboard state could not be read after it: {why}"
-                )));
-            }
-            AfterKey::Read(after) => after,
-        };
-        if !before.focus_read {
-            return Some(Err(unread("before")));
+        match &self.after {
+            AfterKey::NotAsked => None,
+            AfterKey::Unread(why) => Some(Err(format!(
+                "the key was sent, and the keyboard state could not be read after it: {why}"
+            ))),
+            AfterKey::Read(after) => Some(key_asks::moved(before, after)),
         }
-        if !after.focus_read {
-            return Some(Err(unread("after")));
-        }
-        let same = match (&before.focused, &after.focused) {
-            (Some(a), Some(b)) if same_element(a, b) => b.to_string(),
-            (None, None) => "nothing is focused".into(),
-            (Some(_), Some(_)) | (Some(_), None) | (None, Some(_)) => return Some(Ok(())),
-        };
-        Some(Err(format!(
-            "the focused element is the same before and after the key ({same}); what else the \
-             key did is the app's state"
-        )))
     }
 }
 
@@ -255,24 +228,42 @@ impl KeyPath {
                 return Err(KeyFailure::NotPressed(why.cause(), said));
             }
         };
-        let after = if judged && before.is_some() {
-            // the key is down: a read that fails now is said, never an error
-            match self.state(runner, Focus::Read).await {
-                Ok(Some(state)) => AfterKey::Read(state),
-                Ok(None) => AfterKey::Unread(
-                    "the runner answered that it has no /keyboard-state route".into(),
-                ),
-                Err(e) => AfterKey::Unread(e.to_string()),
+        let asks = KeyAsks::of(asked);
+        let (after, looked) = match (judged, &before, asks) {
+            (true, Some(before), KeyAsks::FocusMoves) => self.until_moved(runner, before).await,
+            (false, _, _) | (true, None, _) | (true, Some(_), KeyAsks::Nothing(_)) => {
+                (AfterKey::NotAsked, None)
             }
-        } else {
-            AfterKey::NotAsked
         };
         Ok(KeyPressed {
             sent_as,
             before,
             after,
+            asks,
+            looked,
             hardware_keyboard_set: set,
         })
+    }
+
+    /// The keyboard state read until the focus moved from `before` or the
+    /// bound passed. The key is down: a read that fails now is said, never
+    /// an error.
+    async fn until_moved(
+        &self,
+        runner: &HttpRunnerClient,
+        before: &KeyboardState,
+    ) -> (AfterKey, Option<std::time::Duration>) {
+        let look = || async {
+            match self.state(runner, Focus::Read).await {
+                Ok(Some(state)) => Ok(state),
+                Ok(None) => Err("the runner answered that it has no /keyboard-state route".into()),
+                Err(e) => Err(e.to_string()),
+            }
+        };
+        match key_asks::until_moved(before, look).await {
+            Ok((state, took)) => (AfterKey::Read(state), Some(took)),
+            Err(why) => (AfterKey::Unread(why), None),
+        }
     }
 }
 
