@@ -1,6 +1,7 @@
 //! What each command says while an emulator's process is alive and adb
-//! does not carry a command to it, as a guest that restarts leaves it for
-//! some seconds. The stand-in adb answers with what adb answered on a
+//! does not carry a command to it, as adb can for some seconds after `sim
+//! boot` has returned (once read as a kernel restart; what started it was
+//! not read). The stand-in adb answers with what adb answered on a
 //! device in that state: `error: device '<serial>' not found` while it
 //! lists nothing, `error: device offline` while it lists the serial as
 //! `offline`.
@@ -50,8 +51,8 @@ fn a_live_emulator_adb_does_not_list_is_said_whole_by_each_command() {
     let (alias, avd, serial, pid) = (&away.alias, &away.avd, &away.serial, away.pid());
     let here = format!(
         "{alias} names the AVD `{avd}`, whose emulator process is running (pid {pid}, started \
-         as {serial}) and adb lists no device for it. It is still starting, or its system is \
-         restarting and has left adb. Run the command again once `adb devices` lists it as \
+         as {serial}) and adb lists no device for it. Whether it is starting, restarting or \
+         shutting down was not read. Run the command again once `adb devices` lists it as \
          `device`."
     );
     let cases: Vec<(&str, Vec<&str>, String)> = vec![
@@ -131,8 +132,8 @@ fn an_emulator_adb_lists_as_offline_is_said_with_that_state() {
     let (alias, avd, serial) = (&away.alias, &away.avd, &away.serial);
     let offline = format!(
         "{alias} names the AVD `{avd}`, whose emulator is on this machine and is not \
-         answering adb: adb lists {serial} as `offline`, not `device`. It is still starting, \
-         restarting or shutting down. Run the command again once `adb devices` lists \
+         answering adb: adb lists {serial} as `offline`, not `device`. Whether it is starting, \
+         restarting or shutting down was not read. Run the command again once `adb devices` lists \
          {serial} as `device`."
     );
     let commands = [

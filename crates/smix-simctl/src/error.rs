@@ -54,9 +54,10 @@ pub enum DeviceControlError {
     /// read as.
     #[error(
         "{udid} has not finished starting, so how {bundle_id} is started could not be \
-         read: {readings}. The device is still booting, or its system is restarting. \
-         Run the command again once it has booted; `smix sim boot --device {udid}` \
-         waits for an emulator adb lists"
+         read: {readings}. These answers come from a device still booting or from one \
+         whose system is restarting; which of the two was not read. Run the command \
+         again once it has booted; `smix sim boot --device {udid}` waits for an \
+         emulator adb lists"
     )]
     DeviceStarting {
         /// The app that was to start.

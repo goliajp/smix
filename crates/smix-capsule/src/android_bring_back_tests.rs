@@ -25,8 +25,9 @@ fn an_app_on_a_device_still_starting_is_not_said_to_lack_a_launcher() {
              android.intent.category.LAUNCHER example.app` answered exit 20 with \"cmd: \
              Can't find service: package\"; `dumpsys user` answered \"Can't find service: \
              user\"; `dumpsys package example.app` answered \"Can't find service: package\". \
-             The device is still booting, or its system is restarting. Run the command \
-             again once it has booted; `smix sim boot --device emulator-6620` waits for an \
+             These answers come from a device still booting or from one whose system is \
+             restarting; which of the two was not read. Run the command again once it has \
+             booted; `smix sim boot --device emulator-6620` waits for an \
              emulator adb lists"
         );
         return;

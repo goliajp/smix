@@ -93,8 +93,9 @@ async fn a_package_manager_that_answered_dead_object_and_nothing_else_is_a_devic
         error.to_string(),
         format!(
             "emulator-6554 has not finished starting, so how example.app is started could not be \
-             read: {}; `{PACKAGE}` answered {DEAD_OBJECT:?}. The device is still booting, or its \
-             system is restarting. Run the command again once it has booted; `smix sim boot \
+             read: {}; `{PACKAGE}` answered {DEAD_OBJECT:?}. These answers come from a device \
+             still booting or from one whose system is restarting; which of the two was not \
+             read. Run the command again once it has booted; `smix sim boot \
              --device emulator-6554` waits for an emulator adb lists",
             resolve_and_user("")
         )

@@ -61,8 +61,8 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
     match seen {
         Unanswering::Listed { serial, state } => format!(
             "{device_ref} names the AVD `{avd}`, whose emulator is on this machine and is \
-             not answering adb: adb lists {serial} as `{state}`, not `device`. It is still \
-             starting, restarting or shutting down. Run the command again once \
+             not answering adb: adb lists {serial} as `{state}`, not `device`. Whether it is \
+             starting, restarting or shutting down was not read. Run the command again once \
              `adb devices` lists {serial} as `device`."
         ),
         Unanswering::Unnamed {
@@ -91,8 +91,8 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
             );
             format!(
                 "{device_ref} names the AVD `{avd}`, whose emulator process is running \
-                 ({started}) and adb lists no device for it. It is still starting, or its \
-                 system is restarting and has left adb. Run the command again once \
+                 ({started}) and adb lists no device for it. Whether it is starting, \
+                 restarting or shutting down was not read. Run the command again once \
                  `adb devices` lists it as `device`."
             )
         }

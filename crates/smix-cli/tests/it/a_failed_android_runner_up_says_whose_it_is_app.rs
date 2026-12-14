@@ -164,8 +164,9 @@ fn the_package_manager_is_starting() -> Said {
         "{EMULATOR} has not finished starting, so how com.example.app is started could not be \
          read: `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER \
          com.example.app` answered \"No activity found\"; `dumpsys user` answered nothing; \
-         `dumpsys package com.example.app` answered nothing. The device is still booting, or \
-         its system is restarting. Run the command again once it has booted; `smix sim boot \
+         `dumpsys package com.example.app` answered nothing. These answers come from a device \
+         still booting or from one whose system is restarting; which of the two was not read. \
+         Run the command again once it has booted; `smix sim boot \
          --device {EMULATOR}` waits for an emulator adb lists"
     );
     bring_forward("up-app-starting", &arms, says)
