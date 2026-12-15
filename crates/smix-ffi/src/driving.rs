@@ -9,10 +9,12 @@
 //! reqwest, so a UDL-declared async fn here would be polled with no reactor
 //! and panic at runtime, with nothing to catch it at compile time.
 
+mod cancel;
 mod error;
 
 use std::sync::Arc;
 
+use cancel::until_cancelled;
 pub use error::DriveError;
 use error::{refused, unencoded};
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
@@ -60,28 +62,6 @@ impl CancelToken {
 #[derive(uniffi::Object)]
 pub struct SmixDriver {
     client: BindingDriver,
-}
-
-/// Run `fut`, giving up if `token` is cancelled first.
-async fn until_cancelled<T, E>(
-    token: Option<Arc<CancelToken>>,
-    fut: impl std::future::Future<Output = Result<T, E>>,
-) -> Result<T, DriveError>
-where
-    DriveError: From<E>,
-{
-    match token {
-        None => fut.await.map_err(DriveError::from),
-        Some(token) => {
-            tokio::select! {
-                // Cancellation wins a tie: a caller who has said stop is not
-                // interested in an answer that arrived at the same moment.
-                biased;
-                () = token.inner.cancelled() => Err(DriveError::Cancelled),
-                result = fut => result.map_err(DriveError::from),
-            }
-        }
-    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]
