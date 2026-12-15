@@ -92,9 +92,9 @@ crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledgers could not be read afterwards: {e}")),	the ledgers could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(still))	Verified::differs(	{} of the {} ledger(s) deleted are still listed
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(ended.into())	Verified::differs(	{ended} runner row(s) whose process has ended are still in a ledger they were deleted from
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	{id}'s ledger could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	the registry could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	{n} of the {} thing(s) moved are not in this machine's books
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	{id}'s ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	the registry could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	{n} of the {} thing(s) moved are not in this machine's books
 crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::unread(why)),	The simulator did not report the lock state after pressing the button.
 crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	The simulator still reported unlocked after pressing the button.
 crates/smix-cli/src/lock_cmd.rs	differs	D	device	from crates/smix-cli/src/lock_cmd.rs::still_up_said	StillUp::Reads(r, read) => Unverified::differs(	{r} 5 s after being put to sleep

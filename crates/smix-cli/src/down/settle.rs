@@ -245,11 +245,11 @@ mod tests {
         );
 
         let mut android = vec![CleanupAction::ShutdownSim {
-            udid: "emulator-5554".into(),
+            udid: "emulator-6554".into(),
         }];
         assert!(defer_simulator_shutdown(&mut android).is_empty());
         assert!(
-            matches!(android.as_slice(), [CleanupAction::ShutdownSim { udid }] if udid == "emulator-5554")
+            matches!(android.as_slice(), [CleanupAction::ShutdownSim { udid }] if udid == "emulator-6554")
         );
     }
 

@@ -127,7 +127,8 @@ crates/smix-cli/src/sim_create.rs	image_dir	index	&& parts[0] == "system-images"
 crates/smix-cli/src/sim_guard.rs	sim_verb_supports	unreachable!	| SimAction::Openurl { .. } => unreachable!("answered by the platform table"),	table_action_of answers Some for these variants, so the platform-table branch above returned before this match
 crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["avdUnread"] = why.into();	row is the json object built a few lines above; a missing key is added, never read
 crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["formFactor"] = form.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
-crates/smix-cli/src/sim_list.rs	cmd_sim_list_registered	index	row["runnerBundlePrefix"] = prefix.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
+crates/smix-cli/src/sim_list/registered.rs	cmd_sim_list_registered	index	row["runnerBundlePrefix"] = prefix.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
+crates/smix-cli/src/destructive_consent.rs	checkout_device_id	index	let row = &view.registry.sims()[&alias];	resolve_ref selected the alias from this same immutable registry view
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 's')) => span(&t[..i], 1),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'm')) => span(&t[..i], 60),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'h')) => span(&t[..i], 3600),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
@@ -182,7 +183,7 @@ crates/smix-capsule/src/runner_android.rs	get_body	index	raw.extend_from_slice(&
 crates/smix-capsule/src/runner_android.rs	arrived	index	let Some(declared) = content_length(&raw[..head]) else {	find_header_end answers an offset within raw
 crates/smix-capsule/src/runner_android.rs	runner_view_is_current	index	let Ok(doc) = serde_json::from_str::<serde_json::Value>(&body[start..]) else {	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/runner_log.rs	tail	index	all[start..].join("\n")	the start is len.saturating_sub(n), never past the end
-crates/smix-capsule/src/runner_view/survey.rs	survey	index	Some(b'p') => pid = line[1..].parse().ok(),	the first byte is b'p' (ASCII), so [1..] is in bounds and on a boundary
+crates/smix-capsule/src/runner_view/survey.rs	survey_with_session_starts	index	Some(b'p') => pid = line[1..].parse().ok(),	the first byte is b'p' (ASCII), so [1..] is in bounds and on a boundary
 crates/smix-capsule/src/signing.rs	common_name	index	let rest = &line[start..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/signing.rs	common_name	index	Some(rest[..end].to_string())	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/signing.rs	subject_ou	index	let rest = &subject[at..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary

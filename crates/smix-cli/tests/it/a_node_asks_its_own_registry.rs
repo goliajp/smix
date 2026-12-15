@@ -32,7 +32,7 @@ fn opt_in(host: &Host) {
 }
 
 /// Lay `node` out as a prepared checkout, and reach it from `host`.
-fn reach(host: &Host, node: &Host) {
+fn reach(host: &Host, node: &Host, adb_port: u16, runner_port: u16) {
     let repo = node.dir.path().join("repo");
     let built = repo.join("target/release");
     std::fs::create_dir_all(&built).expect("the node's checkout");
@@ -44,7 +44,7 @@ fn reach(host: &Host, node: &Host) {
         std::fs::write(dir.join("wipe.yaml"), &flow).expect("a flow file");
     }
     let roster = format!(
-        "nodes:\n  - name: far\n    host: far\n    repo: {}\n    runnerPort: 1\n    \
+        "nodes:\n  - name: far\n    host: far\n    repo: {}\n    runnerPort: {runner_port}\n    \
          devices: [{{ device: {PHONE}, platform: android }}]\n",
         repo.display()
     );
@@ -57,8 +57,9 @@ fn reach(host: &Host, node: &Host) {
         &format!(
             "#!/bin/sh\n\
              SMIX_MACHINE_DIR='{machine}' HOME='{machine}' ANDROID_HOME='{sdk}'\n\
+             ANDROID_ADB_SERVER_PORT='{adb_port}'\n\
              PATH='{sdk}/platform-tools':\"$PATH\"\n\
-             export SMIX_MACHINE_DIR HOME ANDROID_HOME PATH\n\
+             export SMIX_MACHINE_DIR HOME ANDROID_HOME ANDROID_ADB_SERVER_PORT PATH\n\
              exec sh -c \"$4\"\n",
             machine = node.machine.display(),
             sdk = sdk.display(),
@@ -70,7 +71,9 @@ fn reach(host: &Host, node: &Host) {
 fn a_consent_on_this_machine_allows_nothing_on_the_node() {
     let here = machine("node-here");
     let node = machine("node-there");
-    reach(&here, &node);
+    let adb_port = super::nobody_listens::nobody_listens();
+    let runner_port = super::nobody_listens::nobody_listens();
+    reach(&here, &node, adb_port.port(), runner_port.port());
     opt_in(&here);
     let line = ["run", "wipe.yaml", "--nodes", "nodes.yaml", "--json"];
 

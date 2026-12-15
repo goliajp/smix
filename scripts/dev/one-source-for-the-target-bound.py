@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 50
+COUNT = 51
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -75,7 +75,7 @@ PLACES = [
      "how long touch exploration takes to switch, a device setting"),
     ("crates/smix-authoring-propose/src/lib.rs", '\\"timeout_ms\\": 5000',
      "an example step in a prompt"),
-    ("crates/smix-capsule/src/reconcile.rs", "if exited_within(proc.pid, Duration::from_secs(5)",
+    ("crates/smix-capsule/src/reconcile/process.rs", "if exited_within(proc.pid, Duration::from_secs(5)",
      "how long a signalled port forward takes to exit"),
     ("crates/smix-capsule/src/reconcile/supervisor.rs", "if exited_within(proc.pid, Duration::from_secs(5)",
      "how long a signalled supervisor takes to exit"),
@@ -83,6 +83,8 @@ PLACES = [
      "how long a runner session probe may stay silent"),
     ("crates/smix-capsule/src/runner/ios_down.rs", "Deadline::after(std::time::Duration::from_secs(5))",
      "how long a signalled supervisor takes to exit"),
+    ("crates/smix-capsule/src/runner/ios_down/tests/refusals.rs", "Deadline::after(std::time::Duration::from_secs(5))",
+     "how long a teardown fixture waits to read its child's identity after exec"),
     ("crates/smix-capsule/src/runner_stop.rs", "if gone_within(pid, Duration::from_secs(5)",
      "how long a signalled runner takes to exit"),
     ("crates/smix-cli/src/act.rs", "--timeout-ms 5000",

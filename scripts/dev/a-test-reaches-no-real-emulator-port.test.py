@@ -136,6 +136,9 @@ expect("a call that asks the adb server, two functions down",
        run(adb_crate(ASKS, "AdbClient::new().live_devices()")), 1,
        ["crates/smix-adb/tests/t.rs: does not name ANDROID_ADB_SERVER_PORT: calls live_devices, which reaches adb",
         "crates/smix-adb/tests/t.rs: does not name ANDROID_HOME: calls live_devices, which reaches adb"])
+expect("source matcher patterns printed as data do not call adb",
+       run(adb_crate(ASKS, '("AdbClient::new(", ".live_devices(", "env_clear()", r#"adb_path()"#)')), 0,
+       ["clean"])
 expect("a call that asks the adb server, with the server's port alone",
        run(adb_crate(ASKS, 'AdbClient::new().live_devices(); set("ANDROID_ADB_SERVER_PORT")')), 1,
        ["does not name ANDROID_HOME: calls live_devices, which reaches adb"])

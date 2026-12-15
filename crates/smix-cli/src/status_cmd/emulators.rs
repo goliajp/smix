@@ -152,7 +152,7 @@ mod tests {
             adb("R0000000001", "device"),
             adb("emulator-6554", "device"),
             adb("emulator-6556", "offline"),
-            adb("192.0.2.1:5555", "device"),
+            adb("192.0.2.1:6555", "device"),
         ];
         assert_eq!(running(Ok(listed)), (vec!["emulator-6554".into()], None));
         // a machine with no adb runs none

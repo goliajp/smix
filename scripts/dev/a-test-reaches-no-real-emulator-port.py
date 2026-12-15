@@ -100,8 +100,8 @@ def in_range(n: int) -> bool:
     return LOW <= n <= HIGH
 
 
-def without_comments(src: str) -> str:
-    """`src` with comments turned into spaces; strings and newlines kept."""
+def without_comments(src: str, *, keep_literals: bool = True) -> str:
+    """Replace comments and optionally literals with spaces, keeping newlines."""
     out, i, n = [], 0, len(src)
     while i < n:
         if src.startswith("//", i):
@@ -120,21 +120,25 @@ def without_comments(src: str) -> str:
             close = '"' + m.group(1)
             j = src.find(close, m.end())
             j = n if j < 0 else j + len(close)
-            out.append(src[i:j])
-            i = j
-            continue
+            if keep_literals:
+                out.append(src[i:j])
+                i = j
+                continue
         elif src[i] == '"':
             j = i + 1
             while j < n and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             j += 1
-            out.append(src[i:j])
-            i = j
-            continue
+            if keep_literals:
+                out.append(src[i:j])
+                i = j
+                continue
         elif src[i] == "'" and (m := re.compile(r"'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'").match(src, i)):
-            out.append(m.group(0))
-            i = m.end()
-            continue
+            j = m.end()
+            if keep_literals:
+                out.append(src[i:j])
+                i = j
+                continue
         else:
             out.append(src[i])
             i += 1
@@ -267,13 +271,14 @@ def unsteered(text: str, asking: tuple[dict[str, tuple[str, str]], dict[str, tup
               inside: bool) -> list[str]:
     """Why a file of test code must name the adb server's port and a stand-in SDK, when it does not.
     `asking` is read as from a client built `with_binary` when every client the file builds is."""
+    code = without_comments(text, keep_literals=False)
     started = [f"starts {m.group(1)}" for m in BINARY.finditer(text)]
-    started += ["clears the environment of a command"] * text.count("env_clear(")
-    every_with_binary = "AdbClient::with_binary(" in text and not re.search(r"AdbClient::(?!with_binary\b)\w+\(", text)
+    started += ["clears the environment of a command"] * code.count("env_clear(")
+    every_with_binary = "AdbClient::with_binary(" in code and not re.search(r"AdbClient::(?!with_binary\b)\w+\(", code)
     # a function the test defines itself shadows the one of smix-adb with its name
     calls = [name for name, found in asking[every_with_binary].items()
-             if re.search(found[inside], text) and not re.search(rf"\bfn\s+{name}\b", text)]
-    calls += ["adb_path"] * bool(RESOLVED.search(text))
+             if re.search(found[inside], code) and not re.search(rf"\bfn\s+{name}\b", code)]
+    calls += ["adb_path"] * bool(RESOLVED.search(code))
     out = []
     for variable in VARIABLES:
         named = text.count(variable)
