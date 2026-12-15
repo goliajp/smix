@@ -14,7 +14,7 @@ use serde::Serialize;
 use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 use crate::paced_fill::ReadBounds;
-use crate::typed_answer::{AskKeys, LEFT_OUT, TypedAnswer, without_runner_text};
+use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
 use crate::{HttpRunnerClient, RunnerTransportError};
 
 mod timed;
@@ -67,7 +67,7 @@ struct AtPoint {
 /// no focused field before any typing. Keep these two answers distinct.
 fn failed_input(
     e: RunnerTransportError,
-    secret: bool,
+    secrets: Option<(&str, Option<&str>)>,
 ) -> Result<TypedAnswer, RunnerTransportError> {
     const NO_FOCUSED_FIELD: &str = "no_focused_field";
     if let RunnerTransportError::NonSuccessStatus {
@@ -82,20 +82,21 @@ fn failed_input(
             return Ok(answer);
         }
         if answer.error.as_deref() == Some(NO_FOCUSED_FIELD)
-            && let Some(message) = answer.message
+            && let Some(mut message) = answer.message
         {
+            if let Some((text, reads)) = secrets {
+                for value in [Some(text), reads].into_iter().flatten() {
+                    message = smix_error::mask_declared_secret(&message, value);
+                }
+            }
             return Err(RunnerTransportError::RefusedNaming {
                 endpoint: endpoint.clone(),
                 kind: NO_FOCUSED_FIELD.to_string(),
-                saw: if secret {
-                    LEFT_OUT.to_string()
-                } else {
-                    message
-                },
+                saw: message,
             });
         }
     }
-    Err(without_runner_text(e, secret))
+    Err(without_runner_text(e, secrets.is_some()))
 }
 
 /// A set the runner did not say it did was typed. A runner older than
@@ -130,6 +131,7 @@ impl HttpRunnerClient {
         focus_waited: bool,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         let secret = ask.secret();
+        let secrets = secret.then_some((text, ask.expected()));
         let focus = if focus_waited {
             Duration::ZERO
         } else {
@@ -155,7 +157,7 @@ impl HttpRunnerClient {
             .await;
         let answer = match sent {
             Ok(answer) => answer,
-            Err(e) => return failed_input(e, secret),
+            Err(e) => return failed_input(e, secrets),
         };
         if answer.ok == Some(true) {
             set_was_done(method, answer.method.as_deref())?;

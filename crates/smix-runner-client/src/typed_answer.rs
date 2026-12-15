@@ -122,6 +122,11 @@ impl<'a> AskKeys<'a> {
         self.secret
     }
 
+    /// What the caller says a rewriting field will hold.
+    pub(crate) fn expected(&self) -> Option<&'a str> {
+        self.reads
+    }
+
     /// What the focus bound adds to a wait that does not already hold it.
     pub(crate) fn focus_bound(&self) -> std::time::Duration {
         std::time::Duration::from_millis(self.focus_bound_ms.unwrap_or(0))

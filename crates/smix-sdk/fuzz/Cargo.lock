@@ -1101,6 +1101,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "smix-error",
  "smix-input",
  "smix-runner-wire",
  "smix-screen",

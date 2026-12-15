@@ -16,6 +16,7 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
+smix-error.workspace = true
 smix-timing.workspace = true
 smix-screen.workspace = true
 smix-selector.workspace = true
