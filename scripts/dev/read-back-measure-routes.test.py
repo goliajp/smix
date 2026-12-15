@@ -8,15 +8,12 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-# everything this script makes goes under one directory, removed when it ends
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-routes-test-")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-routes-b.sh")
 BOOT_LIB = os.path.join(HERE, "lib", "read-back-measure-boot.sh")
-# not shaped like a serial adb hands out: only the stand-in ever sees it
 SERIAL = "stand-in-serial-0733"
-# smix's real answers from an emulator, printed by the stand-in smix
 FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
 # a field is `value at later after` in $W/f_<id>: it reads `later` from
@@ -40,7 +37,7 @@ turns=300
 [ ! -e "$W/early" ] || turns=-1
 """
 
-# the field and window-size watches share the fixture's clock, advanced between reads
+# watched stand-in changes use a clock advanced between reads
 FIELD_TIME = r"""for fn in m3_clear m3_input m3_size resize_back now_ms pause_ms; do
   eval "kept_$(declare -f "$fn")"
 done
@@ -73,12 +70,21 @@ m3_clear() { with_field_clock kept_m3_clear "$@"; }
 m3_input() { with_field_clock kept_m3_input "$@"; }
 m3_size() { with_field_clock kept_m3_size "$@"; }
 resize_back() { local -x FIELD_RESTORE=1; kept_resize_back "$@"; }
+eval "fixture_$(declare -f watch_after)"
+watch_after() {
+  if [[ "$1" == M3-3-* ]]; then
+    local -x FIELD_CLOCK="$W/ime-clock" IME_WATCH_START=$((ENDED_MS + 1))
+    local -x IME_CONTROL="${TURN_BACK:-}"
+    printf '%s\n' "$IME_WATCH_START" > "$FIELD_CLOCK"
+  fi
+  fixture_watch_after "$@"
+}
 # In M2 the keyboard follows the explicit raise and hide used to test the count.
 eval "fixture_$(declare -f measure_m2_android)"
 measure_m2_android() { local -x M2_KEEP_HIDDEN=1; fixture_measure_m2_android "$@"; }
 """
 
-# `front` and `kbd` record the state and when it changed; both turn back after 300 ms in the bouncing world
+# `front` and `kbd` record the state and when it changed
 ADB = r"""#!/bin/sh
 echo "$*" >> "$W/adb.log"
 . "$W/world.sh"
@@ -162,7 +168,9 @@ CURL = r"""#!/bin/sh
 . "$W/world.sh"
 node() { printf '{"identifier":"%s","text":"%s","bounds":{"x":0,"y":%s,"w":200,"h":50},"children":[]},' "$@"; }
 read -r k at < "$W/kbd"
-if [ "$WORLD" = bounce ] && [ -z "${M2_KEEP_HIDDEN:-}" ] && [ "$k" = down ] && [ $((now - at)) -gt "$turns" ]; then k=up; fi
+at=${IME_WATCH_START:-$at}
+if [ "$WORLD" = bounce ] && [ -z "${M2_KEEP_HIDDEN:-}" ] && [ -z "${IME_CONTROL:-}" ] &&
+   [ "$k" = down ] && [ $((now - at)) -gt "$turns" ]; then k=up; fi
 [ "$WORLD" != deaf ] || k=down
 case "$*" in
   */windows) t=1; [ "$k" = up ] && t=2
@@ -298,26 +306,23 @@ def rounds_no_read_gave_a_value() -> None:
 
 
 def each_keyboard_round_says_where_it_started() -> None:
-    # the keyboard put down before every round whatever the last one left, read again between the raise and the
-    # hide, and the back key read from the runner's log
     out, _ = drive("bounce", "routes_up && m3_hides", MEASURE_ROUNDS="2")
     runs = [l for l in lines(out, "MEASURE M3-3 run=") if "run=control" not in l]
     assert [l.split()[2:4] for l in runs] == [["run=1", "variant=at-once"], ["run=2", "variant=at-once"],
                                               ["run=1", "variant=up-1s"], ["run=2", "variant=up-1s"]], out.stdout
     for run in runs:
         assert " start=down raised=up " in run and " back_key=pressed " in run, run
+        assert " first=down asked=down asked_ms=0 left_ms=350 left_to=up " in run, run
         waited = int(re.search(r" raise_to_hide_ms=(\d+) ", run)[1])
         assert (waited >= 1000) == ("variant=up-1s" in run), run
         # the clock the job's other lines use, and how long after the answer the first read was back
         assert re.search(r" answered_at_ms=1[0-9]{12} answer_to_first_read_ms=[1-9]\d* ", run), run
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
 
-    # a key that used the whole limit up leaves no time for the wait after it: it was pressed all the same
     out, _ = drive("bounce", "routes_up && m3_hides", KEY_STAGE="stoppedBefore=keyboard-gone")
     runs = lines(out, "MEASURE M3-3 run=1 ")
     assert len(runs) == 2 and all(" back_key=pressed " in l for l in runs), runs
 
-    # the log's only line is the control's, and none is new since the last round's: the key is unread, and not the last round's
     out, _ = drive("bounce", "routes_up && m3_hides", LOG_ONCE="1")
     assert " back_key=unread " in lines(out, "MEASURE M3-3 run=1 ")[0], out.stdout
 
@@ -431,8 +436,6 @@ def main() -> int:
     assert len(lines(out, "MEASURE M3-3 run=")) == 4, out.stdout
     deaf += calls
 
-    # two M2 rounds whose second control is not counted: that round alone
-    # is unjudged, the first still judged
     out, calls = worlds[3].result()
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     assert len(lines(out, "MEASURE M2 round=1 control=counted judged=yes ")) == 1, out.stdout
@@ -468,9 +471,7 @@ def main() -> int:
                      out.stdout, re.M), out.stdout
     bounced += calls
 
-    # the clear lands 150 ms after an answer that said it was there, and
-    # stays: the round is undone before its first read, the moment the empty
-    # field came is kept, and the control still is judged
+    # The field cleared 150 ms after the answer, so the first read still saw the previous value.
     out, calls = worlds[5].result()
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     m34 = lines(out, "MEASURE M3-4 run=")
@@ -493,7 +494,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    # one check alone when named
     if len(sys.argv) > 1:
         globals()[sys.argv[1]]()
         sys.exit(0)
