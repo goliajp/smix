@@ -299,15 +299,7 @@ impl Driver for AndroidDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<crate::Cleared, ExpectationFailure> {
-        let ask = crate::TypedAsk::default();
-        if matches!(selector, Selector::Focused { .. }) {
-            return self.clear_focused_field("clear", None, &ask).await;
-        }
-        let ((nx, ny), rect) =
-            resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
-        let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
-        self.told("clear: focus tap failed", tapped).await?;
-        self.clear_focused_field("clear", Some(rect), &ask).await
+        self.clear_input(selector, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

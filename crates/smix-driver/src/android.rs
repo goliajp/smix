@@ -27,7 +27,7 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{resolve_selector, resolve_selector_all};
 
 use crate::Orientation;
-use crate::android_aim::{resolve_aimed, resolve_rect_with_implicit_wait};
+use crate::android_aim::resolve_aimed;
 use crate::android_input::{Entry, foreground_failure};
 use crate::android_notes::dispatch_unsupported_err;
 use crate::traits::{Driver, Platform};

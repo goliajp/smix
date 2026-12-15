@@ -5,12 +5,28 @@ use std::time::Duration;
 use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_runner_client::IncludeScope;
+use smix_runner_wire::typed::{Tapped, words_of};
 use smix_screen::{A11yNode, Rect, Role};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
+
+pub(crate) type FocusRect = (f64, f64, f64, f64);
+
+pub(crate) struct FieldAim {
+    pub(crate) point: (f64, f64),
+    pub(crate) rect: FocusRect,
+    pub(crate) identity: Option<Tapped>,
+}
+
+struct FieldGeometry {
+    screen: Rect,
+    bounds: Rect,
+    child: Option<Rect>,
+    identity: Option<Tapped>,
+}
 
 /// The element's own box, viewport-normalized, alongside its centre, once
 /// the element is there: looked for for `look_for`, zero being one look.
@@ -26,32 +42,58 @@ pub(super) async fn resolve_rect_with_implicit_wait(
     selector: &Selector,
     include: Option<IncludeScope>,
     look_for: Duration,
-) -> Result<((f64, f64), (f64, f64, f64, f64)), ExpectationFailure> {
-    let ((nx, ny, _), (frame, bounds, field), _) =
+) -> Result<FieldAim, ExpectationFailure> {
+    let ((nx, ny, _), geometry, _) =
         resolve_with(driver, selector, include, look_for, fill_geometry).await?;
+    let FieldGeometry {
+        screen: frame,
+        bounds,
+        child,
+        identity,
+    } = geometry;
     let rect = (
         (bounds.x - frame.x) / frame.w,
         (bounds.y - frame.y) / frame.h,
         bounds.w / frame.w,
         bounds.h / frame.h,
     );
-    let aim = field.map_or((nx, ny), |field| {
+    let point = child.map_or((nx, ny), |field| {
         (
             (field.x + field.w / 2.0 - frame.x) / frame.w,
             (field.y + field.h / 2.0 - frame.y) / frame.h,
         )
     });
-    Ok((aim, rect))
+    Ok(FieldAim {
+        point,
+        rect,
+        identity,
+    })
 }
 
 // a wrapper can name a field even when the wrapper's centre hits a label
-fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> (Rect, Rect, Option<Rect>) {
-    let field = if named.role == Some(Role::TextField) {
+fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
+    let child = if named.role == Some(Role::TextField) {
         None
     } else {
         sole_text_field(named).map(|field| field.bounds)
     };
-    (tree.bounds, named.bounds, field)
+    let words = words_of(
+        named.text.as_deref(),
+        named.role,
+        named.value.as_deref(),
+        named.placeholder_value.as_deref(),
+    );
+    let identity = Tapped::of(
+        named.identifier.as_deref().unwrap_or_default(),
+        named.label.as_deref().unwrap_or_default(),
+        words,
+    );
+    FieldGeometry {
+        screen: tree.bounds,
+        bounds: named.bounds,
+        child,
+        identity,
+    }
 }
 
 /// The one typeable descendant, when there is exactly one.

@@ -10,7 +10,7 @@
 //! field that still held it. A fill or clear prefers the match that takes
 //! text when one does.
 
-use smix_driver::Driver;
+use smix_driver::{Driver, looked::FOCUS_AFTER_TAP};
 use smix_screen::{A11yNode, Rect};
 
 use super::a_fill_whose_field_is_absent_types_nothing::{
@@ -93,6 +93,18 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
         "tapped at y={}, not the field",
         ny * 844.0
     );
+    let requests = asked(&server);
+    assert_eq!(count(&requests, "/fill"), 1, "{requests:?}");
+    let body = &requests
+        .iter()
+        .find(|(route, _)| route == "/fill")
+        .unwrap()
+        .1;
+    assert_eq!(
+        body["tapped"],
+        serde_json::json!({"identifier": "email", "label": "Email"})
+    );
+    assert_eq!(body["focusBoundMs"], FOCUS_AFTER_TAP.as_millis() as u64);
 }
 
 #[tokio::test]
@@ -134,6 +146,8 @@ async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus
     let fills: Vec<_> = asked.iter().filter(|(p, _)| p == "/fill").collect();
     assert_eq!(fills.len(), 1, "{asked:?}");
     assert_eq!(fills[0].1["selector"], serde_json::json!({"focused": true}));
+    assert!(!fills[0].1.as_object().unwrap().contains_key("tapped"));
+    assert!(!fills[0].1.as_object().unwrap().contains_key("focusBoundMs"));
     let tap_at = asked
         .iter()
         .position(|(p, _)| p == "/tap-at-norm-coord")

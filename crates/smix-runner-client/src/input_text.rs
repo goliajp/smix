@@ -261,6 +261,18 @@ impl HttpRunnerClient {
         ask: &TypedAsk,
         bounds: &ReadBounds,
     ) -> Result<TypedAnswer, RunnerTransportError> {
+        self.set_text_in_tapped(text, rect, ask, bounds, None).await
+    }
+
+    /// Set text in the field named by its box and the element tapped.
+    pub async fn set_text_in_tapped(
+        &self,
+        text: &str,
+        rect: (f64, f64, f64, f64),
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = InRect {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
         };
@@ -269,7 +281,7 @@ impl HttpRunnerClient {
             Method::SetText,
             field,
             bounds,
-            AskKeys::of(ask, None, bounds.focus),
+            AskKeys::of(ask, tapped, bounds.focus),
             true,
         )
         .await
