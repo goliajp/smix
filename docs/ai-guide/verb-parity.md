@@ -76,6 +76,10 @@ that is why.
 
 ## Lifecycle
 
+On a physical device of either platform, the steps here that clear something
+need `smix sim allow-destructive --device <device>` once; see
+[05 — CLI](05-cli.md).
+
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `launchApp` | ✅ | ✅ | `clearState`, `clearKeychain`, `arguments`, `permissions` |

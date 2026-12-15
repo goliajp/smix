@@ -1,5 +1,8 @@
 use super::*;
 
+mod recording_left;
+use recording_left::recording_left;
+
 /// Failure variants for a device-control invocation.
 ///
 /// `DeviceControl` is one trait across iOS and Android, and this is its error
@@ -162,6 +165,36 @@ pub enum DeviceControlError {
         /// nothing to take it.
         why: String,
     },
+    /// A physical device has not been opted in to what was asked, and it
+    /// was refused before anything was sent.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{why}")]
+    OptInMissing {
+        /// What was asked.
+        action: String,
+        /// The device, as it was addressed.
+        device: String,
+        /// The refusal, naming the command that lifts it.
+        why: String,
+    },
+    /// Whether a physical device has been opted in to what was asked could
+    /// not be read, so it was refused before anything was sent.
+    ///
+    /// Since smix 27.0.0.
+    #[error(
+        "whether {device} allows destructive actions could not be read from the device \
+         registry ({why}), and a physical device is left alone until that is known.\n\
+         Refused before anything was sent to it: {action}"
+    )]
+    OptInUnread {
+        /// What was asked.
+        action: String,
+        /// The device, as it was addressed.
+        device: String,
+        /// What stopped the reading.
+        why: String,
+    },
     /// The lock button was not pressed: the simulator's keyboard, which
     /// SimulatorKit gives this process, was not reached or did not take it.
     ///
@@ -239,17 +272,6 @@ pub enum DeviceControlError {
         /// Suggested minimum delay before the next attempt.
         retry_after: Duration,
     },
-}
-
-/// What became of a recording the ledger does not name.
-fn recording_left(stopped: &Result<(), String>, pid: Option<u32>) -> String {
-    match stopped {
-        Ok(()) => "stopped it again rather than leave one nobody finds".into(),
-        Err(stop) => {
-            let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
-            format!("stopping it failed: {stop}; pid {pid} still writes")
-        }
-    }
 }
 
 impl DeviceControlError {

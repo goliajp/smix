@@ -26,6 +26,6 @@ fn a_phone_registered_on_this_machine_is_a_phone_to_a_flow() {
     unsafe { std::env::set_var("SMIX_MACHINE_DIR", machine.path()) };
     assert_eq!(
         smix_adapter_maestro::registered_device(udid),
-        Some((DeviceKind::PhysicalIos, false))
+        smix_adapter_maestro::Registration::Registered(DeviceKind::PhysicalIos, false)
     );
 }

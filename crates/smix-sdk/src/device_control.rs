@@ -14,17 +14,6 @@ use std::path::Path;
 
 pub use crate::PermissionAction;
 
-/// The app a device has in front, as the device names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frontmost {
-    /// The package or bundle that owns what is on screen.
-    pub package: String,
-    /// The entry point inside it, spelled the way the platform spells
-    /// it — on Android that is the resumed activity, leading dot and
-    /// all, so it compares against what a manifest says.
-    pub activity: String,
-}
-
 /// One crash a device recorded. Re-exported from the adb layer so a
 /// caller holds one type whatever kind of device answered.
 pub use smix_adb::CrashReport;
@@ -33,10 +22,13 @@ pub use crate::permission_name::Permission;
 
 mod availability;
 mod commands;
+mod frontmost;
 mod levels;
+mod reasons;
 mod table;
+mod unanswered;
 mod verbs;
-pub use {availability::*, commands::*, levels::*, table::*, verbs::*};
+pub use {availability::*, commands::*, frontmost::*, levels::*, table::*, verbs::*};
 
 /// Sim/host control trait. The iOS impl wraps `xcrun simctl`; the
 /// Android impl wraps `adb`.
@@ -65,6 +57,28 @@ pub use {availability::*, commands::*, levels::*, table::*, verbs::*};
 pub trait DeviceControl: Send + Sync {
     /// Platform identifier. Returns `smix_driver::Platform`.
     fn platform(&self) -> smix_driver::Platform;
+
+    /// Whether `udid`, driven through this control, is a phone or tablet
+    /// somebody may be carrying rather than a simulator or an emulator.
+    ///
+    /// Since smix 27.0.0.
+    fn is_physical(&self, udid: &str) -> bool;
+
+    /// May `action`, one of [`crate::consent::asks`], be done to `udid`?
+    ///
+    /// A simulator and an emulator are never gated. A physical device is
+    /// asked about in the device registry, read when this is called, so a
+    /// consent taken back during a run stops the next action.
+    ///
+    /// # Errors
+    ///
+    /// The refusal: the device was not opted in, the registry could not be
+    /// read, or this kind of device has no such action.
+    ///
+    /// Since smix 27.0.0.
+    fn allows(&self, udid: &str, action: &str) -> Result<(), DeviceControlError> {
+        crate::consent::judge(self, udid, action, &crate::consent::recorded)
+    }
 
     /// iOS-only escape hatch: downcast to `&SimctlClient` for legacy
     /// `App::simctl()` API surface. Android impl returns `None`.
@@ -140,13 +154,7 @@ pub trait DeviceControl: Send + Sync {
         _id: &str,
         _quiet: bool,
     ) -> Result<(), DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "set_animations_quiet",
-            -1,
-            "this device backend has not said whether it can quiet animations. \
-             Answering yes without doing anything would make the run that \
-             follows look deterministic when it is not.",
-        ))
+        Err(unanswered::animations())
     }
 
     /// Revoke every privacy permission the app has been granted.
@@ -194,13 +202,7 @@ pub trait DeviceControl: Send + Sync {
         _bundle_id: &str,
         _key: &str,
     ) -> Result<bool, DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "user-defaults-delete",
-            1,
-            "clearUserDefaults is not supported on this platform (iOS simulator only — \
-             Android SharedPreferences has no host-side per-key deletion; use clearAppData \
-             for a full store wipe)",
-        ))
+        Err(unanswered::user_defaults())
     }
 
     // === Lifecycle ancillary ===
@@ -351,11 +353,7 @@ pub trait DeviceControl: Send + Sync {
         _udid: &str,
         _orientation: smix_driver::Orientation,
     ) -> Result<(), DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "lay_for_orientation",
-            -1,
-            "this device has no motion sensor smix can set",
-        ))
+        Err(unanswered::lay_for_orientation())
     }
 
     /// Which app is in front, or `None` when nothing is.

@@ -1,7 +1,5 @@
 //! Which control drives a device, by its kind.
 
-use crate::load_registry;
-
 /// Whatever drives this kind of device.
 ///
 /// One place decides which tool addresses which kind. It was three
@@ -14,17 +12,8 @@ pub(crate) fn device_control_for(
     udid: &str,
 ) -> Box<dyn smix_sdk::device_control::DeviceControl> {
     use smix_simctl::registry::DeviceKind;
-    // A phone keeps its own state (clipboard, location, photos,
-    // animations) unless its row opts it in, as the flow path does.
-    let guarded = |inner: Box<dyn smix_sdk::device_control::DeviceControl>| {
-        let opted_in = load_registry()
-            .registry
-            .lookup(udid)
-            .is_some_and(|r| r.destructive_opt_in);
-        Box::new(smix_sdk::user_state::UserStateGuard::new(
-            inner, udid, opted_in,
-        ))
-    };
+    // the guard asks for a phone's opt-in, as the flow path does
+    let guarded = |inner| Box::new(smix_sdk::user_state::UserStateGuard::new(inner));
     match kind {
         DeviceKind::Simulator => Box::new(smix_sdk::ios_device::IosDeviceControl::new()),
         DeviceKind::Emulator => Box::new(smix_sdk::android_device::AndroidDeviceControl::new()),

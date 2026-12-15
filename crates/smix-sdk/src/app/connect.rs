@@ -10,7 +10,7 @@ impl App {
     pub fn new(driver: SimctlDriver, simctl: SimctlClient) -> Self {
         App {
             driver: Box::new(driver),
-            device: Box::new(IosDeviceControl::with_client(simctl)),
+            device: user_state::guarded(Box::new(IosDeviceControl::with_client(simctl))),
             udid: None,
             ledger: IssuedLedger::new(),
             assert_screenshot_strict: None,
@@ -30,14 +30,14 @@ impl App {
     /// target is physical hands in the client that can actually reach it.
     #[must_use]
     pub fn with_device_control(mut self, device: Box<dyn DeviceControl>) -> Self {
-        self.device = device;
+        self.device = user_state::guarded(device);
         self
     }
 
     pub fn new_with(driver: Box<dyn smix_driver::Driver>, device: Box<dyn DeviceControl>) -> Self {
         App {
             driver,
-            device,
+            device: user_state::guarded(device),
             udid: None,
             ledger: IssuedLedger::new(),
             assert_screenshot_strict: None,
@@ -275,7 +275,7 @@ impl App {
         })?;
         Ok(App {
             driver: Box::new(SimctlDriver::new(client)),
-            device: Box::new(IosDeviceControl::new()),
+            device: user_state::guarded(Box::new(IosDeviceControl::new())),
             udid: None,
             ledger: IssuedLedger::new(),
             assert_screenshot_strict: None,
@@ -305,7 +305,7 @@ impl App {
         );
         App {
             driver: Box::new(SimctlDriver::new(client)),
-            device: Box::new(IosDeviceControl::new()),
+            device: user_state::guarded(Box::new(IosDeviceControl::new())),
             udid: None,
             ledger: IssuedLedger::new(),
             assert_screenshot_strict: None,
@@ -340,7 +340,7 @@ impl App {
         })?;
         Ok(App {
             driver: Box::new(AndroidDriver::new(client)),
-            device: Box::new(AndroidDeviceControl::new()),
+            device: user_state::guarded(Box::new(AndroidDeviceControl::new())),
             udid: None,
             ledger: IssuedLedger::new(),
             assert_screenshot_strict: None,

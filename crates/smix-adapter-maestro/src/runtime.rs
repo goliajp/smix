@@ -141,7 +141,7 @@ mod sdk_app;
 mod steps;
 pub use app_like::*;
 pub(crate) use classes::*;
-use refused::cannot;
+use refused::{cannot, no_place_gesture};
 pub use report::*;
 
 // Adapter — dispatch state
@@ -299,7 +299,7 @@ fn parse_swipe_direction(s: &str) -> Result<SwipeDirection, RunError> {
 ///   2. `$SMIX_STD_SUBFLOWS/<name>.yaml`
 ///   3. `~/.local/share/smix/std/<name>.yaml` (install-local.sh target)
 ///   4. `<crate>/std/<name>.yaml` (source-tree default, for dev)
-fn resolve_std_subflow(name: &str, base_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn resolve_std_subflow(name: &str, base_dir: &Path) -> Option<PathBuf> {
     let file = name;
     let candidates = [
         base_dir.join("std").join(file),
@@ -395,7 +395,7 @@ fn not_yet_is_unseen(look: Result<bool, RunError>) -> Result<bool, RunError> {
 /// `undefined`, `null`, or a number equal to zero; true otherwise.
 /// Deliberately not [`crate::ExprValue::is_truthy`], which reads the
 /// string `"false"` as true.
-fn script_condition_holds(expanded: &str) -> bool {
+pub(crate) fn script_condition_holds(expanded: &str) -> bool {
     let v = expanded.trim();
     !(v.is_empty()
         || v.eq_ignore_ascii_case("false")

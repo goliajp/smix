@@ -113,6 +113,11 @@ pub trait AppLike: Send + Sync {
     ) -> Result<Vec<String>, ExpectationFailure>;
     /// Open a URL / deep link. Mirrors [`App::open_url`].
     async fn open_url(&self, url: &str) -> Result<(), ExpectationFailure>;
+    /// Open the URL on which the app wipes its own data. A backend that can
+    /// reach a physical device asks for its opt-in first, as
+    /// [`App::reset_app_data_at`] does; it has no default, since one that
+    /// opened the URL would leave such a backend never asking.
+    async fn reset_app_data_at(&self, url: &str) -> Result<(), ExpectationFailure>;
     /// Deliver the APNs payload at `apns_json_path` to `bundle_id`.
     /// Mirrors [`App::send_push`]; a backend that cannot says so.
     async fn send_push(
@@ -266,11 +271,7 @@ pub trait AppLike: Send + Sync {
         _nx: f64,
         _ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(cannot(
-            "double_tap_at_coord: this App has no coordinate double-tap. \
-                      The verb resolved a place and there is nothing here to act on \
-                      it with.",
-        ))
+        Err(no_place_gesture("double_tap_at_coord", "double-tap"))
     }
     /// Long-press a place. Mirrors [`App::long_press_at_coord`].
     /// Defaulted for the same reason as [`AppLike::double_tap_at_coord`].
@@ -280,11 +281,7 @@ pub trait AppLike: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(cannot(
-            "long_press_at_coord: this App has no coordinate long press. \
-                      The verb resolved a place and there is nothing here to act on \
-                      it with.",
-        ))
+        Err(no_place_gesture("long_press_at_coord", "long press"))
     }
     /// Tap one element several times, spaced on the event timeline.
     async fn tap_burst(

@@ -494,6 +494,35 @@ message with 26's text compares its first line instead. The exit code is
 the same. On Android, the result's `runnerLeft` (new in 27) is
 `{ "device", "unread" }` when the ledger did not read after the failure.
 
+### A flow that clears an app on a phone needs the phone's opt-in
+
+`smix sim uninstall` and `sim clear-data` have been refused on a physical
+device until `smix sim allow-destructive --device <device>`. A flow was not:
+`clearState` on a registered Android phone ran `pm clear`, and a forced
+reinstall uninstalled the app, with no consent given. In 27 the same consent is
+asked for whichever way the action comes, on an iPhone and on an Android phone.
+
+`smix run` exits 1 before its first step, with `cause: "flow"`, and names every
+step that needs it: `launchApp` with `clearState` or `clearKeychain`,
+`clearState`, `clearKeychain`, `clearAppData`, `clearUserDefaults`,
+`resetAppData`, and the steps that change the phone's own state
+(`setClipboard`, `pasteText` with a text, `copyTextFrom`, `setLocation`,
+`clearLocation`, `travel`, `addMedia`), which in 26 failed when they were
+reached. A step under a condition only the run can decide is refused when it
+is reached, with nothing sent to the phone.
+
+If the phone is one your tests may clear, allow it once; nothing else changes:
+
+```
+smix sim allow-destructive --device <device>
+```
+
+The consent is read when the action happens, not when the run starts, and one
+that cannot be read refuses, with `cause: "host"` and the registry file named,
+also when the device is given by a name that registry would hold. Simulators
+and emulators are not asked about. Nodes of `smix run --nodes` each need 27: an
+older smix on a node does not ask.
+
 ### A change that could not be confirmed exits 0
 
 In 26 a command that changed a device and then read something else back
@@ -1063,6 +1092,9 @@ an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
 | `PARSE_ERROR` | exit 2: YAML that does not parse | exit 4: the flow file is invalid, in any way |
 | `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
 | `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
+| `OPT_IN_REFUSED` | not written | exit 1: the physical device's opt-in was taken back, or could no longer be read, between two flows of one command, and the next flow needs it |
+| `REGISTRY_UNREADABLE` | not written | exit 1, `cause: host`: the device registry could no longer be read when a flow of the command began, and the device is neither an `emulator-*` serial nor a UDID `simctl` lists; nothing was sent to it |
+| `SIMCTL_UNANSWERED` | not written | exit 1, `cause: host`: `simctl` had to say whether the device is a simulator (the registry could not be read, or does not hold the device and the flow needs a phone's opt-in) and could not be asked; nothing was sent to it |
 | `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and did not let the run start (a `/health` that is not 2xx, a session it did not open) |
 | `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered, or a runner that had answered took a request and hung up without answering it, or refused the connection with its `/health` not answering healthy (2xx) within a second, before the first step or in a step (a step's failure was `EXPECTATION_FAILURE`) |
 | `SIGNAL` | exit 130, 143 | unchanged |
@@ -1239,6 +1271,37 @@ To match any payload, use `Step::TapAtPoint(..)`. When matching
 because the argument struct is non-exhaustive. Existing unit variants and
 variants that already had tuple payloads keep their Rust syntax. Flow authors
 can continue using their existing YAML and serialized steps.
+
+## Rust: a phone's consent
+
+`smix_sdk::App` asks for a physical device's opt-in before anything that takes
+data away or changes the owner's state, whatever `DeviceControl` it was built
+with. An `App` on a phone that nobody opted in gets
+`FailureCode::DriverError` with `cause: flow`, before the app is stopped:
+`uninstall`, `launch_fresh`, `launch_app_with_options`, `clear_app_data`,
+`clear_user_defaults`, `set_clipboard`, `set_location` and the rest. 26 asked
+only for the owner's state, and only where the CLI had wrapped the control.
+
+- `UserStateGuard::new(inner, device, opted_in)` is `UserStateGuard::new(inner)`
+  and reads the device registry at each action. A `bool` could not be taken
+  back during a run. A caller that keeps its consent elsewhere passes how to
+  read it: `UserStateGuard::reading(inner, |device| Consent::Given)`; the
+  closure is called for every action that asks. Give the guard to
+  `App::with_device_control` and the app uses that reading.
+- A type that implements `DeviceControl` adds `fn is_physical(&self, udid:
+  &str) -> bool`. `allows`, which asks for the consent, is provided.
+- `App::may(action)` asks without doing; `App::reset_app_data_at(url)` opens
+  the URL an app wipes itself on, and asks first.
+- A type that implements `smix_adapter_maestro::AppLike` adds `async fn
+  reset_app_data_at(&self, url: &str)`, which a `resetAppData` step calls. One
+  that cannot reach a physical device returns `self.open_url(url).await`; one
+  that can asks for the opt-in first, as `App::reset_app_data_at` does.
+- `DeviceControlError` gains `OptInMissing` and `OptInUnread`. The refusal of
+  a change to the owner's state was `NonZeroExit` with `cause: unknown`, and is
+  `OptInMissing` with `cause: flow`.
+
+A control used with neither an `App` nor a guard is not asked about: it carries
+out what it is told.
 
 ## Rust implementations of `Driver`
 

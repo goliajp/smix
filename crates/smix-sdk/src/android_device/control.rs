@@ -6,6 +6,10 @@ impl DeviceControl for AndroidDeviceControl {
         Platform::Android
     }
 
+    fn is_physical(&self, serial: &str) -> bool {
+        android_kind(serial).is_physical()
+    }
+
     async fn take_launch_note(&self, serial: &str) -> Option<String> {
         self.launch_notes.lock().await.remove(serial)
     }
@@ -301,44 +305,7 @@ impl DeviceControl for AndroidDeviceControl {
     /// or two, so this polls to a budget and reports what it last read
     /// when the budget runs out.
     async fn wake(&self, serial: &str) -> Result<(), DeviceControlError> {
-        use smix_adb::Wakefulness;
-
-        self.client
-            .wake(serial)
-            .await
-            .map_err(|e| adb_to_simctl_err(e, "input keyevent KEYCODE_WAKEUP"))?;
-        let budget = smix_driver::poll::Budget::new(WAKE_BUDGET);
-        let mut last;
-        loop {
-            let look = budget.look();
-            last = self
-                .client
-                .wakefulness(serial)
-                .await
-                .map_err(|e| adb_to_simctl_err(e, "dumpsys power"))?;
-            if last == Some(Wakefulness::Awake) {
-                return Ok(());
-            }
-            if budget.spent_by(look) {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
-        Err(DeviceControlError::non_zero_exit(
-            "wake",
-            -1,
-            format!(
-                "the screen did not come on within {:?}: dumpsys power last said {}",
-                WAKE_BUDGET,
-                match last {
-                    Some(w) => format!("mWakefulness={w:?}"),
-                    // Not the same as asleep, and saying so keeps a
-                    // caller from hunting a power problem that is
-                    // really a dump this could not read.
-                    None => "nothing it could read".to_string(),
-                }
-            ),
-        ))
+        self.wake_inner(serial).await
     }
 
     /// `svc power stayon`, then read the setting back and hold it

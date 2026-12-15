@@ -17,6 +17,7 @@ use smix_sdk::{
     App, AssertScreenshotOutcome, DeviceControl, DeviceControlError, HttpRunnerClient, Permission,
     PermissionAction, SimctlDriver,
 };
+use smix_simctl::registry::DeviceKind;
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
@@ -27,14 +28,19 @@ type Calls = Arc<Mutex<Vec<String>>>;
 /// so the test keeps a handle after the device moves into the `App`.
 pub(crate) struct RecordingDevice {
     calls: Calls,
+    kind: DeviceKind,
 }
 
 impl RecordingDevice {
     pub(crate) fn new() -> (Self, Calls) {
+        Self::of(DeviceKind::Simulator)
+    }
+    pub(crate) fn of(kind: DeviceKind) -> (Self, Calls) {
         let calls: Calls = Arc::new(Mutex::new(Vec::new()));
         (
             Self {
                 calls: Arc::clone(&calls),
+                kind,
             },
             calls,
         )
@@ -47,7 +53,17 @@ impl RecordingDevice {
 #[async_trait]
 impl DeviceControl for RecordingDevice {
     fn platform(&self) -> smix_driver::Platform {
-        smix_driver::Platform::Ios
+        match self.kind {
+            DeviceKind::Simulator | DeviceKind::PhysicalIos => smix_driver::Platform::Ios,
+            DeviceKind::Emulator | DeviceKind::PhysicalAndroid => smix_driver::Platform::Android,
+        }
+    }
+    fn is_physical(&self, _: &str) -> bool {
+        self.kind.is_physical()
+    }
+    // nobody opted a made-up phone in, and no test reads a registry to learn it
+    fn allows(&self, udid: &str, action: &str) -> Result<(), DeviceControlError> {
+        smix_sdk::consent::judge(self, udid, action, &|_| smix_sdk::consent::Consent::Missing)
     }
     async fn launch(&self, _udid: &str, _bundle_id: &str) -> Result<u32, DeviceControlError> {
         self.record("launch");
@@ -95,8 +111,22 @@ impl DeviceControl for RecordingDevice {
         self.record("clear_app_sandbox");
         Ok(())
     }
+    async fn user_defaults_delete(
+        &self,
+        _udid: &str,
+        _bundle_id: &str,
+        _key: &str,
+    ) -> Result<bool, DeviceControlError> {
+        self.record("user_defaults_delete");
+        Ok(true)
+    }
+    async fn set_animations_quiet(&self, _: &str, _: bool) -> Result<(), DeviceControlError> {
+        self.record("set_animations_quiet");
+        Ok(())
+    }
     async fn open_url(&self, _udid: &str, _url: &str) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("open_url");
+        Ok(())
     }
     async fn send_push(
         &self,
@@ -118,7 +148,8 @@ impl DeviceControl for RecordingDevice {
         unimplemented!()
     }
     async fn add_media(&self, _udid: &str, _paths: &[String]) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("add_media");
+        Ok(())
     }
     async fn location_set(
         &self,
@@ -126,7 +157,8 @@ impl DeviceControl for RecordingDevice {
         _lat: f64,
         _lon: f64,
     ) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("location_set");
+        Ok(())
     }
     async fn location_start(
         &self,
@@ -134,10 +166,12 @@ impl DeviceControl for RecordingDevice {
         _points: &[(f64, f64)],
         _speed_mps: Option<f64>,
     ) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("location_start");
+        Ok(())
     }
     async fn location_clear(&self, _udid: &str) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("location_clear");
+        Ok(())
     }
     async fn set_permission(
         &self,
@@ -146,7 +180,8 @@ impl DeviceControl for RecordingDevice {
         _permission: Permission,
         _action: PermissionAction,
     ) -> Result<(), DeviceControlError> {
-        unimplemented!()
+        self.record("set_permission");
+        Ok(())
     }
     async fn start_recording(
         &self,

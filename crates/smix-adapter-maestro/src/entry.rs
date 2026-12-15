@@ -14,6 +14,10 @@ pub(crate) use step_summary::summarize_step;
 
 mod prepare;
 use prepare::*;
+mod registered;
+pub use registered::{Registration, registered_device};
+mod seen;
+use seen::*;
 mod report;
 use report::*;
 pub use report::{StoppedAt, parse_error_exit, unstarted_report};
@@ -30,7 +34,7 @@ pub enum FlowPlatform {
 }
 
 impl FlowPlatform {
-    fn to_driver(self) -> DriverPlatform {
+    pub(crate) fn to_driver(self) -> DriverPlatform {
         match self {
             Self::Ios => DriverPlatform::Ios,
             Self::Android => DriverPlatform::Android,
@@ -166,23 +170,12 @@ pub struct FlowArgs {
     pub launch_fresh_force_reinstall: Option<bool>,
 }
 
-/// What kind of device `udid` is registered as, and whether it was opted
-/// in to having its own state changed; `None` when it is not registered.
-///
-/// It decides whether a flow reaches the device through its platform's
-/// device tooling or a phone's, and whether steps that change the user's
-/// own state (clipboard, location, photos, animations) may run on it.
-pub fn registered_device(udid: &str) -> Option<(smix_simctl::registry::DeviceKind, bool)> {
-    let cwd = std::env::current_dir().ok()?;
-    let host = smix_target::Host::open(&cwd);
-    let row = host.registered(udid)?;
-    Some((row.kind, row.destructive_opt_in))
-}
-
 /// Run a flow file end-to-end; the [`ExitCode`] goes straight back from
 /// `main`:
 /// - 0  success
-/// - 1  a flow file, or one it names, could not be read
+/// - 1  a flow file, or one it names, could not be read; a physical
+///   device not opted in to what the flow does (`smix sim
+///   allow-destructive`), or whose opt-in could not be read
 /// - 2  no app to open, or an apps config that could not be used
 /// - 3  a step failed at runtime
 /// - 4  the flow file is invalid

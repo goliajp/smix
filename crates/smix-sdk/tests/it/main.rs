@@ -1,5 +1,7 @@
+mod a_bare_control_is_a_known_place;
 mod a_bound_is_all_of_the_looking;
 mod a_copy_looks_for_its_source;
+mod a_destructive_action_asks_first;
 mod a_device_lease_is_held_and_given_back;
 mod a_focused_fill_says_what_to_do;
 mod a_gesture_is_given_its_bound;
@@ -16,6 +18,7 @@ mod a_turn_says_what_the_device_read;
 mod absence_needs_a_look;
 mod animation_scale_parse;
 mod app;
+mod app_methods_that_ask;
 mod assert_screenshot_smoke;
 mod backpressure_keeps_its_name;
 mod issued_ledger;

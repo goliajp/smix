@@ -266,6 +266,9 @@ impl AppLike for MockApp {
     async fn open_url(&self, _url: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
+    async fn reset_app_data_at(&self, _url: &str) -> Result<(), ExpectationFailure> {
+        Ok(())
+    }
     async fn send_push(&self, _bundle_id: &str, _apns: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }

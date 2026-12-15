@@ -26,6 +26,8 @@ const IMPLEMENTED: &[&str] = &[
     // Metadata, not an action on the device.
     "platform",
     "as_ios_simctl",
+    "is_physical",
+    "allows",
     "recording_pid",
     // answered by the trait's default: a phone's launch cannot be
     // told apart from a finished one

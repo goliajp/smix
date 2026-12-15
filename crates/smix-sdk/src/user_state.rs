@@ -6,14 +6,16 @@
 //! is using that day — the clipboard reaches their other devices on the
 //! same account — and every one outlives the test that did it. On a
 //! simulator or emulator they are the test's to change. On a registered
-//! phone they need the same one-time opt-in as erasing it:
-//! `smix sim allow-destructive --device <device>`.
+//! phone they need the same opt-in as erasing an app on it, which
+//! [`UserStateGuard`] asks for too: `smix sim allow-destructive --device
+//! <device>`.
 
 use std::path::Path;
 
 use async_trait::async_trait;
 use smix_simctl::{DeviceControlError, SimctlClient};
 
+use crate::consent::{Consent, ReadConsent};
 use crate::device_control::{CrashReport, DeviceControl, Frontmost, Permission, PermissionAction};
 
 /// The actions that change what the device's user sees outside the app.
@@ -26,49 +28,60 @@ pub const USER_STATE_ACTIONS: [&str; 6] = [
     "location_clear",
 ];
 
-/// A physical device's control, refusing [`USER_STATE_ACTIONS`] unless the
-/// device was opted in. Everything else is passed through as it is.
+/// A device's control that asks for a physical device's opt-in before
+/// every action [`crate::consent::asks`] names, and passes the rest through.
+/// A simulator and an emulator are not asked about.
+///
+/// [`crate::App`] puts its control behind one, so an app driven through it
+/// is covered whoever built the control; a caller that uses a control
+/// without an `App` wraps it.
 pub struct UserStateGuard {
     inner: Box<dyn DeviceControl>,
-    device: String,
-    opted_in: bool,
+    read: Option<Box<ReadConsent>>,
 }
 
 impl UserStateGuard {
-    /// Guard `inner`, which drives the physical device `device`.
-    /// `opted_in` is whether the device's registry row allows destructive
-    /// actions.
+    /// Guard `inner`, asking `inner` itself, which reads the device
+    /// registry unless it is a guard made by [`Self::reading`].
     #[must_use]
-    pub fn new(inner: Box<dyn DeviceControl>, device: &str, opted_in: bool) -> Self {
-        Self {
-            inner,
-            device: device.to_string(),
-            opted_in,
-        }
+    pub fn new(inner: Box<dyn DeviceControl>) -> Self {
+        Self { inner, read: None }
     }
 
-    fn may_change(&self, action: &str) -> Result<(), DeviceControlError> {
-        if self.opted_in {
-            return Ok(());
+    /// Guard `inner` with a consent kept somewhere other than the device
+    /// registry. `read` is called for every action that asks.
+    #[must_use]
+    pub fn reading(
+        inner: Box<dyn DeviceControl>,
+        read: impl Fn(&str) -> Consent + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            inner,
+            read: Some(Box::new(read)),
         }
-        Err(DeviceControlError::non_zero_exit(
-            action,
-            -1,
-            format!(
-                "{action} would change {device}'s own state — its clipboard, location, \
-                 photo library or animations — which the person using it keeps after \
-                 the test. A registered phone allows that only once it is opted in: \
-                 smix sim allow-destructive --device {device}",
-                device = self.device
-            ),
-        ))
     }
+}
+
+// every `App` asks for a phone's opt-in, whatever control it was given
+pub(crate) fn guarded(control: Box<dyn DeviceControl>) -> Box<dyn DeviceControl> {
+    Box::new(UserStateGuard::new(control))
 }
 
 #[async_trait]
 impl DeviceControl for UserStateGuard {
     fn platform(&self) -> smix_driver::Platform {
         self.inner.platform()
+    }
+
+    fn is_physical(&self, udid: &str) -> bool {
+        self.inner.is_physical(udid)
+    }
+
+    fn allows(&self, udid: &str, action: &str) -> Result<(), DeviceControlError> {
+        match &self.read {
+            Some(read) => crate::consent::judge(&*self.inner, udid, action, read.as_ref()),
+            None => self.inner.allows(udid, action),
+        }
     }
 
     fn as_ios_simctl(&self) -> Option<&SimctlClient> {
@@ -104,15 +117,17 @@ impl DeviceControl for UserStateGuard {
     }
 
     async fn uninstall(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
+        self.allows(udid, "uninstall")?;
         self.inner.uninstall(udid, bundle_id).await
     }
 
     async fn keychain_reset(&self, udid: &str) -> Result<(), DeviceControlError> {
+        self.allows(udid, "keychain_reset")?;
         self.inner.keychain_reset(udid).await
     }
 
     async fn set_animations_quiet(&self, id: &str, quiet: bool) -> Result<(), DeviceControlError> {
-        self.may_change("set_animations_quiet")?;
+        self.allows(id, "set_animations_quiet")?;
         self.inner.set_animations_quiet(id, quiet).await
     }
 
@@ -121,6 +136,7 @@ impl DeviceControl for UserStateGuard {
         udid: &str,
         bundle_id: &str,
     ) -> Result<(), DeviceControlError> {
+        self.allows(udid, "privacy_reset_all")?;
         self.inner.privacy_reset_all(udid, bundle_id).await
     }
 
@@ -129,6 +145,7 @@ impl DeviceControl for UserStateGuard {
         udid: &str,
         bundle_id: &str,
     ) -> Result<(), DeviceControlError> {
+        self.allows(udid, "clear_app_sandbox")?;
         self.inner.clear_app_sandbox(udid, bundle_id).await
     }
 
@@ -138,6 +155,7 @@ impl DeviceControl for UserStateGuard {
         bundle_id: &str,
         key: &str,
     ) -> Result<bool, DeviceControlError> {
+        self.allows(udid, "user_defaults_delete")?;
         self.inner.user_defaults_delete(udid, bundle_id, key).await
     }
 
@@ -166,7 +184,7 @@ impl DeviceControl for UserStateGuard {
     }
 
     async fn pasteboard_set(&self, udid: &str, text: &str) -> Result<(), DeviceControlError> {
-        self.may_change("pasteboard_set")?;
+        self.allows(udid, "pasteboard_set")?;
         self.inner.pasteboard_set(udid, text).await
     }
 
@@ -175,12 +193,12 @@ impl DeviceControl for UserStateGuard {
     }
 
     async fn add_media(&self, udid: &str, paths: &[String]) -> Result<(), DeviceControlError> {
-        self.may_change("add_media")?;
+        self.allows(udid, "add_media")?;
         self.inner.add_media(udid, paths).await
     }
 
     async fn location_set(&self, udid: &str, lat: f64, lon: f64) -> Result<(), DeviceControlError> {
-        self.may_change("location_set")?;
+        self.allows(udid, "location_set")?;
         self.inner.location_set(udid, lat, lon).await
     }
 
@@ -190,12 +208,12 @@ impl DeviceControl for UserStateGuard {
         points: &[(f64, f64)],
         speed_mps: Option<f64>,
     ) -> Result<(), DeviceControlError> {
-        self.may_change("location_start")?;
+        self.allows(udid, "location_start")?;
         self.inner.location_start(udid, points, speed_mps).await
     }
 
     async fn location_clear(&self, udid: &str) -> Result<(), DeviceControlError> {
-        self.may_change("location_clear")?;
+        self.allows(udid, "location_clear")?;
         self.inner.location_clear(udid).await
     }
 
@@ -273,30 +291,27 @@ impl DeviceControl for UserStateGuard {
 mod tests {
     use super::*;
 
-    fn guarded(opted_in: bool) -> UserStateGuard {
-        // Refused before the inner control is asked, so no device is reached.
-        UserStateGuard::new(
-            Box::new(crate::ios_device::IosDeviceControl::new()),
-            "phone-1",
-            opted_in,
-        )
-    }
+    const PHONE: &str = "00000000-0000000000005AFE";
 
     #[tokio::test]
     async fn a_phone_not_opted_in_keeps_its_clipboard_and_location() {
-        let g = guarded(false);
+        // refused before devicectl is started, so no device is reached
+        let g = UserStateGuard::reading(
+            Box::new(crate::devicectl_device::DevicectlClient::new(PHONE)),
+            |_| Consent::Missing,
+        );
         let e = g
-            .pasteboard_set("phone-1", "x")
+            .pasteboard_set(PHONE, "x")
             .await
             .expect_err("written without an opt-in");
         assert!(
             e.to_string()
-                .contains("smix sim allow-destructive --device phone-1"),
+                .contains(&format!("smix sim allow-destructive --device {PHONE}")),
             "{e}"
         );
-        assert!(g.location_set("phone-1", 1.0, 2.0).await.is_err());
-        assert!(g.location_clear("phone-1").await.is_err());
-        assert!(g.add_media("phone-1", &["a.png".into()]).await.is_err());
+        assert!(g.location_set(PHONE, 1.0, 2.0).await.is_err());
+        assert!(g.location_clear(PHONE).await.is_err());
+        assert!(g.add_media(PHONE, &["a.png".into()]).await.is_err());
     }
 
     #[test]

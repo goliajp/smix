@@ -50,6 +50,13 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
     bundleId: com.acme.app               # optional; default = flow appId
 ```
 
+On a physical iPhone or Android phone, `clearState`, `clearKeychain` (as steps
+or under `launchApp`), `clearAppData`, `clearUserDefaults` and `resetAppData`
+need `smix sim allow-destructive --device <device>` once, as do the steps that
+change the phone's own state (`setClipboard`, `pasteText` with a text,
+`copyTextFrom`, `setLocation`, `clearLocation`, `travel`, `addMedia`). A flow
+with such a step is refused before its first step.
+
 ### Assertions (read-only checks; do not change app state)
 
 `assertNotVisible` waits up to 5 s for the element to leave. It passes

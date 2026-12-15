@@ -160,6 +160,9 @@ impl DeviceControl for Phone {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
     }
+    fn is_physical(&self, _: &str) -> bool {
+        true
+    }
     async fn launch(&self, _: &str, _: &str) -> Result<u32, DeviceControlError> {
         unreachable!()
     }

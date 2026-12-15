@@ -152,6 +152,9 @@ impl AppLike for SilentMockApp {
     async fn open_url(&self, _: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
+    async fn reset_app_data_at(&self, _: &str) -> Result<(), ExpectationFailure> {
+        Ok(())
+    }
     async fn system_popups(&self) -> Result<Vec<smix_sdk::SystemPopup>, ExpectationFailure> {
         Ok(Vec::new())
     }

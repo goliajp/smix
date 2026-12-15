@@ -264,7 +264,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // (dev-launcher cache, preserved keys) survives. Here,
                 // not in `App`, because the Metro log tail lives here;
                 // the reset counters count timeouts too.
-                self.app.open_url(url).await?;
+                self.app.reset_app_data_at(url).await?;
                 smix_store::telemetry::increment_reset_app_data_total();
                 match wait_for {
                     None => {}

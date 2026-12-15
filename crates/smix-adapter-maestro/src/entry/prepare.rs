@@ -134,51 +134,32 @@ async fn runner_version_said(port: u16) -> String {
 
 pub(super) async fn connect_runner(
     args: &FlowArgs,
+    seen: Option<Seen>,
     bundle_id: String,
-) -> Result<(App, Option<(DeviceKind, bool)>, String), Stopped> {
+) -> Result<(App, String), Stopped> {
     // 2. connect runner — iOS swift smix-runner OR Android Kotlin runner.
     //
     // A phone's sense and act go through the runner exactly like a
     // simulator's; its *device tooling* does not — `simctl` answers
     // "Invalid device" for a physical UDID, which is how the first full flow
     // ever run against one died on step 1's launchApp. Which world the
-    // device lives in is a registry fact, and this crate already depends on
-    // the registry — so it asks, rather than making every caller thread the
-    // answer through. The same row says whether the phone was opted in to
-    // having its own state changed (clipboard, location, photos,
-    // animations); without that, those steps are refused on it.
-    let registered = args.udid.as_deref().and_then(registered_device);
-    let guarded = |inner: Box<dyn smix_sdk::DeviceControl>, opted_in: bool| {
-        Box::new(smix_sdk::user_state::UserStateGuard::new(
-            inner,
-            args.udid.as_deref().unwrap_or_default(),
-            opted_in,
-        ))
-    };
+    // device lives in is a registry fact, read once for the flow before
+    // this. Whether the phone was opted in is not read here: the `App` asks
+    // when a step would change it.
     let app = match args.platform {
         FlowPlatform::Ios => App::connect_to_runner(args.runner_port, args.udid.as_deref())
             .await
-            .map(|app| match registered {
-                Some((smix_simctl::registry::DeviceKind::PhysicalIos, opted_in)) => {
+            .map(|app| match seen {
+                Some(Seen::Registered(DeviceKind::PhysicalIos)) => {
                     let udid = args.udid.as_deref().unwrap_or_default();
-                    app.with_device_control(guarded(
-                        Box::new(smix_sdk::devicectl_device::DevicectlClient::new(udid)),
-                        opted_in,
+                    app.with_device_control(Box::new(
+                        smix_sdk::devicectl_device::DevicectlClient::new(udid),
                     ))
                 }
                 _ => app,
             }),
         FlowPlatform::Android => {
-            App::connect_to_runner_android(args.runner_port, args.udid.as_deref())
-                .await
-                .map(|app| match registered {
-                    Some((smix_simctl::registry::DeviceKind::PhysicalAndroid, opted_in)) => app
-                        .with_device_control(guarded(
-                            Box::new(smix_sdk::android_device::AndroidDeviceControl::new()),
-                            opted_in,
-                        )),
-                    _ => app,
-                })
+            App::connect_to_runner_android(args.runner_port, args.udid.as_deref()).await
         }
     };
     let app = match app {
@@ -223,7 +204,7 @@ pub(super) async fn connect_runner(
             .with_launch_fresh_force_reinstall(args.launch_fresh_force_reinstall)
     };
     let app = configure(app);
-    Ok((app, registered, bundle_id))
+    Ok((app, bundle_id))
 }
 
 // Session lifecycle. On iOS `smix run` opens a runner-side session at
@@ -300,7 +281,7 @@ pub(super) async fn open_session(
 pub(super) async fn prepare_device(
     args: &FlowArgs,
     holder: &AppHolder,
-    registered: &Option<(DeviceKind, bool)>,
+    seen: Option<Seen>,
     bundle_id: &str,
 ) -> Result<bool, (Stopped, bool)> {
     // 3. Quieten the device's animations, unless asked not to, before the
@@ -312,11 +293,9 @@ pub(super) async fn prepare_device(
         args.udid.as_deref(),
         args.animations,
         matches!(
-            registered,
-            Some((
-                smix_simctl::registry::DeviceKind::PhysicalIos
-                    | smix_simctl::registry::DeviceKind::PhysicalAndroid,
-                _
+            seen,
+            Some(Seen::Registered(
+                DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid
             ))
         ),
     )

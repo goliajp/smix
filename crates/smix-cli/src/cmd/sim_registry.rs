@@ -285,8 +285,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                         println!("{alias}: destructive actions were already allowed");
                     } else {
                         println!(
-                            "{alias}: destructive actions allowed — \
-                         erase / uninstall / keychain-reset will now run on it"
+                            "{alias}: destructive actions allowed — commands, flows and the \
+                             SDK may now remove apps and their data from it and change its \
+                             clipboard, location and photo library"
                         );
                     }
                 }

@@ -822,6 +822,9 @@ impl AppLike for MockApp {
             .push(MockCall::OpenUrl(url.to_string()));
         Ok(())
     }
+    async fn reset_app_data_at(&self, url: &str) -> Result<(), ExpectationFailure> {
+        self.open_url(url).await
+    }
     async fn system_popups(&self) -> Result<Vec<smix_sdk::SystemPopup>, ExpectationFailure> {
         Ok(self.popups.lock().unwrap().clone())
     }

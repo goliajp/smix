@@ -1,5 +1,6 @@
 use crate::*;
 
+mod asking;
 mod stop;
 
 impl App {
@@ -79,6 +80,7 @@ impl App {
             })?
             .to_string();
         let udid = self.require_udid()?.to_string();
+        self.may("clear_app_sandbox")?;
         // Launch step waits for `.runningForeground`
         // before returning by default. Prevents the caller's next
         // step (or a batch-retry firing another clearAppData) from
@@ -199,18 +201,8 @@ impl App {
         launch_arguments: &[String],
     ) -> Result<Vec<String>, ExpectationFailure> {
         let udid = self.require_udid()?;
-        // Force the uninstall+install path? CLI-injected config wins; a
-        // non-CLI caller with no injection falls back to the
-        // SMIX_LAUNCH_FRESH_FORCE_REINSTALL env probe. Default is the
-        // in-place clear, which preserves the XCUITest binding and does
-        // not trip ReportCrash.
-        let force_reinstall = self.launch_fresh_force_reinstall.unwrap_or_else(|| {
-            std::env::var("SMIX_LAUNCH_FRESH_FORCE_REINSTALL")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false)
-        });
-        let (ops, mut warnings) =
-            plan_launch_fresh_calls_v2(clear_state, clear_keychain, app_path, force_reinstall);
+        let (ops, mut warnings) = self.planned_launch_fresh(clear_state, clear_keychain, app_path);
+        self.may_run(&ops)?;
         for op in &ops {
             match op {
                 LaunchFreshOp::Terminate => {
@@ -289,6 +281,9 @@ impl App {
         opts: &LaunchAppOptions,
     ) -> Result<Vec<String>, ExpectationFailure> {
         let udid = self.require_udid()?;
+        let app_path = opts.app_path.as_deref();
+        let (ops, _) = self.planned_launch_fresh(opts.clear_state, opts.clear_keychain, app_path);
+        self.may_run(&ops)?;
         let began = std::time::Instant::now();
         for (perm, action) in &opts.permissions {
             self.set_permission(&opts.bundle_id, *perm, *action).await?;
@@ -302,7 +297,7 @@ impl App {
                 &opts.bundle_id,
                 opts.clear_state,
                 opts.clear_keychain,
-                opts.app_path.as_deref(),
+                app_path,
                 &opts.arguments,
             )
             .await?

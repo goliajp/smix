@@ -24,6 +24,9 @@ impl DeviceControl for Device {
         // Android: nothing after the launch waits on a runner
         smix_driver::Platform::Android
     }
+    fn is_physical(&self, _: &str) -> bool {
+        false
+    }
     async fn launch(&self, _: &str, _: &str) -> Result<u32, DeviceControlError> {
         unreachable!()
     }

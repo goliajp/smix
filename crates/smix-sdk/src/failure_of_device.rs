@@ -67,6 +67,13 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             Cause::Flow,
             Some("nothing was sent to the device; change the step for this kind of device".into()),
         ),
+        DeviceControlError::OptInMissing { .. } => (
+            FailureCode::DriverError,
+            Cause::Flow,
+            Some("nothing was sent to the device".into()),
+        ),
+        // the registry is a file of this machine
+        DeviceControlError::OptInUnread { .. } => (FailureCode::DriverError, Cause::Host, None),
         DeviceControlError::Timeout { ms, .. } => (
             FailureCode::Timeout,
             Cause::Host,

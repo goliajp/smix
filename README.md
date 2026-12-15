@@ -114,7 +114,8 @@ smix runner up --device phone --app com.example.app     # --team <TEAM_ID> if yo
 smix sim screenshot --device phone shot.png                # Xcode 27: straight from devicectl, no runner needed; Xcode <= 26: through the runner
 ```
 
-Erasing, uninstalling and keychain resets are refused on it until
+Erasing, uninstalling, clearing an app's data and keychain resets are refused on
+it, from a command, a flow or the SDK, until
 `smix sim allow-destructive --device phone` — recorded once, not confirmed per command,
 because a confirmation typed every time ends up pasted into a script. So are
 the flow steps that change the phone's own state and outlive the test:

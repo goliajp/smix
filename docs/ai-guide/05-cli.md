@@ -604,7 +604,7 @@ A code means the same thing from every `smix` command:
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From `smix run`: a physical device not opted in to what the flows do (`cause: flow`), or whose opt-in could not be read (`cause: host`); a device the registry could no longer be read for when a flow began, that is neither an `emulator-*` serial nor a UDID `simctl` lists, or one `simctl` had to be asked about and did not answer for (`cause: host`, nothing sent to it). From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed |
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
@@ -615,9 +615,15 @@ A code means the same thing from every `smix` command:
 `smix run` also exits 1 when a runner answered and the flow was not driven
 through it: the runner port reaches another device than the one named, the
 runner answered `/health` with a status that is not 2xx, or it opened no
-session. `smix diagnostic dump` tells the two kinds of
+session. `smix diagnostic dump` tells the kinds of
 exit 1 apart in the `errorClass` of the attempt: `FLOW_IO_ERROR` for a file,
-`RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
+`OPT_IN_REFUSED` for a physical device whose opt-in was taken back, or could
+no longer be read, after an earlier flow of the same command (one that lacks
+it from the start has no attempt: nothing of the command ran),
+`REGISTRY_UNREADABLE` for a device the registry could no longer be read for
+and that is neither an `emulator-*` serial nor a UDID `simctl` lists,
+`SIMCTL_UNANSWERED` for a device `simctl` had to be asked about and did not
+answer for, `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
 (exit 3, a step ran and failed), `PREPARE_FAILED` (the device could not be
 made ready before the first step, whichever code the run exited with but
 6), `PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6: no runner
@@ -1532,8 +1538,12 @@ Apple identifiers are normalised to upper case, because `devicectl` will not
 match a lower-case spelling of a UDID it accepts in upper case. adb serials are
 stored and returned verbatim, because `adb` matches them byte for byte.
 
-Destructive actions (`erase`, `uninstall`, `keychain-reset`) are **refused on a
-physical device** until you allow them once:
+What takes something away (`erase`, `uninstall`, `clear-data`,
+`keychain-reset`, and a flow that clears the app: `launchApp` with
+`clearState` or `clearKeychain`, `clearState`, `clearKeychain`,
+`clearAppData`, `clearUserDefaults`, `resetAppData`) is **refused on a
+physical device**, an iPhone or an Android phone alike, until you allow it
+once:
 
 ```bash
 smix sim allow-destructive --device <ALIAS>
@@ -1543,6 +1553,39 @@ Recorded in the registry, not confirmed per command — a confirmation that has 
 be typed every time ends up pasted into a script, which is the same as not
 having one. Simulators are never gated: they can be erased and rebuilt in a
 minute, and a phone in somebody's pocket cannot.
+
+The consent is read from the registry when the action is about to happen, not
+when a run starts, so taking it back stops the next such action of a run that
+is going. That goes for a step that undoes something too: after a withdrawal
+`clearLocation` is refused, and a location the run had set stays until the
+phone is opted in again. A registry that cannot be read refuses, with
+`cause: "host"`.
+
+Changing one permission is not asked for (`setPermissions`, `unset` included,
+and `smix sim permission reset`): only resetting all of an app's permissions
+is.
+
+`smix run` refuses before its first step, with exit 1, when a step that will
+run needs the consent and the phone lacks it. Every such step of every flow on
+the command line is named, files under `runFlow` and the bodies of `repeat`
+and `retry` included, and neither the runner nor the app is touched:
+
+```
+$ smix run wipe.yaml --device phone
+phone is a physical device and destructive actions are not allowed on it.
+…
+  smix sim allow-destructive --device phone
+Refused before anything was sent to it: the run, which has
+  reset.yaml step 2: clearState
+  wipe.yaml step 1: launchApp with clearState
+```
+
+A step that only runs under a condition on the screen or on a variable
+(`when: { visible }`, `repeat: { while }`, `true: ${…}`) is refused when it is
+reached, as a failed step (exit 3) with nothing sent to the phone.
+`optional: true` skips neither. With `--parallel` each device answers for the
+flows it was given; with `--nodes` each node reads the registry of its own
+machine, and a node whose smix is older than 27 clears the app without asking.
 
 **Device lifecycle fence**: smix starts, stops, erases and creates devices, and
 keeps who booted each one, who may shut it down and its PIN. In two places:
@@ -1611,7 +1654,7 @@ If it is a phone or tablet, say so once and it becomes addressable:
 This is the enforcement of "registered before it can be addressed". It is a
 separate question from whether a destructive action is allowed: registering a
 phone makes it *reachable*, and `allow-destructive` is still needed before
-anything may be taken away from it — or before a flow changes the phone's own
+anything may be taken away from it, by a command or by a flow, and before a flow changes the phone's own
 state that outlives the test (`setClipboard`, `setLocation`, `travel`,
 `addMedia`, quieting animations): the clipboard reaches the owner's other
 devices, and a simulated location stays after the cable is out. Two gates,

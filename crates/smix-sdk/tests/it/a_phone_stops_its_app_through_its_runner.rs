@@ -205,6 +205,9 @@ impl DeviceControl for Simulator {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
     }
+    fn is_physical(&self, _: &str) -> bool {
+        false
+    }
     fn as_ios_simctl(&self) -> Option<&SimctlClient> {
         Some(&self.simctl)
     }

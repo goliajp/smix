@@ -24,6 +24,17 @@ pub struct DestructiveRefused {
     pub remedy: String,
 }
 
+impl DestructiveRefused {
+    /// The refusal for `device`, a physical one not opted in.
+    #[must_use]
+    pub fn on(device: &str) -> Self {
+        Self {
+            device: device.to_string(),
+            remedy: format!("smix sim allow-destructive --device {device}"),
+        }
+    }
+}
+
 impl std::fmt::Display for DestructiveRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
@@ -56,10 +67,7 @@ pub fn may_destroy(device: &str, class: DeviceClass) -> Result<(), DestructiveRe
     if !class.physical || class.destructive_opt_in {
         return Ok(());
     }
-    Err(DestructiveRefused {
-        device: device.to_string(),
-        remedy: format!("smix sim allow-destructive --device {device}"),
-    })
+    Err(DestructiveRefused::on(device))
 }
 
 /// What is known about a device reference before anything is done to it.

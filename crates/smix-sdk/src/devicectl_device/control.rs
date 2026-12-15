@@ -6,6 +6,12 @@ impl DeviceControl for DevicectlClient {
         smix_driver::Platform::Ios
     }
 
+    // devicectl lists a booted simulator too; this client is bound to a
+    // device somebody carries
+    fn is_physical(&self, _udid: &str) -> bool {
+        true
+    }
+
     fn as_ios_simctl(&self) -> Option<&SimctlClient> {
         // Not a simulator. A caller reaching for simctl through this
         // would be reaching for a machine that is not there.
@@ -378,24 +384,7 @@ impl DeviceControl for DevicectlClient {
     }
 
     async fn screenshot(&self, _udid: &str) -> Result<Vec<u8>, DeviceControlError> {
-        // devicectl writes a file and reports it in JSON; the trait
-        // hands back bytes. So: two scratch paths, one call, read, clean
-        // up — on the error paths too, since a failed capture can still
-        // have left a file behind.
-        let (image, report) = capture_scratch("png");
-        let outcome = async {
-            run(&self.argv(DevicectlVerb::Screenshot {
-                destination: &image.to_string_lossy(),
-                json_output: &report.to_string_lossy(),
-            }))
-            .await?;
-            parse_screenshot_result(&tokio::fs::read_to_string(&report).await?)?;
-            Ok(tokio::fs::read(&image).await?)
-        }
-        .await;
-        let _ = tokio::fs::remove_file(&image).await; // absent on the error paths; nothing to report
-        let _ = tokio::fs::remove_file(&report).await; // same
-        outcome
+        self.screenshot_bytes().await
     }
 
     async fn capture_bgra(

@@ -20,6 +20,7 @@ mod control;
 mod launch;
 mod location;
 mod recording;
+mod wake;
 use crate::device_control::{CrashReport, DeviceControl, Frontmost, Permission};
 
 /// What `simctl location start` uses when `--speed` is absent, per its own

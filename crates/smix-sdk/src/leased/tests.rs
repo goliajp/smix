@@ -68,6 +68,9 @@ impl DeviceControl for Recorder {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
     }
+    fn is_physical(&self, _: &str) -> bool {
+        false
+    }
     async fn start_recording(&self, _: &str, path: &Path) -> Result<(), DeviceControlError> {
         self.started
             .lock()
@@ -201,6 +204,9 @@ struct NeverCalled;
 impl DeviceControl for NeverCalled {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
+    }
+    fn is_physical(&self, _: &str) -> bool {
+        false
     }
     async fn launch(&self, _: &str, _: &str) -> Result<u32, DeviceControlError> {
         unreachable!("admission tests never reach the device")

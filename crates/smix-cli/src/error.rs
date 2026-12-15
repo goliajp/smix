@@ -143,7 +143,11 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         // the handle of the recorder smix started names no pid
         E::RecordingNotInLedger { pid: None, .. } => Cause::Smix,
         // the caller named an app or a value this device does not have
-        E::AppNotInstalled { .. } | E::NotForThisKind { .. } => Cause::Flow,
+        E::AppNotInstalled { .. } | E::NotForThisKind { .. } | E::OptInMissing { .. } => {
+            Cause::Flow
+        }
+        // the registry is a file of this machine
+        E::OptInUnread { .. } => Cause::Host,
         E::DeviceLocked { .. }
         | E::DeviceStarting { .. }
         | E::NotApplied { .. }

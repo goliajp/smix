@@ -275,7 +275,10 @@ fn log() -> SimAction {
 #[test]
 fn a_log_is_judged_after_the_device_is_resolved() {
     assert_eq!(sim_verb_supports(&log()), None);
-    assert!(!is_destructive(&log()), "reading a log takes nothing away");
+    assert!(
+        destroys(&log()).is_none(),
+        "reading a log takes nothing away"
+    );
     let source = include_str!("../sim_guard.rs");
     assert!(
         !source.contains("SimAction::Log(_) => &[Emulator]"),

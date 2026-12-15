@@ -99,6 +99,28 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
     }
 }
 
+/// What to say when no device answers to `device_ref`. A name nothing
+/// registered is the caller's only when the registry was read: one that
+/// does not open holds nothing, and every name is unknown to it.
+pub(crate) fn unaddressed(device_ref: &str, e: &smix_target::TargetError) -> CliError {
+    use smix_target::TargetError as E;
+    if matches!(e, E::Unknown { .. } | E::NotAddressable(_))
+        && let Some(unread) = unread_registry(device_ref)
+    {
+        return unread;
+    }
+    // the caller turned the errors that are judged elsewhere into their own
+    CliError::said(whose(e).unwrap_or(smix_error::Cause::Smix), e.to_string())
+}
+
+/// The failure of a registry that does not open, for the device that was
+/// looked up in it; `None` when it opens, or when this machine keeps none.
+fn unread_registry(device_ref: &str) -> Option<CliError> {
+    let (book, why) = smix_sdk::consent::unread_book()?;
+    let said = smix_sdk::consent::unread_registry(&book, device_ref, &why);
+    Some(CliError::host(said))
+}
+
 /// Whose failure it is that a device could not be addressed; `None` where
 /// the error does not say.
 pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {

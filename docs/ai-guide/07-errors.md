@@ -451,15 +451,24 @@ smix sim register <name> --device <UDID> --kind physical-ios
 
 ### "… is a physical device and destructive actions are not allowed on it"
 
-Erase, uninstall and keychain-reset are refused on a phone until allowed
-once — recorded per device, not confirmed per command — and so are the steps
-that change the phone's own state: setting its clipboard or location, adding
-to its photos, quieting its animations ("… would change <device>'s own
-state"):
+Erasing, uninstalling, clearing an app's data and resetting a keychain are
+refused on a phone until allowed once, recorded per device and not confirmed
+per command, whether a `smix sim` command, a flow step (`clearState`,
+`launchApp` with `clearState`, `resetAppData`) or the SDK asks. So are the
+steps that change the phone's own state: setting its clipboard or location,
+adding to its photos, quieting its animations ("… would change <device>'s own
+state"). The last lines name what was refused; for `smix run` that is every
+such step of the flows, and none of them was started:
 
 ```
 smix sim allow-destructive --device <alias>
 ```
+
+`cause` is `flow`. "whether <device> allows destructive actions could not be
+read from the device registry" is `cause: "host"`: the registry on this
+machine did not open, the sentence says why, and the phone was left alone.
+"the device registry <file> could not be read, so whether <device> is
+registered … is not known" is the same failure met while looking the device up.
 
 ### "no runner is answering on port …, and this device has no other way to be seen"
 

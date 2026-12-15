@@ -241,12 +241,6 @@ pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String 
     format!("{device} cannot do this: {why}\nInstead: {instead}")
 }
 
-/// Refuse a destructive action on a physical device that has not opted in.
-///
-/// Reads the class out of the registry and hands the one bit that matters
-/// to `smix_lease::may_destroy`, which is where the rule lives. An
-/// unregistered ref is not gated here — resolution already refused it, and
-/// a second refusal with a different reason would be confusing.
 /// Whether this verb can take something away from a device somebody
 /// carries.
 ///
@@ -254,7 +248,7 @@ pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String 
 /// classified reads the same judgement the runtime uses. `exec` is on
 /// the list because it runs an arbitrary command: whatever the worst
 /// thing that command can do is, this verb can do it.
-pub(crate) fn is_destructive(action: &SimAction) -> bool {
+pub(crate) fn destroys(action: &SimAction) -> Option<&'static str> {
     // Exhaustive, for the reason `sim_verb_supports` is: a new verb has
     // to say whether it destroys something before this compiles. As a
     // `matches!` it listed four verbs and called everything else safe,
@@ -263,16 +257,15 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
     // default answer is "harmless" is one nobody has to remember to
     // update, which is the same as not having it.
     match action {
-        SimAction::Erase { .. }
+        SimAction::Erase { .. } => Some("erase"),
         // takes the simulator's wallpaper and clock face
-        | SimAction::Repair { .. }
-        | SimAction::Uninstall { .. }
-        | SimAction::ClearData(_)
-        | SimAction::KeychainReset { .. }
+        SimAction::Repair { .. } => Some("repair"),
+        SimAction::Uninstall { .. } => Some("uninstall"),
+        SimAction::ClearData(_) => Some("clear-data"),
+        SimAction::KeychainReset { .. } => Some("keychain-reset"),
         // removes the whole device
-        | SimAction::Delete { .. }
-        | SimAction::Exec { .. } => true,
-
+        SimAction::Delete { .. } => Some("delete"),
+        SimAction::Exec { .. } => Some("exec"),
         SimAction::List { .. }
         | SimAction::Budget(_)
         | SimAction::Create(_)
@@ -312,7 +305,7 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Navigation(_)
         | SimAction::Orientation(_)
         | SimAction::Keyboard(_)
-        | SimAction::Locale(_) => false,
+        | SimAction::Locale(_) => None,
     }
 }
 
@@ -333,16 +326,15 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
 /// happens not to reach phones, which the guard's own comment noted
 /// "stopped holding the day a `devicectl` path appeared".
 pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliError> {
-    if !is_destructive(action) {
-        return Ok(());
-    }
-    let Some(device) = sim_action_device(action) else {
+    let (Some(verb), Some(device)) = (destroys(action), sim_action_device(action)) else {
         return Ok(());
     };
-    guard_destructive(device)
+    guard_destructive(device, &format!("smix sim {verb}"))
 }
 
-pub(crate) fn guard_destructive(device_ref: &str) -> Result<(), CliError> {
+/// Refuse a destructive action on a physical device that has not opted in.
+/// `action` is what the command would do, in the words of its refusal.
+pub(crate) fn guard_destructive(device_ref: &str, action: &str) -> Result<(), CliError> {
     let reg = load_registry().registry;
     let Some(sim) = reg.lookup(device_ref) else {
         // Not registered, and still here — so `resolve_device` let it
@@ -358,15 +350,12 @@ pub(crate) fn guard_destructive(device_ref: &str) -> Result<(), CliError> {
         // `devicectl` path appeared.
         return Ok(());
     };
-    smix_lease::may_destroy(
-        device_ref,
-        smix_lease::DeviceClass {
-            physical: sim.kind.is_physical(),
-            destructive_opt_in: sim.destructive_opt_in,
-        },
-    )
-    // the one refusal: a physical device nobody opted in, named by the caller
-    .map_err(|e| CliError::said(smix_error::Cause::Flow, e.to_string()))
+    if !sim.kind.is_physical() {
+        return Ok(());
+    }
+    let consent = smix_sdk::consent::recorded(device_ref);
+    smix_sdk::consent::answer(device_ref, action, consent)
+        .map_err(|e| CliError::said(crate::error::simctl_cause(&e), e.to_string()))
 }
 
 #[cfg(test)]

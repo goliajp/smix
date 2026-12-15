@@ -6,6 +6,33 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **A flow, or the SDK, that clears an app on a physical device needs
+  `smix sim allow-destructive` first, as `sim uninstall` and `sim clear-data`
+  do.** `clearState` on a registered phone ran `pm clear`, and a forced
+  reinstall uninstalled the app, with no consent asked. Now `launchApp` with
+  `clearState` or `clearKeychain`, `clearState`, `clearKeychain`,
+  `clearAppData`, `clearUserDefaults` and `resetAppData` are refused on an
+  iPhone and on an Android phone without it. `smix run` refuses before the
+  first step of the first flow, exit 1 and `cause: flow`, and names every step
+  that needs the consent, those that change the phone's own state included;
+  a step only the run can decide on is refused when it is reached, before the
+  app is stopped. The consent is read from the registry when the action
+  happens, so one taken back stops the next action of a run that is going, and
+  a registry that cannot be read refuses with `cause: host`. The refusal names
+  what was refused. Simulators and emulators are not asked about. Rust API:
+  `smix_sdk::App` asks whatever control it is given;
+  `UserStateGuard::new(inner, device, opted_in)` is `new(inner)`, with
+  `reading(inner, read)` for a consent kept elsewhere; `DeviceControl` gains
+  the required `is_physical` and the provided `allows`; `DeviceControlError`
+  gains `OptInMissing` and `OptInUnread`, and the refusal of a clipboard,
+  location, media or animation change is `cause: flow` in place of `unknown`.
+- **Rust: `smix_adapter_maestro::AppLike` has a new required method,
+  `reset_app_data_at`,** which opens the URL an app wipes its own data on. A
+  backend that can reach a physical device asks for its opt-in first; one that
+  cannot opens the URL.
+- **A device named while the machine's registry does not open is
+  `cause: host` in place of `flow`.** The failure names the registry file and
+  why it could not be read, where it said the device was not registered.
 - **`smix sim list` on a Mac with no `xcrun` fails instead of listing no
   simulators.** It exits 1 and says the iOS simulators are not in the list
   and why, with the Android devices still listed; with `--json` the failure
@@ -496,7 +523,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the exit codes of 27.** `RUNNER_REFUSED` is new: the runner port reaches
   another device, or the runner answered and did not let the run start (a
   `/health` that is not 2xx, a session it did not open; 26 recorded these
-  as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
+  as `RUNNER_UNREACHABLE`). `OPT_IN_REFUSED` is new: the opt-in of a
+  physical device was taken back, or could no longer be read, between two
+  flows of one command (Rust API: `StoppedAt::AskingForTheOptIn`).
+  `REGISTRY_UNREADABLE` is new: the device registry could no longer be read
+  when a flow of the command began, and the device is neither an
+  `emulator-*` serial nor a UDID `simctl` lists, so the flow stopped before
+  anything was sent to it (`StoppedAt::ReadingTheRegistry`).
+  `SIMCTL_UNANSWERED` is new: `simctl` had to say whether the device is a
+  simulator and could not be asked (`StoppedAt::AskingSimctl`); the message
+  names `simctl`, and the registry too when it could not be read either.
+  Both are exit 1 with `cause: host`. A simulator or an emulator is driven
+  whatever the registry says. Rust API: `smix_adapter_maestro::registered_device`
+  returns `Registration` (`Registered(kind, opted_in)`, `NotRegistered`,
+  `Unreadable { book, why }`) in place of an `Option` that read a registry
+  it could not open as one holding nothing, and `refuse_without_opt_in` is
+  given the device only when its caller knows it to be a phone.
+  `FLOW_IO_ERROR` is now only a file that
   could not be read or written; a `runFlow` cycle, recorded under it in 26,
   is `PARSE_ERROR`, the class of every invalid flow. `UNKNOWN_VERB` is no
   longer written: it is `PARSE_ERROR` too. `PREPARE_FAILED` is new: the

@@ -32,6 +32,21 @@ pub enum LaunchFreshOp {
     Launch,
 }
 
+impl LaunchFreshOp {
+    /// The device action this op is, when a physical device's opt-in is
+    /// asked for before it.
+    #[must_use]
+    pub fn asks_for(&self) -> Option<&'static str> {
+        match self {
+            LaunchFreshOp::Uninstall => Some("uninstall"),
+            LaunchFreshOp::PrivacyResetAll => Some("privacy_reset_all"),
+            LaunchFreshOp::SandboxClearInPlace(_) => Some("clear_app_sandbox"),
+            LaunchFreshOp::KeychainReset => Some("keychain_reset"),
+            LaunchFreshOp::Terminate | LaunchFreshOp::Install(_) | LaunchFreshOp::Launch => None,
+        }
+    }
+}
+
 /// Pure planner for [`App::launch_fresh`](crate::App::launch_fresh) — computes the simctl op
 /// sequence + warnings from `(clear_state, clear_keychain, app_path)`.
 ///

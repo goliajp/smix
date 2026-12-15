@@ -9,7 +9,11 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome),
     };
-    let (app, registered, bundle_id) = match connect_runner(&args, bundle_id).await {
+    let seen = match know_the_device(&args) {
+        Ok(seen) => seen,
+        Err((s, at)) => return stopped_before_a_step(&args, &s, at, outcome),
+    };
+    let (app, bundle_id) = match connect_runner(&args, seen, bundle_id).await {
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReachingTheRunner, outcome),
     };
@@ -17,7 +21,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
     };
-    let holds_animations = match prepare_device(&args, &holder, &registered, &bundle_id).await {
+    let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
             close_down(holder, holds_animations).await;

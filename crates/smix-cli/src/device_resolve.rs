@@ -127,11 +127,7 @@ pub(crate) fn address(device_ref: &str) -> Result<smix_target::Addressed, CliErr
         Err(TargetError::Emulator { sim, address, .. }) => {
             Err(emulator_address_refusal(device_ref, &sim, address))
         }
-        Err(e) => Err(match refusal::whose(&e) {
-            Some(cause) => CliError::said(cause, e.to_string()),
-            // the two arms above took the errors that are judged elsewhere
-            None => CliError::said(smix_error::Cause::Smix, e.to_string()),
-        }),
+        Err(e) => Err(refusal::unaddressed(device_ref, &e)),
     }
 }
 

@@ -1,6 +1,7 @@
 //! Running flows one after another on one device, with retries and crash attribution per attempt.
 
 use super::attribution::{ips_snapshot, record_attempts};
+use super::before;
 use crate::CliError;
 use crate::fence;
 use crate::hold_run_lease;
@@ -11,7 +12,6 @@ use crate::resolve_device;
 use crate::run_device;
 use crate::runner_target;
 use crate::runner_target::project_key;
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -77,6 +77,7 @@ pub(crate) async fn run_sequential(
     let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
     log_sources.refuse_for(device.as_deref())?;
     fence::refuse_if_outside(udid.as_deref()).await?;
+    before::refuse_without_opt_in(&flows, udid.as_deref(), [&sw_auto_ocr, &sw_ai_assertions])?;
     // Announce the run, and hold the device for as long as this command
     // lasts (every flow, every retry) until this binding goes out of scope.
     let _run_lease = hold_run_lease(udid.as_deref())?;
@@ -199,7 +200,7 @@ pub(crate) async fn run_batch(
         // Per-flow debug-output subdir when running multiple
         // flows. Single-flow batches keep the raw dir for
         // backwards byte-compat.
-        let per_flow_debug = per_flow_debug_output(&debug_output, multi_flow, flow_path);
+        let per_flow_debug = before::per_flow_debug_output(&debug_output, multi_flow, flow_path);
         if multi_flow {
             eprintln!(
                 "smix run: [{}/{}] {}",
@@ -305,23 +306,4 @@ pub(crate) async fn run_batch(
         println!("{}", smix_adapter_maestro::junit_document(&junit_suites));
     }
     Ok(ExitCode::from(worst_exit))
-}
-
-pub(crate) fn per_flow_debug_output(
-    debug_output: &Option<PathBuf>,
-    multi_flow: bool,
-    flow_path: &Path,
-) -> Option<PathBuf> {
-    debug_output.as_ref().map(|d| {
-        if multi_flow {
-            let stem = flow_path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("flow")
-                .to_string();
-            d.join(stem)
-        } else {
-            d.clone()
-        }
-    })
 }
