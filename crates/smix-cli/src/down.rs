@@ -163,16 +163,17 @@ fn may_settle_ledger(
     problems: &mut Vec<String>,
     skip: &mut Skip,
 ) -> bool {
-    if !report_device_refusal(id, refusal, problems) {
-        skip.add_device(id);
-        return false;
+    if let Ok(Some(why)) | Err(why) = &refusal {
+        skip.add_reason(id, why.clone());
+        return report_device_refusal(id, refusal, problems);
     }
     if let Some(pid) = held_by_another(held) {
-        println!(
-            "  {id}: held by pid {pid} ({}) — still alive, left alone",
+        let why = format!(
+            "held by pid {pid} ({}) — still alive",
             smix_lease::store::redacted(&held.lease.holder.cmd)
         );
-        skip.add_device(id);
+        println!("  {id}: {why}, left alone");
+        skip.add_reason(id, why);
         return false;
     }
     true
@@ -208,7 +209,7 @@ fn runner_step_with(
     let skip = std::cell::RefCell::new(skip);
     let result = down(&|udid| {
         if let Some(why) = skip.borrow().why(udid) {
-            println!("  {udid}: left alone — {why}");
+            eprintln!("  runner on port {port}, {udid}, left alone — {why}");
             return Some(why);
         }
         match device_refusal(udid) {

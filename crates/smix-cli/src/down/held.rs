@@ -9,7 +9,7 @@ use smix_simctl::registry::is_emulator_serial;
 /// The devices a refusal earlier in this sweep leaves running.
 #[derive(Debug, Default)]
 pub(super) struct Skip {
-    devices: Vec<String>,
+    devices: Vec<(String, String)>,
     all_simulators: Option<String>,
 }
 
@@ -26,7 +26,11 @@ impl Skip {
     }
 
     pub(super) fn add_device(&mut self, id: &str) {
-        self.devices.push(id.to_string());
+        self.add_reason(id, "its teardown was refused".into());
+    }
+
+    pub(super) fn add_reason(&mut self, id: &str, reason: String) {
+        self.devices.push((id.to_string(), reason));
     }
 
     pub(super) fn why(&self, id: &str) -> Option<String> {
@@ -40,8 +44,8 @@ impl Skip {
         }
         self.devices
             .iter()
-            .any(|d| d.eq_ignore_ascii_case(id))
-            .then(|| format!("{id} was left running: its teardown was refused"))
+            .find(|(device, _)| device.eq_ignore_ascii_case(id))
+            .map(|(_, reason)| format!("{id} was left running: {reason}"))
     }
 }
 
