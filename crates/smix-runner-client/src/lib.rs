@@ -78,8 +78,10 @@ use liveness::*;
 pub use perception::*;
 pub use transport_error::*;
 mod client {
+    pub(crate) mod clear_text;
     mod config;
     mod input;
+    mod record;
     pub(crate) mod scroll;
     mod session;
     mod touch;
@@ -436,20 +438,6 @@ pub struct DisplayInfo {
     pub height: u32,
     /// How many pixels make one device-independent point.
     pub pixels_per_point: f64,
-}
-
-#[derive(Deserialize)]
-struct ClearTextRes {
-    #[serde(default)]
-    ok: Option<bool>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(default)]
-    saw: Option<String>,
-    #[serde(default)]
-    held: Option<i64>,
 }
 
 /// `{ "events": [ <IRAction JSON>, ... ] }` — the Android `/record/stop` body,

@@ -1,4 +1,5 @@
-use super::{ClearTextRes, HttpRunnerClient, RunnerTransportError};
+use super::{HttpRunnerClient, RunnerTransportError};
+use crate::client::clear_text::ClearTextRes;
 
 fn res(ok: Option<bool>, status: Option<&str>) -> ClearTextRes {
     ClearTextRes {
