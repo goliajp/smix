@@ -171,13 +171,11 @@ impl IosDriver {
             return Ok(TappedField::NOT_ASKED);
         }
         let outcome = self.tap_the_field(field, look_for).await?;
-        // Focus can still be leaving the previous field when the tap answers.
-        sleep(Duration::from_millis(300)).await;
         let identity = outcome
             .target
             .as_ref()
             .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
-        Ok(TappedField::named(&self.runner, identity))
+        Ok(TappedField::after_tap(Platform::Ios, &self.runner, identity).await)
     }
 
     /// Tap the field `selector` names for focus, a match that takes text

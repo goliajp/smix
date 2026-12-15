@@ -16,6 +16,7 @@ use failure::{differs_failure, unread_failure};
 
 const TEXT_DID_NOT_LAND: &str = "text_did_not_land";
 const FIELD_NOT_EMPTY: &str = "field_not_empty";
+pub(crate) const FOCUS_MOVED: &str = "focus_moved";
 const STILL_CHANGING: &str = "still_changing";
 const OLDER_RUNNER_HINT: &str =
     "the runner on this port is older than this smix: bring it up again with smix runner up";
@@ -241,7 +242,7 @@ fn reason_of(because: &str, answer: &TypedAnswer) -> String {
     match because {
         "no_value" => "the field has no value the runner can read".into(),
         "field_left" => "the field left the screen once the text was sent".into(),
-        "focus_moved" => "the focus moved to another element after the keys".into(),
+        FOCUS_MOVED => "the focus moved to another element after the keys".into(),
         "same_as_placeholder" => format!(
             "the field reads its placeholder's own text ({} characters): an empty field reads the same, so \
              what was typed cannot be told from nothing typed. Type text that differs from the \

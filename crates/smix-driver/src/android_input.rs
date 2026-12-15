@@ -112,7 +112,8 @@ impl AndroidDriver {
             .await?;
         Ok(AndroidFieldTap {
             rect: aim.rect,
-            tapped: TappedField::named(self.runner(), aim.identity),
+            tapped: TappedField::after_tap(crate::Platform::Android, self.runner(), aim.identity)
+                .await,
         })
     }
 

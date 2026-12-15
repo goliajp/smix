@@ -6,8 +6,7 @@ use smix_selector::{Selector, describe_selector};
 use crate::Driver;
 use crate::field_first::FieldSelection;
 use crate::looked::TYPED_READ_REST;
-
-const FOCUS_MOVED: &str = "focus_moved";
+use crate::typed::FOCUS_MOVED;
 
 /// The runner's reading before the keys, including after a separate Android clear.
 pub(crate) struct BeforeKeys {
