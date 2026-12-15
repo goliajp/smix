@@ -42,7 +42,7 @@ fn a_refusal_naming_no_device_keeps_every_simulator_up() {
             "{why}"
         );
     }
-    assert_eq!(shutdown_refusal("emulator-5554", &skip, &free), None);
+    assert_eq!(shutdown_refusal("emulator-6554", &skip, &free), None);
 
     let mut skip = Skip::default();
     skip.add(&DownError::refused(Some(X), "pid 4100 drives it"));

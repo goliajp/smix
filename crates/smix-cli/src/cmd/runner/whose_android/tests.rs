@@ -86,7 +86,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
         ),
         (
             "Foreign",
-            E::Held(DownError::refused(Some("emulator-5554"), "pid 7 holds it")),
+            E::Held(DownError::refused(Some("emulator-6554"), "pid 7 holds it")),
             true,
             Cause::Host,
         ),

@@ -151,13 +151,13 @@ fn the_runner_this_invocation_stopped_is_not_a_holder() {
 
 #[test]
 fn an_emulator_is_answered_by_its_lease_alone() {
-    let verdict = unrecorded_holder_gate_with("emulator-5554", &StoppedByMe::default(), || {
+    let verdict = unrecorded_holder_gate_with("emulator-6554", &StoppedByMe::default(), || {
         panic!("a survey ran for an emulator")
     });
     assert_eq!(verdict, HolderVerdict::Proceed);
     let unread = survey(Vec::new(), &["`lsof` could not be run"]);
     assert_eq!(
-        unrecorded_holder_gate_with("emulator-5554", &StoppedByMe::default(), || unread),
+        unrecorded_holder_gate_with("emulator-6554", &StoppedByMe::default(), || unread),
         HolderVerdict::Proceed
     );
 }
