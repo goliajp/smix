@@ -8,6 +8,7 @@ mod a_key_claims_no_read_it_did_not_make;
 mod a_minimized_keyboard_is_named;
 mod a_permission_simctl_has_no_service_for_is_not_sent;
 mod a_runner_s_health_says_whose_failure_it_is;
+mod a_secret_fill_refused_quotes_no_part_of_it;
 mod a_short_bound_gives_up_sooner;
 mod a_stop_that_did_not_happen;
 mod a_turn_says_what_the_device_read;

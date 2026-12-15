@@ -10,7 +10,7 @@ use smix_sdk::{App, HttpRunnerClient, IssuedKind, SimctlClient, SimctlDriver, Ty
 use smix_selector::{Modifiers, Selector};
 use std::time::Duration;
 
-fn email() -> Selector {
+pub(crate) fn email() -> Selector {
     Selector::Id {
         id: "email".into(),
         modifiers: Modifiers::default(),
@@ -21,8 +21,9 @@ fn json(v: &impl serde::Serialize) -> Answer {
     Answer::new("200 OK", serde_json::to_string(v).expect("json"))
 }
 
-/// An app whose screen holds the field "email" and whose `/fill` answers `fill`.
-fn app_answering(fill: serde_json::Value) -> (Asked, App) {
+/// What a runner answers on the way into the field "email": the screen
+/// that holds it, and the tap on it.
+pub(crate) fn email_on_screen() -> [(&'static str, Answer); 2] {
     let rect = |x, y, w, h| Rect { x, y, w, h };
     let field = node(
         "textField",
@@ -39,11 +40,16 @@ fn app_answering(fill: serde_json::Value) -> (Asked, App) {
     let tapped = serde_json::json!({"ok": true, "chain": [{
         "identifier": "email", "label": "", "frame": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
     }]});
-    let paths = [
+    [
         ("/tree", json(&screen)),
         ("/tap-at-norm-coord", json(&tapped)),
-        ("/fill", json(&fill)),
-    ];
+    ]
+}
+
+/// An app whose screen holds the field "email" and whose `/fill` answers `fill`.
+fn app_answering(fill: serde_json::Value) -> (Asked, App) {
+    let [tree, tap] = email_on_screen();
+    let paths = [tree, tap, ("/fill", json(&fill))];
     let (port, asked) = crate::plain_runner::runner(&paths, Answer::new("404 Not Found", ""));
     let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.set_session_id("test-session");
