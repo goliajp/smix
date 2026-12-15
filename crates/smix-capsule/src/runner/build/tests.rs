@@ -268,7 +268,7 @@ fn registered(dir: &std::path::Path, kind: smix_simctl::registry::DeviceKind) {
     let device = smix_simctl::registry::RegisteredSim {
         device_name: "fixture".into(),
         kind,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
         udid: PHONE.into(),
         runtime: String::new(),
         device_type: String::new(),

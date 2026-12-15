@@ -438,7 +438,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 77, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 78, "leaf commands that take a device");
     }
 
     #[test]

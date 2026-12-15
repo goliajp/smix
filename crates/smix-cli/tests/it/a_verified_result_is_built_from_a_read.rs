@@ -21,7 +21,7 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// The one in `emulator_away.rs` is the shutdown that ends an emulator by
 /// its process: it is handed adb's list, read after the process table said
 /// the process is gone.
-const CALLS: usize = 62;
+const CALLS: usize = 63;
 
 /// The three lock checks and one orientation check, the scope lease and
 /// runner checks, the runner test, and both arms of the split-result test

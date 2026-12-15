@@ -116,8 +116,9 @@ pub(crate) fn unaddressed(device_ref: &str, e: &smix_target::TargetError) -> Cli
 /// The failure of a registry that does not open, for the device that was
 /// looked up in it; `None` when it opens, or when this machine keeps none.
 fn unread_registry(device_ref: &str) -> Option<CliError> {
-    let (book, why) = smix_sdk::consent::unread_book()?;
-    let said = smix_sdk::consent::unread_registry(&book, device_ref, &why);
+    let host = crate::host::host();
+    let (book, why) = host.registry().unread()?;
+    let said = smix_sdk::consent::unread_registry(book, device_ref, why);
     Some(CliError::host(said))
 }
 

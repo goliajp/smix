@@ -7,6 +7,10 @@ impl SimRegistry {
     /// lost an alias whenever two processes registered at once — each
     /// read the file, each inserted its own row, and the second write
     /// erased the first, with no error on either side.
+    ///
+    /// The opt-in `sim` carries is not recorded: registering allows
+    /// nothing. The row of a phone this registry holds already, under this
+    /// alias or another, takes the answer the phone has here.
     pub fn register(
         path: &Path,
         alias: &str,
@@ -21,13 +25,29 @@ impl SimRegistry {
                 detail: e.to_string(),
             })?
             .is_some();
-        store.sims().put_json(alias, &sim).map_err(io_at(path))?;
-        store.sync().map_err(io_at(path))?;
+        // rows that do not read hold no phone to take an answer from
+        let own = Self::rows_in(&store, path).unwrap_or_default();
+        let recorded = RegisteredSim {
+            destructive_opt_in: own.answer_for(&sim.udid),
+            ..sim
+        };
+        Self::put_row(&store, path, alias, &recorded)?;
         Ok(if existed {
             RegisterOutcome::Updated
         } else {
             RegisterOutcome::Added
         })
+    }
+
+    /// Write one row into an open store and onto the disk.
+    pub(super) fn put_row(
+        store: &smix_store::Store,
+        path: &Path,
+        alias: &str,
+        sim: &RegisteredSim,
+    ) -> Result<(), RegistryError> {
+        store.sims().put_json(alias, sim).map_err(io_at(path))?;
+        store.sync().map_err(io_at(path))
     }
 
     /// Record which alias a project defaults to, keyed by the project's
@@ -67,7 +87,8 @@ impl SimRegistry {
         Ok(raw.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
-    /// Remove one alias from the registry at `path`.
+    /// Remove one alias from the registry at `path`, which is held from
+    /// the read to the write.
     ///
     /// The other half of [`Self::register`], and absent until the
     /// records moved to machine scope made its absence permanent: a
@@ -87,69 +108,18 @@ impl SimRegistry {
     /// [`RegistryError::UnknownDevice`] when no such alias exists.
     /// Silently succeeding would let a typo read as a removal.
     pub fn unregister(path: &Path, alias: &str) -> Result<RegisteredSim, RegistryError> {
-        let reg = Self::load(path)?;
-        let Some(sim) = reg.sims.get(alias).cloned() else {
+        let Some(store) = read_store(path)? else {
+            return Err(Self::default().unknown(alias));
+        };
+        let mut reg = Self::rows_in(&store, path)?;
+        let Some(sim) = reg.sims.remove(alias) else {
             return Err(RegistryError::UnknownDevice {
                 device_ref: alias.to_string(),
-                known: reg.sims.keys().cloned().collect(),
+                known: reg.sims.into_keys().collect(),
             });
         };
-        let store = open_store(path)?;
         store.sims().delete(alias).map_err(io_at(path))?;
         store.sync().map_err(io_at(path))?;
         Ok(sim)
-    }
-
-    /// Allow destructive actions on one registered device, once.
-    ///
-    /// Goes through [`Self::register`] rather than rewriting the file,
-    /// for the reason that function documents: a read-modify-write of the
-    /// whole registry loses a concurrent registration silently. One key
-    /// in, one key out.
-    ///
-    /// Returns the alias it was recorded against and whether it was
-    /// already allowed — the caller can then say "already allowed"
-    /// instead of implying something changed.
-    ///
-    /// # Errors
-    ///
-    /// [`RegistryError::UnknownDevice`] when nothing matches the ref. The
-    /// opt-in is per device, so there is nothing to record it against —
-    /// and silently creating an entry would mean allowing destruction on
-    /// a device nobody registered.
-    pub fn allow_destructive(
-        path: &Path,
-        device_ref: &str,
-    ) -> Result<(String, bool), RegistryError> {
-        let reg = Self::load(path)?;
-        let Some((alias, sim)) = reg
-            .sims()
-            .iter()
-            .find(|(alias, sim)| {
-                alias.as_str() == device_ref
-                    || sim.device_name == device_ref
-                    || sim.udid.eq_ignore_ascii_case(device_ref)
-            })
-            .map(|(a, s)| (a.clone(), s.clone()))
-        else {
-            let mut known: Vec<String> = Vec::new();
-            for (alias, sim) in reg.sims() {
-                known.push(alias.clone());
-                known.push(sim.device_name.clone());
-            }
-            return Err(RegistryError::UnknownDevice {
-                device_ref: device_ref.to_string(),
-                known,
-            });
-        };
-        if sim.destructive_opt_in {
-            return Ok((alias, true));
-        }
-        let updated = RegisteredSim {
-            destructive_opt_in: true,
-            ..sim
-        };
-        Self::register(path, &alias, updated)?;
-        Ok((alias, false))
     }
 }

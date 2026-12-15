@@ -49,10 +49,6 @@ pub use {availability::*, commands::*, frontmost::*, levels::*, table::*, verbs:
 ///   second process cannot do it to a device you are using, and so an
 ///   abandoned session is settled before yours begins.
 /// - `Observe` and `App` methods need no lease.
-///
-/// The heavier methods remain callable here because they are published
-/// API and removing them is a major-version change. New call sites should
-/// go through `Leased`.
 #[async_trait]
 pub trait DeviceControl: Send + Sync {
     /// Platform identifier. Returns `smix_driver::Platform`.
@@ -60,9 +56,13 @@ pub trait DeviceControl: Send + Sync {
 
     /// Whether `udid`, driven through this control, is a phone or tablet
     /// somebody may be carrying rather than a simulator or an emulator.
-    ///
-    /// Since smix 27.0.0.
     fn is_physical(&self, udid: &str) -> bool;
+
+    /// The actual device an action addresses. A control bound to a device
+    /// returns its own identifier.
+    fn authorization_device<'a>(&'a self, requested: &'a str) -> &'a str {
+        requested
+    }
 
     /// May `action`, one of [`crate::consent::asks`], be done to `udid`?
     ///

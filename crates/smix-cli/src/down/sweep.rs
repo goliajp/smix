@@ -253,7 +253,7 @@ mod tests {
             locale: None,
             runner_port: None,
             kind: DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         };
         store::add_resource(&leases, &sim.udid, BOOTED_BY_SMIX).expect("record a boot");
         let books = read_books(&leases, [sim.udid.clone()]).expect("enumerate");

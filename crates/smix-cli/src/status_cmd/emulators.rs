@@ -85,7 +85,7 @@ mod tests {
                 RegisteredSim {
                     device_name: alias.into(),
                     kind,
-                    destructive_opt_in: false,
+                    destructive_opt_in: Default::default(),
                     udid: udid.into(),
                     runtime: String::new(),
                     device_type: String::new(),

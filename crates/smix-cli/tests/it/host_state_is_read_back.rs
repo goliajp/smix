@@ -210,7 +210,11 @@ fn migrate_reads_the_moved_ledgers_from_the_machine_s_directory() {
     c.env("HOME", &machine_dir)
         .env_remove("SMIX_SIMS_JSON")
         .current_dir(&m);
-    let moved = result_with(c, "lease migrate", &[]);
+    let moved = result_with(
+        c,
+        "lease migrate",
+        &["optInsNotCarried", "refusalsNotCarried"],
+    );
     verified(&moved);
     assert!(moved["device"].is_null(), "{moved}");
     assert_eq!(

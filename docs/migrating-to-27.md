@@ -336,6 +336,38 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   before a resumed activity has the new configuration. A flow that asserts
   on colours right after it waits for the screen itself.
 
+### A phone's opt-in is given on this machine, once for all its names
+
+Only `smix sim allow-destructive` turns on destructive actions on a physical
+device. What changes for a script or a setup that worked in 26:
+
+- **A phone only a checkout's `.smix` book allows is refused.** The command
+  exits 1, and `smix lease migrate` no longer brings that opt-in along: it
+  records the phone as refused and prints the command to run. Run `smix sim
+  allow-destructive --device <alias>` once per phone.
+- **A phone two of whose aliases disagree is refused.** A grant in 26 was
+  recorded under the one alias it was given. Grant it again by any of them.
+- **An opt-in in the `sims.json` beside the registry is not taken over**, which is
+  also the file `SMIX_SIMS_JSON` may name. Grant it again.
+- **`smix lease migrate` leaves this machine's answer as it is.** In 26 a book that
+  refused a phone under the same alias narrowed this machine's opt-in. Now the
+  phone stays allowed, and the text, `--dry-run` and `--json` name the phone, the
+  book and `smix sim revoke-destructive --device <alias>`.
+- **An alias both books have for different devices stays this machine's.** 26
+  gave it to the device whose identifier sorted first.
+
+Phones this machine's registry already allows stay allowed, including those an
+earlier `smix lease migrate` copied from a checkout with no grant run here. Read
+`smix sim list --registered` once after the upgrade and run `smix sim
+revoke-destructive --device <alias>` for any that should not be open. An older smix
+still in use on the same machine goes on copying opt-ins when it migrates.
+
+The reset of an app's entire permission state requires opt-in on a physical
+device. A single named permission can still be granted, revoked or reset with
+`smix sim permission` or `setPermissions`, including `unset`. After a revoke,
+`clearLocation` also needs opt-in, even if the running flow set the simulated
+location earlier.
+
 ### `--json` output
 
 Every command takes `--json` except `sim exec`, `runner forward`, `runner
@@ -1522,6 +1554,26 @@ simulators could not be read says `"unknown"` for the exit and `"smix"`
 for an answer that is not the list, where it said `"unknown"` for both;
 `sim settings hardware-keyboard=… --json` says `"unknown"` for the exit,
 where it said `"smix"`.
+
+## Rust: the destructive opt-in
+
+`MergedRegistry::consent(device_ref)` is the one reader of the opt-in. It answers
+`Consent::Allowed`, `Consent::Refused(Refusal)` or `Consent::Unregistered`; the
+last is no permission, and a caller goes on only with a device simctl or adb
+itself lists as virtual. `MergedRegistry::of_machine(path)` reads one registry and
+nothing else.
+
+- `RegisteredSim::destructive_opt_in` is a `RowOptIn`, one row's own record, which
+  cannot be read as an answer. Write `Default::default()` where you wrote `false`;
+  `SimRegistry::register` records no opt-in it is handed, and a row for a phone the
+  registry has takes the phone's answer.
+- `MergedRegistry` has private fields. Build it with `open_all`, `open_books`,
+  `of_machine` or `default()`.
+- `MigrationReport` has `opt_ins_left` and `refusals_left`; `narrowed` names
+  simulators and emulators only.
+- `smix_lease::may_destroy` and `DeviceClass::destructive_opt_in` are gone.
+  `DestructiveRefused::on(device)` builds the refusal.
+- `RegistryError` has `StillAllowed`.
 
 ## Rust errors of a push
 

@@ -155,10 +155,9 @@ fn registry() -> MergedRegistry {
             "runtime": "", "deviceType": "",
         })),
     );
-    MergedRegistry {
-        registry: reg,
-        ..MergedRegistry::default()
-    }
+    let mut view = MergedRegistry::default();
+    view.registry = reg;
+    view
 }
 
 fn host(fake: &Fake) -> Host<&Fake> {

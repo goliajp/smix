@@ -3,11 +3,14 @@
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
 use crate::outcome::{device_kind_word, print_read};
-use crate::{CliError, android_devices, load_registry, may_ask_release};
+use crate::{CliError, android_devices, may_ask_release};
 use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 
 mod form_factor;
+mod registered;
+
+use registered::cmd_sim_list_registered;
 
 /// List every device smix can drive — simulators and Android both.
 ///
@@ -226,73 +229,6 @@ pub(crate) async fn run(json: bool, registered: bool) -> Result<(), CliError> {
     } else {
         cmd_sim_list(json).await
     }
-}
-
-/// The devices smix has records for, and where each record lives.
-fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
-    let view = load_registry();
-    let machine = smix_simctl::registry::SimRegistry::machine_dir();
-    if json {
-        let rows = view
-            .registry
-            .all()
-            .map(|(alias, sim)| {
-                let mut row = serde_json::json!({
-                    "id": sim.udid,
-                    "alias": alias,
-                    "udid": sim.udid,
-                    "name": sim.device_name,
-                    "kind": device_kind_word(sim.kind),
-                    "runtime": sim.runtime,
-                    "destructiveOptIn": sim.destructive_opt_in,
-                    // Where the record is, not just what it says. The
-                    // question this command exists to answer is whether
-                    // two checkouts see the same devices, and a row
-                    // that does not say where it came from cannot
-                    // answer it.
-                    "scope": match view.unmigrated.get(alias) {
-                        Some(p) => serde_json::json!({"checkout": p.display().to_string()}),
-                        None => serde_json::json!({"machine": machine.as_ref().map(|m| m.display().to_string())}),
-                    },
-                });
-                // shown when the device has one; a file that does not read is not none
-                if let Some(prefix) = crate::stored_prefix::stored(sim.kind, &sim.udid)? {
-                    row["runnerBundlePrefix"] = prefix.into();
-                }
-                Ok(row)
-            })
-            .collect::<Result<Vec<serde_json::Value>, String>>()
-            // a file under this machine's directory that does not read as a prefix
-            .map_err(CliError::host)?;
-        print_read(true, &crate::outcome::fields!({ "devices": rows }));
-        return Ok(());
-    }
-    if view.registry.sims().is_empty() {
-        println!("no devices recorded — `smix sim register <alias> --device <udid>`");
-        return Ok(());
-    }
-    println!("{:<20} {:<40} {:<10} SCOPE", "ALIAS", "UDID", "KIND");
-    for (alias, sim) in view.registry.all() {
-        let scope = match view.unmigrated.get(alias) {
-            Some(p) => p.display().to_string(),
-            None => "machine".to_string(),
-        };
-        println!(
-            "{:<20} {:<40} {:<10} {scope}",
-            alias,
-            sim.udid,
-            format!("{:?}", sim.kind).to_lowercase()
-        );
-    }
-    if !view.unmigrated.is_empty() {
-        println!();
-        println!(
-            "{} record(s) live in a checkout and are invisible from anywhere \
-             else — `smix lease migrate` folds them in",
-            view.unmigrated.len()
-        );
-    }
-    Ok(())
 }
 
 #[cfg(test)]

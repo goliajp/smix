@@ -148,7 +148,8 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         | SimAction::Create(_)
         | SimAction::Log { .. }
         | SimAction::Split { .. }
-        | SimAction::AllowDestructive { .. }
+        | SimAction::AllowDestructive(..)
+        | SimAction::RevokeDestructive(..)
         | SimAction::Unregister { .. }
         | SimAction::KeychainReset { .. }
         | SimAction::Locale { .. }

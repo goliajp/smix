@@ -17,11 +17,9 @@ fn a_runner_that_takes_it_back(book: std::path::PathBuf) -> (u16, std::thread::J
     let port = listener.local_addr().expect("its address").port();
     let asked = std::thread::spawn(move || {
         let (asking, _) = listener.accept().expect("the first flow asks");
-        let registry = SimRegistry::load(&book).expect("the registry is read");
-        let mut row = registry.lookup(PHONE).expect("the phone's row").clone();
-        assert!(row.destructive_opt_in, "{row:?}");
-        row.destructive_opt_in = false;
-        SimRegistry::register(&book, "made-up", row).expect("taken back");
+        let revoked = SimRegistry::revoke_destructive(&book, PHONE).expect("taken back");
+        assert!(revoked.was_allowed, "{revoked:?}");
+        assert_eq!(revoked.taken_from, ["made-up"]);
         drop(asking);
     });
     (port, asked)

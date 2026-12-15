@@ -118,7 +118,7 @@ fn registered(m: &Path, alias: &str) {
             locale: None,
             runner_port: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )
     .expect("register on the disposable machine");
@@ -268,7 +268,7 @@ fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
     let forwarder = sleepers.one_more();
     a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
-    let other = if port.port() == 22087 { 22089 } else { 22087 }.to_string();
+    let other = super::nobody_listens::nobody_listens();
     let mut c = smix(
         &m,
         &[

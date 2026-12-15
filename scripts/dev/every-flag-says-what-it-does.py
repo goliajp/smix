@@ -52,7 +52,8 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # `find` has a hidden `--timeout-ms` that is there only to be refused by name.
 # 375 -> 376: `tap --timeout-ms`, how long `tap` looks for its element; left
 # out, the wait it always had for the selector.
-EXPECTED_FIELDS = (376, 4)
+# 376 -> 377: `sim revoke-destructive --device`, which device loses the consent
+EXPECTED_FIELDS = (377, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

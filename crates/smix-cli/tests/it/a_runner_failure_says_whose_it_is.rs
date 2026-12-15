@@ -75,7 +75,7 @@ pub(super) fn registered(host: &Host, alias: &str, id: &str, kind: DeviceKind, a
         locale: None,
         runner_port: None,
         kind,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
     };
     smix_simctl::registry::SimRegistry::register(&host.machine.join("devices"), alias, row)
         .expect("register on the machine of the test");

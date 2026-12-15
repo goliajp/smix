@@ -470,6 +470,34 @@ machine did not open, the sentence says why, and the phone was left alone.
 "the device registry <file> could not be read, so whether <device> is
 registered … is not known" is the same failure met while looking the device up.
 
+It stays allowed until it is taken back, which the refusal says too. Once
+the app is off the phone, close it again:
+
+```
+smix sim revoke-destructive --device <alias>
+```
+
+`smix sim list --registered` shows `allowed` or `refused` for each phone.
+
+When a last paragraph follows, it says why an opt-in you may have given does not
+count:
+
+- `… and they disagree: <aliases> allowed, <aliases> not`: an older smix recorded
+  the opt-in under one name of the phone only. Run the command it names; it
+  records the answer under every name.
+- `… this device is recorded only in <book>`: only a checkout's old book has the
+  phone. Record it on this machine with `smix lease migrate` or
+  `smix sim register`, then allow it: neither brings an opt-in along.
+- `This machine's registry allows them, and a checkout's old books refuse them:
+  <book> (as <alias>) …`: the checkout you are in stops them, for every name of
+  the phone. Run the command elsewhere, or take the name out of every book the
+  refusal names, the `sims.json` first, as it says.
+- `<file> says allowed, which does not count`: the `sims.json` beside the
+  registry in use allows the phone and the registry does not. An opt-in is not
+  taken over from that file.
+- `… could not be read`: this machine's registry did not load, so whether it
+  allows them is not known. Mend it first.
+
 ### "no runner is answering on port …, and this device has no other way to be seen"
 
 A phone's screenshot has two routes, and the phone says which. Under

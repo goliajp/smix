@@ -137,8 +137,13 @@ crates/smix-cli/src/record_cmd/read_back.rs	differs	D	host	ReadValue::of(false.i
 crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	(Some(_), Recording::Unverifiable { pid, why, .. }) => Verified::unread(format!(	whether the recorder (pid {pid}) is running could not be read: {why}
 crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(false)	Verified::differs(	the registry has no {alias} when read again
 crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(device.id.as_str().into())	Verified::differs(	the registry has {alias} as {}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	.done(None, Verified::unread(unread))	the registry could not be read afterwards: {e}
 crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => verified = Verified::unread(unread),	The registry could not be read after writing the device's consent.
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	the registry could not be read afterwards: {e}
 crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	the registry still refuses them on {alias}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	the registry could not be read afterwards: {e}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	the registry still allows them on {}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	let unread = Verified::unread(unread);	the registry could not be read afterwards: {e}
 crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(true)	Some((still, _)) => Verified::differs(	the registry still has {alias} as {}
 crates/smix-cli/src/reverse_cmd.rs	unread	R	-	-	return Verified::unread(format!("adb reverse --list could not be read: {e}"));	adb reverse --list could not be read: {e}
 crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"devicePort": port, "hostPort": read}))	(Asked::Open { host_port }, Some(read)) => Verified::differs(	adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}

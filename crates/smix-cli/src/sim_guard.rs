@@ -60,7 +60,8 @@ pub(crate) fn sim_verb_supports(
             | SimAction::Budget(_)
             | SimAction::Create(_)
             | SimAction::Register(..)
-            | SimAction::AllowDestructive { .. }
+            | SimAction::AllowDestructive(..)
+            | SimAction::RevokeDestructive(..)
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
             // judged by `sim log` itself once the device is resolved, from
@@ -152,7 +153,8 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
-        | SimAction::AllowDestructive { .. }
+        | SimAction::AllowDestructive(..)
+        | SimAction::RevokeDestructive(..)
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Delete { .. }
@@ -272,7 +274,8 @@ pub(crate) fn destroys(action: &SimAction) -> Option<&'static str> {
         | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
-        | SimAction::AllowDestructive { .. }
+        | SimAction::AllowDestructive(..)
+        | SimAction::RevokeDestructive(..)
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Screenshot { .. }
@@ -329,32 +332,28 @@ pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliErro
     let (Some(verb), Some(device)) = (destroys(action), sim_action_device(action)) else {
         return Ok(());
     };
-    guard_destructive(device, &format!("smix sim {verb}"))
-}
-
-/// Refuse a destructive action on a physical device that has not opted in.
-/// `action` is what the command would do, in the words of its refusal.
-pub(crate) fn guard_destructive(device_ref: &str, action: &str) -> Result<(), CliError> {
-    let reg = load_registry().registry;
-    let Some(sim) = reg.lookup(device_ref) else {
-        // Not registered, and still here — so `resolve_device` let it
-        // through, which it only does for a simulator the platform
-        // lists. Those were never gated: erasing one costs a minute of
-        // rebuilding.
-        //
-        // This used to be the gate's blind spot rather than its
-        // conclusion: an unregistered device of *any* kind was waved
-        // through, and what stopped a phone was `simctl` refusing to
-        // recognise it downstream. That is a property of the executor,
-        // not of this guard, and it stopped holding the day a
-        // `devicectl` path appeared.
-        return Ok(());
-    };
-    if !sim.kind.is_physical() {
+    // an unregistered AVD name is checked against the creation record by delete
+    let view = load_registry();
+    let answer = smix_sdk::consent::from_registry(&view, device);
+    if answer == smix_sdk::consent::Consent::Virtual {
         return Ok(());
     }
-    let consent = smix_sdk::consent::recorded(device_ref);
-    smix_sdk::consent::answer(device_ref, action, consent)
+    if let SimAction::Delete { .. } = action
+        && answer == smix_sdk::consent::Consent::NotRegistered
+    {
+        return Ok(());
+    }
+    if answer == smix_sdk::consent::Consent::NotRegistered {
+        return crate::destructive_consent::only_if_virtual(&view, device);
+    }
+    if matches!(answer, smix_sdk::consent::Consent::Unread(_))
+        && crate::host::host()
+            .platform_calls_it_virtual(device)
+            .is_ok()
+    {
+        return Ok(());
+    }
+    smix_sdk::consent::answer(device, &format!("smix sim {verb}"), answer)
         .map_err(|e| CliError::said(crate::error::simctl_cause(&e), e.to_string()))
 }
 

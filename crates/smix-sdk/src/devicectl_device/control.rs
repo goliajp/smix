@@ -12,6 +12,10 @@ impl DeviceControl for DevicectlClient {
         true
     }
 
+    fn authorization_device<'a>(&'a self, _requested: &'a str) -> &'a str {
+        self.udid()
+    }
+
     fn as_ios_simctl(&self) -> Option<&SimctlClient> {
         // Not a simulator. A caller reaching for simctl through this
         // would be reaching for a machine that is not there.

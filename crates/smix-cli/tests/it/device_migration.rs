@@ -11,14 +11,16 @@
 //! checked here is that migration applies them to real books on disk and
 //! that nothing is lost on the way.
 
-use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
+use smix_simctl::registry::{
+    Consent, DeviceKind, MergedRegistry, Refusal, RegisteredSim, SimRegistry,
+};
 use std::path::{Path, PathBuf};
 
-fn sim(udid: &str, opt_in: bool) -> RegisteredSim {
+fn sim(udid: &str) -> RegisteredSim {
     RegisteredSim {
         device_name: format!("dev {udid}"),
         kind: DeviceKind::Simulator,
-        destructive_opt_in: opt_in,
+        destructive_opt_in: Default::default(),
         udid: udid.into(),
         runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-5".into(),
         device_type: String::new(),
@@ -46,9 +48,9 @@ fn tmp(tag: &str) -> super::scratch::Scratch {
 #[test]
 fn every_device_in_every_book_survives() {
     let root = tmp("union");
-    let a = book(&root, "a", &[("dev", sim("UDID-1", false))]);
-    let b = book(&root, "b", &[("phone", sim("UDID-2", false))]);
-    let c = book(&root, "c", &[("dev", sim("UDID-1", false))]);
+    let a = book(&root, "a", &[("dev", sim("UDID-1"))]);
+    let b = book(&root, "b", &[("phone", sim("UDID-2"))]);
+    let c = book(&root, "c", &[("dev", sim("UDID-1"))]);
     let machine = root.join("machine");
 
     let report = SimRegistry::migrate(&machine, &[a, b, c]).unwrap();
@@ -67,8 +69,8 @@ fn every_device_in_every_book_survives() {
 #[test]
 fn a_device_known_by_two_names_answers_to_both() {
     let root = tmp("aliases");
-    let a = book(&root, "a", &[("dev", sim("UDID-1", false))]);
-    let b = book(&root, "b", &[("sim-01", sim("UDID-1", false))]);
+    let a = book(&root, "a", &[("dev", sim("UDID-1"))]);
+    let b = book(&root, "b", &[("sim-01", sim("UDID-1"))]);
     let machine = root.join("machine");
 
     SimRegistry::migrate(&machine, &[a, b]).unwrap();
@@ -78,32 +80,33 @@ fn a_device_known_by_two_names_answers_to_both() {
     assert_eq!(got.resolve("sim-01").unwrap(), "UDID-1");
 }
 
-/// Consent granted in one tree and withheld in another does not widen.
-///
-/// §9 #1: allowing destruction is a per-device authorisation. Merging
-/// two books is not a moment to hand one out — somebody who granted it
-/// can grant it again, somebody who did not cannot un-wipe a phone.
+/// A phone every tree allows is recorded here as refused: allowing
+/// destruction is said on this machine, and a migration does not say it.
 #[test]
-fn conflicting_consent_lands_on_the_stricter_answer() {
+fn a_phone_every_book_allows_lands_refused() {
     let root = tmp("consent");
-    let a = book(&root, "a", &[("phone", sim("UDID-9", true))]);
-    let b = book(&root, "b", &[("phone", sim("UDID-9", false))]);
+    let books = ["a", "b"].map(|name| {
+        let phone = RegisteredSim {
+            kind: DeviceKind::PhysicalAndroid,
+            ..sim("UDID-9")
+        };
+        let at = book(&root, name, &[("phone", phone)]);
+        SimRegistry::allow_destructive(&at, "phone").unwrap();
+        at
+    });
     let machine = root.join("machine");
 
-    SimRegistry::migrate(&machine, &[a, b]).unwrap();
+    SimRegistry::migrate(&machine, &books).unwrap();
 
-    let got = SimRegistry::load(&machine).unwrap();
-    assert!(
-        !got.lookup("phone").unwrap().destructive_opt_in,
-        "consent widened during a migration"
-    );
+    let view = MergedRegistry::of_machine(&machine).unwrap();
+    assert_eq!(view.consent("phone"), Consent::Refused(Refusal::NotGranted));
 }
 
 /// One unreadable source must not strand the other three.
 #[test]
 fn a_source_that_will_not_open_is_named_not_fatal() {
     let root = tmp("corrupt");
-    let good = book(&root, "good", &[("dev", sim("UDID-1", false))]);
+    let good = book(&root, "good", &[("dev", sim("UDID-1"))]);
     let missing = root.join("nope").join(".smix");
     let machine = root.join("machine");
 
@@ -124,7 +127,7 @@ fn a_source_that_will_not_open_is_named_not_fatal() {
 #[test]
 fn the_source_book_is_left_where_it_was() {
     let root = tmp("nondestructive");
-    let a = book(&root, "a", &[("dev", sim("UDID-1", false))]);
+    let a = book(&root, "a", &[("dev", sim("UDID-1"))]);
     let machine = root.join("machine");
 
     SimRegistry::migrate(&machine, std::slice::from_ref(&a)).unwrap();
@@ -142,7 +145,7 @@ fn the_source_book_is_left_where_it_was() {
 #[test]
 fn a_second_run_is_a_no_op() {
     let root = tmp("idempotent");
-    let a = book(&root, "a", &[("dev", sim("UDID-1", false))]);
+    let a = book(&root, "a", &[("dev", sim("UDID-1"))]);
     let machine = root.join("machine");
 
     SimRegistry::migrate(&machine, std::slice::from_ref(&a)).unwrap();

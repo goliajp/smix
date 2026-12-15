@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use smix_sdk::consent::{self, Consent};
 use smix_simctl::registry::DeviceKind;
 
 /// What this machine's device registry says of a device.
@@ -28,11 +29,6 @@ pub enum Registration {
 /// ([`smix_sdk::consent`]).
 #[must_use]
 pub fn registered_device(udid: &str) -> Registration {
-    // the merged view skips a registry that does not open, which would
-    // read as one that holds nothing
-    if let Some((book, why)) = smix_sdk::consent::unread_book() {
-        return Registration::Unreadable { book, why };
-    }
     let cwd = match std::env::current_dir() {
         Ok(cwd) => cwd,
         Err(e) => {
@@ -43,8 +39,18 @@ pub fn registered_device(udid: &str) -> Registration {
         }
     };
     let host = smix_target::Host::open(&cwd);
+    let view = host.registry();
+    if let Some((book, why)) = view.unread() {
+        return Registration::Unreadable {
+            book: book.to_path_buf(),
+            why: why.to_string(),
+        };
+    }
     match host.registered(udid) {
-        Some(row) => Registration::Registered(row.kind, row.destructive_opt_in),
+        Some(row) => Registration::Registered(
+            row.kind,
+            row.kind.is_physical() && consent::from_registry(view, udid) == Consent::Given,
+        ),
         None => Registration::NotRegistered,
     }
 }

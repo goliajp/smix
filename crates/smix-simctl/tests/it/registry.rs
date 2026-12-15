@@ -139,7 +139,7 @@ fn discover_finds_a_store_with_no_legacy_file() {
             locale: None,
             runner_port: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )
     .expect("registers");
@@ -236,7 +236,7 @@ fn registered(udid: &str, name: &str) -> smix_simctl::registry::RegisteredSim {
         locale: None,
         runner_port: None,
         kind: smix_simctl::registry::DeviceKind::Simulator,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
     }
 }
 

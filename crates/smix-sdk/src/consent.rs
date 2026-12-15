@@ -3,7 +3,9 @@
 
 use smix_lease::DestructiveRefused;
 use smix_simctl::DeviceControlError;
-use smix_simctl::registry::{DeviceKind, SimRegistry};
+use smix_simctl::registry::{
+    Consent as RegistryConsent, DeviceKind, MergedRegistry, Refusal, SimRegistry,
+};
 
 use crate::device_control::{ActionLevel, Availability, DeviceControl, action_level, availability};
 use crate::user_state::USER_STATE_ACTIONS;
@@ -17,8 +19,12 @@ pub const RESET_APP_DATA: &str = "reset_app_data";
 pub enum Consent {
     /// Destructive actions are allowed on it.
     Given,
+    /// The registry calls it virtual, which does not grant consent to a phone.
+    Virtual,
     /// It is registered and they are not.
     Missing,
+    /// A recorded opt-in does not allow it here.
+    Refused(Refusal),
     /// Nothing has registered it.
     NotRegistered,
     /// It could not be read, and why.
@@ -37,39 +43,37 @@ pub fn asks(action: &str) -> bool {
         || action_level(action) == Some(ActionLevel::Destructive)
 }
 
-/// The consent the device registry holds for `device`, an alias, a device
-/// name or an identifier, read from disk by this call.
+/// The consent the device registry holds for the resolved identifier
+/// `device`, read from disk by this call.
 ///
-/// Any alias of the device that allows them does: the consent is the
-/// device's, and taking it back takes it from every alias.
+/// Each read uses the registry's answer for the device under every alias.
 #[must_use]
 pub fn recorded(device: &str) -> Consent {
     let cwd = match std::env::current_dir() {
         Ok(cwd) => cwd,
         Err(e) => return Consent::Unread(format!("the working directory: {e}")),
     };
-    // the merged view skips a book that does not open; here that is an
-    // answer, not an empty registry
-    match unread_book() {
-        Some((_, why)) => Consent::Unread(why),
-        None => in_registry(&SimRegistry::open_all(&cwd).registry, device),
-    }
+    let view = SimRegistry::open_all(&cwd);
+    registry_answer(&view, view.consent_for_id(device))
 }
 
-/// The registry the opt-ins are kept in, when it could not be read, and
-/// why: the one `SMIX_SIMS_JSON` names, else this machine's. `None` when
-/// it reads, and when this machine keeps none.
+/// The device's consent in the same registry view as the caller's lookup.
 #[must_use]
-pub fn unread_book() -> Option<(std::path::PathBuf, String)> {
-    let book = std::env::var_os("SMIX_SIMS_JSON")
-        .map(std::path::PathBuf::from)
-        .or_else(SimRegistry::machine_dir)?;
-    let why = why_unread(&book)?;
-    Some((book, why))
+pub fn from_registry(view: &MergedRegistry, device: &str) -> Consent {
+    registry_answer(view, view.consent(device))
 }
 
-fn why_unread(book: &std::path::Path) -> Option<String> {
-    SimRegistry::load(book).err().map(|e| e.to_string())
+fn registry_answer(view: &MergedRegistry, answer: RegistryConsent) -> Consent {
+    if let Some((book, why)) = view.unread() {
+        return Consent::Unread(format!("{}: {why}", book.display()));
+    }
+    match answer {
+        RegistryConsent::Allowed(proof) if proof.is_physical_grant() => Consent::Given,
+        RegistryConsent::Allowed(_) => Consent::Virtual,
+        RegistryConsent::Refused(Refusal::NotGranted) => Consent::Missing,
+        RegistryConsent::Refused(why) => Consent::Refused(why),
+        RegistryConsent::Unregistered => Consent::NotRegistered,
+    }
 }
 
 /// What is said of `device` when the registry at `book` could not be read.
@@ -80,22 +84,6 @@ pub fn unread_registry(book: &std::path::Path, device: &str, why: &str) -> Strin
          what it allows, is not known; nothing was sent to it: {why}",
         book.display()
     )
-}
-
-fn in_registry(registry: &SimRegistry, device: &str) -> Consent {
-    let Some(named) = registry.lookup(device) else {
-        return Consent::NotRegistered;
-    };
-    let given = registry.all().any(|(_, row)| {
-        row.kind.is_physical()
-            && row.destructive_opt_in
-            && row.udid.eq_ignore_ascii_case(&named.udid)
-    });
-    if given {
-        Consent::Given
-    } else {
-        Consent::Missing
-    }
 }
 
 /// [`DeviceControl::allows`] for `control`, with the consent read by `read`.
@@ -109,6 +97,7 @@ pub fn judge<D: DeviceControl + ?Sized>(
     action: &str,
     read: &ReadConsent,
 ) -> Result<(), DeviceControlError> {
+    let device = control.authorization_device(device);
     if !asks(action) || !control.is_physical(device) {
         return Ok(());
     }
@@ -150,7 +139,8 @@ pub fn answer(device: &str, action: &str, consent: Consent) -> Result<(), Device
                 why,
             });
         }
-        Consent::Missing => refusal(device, action),
+        Consent::Missing | Consent::Virtual => refusal(device, action),
+        Consent::Refused(why) => format!("{}\n{why}", refusal(device, action)),
         Consent::NotRegistered => format!(
             "{}\nNothing has registered it, which comes first:\n  \
              smix sim register <name> --device {device} --kind physical-ios|physical-android",
@@ -170,7 +160,8 @@ fn refusal(device: &str, action: &str) -> String {
             "{action} would change {device}'s own state — its clipboard, location, \
              photo library or animations — which the person using it keeps after \
              the test. A registered phone allows that only once it is opted in: \
-             smix sim allow-destructive --device {device}"
+             smix sim allow-destructive --device {device}, which holds until \
+             smix sim revoke-destructive --device {device}"
         );
     }
     format!(

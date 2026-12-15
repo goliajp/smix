@@ -41,6 +41,21 @@ pub fn import_legacy_records(
     legacy: &Path,
     container: &str,
 ) -> Result<usize, StoreError> {
+    import_legacy_records_as(into, legacy, container, Clone::clone)
+}
+
+/// [`import_legacy_records`], writing for each record what `arriving`
+/// makes of it. A record already there is neither asked about nor written.
+///
+/// # Errors
+///
+/// As [`import_legacy_records`].
+pub fn import_legacy_records_as(
+    into: &Namespace<'_>,
+    legacy: &Path,
+    container: &str,
+    arriving: impl Fn(&serde_json::Value) -> serde_json::Value,
+) -> Result<usize, StoreError> {
     let bytes = match std::fs::read(legacy) {
         Ok(b) => b,
         // Nothing to migrate is the common case, on every run after the
@@ -77,7 +92,7 @@ pub fn import_legacy_records(
         if into.get(id)?.is_some() {
             continue;
         }
-        into.put_json(id, value)?;
+        into.put_json(id, &arriving(value))?;
         written += 1;
     }
     Ok(written)

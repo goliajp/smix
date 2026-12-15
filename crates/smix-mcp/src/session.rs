@@ -382,10 +382,8 @@ mod resolve_tests {
                 "udid": "emulator-6554", "runtime": "", "deviceType": "", "avdName": "p"}),
             ),
         );
-        let view = MergedRegistry {
-            registry: reg,
-            ..MergedRegistry::default()
-        };
+        let mut view = MergedRegistry::default();
+        view.registry = reg;
         smix_target::Host::with(view, None, Nothing)
     }
 

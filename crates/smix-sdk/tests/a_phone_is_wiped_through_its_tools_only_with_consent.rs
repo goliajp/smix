@@ -29,10 +29,15 @@ fn write_opt_in(book: &Path, allowed: bool) {
     for (phone, kind) in [(ANDROID, "physicalAndroid"), (IPHONE, "physicalIos")] {
         let row: RegisteredSim = serde_json::from_value(serde_json::json!({
             "deviceName": kind, "kind": kind, "udid": phone,
-            "runtime": "", "deviceType": "", "destructiveOptIn": allowed,
+            "runtime": "", "deviceType": "",
         }))
         .expect("a registry row");
         SimRegistry::register(book, kind, row).expect("registered");
+        if allowed {
+            SimRegistry::allow_destructive(book, phone).expect("grant");
+        } else {
+            SimRegistry::revoke_destructive(book, phone).expect("revoke");
+        }
     }
 }
 
@@ -158,4 +163,25 @@ fn a_phone_s_tools_are_asked_for_nothing_until_it_is_opted_in() {
         }
     }
     assert_eq!(reached, 5);
+
+    SimRegistry::revoke_destructive(&book, IPHONE).expect("revoke only the iPhone");
+    let bound = app(IPHONE).with_udid(ANDROID);
+    let refused = runtime
+        .block_on(bound.uninstall(APP))
+        .expect_err("the bound device has no opt-in");
+    assert!(refused.message.contains(IPHONE), "{refused}");
+    assert_eq!(asked(dir), Vec::<String>::new());
+
+    SimRegistry::unregister(&book, "physicalIos").expect("forget iPhone");
+    let virtual_row = serde_json::from_value(serde_json::json!({
+        "deviceName": "old row", "kind": "simulator", "udid": IPHONE,
+        "runtime": "", "deviceType": "",
+    }))
+    .expect("old row");
+    SimRegistry::register(&book, "old", virtual_row).expect("old virtual row");
+    let refused = runtime
+        .block_on(bound.uninstall(APP))
+        .expect_err("a virtual row does not grant an opt-in to a physical phone");
+    assert!(refused.message.contains(IPHONE), "{refused}");
+    assert_eq!(asked(dir), Vec::<String>::new());
 }

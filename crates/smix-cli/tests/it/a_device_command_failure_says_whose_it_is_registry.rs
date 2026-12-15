@@ -1,5 +1,5 @@
 //! The registry commands: `smix sim register`, `unregister` and
-//! `allow-destructive`, one row a place a sentence is built.
+//! `allow-destructive` / `revoke-destructive`, one row a place a sentence is built.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -191,7 +191,15 @@ fn a_device_to_allow_that_nobody_registered() -> Driven {
     }
 }
 
-const REGISTRY: [Row; 10] = [
+fn a_device_to_revoke_that_nobody_registered() -> Driven {
+    let host = Host::new("whose-revoke-unknown");
+    Driven {
+        out: host.run(&["sim", "revoke-destructive", "--device", "made-up", "--json"]),
+        said: nobody_registered("made-up"),
+    }
+}
+
+const REGISTRY: [Row; 11] = [
     Row {
         origin: "cmd/sim_registry.rs:make_workspace_if_none, the working directory",
         cause: "host",
@@ -238,14 +246,19 @@ const REGISTRY: [Row; 10] = [
         drive: a_prefix_that_cannot_be_removed,
     },
     Row {
-        origin: "cmd/sim_registry.rs:sim, allow-destructive",
+        origin: "destructive_consent.rs:allow",
         cause: "flow",
         drive: a_device_to_allow_that_nobody_registered,
+    },
+    Row {
+        origin: "destructive_consent.rs:revoke",
+        cause: "flow",
+        drive: a_device_to_revoke_that_nobody_registered,
     },
 ];
 
 #[test]
 fn a_failed_registry_command_says_whose_failure_it_is() {
     assert_eq!(drive(&REGISTRY), REGISTRY.len());
-    assert_eq!(REGISTRY.len(), 10);
+    assert_eq!(REGISTRY.len(), 11);
 }

@@ -84,7 +84,7 @@ pub(crate) fn emulator_alias_address(
 mod android;
 mod refusal;
 pub(crate) use android::{adb_knows, android_devices, running_unread};
-pub(crate) use refusal::{emulator_address_refusal, not_answering};
+pub(crate) use refusal::{emulator_address_refusal, not_answering, whose};
 
 /// Resolve a device ref to the identifier its platform addresses it by.
 ///
@@ -337,7 +337,7 @@ mod tests {
             RegisteredSim {
                 device_name: "a phone".into(),
                 kind: DeviceKind::PhysicalIos,
-                destructive_opt_in: false,
+                destructive_opt_in: Default::default(),
                 udid: "00008120-000000000000000E".into(),
                 runtime: String::new(),
                 device_type: String::new(),
@@ -401,7 +401,7 @@ mod tests {
         RegisteredSim {
             device_name: "sim-smix-android-01".into(),
             kind: DeviceKind::Emulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: "emulator-6554".into(),
             runtime: String::new(),
             device_type: String::new(),

@@ -6,9 +6,15 @@ impl SimRegistry {
     /// `path` may be the `.smix` directory or a legacy `sims.json`
     /// inside it; both land on the same store.
     pub fn load(path: &Path) -> Result<Self, RegistryError> {
-        let Some(store) = read_store(path)? else {
-            return Ok(Self::default());
-        };
+        match read_store(path)? {
+            Some(store) => Self::rows_in(&store, path),
+            None => Ok(Self::default()),
+        }
+    }
+
+    /// Every row of an open store. The store is this process's alone until
+    /// it is dropped, so what is written to it goes on top of these rows.
+    pub(super) fn rows_in(store: &smix_store::Store, path: &Path) -> Result<Self, RegistryError> {
         let mut sims = BTreeMap::new();
         for alias in store.sims().list() {
             let sim: RegisteredSim = store
@@ -88,148 +94,11 @@ impl SimRegistry {
         // caller's own choice "unmigrated" would be advice to move a book
         // they put where they wanted it.
         if let Some(p) = std::env::var_os("SMIX_SIMS_JSON") {
-            let path = PathBuf::from(p);
-            let registry = Self::load(&path).unwrap_or_default();
-            let sources = registry
-                .sims
-                .keys()
-                .map(|a| (a.clone(), Source::Named(path.clone())))
-                .collect();
-            return MergedRegistry {
-                registry,
-                unmigrated: BTreeMap::new(),
-                sources,
-                diverged: BTreeMap::new(),
-            };
+            return MergedRegistry::of_book(&PathBuf::from(p), Source::Named);
         }
         let machine = Self::machine_dir();
         let checkouts: Vec<PathBuf> = Self::discover(start).into_iter().collect();
         Self::open_books(machine.as_deref(), &checkouts)
-    }
-
-    /// Fold this machine's registry and the checkout books named here.
-    ///
-    /// The machine is the authority (§9 #9). Checkout books are merged
-    /// among themselves the way they always were — they have no order —
-    /// and then may add only aliases the machine does not hold. An alias
-    /// both hold for the same device keeps the machine's row, with
-    /// destructive consent narrowed if the checkout withheld it (a stop,
-    /// which is a power a checkout keeps). An alias both hold for
-    /// different devices goes into [`MergedRegistry::diverged`] and is
-    /// refused at resolution; the checkout's row does not enter the view
-    /// under any name, because a suffixed alias is a name nobody gave.
-    ///
-    /// A book that will not open is skipped and said; one corrupt file strands no other.
-    pub fn open_books(machine: Option<&Path>, checkouts: &[PathBuf]) -> MergedRegistry {
-        let machine = machine.and_then(|m| Self::load_or_say(m).map(|r| (m.to_path_buf(), r)));
-        let mut books: Vec<(PathBuf, Self)> = checkouts
-            .iter()
-            .flat_map(|c| Self::checkout_books(c))
-            .collect();
-        books.sort_by(|a, b| a.0.cmp(&b.0));
-        Self::combine(machine, books)
-    }
-
-    /// The books a checkout's `.smix` holds, read without writing.
-    ///
-    /// A pre-store `sims.json` and a store written by an older smix are
-    /// two books, read separately so a disagreement can name the file.
-    /// Neither is opened for writing: reading one used to create a store
-    /// in the checkout and import the JSON into it, which put device
-    /// facts back into a checkout on every read.
-    fn checkout_books(path: &Path) -> Vec<(PathBuf, Self)> {
-        let dir = smix_dir(path);
-        let mut out = Vec::new();
-        if dir.join("kv").is_dir()
-            && let Ok(store) = smix_store::Store::open(&dir)
-        {
-            let mut sims = BTreeMap::new();
-            for alias in store.sims().list() {
-                if let Ok(Some(sim)) = store.sims().get_json::<RegisteredSim>(&alias) {
-                    sims.insert(alias, sim);
-                }
-            }
-            out.push((dir.clone(), Self { sims }));
-        }
-        let legacy = dir.join("sims.json");
-        if let Ok(bytes) = std::fs::read(&legacy)
-            && let Ok(doc) = serde_json::from_slice::<LegacyBook>(&bytes)
-        {
-            out.push((legacy, Self { sims: doc.sims }));
-        }
-        out
-    }
-
-    /// The pure half of [`Self::open_books`]: already-read books in,
-    /// one view out.
-    fn combine(machine: Option<(PathBuf, Self)>, books: Vec<(PathBuf, Self)>) -> MergedRegistry {
-        let (mpath, mut mreg) = match machine {
-            Some((p, r)) => (Some(p), r),
-            None => (None, Self::default()),
-        };
-        let mut sources: BTreeMap<String, Source> = BTreeMap::new();
-        if let Some(p) = &mpath {
-            for alias in mreg.sims.keys() {
-                sources.insert(alias.clone(), Source::Machine(p.clone()));
-            }
-        }
-        let mut diverged: BTreeMap<String, Divergence> = BTreeMap::new();
-        let mut rest: Vec<Self> = Vec::new();
-        let mut rest_paths: Vec<(PathBuf, Self)> = Vec::new();
-        for (path, book) in books {
-            let mut kept = BTreeMap::new();
-            for (alias, sim) in book.sims {
-                match (mreg.sims.get_mut(&alias), &mpath) {
-                    (Some(own), _) if own.udid.eq_ignore_ascii_case(&sim.udid) => {
-                        own.destructive_opt_in = own.destructive_opt_in && sim.destructive_opt_in;
-                    }
-                    (Some(own), Some(mp)) => {
-                        diverged
-                            .entry(alias)
-                            .or_insert_with(|| Divergence {
-                                machine: (mp.clone(), own.udid.clone()),
-                                checkouts: Vec::new(),
-                            })
-                            .checkouts
-                            .push((path.clone(), sim.udid));
-                    }
-                    _ => {
-                        kept.insert(alias, sim);
-                    }
-                }
-            }
-            rest_paths.push((path.clone(), Self { sims: kept.clone() }));
-            rest.push(Self { sims: kept });
-        }
-        let checkout_only = Self::merge(rest);
-        let on_machine: std::collections::BTreeSet<String> = mreg
-            .sims
-            .values()
-            .map(|s| s.udid.to_ascii_uppercase())
-            .collect();
-        let mut unmigrated = BTreeMap::new();
-        for (alias, sim) in checkout_only.sims {
-            let from = rest_paths
-                .iter()
-                .find(|(_, b)| {
-                    b.sims
-                        .values()
-                        .any(|s| s.udid.eq_ignore_ascii_case(&sim.udid))
-                })
-                .map(|(p, _)| p.clone())
-                .unwrap_or_default();
-            if mpath.is_some() && !on_machine.contains(&sim.udid.to_ascii_uppercase()) {
-                unmigrated.insert(alias.clone(), from.clone());
-            }
-            sources.insert(alias.clone(), Source::Checkout(from));
-            mreg.sims.insert(alias, sim);
-        }
-        MergedRegistry {
-            registry: mreg,
-            unmigrated,
-            sources,
-            diverged,
-        }
     }
 
     /// Walk up from `start` looking for a `.smix` that holds a
@@ -275,7 +144,7 @@ impl SimRegistry {
         if let Some(sim) = self
             .sims
             .values()
-            .find(|s| s.device_name == device_ref || s.udid.eq_ignore_ascii_case(device_ref))
+            .find(|s| s.device_name == device_ref || s.matches_id(device_ref))
         {
             return Ok(sim.udid.clone());
         }
@@ -323,6 +192,6 @@ impl SimRegistry {
         }
         self.sims
             .values()
-            .find(|sim| sim.device_name == device_ref || sim.udid.eq_ignore_ascii_case(device_ref))
+            .find(|sim| sim.device_name == device_ref || sim.matches_id(device_ref))
     }
 }

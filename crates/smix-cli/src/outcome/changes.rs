@@ -260,6 +260,7 @@ changes! {
     SIM_REGISTER = Read("sim register");
     SIM_REPAIR = Read("sim repair");
     SIM_REVERSE = ReadAt("sim reverse", ReadFrom::ForwardList);
+    SIM_REVOKE_DESTRUCTIVE = Read("sim revoke-destructive");
     SIM_SETTINGS = ReadAt("sim settings", ReadFrom::SettingsStore);
     SIM_SHUTDOWN = Read("sim shutdown");
     SIM_SPLIT = Read("sim split");

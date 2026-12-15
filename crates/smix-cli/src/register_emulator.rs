@@ -128,7 +128,7 @@ pub(crate) async fn register(
             locale,
             runner_port,
             kind,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )?;
     crate::host::forget();

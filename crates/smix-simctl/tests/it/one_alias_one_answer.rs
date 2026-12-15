@@ -25,7 +25,7 @@ fn sim(udid: &str) -> RegisteredSim {
     RegisteredSim {
         device_name: udid.into(),
         kind: DeviceKind::Simulator,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
         udid: udid.into(),
         runtime: String::new(),
         device_type: String::new(),

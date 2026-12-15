@@ -209,19 +209,22 @@ fn only_the_phone_not_opted_in_is_refused_in_a_run_over_two() {
     opt_in(&host, ALLOWED);
     let one = flow(&host, "one.yaml", "- clearState");
     let two = flow(&host, "two.yaml", "- clearState");
-    let out = host.run(&[
-        "run",
-        &one,
-        &two,
-        "--parallel",
-        "2",
-        "--device",
-        ANDROID,
-        "--also-device",
-        ALLOWED,
-        "--runner-port",
-        "1",
-    ]);
+    let runner = super::nobody_listens::nobody_listens();
+    let out = host
+        .command(&[
+            "run",
+            &one,
+            &two,
+            "--parallel",
+            "2",
+            "--device",
+            ANDROID,
+            "--also-device",
+            ALLOWED,
+        ])
+        .env("SMIX_RUNNER_PORT", &runner)
+        .output()
+        .expect("smix runs");
     let said = text(&out);
     assert!(!out.status.success(), "{said}");
     for phone in [ANDROID, ALLOWED] {
@@ -252,4 +255,45 @@ fn an_emulator_is_not_asked_about() {
     host.run(&["sim", "clear-data", "--device", EMULATOR, "--app", APP]);
     let said = changed(&host);
     assert!(said.iter().any(|c| c.contains("pm clear")), "{said:?}");
+}
+
+#[test]
+fn resetting_only_camera_does_not_ask_for_the_opt_in() {
+    let host = host("reset-one-permission");
+    let out = host.run(&[
+        "sim",
+        "permission",
+        "--device",
+        ANDROID,
+        "--app",
+        APP,
+        "camera",
+        "reset",
+    ]);
+    let said = text(&out);
+    assert!(!said.contains("allow-destructive"), "{said}");
+    let calls = host.asked();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.contains(&format!("shell pm revoke {APP} android.permission.CAMERA"))),
+        "{calls:?}: {said}"
+    );
+    assert!(
+        calls.iter().all(|call| !call.contains("reset-permissions")),
+        "{calls:?}"
+    );
+
+    let one = flow(
+        &host,
+        "one-permission.yaml",
+        "- setPermissions: { camera: unset }",
+    );
+    let runner = super::nobody_listens::nobody_listens();
+    let out = host.run(&["run", &one, "--device", ANDROID, "--runner-port", &runner]);
+    let said = text(&out);
+    assert!(
+        said.contains("onnect") && !said.contains("allow-destructive"),
+        "{said}"
+    );
 }

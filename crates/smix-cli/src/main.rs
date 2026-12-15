@@ -80,6 +80,7 @@ mod tree_note;
 mod window_cmd;
 use platform::RunPlatform;
 mod departures;
+mod destructive_consent;
 mod device_for;
 mod device_hub;
 mod device_in_use;

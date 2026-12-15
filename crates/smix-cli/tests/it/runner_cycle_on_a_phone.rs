@@ -131,7 +131,7 @@ fn a_registered_phone_whose_forward_row_is_gone_is_not_cycled_as_a_simulator() {
         let phone = smix_simctl::registry::RegisteredSim {
             device_name: "fixture".into(),
             kind: smix_simctl::registry::DeviceKind::PhysicalIos,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: PHONE.into(),
             runtime: String::new(),
             device_type: String::new(),

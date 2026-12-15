@@ -442,7 +442,8 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
 | `sim unregister` | the registry, read again from disk, no longer has the alias. The files kept by the id of a device whose last alias this was are removed and looked for again before the result is printed | — |
-| `sim allow-destructive` | the registry, read again from disk, allows destructive actions on the alias | `after.alias`, `after.destructiveAllowed` |
+| `sim allow-destructive` | this machine's registry, read again from disk, allows destructive actions on the device | `after.alias`, `after.destructiveAllowed` |
+| `sim revoke-destructive` | this machine's registry, read again from disk, has the opt-in of the device under none of its aliases. False names the aliases that still have it, or says the registry could not be read | `alias` and `destructiveAllowed` in both: whether the device allowed them before, and whether any alias still has the opt-in |
 
 Read in part, or never. `why` is word for word:
 
@@ -544,7 +545,7 @@ nothing, so there is nothing to read back`.
 | `lease claim` | the ledger holds a claim with the reason given. For a device smix booted no claim is written (it is answered for already): `verified: false` saying so | `after.claimed`, `after.reason` |
 | `lease reconcile` | the ledger, judged again, is free: nothing is owed and nobody holds it. False when closes are still owed, when a live process holds the device, and when a runner left serving is recorded for the next command to adopt | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed |
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
-| `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
+| `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found; beside the result's own fields, also with `--dry-run`, `optInsNotCarried` and `refusalsNotCarried` (see *Physical devices*) |
 | `down` | no ledger is left that a second `smix down` would still have to settle. Devices held by another live process or protected by a scope are left alone | `after.ledgers`: the ones still open; `after.held`: the ones left to their process or scope holder |
 | `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`; when something could not be closed (exit 1), `steps`: one `{ "step", "cause", "message" }` for each, in the order they failed, `step` the kind of close (`booted`, `runner`, `reversePort`, …), `ledger` or `owners` for a file of this machine that could not be read, `holder` for a holder whose process could not be read, and `message` the line text mode prints for it; `message` of the result is `<owner>: <n> resource(s) could not be closed; each is listed in steps with its own cause and words`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
 
@@ -1038,7 +1039,8 @@ smix sim locale --device <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings`
 smix sim navigation --device <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed, or after 10 s without that as "not verified", exit 0; no runner needed
 smix sim orientation --device <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`; a turn that was sent and does not read back as asked prints `was sent <orientation>` and "not verified", exit 0
 smix sim keychain-reset --device <ALIAS|UDID>   # simulator only
-smix sim allow-destructive --device <ALIAS|UDID>   # physical devices only; once, not per command
+smix sim allow-destructive --device <ALIAS|UDID>   # physical devices only; once, not per command; holds until revoked
+smix sim revoke-destructive --device <ALIAS|UDID>   # take that back, for every alias of the device; succeeds when there was nothing to take back
 smix sim exec --device <ALIAS|UDID> <verb> [args...]
 ```
 
@@ -1554,6 +1556,54 @@ be typed every time ends up pasted into a script, which is the same as not
 having one. Simulators are never gated: they can be erased and rebuilt in a
 minute, and a phone in somebody's pocket cannot.
 
+It stays allowed until you take it back:
+
+```bash
+smix sim revoke-destructive --device <ALIAS>
+```
+
+Both are about the device, not the alias. A grant is recorded under every alias
+this machine has for it and a revoke clears every one, so the commands above get
+one answer whichever alias, device name or identifier they are given. Where the
+aliases disagree, as an older smix could leave them, the phone is refused until it
+is allowed again, and the refusal names which do and which do not. An alias
+registered for a phone this machine already has takes the phone's present answer,
+and registering an alias again (to change `--runner-port`, say) keeps it; a phone
+this machine does not have is registered as refused. Revoking on a device that was
+never allowed, or twice, succeeds and changes nothing; a device nobody registered
+is refused by name. `smix sim list --registered` says which phones allow it now.
+
+Only `smix sim allow-destructive`, run on this machine, turns the opt-in on. A
+phone that only a checkout's old book allows is refused. Record it here with
+`smix lease migrate` or `smix sim register`, neither of which brings an opt-in
+along, then run `allow-destructive`. A name only a checkout has for a phone this
+machine holds goes by what the machine allows, whatever kind of device the
+checkout calls it, and granting or revoking by that name changes the machine's
+record. When this machine's registry cannot be read, a phone found in a checkout's
+book is refused, and the refusal says so.
+
+A checkout's book can still withhold. When it has one of this machine's aliases
+for the same phone without the opt-in, commands run in that checkout refuse the
+phone under all its names, and a grant there is recorded and says so. The refusal
+names every book of that checkout that refuses, and the way past them: run the
+command outside that checkout, or take the alias out of each book. For a
+`sims.json` that is an edit, done first; for a `.smix` store it is
+`SMIX_SIMS_JSON='<checkout>/.smix' smix sim unregister <alias>`, and that command
+also takes the rows of the `sims.json` in that store directory into the store, so
+an alias still in the file comes back.
+
+`SMIX_SIMS_JSON` names the registry to use in place of this machine's, so the
+opt-in recorded there is the one that counts, and a grant or a revoke changes
+that registry. smix keeps it in a store beside the `sims.json` and does not write
+the file itself. What the file says is allowed is not taken over into the store:
+a grant an older smix made in it has to be given again, and the refusal names the
+file and the command.
+
+An upgrade closes no phone this machine's registry already allows, including one
+an older `smix lease migrate` copied from a checkout without a grant here; an
+older smix still installed beside this one goes on copying them. Look at `smix sim
+list --registered` once, and revoke what should not be open.
+
 The consent is read from the registry when the action is about to happen, not
 when a run starts, so taking it back stops the next such action of a run that
 is going. That goes for a step that undoes something too: after a withdrawal
@@ -1628,8 +1678,15 @@ for the machine rather than once per checkout.
 
 A `.smix/` registry inside a checkout still resolves, as a read-only fallback,
 and a device only a checkout knows about is named as such — no other tree can
-see it. `smix lease migrate` folds those in; it adds and never removes, so it is
-safe to run twice. Its two halves, the ledgers and the registry, each run
+see it. `smix lease migrate` folds those in; it adds aliases and never removes
+one, so it is safe to run twice. It carries no opt-in over: a phone new to this
+machine is recorded as refused, with a line that names the book that allowed it
+and the command that allows it here, and what this machine says of a phone it has
+is not changed, with a line for each phone a book refuses and this machine allows.
+`--dry-run` prints the same lines, and with `--json` they are `optInsNotCarried`
+and `refusalsNotCarried`, each a list of `{alias, id, book, command}`. An alias the
+machine gives to another device is recorded with the start of the identifier after
+it (`phone-1a2b3c4d`). Its two halves, the ledgers and the registry, each run
 whatever the other found; when either fails it exits 1, and with `--json`
 the failure's `cause` is the first failed half's (the ledgers before the
 registry), its `message` says each failed half on a line of its own (`the
@@ -3035,13 +3092,16 @@ command exits 1.
 What is recorded, per device:
 
 ```
-ALIAS                UDID                                     KIND       SCOPE
+ALIAS                UDID                                     KIND       SCOPE      DESTRUCTIVE
 dev                  47ACEAE5-36BA-4C62-811B-F09B397910D7     simulator  machine
+phone                00000000-0000000000C0FFEE                physicalios machine    refused
 ```
 
 `smix sim list --registered` prints it. Each row carries the device name,
 runtime, device type, and — for a physical device — whether destructive
-actions have been allowed on it. `--locale` and `--runner-port` are optional
+actions are allowed on it now: `allowed` or `refused` under `DESTRUCTIVE`,
+blank for a simulator or emulator, which is never asked. With `--json` every
+row has `destructiveOptIn`, `true` or `false`. `--locale` and `--runner-port` are optional
 and set at registration. So is `--runner-bundle-prefix`, for a physical
 iPhone only (see *Physical devices*): `--json` rows carry it as
 `runnerBundlePrefix` when the device has one. The prefix is not part of

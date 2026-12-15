@@ -34,7 +34,7 @@ fn every_leaf_command_takes_json_but_four() {
         .collect();
     assert!(unexpected.is_empty(), "{}", unexpected.join("\n"));
     assert_eq!(without, NO_JSON, "the commands without --json");
-    assert_eq!(leaves.len() - without.len(), 94, "commands with --json");
+    assert_eq!(leaves.len() - without.len(), 95, "commands with --json");
 }
 
 /// Write `script` at `path` as an executable.

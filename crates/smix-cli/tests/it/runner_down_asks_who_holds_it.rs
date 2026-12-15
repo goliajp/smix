@@ -179,7 +179,7 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
             locale: None,
             runner_port: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )
     .expect("register on the disposable machine");

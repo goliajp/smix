@@ -144,7 +144,6 @@ impl From<NotAddressable> for TargetError {
 fn class_of(sim: &RegisteredSim) -> Known {
     Known::Registered(DeviceClass {
         physical: sim.kind.is_physical(),
-        destructive_opt_in: sim.destructive_opt_in,
     })
 }
 
@@ -167,6 +166,39 @@ impl<S: Sources> Host<S> {
             })
     }
 
+    /// What simctl says of a UDID nothing registered.
+    fn known_to_simctl(&self, udid: &str) -> Result<Known, TargetError> {
+        match self.simulators() {
+            Ok(listed) if listed.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)) => {
+                Ok(Known::UnregisteredVirtual)
+            }
+            Ok(_) => Ok(Known::Unknown),
+            Err(e) => Err(TargetError::SimctlUnanswered {
+                device: udid.to_string(),
+                why: e.to_string(),
+            }),
+        }
+    }
+
+    /// Whether the platform itself calls the identifier `id` a simulator or
+    /// an emulator, whatever a registry book says of it: simctl lists it, or
+    /// adb's own name for an emulator is its form.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::NotAddressable`] when neither does, and
+    /// [`TargetError::SimctlUnanswered`] when simctl could not be asked.
+    pub fn platform_calls_it_virtual(&self, id: &str) -> Result<(), TargetError> {
+        let known = if registry::is_emulator_serial(id) {
+            Known::UnregisteredVirtual
+        } else if registry::is_udid(id) {
+            self.known_to_simctl(id)?
+        } else {
+            Known::Unknown
+        };
+        Ok(smix_lease::may_address(id, known)?)
+    }
+
     /// Which device `name` is, and whether it may be addressed at all.
     ///
     /// A UDID is addressable when it is registered or simctl lists it; an
@@ -184,18 +216,7 @@ impl<S: Sources> Host<S> {
             let sim = self.registered(&udid);
             let known = match sim {
                 Some(s) => class_of(s),
-                None => match self.simulators() {
-                    Ok(listed) if listed.iter().any(|r| r.udid.eq_ignore_ascii_case(&udid)) => {
-                        Known::UnregisteredVirtual
-                    }
-                    Ok(_) => Known::Unknown,
-                    Err(e) => {
-                        return Err(TargetError::SimctlUnanswered {
-                            device: udid,
-                            why: e.to_string(),
-                        });
-                    }
-                },
+                None => self.known_to_simctl(&udid)?,
             };
             smix_lease::may_address(&udid, known)?;
             return Ok(Addressed {

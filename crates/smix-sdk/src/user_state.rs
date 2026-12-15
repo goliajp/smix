@@ -77,6 +77,10 @@ impl DeviceControl for UserStateGuard {
         self.inner.is_physical(udid)
     }
 
+    fn authorization_device<'a>(&'a self, requested: &'a str) -> &'a str {
+        self.inner.authorization_device(requested)
+    }
+
     fn allows(&self, udid: &str, action: &str) -> Result<(), DeviceControlError> {
         match &self.read {
             Some(read) => crate::consent::judge(&*self.inner, udid, action, read.as_ref()),

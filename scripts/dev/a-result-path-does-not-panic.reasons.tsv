@@ -243,7 +243,10 @@ crates/smix-simctl/src/posture_sys.rs	to_string	index	String::from_utf8_lossy(&b
 crates/smix-simctl/src/posture_sys.rs	booted_device	expect	.expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
 crates/smix-simctl/src/posture_sys.rs	booted_device	expect	let class_name = CString::new("SimServiceContext").expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
 crates/smix-simctl/src/posture_sys.rs	HidSession::send	expect	let key = |k: &str| CString::new(k).expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
-crates/smix-simctl/src/registry/migrate.rs	SimRegistry::migrate_inner	index	let before: BTreeMap<String, String> = books[0]	books is a vec of one element built on the line above
+crates/smix-simctl/src/registry/fold.rs	Folding::report_books	index	let row = &self.now.sims[alias];	the alias is one the fold added itself, and nothing is taken out of the fold
+crates/smix-simctl/src/registry/import.rs	open_store	index	row["kind"] = serde_json::json!(sim.kind);	the row just read as a RegisteredSim, so it is an object, and setting a key of an object adds it when it is not there
+crates/smix-simctl/src/registry/import.rs	open_store	index	row["destructiveOptIn"] = serde_json::json!(sim.destructive_opt_in);	the row just read as a RegisteredSim, so it is an object, and setting a key of an object adds it when it is not there
+crates/smix-simctl/src/registry/migrate.rs	SimRegistry::migrate_inner	index	Self::put_row(store, into, alias, &folding.now.sims[alias])?;	the alias is one the fold added or narrowed itself, and nothing is taken out of the fold
 crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),	buf is a &[u8; 12]
 crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]), #2	buf is a &[u8; 12]
 crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]), #3	buf is a &[u8; 12]

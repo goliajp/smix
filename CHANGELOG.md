@@ -33,6 +33,36 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **A device named while the machine's registry does not open is
   `cause: host` in place of `flow`.** The failure names the registry file and
   why it could not be read, where it said the device was not registered.
+- **Destructive actions on a physical device are allowed only by `smix sim
+  allow-destructive` run on this machine, and for the phone under all its
+  names.** An opt-in that only a checkout's old `.smix` book has does not count,
+  and `smix lease migrate` does not carry it over: the phone is recorded as
+  refused, and the text, `--dry-run` and `--json` (`optInsNotCarried`) name the
+  alias, the book and the command that allows it here. A script that relied on
+  such an opt-in exits 1 now and needs one `allow-destructive` per phone.
+  Before, a phone that had been revoked and unregistered was opened again by the
+  next migration. An opt-in in the `sims.json` beside the registry in use,
+  which `SMIX_SIMS_JSON` may name, is not taken over either, and that refusal
+  names the file and the command. Aliases of one phone that disagree read as
+  refused, until the phone is allowed again by any of them. Phones the registry
+  already allows stay allowed, including those an earlier migration copied:
+  look at `smix sim list --registered` once and revoke what should not be open.
+  An older smix on the same machine still copies them.
+- **`smix lease migrate` changes no opt-in this machine recorded.** Where a book
+  refuses a phone the machine allows, it narrowed the machine's answer under
+  that alias; now the phone stays allowed here, and the text, `--dry-run` and
+  `--json` (`refusalsNotCarried`) name the device, the book and the command that
+  refuses it here. The book still stops commands run in its own checkout.
+- **Rust: the opt-in is read through `MergedRegistry::consent`,** which answers
+  for the device (`Consent::{Allowed, Refused, Unregistered}`, with a `Refusal`
+  that says why). `RegisteredSim::destructive_opt_in` is a `RowOptIn`, which no
+  other crate can read or set; `SimRegistry::register` records no opt-in it is
+  handed. `MergedRegistry` has private fields, so it is built by `open_all`,
+  `open_books`, `of_machine` or `default()`. `MigrationReport` gains
+  `opt_ins_left` and `refusals_left` and its `narrowed` is never a phone's.
+  `RegistryError` gains `StillAllowed`. `smix_lease::may_destroy` and
+  `DeviceClass::destructive_opt_in` are removed, and
+  `DestructiveRefused::on(device)` builds the refusal.
 - **`smix sim list` on a Mac with no `xcrun` fails instead of listing no
   simulators.** It exits 1 and says the iOS simulators are not in the list
   and why, with the Android devices still listed; with `--json` the failure
@@ -1636,6 +1666,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   look. `smix hide-keyboard` on a bare `--runner-port` with no platform
   said prints it after `keyboard hidden —`. A failure's message does not
   repeat it: it is as before.
+- **`smix sim revoke-destructive --device <ALIAS|UDID>` takes back
+  `sim allow-destructive`.** An opt-in stayed for good once it was given.
+  The revoke clears it from every alias of the device, reads the registry
+  again and is `verified` only when no alias still allows destructive
+  actions; `before` and `after` carry `alias` and `destructiveAllowed`. On
+  a device that had no opt-in it succeeds and changes nothing, and a device
+  nobody registered is refused by name. The refusals that name
+  `allow-destructive` name this command too. `smix sim list --registered`
+  shows `allowed` or `refused` for each physical device in a last column,
+  `DESTRUCTIVE`; its `--json` rows already had `destructiveOptIn`. The
+  registry's format is unchanged, so 26.16.0 reads what this writes. Rust
+  API: `SimRegistry::revoke_destructive`.
+  The next protected action reads the opt-in again, even during an active
+  run. When a write fails part way, the error names the aliases that still
+  have the opt-in and the command to run again.
+
 - **`chainHit` records every walked fallback chain** in `smix run --json` and `run-summary.json`, on success or failure. A run that fails before its first step has an empty list. Each item has `step`, `layer`, `selector`, `pass` and `outcome` (`hit`, `missed` or `failed`). Hits and layer failures name the layer, selector and pass. Misses, including optional skips, have null layer and selector and the number of passes walked. The console reports each outcome, and `--debug-output` includes the object in `steps[]` without `step`. Chain taps and `smix_assert_visible` return it in structured MCP results or error `data`.
 - **A command that reads back a setting it wrote says where it read it,
   as `after.read`.** `sim orientation` and `window-size` say
@@ -1923,6 +1969,43 @@ All notable changes to the `smix` workspace are documented here. The format foll
   every flow runs on another.
 - **`setPosture` on a physical iPhone or iPad said `this device is Ios`.**
   It now says the device is a physical iPhone or iPad.
+- **A phone this machine's registry cannot answer for is refused.** When that
+  registry did not load, the opt-in in a checkout's old book was taken in its
+  place. The refusal says the registry could not be read.
+- **A checkout's book cannot make a phone of this machine's something else.**
+  Since 2.3.0 the destructive-action gate passed when a book row gave a
+  registered phone's identifier as a simulator's, an emulator's, or with no
+  kind. No route was found by which a destructive action then reached a real
+  phone: simctl does not list a phone, and an emulator row is addressed through
+  a running AVD of that name. The phone is now a phone under every name. A
+  device only a book calls virtual is taken as a simulator when simctl lists
+  it, and as an emulator only when its identifier has the `emulator-<port>`
+  shape adb gives emulators; adb's listing is not read for it.
+- **`smix lease migrate`, `smix sim allow-destructive` and `smix sim unregister`
+  hold the registry from reading it to writing it.** They read it, let go and
+  wrote back, so what somebody else changed in between could be undone.
+  `migrate` now writes only the rows it adds.
+- **`smix lease migrate` leaves this machine's aliases where they are.** An alias
+  a book gave to another device went to the one whose identifier sorted first,
+  which could take it from the machine's. The book's device is recorded under a
+  name with the start of its identifier after it.
+- **`smix lease migrate` writes nothing into the checkout it reads.** It folded
+  the checkout's `sims.json` into a store beside it.
+- **Registering an alias again keeps the phone's opt-in, and says what it
+  recorded.** It was reset to refused, under that alias only, and another alias
+  registered for an allowed phone was refused beside it.
+- **`smix sim unregister` with `SMIX_SIMS_JSON` keeps the runner bundle id prefix
+  of a device this machine's own registry still names.**
+- **`smix sim allow-destructive` is read back from this machine's registry.**
+  It was read from that registry merged with the checkout's old book, and
+  reported `verified: false` in a checkout whose book withheld the opt-in. It
+  is now verified, with a note that the book still refuses there and the way
+  past it. When the registry could not be read again it says the opt-in was
+  written and not read back, in place of `destructive actions allowed`.
+- **`smix sim allow-destructive --device <word>` goes to the device the same
+  word names in every other command:** an alias comes before another
+  device's name. It took the first row that had the word as either, so the
+  opt-in could land on a different device.
 - **The runner on a physical iPhone died with `Accept(24): Too many open
   files` after a dozen or so flows.** The host reaches a phone's runner
   through the port forward `runner up` starts, one tunnel per connection.

@@ -117,9 +117,11 @@ smix sim screenshot --device phone shot.png                # Xcode 27: straight 
 Erasing, uninstalling, clearing an app's data and keychain resets are refused on
 it, from a command, a flow or the SDK, until
 `smix sim allow-destructive --device phone` — recorded once, not confirmed per command,
-because a confirmation typed every time ends up pasted into a script. So are
+because a confirmation typed every time ends up pasted into a script; it holds for
+the phone under all its names, and no checkout's old book gives it — and again after `smix sim revoke-destructive --device phone`. So are
 the flow steps that change the phone's own state and outlive the test:
 `setClipboard`, `setLocation`, `travel`, `addMedia` and quieting animations.
+A flow's `clearState` and a forced reinstall do not ask for it.
 
 Full surface: [docs/ai-guide/05-cli.md](docs/ai-guide/05-cli.md#physical-devices).
 

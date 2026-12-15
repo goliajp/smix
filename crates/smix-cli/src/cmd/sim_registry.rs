@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::SimAction;
+use crate::destructive_consent;
 use crate::host;
 use crate::load_registry;
 use crate::not_for_this_kind::Typed;
@@ -147,10 +148,9 @@ async fn register(
                 locale,
                 runner_port,
                 kind,
-                // Never on by registration. Allowing
-                // destruction has to be its own decision, or
-                // it is not a decision.
-                destructive_opt_in: false,
+                // never on by registration: allowing destruction
+                // is a decision of its own
+                destructive_opt_in: Default::default(),
             },
         )?;
         host::forget();
@@ -165,10 +165,7 @@ async fn register(
             "{verb}: {alias} → {udid} (physical device) in {}",
             smix_simctl::registry::store_dir(&path).display()
         );
-        println!(
-            "destructive actions are refused on it until \
-         `smix sim allow-destructive --device {alias}`"
-        );
+        println!("{}", registry_said::registered_phone(&alias));
         after_registering(&alias, kind)?;
         registry_said::registered(&alias, &udid);
         return Ok(std::process::ExitCode::SUCCESS);
@@ -205,7 +202,7 @@ async fn register(
             // ever lists simulators. A physical device is
             // registered by a different path.
             kind: smix_simctl::registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )?;
     host::forget();
@@ -236,10 +233,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             host::forget();
             println!("forgot `{alias}` -> {} in {}", sim.udid, path.display());
             // what is kept by the device's id goes with its last alias
-            let named = |(_, row): (&str, &registry::RegisteredSim)| {
-                row.udid.eq_ignore_ascii_case(&sim.udid)
-            };
-            if !load_registry().registry.all().any(named) {
+            if !stored_prefix::still_named(&sim.udid) {
                 stored_prefix::forget_device(sim.kind, &sim.udid).map_err(|e| {
                     let said = format!(
                         "{alias} is gone from the registry, and not everything this machine \
@@ -274,26 +268,8 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             }
         }
         SimAction::Register(args) => return register(simctl, args).await,
-        SimAction::AllowDestructive { device } => {
-            let path = registry_path()?;
-            let allowed = smix_simctl::registry::SimRegistry::allow_destructive(&path, &device);
-            host::forget();
-            match allowed {
-                Ok((alias, already)) => {
-                    registry_said::allowed(&alias);
-                    if already {
-                        println!("{alias}: destructive actions were already allowed");
-                    } else {
-                        println!(
-                            "{alias}: destructive actions allowed — commands, flows and the \
-                             SDK may now remove apps and their data from it and change its \
-                             clipboard, location and photo library"
-                        );
-                    }
-                }
-                Err(e) => return Err(e.into()),
-            }
-        }
+        SimAction::AllowDestructive(args) => destructive_consent::allow(&args)?,
+        SimAction::RevokeDestructive(args) => destructive_consent::revoke(&args)?,
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }
     Ok(ExitCode::SUCCESS)

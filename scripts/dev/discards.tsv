@@ -235,6 +235,7 @@ crates/smix-runner-client/src/client/transport.rs	.ok()	optional	a /health reque
 crates/smix-runner-client/src/lib.rs	raw.and_then(|s| s.trim().parse::<u16>().ok())	optional	SMIX_WEBVIEW_BRIDGE_PORT is optional; documented fallback to the default port, same as SMIX_RUNNER_PORT
 crates/smix-runner-client/src/client/config.rs	std::env::var("SMIX_WEBVIEW_BRIDGE_PORT").ok().as_deref(),	optional	SMIX_WEBVIEW_BRIDGE_PORT is usually unset; the default port applies
 crates/smix-runner-client/src/popups.rs	let said: RateLimited = serde_json::from_str(body).ok()?;	optional	a 429 body that is not the rate_limited shape carries no retry hint, and the status itself is reported
+crates/smix-simctl/src/registry/import.rs	let book = serde_json::from_slice::<LegacyBook>(&std::fs::read(&file).ok()?).ok()?;	optional	the file is read only to say why an opt-in does not count; opening the registry reports a file that cannot be read, and the phone is refused either way
 crates/smix-target/src/port_owner.rs	.and_then(|s| s.parse::<u16>().ok());	optional	a base URL without a port gives None, which the next lines turn into a refusal, as the comment says
 crates/smix-target/src/port_owner/host.rs	.filter_map(|l| l.trim().parse::<u32>().ok())	optional	lsof lines that are not pids are not listeners
 crates/smix-target/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead

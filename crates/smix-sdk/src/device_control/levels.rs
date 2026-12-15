@@ -34,6 +34,7 @@ pub const ACTION_LEVELS: &[(&str, ActionLevel)] = &[
     ("platform", ActionLevel::Observe),
     ("as_ios_simctl", ActionLevel::Observe),
     ("is_physical", ActionLevel::Observe),
+    ("authorization_device", ActionLevel::Observe),
     ("allows", ActionLevel::Observe),
     ("take_launch_note", ActionLevel::Observe),
     // The app under test.

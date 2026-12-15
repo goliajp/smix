@@ -115,7 +115,7 @@ fn a_default_that_names_a_phone_stops_the_run() {
         RegisteredSim {
             device_name: "phone".into(),
             kind: DeviceKind::PhysicalAndroid,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: SERIAL.into(),
             runtime: String::new(),
             device_type: String::new(),

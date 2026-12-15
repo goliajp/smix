@@ -15,14 +15,9 @@ fn host(leases: store::LeaseDir, registered: Option<u16>) -> Host {
         }))
         .unwrap(),
     );
-    Host::with(
-        MergedRegistry {
-            registry,
-            ..Default::default()
-        },
-        Some(leases),
-        SystemSources,
-    )
+    let mut view = MergedRegistry::default();
+    view.registry = registry;
+    Host::with(view, Some(leases), SystemSources)
 }
 
 #[test]

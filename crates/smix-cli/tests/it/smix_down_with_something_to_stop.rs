@@ -191,7 +191,7 @@ fn record_booted_sim(leases: &LeaseDir, machine: &Path, udid: &str, alias: &str)
             locale: None,
             runner_port: None,
             kind: DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )
     .expect("register in the disposable machine");

@@ -61,7 +61,13 @@ mod tests {
             ("unregister", SimAction::Unregister { alias: d() }),
             (
                 "allow-destructive",
-                SimAction::AllowDestructive { device: d() },
+                SimAction::AllowDestructive(crate::destructive_consent::AllowArgs { device: d() }),
+            ),
+            (
+                "revoke-destructive",
+                SimAction::RevokeDestructive(crate::destructive_consent::RevokeArgs {
+                    device: d(),
+                }),
             ),
             (
                 "boot",

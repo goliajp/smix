@@ -1,42 +1,18 @@
 use super::*;
 
 fn sim() -> DeviceClass {
-    DeviceClass {
-        physical: false,
-        destructive_opt_in: false,
-    }
+    DeviceClass { physical: false }
 }
 
-fn phone(opted_in: bool) -> DeviceClass {
-    DeviceClass {
-        physical: true,
-        destructive_opt_in: opted_in,
-    }
-}
-
-#[test]
-fn a_simulator_is_never_gated() {
-    // Gating it would add a step to the common case and buy nothing:
-    // a simulator can be erased and rebuilt in a minute.
-    assert!(may_destroy("sim-smix-02", sim()).is_ok());
-}
-
-#[test]
-fn a_phone_without_opt_in_is_refused() {
-    assert!(may_destroy("panda", phone(false)).is_err());
-}
-
-#[test]
-fn a_phone_with_opt_in_is_allowed() {
-    assert!(may_destroy("panda", phone(true)).is_ok());
+fn phone() -> DeviceClass {
+    DeviceClass { physical: true }
 }
 
 #[test]
 fn a_registered_device_is_addressable_whatever_it_is() {
     // Registration is the invitation. Whether the thing may then be
     // *harmed* is a separate question with a separate gate.
-    assert!(may_address("panda", Known::Registered(phone(false))).is_ok());
-    assert!(may_address("panda", Known::Registered(phone(true))).is_ok());
+    assert!(may_address("panda", Known::Registered(phone())).is_ok());
     assert!(may_address("sim-smix-02", Known::Registered(sim())).is_ok());
 }
 
@@ -85,12 +61,15 @@ fn the_refusal_names_the_device_and_the_way_out() {
     // useless: the device name without the remedy leaves someone
     // guessing, the remedy without the name leaves them unsure it
     // applies to what they just ran.
-    let err = may_destroy("panda", phone(false)).expect_err("must refuse");
-    let msg = err.to_string();
+    let msg = DestructiveRefused::on("panda").to_string();
     assert!(msg.contains("panda"), "got: {msg}");
     assert!(
         msg.contains("smix sim allow-destructive --device panda"),
         "got: {msg}"
+    );
+    assert!(
+        msg.contains("smix sim revoke-destructive --device panda"),
+        "the refusal should say how to take it back, got: {msg}"
     );
     assert!(
         msg.contains("not undoable"),

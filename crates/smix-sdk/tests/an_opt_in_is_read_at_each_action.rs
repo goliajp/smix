@@ -19,10 +19,15 @@ const PHONE: &str = "FAKEPHONE01";
 fn write_opt_in(book: &Path, allowed: bool) {
     let row: RegisteredSim = serde_json::from_value(serde_json::json!({
         "deviceName": "made-up", "kind": "physicalAndroid", "udid": PHONE,
-        "runtime": "", "deviceType": "", "destructiveOptIn": allowed,
+        "runtime": "", "deviceType": "",
     }))
     .expect("a registry row");
     SimRegistry::register(book, "made-up", row).expect("registered");
+    if allowed {
+        SimRegistry::allow_destructive(book, PHONE).expect("grant");
+    } else {
+        SimRegistry::revoke_destructive(book, PHONE).expect("revoke");
+    }
 }
 
 fn stand_in_adb(dir: &Path) -> AdbClient {

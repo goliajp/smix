@@ -16,7 +16,7 @@ whose it is or whether anyone agreed. So, for every shell script under
 scripts/ (the library that defines the switches excepted):
 
 1. A call that writes the device registry (`sim register`,
-   `unregister`, `allow-destructive`, `forbid-destructive`) comes after
+   `unregister`, `allow-destructive`, `revoke-destructive`) comes after
    the script isolated its machine directory (`e2e_isolate_machine`, or
    `SMIX_MACHINE_DIR` set for that command or exported before it). The
    real ledger belongs to everyone on the machine.
@@ -97,7 +97,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 LIBRARY = os.path.join("scripts", "lib", "e2e-devices.sh")
 
 REGISTRY_WRITE = re.compile(
-    r"\bsim\s+(register|unregister|allow-destructive|forbid-destructive)\b"
+    r"\bsim\s+(register|unregister|allow-destructive|revoke-destructive)\b"
 )
 ISOLATION = re.compile(r"\be2e_isolate_machine\b|\bSMIX_MACHINE_DIR=")
 DISCOVERY = [

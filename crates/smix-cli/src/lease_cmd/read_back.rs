@@ -8,6 +8,9 @@ use smix_error::Cause;
 use smix_lease::Resource;
 use smix_runner_wire::ReadValue;
 
+mod migration;
+pub(super) use migration::migrated;
+
 /// The reason of the claim on `udid`'s ledger: `None` with no claim,
 /// `Some(None)` for one written without a reason.
 fn claim_on(leases: &LeaseDir, udid: &str) -> Result<Option<Option<String>>, String> {
@@ -238,96 +241,9 @@ pub(super) fn pruned(leases: &LeaseDir, dry_run: bool, pruned: &Pruned) {
         .print();
 }
 
-/// What looking for each moved ledger and each recorded device again
-/// says of a migration. `registered` fails when the registry could not
-/// be read, which is not a device missing from it.
-pub(super) fn arrived(
-    ledgers: &[String],
-    devices: &[String],
-    here: impl Fn(&str) -> Result<bool, String>,
-    registered: impl Fn(&str) -> Result<bool, String>,
-) -> (Option<Object>, Verified) {
-    let mut found = Vec::new();
-    for id in ledgers {
-        match here(id) {
-            Ok(true) => found.push(id),
-            Ok(false) => {}
-            Err(e) => {
-                return (
-                    None,
-                    Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),
-                );
-            }
-        }
-    }
-    let mut recorded = Vec::new();
-    for alias in devices {
-        match registered(alias) {
-            Ok(true) => recorded.push(alias),
-            Ok(false) => {}
-            Err(e) => {
-                return (
-                    None,
-                    Verified::unread(format!("the registry could not be read afterwards: {e}")),
-                );
-            }
-        }
-    }
-    let missing = (ledgers.len() - found.len()) + (devices.len() - recorded.len());
-    let verified = match missing {
-        0 => Verified::read_as_asked(&recorded),
-        n => Verified::differs(
-            Cause::Smix,
-            ReadValue::of(n.into()),
-            format!(
-                "{n} of the {} thing(s) moved are not in this machine's books",
-                ledgers.len() + devices.len()
-            ),
-        ),
-    };
-    (
-        Some(fields!({ "ledgers": found, "devices": recorded })),
-        verified,
-    )
-}
-
-/// `lease migrate` moved `ledgers` and recorded `devices`.
-pub(super) fn migrated(leases: &LeaseDir, dry_run: bool, ledgers: &[String], devices: &[String]) {
-    if dry_run {
-        changes::LEASE_MIGRATE
-            .done(None, rehearsed())
-            .noted()
-            .print();
-        return;
-    }
-    // read from the file: this process's view of the registry was loaded
-    // before the migration wrote it
-    let registry = crate::registry_path()
-        .map_err(|e| e.to_string())
-        .and_then(|path| {
-            smix_simctl::registry::SimRegistry::load(&path).map_err(|e| e.to_string())
-        });
-    let (after, verified) = arrived(
-        ledgers,
-        devices,
-        |id| {
-            store::read(leases, id)
-                .map(|lease| lease.is_some())
-                .map_err(|e| e.to_string())
-        },
-        |alias| match &registry {
-            Ok(registry) => Ok(registry.lookup(alias).is_some()),
-            Err(e) => Err(e.clone()),
-        },
-    );
-    changes::LEASE_MIGRATE
-        .done(None, verified)
-        .after_read(after.as_ref())
-        .print();
-}
-
 #[cfg(test)]
 mod tests {
+    use super::migration::arrived;
     use super::*;
     use serde_json::json;
 

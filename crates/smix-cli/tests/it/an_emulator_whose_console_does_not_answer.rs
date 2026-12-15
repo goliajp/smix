@@ -274,7 +274,8 @@ fn shell_stalls() -> String {
 #[test]
 fn doctor_asks_no_device_its_release() {
     let two = Two::with("shell-doctor", &shell_stalls());
-    let out = two.host.run(&["doctor"]);
+    let runner = super::nobody_listens::nobody_listens();
+    let out = two.host.run(&["doctor", "--runner-port", &runner]);
     let asked = two.host.asked();
     assert!(
         asked.iter().any(|a| a.starts_with("devices")),

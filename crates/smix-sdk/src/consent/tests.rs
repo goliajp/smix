@@ -3,36 +3,30 @@ use smix_simctl::registry::RegisteredSim;
 
 const PHONE: &str = "FAKEPHONE01";
 
-fn row(kind: DeviceKind, udid: &str, allowed: bool) -> RegisteredSim {
+fn phone() -> RegisteredSim {
     let mut row: RegisteredSim = serde_json::from_value(serde_json::json!({
-        "deviceName": "made-up", "udid": udid, "runtime": "", "deviceType": "",
-        "destructiveOptIn": allowed,
+        "deviceName": "made-up", "udid": PHONE, "runtime": "", "deviceType": "",
     }))
     .expect("a registry row");
-    row.kind = kind;
+    row.kind = DeviceKind::PhysicalAndroid;
     row
 }
 
 #[test]
-fn a_phone_is_open_when_one_of_its_aliases_is() {
-    let mut registry = SimRegistry::default();
-    registry.insert("a-first", row(DeviceKind::PhysicalAndroid, PHONE, false));
-    assert_eq!(in_registry(&registry, PHONE), Consent::Missing);
-    registry.insert("z-last", row(DeviceKind::PhysicalAndroid, PHONE, true));
+fn the_device_s_current_consent_counts_under_each_alias() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let path = dir.path();
+    SimRegistry::register(path, "a-first", phone()).expect("first alias");
+    SimRegistry::register(path, "z-last", phone()).expect("second alias");
+    let read = |name| from_registry(&MergedRegistry::of_machine(path).expect("registry"), name);
+    assert_eq!(read(PHONE), Consent::Missing);
+    SimRegistry::allow_destructive(path, "a-first").expect("grant");
     for named in ["a-first", "z-last", PHONE] {
-        assert_eq!(in_registry(&registry, named), Consent::Given, "{named}");
+        assert_eq!(read(named), Consent::Given, "{named}");
     }
-    assert_eq!(
-        in_registry(&registry, "FAKEPHONE02"),
-        Consent::NotRegistered
-    );
-}
-
-#[test]
-fn a_row_that_calls_the_phone_an_emulator_opens_nothing() {
-    let mut registry = SimRegistry::default();
-    registry.insert("odd", row(DeviceKind::Emulator, PHONE, true));
-    assert_eq!(in_registry(&registry, PHONE), Consent::Missing);
+    SimRegistry::revoke_destructive(path, "z-last").expect("revoke");
+    assert_eq!(read("a-first"), Consent::Missing);
+    assert_eq!(read("FAKEPHONE02"), Consent::NotRegistered);
 }
 
 #[test]
@@ -58,8 +52,11 @@ fn each_refusal_names_the_action_and_what_to_do_about_it() {
 #[test]
 fn a_registry_that_does_not_open_is_not_an_empty_one() {
     let dir = tempfile::tempdir().expect("a temp dir");
-    assert_eq!(why_unread(dir.path()), None, "a machine with no registry");
+    let read = || from_registry(&SimRegistry::open_books(Some(dir.path()), &[]), PHONE);
+    assert_eq!(read(), Consent::NotRegistered, "a machine with no registry");
     std::fs::write(dir.path().join("sims.json"), "{ not json").expect("written");
-    let why = why_unread(dir.path()).expect("a torn registry read as one");
+    let Consent::Unread(why) = read() else {
+        panic!("a torn registry read as one")
+    };
     assert!(why.contains("sims.json"), "{why}");
 }

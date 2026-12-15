@@ -38,7 +38,7 @@ use lock::kevy_config;
 
 mod engine;
 mod import;
-pub use import::import_legacy_records;
+pub use import::{import_legacy_records, import_legacy_records_as};
 
 /// Key prefixes. One namespace per kind of thing smix remembers.
 ///

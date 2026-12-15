@@ -38,6 +38,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
         ("platform", [Yes, Yes, Yes, Yes]),
         ("as_ios_simctl", [Yes, Yes, Yes, Yes]),
         ("is_physical", [Yes, Yes, Yes, Yes]),
+        ("authorization_device", [Yes, Yes, Yes, Yes]),
         ("allows", [Yes, Yes, Yes, Yes]),
         // `None` where a launch cannot be told apart from a finished one.
         ("take_launch_note", [Yes, Yes, Yes, Yes]),

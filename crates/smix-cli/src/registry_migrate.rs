@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use smix_simctl::registry::SimRegistry;
+use smix_simctl::registry::{BookRow, MigrationReport, SimRegistry};
 
 use crate::{CliError, registry_path};
 
@@ -20,9 +20,59 @@ pub(crate) fn checkout_smix(from: &Path) -> PathBuf {
     }
 }
 
-/// Fold per-checkout device registries into this machine's; the aliases
-/// it recorded.
-pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, CliError> {
+/// The command that gives the opt-in a book had, which is not carried over.
+fn allow(row: &BookRow) -> String {
+    format!("smix sim allow-destructive --device {}", row.alias)
+}
+
+/// The command that takes back what a book refuses and this machine allows.
+fn revoke(row: &BookRow) -> String {
+    format!("smix sim revoke-destructive --device {}", row.alias)
+}
+
+/// What the migration did about the opt-in of each phone, for `--json`.
+pub(crate) fn opt_ins(report: &MigrationReport) -> serde_json::Map<String, serde_json::Value> {
+    let rows = |rows: &[BookRow], command: fn(&BookRow) -> String| {
+        let row = |r: &BookRow| {
+            serde_json::json!({
+                "alias": r.alias,
+                "id": r.udid,
+                "book": r.book.display().to_string(),
+                "command": command(r),
+            })
+        };
+        rows.iter().map(row).collect::<Vec<_>>()
+    };
+    crate::outcome::fields!({
+        "optInsNotCarried": rows(&report.opt_ins_left, allow),
+        "refusalsNotCarried": rows(&report.refusals_left, revoke),
+    })
+}
+
+fn print_opt_ins(report: &MigrationReport) {
+    for row in &report.opt_ins_left {
+        println!(
+            "  {} is recorded with destructive actions refused: {} allows them, and an opt-in is \
+             not carried over. To allow them here: {}",
+            row.alias,
+            row.book.display(),
+            allow(row)
+        );
+    }
+    for row in &report.refusals_left {
+        println!(
+            "  {} allows destructive actions on this machine, and {} refuses them: unchanged \
+             here. To refuse them here: {}",
+            row.alias,
+            row.book.display(),
+            revoke(row)
+        );
+    }
+}
+
+/// Fold per-checkout device registries into this machine's, and what that
+/// did.
+pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<MigrationReport, CliError> {
     let into = registry_path()?;
     let sources: Vec<PathBuf> = if from.is_empty() {
         let cwd = std::env::current_dir()
@@ -39,7 +89,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, Cl
                 .unwrap_or_else(|_| PathBuf::from("."))
                 .display()
         );
-        return Ok(Vec::new());
+        return Ok(MigrationReport::default());
     }
     // Migrating a book into itself would read every row and write it
     // back, which is harmless but reports every device as "already
@@ -79,6 +129,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, Cl
     for alias in &report.narrowed {
         println!("  ~ {alias} — destructive consent narrowed to the stricter answer");
     }
+    print_opt_ins(&report);
     println!(
         "{} device(s) {} in {} ({} already there)",
         report.added.len(),
@@ -99,7 +150,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, Cl
              every tree you use has been migrated"
         );
     }
-    Ok(report.added)
+    Ok(report)
 }
 
 #[cfg(test)]

@@ -49,9 +49,9 @@ const HANDS_THROUGH: &str = "sim exec";
 
 #[test]
 fn the_table_names_every_command_that_changes_state_once() {
-    assert_eq!(ALL.len(), 71, "commands that change state");
+    assert_eq!(ALL.len(), 72, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 43, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 44, "read back");
     assert_eq!(
         count(|r| matches!(r, Readback::ReadAt(_))),
         6,
@@ -137,7 +137,7 @@ fn said_missing(rows: &[&Row]) -> String {
 fn every_command_that_changes_state_prints_through_the_one_result_type() {
     let missing = not_printing();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
-    assert_eq!(ALL.len() - missing.len(), 71);
+    assert_eq!(ALL.len() - missing.len(), 72);
 }
 
 #[test]

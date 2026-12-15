@@ -124,6 +124,7 @@ DECIDES_NOTHING = {
 WRITERS = (
     "SimRegistry::register(",
     "SimRegistry::allow_destructive(",
+    "SimRegistry::revoke_destructive(",
     "SimRegistry::unregister(",
     "SimRegistry::migrate(",
     "Self::register(",

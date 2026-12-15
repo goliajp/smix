@@ -76,7 +76,8 @@ fn rejection_sentence(r: &InstallRejection, device: &str) -> String {
          --runner-bundle-prefix <PREFIX>`\n  \
          2. remove the installed runner: `smix sim uninstall --device {device} --app \
          {installed_id}`. On a physical device that is a destructive action, refused \
-         until `smix sim allow-destructive --device {device}` has been run once.{other}",
+         until `smix sim allow-destructive --device {device}` has been run once; \
+         `smix sim revoke-destructive --device {device}` takes that back.{other}",
         installed_team = r.installed.team,
         installed_id = r.installed.bundle_id,
         built_team = r.built.team,

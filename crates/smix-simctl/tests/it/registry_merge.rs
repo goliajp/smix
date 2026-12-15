@@ -26,7 +26,7 @@ fn sim(udid: &str, kind: DeviceKind, opt_in: bool) -> RegisteredSim {
     RegisteredSim {
         device_name: udid.into(),
         kind,
-        destructive_opt_in: opt_in,
+        destructive_opt_in: serde_json::from_value(opt_in.into()).expect("a record"),
         udid: udid.into(),
         runtime: String::new(),
         device_type: String::new(),
@@ -65,8 +65,10 @@ fn conflicting_destructive_consent_takes_the_stricter() {
 
     for pair in [[permissive.clone(), strict.clone()], [strict, permissive]] {
         let merged = SimRegistry::merge(pair);
-        assert!(
-            !merged.lookup("phone").unwrap().destructive_opt_in,
+        let recorded = merged.lookup("phone").unwrap().destructive_opt_in;
+        assert_eq!(
+            serde_json::to_value(recorded).expect("a record"),
+            false,
             "merging two books is not a moment to widen a per-device \
              authorisation. Granting it again is one command; un-wiping a \
              phone is not a command at all."

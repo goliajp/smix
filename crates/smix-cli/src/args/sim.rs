@@ -1,6 +1,7 @@
 use crate::accessibility_cmd;
 use crate::app_data_cmd;
 use crate::budget_cmd;
+use crate::destructive_consent;
 use crate::keyboard_cmd;
 use crate::locale_cmd;
 use crate::lock_cmd;
@@ -342,18 +343,8 @@ pub(crate) enum SimAction {
     Log(sim_log::LogArgs),
     /// Put two apps side by side on an emulator at a chosen share of the screen, or end the split (`--exit`).
     Split(sim_split::SplitArgs),
-    /// Allow destructive actions on a physical device, once.
-    ///
-    /// Simulators are never gated — they can be erased and rebuilt in a
-    /// minute. A phone cannot, so wiping app data, resetting a keychain
-    /// or uninstalling on one is refused until this is run. Recorded in
-    /// the registry rather than confirmed per command: a confirmation
-    /// that has to be typed every time ends up pasted into a script.
-    AllowDestructive {
-        /// Which device this consent is recorded for, by UDID or registry alias.
-        #[arg(long)]
-        device: String,
-    },
+    AllowDestructive(destructive_consent::AllowArgs),
+    RevokeDestructive(destructive_consent::RevokeArgs),
     /// Forget one alias.
     ///
     /// Removes the name, not the device — another alias for the same

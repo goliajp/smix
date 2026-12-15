@@ -207,6 +207,7 @@ fn registry_cause(e: &RegistryError) -> Cause {
         // a file on this machine that cannot be read, or two that disagree
         RegistryError::Io { .. }
         | RegistryError::Malformed { .. }
+        | RegistryError::StillAllowed { .. }
         | RegistryError::Diverged { .. } => Cause::Host,
         // the caller named a device nobody registered
         RegistryError::UnknownDevice { .. } => Cause::Flow,

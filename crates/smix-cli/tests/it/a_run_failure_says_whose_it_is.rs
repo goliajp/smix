@@ -133,6 +133,10 @@ fn failed(row: &Row) -> serde_json::Value {
         .env("SMIX_SIMS_JSON", registry)
         .env_remove("SMIX_DEVICE")
         .env_remove("SMIX_RUNNER_PORT");
+    let runner = super::nobody_listens::nobody_listens();
+    if !words.iter().any(|word| word == "--nodes") {
+        smix.args(["--runner-port", &*runner]);
+    }
     let tools = dir.join("tools");
     std::fs::create_dir(&tools).expect("a directory for tools");
     match row.path {

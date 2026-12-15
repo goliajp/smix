@@ -42,7 +42,8 @@ pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
         })
         | SimAction::Navigation(crate::navigation_cmd::NavigationArgs { device, .. })
         | SimAction::Orientation(crate::orientation_cmd::OrientationArgs { device, .. })
-        | SimAction::AllowDestructive { device }
+        | SimAction::AllowDestructive(crate::destructive_consent::AllowArgs { device })
+        | SimAction::RevokeDestructive(crate::destructive_consent::RevokeArgs { device })
         | SimAction::KeychainReset { device }
         | SimAction::Locale(crate::locale_cmd::LocaleArgs { device, .. })
         | SimAction::Keyboard(crate::keyboard_cmd::KeyboardArgs { device, .. })
