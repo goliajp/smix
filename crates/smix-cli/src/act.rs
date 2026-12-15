@@ -39,6 +39,8 @@ pub use keys::*;
 mod popups;
 pub use popups::*;
 mod read_back;
+mod swipe;
+pub use swipe::*;
 mod tap_look;
 pub(crate) mod target_wait;
 pub(crate) use read_back::hit_check;
