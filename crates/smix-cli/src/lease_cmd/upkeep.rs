@@ -186,7 +186,7 @@ pub(super) async fn prune(
     // simctl and nothing else, so an emulator — which simctl has never
     // heard of — was "cannot tell whether it is still on" for ever,
     // although adb could say.
-    // a simulator list that failed was said when the ledgers were compared,
+    // a list that was not read was said when the ledgers were compared,
     // before this verb began
     let (live, _) = crate::departures::ask_what_is_here(&ids).await;
     let mut gone = 0usize;

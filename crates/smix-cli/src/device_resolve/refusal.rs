@@ -109,8 +109,10 @@ pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
         E::Unknown { .. } | E::NotAddressable(_) | E::MissingPort { .. } | E::BadEnvPort(_) => {
             Some(Cause::Flow)
         }
-        // a ledger of this machine, or its simctl, did not answer
-        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } => Some(Cause::Host),
+        // a ledger of this machine, or its simctl or adb, did not answer
+        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } | E::AdbUnanswered { .. } => {
+            Some(Cause::Host)
+        }
         // these two are judged where they are turned into an error of their own
         E::Registry(_) | E::Emulator { .. } => None,
         // the port answers for another device of this machine's, or for none it can name

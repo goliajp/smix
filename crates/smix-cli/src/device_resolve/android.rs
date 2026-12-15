@@ -5,13 +5,12 @@ use super::{AndroidDevice, load_registry, may_ask_release};
 /// Every Android device adb can see, with its OS release.
 ///
 /// A machine with no adb has no Android devices, which is the truthful
-/// answer rather than an error — the same way `simctl_knows` answers no
-/// on a machine with no Xcode. An adb that ran out of time is the error:
-/// what it has is not known.
+/// answer rather than an error. An adb that is here and gave no list is
+/// the error: what it has is not known.
 pub(crate) fn android_devices() -> Result<Vec<AndroidDevice>, smix_adb::AdbError> {
-    use smix_adb::listing::{devices, unless_ran_out};
+    use smix_adb::listing::{devices, empty_without_adb};
     let registry = load_registry().registry;
-    let listed = unless_ran_out(devices())?;
+    let listed = empty_without_adb(devices())?;
     Ok(listed
         .into_iter()
         .map(|(serial, state, model)| {

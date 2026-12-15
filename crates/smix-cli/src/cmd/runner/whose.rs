@@ -17,10 +17,11 @@ pub(crate) fn not_dialled(e: TargetError) -> CliError {
         | TargetError::MissingPort { .. }
         | TargetError::BadEnvPort(_) => Cause::Flow,
         TargetError::NoPlatform(none) => no_platform_cause(&none),
-        // a ledger of this machine, or its simctl, did not answer; a port
+        // a ledger of this machine, or its simctl or adb, did not answer; a port
         // that reaches another device is held by somebody else here
         TargetError::PortUnreadable { .. }
         | TargetError::SimctlUnanswered { .. }
+        | TargetError::AdbUnanswered { .. }
         | TargetError::PortOwner { .. } => Cause::Host,
         TargetError::Emulator { address, .. } => emulator_cause(&address),
     };

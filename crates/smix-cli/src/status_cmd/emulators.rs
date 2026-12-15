@@ -1,13 +1,13 @@
 //! The emulators' half of `smix status`: which run here, and what is said
-//! when adb did not list them in time.
+//! when adb gave no list of them.
 
 use smix_adb::{AdbDevice, AdbError};
 use smix_simctl::registry::{DeviceKind, is_emulator_serial};
 
 /// The serials of the emulators that are on in what adb `listed`, and what
-/// is missing when adb ran out of time. No other device adb lists is taken.
+/// is missing when adb gave no list. No other device adb lists is taken.
 pub(super) fn running(listed: Result<Vec<AdbDevice>, AdbError>) -> (Vec<String>, Option<String>) {
-    match smix_adb::listing::unless_ran_out(listed) {
+    match smix_adb::listing::empty_without_adb(listed) {
         Ok(devices) => {
             let on = devices
                 .into_iter()

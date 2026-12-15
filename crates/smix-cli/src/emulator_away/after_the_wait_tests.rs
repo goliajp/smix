@@ -24,15 +24,16 @@ async fn waited(returns: u32) -> (EmulatorAddress, u32, Duration) {
     let began = tokio::time::Instant::now();
     let last = wait_for_return(unlisted(7), || {
         looks.set(looks.get() + 1);
-        if looks.get() >= returns {
+        Ok::<_, String>(if looks.get() >= returns {
             EmulatorAddress::At {
                 serial: "emulator-6556".into(),
             }
         } else {
             unlisted(7)
-        }
+        })
     })
-    .await;
+    .await
+    .expect("every list was read");
     (last, looks.get(), began.elapsed())
 }
 
@@ -49,6 +50,27 @@ async fn an_emulator_that_returns_ends_the_wait_at_the_look_that_reads_it() {
     };
     assert_eq!(waited(3).await, (at.clone(), 3, Duration::from_secs(3)));
     assert_eq!(waited(1).await, (at, 1, POLL));
+}
+
+/// An adb that restarts its server mid-wait gives no list for a moment:
+/// the emulator is looked for again, and only a last look that was not read
+/// is the wait's answer.
+#[tokio::test(start_paused = true)]
+async fn a_list_not_read_in_the_wait_is_asked_for_again() {
+    let looks = Cell::new(0);
+    let found = wait_for_return(unlisted(7), || {
+        looks.set(looks.get() + 1);
+        match looks.get() {
+            1 => Err("no server"),
+            _ => Ok(EmulatorAddress::At {
+                serial: "emulator-6556".into(),
+            }),
+        }
+    });
+    assert!(matches!(found.await, Ok(EmulatorAddress::At { .. })));
+    assert_eq!(looks.get(), 2);
+    let never = wait_for_return(unlisted(7), || Err("no server")).await;
+    assert_eq!(never, Err("no server"));
 }
 
 /// A ledger in a temporary directory and live processes this test ends.

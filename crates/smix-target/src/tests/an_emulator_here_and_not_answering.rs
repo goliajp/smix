@@ -12,7 +12,7 @@ use super::{Fake, host};
 fn pixel(fake: &Fake) -> EmulatorAddress {
     let h = host(fake);
     let sim = h.registered("pixel").expect("the registered emulator");
-    h.emulator_address(sim)
+    h.emulator_address(sim).expect("adb gave its lists")
 }
 
 fn not_answering(seen: Unanswering) -> EmulatorAddress {
@@ -206,7 +206,10 @@ fn the_second_look_is_taken_once_and_only_for_an_avd_that_is_not_running() {
     };
     let h = host(&offline);
     let sim = h.registered("pixel").expect("the registered emulator");
-    assert_eq!(h.emulator_address(sim), h.emulator_address(sim));
+    assert_eq!(
+        h.emulator_address(sim).expect("read"),
+        h.emulator_address(sim).expect("read")
+    );
     assert_eq!(offline.asked_listed.load(Relaxed), 1);
 }
 

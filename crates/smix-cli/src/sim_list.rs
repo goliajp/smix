@@ -32,7 +32,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
         Ok(listed) => (listed, None),
         Err(e) => (Vec::new(), Some(e)),
     };
-    // an adb that ran out of time is not asked again for the names
+    // an adb that gave no list is not asked again for the names
     let unread = if android_unread.is_none() {
         names_unread()
     } else {
@@ -168,7 +168,7 @@ fn not_listed(e: &DeviceControlError, on_a_mac: bool) -> Option<CliError> {
 }
 
 /// The failure of the whole list: `simulators` is what [`not_listed`] says,
-/// `android` an adb that ran out of time, which did not say there are no
+/// `android` an adb that gave no list, which did not say there are no
 /// Android devices. Neither half hides the other's.
 fn with_android(
     simulators: Option<CliError>,
@@ -188,10 +188,15 @@ fn with_android(
 /// is still listed, marked; the name read ends at its bound, so one
 /// console that does not answer holds the listing up no longer than that.
 fn names_unread() -> Vec<(String, String)> {
-    // adb that cannot be asked lists no emulator to mark
-    smix_adb::AdbClient::new()
-        .listed_emulators()
-        .unwrap_or_default()
+    let named = smix_adb::AdbClient::new().listed_emulators();
+    smix_adb::listing::empty_without_adb(named)
+        .unwrap_or_else(|e| {
+            eprintln!(
+                "warning: which emulators did not say their AVD name was not read ({e}); \
+                 no row is marked"
+            );
+            Vec::new()
+        })
         .into_iter()
         .filter_map(|d| Some((d.serial, d.name_unread?.to_string())))
         .collect()

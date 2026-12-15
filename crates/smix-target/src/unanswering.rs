@@ -2,7 +2,7 @@
 //! command to it: its row in another state, a row that names no AVD, or
 //! only its process.
 
-use smix_adb::{EmulatorProcess, ListedDevice};
+use smix_adb::{AdbError, EmulatorProcess, ListedDevice};
 use smix_simctl::registry::{self, EmulatorAddress, RegisteredSim, Unanswering};
 
 use crate::{Host, Sources};
@@ -79,24 +79,28 @@ impl<S: Sources> Host<S> {
     /// Where the emulator `sim` is running, read against one look at adb;
     /// for an AVD that look does not show, against a second one that
     /// keeps every row's state and the emulator processes.
-    pub fn emulator_address(&self, sim: &RegisteredSim) -> EmulatorAddress {
-        let first = registry::emulator_address(sim.avd_name(), &sim.udid, self.live_emulators());
+    ///
+    /// # Errors
+    ///
+    /// adb gave no list, so where the emulator is, or whether it runs, was
+    /// not read. A row with no AVD name is answered without asking.
+    pub fn emulator_address(&self, sim: &RegisteredSim) -> Result<EmulatorAddress, &AdbError> {
+        if sim.avd_name().is_none_or(str::is_empty) {
+            return Ok(registry::emulator_address(None, &sim.udid, &[]));
+        }
+        let first = registry::emulator_address(sim.avd_name(), &sim.udid, self.live_emulators()?);
         let EmulatorAddress::NotRunning { avd, slot_now } = first else {
-            return first;
+            return Ok(first);
         };
-        let (listed, processes) = self.emulators_here();
-        // adb could not be asked: nothing more is known than the first look
-        let Some(listed) = listed else {
-            return EmulatorAddress::NotRunning { avd, slot_now };
-        };
+        let (listed, processes) = self.emulators_here()?;
         // the second look is the later one: an emulator ready in it is ready
         let second = registry::emulator_address(Some(&avd), &sim.udid, &ready(listed));
         let EmulatorAddress::NotRunning { avd, .. } = second else {
-            return second;
+            return Ok(second);
         };
-        match unanswering(&avd, listed, processes) {
+        Ok(match unanswering(&avd, listed, processes) {
             Some(seen) => EmulatorAddress::NotAnswering { avd, seen },
             None => EmulatorAddress::NotRunning { avd, slot_now },
-        }
+        })
     }
 }

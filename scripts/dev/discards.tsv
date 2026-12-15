@@ -42,7 +42,6 @@ crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optio
 crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
 crates/smix-adb/src/avd_name.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
 crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
-crates/smix-adb/src/live.rs	.ok()?	optional	a devices listing that does not parse returns None, which vanish::presence reads as cannot tell, never as gone
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
 crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does

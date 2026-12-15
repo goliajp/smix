@@ -4,17 +4,18 @@
 use super::*;
 
 /// `look` once a [`POLL`] until it reads the emulator back or
-/// [`RETURN_WAIT`] has passed on tokio's clock; the last read either way.
-pub(super) async fn wait_for_return(
+/// [`RETURN_WAIT`] has passed on tokio's clock; the last read either way. A
+/// list adb did not give in between is looked for again.
+pub(super) async fn wait_for_return<E>(
     first: EmulatorAddress,
-    mut look: impl FnMut() -> EmulatorAddress,
-) -> EmulatorAddress {
+    mut look: impl FnMut() -> Result<EmulatorAddress, E>,
+) -> Result<EmulatorAddress, E> {
     let until = tokio::time::Instant::now() + RETURN_WAIT;
-    let mut last = first;
+    let mut last = Ok(first);
     while tokio::time::Instant::now() < until {
         tokio::time::sleep(POLL).await;
         last = look();
-        if !away(&last) {
+        if last.as_ref().is_ok_and(|found| !away(found)) {
             break;
         }
     }

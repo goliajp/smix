@@ -16,19 +16,18 @@ pub fn devices() -> Result<Vec<(String, String, String)>, AdbError> {
     Ok(parse_adb_devices(&server_list(&["-l"])?))
 }
 
-/// A list as a machine with no working adb reads it: an adb that could not
-/// be run, or that failed, lists nothing.
+/// A list as a machine with no adb reads it: empty.
 ///
 /// # Errors
 ///
-/// [`AdbError::TimedOut`]: adb runs here and did not say what it has, so
-/// nothing is known to be absent.
-pub fn unless_ran_out<T: Default>(read: Result<T, AdbError>) -> Result<T, AdbError> {
+/// Any other failure, as it came: an adb that is here and gave no list has
+/// not said that anything is absent.
+pub fn empty_without_adb<T: Default>(read: Result<T, AdbError>) -> Result<T, AdbError> {
     read.or_else(|e| {
-        if e.ran_out() {
-            Err(e)
-        } else {
+        if e.is_absent() {
             Ok(T::default())
+        } else {
+            Err(e)
         }
     })
 }
@@ -36,7 +35,12 @@ pub fn unless_ran_out<T: Default>(read: Result<T, AdbError>) -> Result<T, AdbErr
 /// What `adb devices` with these options printed.
 pub(crate) fn server_list(options: &[&str]) -> Result<String, AdbError> {
     let mut adb = crate::std_command().map_err(AdbError::CannotStart)?;
-    server_list_within(adb.arg("devices").args(options), SERVER_BOUND)
+    devices_of(adb.arg("devices").args(options))
+}
+
+/// What this `adb devices` printed.
+pub(crate) fn devices_of(adb: &mut Command) -> Result<String, AdbError> {
+    server_list_within(adb, SERVER_BOUND)
 }
 
 /// What `adb` printed, given `bound` to say it.
@@ -215,29 +219,46 @@ mod tests {
         }
     }
 
-    // red when a timeout is read as any other failure of adb
+    // red when an adb that is here and gave no list is read as no adb
     #[test]
-    fn only_a_list_that_ran_out_of_time_stays_an_error() {
-        let kept = unless_ran_out::<Vec<u8>>(Err(ran_out()));
-        assert!(kept.as_ref().is_err_and(AdbError::ran_out), "{kept:?}");
-        for other in [
-            AdbError::CannotStart("no adb".into()),
-            AdbError::Spawn(std::io::Error::other("no adb")),
+    fn only_a_machine_with_no_adb_lists_nothing() {
+        let here = [
+            ran_out(),
+            AdbError::CannotStart("quarantined".into()),
+            AdbError::Spawn(std::io::ErrorKind::PermissionDenied.into()),
+            AdbError::Malformed {
+                subcommand: "devices -l".into(),
+                detail: "no header".into(),
+            },
             AdbError::NonZeroExit {
                 subcommand: "devices -l".into(),
                 serial: None,
                 code: 1,
                 stderr: "no server".into(),
             },
+        ];
+        assert_eq!(here.len(), 5);
+        for why in here {
+            let said = why.to_string();
+            let kept = empty_without_adb::<Vec<u8>>(Err(why));
+            assert!(
+                kept.as_ref().is_err_and(|e| e.to_string() == said),
+                "{said}: {kept:?}"
+            );
+        }
+        for absent in [
+            AdbError::BinaryNotFound,
+            AdbError::NoSdk,
+            AdbError::Spawn(std::io::ErrorKind::NotFound.into()),
         ] {
-            let said = other.to_string();
-            let read = unless_ran_out::<Vec<u8>>(Err(other));
+            let said = absent.to_string();
+            let read = empty_without_adb::<Vec<u8>>(Err(absent));
             assert!(
                 matches!(&read, Ok(none) if none.is_empty()),
                 "{said}: {read:?}"
             );
         }
-        let listed = unless_ran_out(Ok(vec![7]));
+        let listed = empty_without_adb(Ok(vec![7]));
         assert!(matches!(&listed, Ok(all) if *all == [7]), "{listed:?}");
     }
 

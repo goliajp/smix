@@ -134,6 +134,14 @@ impl Running {
         })
     }
 
+    /// Why adb gave no list; a machine with no adb runs no emulator.
+    pub(crate) fn emulators_unread(&self) -> Option<&AdbError> {
+        match &self.emulators {
+            Err(ListUnread::Emulators(e)) => Some(e).filter(|e| !e.is_absent()),
+            Err(ListUnread::Simulators(_)) | Ok(_) => None,
+        }
+    }
+
     /// The kind `id` is known as, when anything says.
     pub(crate) fn kind(&self, id: &str) -> Option<DeviceKind> {
         kind_known(&self.registry, id)

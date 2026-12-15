@@ -111,6 +111,17 @@ pub enum TargetError {
         /// What stopped simctl.
         why: String,
     },
+    /// An emulator alias, while adb gave no list to find its AVD in.
+    #[error(
+        "{alias} names an emulator, and whether and where it is running could not be read: \
+         {why}. Run the command again once `adb devices` answers"
+    )]
+    AdbUnanswered {
+        /// The alias as given.
+        alias: String,
+        /// What became of the list.
+        why: String,
+    },
     /// An emulator alias whose AVD is not running, whose emulator is here
     /// and not answering adb, or whose identity was never recorded.
     #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
@@ -138,6 +149,24 @@ fn class_of(sim: &RegisteredSim) -> Known {
 }
 
 impl<S: Sources> Host<S> {
+    /// [`Self::emulator_address`], with a list that was not read said as
+    /// the failure of `alias`.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::AdbUnanswered`].
+    pub fn alias_address(
+        &self,
+        alias: &str,
+        sim: &RegisteredSim,
+    ) -> Result<EmulatorAddress, TargetError> {
+        self.emulator_address(sim)
+            .map_err(|e| TargetError::AdbUnanswered {
+                alias: alias.to_string(),
+                why: e.to_string(),
+            })
+    }
+
     /// Which device `name` is, and whether it may be addressed at all.
     ///
     /// A UDID is addressable when it is registered or simctl lists it; an
@@ -211,7 +240,7 @@ impl<S: Sources> Host<S> {
                 moved_from: None,
             });
         }
-        match self.emulator_address(sim) {
+        match self.alias_address(name, sim)? {
             EmulatorAddress::At { serial } => Ok(Addressed {
                 id: serial,
                 alias,

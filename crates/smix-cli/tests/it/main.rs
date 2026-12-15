@@ -121,6 +121,7 @@ mod a_window_is_not_resized_where_there_is_none;
 mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
 mod an_act_refused_prints_the_failure_shape;
+mod an_adb_list_that_failed_is_not_an_empty_one;
 mod an_adb_list_that_ran_out_is_not_an_empty_one;
 mod an_android_command_needs_nothing_from_simctl;
 mod an_app_whose_namespace_differs_starts;

@@ -366,9 +366,10 @@ fields. Three things a 26 script has to change:
   prints `ok: false`, `cause` and `message` with the Android devices in
   `devices`. 26 printed the Android devices alone and exited 0 when there
   was no `xcrun`, and listed nothing when `xcrun` failed.
-  When `adb devices` does not answer in 30 s, `sim list` exits 1 and prints
-  `ok: false`, `cause` and `message` with the simulators in `devices`; 26
-  waited on adb for as long as it stayed silent.
+  When `adb devices` fails or does not answer in 30 s, `sim list` exits 1 and
+  prints `ok: false`, `cause: "host"` and `message` with the simulators in
+  `devices`; 26 listed no Android devices and exited 0 for an adb that failed,
+  and waited on adb for as long as it stayed silent.
   `smix sim frontmost --json` printed `null` when nothing was in front and
   prints `{"ok": true, "package": null, "activity": null}`.
 - **`smix run --format` is gone.** `--format json` is `--json`, `--format
@@ -708,6 +709,26 @@ was not read.
   ignores the field; when it writes that ledger again the field is gone,
   and a later `sim shutdown` by 27 refuses as for any emulator without the
   record.
+
+### An `adb devices` that gives no list is not "no devices"
+
+When `adb devices` exits in failure, 26 went on as on a machine with no
+Android devices. In 27 the commands that need the list exit 1 with
+`cause: "host"` and adb's own words, as they do when it has not answered
+in 30 s:
+
+- a command naming an emulator's alias, which said the AVD is not running
+  (`cause: "device"` in 27 when adb did list its devices) or dialled the
+  registered or default runner port
+- `smix runner up`, `smix sim register --kind emulator` and `smix sim boot`
+  of an emulator; `sim boot` fails after the first list it did not get and
+  starts nothing
+- `smix sim list`, which keeps the simulators, and `smix status`, which names
+  what it did not read in `unreadable`
+
+`smix doctor` still exits 0; its check for devices started outside smix is
+`skipped`. `adb kill-server`, or an adb that runs, ends all of these. A
+machine with no adb reads as it did.
 
 ### `sim log` on a phone
 

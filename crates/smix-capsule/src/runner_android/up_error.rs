@@ -21,7 +21,7 @@ pub enum AndroidUpError {
         /// The serial asked for.
         serial: String,
     },
-    /// adb did not say in time which devices are ready.
+    /// adb gave no list, so did not say which devices are ready.
     ListNotRead {
         /// The serial asked for.
         serial: String,

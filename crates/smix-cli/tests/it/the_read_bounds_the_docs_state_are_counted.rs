@@ -61,7 +61,7 @@ fn the_bounds_the_docs_state_are_the_ones_in_the_code() {
         ),
         (
             "CHANGELOG.md",
-            "An `adb devices` that runs out of time is no longer read as",
+            "An `adb devices` that runs out of time or ends in failure is no longer",
             vec![at("in", SERVER_BOUND)],
         ),
         ("docs/ai-guide/05-cli.md", guide_line, guide.clone()),

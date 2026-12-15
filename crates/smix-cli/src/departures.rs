@@ -6,7 +6,6 @@
 
 use smix_lease::store::{self, LeaseDir};
 use smix_lease::vanish::{self, AdbDevice, LiveDevices, Presence, Vanished};
-use smix_simctl::DeviceControlError;
 
 /// How much of a dead emulator's console to keep with its departure.
 ///
@@ -37,12 +36,18 @@ pub async fn notice(noticed_by: &str) {
     if ids.is_empty() {
         return;
     }
-    let (live, simulators_unread) = ask_what_is_here(&ids).await;
-    if let Some(why) = simulators_unread {
-        eprintln!(
-            "warning: could not check whether the simulators this machine has ledgers \
-             for are still here: simctl could not list them ({why})"
-        );
+    let (live, unread) = ask_what_is_here(&ids).await;
+    let not_checked = [
+        ("simulators", "simctl", unread.simulators),
+        ("Android devices", "adb", unread.android),
+    ];
+    for (devices, tool, why) in not_checked {
+        if let Some(why) = why {
+            eprintln!(
+                "warning: could not check whether the {devices} this machine has ledgers \
+                 for are still here: {tool} could not list them ({why})"
+            );
+        }
     }
     for id in ids {
         if let Err(e) = notice_one(&leases, &id, &live, noticed_by) {
@@ -121,34 +126,34 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
 /// What adb and simctl say is here. Each is asked only when a ledger
 /// names a device of its kind; each answers `None` when it could not be
 /// asked, which `presence` reads as "cannot tell", never as "gone".
-/// Beside them, what stopped simctl: [`notice`] says it, once a command.
-pub(crate) async fn ask_what_is_here(
-    ids: &[String],
-) -> (LiveDevices, Option<&'static DeviceControlError>) {
+/// Beside them, what stopped each: [`notice`] says it, once a command.
+pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
     let wants_apple = ids.iter().any(|id| smix_simctl::registry::is_udid(id));
     let wants_adb = ids.iter().any(|id| !smix_simctl::registry::is_udid(id));
-    let adb = wants_adb
-        .then(|| smix_adb::AdbClient::new().listed_devices())
-        .flatten()
-        .map(|ds| {
-            ds.into_iter()
-                .map(|d| {
-                    // judged present on its serial alone, which is said
-                    if let Some(why) = d.name_unread.filter(|_| ids.contains(&d.serial)) {
-                        eprintln!(
-                            "warning: whether {} is still the AVD its ledger names \
+    let (adb, android) = if wants_adb {
+        listed_by_adb()
+    } else {
+        (None, None)
+    };
+    let adb = adb.map(|ds| {
+        ds.into_iter()
+            .map(|d| {
+                // judged present on its serial alone, which is said
+                if let Some(why) = d.name_unread.filter(|_| ids.contains(&d.serial)) {
+                    eprintln!(
+                        "warning: whether {} is still the AVD its ledger names \
                              could not be checked: {why}",
-                            d.serial
-                        );
-                    }
-                    AdbDevice {
-                        serial: d.serial,
-                        avd: d.avd,
-                    }
-                })
-                .collect()
-        });
-    let (simulators, simulators_unread) = if wants_apple {
+                        d.serial
+                    );
+                }
+                AdbDevice {
+                    serial: d.serial,
+                    avd: d.avd,
+                }
+            })
+            .collect()
+    });
+    let (simulators, unread) = if wants_apple {
         match crate::host_view::simulators().await {
             Ok(ds) => {
                 let on = ds.iter().map(|d| (d.udid.clone(), d.state == "Booted"));
@@ -165,7 +170,35 @@ pub(crate) async fn ask_what_is_here(
         simulators,
         consoles,
     };
-    (live, simulators_unread)
+    let simulators = unread.map(ToString::to_string);
+    (
+        live,
+        Unread {
+            simulators,
+            android,
+        },
+    )
+}
+
+/// What stopped simctl and adb from giving their lists, in their words.
+pub(crate) struct Unread {
+    simulators: Option<String>,
+    android: Option<String>,
+}
+
+/// The devices adb lists, or what stopped it; neither on a machine with no
+/// adb, which can tell nothing of the devices it had. A list that was not
+/// read is not asked for again by this command.
+fn listed_by_adb() -> (Option<Vec<smix_adb::ListedDevice>>, Option<String>) {
+    let host = crate::host::host();
+    if let Some(why) = host.adb_unread() {
+        return (None, Some(why.to_string()));
+    }
+    match smix_adb::AdbClient::new().listed_devices() {
+        Ok(listed) => (Some(listed), None),
+        Err(e) if e.is_absent() => (None, None),
+        Err(e) => (None, Some(host.adb_gave_no_list(e).to_string())),
+    }
 }
 
 /// The console answers of the ledgers' emulators adb did not list. Asked

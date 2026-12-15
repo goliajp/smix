@@ -8,18 +8,13 @@ use crate::NoPlatform;
 
 impl<S: Sources> Host<S> {
     /// Whether adb lists this serial as ready. Serials match verbatim. A
-    /// machine whose adb cannot be run, or fails, answers no.
+    /// machine with no adb answers no.
     ///
     /// # Errors
     ///
-    /// [`AdbError::TimedOut`]: adb did not say in time, and the device may
-    /// be there.
+    /// adb gave no list, and the device may be there.
     pub fn adb_knows(&self, serial: &str) -> Result<bool, &AdbError> {
-        match self.adb_serials() {
-            Ok(listed) => Ok(listed.iter().any(|x| x == serial)),
-            Err(e) if e.ran_out() => Err(e),
-            Err(_) => Ok(false),
-        }
+        Ok(self.adb_serials()?.iter().any(|x| x == serial))
     }
 
     /// What kind of device a name is, when anything says: the registry,
@@ -29,7 +24,7 @@ impl<S: Sources> Host<S> {
     /// # Errors
     ///
     /// [`NoPlatform::AdbUnanswered`] for an emulator serial nobody
-    /// registered while adb did not answer in time.
+    /// registered while adb gave no list.
     pub fn kind_of(&self, device: &str) -> Result<Option<DeviceKind>, NoPlatform> {
         if let Some(sim) = self.registered(device) {
             return Ok(Some(sim.kind));

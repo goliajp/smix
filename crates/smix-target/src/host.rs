@@ -10,6 +10,7 @@ use smix_lease::store::LeaseDir;
 use smix_simctl::registry::{self, DeviceKind, EmulatorAddress, MergedRegistry, SimRegistry};
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
+mod adb_lists;
 mod knows;
 
 /// Where a [`Host`] reads what is running. The system's tools in use; a
@@ -29,11 +30,18 @@ pub trait Sources: Sync {
     fn adb_serials(&self) -> Result<Vec<String>, AdbError>;
     /// Running emulators as `(serial, AVD)`. Asking costs one console
     /// round trip per emulator, so it is asked only for an emulator alias.
-    fn live_emulators(&self) -> Vec<(String, String)>;
-    /// Every emulator adb lists, in whatever state it gives, or `None`
-    /// when adb could not be asked. Asked only for an emulator alias whose
-    /// AVD is not among the running ones.
-    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>>;
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list.
+    fn live_emulators(&self) -> Result<Vec<(String, String)>, AdbError>;
+    /// Every emulator adb lists, in whatever state it gives. Asked only
+    /// for an emulator alias whose AVD is not among the running ones.
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list.
+    fn listed_emulators(&self) -> Result<Vec<smix_adb::ListedDevice>, AdbError>;
     /// Every emulator process on this machine, asked when
     /// [`Self::listed_emulators`] is.
     fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess>;
@@ -65,11 +73,11 @@ impl Sources for SystemSources {
         smix_adb::ready_serials()
     }
 
-    fn live_emulators(&self) -> Vec<(String, String)> {
+    fn live_emulators(&self) -> Result<Vec<(String, String)>, AdbError> {
         smix_adb::AdbClient::new().live_emulators()
     }
 
-    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>> {
+    fn listed_emulators(&self) -> Result<Vec<smix_adb::ListedDevice>, AdbError> {
         smix_adb::AdbClient::new().listed_emulators()
     }
 
@@ -84,9 +92,12 @@ pub struct Host<S: Sources = SystemSources> {
     leases: Option<LeaseDir>,
     src: S,
     simulators: OnceLock<Result<Vec<SimctlDevice>, DeviceControlError>>,
+    /// what stopped an `adb devices` asked beside this look
+    beside: OnceLock<AdbError>,
     adb: OnceLock<Result<Vec<String>, AdbError>>,
-    live: OnceLock<Vec<(String, String)>>,
-    here: OnceLock<(Option<Vec<ListedDevice>>, Vec<EmulatorProcess>)>,
+    live: OnceLock<Result<Vec<(String, String)>, AdbError>>,
+    here: OnceLock<Result<Vec<ListedDevice>, AdbError>>,
+    processes: OnceLock<Vec<EmulatorProcess>>,
 }
 
 impl Host<SystemSources> {
@@ -114,9 +125,11 @@ impl<S: Sources> Host<S> {
             leases,
             src,
             simulators: OnceLock::new(),
+            beside: OnceLock::new(),
             adb: OnceLock::new(),
             live: OnceLock::new(),
             here: OnceLock::new(),
+            processes: OnceLock::new(),
         }
     }
 
@@ -170,34 +183,11 @@ impl<S: Sources> Host<S> {
             .unwrap_or_default()
     }
 
-    /// Serials adb listed as ready.
-    ///
-    /// # Errors
-    ///
-    /// Why adb gave no list, the first time it was asked.
-    pub fn adb_serials(&self) -> Result<&[String], &AdbError> {
-        self.adb.get_or_init(|| self.src.adb_serials()).as_deref()
-    }
-
-    /// Running emulators as `(serial, AVD)`.
-    pub fn live_emulators(&self) -> &[(String, String)] {
-        self.live.get_or_init(|| self.src.live_emulators())
-    }
-
     /// Whether simctl lists a simulator with this UDID. A machine with no
     /// simctl answers no: there are no simulators there to be one of.
     pub fn simctl_knows(&self, udid: &str) -> bool {
         self.simulators()
             .is_ok_and(|s| s.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)))
-    }
-
-    /// Every emulator adb lists, in any state (`None` when adb could not
-    /// be asked), and every emulator process.
-    pub(crate) fn emulators_here(&self) -> (Option<&[ListedDevice]>, &[EmulatorProcess]) {
-        let (listed, processes) = self
-            .here
-            .get_or_init(|| (self.src.listed_emulators(), self.src.emulator_processes()));
-        (listed.as_deref(), processes)
     }
 
     /// The names `device` goes by without asking adb: as written,
@@ -218,12 +208,12 @@ impl<S: Sources> Host<S> {
     }
 
     /// Every name `device` is known by: [`Self::recorded_names`], and for
-    /// an emulator that is running, the serial it runs as.
+    /// an emulator that adb says is running, the serial it runs as.
     pub fn names(&self, device: &str) -> BTreeSet<String> {
         let mut ids = self.recorded_names(device);
         if let Some(sim) = self.registered(device)
             && sim.kind == DeviceKind::Emulator
-            && let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
+            && let Ok(EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. }) =
                 self.emulator_address(sim)
         {
             ids.insert(serial);

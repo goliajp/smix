@@ -126,7 +126,7 @@ async fn is_running(simctl: &smix_simctl::SimctlClient, t: &Target) -> Result<bo
             .avd_is_running(name)
             .map_err(|e| match e {
                 // this machine's adb gave no list
-                smix_adb::AvdUnknown::AdbNotAsked => CliError::host(e.to_string()),
+                smix_adb::AvdUnknown::AdbNotAsked { .. } => CliError::host(e.to_string()),
                 // an emulator that does not say which AVD it is
                 smix_adb::AvdUnknown::Unnamed { .. } => {
                     CliError::said(Cause::Device, e.to_string())

@@ -26,11 +26,11 @@ pub(crate) fn is_running_emulator(serial: &str, state: &str) -> bool {
 }
 
 /// The running emulators in what adb `listed`, and what is said of them
-/// when adb ran out of time.
+/// when adb gave no list.
 pub(super) fn running_emulators(
     listed: Result<Vec<(String, String, String)>, smix_adb::AdbError>,
 ) -> (Vec<String>, Option<String>) {
-    match smix_adb::listing::unless_ran_out(listed) {
+    match smix_adb::listing::empty_without_adb(listed) {
         Ok(rows) => {
             let running = rows
                 .into_iter()

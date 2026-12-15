@@ -83,18 +83,24 @@ fn waiting_for(avd: &str, seen: &Unanswering) -> String {
 }
 
 /// Where the emulator `sim` is once it has been given [`RETURN_WAIT`] to
-/// return to adb; `first` unchanged when it was not away.
-async fn after_the_wait(sim: &RegisteredSim, first: EmulatorAddress) -> EmulatorAddress {
+/// return to adb; `first` unchanged when it was not away. An error when the
+/// last list of the wait was not read.
+async fn after_the_wait(
+    device: &str,
+    sim: &RegisteredSim,
+    first: EmulatorAddress,
+) -> Result<EmulatorAddress, CliError> {
     let EmulatorAddress::NotAnswering { avd, seen } = &first else {
-        return first;
+        return Ok(first);
     };
     if !is_here(seen) {
-        return first;
+        return Ok(first);
     }
     eprintln!("{}", waiting_for(avd, seen));
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let last = wait_for_return(first, || {
-        smix_target::Host::open(&cwd).emulator_address(sim)
+        let found = smix_target::Host::open(&cwd).alias_address(device, sim);
+        found.map_err(crate::cmd::runner::whose::not_dialled)
     })
     .await;
     // this command's own look was taken before the wait
@@ -110,7 +116,7 @@ pub(crate) async fn returned_for_boot(
     sim: &RegisteredSim,
     first: EmulatorAddress,
 ) -> Result<EmulatorAddress, CliError> {
-    match after_the_wait(sim, first).await {
+    match after_the_wait(device, sim, first).await? {
         EmulatorAddress::NotAnswering { avd, seen } if is_here(&seen) => {
             // the emulator is here and does not answer adb
             Err(CliError::said(
@@ -146,11 +152,11 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
     else {
         return Ok(None);
     };
-    let first = crate::emulator_alias_address(&sim);
+    let first = crate::emulator_alias_address(device, &sim)?;
     if !away(&first) {
         return Ok(None);
     }
-    let (avd, pid, serial) = match after_the_wait(&sim, first).await {
+    let (avd, pid, serial) = match after_the_wait(device, &sim, first).await? {
         EmulatorAddress::NotAnswering {
             avd,
             seen: Unanswering::Unlisted { pid, serial },

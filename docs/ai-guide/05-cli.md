@@ -1003,7 +1003,7 @@ See [the MCP guide](11-mcp.md#on-another-machine).
 ### Sim management (`smix sim …`)
 
 ```bash
-smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false); an emulator whose console did not name its AVD stays listed with "avdUnread" saying why (smix asks the console itself for 2 s, then `adb emu avd name` for 5 s: about 7 s for a console that accepts and never answers); a device whose shell does not answer a release or form-factor read within 5 s stays listed without that field, said on stderr; on a Mac where simctl gives no list (no `xcrun`, or one that fails) the Android devices are still listed and the command fails, exit 1, saying the iOS simulators are not in the list and why; when `adb devices` does not answer in 30 s the simulators are still listed and the command fails, exit 1, saying the Android devices are not in the list
+smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false); an emulator whose console did not name its AVD stays listed with "avdUnread" saying why (smix asks the console itself for 2 s, then `adb emu avd name` for 5 s: about 7 s for a console that accepts and never answers); a device whose shell does not answer a release or form-factor read within 5 s stays listed without that field, said on stderr; on a Mac where simctl gives no list (no `xcrun`, or one that fails) the Android devices are still listed and the command fails, exit 1, saying the iOS simulators are not in the list and why; when `adb devices` does not answer in 30 s, or ends in failure, the simulators are still listed and the command fails, exit 1, saying the Android devices are not in the list and why (a machine with no adb has none, and the command succeeds)
 #   --json rows carry "formFactor": "phone" | "tablet" | "watch" | "tv" | "vision" — a simulator by its device type; a running emulator or registered phone by `ro.build.characteristics` naming tablet / tv / watch, else smallest width ≥ 600 dp is a tablet; absent for an attached phone nobody registered and for an Android device that does not answer
 smix sim resolve --device <ALIAS>       # alias → UDID
 smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it; `booted: <id>` is the last line printed, after `locale:` and `settings:`, and is not printed when one of smix's own calls on the device failed (exit 1, the device left running); an emulator alias whose emulator process is running while adb does not list it (whether it is starting, restarting or shutting down is not read) is waited for up to 30 s, said on stderr with the AVD and the pid, then read as already running, or failed (exit 1) naming the AVD and the pid: a second emulator of the same AVD is never started
@@ -2009,7 +2009,10 @@ state other than `device` (such as `offline`; whether it is starting,
 restarting or shutting down is not read) is said with that state; an emulator process started for the AVD
 that adb does not list is said with its pid; an emulator adb lists that
 did not say which AVD it runs is said as that, since it may be this one.
-In those three cases the emulator is on the machine, and the command is to
+An `adb devices` that failed or did not answer in 30 s is said as that, with
+`cause: "host"`: whether the AVD runs is not known, so nothing is started and
+no other port is dialled in its place.
+In the three cases before that the emulator is on the machine, and the command is to
 be run again once `adb devices` lists it as `device`. `smix sim boot` and
 `smix sim shutdown` do that waiting themselves, for up to 30 seconds, and
 say on stderr what they wait for. A boot whose emulator returns reads it as
@@ -2134,7 +2137,8 @@ being told to run `smix sim register` with no Xcode command-line tools installed
 send you to a command that cannot succeed. `--json` gives the same verdict as
 `{ready, checks[], next}` for scripts. Each check's `status` is `ok`,
 `blocked` or `skipped`; `skipped` was not looked at because an earlier one is
-blocked, or was asked and not answered in time (`adb devices` after 30 s).
+blocked, or was asked and gave no answer (an `adb devices` that failed or
+had not answered after 30 s).
 
 ```bash
 smix doctor                    # verdict + the next command to run
@@ -2404,7 +2408,7 @@ recorded process has ended; `smix lease prune` clears such rows),
 decide about from the ledger alone. A ledger that cannot be read, in this
 machine's directory or in the checkout underfoot, and `lsof` or `pgrep`
 when it cannot be run, are each named on stderr, and so is an `adb devices`
-that did not answer in 30 s, since which emulators run and what memory they
+that failed or did not answer in 30 s, since which emulators run and what memory they
 hold is then not known; `ok` is then `false` and
 the exit code 1. With `--json` each is one `{ "cause", "message" }` in
 `unreadable`, a list that is `[]` when everything was read; all of them

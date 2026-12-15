@@ -352,11 +352,13 @@ mod resolve_tests {
         fn adb_serials(&self) -> Result<Vec<String>, smix_target::AdbError> {
             Ok(Vec::new())
         }
-        fn live_emulators(&self) -> Vec<(String, String)> {
-            Vec::new()
+        fn live_emulators(&self) -> Result<Vec<(String, String)>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
-        fn listed_emulators(&self) -> Option<Vec<smix_target::ListedDevice>> {
-            Some(Vec::new())
+        fn listed_emulators(
+            &self,
+        ) -> Result<Vec<smix_target::ListedDevice>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
         fn emulator_processes(&self) -> Vec<smix_target::EmulatorProcess> {
             Vec::new()

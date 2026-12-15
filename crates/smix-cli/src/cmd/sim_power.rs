@@ -16,6 +16,7 @@ use crate::cleanup_cmd;
 use crate::device_kind_of;
 use crate::device_ownership::EmulatorState;
 use crate::device_ownership::boot_claim;
+use crate::device_resolve::running_unread;
 use crate::emulator_address_refusal;
 use crate::emulator_alias_address;
 use crate::emulator_away;
@@ -111,7 +112,11 @@ pub(crate) async fn boot_sim(
         return Err(refused);
     }
     let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin)?;
-    cleanup_cmd::reclaim(false).await?;
+    let emulator = kind == smix_simctl::registry::DeviceKind::Emulator;
+    if let Some(why) = crate::host::host().adb_unread().filter(|_| emulator) {
+        return Err(CliError::host(running_unread(&device, why)));
+    }
+    cleanup_cmd::reclaim(false, emulator.then_some(&device)).await?;
     budget::check_boot(&device, wait).await?;
     if let Some(code) = boot_lock::boot_under_lock(&device)? {
         return Ok(code);
@@ -126,7 +131,7 @@ pub(crate) async fn boot_sim(
         && alias_needs_identity_check(&device);
     let udid = if booting_emulator {
         let sim = registered.as_ref().expect("checked above");
-        let found = emulator_alias_address(sim);
+        let found = emulator_alias_address(&device, sim)?;
         match emulator_away::returned_for_boot(&device, sim, found).await? {
             smix_simctl::registry::EmulatorAddress::At { serial }
             | smix_simctl::registry::EmulatorAddress::MovedTo { serial, .. } => serial,

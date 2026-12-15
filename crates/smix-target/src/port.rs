@@ -97,8 +97,7 @@ pub enum NoPlatform {
          platform is read from the device."
     )]
     Device(String),
-    /// An emulator serial nobody registered, while adb did not answer
-    /// whether it lists it.
+    /// An emulator serial nobody registered, while adb gave no list.
     #[error(
         "cannot tell which platform {device} is — it is not in the registry, and whether adb \
          lists it could not be read: {why}. Run the command again once adb answers, or pass \
@@ -131,8 +130,10 @@ impl<S: Sources> Host<S> {
     /// # Errors
     ///
     /// [`TargetError::PortUnreadable`] when the ledger, or whether its
-    /// runner still runs, could not be read: falling through to the
-    /// registry or the default would dial a runner nobody chose.
+    /// runner still runs, could not be read, and
+    /// [`TargetError::AdbUnanswered`] when an emulator alias's serial could
+    /// not: falling through to the registry or the default would dial a
+    /// runner nobody chose.
     pub fn recorded_runner_port(&self, device: &str) -> Result<Option<u16>, TargetError> {
         let Some(leases) = self.leases() else {
             return Ok(None);
@@ -140,7 +141,7 @@ impl<S: Sources> Host<S> {
         let id = match self.registered(device) {
             Some(sim) if sim.kind == DeviceKind::Emulator && sim.udid != device => {
                 use smix_simctl::registry::EmulatorAddress;
-                match self.emulator_address(sim) {
+                match self.alias_address(device, sim)? {
                     EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => {
                         serial
                     }

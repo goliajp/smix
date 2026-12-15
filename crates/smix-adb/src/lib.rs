@@ -161,11 +161,19 @@ pub enum AdbError {
 }
 
 impl AdbError {
-    /// Whether adb was given up on at its limit, so what it would have
-    /// said is unknown.
+    /// Whether this machine has no adb at all. Any other error is of an
+    /// adb that is here, so what it would have said is unknown.
     #[must_use]
-    pub fn ran_out(&self) -> bool {
-        matches!(self, AdbError::TimedOut { .. })
+    pub fn is_absent(&self) -> bool {
+        match self {
+            AdbError::Spawn(e) => e.kind() == io::ErrorKind::NotFound,
+            AdbError::BinaryNotFound | AdbError::NoSdk => true,
+            AdbError::CannotStart(_)
+            | AdbError::TimedOut { .. }
+            | AdbError::NonZeroExit { .. }
+            | AdbError::Malformed { .. }
+            | AdbError::StillListed { .. } => false,
+        }
     }
 }
 

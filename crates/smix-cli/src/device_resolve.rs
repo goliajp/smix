@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::host;
+use smix_adb::listing::empty_without_adb;
 use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
 use std::path::PathBuf;
@@ -41,9 +42,12 @@ pub(crate) fn emulator_console_path(avd: &str) -> Result<std::path::PathBuf, Cli
 /// asked of the OS, because a port can be held by something adb does not
 /// list — an emulator still starting, or one wedged on its way out.
 pub(crate) fn free_console_serial() -> Result<String, CliError> {
-    let taken: Vec<u16> = smix_adb::AdbClient::new()
-        .live_devices()
-        .unwrap_or_default()
+    let listed = empty_without_adb(smix_adb::AdbClient::new().live_devices()).map_err(|e| {
+        CliError::host(format!(
+            "which console ports are taken could not be read: {e}"
+        ))
+    })?;
+    let taken: Vec<u16> = listed
         .iter()
         .filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())
         .flat_map(|p: u16| [p, p + 1])
@@ -70,9 +74,11 @@ pub(crate) fn free_console_serial() -> Result<String, CliError> {
 /// became registrable, and `smix sim boot` starts the device by it;
 /// this is the other half, which was missing: reading it back.
 pub(crate) fn emulator_alias_address(
+    alias: &str,
     sim: &smix_simctl::registry::RegisteredSim,
-) -> smix_simctl::registry::EmulatorAddress {
-    host::host().emulator_address(sim)
+) -> Result<smix_simctl::registry::EmulatorAddress, CliError> {
+    let found = host::host().alias_address(alias, sim);
+    found.map_err(crate::cmd::runner::whose::not_dialled)
 }
 
 mod android;
@@ -179,15 +185,19 @@ pub(crate) fn classify_device(
 }
 
 /// Does `adb` list a device with this serial, ready to drive? Case is
-/// preserved — `adb` matches serials verbatim. An adb that did not answer
-/// in time is an error: the device may be running.
+/// preserved — `adb` matches serials verbatim. An adb that gave no list is
+/// an error: the device may be running.
 pub(crate) fn adb_knows(serial: &str) -> Result<bool, CliError> {
-    host::host().adb_knows(serial).map_err(|e| {
-        CliError::host(format!(
-            "whether {serial} is running could not be read: {e}. Run the command again once \
-             `adb devices` answers"
-        ))
-    })
+    let known = host::host().adb_knows(serial);
+    known.map_err(|e| CliError::host(running_unread(serial, e)))
+}
+
+/// What is said of `device` when adb gave no list to look for it in.
+pub(crate) fn running_unread(device: &str, why: &smix_adb::AdbError) -> String {
+    format!(
+        "whether {device} is running could not be read: {why}. Run the command again once \
+         `adb devices` answers"
+    )
 }
 
 /// Where a device fact is written: this machine.
