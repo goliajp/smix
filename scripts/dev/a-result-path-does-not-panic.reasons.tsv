@@ -1,6 +1,7 @@
 # Each place a result path of smix-cli, smix-mcp, smix-capsule, smix-simctl, smix-lease or
 # smix-sdk could panic, and why it does not: path, item, kind, code line, reason.
 # Read by a-result-path-does-not-panic.py; one line per place, no more and no fewer.
+crates/smix-cli/src/act/commands.rs	print_fill	unreachable!	ReadOutcome::Differs => unreachable!("the driver returns a differing read as a failure"),	The driver returns a differing read through the failure path before the CLI prints a successful fill.
 crates/smix-cli/src/act/error.rs	ActError::read_after	expect	match serde_json::to_value(fields).expect("a command's fields serialize") {	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
 crates/smix-cli/src/act/error.rs	ActError::read_after	unreachable!	other => unreachable!("fields are an object: {other}"),	to_value of a Fields type is an object: Fields is implemented only for structs and json!({..}) maps
 crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	for part in &parts[1..] {	split always yields at least one part, so [1..] is at most empty

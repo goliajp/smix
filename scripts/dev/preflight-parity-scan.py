@@ -173,6 +173,8 @@ LOCAL = {
     "the run-judging gate can still go red": "a-run-is-judged-by-its-code.test",
     "a read-back says which kind it is": "a-read-back-says-which-kind.py",
     "the read-back gate can still go red": "a-read-back-says-which-kind.test",
+    "the read-outcome interim ends with the flip": "the-read-outcome-interim-ends-with-the-flip.py",
+    "the read-outcome interim gate can still go red": "the-read-outcome-interim-ends-with-the-flip.test",
     "the run wrapper can still go red": "smix-run --selftest",
     "the shared test-item reader can still go red": "_rust_production.test",
     "every class over our own enums names every variant": "a-classification-names-every-variant.py",

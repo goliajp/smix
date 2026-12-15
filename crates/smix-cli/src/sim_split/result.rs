@@ -143,6 +143,7 @@ mod tests {
                 "after": null,
                 "verified": false,
                 "why": "emulator-5998 did not split",
+                "readOutcome": "differs",
             })
         );
     }

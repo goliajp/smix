@@ -10,7 +10,7 @@ fn a_verified_result_has_no_reason_and_nulls_where_nothing_was_read() {
     let said = printed(&changes::TAP.done(None, Verified::read_in_a_test()));
     assert_eq!(
         said,
-        r#"{"ok":true,"device":null,"verb":"tap","before":null,"after":null,"verified":true,"why":null}"#
+        r#"{"ok":true,"device":null,"verb":"tap","before":null,"after":null,"verified":true,"why":null,"readOutcome":"matched"}"#
     );
 }
 
@@ -23,16 +23,19 @@ fn an_unread_change_gives_the_table_s_reason() {
     let said = printed(&changes::SWIPE.done(Some(device)));
     assert_eq!(
         said,
-        r#"{"ok":true,"device":{"id":"emulator-5998","kind":"emulator"},"verb":"swipe","before":null,"after":null,"verified":false,"why":"a swipe names no target to read back"}"#
+        r#"{"ok":true,"device":{"id":"emulator-5998","kind":"emulator"},"verb":"swipe","before":null,"after":null,"verified":false,"why":"a swipe names no target to read back","readOutcome":"unread"}"#
     );
     let said = printed(&changes::PRESS_KEY.unread(None));
     assert!(said.contains(r#""verified":false,"why":"a device button, a key on Android"#));
     let said = printed(&changes::PRESS_KEY.read(None, Verified::read_in_a_test()));
-    assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
+    assert!(
+        said.ends_with(r#""verified":true,"why":null,"readOutcome":"matched"}"#),
+        "{said}"
+    );
 }
 
 #[test]
-fn unread_and_differs_print_the_same_json() {
+fn unread_and_differs_print_their_own_outcomes() {
     use smix_runner_wire::ReadValue;
 
     let why = "reads back at 800x600 dp";
@@ -41,15 +44,22 @@ fn unread_and_differs_print_the_same_json() {
         ReadValue::of(serde_json::json!({ "widthDp": 400 })),
         why,
     );
-    for verified in [differs, Verified::unread(why)] {
+    let cases = [
+        (
+            differs,
+            r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp","readOutcome":"differs"}"#,
+        ),
+        (
+            Verified::unread(why),
+            r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp","readOutcome":"unread"}"#,
+        ),
+    ];
+    for (verified, expected) in cases {
         let read = changes::WINDOW_SIZE
             .done(None, verified)
             .before(&crate::outcome::fields!({ "widthDp": 400 }))
             .after(&crate::outcome::fields!({ "widthDp": 800 }));
-        assert_eq!(
-            printed(&read),
-            r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp"}"#
-        );
+        assert_eq!(printed(&read), expected);
     }
 }
 
@@ -64,7 +74,9 @@ fn a_failure_is_never_verified() {
         "{said}"
     );
     assert!(
-        said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
+        said.ends_with(
+            r#""verified":false,"why":"the device went offline","readOutcome":"unread"}"#
+        ),
         "{said}"
     );
 }
@@ -120,7 +132,7 @@ fn a_command_s_own_fields_sit_beside_the_result_s() {
         "{said}"
     );
     assert!(
-        said.ends_with(r#"not by reading a device","warnings":["one"]}"#),
+        said.ends_with(r#"not by reading a device","readOutcome":"unread","warnings":["one"]}"#),
         "{said}"
     );
 }

@@ -208,7 +208,7 @@ fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
         json!({
             "ok": true, "device": null, "verb": "cleanup", "before": null,
             "after": { "devices": 0, "settings": 0 },
-            "verified": true, "why": null, "settingsLeft": [],
+            "verified": true, "why": null, "readOutcome": "matched", "settingsLeft": [],
         }),
     );
     // once for the cleanup, once for the look afterwards
@@ -283,6 +283,7 @@ fn a_list_that_fails_for_the_cleanup_prints_the_failure_object() {
             "before": null, "after": null,
             "verified": false,
             "why": "1 thing(s) could not be closed or put back; each is said above",
+            "readOutcome": "unread",
             "settingsLeft": [{
                 "device": SIMULATOR, "kind": "simulator", "reason": "running-unread",
                 "why": null,

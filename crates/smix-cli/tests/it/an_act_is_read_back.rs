@@ -9,8 +9,16 @@ use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
 use std::path::Path;
 
-pub(super) const RESULT_KEYS: [&str; 7] =
-    ["after", "before", "device", "ok", "verb", "verified", "why"];
+pub(super) const RESULT_KEYS: [&str; 8] = [
+    "after",
+    "before",
+    "device",
+    "ok",
+    "readOutcome",
+    "verb",
+    "verified",
+    "why",
+];
 
 /// The result `smix <args> --json` printed, having exited 0.
 pub(super) fn result_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {

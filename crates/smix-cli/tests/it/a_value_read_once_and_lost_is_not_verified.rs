@@ -1,20 +1,14 @@
 //! A device can show what was asked for at one look and take it back: an
 //! app that is listed as running and crashes at launch, an activity that
-//! is resumed and hands over to another, a field whose app writes its old
-//! value back after the keys went in. A launch and an opened notification
+//! is resumed and hands over to another. A launch and an opened notification
 //! are `verified: true` only when the app was read at every look for half
-//! a second on end, and a fill only when two looks in a row read the text
-//! typed.
+//! a second on end.
 
 use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
 use super::a_later_look_reads_the_change::tapped_on_android;
 use super::a_read_back_looks_until_the_bound::{changing_after, count, looks_after};
-use super::a_scope_is_taken_in_turn::machine;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::an_act_is_read_back::{ok, result_of};
-use super::an_act_is_read_from_the_tree::field;
 use super::every_command_answers_in_json::EMULATOR;
-use super::plain_runner::runner;
 
 /// How a state that was read once and lost is said to have ended.
 const DID_NOT_STAY: &str =
@@ -35,55 +29,6 @@ pub(super) fn held_since(began: std::time::Instant, said: &serde_json::Value) {
         took >= smix_sdk::looked::STAYS,
         "it answered after {took:?}: {said}"
     );
-}
-
-const FILL: [&str; 6] = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
-
-/// Five reads of the start of the text, more than the fill makes before
-/// it types and text still on its way in at every look after it, and then
-/// `then`.
-fn arriving(then: &[&str]) -> Vec<(&'static str, super::plain_runner::Answer)> {
-    ["ad"; 5]
-        .iter()
-        .chain(then)
-        .map(|value| ("/tree", field(serde_json::json!({ "value": value }))))
-        .chain([super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email()])
-        .collect()
-}
-
-#[test]
-fn a_field_that_reads_the_text_typed_once_and_then_other_text_is_not_verified() {
-    let m = machine("fill-written-back");
-    let (port, asked) = runner(&arriving(&["ada", "ADA"]), ok());
-    let said = result_of(&m, &FILL, port);
-    assert_eq!(said["ok"], true, "{said}");
-    assert_eq!(said["verified"], false, "{said}");
-    assert_eq!(
-        said["why"],
-        "the field reads back 3 characters that are not the 3 typed, and read the same at two \
-         looks in a row",
-        "{said}"
-    );
-    let asked = asked.methods();
-    // the five on their way, the text typed once, the other text twice
-    assert_eq!(count(&asked, "GET /tree"), 8, "{asked:?}");
-    std::fs::remove_dir_all(&m).unwrap();
-}
-
-#[test]
-fn a_field_that_keeps_the_text_typed_is_verified_at_the_second_look_that_reads_it() {
-    let m = machine("fill-kept");
-    let (port, asked) = runner(&arriving(&["ada"]), ok());
-    let said = result_of(&m, &FILL, port);
-    assert_eq!(said["verified"], true, "{said}");
-    assert!(said["why"].is_null(), "{said}");
-    let asked = asked.methods();
-    assert_eq!(count(&asked, "GET /tree"), 7, "{asked:?}");
-    assert!(
-        looks_after(&asked, "POST /fill", "GET /tree") >= 2,
-        "{asked:?}"
-    );
-    std::fs::remove_dir_all(&m).unwrap();
 }
 
 fn job(pid: &str) -> String {

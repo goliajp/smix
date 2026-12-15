@@ -45,6 +45,11 @@ impl NotRead {
     pub fn why(&self) -> &str {
         &self.why
     }
+
+    /// The last two reads when still changing, older first.
+    pub fn last_reads(&self) -> Option<&[ReadValue; 2]> {
+        self.last_reads.as_ref()
+    }
 }
 
 /// Why a change is not verified.
@@ -155,7 +160,7 @@ impl Unverified {
     /// The last two reads from [`Self::still_changing`], older first.
     pub fn last_reads(&self) -> Option<&[ReadValue; 2]> {
         match self {
-            Self::Unread(unread) => unread.last_reads.as_ref(),
+            Self::Unread(unread) => unread.last_reads(),
             Self::Differs(_) => None,
         }
     }

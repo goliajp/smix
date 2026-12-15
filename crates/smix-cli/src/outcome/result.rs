@@ -57,9 +57,22 @@ pub(crate) struct Outcome {
     own: Object,
 }
 
+const READ_OUTCOME: &str = "readOutcome";
+const LAST_READS: &str = "lastReads";
+
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 9] = [
-    "ok", "cause", "device", "verb", "before", "after", "verified", "why", "lookedMs",
+const RESULT_FIELDS: [&str; 11] = [
+    "ok",
+    "cause",
+    "device",
+    "verb",
+    "before",
+    "after",
+    "verified",
+    "why",
+    READ_OUTCOME,
+    LAST_READS,
+    "lookedMs",
 ];
 
 impl Serialize for Outcome {
@@ -79,6 +92,10 @@ impl Serialize for Outcome {
         result.serialize_entry("after", &self.after)?;
         result.serialize_entry("verified", &verified)?;
         result.serialize_entry("why", &why)?;
+        result.serialize_entry(READ_OUTCOME, &self.verified.read_outcome())?;
+        if let Some(reads) = self.verified.last_reads() {
+            result.serialize_entry(LAST_READS, reads)?;
+        }
         if let Some(took) = self.looked {
             let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
             result.serialize_entry("lookedMs", &ms)?;

@@ -1,4 +1,4 @@
-//! Read-back outcomes stay inside smix while the exit-code route is introduced.
+//! A differing read appears in the result while the exit code stays zero.
 
 use super::a_scope_is_taken_in_turn::machine;
 use super::an_act_is_read_back::{ok, result_of, window};
@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 #[test]
-fn a_window_size_that_differs_still_exits_zero_with_the_same_json_fields() {
+fn a_window_size_that_differs_still_exits_zero_and_says_it_differs() {
     let m = machine("window-size-exit");
     let (port, _) = runner(&[("/window-size", window(false, 800, 600))], ok());
     // result_of checks the exit code and exact set of result keys.
@@ -18,7 +18,8 @@ fn a_window_size_that_differs_still_exits_zero_with_the_same_json_fields() {
         port,
     );
     assert_eq!(said["verified"], false, "{said}");
-    for key in ["readOutcome", "read", "lastReads", "misses"] {
+    assert_eq!(said["readOutcome"], "differs", "{said}");
+    for key in ["read", "lastReads", "misses"] {
         assert!(said.get(key).is_none(), "{key}: {said}");
     }
 }

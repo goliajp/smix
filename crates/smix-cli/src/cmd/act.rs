@@ -91,6 +91,8 @@ pub(crate) async fn fill(
         selector,
         text,
         text_env,
+        reads,
+        reads_env,
         set_text,
         port,
         device,
@@ -98,9 +100,16 @@ pub(crate) async fn fill(
     }: FillArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    let secret = text_env.is_some() || reads_env.is_some();
     let text = fill_secret::text_to_type(text, text_env)
         .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?;
-    act::cmd_fill(selector, text, p, plat, set_text)
+    let reads = reads_env
+        .map(|name| fill_secret::environment_text("--reads-env", name))
+        .transpose()
+        .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?
+        .or(reads);
+    let ask = smix_sdk::TypedAsk { reads, secret };
+    act::cmd_fill(selector, text, ask, p, plat, set_text)
         .await
         .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
