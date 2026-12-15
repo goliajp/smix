@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Read values turning back, and report controls that cannot be judged.
-
-Both route measurements use temporary adb, smix and curl stand-ins. The
-bouncing world turns values back. The deaf world cannot see the controls.
-Every adb call names the test's serial.
+"""Read values turning back and report controls that cannot be judged.
+Both routes use stand-in adb, smix and curl with one test serial.
+The bouncing world turns values back. The deaf world cannot see controls.
 """
 
 import os
@@ -125,7 +123,10 @@ case "$*" in
   "fill id:fixture_rw_delayed "*)
     t=${4:-_}; d=$(cat "$W/delay"); old=$(fget fixture_rw_delayed)
     if [ -n "${LATE_CLEAR:-}" ] && [ "$t" = _ ]; then fset fixture_rw_delayed zq-held _ 150
-    elif [ "$WORLD" = bounce ] && [ "$t" = _ ] && [ "${FIELD_ROUND:-}" != control ]; then fset fixture_rw_delayed _ zq-held "$turns"
+    elif [ "$WORLD" = bounce ] && [ "$t" = _ ]; then
+      later=zq-held
+      [ "${FIELD_ROUND:-}" != control ] || later=-
+      fset fixture_rw_delayed _ "$later" "$turns"
     elif [ "$d" = 0 ] || [ "$WORLD" = deaf ]; then fset fixture_rw_delayed "$t" - 0
     else fset fixture_rw_delayed "${old:-_}" "$t" "$d"; fi ;;
   "window-size "*)
