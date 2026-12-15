@@ -1,5 +1,7 @@
 //! A failure with a secret taken out of everything it says.
 
+use caseless::Caseless;
+
 /// What a secret is shown as.
 pub const MASK: &str = "***";
 
@@ -24,8 +26,36 @@ pub fn mask(text: &str, secret: &str) -> String {
     } else {
         text.replace(secret, MASK)
     };
-    let mut out = String::with_capacity(whole.len());
-    let mut rest = whole.as_str();
+    mask_quotes(&whole, |quoted| is_piece(quoted, secret))
+}
+
+/// Mask a declared secret and its quoted pieces without regard to case.
+pub fn mask_declared_secret(text: &str, secret: &str) -> String {
+    mask_declared(text, secret, false)
+}
+
+/// Mask a declared secret in an element's text, including when the entire
+/// element is a piece of it in another case.
+pub fn mask_declared_field(text: &str, secret: &str) -> String {
+    mask_declared(text, secret, true)
+}
+
+fn mask_declared(text: &str, secret: &str, entire_field: bool) -> String {
+    if secret.is_empty() {
+        return text.to_owned();
+    }
+    let chars = secret.chars().count();
+    let folded = fold_secret_case(secret);
+    if entire_field && is_folded_piece(text, &folded, chars) {
+        return MASK.to_string();
+    }
+    let whole = mask_folded(text, &folded, chars < DISTINCT);
+    mask_quotes(&whole, |quoted| is_folded_piece(quoted, &folded, chars))
+}
+
+fn mask_quotes(text: &str, is_secret: impl Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
     while let Some(open) = rest.find('"') {
         out.push_str(&rest[..=open]);
         rest = &rest[open + 1..];
@@ -33,7 +63,7 @@ pub fn mask(text: &str, secret: &str) -> String {
             break;
         };
         let quoted = &rest[..close];
-        if is_piece(quoted, secret) {
+        if is_secret(quoted) {
             out.push_str(MASK);
         } else {
             out.push_str(quoted);
@@ -42,6 +72,55 @@ pub fn mask(text: &str, secret: &str) -> String {
         rest = &rest[close + 1..];
     }
     out.push_str(rest);
+    out
+}
+
+/// Compare the case of secret text using Unicode's default case folding.
+pub fn fold_secret_case(text: &str) -> String {
+    text.chars().default_case_fold().collect()
+}
+
+fn is_folded_piece(text: &str, folded_secret: &str, secret_chars: usize) -> bool {
+    text.chars().count() >= SHORTEST_PIECE.min(secret_chars)
+        && folded_secret.contains(&fold_secret_case(text))
+}
+
+fn mask_folded(text: &str, folded_secret: &str, only_whole_words: bool) -> String {
+    let mut folded = String::with_capacity(text.len());
+    let mut boundaries = Vec::new();
+    for (source, c) in text.char_indices() {
+        boundaries.push((folded.len(), source));
+        folded.extend(std::iter::once(c).default_case_fold());
+    }
+    boundaries.push((folded.len(), text.len()));
+
+    // A folded character may expand. If a match crosses only part of
+    // such an expansion, the whole original character is still masked.
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, found) in folded.match_indices(folded_secret) {
+        let start = boundaries[boundaries.partition_point(|&(p, _)| p <= at) - 1].1;
+        let stop = boundaries[boundaries.partition_point(|&(p, _)| p < at + found.len())].1;
+        if stop <= copied {
+            continue;
+        }
+        if only_whole_words
+            && (text[..start]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric)
+                || text[stop..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphanumeric))
+        {
+            continue;
+        }
+        out.push_str(&text[copied..start.max(copied)]);
+        out.push_str(MASK);
+        copied = stop;
+    }
+    out.push_str(&text[copied..]);
     out
 }
 
@@ -126,5 +205,46 @@ mod tests {
         assert_eq!(mask(r#"held "hu""#, "hunter2"), r#"held "hu""#);
         // a short secret is masked whole
         assert_eq!(mask("typed ab here", "ab"), "typed *** here");
+    }
+
+    #[test]
+    fn declared_secrets_keep_original_boundaries_when_lowercase_expands() {
+        assert_eq!(
+            mask_declared_secret("İZé | 保留 | i\u{307}zÉ", "i\u{307}zé"),
+            "*** | 保留 | ***"
+        );
+        assert_eq!(mask_declared_secret("İ and É", "é"), "İ and ***");
+        assert_eq!(
+            mask_declared_secret("ΟΣ / οσ / ος", "ος"),
+            "*** / *** / ***"
+        );
+        assert_eq!(mask_declared_field("ΟΣ", "ος"), MASK);
+        assert_eq!(
+            mask_declared_secret("ẞ, ß, SS; bleibt groß", "ß"),
+            "***, ***, ***; bleibt groß"
+        );
+        assert_eq!(mask_declared_secret("I / ı", "i"), "*** / ı");
+        assert_eq!(
+            mask_declared_secret("dd D d Do d", "d"),
+            "dd *** *** Do ***"
+        );
+    }
+
+    #[test]
+    fn declared_secret_masks_repeated_mixed_case_and_quoted_pieces_only() {
+        assert_eq!(
+            mask_declared_secret(r#"HuntEr2 after "UnTER2" and "status" hUNTER2"#, "hunter2"),
+            r#"*** after "***" and "status" ***"#
+        );
+        assert_eq!(mask_declared_field("UnTER2", "hunter2"), MASK);
+        assert_eq!(
+            mask_declared_field("label HuntEr2: still enabled", "hunter2"),
+            "label ***: still enabled"
+        );
+        assert_eq!(mask_declared_field("Label", ""), "Label");
+        assert_eq!(
+            mask_declared_secret("HuntEr2 no leak", ""),
+            "HuntEr2 no leak"
+        );
     }
 }

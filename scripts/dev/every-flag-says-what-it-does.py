@@ -53,7 +53,9 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 375 -> 376: `tap --timeout-ms`, how long `tap` looks for its element; left
 # out, the wait it always had for the selector.
 # 376 -> 377: `sim revoke-destructive --device`, which device loses the consent
-EXPECTED_FIELDS = (377, 4)
+# 377 -> 379: `fill --reads` and `fill --reads-env` name the expected reading
+# directly or through an environment variable.
+EXPECTED_FIELDS = (379, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

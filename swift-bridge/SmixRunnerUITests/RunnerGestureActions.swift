@@ -85,8 +85,9 @@ extension RunnerActions {
     // (FFI App.fill taps the element, then posts /input-text), mirroring
     // the Android runner's /input-text contract.
   var inputTextHandler: SmixRunnerServer.InputTextHandler {
-    { text in
-      return await smixInputText(text)
+    { request in
+      let app = await resolveApp()  // Per-request target-app rebind.
+      return await smixInputText(on: app, request: request)
     }
   }
 

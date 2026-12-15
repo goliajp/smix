@@ -70,7 +70,13 @@ async fn an_untargeted_fill_sends_the_text_and_touches_nothing() {
         Answer::new("404 Not Found", ""),
     );
     AndroidDriver::new(HttpRunnerClient::new(port))
-        .fill(&focused(), "123456", None, false)
+        .fill(
+            &focused(),
+            "123456",
+            &smix_driver::TypedAsk::default(),
+            None,
+            false,
+        )
         .await
         .expect("typing where focus is needs nothing but /input-text");
     assert_eq!(asked.methods(), ["POST /input-text"]);
@@ -86,9 +92,14 @@ async fn an_ios_clear_of_focus_just_sends_clear() {
         .await
         .expect("cleared");
     assert_eq!(server.1.methods(), ["POST /clear"]);
+    // the focused selector, and the bounds of the reads of the cleared field
+    use smix_runner_client::route_limits::{
+        CLEAR_BOUND_MS, TYPED_READ_BOUND_MS, TYPED_READ_REST_MS,
+    };
     assert_eq!(
         server.1.lock().expect("log")[0].1,
-        serde_json::json!({"selector": focused()})
+        serde_json::json!({"selector": focused(), "readIntervalMs": TYPED_READ_REST_MS,
+            "readBoundMs": TYPED_READ_BOUND_MS, "clearBoundMs": CLEAR_BOUND_MS})
     );
 }
 
@@ -102,5 +113,9 @@ async fn an_android_clear_of_focus_just_sends_clear_text() {
         .await
         .expect("cleared");
     assert_eq!(server.1.methods(), ["POST /clear-text"]);
-    assert_eq!(server.1.lock().expect("log")[0].1, serde_json::json!({}));
+    // the bound of the reads of the cleared field, and nothing that names a field
+    assert_eq!(
+        server.1.lock().expect("log")[0].1,
+        serde_json::json!({"clearBoundMs": smix_runner_client::route_limits::CLEAR_BOUND_MS})
+    );
 }

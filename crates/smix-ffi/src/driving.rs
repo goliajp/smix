@@ -9,17 +9,22 @@
 //! reqwest, so a UDL-declared async fn here would be polled with no reactor
 //! and panic at runtime, with nothing to catch it at compile time.
 
+mod cancel;
 mod error;
+mod typed_read;
 
 use std::sync::Arc;
 
+use cancel::until_cancelled;
 pub use error::DriveError;
 use error::{refused, unencoded};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_driver::tv_swipe::swipe_refusal_for;
 use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
+pub use typed_read::TypedReadFfi;
 
 /// Whose spelling a refusal is written in. The Kotlin SDK loads this
 /// library on Android only; every other build is the Swift SDK's.
@@ -60,28 +65,6 @@ impl CancelToken {
 #[derive(uniffi::Object)]
 pub struct SmixDriver {
     client: BindingDriver,
-}
-
-/// Run `fut`, giving up if `token` is cancelled first.
-async fn until_cancelled<T, E>(
-    token: Option<Arc<CancelToken>>,
-    fut: impl std::future::Future<Output = Result<T, E>>,
-) -> Result<T, DriveError>
-where
-    DriveError: From<E>,
-{
-    match token {
-        None => fut.await.map_err(DriveError::from),
-        Some(token) => {
-            tokio::select! {
-                // Cancellation wins a tie: a caller who has said stop is not
-                // interested in an answer that arrived at the same moment.
-                biased;
-                () = token.inner.cancelled() => Err(DriveError::Cancelled),
-                result = fut => result.map_err(DriveError::from),
-            }
-        }
-    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -208,14 +191,24 @@ impl SmixSession {
         .await
     }
 
-    /// Type into the focused element.
+    /// Type into the focused element and return what the runner could verify.
+    ///
+    /// `tapped_id` names the element the caller tapped for this text. `None`
+    /// types into whatever holds the focus without asking the runner to judge it.
     pub async fn input_text(
         &self,
         text: String,
+        reads: Option<String>,
+        secret: bool,
+        tapped_id: Option<String>,
         cancel: Option<Arc<CancelToken>>,
-    ) -> Result<(), DriveError> {
-        self.told(cancel, self.session.driver().input_text(&text))
-            .await
+    ) -> Result<TypedReadFfi, DriveError> {
+        let ask = TypedAsk { reads, secret };
+        let call = self
+            .session
+            .driver()
+            .input_text(&text, &ask, tapped_id.as_deref());
+        until_cancelled(cancel, call).await.map(TypedReadFfi::from)
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it —

@@ -135,7 +135,13 @@ fn not_found(saw: Option<&str>) -> Answer {
 async fn the_failure_names_the_field_and_what_the_runner_saw() {
     let (d, asked) = on_a_runner(not_found(Some(SAW)));
     let f = d
-        .fill(&field(), "hello", None, true)
+        .fill(
+            &field(),
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("nothing took focus");
     tapped_and_filled_once(&asked);
@@ -166,7 +172,13 @@ async fn the_failure_names_the_field_and_what_the_runner_saw() {
 async fn a_runner_that_says_nothing_of_what_it_saw_is_still_put_in_the_callers_words() {
     let (d, asked) = on_a_runner(not_found(None));
     let f = d
-        .fill(&field(), "hello", None, true)
+        .fill(
+            &field(),
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("nothing took focus");
     tapped_and_filled_once(&asked);
@@ -188,7 +200,13 @@ async fn any_other_answer_to_the_fill_is_left_as_it_was() {
         r#"{"error":"boom"}"#,
     ));
     let f = d
-        .fill(&field(), "hello", None, true)
+        .fill(
+            &field(),
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("the runner failed");
     tapped_and_filled_once(&asked);

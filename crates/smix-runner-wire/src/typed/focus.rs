@@ -1,0 +1,171 @@
+use serde::{Deserialize, Serialize};
+
+use super::Held;
+
+/// Why a fill that named a field was typed without the focus having been seen inside what was tapped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusNotJudged {
+    /// No element held the keyboard focus after the tap.
+    NoFocusSeen,
+    /// What was tapped was not in the runner's view of the screen.
+    TappedNotSeen,
+    /// What was tapped had nothing to name it by.
+    NothingToNameIt,
+    /// The selector was not found again after the aim.
+    NotFoundAgain,
+}
+
+/// Where the keyboard focus was judged to be, as a result says it (`focusJudged`): the runner's five words,
+/// and `TappedNotSent`, the host's, for a fill or a clear that sent no `tapped` and got no word back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FocusJudged {
+    /// The focus was in what was tapped.
+    In,
+    /// The focused field lies in the box of what was tapped.
+    InBox,
+    /// No element held the focus.
+    NoFocusSeen,
+    /// No node carries what was tapped.
+    TappedNotSeen,
+    /// Nothing that takes text lies in the box.
+    BoxHoldsNoField,
+    /// The host sent no `tapped` and the runner said nothing.
+    TappedNotSent,
+}
+
+impl FocusJudged {
+    /// The runner's word. `None` for a word this host does not know, and for `tappedNotSent`,
+    /// which no runner writes.
+    pub fn of_wire(word: &str) -> Option<Self> {
+        match word {
+            "in" => Some(FocusJudged::In),
+            "inBox" => Some(FocusJudged::InBox),
+            "noFocusSeen" => Some(FocusJudged::NoFocusSeen),
+            "tappedNotSeen" => Some(FocusJudged::TappedNotSeen),
+            "boxHoldsNoField" => Some(FocusJudged::BoxHoldsNoField),
+            _ => None,
+        }
+    }
+
+    /// `In` and `InBox`: the focus was seen where the tap went.
+    pub fn judged(self) -> bool {
+        match self {
+            FocusJudged::In | FocusJudged::InBox => true,
+            FocusJudged::NoFocusSeen
+            | FocusJudged::TappedNotSeen
+            | FocusJudged::BoxHoldsNoField
+            | FocusJudged::TappedNotSent => false,
+        }
+    }
+}
+
+/// What a clear did: what the field held before it, and where the focus was judged to be.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cleared {
+    /// What the field held before the clear.
+    pub before: Option<Held>,
+    /// Where the focus was judged to be.
+    pub focus_judged: Option<FocusJudged>,
+    /// What the field read after the clear.
+    pub after: ClearRead,
+}
+
+/// What the field read after a clear.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClearRead {
+    /// The field was read empty.
+    Matched,
+    /// No empty field was read.
+    Unread {
+        /// The runner's word.
+        reason: String,
+        /// Why, in a sentence.
+        why: String,
+    },
+}
+
+/// What the driver did about `tapped` for this fill, given to `read_of`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TappedSaid {
+    /// `focused`, key-events mode, or a driver that sends no `tapped`.
+    NotAsked,
+    /// `tapped` was sent.
+    Sent,
+    /// The element had nothing to name it by.
+    NothingToNameIt,
+    /// Android: the selector did not resolve in the tree read after the aim.
+    NotFoundAgain,
+}
+
+/// How the runner found the field it read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IdentifiedBy {
+    /// By its identifier.
+    Identifier,
+    /// By its type and frame.
+    TypeAndFrame,
+    /// By the node itself.
+    Node,
+    /// By the caller's selector.
+    Selector,
+}
+
+impl IdentifiedBy {
+    /// The runner's word. `None` for a word this host does not know.
+    pub fn of_wire(word: &str) -> Option<Self> {
+        match word {
+            "identifier" => Some(IdentifiedBy::Identifier),
+            "typeAndFrame" => Some(IdentifiedBy::TypeAndFrame),
+            "node" => Some(IdentifiedBy::Node),
+            "selector" => Some(IdentifiedBy::Selector),
+            _ => None,
+        }
+    }
+}
+
+/// What the caller said about the text: what the field will read, and whether it is a secret.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TypedAsk {
+    /// What the field will read, when not the text typed.
+    pub reads: Option<String>,
+    /// The text is a secret: lengths only.
+    pub secret: bool,
+}
+
+/// `typed::focus_judged_of`: what a reading notes about the focus, by what the
+/// driver said of `tapped` and the runner's word.
+pub fn focus_judged_of(
+    tapped: TappedSaid,
+    word: Option<&str>,
+) -> (Option<FocusNotJudged>, Option<FocusJudged>) {
+    let judged = match word.map(FocusJudged::of_wire) {
+        None => None,
+        // a word this host does not know is no reading of the focus
+        Some(None) => return (None, None),
+        Some(Some(j)) => Some(j),
+    };
+    let not_sent = |why: FocusNotJudged| match judged {
+        Some(j) if j.judged() => (None, Some(j)),
+        Some(j) => (Some(why), Some(j)),
+        None => (Some(why), Some(FocusJudged::TappedNotSent)),
+    };
+    match tapped {
+        TappedSaid::NotAsked => (None, None),
+        TappedSaid::Sent => match judged {
+            Some(j @ (FocusJudged::In | FocusJudged::InBox)) => (None, Some(j)),
+            Some(FocusJudged::NoFocusSeen) => (
+                Some(FocusNotJudged::NoFocusSeen),
+                Some(FocusJudged::NoFocusSeen),
+            ),
+            Some(FocusJudged::TappedNotSeen) => (
+                Some(FocusNotJudged::TappedNotSeen),
+                Some(FocusJudged::TappedNotSeen),
+            ),
+            Some(FocusJudged::BoxHoldsNoField | FocusJudged::TappedNotSent) | None => (None, None),
+        },
+        TappedSaid::NothingToNameIt => not_sent(FocusNotJudged::NothingToNameIt),
+        TappedSaid::NotFoundAgain => not_sent(FocusNotJudged::NotFoundAgain),
+    }
+}

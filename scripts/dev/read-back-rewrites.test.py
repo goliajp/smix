@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
-"""The device check's capitals field passes only on the settled answer.
+"""Drive the capitals field check against a stand-in for both platforms."""
 
-`rewrites_check` (scripts/dev/lib/read-back-rewrites.sh, sourced through
-read-back-checks.sh) driven against a stand-in `smix` written into a
-temporary directory: the stand-in answers `fill` as told, and its tree
-holds the field with the text the test chose. No device is asked.
-
-Checked for both platforms: the settled answer with the field in capitals
-passes both lines; a `verified: true` answer, or a `why` that does not say
-the field settled, fails the check; a field that does not hold the
-capitals fails the witness; the screen is opened the platform's way and
-the app is ended afterwards.
-"""
-
+import json
 import os
 import subprocess
 import sys
@@ -22,67 +11,105 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-rewrites-test-")
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKS = os.path.join(HERE, "lib", "read-back-checks.sh")
 DEADLINE = os.path.join(HERE, "..", "lib", "deadline.sh")
-SETTLED = ("the field reads back 15 characters that are not the 15 typed, and read the same at "
-           "two looks in a row")
 
 SMIX = r"""#!/usr/bin/env python3
 import json, os, sys
-a = sys.argv[1:]
-open(os.environ["D"] + "/smix.asked", "a").write(" ".join(a) + "\n")
-if a[0] == "tree":
-    node = {"identifier": os.environ["FIELD"], "value": os.environ["HOLDS"], "bounds": {"x": 0, "y": 0, "w": 9, "h": 9}}
+from pathlib import Path
+
+args = sys.argv[1:]
+work = Path(os.environ["WORK"])
+with (work / "smix.asked").open("a") as log:
+    print(json.dumps(args), file=log)
+if args[0] == "tree":
+    value = (work / "field").read_text()
+    if os.environ["MODE"] == "wrong-tree":
+        value = value.lower()
+    node = {"identifier": os.environ["FIELD"], "value": value, "bounds": {"x": 0, "y": 0, "w": 9, "h": 9}}
     print(json.dumps({"root": {"identifier": "", "children": [node]}}))
-elif a[0] == "fill":
-    print(os.environ["FILL"])
+elif args[0] == "fill":
+    typed = args[args.index("--text") + 1]
+    before = len((work / "field").read_text())
+    (work / "field").write_text(typed.upper())
+    if os.environ["MODE"] == "old":
+        print(json.dumps({"ok": True, "verified": False,
+                          "why": "the field reads back 15 characters that are not the 15 typed, "
+                                 "and read the same at two looks in a row"}))
+    elif "--reads" in args and args[args.index("--reads") + 1] == typed.upper():
+        print(json.dumps({"ok": True, "verified": True, "readOutcome": "matched"}))
+    else:
+        print(json.dumps({"ok": False, "code": "ASSERTION_FAILED", "readOutcome": "differs",
+                          "cause": "app", "read": typed.upper(), "before": {"chars": before}}))
+        sys.exit(1)
 else:
+    if args[:2] == ["sim", "launch"] and os.environ["MODE"] != "stale-reset":
+        (work / "field").write_text("")
     print(json.dumps({"ok": True, "verified": True, "why": None}))
 """
 
 
-def drive(p: str, fill: str, holds: str) -> tuple[subprocess.CompletedProcess, list[str]]:
-    d = tempfile.mkdtemp(dir=SCRATCH.name)
-    with open(os.path.join(d, "smix"), "w") as f:
-        f.write(SMIX)
-    os.chmod(os.path.join(d, "smix"), 0o755)
-    field = "fixture_rw_upper" if p == "AND" else "rw-upper"
-    env = dict(os.environ, D=d, SMIX=os.path.join(d, "smix"), WORK=d, FIELD=field, FILL=fill, HOLDS=holds)
+def drive(platform: str, mode: str) -> tuple[str, list[list[str]]]:
+    directory = tempfile.mkdtemp(dir=SCRATCH.name)
+    fake_smix = os.path.join(directory, "smix")
+    with open(fake_smix, "w") as script_file:
+        script_file.write(SMIX)
+    os.chmod(fake_smix, 0o755)
+    with open(os.path.join(directory, "field"), "w"):
+        pass
+    field = "fixture_rw_upper" if platform == "AND" else "rw-upper"
+    env = dict(os.environ, SMIX=fake_smix, WORK=directory, FIELD=field, MODE=mode)
     env.pop("SMIX_E2E_EVIDENCE", None)
-    # launch_fresh is read-back-ios.sh's; the stand-in here asks the same two commands
+    # use the same two commands as the iOS gate's launch_fresh
     script = (f'set -uo pipefail\nsource "{DEADLINE}"\nsource "$1"\n: >"$WORK/verbs"\n'
               'DEV=dev-1 PORT=1 UDID=dev-1 AND_APPID=dev.smix.fixture IOS_APPID=jp.golia.smix.fixture\n'
               'launch_fresh() { ask "$1-TERMINATE" 90 sim terminate --device "$UDID" --app "$IOS_APPID"; '
-              'shift; ask "IOS-REWRITE-OPEN" 120 sim launch --device "$UDID" --app "$IOS_APPID" "$@"; }\n'
-              f'rewrites_check {p}\necho "FAILS=$FAILS PASSES=$PASSES"\n')
+              'tag="$1"; shift; ask "$tag" 120 sim launch --device "$UDID" --app "$IOS_APPID" "$@"; }\n'
+              f'rewrites_check {platform}\necho "FAILS=$FAILS PASSES=$PASSES"\n')
     out = subprocess.run(["bash", "-c", script, "drive", CHECKS], capture_output=True, text=True, env=env,
-                         timeout=120)
-    return out, open(os.path.join(d, "smix.asked")).read().splitlines()
+                         timeout=120, check=True)
+    with open(os.path.join(directory, "smix.asked")) as asked:
+        return out.stdout, [json.loads(line) for line in asked]
 
 
-def verdicts(out: subprocess.CompletedProcess) -> dict[str, str]:
-    return {l.split()[1]: l.split()[2] for l in out.stdout.splitlines() if l.startswith("C11 ")}
+def verdicts(stdout: str) -> dict[str, str]:
+    return {tag: verdict for _, tag, verdict, _ in
+            (line.split(maxsplit=3) for line in stdout.splitlines() if line.startswith("C11 "))}
 
 
 def main() -> int:
-    import json
-    settled = json.dumps({"ok": True, "verified": False, "why": SETTLED})
-    for p, field, opened, end in (("AND", "fixture_rw_upper", "tap id:fixture_open_rewriting", "sim terminate"),
-                                  ("IOS", "rw-upper", "sim launch", "sim terminate")):
-        out, asked = drive(p, settled, "READ BACK LOWER")
-        assert verdicts(out) == {f"{p}-REWRITE": "PASS", f"{p}-REWRITE-WITNESS-TREE": "PASS"}, out.stdout
-        fills = [c for c in asked if c.startswith("fill ")]
-        assert fills == [f"fill id:{field} --text read back lower --device dev-1 --runner-port 1 --json"], asked
-        assert any(c.startswith(opened) for c in asked[:asked.index(fills[0])]), asked
-        assert asked[-1].startswith(end), asked
+    platforms = (
+        ("AND", "fixture_rw_upper", ["tap", "id:fixture_open_rewriting"]),
+        ("IOS", "rw-upper", ["sim", "launch"]),
+    )
+    for platform, field, opened in platforms:
+        matched = f"{platform}-REWRITE"
+        differs = f"{platform}-REWRITE-DIFFERS"
+        witness = f"{platform}-REWRITE-WITNESS-TREE"
+        stdout, asked = drive(platform, "current")
+        assert verdicts(stdout) == {matched: "PASS", differs: "PASS", witness: "PASS"}, stdout
+        fills = [args for args in asked if args[0] == "fill"]
+        prefix = ["fill", f"id:{field}", "--text"]
+        suffix = ["--device", "dev-1", "--runner-port", "1", "--json"]
+        assert fills == [
+            prefix + ["read back lower", "--reads", "READ BACK LOWER"] + suffix,
+            prefix + ["read back lower"] + suffix,
+        ], asked
+        assert any(args[:2] == opened for args in asked[:asked.index(fills[0])]), asked
+        between = asked[asked.index(fills[0]) + 1:asked.index(fills[1])]
+        reset = [["sim", "terminate"], ["sim", "launch"]]
+        if platform == "AND":
+            reset.append(opened)
+        assert [args[:2] for args in between if args[0] != "tree"] == reset, asked
+        assert asked[-1][:2] == ["sim", "terminate"], asked
 
-        # an answer that says the text is there, or a why of another kind, is a failure
-        for wrong in ({"ok": True, "verified": True, "why": None},
-                      {"ok": True, "verified": False, "why": "the field reads back 15 characters that are not "
-                       "the 15 typed, after looking until the 3 s bound"}):
-            out, _ = drive(p, json.dumps(wrong), "READ BACK LOWER")
-            assert verdicts(out)[f"{p}-REWRITE"] == "FAIL", out.stdout
-        # the field holds the lower-case text: the witness fails
-        out, _ = drive(p, settled, "read back lower")
-        assert verdicts(out) == {f"{p}-REWRITE": "PASS", f"{p}-REWRITE-WITNESS-TREE": "FAIL"}, out.stdout
+        stdout, _ = drive(platform, "old")
+        assert verdicts(stdout) == {matched: "FAIL", differs: "FAIL", witness: "PASS"}, stdout
+        for line in stdout.splitlines():
+            if line.startswith((f"C11 {matched} FAIL ", f"C11 {differs} FAIL ")):
+                print(line)
+        stdout, _ = drive(platform, "wrong-tree")
+        assert verdicts(stdout) == {matched: "PASS", differs: "PASS", witness: "FAIL"}, stdout
+        stdout, _ = drive(platform, "stale-reset")
+        assert verdicts(stdout) == {matched: "PASS", differs: "FAIL", witness: "PASS"}, stdout
     print("read-back-rewrites.test: ok")
     return 0
 

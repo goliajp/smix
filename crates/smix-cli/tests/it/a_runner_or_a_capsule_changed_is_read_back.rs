@@ -252,6 +252,7 @@ fn said_beside(host: &Host, record: &std::path::Path) -> serde_json::Value {
             "device",
             "ok",
             "oldRecord",
+            "readOutcome",
             "verb",
             "verified",
             "why"
@@ -259,6 +260,7 @@ fn said_beside(host: &Host, record: &std::path::Path) -> serde_json::Value {
         "{said}"
     );
     assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["readOutcome"], "matched", "{said}");
     let named = said["oldRecord"]
         .as_str()
         .unwrap_or_else(|| panic!("oldRecord is not a path: {said}"));

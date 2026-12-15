@@ -286,6 +286,7 @@ pub(super) async fn wait_for_absence(
             ),
             looked: Some(target_looked::fields(bound, walked.spent)),
             chain: None,
+            typed: None,
         }),
     }
 }

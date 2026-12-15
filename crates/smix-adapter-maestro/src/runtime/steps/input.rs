@@ -73,41 +73,57 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         out
     }
 
-    pub(crate) async fn run_input_step(&mut self, step: &Step) -> Result<RunStepReport, RunError> {
+    pub(crate) async fn run_input_step(
+        &mut self,
+        step: &Step,
+        warnings: &mut Vec<String>,
+    ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::InputSecret(crate::InputSecretArgs { selector, env, set }) => {
-                let value = self.secret_value(env)?;
-                if !self.secrets.contains(&value) {
-                    self.secrets.push(value.clone());
+            Step::InputSecret(args) => {
+                let text = self.secret_value(&args.env)?;
+                self.keep_secret(&text);
+                let reads = args
+                    .reads_secret
+                    .as_deref()
+                    .map(|env| self.secret_value(env))
+                    .transpose()?;
+                if let Some(reads) = &reads {
+                    self.keep_secret(reads);
                 }
-                let into = selector
+                let into = args
+                    .selector
                     .as_ref()
                     .map(|sel| self.desugar_localized_text(sel).into_owned());
-                let target = self
-                    .place_then_target(into.as_ref(), "inputSecret")
-                    .await
-                    .map_err(|e| match e {
-                        RunError::Sdk(e) => RunError::Sdk(e.without_secret(&value)),
-                        other => other,
-                    })?;
-                let done = if *set {
-                    self.app.set_text(&target, &value).await
-                } else {
-                    self.app.fill(&target, &value).await
+                let ask = smix_sdk::TypedAsk {
+                    reads,
+                    secret: true,
                 };
-                done.map_err(|e| e.without_secret(&value))?;
-                Ok(RunStepReport::Ok)
+                self.input_text(&text, into.as_ref(), "inputSecret", args.set, ask, warnings)
+                    .await
             }
-            Step::InputText(s) => self.input_text(s, None, false).await,
-            Step::InputTextInto(crate::InputTextIntoArgs { selector, text }) => {
-                let into = self.desugar_localized_text(selector).into_owned();
-                self.input_text(text, Some(&into), false).await
+            Step::InputText(text) => {
+                self.run_plain_input(text, None, None, false, warnings)
+                    .await
             }
-            Step::SetText(crate::SetTextArgs { selector, text }) => {
-                let into = selector
-                    .as_ref()
-                    .map(|s| self.desugar_localized_text(s).into_owned());
-                self.input_text(text, into.as_ref(), true).await
+            Step::InputTextInto(args) => {
+                self.run_plain_input(
+                    &args.text,
+                    args.reads.as_deref(),
+                    Some(&args.selector),
+                    false,
+                    warnings,
+                )
+                .await
+            }
+            Step::SetText(args) => {
+                self.run_plain_input(
+                    &args.text,
+                    args.reads.as_deref(),
+                    args.selector.as_ref(),
+                    true,
+                    warnings,
+                )
+                .await
             }
             Step::Back(opts) => {
                 let result = self.app.go_back().await.map(|()| RunStepReport::Ok);
@@ -142,13 +158,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.set_clipboard(&expanded).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::PasteText(crate::PasteTextArgs { text }) => {
-                let expanded = match text {
-                    Some(t) => Some(self.expand_template(t)?),
-                    None => None,
-                };
-                self.app.paste_text(expanded.as_deref()).await?;
-                Ok(RunStepReport::Ok)
+            Step::PasteText(args) => {
+                let text = self.expand_typing_text(args.text.as_deref())?;
+                let reads = self.expand_typing_text(args.reads.as_deref())?;
+                let ask = self.typed_ask(text.as_deref(), reads);
+                let done = self.app.paste_text(text.as_deref(), &ask).await;
+                self.finish_typing(done, text.as_deref(), &ask, warnings)
+                    .await
             }
             Step::CopyTextFrom(crate::CopyTextFromArgs { selector }) => {
                 self.app
@@ -158,5 +174,21 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             _ => unreachable!("run_step routes only input steps here"),
         }
+    }
+    async fn run_plain_input(
+        &mut self,
+        text: &str,
+        reads: Option<&str>,
+        selector: Option<&Selector>,
+        set: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<RunStepReport, RunError> {
+        let text = self.expand_template(text)?;
+        let reads = self.expand_typing_text(reads)?;
+        let ask = self.typed_ask(Some(&text), reads);
+        let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());
+        let verb = if set { "setText" } else { "inputText" };
+        self.input_text(&text, into.as_ref(), verb, set, ask, warnings)
+            .await
     }
 }

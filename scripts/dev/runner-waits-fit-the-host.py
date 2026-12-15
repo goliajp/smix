@@ -32,7 +32,10 @@ This gate holds the three against each other:
   handler reaches: `Poll.until` returns only after a look begun past its
   budget, and on a loaded emulator one look has taken seconds. The runner's
   statement is the total, and so is the limit it keeps to itself
-  (`RouteLimits`), for every route that keeps one.
+  (`RouteLimits`), for every route that keeps one;
+- the parts `/clear-text`'s wait is built from are named on both sides
+  and equal pair by pair, so a part changed on one side is named as the
+  part, not only as a total that moved.
 
 A statement can still be wrong about its handler; the number is read from
 the code by a person. What this makes impossible is the host and the
@@ -49,6 +52,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_routes import android_dispatch
+from _kotlin_reading import code_only, kotlin_consts, kotlin_functions, polls_in, resolve, route_limits
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -76,10 +80,6 @@ def read(root: str, rel: str) -> str:
         return fh.read()
 
 
-def code_only(text: str) -> str:
-    return "\n".join(re.sub(r"//.*", "", l) for l in text.split("\n") if not l.strip().startswith("//"))
-
-
 def statements(text: str) -> tuple[dict[str, str], list[str]]:
     """Each stated route → "req" or its milliseconds; and repeats."""
     said: dict[str, str] = {}
@@ -100,9 +100,15 @@ def ios_routes(text: str) -> set[str]:
     return found
 
 
+def table_consts(text: str) -> dict[str, int]:
+    """Every `pub const NAME: u64 = expr;` of the table, resolved in file order."""
+    code = code_only(without_test_items(text))
+    return resolve(re.findall(r"\bpub const ([A-Z][A-Z0-9_]*): u64 =\s*([^;]+);", code), False)
+
+
 def table(text: str) -> dict[str, dict]:
     """path → {"ios": "req"/ms/None, "android": …, "looks": n}."""
-    consts = {"XCUI_APP_CALL_MS": int(re.search(r"XCUI_APP_CALL_MS: u64 = ([\d_]+)", text).group(1).replace("_", ""))}
+    consts = table_consts(text)
     rows: dict[str, dict] = {}
 
     def side(expr: str) -> str | None:
@@ -114,9 +120,7 @@ def table(text: str) -> dict[str, dict]:
         m = re.fullmatch(r"ms\((.+)\)", expr)
         if not m:
             raise ValueError(f"cannot read {expr!r}")
-        inner = m.group(1)
-        for k, v in consts.items():
-            inner = inner.replace(k, str(v))
+        inner = re.sub(r"\b[A-Z][A-Z0-9_]*\b", lambda n: str(consts.get(n.group(0), "?")), m.group(1))
         inner = inner.replace("_", "")
         if not re.fullmatch(r"[\d\s*+]+", inner):
             raise ValueError(f"cannot read {expr!r}")
@@ -149,58 +153,6 @@ def android_total(row: dict, look: int) -> str | None:
     return str(int(own) + row["looks"] * look)
 
 
-def kotlin_functions(text: str) -> dict[str, str]:
-    """Each `fun name(` → its body (a block, or an expression up to a blank line)."""
-    out: dict[str, str] = {}
-    for m in re.finditer(r"\bfun\s+(?:<[^>]*>\s*)?(?:[A-Za-z_.]+\.)?([A-Za-z_]\w*)\s*\(", text):
-        i, depth = m.end(), 1
-        while depth and i < len(text):
-            depth += {"(": 1, ")": -1}.get(text[i], 0)
-            i += 1
-        k = i
-        while k < len(text) and text[k] not in "{=":
-            k += 1
-        if k >= len(text):
-            continue
-        if text[k] == "=":
-            end = text.find("\n\n", k)
-            body = text[k : end if end > 0 else len(text)]
-        else:
-            depth, e = 0, k
-            while e < len(text):
-                depth += {"{": 1, "}": -1}.get(text[e], 0)
-                if depth == 0:
-                    break
-                e += 1
-            body = text[k : e + 1]
-        out.setdefault(m.group(1), body)
-    return out
-
-
-def polls_in(body: str, at_once: frozenset[str] = frozenset()) -> int:
-    """Looks a handler can make past its budgets: one for each `Poll.until` and
-    hand-written loop that sleeps between looks, two for each `Poll.untilItStays`
-    but one where its span is a `StaysRule` constant named in `at_once`."""
-    # a look begun past the budget may be the first to read the state asked
-    # for, and untilItStays then makes one more to read whether it stayed;
-    # with a span of 0 that first look is the answer, as with Poll.until
-    n = len(re.findall(r"\bPoll\.until\b", body))
-    for m in re.finditer(r"\bPoll\.untilItStays\b", body):
-        span = re.match(r"\s*\([^,]+,[^,]+,\s*StaysRule\.(\w+)", body[m.end():])
-        n += 1 if span and span.group(1) in at_once else 2
-    for m in re.finditer(r"\bwhile\s*\(", body):
-        i = body.find("{", m.end())
-        depth, e = 0, i
-        while 0 <= e < len(body):
-            depth += {"{": 1, "}": -1}.get(body[e], 0)
-            if depth == 0:
-                break
-            e += 1
-        if i >= 0 and re.search(r"\b(?:Thread|SystemClock)\.sleep\b", body[i:e]):
-            n += 1
-    return n
-
-
 def android_polls(root, entries):
     """Each Android route → the polls its handler reaches through calls; and
     the handlers that were not found.
@@ -214,8 +166,10 @@ def android_polls(root, entries):
             for k, v in kotlin_functions(code_only(path.read_text())).items():
                 funcs.setdefault(k, v)
 
-    # the spans the stays rule sets to 0: a poll that answers at its first yes
-    at_once = frozenset(re.findall(r"\bconst val (\w+_STAYS_MS) = 0\b", read(root, STAYS_RULE)))
+    at_once = frozenset(
+        name for name, ms in kotlin_consts(read(root, STAYS_RULE)).items()
+        if name.endswith("_STAYS_MS") and ms == 0
+    )
 
     def reached(start: str) -> set[str]:
         seen: set[str] = set()
@@ -245,8 +199,38 @@ def android_polls(root, entries):
     return out, clocked, lost
 
 
-def route_limits(text: str) -> dict[str, str]:
-    return {p: v.replace("_", "") for p, v in re.findall(r'"(/[^"]+)" to ([\d_]+)L', code_only(text))}
+# The parts of /clear-text's wait, each named once on each side: the host's
+# total and the runner's are built from them, so a part changed on one side
+# moves one total and is named here too.
+PARTS = [
+    ("ANDROID_FOCUS_SETTLE_MS", "FOCUS_SETTLE_MS"),
+    ("ANDROID_DELETE_KEYS_MS", "DELETE_KEYS_MS"),
+    ("CLEAR_BOUND_MS", "CLEAR_BOUND_MAX_MS"),
+    ("CLEAR_RUNS", "CLEAR_RUNS"),
+    ("ANDROID_LOOK_MS", "LOOK_MS"),
+]
+
+
+def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
+    """How many pairs were compared equal, and what differs or is missing."""
+    host, runner = table_consts(table_text), kotlin_consts(limits_text)
+    problems: list[str] = []
+    equal = 0
+    for h, k in PARTS:
+        if h not in host:
+            problems.append(f"clear-text parts: {h} is missing from {TABLE}")
+        elif k not in runner:
+            problems.append(f"clear-text parts: {k} is missing from {ROUTE_LIMITS}")
+        elif host[h] != runner[k]:
+            problems.append(
+                f"clear-text parts: {TABLE} has {h} = {host[h]} and {ROUTE_LIMITS} has {k} = {runner[k]}"
+            )
+        else:
+            equal += 1
+    # the five parts written out: a pair dropped from PARTS is a part no longer compared
+    if not problems and equal != 5:
+        problems.append(f"clear-text parts: {equal} pairs compared, wanted 5")
+    return equal, problems
 
 
 def host_calls(root: str) -> dict[str, str]:
@@ -265,8 +249,8 @@ def host_calls(root: str) -> dict[str, str]:
 def sent_with_its_own_wait(path: str, text: str) -> bool:
     for m in re.finditer(re.escape(f'"{path}"'), text):
         before = text[max(0, m.start() - 200) : m.start()]
-        call = re.findall(r"\.(json_post_within|json_post|json_get|send_with_retry)\s*\(", before)
-        if call and call[-1] == "json_post_within":
+        call = re.findall(r"\.(json_post_within(?:_recorded)?|json_post|json_get|send_with_retry)\s*\(", before)
+        if call and call[-1] in ("json_post_within", "json_post_within_recorded"):
             return True
     return False
 
@@ -326,6 +310,7 @@ def judge(root: str) -> list[str]:
 
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
+    problems += parts(read(root, TABLE), limits_text)[1]
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):
@@ -393,7 +378,11 @@ def main() -> int:
             print(f"  - {p}")
         return 1
     rows = table(read(args.root, TABLE))
-    print(f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table the host waits by")
+    equal, _ = parts(read(args.root, TABLE), read(args.root, ROUTE_LIMITS))
+    print(
+        f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table "
+        f"the host waits by; clear-text parts: {equal} pairs equal"
+    )
     return 0
 
 

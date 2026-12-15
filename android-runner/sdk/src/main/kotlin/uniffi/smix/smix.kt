@@ -777,7 +777,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_smix_ffi_fn_method_smixsession_input_text(`ptr`: Long,`text`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
+    external fun uniffi_smix_ffi_fn_method_smixsession_input_text(`ptr`: Long,`text`: RustBuffer.ByValue,`reads`: RustBuffer.ByValue,`secret`: Byte,`tappedId`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_launch_app(`ptr`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
@@ -955,7 +955,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 30584) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 44190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
@@ -2141,9 +2141,12 @@ public interface SmixSessionInterface {
     fun `id`(): kotlin.String
     
     /**
-     * Type into the focused element.
+     * Type into the focused element and return what the runner could verify.
+     *
+     * `tapped_id` names the element the caller tapped for this text. `None`
+     * types into whatever holds the focus without asking the runner to judge it.
      */
-    suspend fun `inputText`(`text`: kotlin.String, `cancel`: CancelToken?)
+    suspend fun `inputText`(`text`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `tappedId`: kotlin.String?, `cancel`: CancelToken?): TypedReadFfi
     
     /**
      * Launch the session's app.
@@ -2358,26 +2361,31 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
-     * Type into the focused element.
+     * Type into the focused element and return what the runner could verify.
+     *
+     * `tapped_id` names the element the caller tapped for this text. `None`
+     * types into whatever holds the focus without asking the runner to judge it.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `inputText`(`text`: kotlin.String, `cancel`: CancelToken?) {
+    override suspend fun `inputText`(`text`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `tappedId`: kotlin.String?, `cancel`: CancelToken?) : TypedReadFfi {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_smix_ffi_fn_method_smixsession_input_text(
                 uniffiHandle,
                 
         FfiConverterString.lower(`text`),
+        FfiConverterOptionalString.lower(`reads`),
+        FfiConverterBoolean.lower(`secret`),
+        FfiConverterOptionalString.lower(`tappedId`),
         FfiConverterOptionalTypeCancelToken.lower(`cancel`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_void(future) },
+        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_rust_buffer(future) },
         // lift function
-        { },
-        
+        { FfiConverterTypeTypedReadFfi.lift(it) },
         // Error FFI converter
         DriveException.ErrorHandler,
     )
@@ -2675,6 +2683,93 @@ public object FfiConverterTypeSmixSession: FfiConverter<SmixSession, Long> {
 
 
 
+/**
+ * What the runner could verify after typing.
+ */
+data class TypedReadFfi (
+    /**
+     * `matched` when the field read as asked, or `unread` when it could not be judged.
+     */
+    var `readOutcome`: kotlin.String
+    , 
+    /**
+     * Why the runner could not judge the reading, when unread.
+     */
+    var `why`: kotlin.String?
+    , 
+    /**
+     * How many characters the field held before typing, in the runner's unit.
+     */
+    var `beforeChars`: kotlin.UInt?
+    , 
+    /**
+     * How many characters the field held after typing, in the runner's unit.
+     */
+    var `afterChars`: kotlin.UInt?
+    , 
+    /**
+     * Whether the field masks its contents, if the runner read the field.
+     */
+    var `masked`: kotlin.Boolean?
+    , 
+    /**
+     * A warning when the runner was older or could not judge focus.
+     */
+    var `warning`: kotlin.String?
+    , 
+    /**
+     * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+     */
+    var `focusJudged`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer<TypedReadFfi> {
+    override fun read(buf: ByteBuffer): TypedReadFfi {
+        return TypedReadFfi(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TypedReadFfi) = (
+            FfiConverterString.allocationSize(value.`readOutcome`) +
+            FfiConverterOptionalString.allocationSize(value.`why`) +
+            FfiConverterOptionalUInt.allocationSize(value.`beforeChars`) +
+            FfiConverterOptionalUInt.allocationSize(value.`afterChars`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`masked`) +
+            FfiConverterOptionalString.allocationSize(value.`warning`) +
+            FfiConverterOptionalString.allocationSize(value.`focusJudged`)
+    )
+
+    override fun write(value: TypedReadFfi, buf: ByteBuffer) {
+            FfiConverterString.write(value.`readOutcome`, buf)
+            FfiConverterOptionalString.write(value.`why`, buf)
+            FfiConverterOptionalUInt.write(value.`beforeChars`, buf)
+            FfiConverterOptionalUInt.write(value.`afterChars`, buf)
+            FfiConverterOptionalBoolean.write(value.`masked`, buf)
+            FfiConverterOptionalString.write(value.`warning`, buf)
+            FfiConverterOptionalString.write(value.`focusJudged`, buf)
+    }
+}
+
+
+
 
 
 /**
@@ -2693,7 +2788,7 @@ sealed class DriveException: kotlin.Exception() {
     class Transport(
         
         /**
-         * What the transport reported, verbatim.
+         * The failure's own words.
          */
         val `detail`: kotlin.String, 
         
@@ -2842,6 +2937,70 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
 }
 
 

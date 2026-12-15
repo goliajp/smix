@@ -9,12 +9,29 @@
 package dev.smix.runner
 
 object RouteLimits {
+    /** How long /input-text and /clear-text wait for a focused field. */
+    const val FOCUS_SETTLE_MS = 6_000L
+
+    /** What one run of /clear-text's delete keys may take; the run stops there. */
+    const val DELETE_KEYS_MS = 2_500L
+
+    /** The longest read-back of /clear-text a caller's `clearBoundMs` can ask for. */
+    const val CLEAR_BOUND_MAX_MS = 2_000L
+
+    /** /clear-text clears at most twice. */
+    const val CLEAR_RUNS = 2L
+
+    /** One look past the end of a poll, as the host's table allows for each. */
+    const val LOOK_MS = 4_000L
+
+    const val CLEAR_TEXT_MS = FOCUS_SETTLE_MS + CLEAR_RUNS * DELETE_KEYS_MS + CLEAR_BOUND_MAX_MS + 2 * LOOK_MS
+
     val MS: Map<String, Long> = mapOf(
         "/back" to 11_500L,
         "/hide-keyboard" to 6_500L,
         "/set-orientation" to 14_300L,
         "/tap-by-id" to 8_075L,
-        "/clear-text" to 19_000L,
+        "/clear-text" to CLEAR_TEXT_MS,
         "/foreground" to 7_500L,
         "/window-size" to 6_000L,
         "/window-bounds" to 2_000L,

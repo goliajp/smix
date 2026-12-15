@@ -84,7 +84,7 @@ fn is_expected_driver_error(path: &Path) -> bool {
 
 fn assert_no_skip(report: &RunReport, fixture: &Path) {
     for (i, step) in report.steps.iter().enumerate() {
-        if let RunStepReport::Skipped { reason } = step {
+        if let RunStepReport::Skipped { reason, .. } = step {
             panic!(
                 "fixture {} step {i} unexpectedly Skipped: {reason}",
                 fixture.display()

@@ -36,7 +36,12 @@ async fn text_too_long_for_one_request_is_refused_before_it_is_sent() {
     let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     let text = "x".repeat(3_000);
     let err = client
-        .input_text(&text)
+        .input_text(
+            &text,
+            &smix_runner_wire::typed::TypedAsk::default(),
+            &smix_runner_client::ReadBounds::OF_THE_TABLE,
+            None,
+        )
         .await
         .expect_err("a request the runner would cut off must not go out");
     assert_eq!(seen.load(Ordering::SeqCst), 0, "the request was sent");

@@ -33,7 +33,7 @@ const MAKES_NO_FAILURE: [(&str, &str, &str, &str); 7] = [
         "a second opinion; unread, the first stands",
     ),
     (
-        "ios_driver/input.rs",
+        "ios_driver/input/reads.rs",
         "webview_eval",
         "webview_eval",
         "the app's own bridge, not a runner route",
@@ -209,7 +209,10 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
         "a runner call whose error is not read for a runner without the route"
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
-    assert_eq!((read, handed_back), (62, 20));
+    // the binding's input_text reads its error where it used to hand it back:
+    // its answer is judged before it is returned
+    // Android clear and fill now use the same call to tap before typing
+    assert_eq!((read, handed_back), (62, 19));
 }
 
 /// Runner errors put into a result as words, where the call they came from

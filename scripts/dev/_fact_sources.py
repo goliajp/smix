@@ -102,6 +102,33 @@ CONSTANT_CLAIM = re.compile(
     re.I,
 )
 
+
+def constant_mentions(doc_lines, lineno):
+    line = doc_lines[lineno - 1]
+    before = "\n".join(doc_lines[max(0, lineno - 4) : lineno - 1])
+    context = "\n".join(doc_lines[max(0, lineno - 4) : lineno + 2])
+    for match in CONSTANT_CLAIM.finditer(line):
+        filled = [group for group in match.groups() if group]
+        if filled[0].isdigit():
+            number, unit, keyword = filled
+        else:
+            keyword, number, unit = filled
+        keyword, unit = keyword.lower(), unit.lower()
+        subject = context
+        if keyword == "apart":
+            # The double-tap table documents two platforms on one line.
+            # Each claim uses its own clause, with an optional "on iOS" suffix.
+            clause = re.split(r"[;|]|\.(?=\s)|\n\s*\n", before + "\n" + line[:match.start()])[-1]
+            platform = re.match(r"\s+on (iOS|Android)\b(?:,\s*~?(\d+)\s*ms\s+on (iOS|Android)\b)?",
+                                line[match.end():], re.I)
+            subject = " ".join((clause + (" " + platform[1] if platform else "")).split())
+            gesture = re.search(r"\b(?:clicks|taps|touches)\b", clause, re.I)
+            # "80 ms apart on iOS, ~150 ms on Android" repeats the same gesture.
+            if gesture and platform and platform[3] and platform[1].lower() != platform[3].lower():
+                yield keyword, platform[2], unit, f"{gesture[0]} on {platform[3]}"
+        yield keyword, number, "s" if unit == "seconds" else unit, subject
+
+
 PINS = [
     # (claim keyword, unit, source file, regex that must contain the number,
     #  and optionally a subject regex the claim's own line must match)
@@ -178,6 +205,7 @@ PINS = [
         "ms",
         "android-runner/app/src/androidTest/kotlin/dev/smix/runner/TapRoutes.kt",
         r"Thread\.sleep\((\d+)\)\s+val second = input\.press\(px, py\)",
+        r"(?=.*\bAndroid\b)(?=.*\b(?:clicks|taps|touches)\b)",
     ),
     # iOS double tap: a two-touch burst on the tap route, spaced by the
     # timeline's default interval.
@@ -186,7 +214,14 @@ PINS = [
         "ms",
         "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift",
         r"defaultIntervalMs: Int = (\d+)",
-        r"\biOS\b",
+        r"(?=.*\biOS\b)(?=.*\b(?:clicks|taps|touches)\b)",
+    ),
+    (
+        "apart",
+        "ms",
+        "crates/smix-runner-client/src/route_limits.rs",
+        r"\bTYPED_READ_REST_MS: u64 = (\d+)",
+        r"\btwo\s+(?:[\w-]+\s+){0,4}(?:reads|readings)\b",
     ),
 ]
 

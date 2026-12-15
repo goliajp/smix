@@ -39,10 +39,12 @@ pub use keys::*;
 mod popups;
 pub use popups::*;
 mod read_back;
+mod swipe;
+pub use swipe::*;
 mod tap_look;
 pub(crate) mod target_wait;
 pub(crate) use read_back::hit_check;
-use read_back::{field_after_typing, popup_gone, scrolled_to, typed_read_back};
+use read_back::{popup_gone, scrolled_to};
 
 use crate::outcome::{Verified, changes, looked};
 use crate::runner_target::acted_on;

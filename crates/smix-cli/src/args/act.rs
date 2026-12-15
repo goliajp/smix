@@ -140,7 +140,7 @@ pub(crate) struct WaitForArgs {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct FillArgs {
-    /// Which field to type into, in `<kind>:<value>` shorthand.
+    /// Which field to type into. Use `<kind>:<value>` or `focused`.
     pub(crate) selector: String,
     /// The text to type.
     #[arg(long, conflicts_with = "text_env")]
@@ -149,6 +149,12 @@ pub(crate) struct FillArgs {
     /// not on the command line.
     #[arg(long = "text-env")]
     pub(crate) text_env: Option<String>,
+    /// The text the field should read after typing, when it rewrites the input.
+    #[arg(long, value_name = "TEXT", conflicts_with = "reads_env")]
+    pub(crate) reads: Option<String>,
+    /// The environment variable holding the expected reading. The result shows lengths only.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) reads_env: Option<String>,
     /// Put the text in the field without the keyboard (Android:
     /// `ACTION_SET_TEXT`), so an input method that composes typed
     /// keys into Chinese, Japanese or Korean cannot change it. iOS

@@ -5,13 +5,18 @@ use crate::{ScreenAtTouch, absent_route, point_tap, settle::Settle, transport_to
 use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
+use smix_runner_client::typed_answer::FOCUS_NOT_IN_TARGET;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
-use smix_runner_wire::{
-    SessionAppLifecycleRequest, SessionCloseRequest, SessionListResponse, SessionOpenRequest,
-    SessionRelaunchAppRequest, SessionRenewActivationRequest, SystemPopup, TapAtCoordResult,
-};
+use smix_runner_wire::typed::{Tapped, TappedSaid};
+use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
+use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::sync::Arc;
+
+mod session;
+mod typed_read;
+pub use session::BindingSession;
+pub use typed_read::BindingTypedRead;
 
 /// A failed call as the language SDKs hand it to their caller: the words
 /// it always had, and whose failure it is.
@@ -30,8 +35,15 @@ pub struct BindingFailure {
 
 impl From<ExpectationFailure> for BindingFailure {
     fn from(failure: ExpectationFailure) -> Self {
+        // a typed read already quotes the value in its sentence; the full
+        // prompt repeats it in the suggestion for a reads override
+        let message = if failure.typed.is_some() {
+            failure.message
+        } else {
+            failure.to_string()
+        };
         Self {
-            message: failure.to_string(),
+            message,
             code: failure.code,
             cause: failure.cause,
             hint: failure.hint,
@@ -176,9 +188,43 @@ impl BindingDriver {
         self.runner.tap_by_id(id).await
     }
 
-    /// Type into the focused element.
-    pub async fn input_text(&self, text: &str) -> Result<(), RunnerTransportError> {
-        self.runner.input_text(text).await
+    /// Type into the focused element, and say what it read back.
+    ///
+    /// `tapped_id` names the element the caller tapped for focus. `None` asks
+    /// nothing about focus, and an empty id reports that the tap could not be named.
+    pub async fn input_text(
+        &self,
+        text: &str,
+        ask: &crate::TypedAsk,
+        tapped_id: Option<&str>,
+    ) -> Result<crate::TypedRead, BindingFailure> {
+        let tapped = tapped_id.and_then(|id| Tapped::of(id, "", None));
+        let said = match (&tapped, tapped_id) {
+            (Some(_), _) => TappedSaid::Sent,
+            (None, Some(_)) => TappedSaid::NothingToNameIt,
+            (None, None) => TappedSaid::NotAsked,
+        };
+        let asked = tapped_id.map(|id| Selector::Id {
+            id: id.to_string(),
+            modifiers: Default::default(),
+        });
+        let answer = self
+            .told(
+                self.runner
+                    .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
+                    .await,
+            )
+            .await?;
+        if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET)
+            && let Some(asked) = &asked
+        {
+            let now = self.tree().await.ok();
+            // the screen can expose a stored secret in an unmasked field
+            let screen = now.as_ref().map(|tree| &tree.root).filter(|_| !ask.secret);
+            return Err(crate::focus_not_taken::refused("fill", asked, &answer, screen).into());
+        }
+        crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
+            .map_err(BindingFailure::from)
     }
 
     /// Press a key, sent where the device's keyboard state says, as the
@@ -208,82 +254,5 @@ impl BindingDriver {
         to: (f64, f64),
     ) -> Result<(), RunnerTransportError> {
         self.runner.swipe_at_norm_coord(from, to).await
-    }
-}
-
-/// A session and its scoped driver. Lifecycle requests carry the same ID
-/// in their bodies that reads and actions carry in the Session-Id header.
-pub struct BindingSession {
-    driver: BindingDriver,
-    id: String,
-}
-
-impl BindingSession {
-    /// Runner-issued session identifier.
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// Read and act with this session's headers.
-    pub fn driver(&self) -> &BindingDriver {
-        &self.driver
-    }
-
-    fn lifecycle(&self) -> SessionAppLifecycleRequest {
-        SessionAppLifecycleRequest {
-            session_id: self.id.clone(),
-            ..Default::default()
-        }
-    }
-
-    /// Launch the session's app.
-    pub async fn launch(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .launch_session_app(&self.lifecycle())
-            .await
-            .map(|_| ())
-    }
-
-    /// Terminate the session's app.
-    pub async fn terminate(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .terminate_session_app(&self.lifecycle())
-            .await
-            .map(|_| ())
-    }
-
-    /// Relaunch the session's app.
-    pub async fn relaunch(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .relaunch_session_app(&SessionRelaunchAppRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
-    }
-
-    /// Renew the app's activation.
-    pub async fn renew_activation(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .renew_session_activation(&SessionRenewActivationRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
-    }
-
-    /// Close this session.
-    pub async fn close(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .close_session(&SessionCloseRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
     }
 }

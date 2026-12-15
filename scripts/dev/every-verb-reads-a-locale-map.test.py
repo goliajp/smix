@@ -27,6 +27,28 @@ VISIBLE_BARE = "            Step::AssertVisible { selector } => self.app.assert_
 TAP = ("            Step::TapOn { selector } => {\n"
        "                let s = self.desugar_localized_text(selector);\n"
        "                self.app.tap(&s).await\n            }\n")
+INPUTS = {
+    "InputTextInto": ("            Step::InputTextInto(args) => {\n"
+                      "                self.run_plain_input(&args.text, args.reads.as_deref(), Some(&args.selector), false, warnings).await\n"
+                      "            }\n"),
+    "SetText": ("            Step::SetText(args) => {\n"
+                "                self.run_plain_input(&args.text, args.reads.as_deref(), args.selector.as_ref(), true, warnings).await\n"
+                "            }\n"),
+    "InputSecret": ("            Step::InputSecret(args) => {\n"
+                    "                let into = args.selector.as_ref().map(|sel| self.desugar_localized_text(sel).into_owned());\n"
+                    "                self.input_text(&text, into.as_ref(), \"inputSecret\", args.set, ask, warnings).await\n"
+                    "            }\n"),
+}
+PLAIN_INPUT = ("    async fn run_plain_input(&mut self, text: &str, reads: Option<&str>, selector: Option<&Selector>,\n"
+               "        set: bool, warnings: &mut Vec<String>) -> Result<RunStepReport, RunError> {\n"
+               "        let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());\n"
+               "        self.input_text(&text, into.as_ref(), verb, set, ask, warnings).await\n"
+               "    }\n")
+TYPED_INPUT = ("    async fn input_text(&mut self, text: &str, into: Option<&Selector>, verb: &str,\n"
+               "        set: bool, ask: TypedAsk, warnings: &mut Vec<String>) -> Result<RunStepReport, RunError> {\n"
+               "        let target = self.place_then_target(into, verb).await?;\n"
+               "        self.app.fill(&target, text, &ask).await\n"
+               "    }\n")
 EXEMPT_ARMS = {
     "Repeat": "            Step::Repeat { selector } => self.run_repeat(selector).await,\n",
     "RunFlowInline": "            Step::RunFlowInline { when } => self.gate(when).await,\n",
@@ -46,14 +68,15 @@ def impl(*ms):
     return "impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {\n" + "".join(ms) + "}\n"
 
 
-def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS):
+def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS, inputs=INPUTS, plain_input=PLAIN_INPUT, typed_input=TYPED_INPUT):
     check = [v for v in ("AssertVisible",) if visible]
-    rest = ["TapOn"] + list(exempt)
+    rest = ["TapOn"] + list(inputs) + list(exempt)
     variants = check + rest
     route = ""
     if check:
         route += "            Step::AssertVisible { .. } => self.run_check_step(step, warnings).await,\n"
-    route += ("            " + " | ".join(f"Step::{v}" + ("(..)" if v == "Optional" else " { .. }") for v in rest)
+    tuple_variants = set(inputs) | {"Optional"}
+    route += ("            " + " | ".join(f"Step::{v}" + ("(..)" if v in tuple_variants else " { .. }") for v in rest)
               + " => self.run_other_step(step, warnings).await,\n")
     files = {
         f"{SRC}/lib.rs": "pub enum Step {\n" + "".join(f"    {v} {{}},\n" for v in variants) + "}\n",
@@ -61,8 +84,10 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS):
         f"{SRC}/runtime/steps/mod.rs": impl(method("run_step", route)),
         f"{SRC}/runtime/steps/assert.rs": impl(
             *([method("run_check_step", visible, UNREACH)] if visible else []),
-            method("run_other_step", TAP + "".join(exempt.values()), UNREACH),
+            method("run_other_step", TAP + "".join(inputs.values()) + "".join(exempt.values()), UNREACH),
         ),
+        f"{SRC}/runtime/steps/input.rs": impl(plain_input),
+        f"{SRC}/runtime/typed_into_mask.rs": impl(typed_input),
         f"{SRC}/runtime/steps/tap.rs": PROBE,
     }
     d = tempfile.mkdtemp(dir=SCRATCH.name)
@@ -72,7 +97,7 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS):
         with open(p, "w", encoding="utf-8") as f:
             f.write(body)
     os.makedirs(os.path.join(d, "scripts", "dev"))
-    for n in ("every-verb-reads-a-locale-map.py", "_step_arms.py", "_rust_production.py"):
+    for n in ("every-verb-reads-a-locale-map.py", "_step_arms.py", "_rust_production.py", "_shared_lookup.py"):
         if os.path.isfile(os.path.join(HERE, n)):
             shutil.copy(os.path.join(HERE, n), os.path.join(d, "scripts", "dev", n))
     return d
@@ -99,7 +124,7 @@ def main():
         return 1
     ok = True
     ok &= case("the split shape with every arm desugaring is clean, and counts what it was given",
-               tree(), 0, ["clean — 3 selector-taking arms"])
+               tree(), 0, ["clean — 6 selector-taking arms"])
     ok &= case("an arm that hands the selector straight to the app is named",
                tree(visible=VISIBLE_BARE), 1, ["AssertVisible passes the selector to `App::assert_visible`"])
     ok &= case("check_selector_visible is found in a step module",
@@ -107,6 +132,23 @@ def main():
     no_repeat = {k: v for k, v in EXEMPT_ARMS.items() if k != "Repeat"}
     ok &= case("an exempt variant with no arm is named",
                tree(exempt=no_repeat), 1, ["Repeat is exempt and has no arm"])
+    for name, original in (("InputTextInto", "Some(&args.selector)"), ("SetText", "args.selector.as_ref()")):
+        inputs = INPUTS | {name: INPUTS[name].replace(original, "None")}
+        ok &= case(f"{name} cannot hand no selector to the helper",
+                   tree(inputs=inputs), 1, [f"{name} does not pass its selector to run_plain_input"])
+    ok &= case("both inputs must desugar their named selector",
+               tree(plain_input=PLAIN_INPUT.replace("self.desugar_localized_text(sel).into_owned()", "sel.clone()")),
+               1, [f"{name}: run_plain_input does not desugar its selector" for name in ("InputTextInto", "SetText")])
+    ok &= case("both inputs must send the desugared selector",
+               tree(plain_input=PLAIN_INPUT.replace("into.as_ref()", "selector")),
+               1, [f"{name}: run_plain_input does not pass the desugared selector" for name in ("InputTextInto", "SetText")])
+    secret = INPUTS | {"InputSecret": INPUTS["InputSecret"].replace("into.as_ref()", "None")}
+    ok &= case("a secret input must use the selector it desugared", tree(inputs=secret), 1,
+               ["InputSecret: the arm does not pass the desugared selector to input_text"],
+               ["InputTextInto:", "SetText:"])
+    ok &= case("input_text must pass the requested field to placement",
+               tree(typed_input=TYPED_INPUT.replace("place_then_target(into,", "place_then_target(None,")),
+               1, [f"{name}: input_text does not hand its selector to place_then_target" for name in INPUTS])
     print("=== every-verb-reads-a-locale-map.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

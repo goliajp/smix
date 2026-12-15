@@ -30,6 +30,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             output: std::collections::BTreeMap::new(),
             remembered_bounds: std::collections::BTreeMap::new(),
             secrets: Vec::new(),
+            typing_warnings: Default::default(),
             environment: Default::default(),
             env: std::collections::BTreeMap::new(),
             debug_output: None,
@@ -428,14 +429,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// `e` with every secret this run has typed masked.
     pub(crate) fn without_secrets(&self, e: ExpectationFailure) -> ExpectationFailure {
         self.secrets.iter().fold(e, |e, s| e.without_secret(s))
-    }
-
-    /// Text about to be written out, with every secret this run has typed
-    /// masked, quoted pieces of one included.
-    pub(crate) fn scrubbed(&self, text: String) -> String {
-        self.secrets
-            .iter()
-            .fold(text, |t, s| smix_sdk::mask_secret(&t, s))
     }
 
     /// A secret's value: `--env` first, then the process environment. The

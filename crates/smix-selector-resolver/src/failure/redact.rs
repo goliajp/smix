@@ -1,5 +1,8 @@
 use super::ExpectationFailure;
-use smix_error::{mask_field, mask_secret as mask};
+use smix_error::{
+    fold_secret_case, mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask,
+};
+use smix_runner_wire::typed::TypedRead;
 
 impl ExpectationFailure {
     /// This failure with `secret` masked wherever it says anything: the
@@ -7,25 +10,108 @@ impl ExpectationFailure {
     /// names of the elements it lists. A runner that quotes what a field
     /// held ("holds \"un1-first\"") quotes part of what was typed, so a
     /// quoted piece of the secret is masked too.
+    ///
+    /// A reading this failure carries (`typed`) that holds the secret in
+    /// any case, or a piece of it, loses its text and the message is built
+    /// again from the lengths: an exact-case mask would leave `HUNTER2`
+    /// for `hunter2`.
     #[must_use]
     pub fn without_secret(mut self, secret: &str) -> Self {
         if secret.is_empty() {
             return self;
         }
-        self.message = mask(&self.message, secret);
-        self.hint = self.hint.map(|h| mask(&h, secret));
-        for s in &mut self.suggestions {
-            *s = mask(s, secret);
+        if let Some(typed) = self.typed.take() {
+            let typed = if typed_holds_secret(&typed, secret) {
+                let mut unsaid = texts_of(&typed);
+                unsaid.push(fold_secret_case(secret));
+                self.suggestions.retain(|s| {
+                    let s = fold_secret_case(s);
+                    !unsaid.iter().any(|text| s.contains(text))
+                });
+                let typed = typed.without_text();
+                let verb = self.typed_verb.as_deref().unwrap_or("fill");
+                self.message = typed.sentence(verb);
+                typed
+            } else {
+                typed
+            };
+            self.typed = Some(typed);
+        }
+        self.masked_everywhere(secret, mask_declared_secret, mask_declared_field)
+    }
+
+    /// This failure with the text typed masked, exact case, for every
+    /// fill, secret or not. A failure that carries a reading was worded by
+    /// smix from the reading, which is printed as read: only the device
+    /// log and the listed elements are masked then. `typed` is never read
+    /// or written here.
+    #[must_use]
+    pub fn without_typed(mut self, typed_text: &str) -> Self {
+        if typed_text.is_empty() {
+            return self;
+        }
+        if self.typed.is_none() {
+            return self.masked_everywhere(typed_text, mask, mask_field);
         }
         for line in &mut self.device_log {
-            *line = mask(line, secret);
+            *line = mask(line, typed_text);
         }
         for e in &mut self.visible_elements {
-            e.text = e.text.as_deref().map(|t| mask_field(t, secret));
-            e.name = e.name.as_deref().map(|n| mask_field(n, secret));
+            e.text = e.text.as_deref().map(|t| mask_field(t, typed_text));
+            e.name = e.name.as_deref().map(|n| mask_field(n, typed_text));
         }
         self
     }
+
+    fn masked_everywhere(
+        mut self,
+        secret: &str,
+        mask_text: impl Fn(&str, &str) -> String,
+        mask_element: impl Fn(&str, &str) -> String,
+    ) -> Self {
+        self.message = mask_text(&self.message, secret);
+        self.hint = self.hint.map(|h| mask_text(&h, secret));
+        for s in &mut self.suggestions {
+            *s = mask_text(s, secret);
+        }
+        for line in &mut self.device_log {
+            *line = mask_text(line, secret);
+        }
+        for e in &mut self.visible_elements {
+            e.text = e.text.as_deref().map(|t| mask_element(t, secret));
+            e.name = e.name.as_deref().map(|n| mask_element(n, secret));
+        }
+        self
+    }
+}
+
+/// Whether a reading contains the secret in any case, or a piece of it
+/// at least three characters long.
+#[must_use]
+pub fn typed_holds_secret(typed: &TypedRead, secret: &str) -> bool {
+    if secret.is_empty() {
+        return false;
+    }
+    let secret = fold_secret_case(secret);
+    texts_of(typed)
+        .iter()
+        .any(|t| t.contains(&secret) || (t.chars().count() >= 3 && secret.contains(t)))
+}
+
+/// Every text the reading says, lower-cased; an empty one says nothing.
+fn texts_of(typed: &TypedRead) -> Vec<String> {
+    [
+        typed.before(),
+        typed.after(),
+        typed.remains(),
+        typed.previous(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|h| h.text.as_deref())
+    .filter(|t| !t.is_empty())
+    .map(fold_secret_case)
+    .collect()
 }
 
 #[cfg(test)]
@@ -51,5 +137,124 @@ mod tests {
         );
         assert!(!all.contains("hunter2") && !all.contains("unter2"), "{all}");
         assert_eq!(e.message, "fill sent ***");
+    }
+
+    fn read_as(typed: usize, read: &str) -> ExpectationFailure {
+        use smix_runner_wire::typed::{Held, TypedFacts, TypedRead};
+        let typed = TypedRead::differs(TypedFacts {
+            after: Some(Held::shown(read.chars().count(), false, Some(read.into()))),
+            typed_chars: typed,
+            ..TypedFacts::default()
+        });
+        let mut e = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::AssertionFailed),
+            message: typed.sentence("fill"),
+            suggestions: vec![format!("reads: \"{read}\""), "look again".into()],
+            ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
+        });
+        e.typed = Some(typed);
+        e.typed_verb = Some("fill".into());
+        e
+    }
+
+    #[test]
+    fn a_declared_secret_leaves_a_reading_in_any_case_or_piece() {
+        for read in ["HUNTER", "HUNTER2", "hunter"] {
+            let e = read_as(7, read).without_secret("hunter2");
+            let after = e.typed.as_ref().unwrap().after().unwrap();
+            assert_eq!((after.text.as_deref(), after.chars), (None, read.len()));
+            let lower = e.message.to_lowercase();
+            assert!(!lower.contains("hunter"), "{}", e.message);
+            // a suggestion that quotes what was read goes; the other stays
+            assert_eq!(e.suggestions, ["look again"], "{read}");
+            assert!(
+                e.message.contains(&format!("{} characters", read.len())),
+                "{}",
+                e.message
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_reading_folds_greek_sigma() {
+        let greek = read_as(2, "ΟΣ").without_secret("ος");
+        assert_eq!(greek.typed.unwrap().after().unwrap().text, None);
+    }
+
+    #[test]
+    fn only_declared_secrets_mask_mixed_case_in_visible_elements_and_device_logs() {
+        use smix_screen::{ElementSummary, Rect};
+        let with_facts = |mut e: ExpectationFailure| {
+            e.visible_elements.push(ElementSummary {
+                role: None,
+                id: Some("email".into()),
+                name: Some("label HuntEr2, hunter2".into()),
+                text: Some("UnTER2".into()),
+                bounds: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+                enabled: true,
+            });
+            e.device_log = vec![
+                r#"HuntEr2 logged "UnTER2" and hunter2"#.into(),
+                "still alive".into(),
+            ];
+            e
+        };
+        let with_reading = with_facts(read_as(7, "HuntEr2"));
+        let mut no_reading = with_facts(read_as(7, "HuntEr2"));
+        no_reading.typed = None;
+        for e in [with_reading, no_reading] {
+            let ordinary = e.clone().without_typed("hunter2");
+            assert_eq!(
+                ordinary.visible_elements[0].name.as_deref(),
+                Some("label HuntEr2, ***")
+            );
+            assert_eq!(ordinary.visible_elements[0].text.as_deref(), Some("UnTER2"));
+            assert_eq!(
+                ordinary.device_log,
+                [r#"HuntEr2 logged "UnTER2" and ***"#, "still alive"]
+            );
+            if let Some(read) = &ordinary.typed {
+                assert_eq!(read.after().unwrap().text.as_deref(), Some("HuntEr2"));
+            }
+
+            let secret = e.without_secret("hunter2");
+            assert_eq!(
+                secret.visible_elements[0].name.as_deref(),
+                Some("label ***, ***")
+            );
+            assert_eq!(secret.visible_elements[0].text.as_deref(), Some("***"));
+            assert_eq!(
+                secret.device_log,
+                [r#"*** logged "***" and ***"#, "still alive"]
+            );
+            assert_eq!(secret.visible_elements[0].id.as_deref(), Some("email"));
+        }
+    }
+
+    #[test]
+    fn the_text_typed_is_masked_only_where_smix_did_not_word_the_reading() {
+        let e = read_as(5, "HELLO").without_typed("hello");
+        assert_eq!(
+            e.typed.unwrap().after().unwrap().text.as_deref(),
+            Some("HELLO")
+        );
+        let e = read_as(3, "hello").without_typed("hel");
+        assert_eq!(e.message.matches("hello").count(), 1, "{}", e.message);
+        assert_eq!(e.message.matches("***").count(), 0, "{}", e.message);
+        let e = read_as(5, "hellohello").without_typed("hello");
+        assert_eq!(e.message.matches("hellohello").count(), 1, "{}", e.message);
+        // the pair: a failure without a reading is masked as before
+        let plain = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::DriverError),
+            message: "fill sent hunter2".into(),
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+        })
+        .without_typed("hunter2");
+        assert_eq!(plain.message, "fill sent ***");
     }
 }

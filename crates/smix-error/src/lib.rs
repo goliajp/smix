@@ -13,7 +13,10 @@ pub use cause::Cause;
 pub use codes::FailureCode;
 pub use discriminator::False;
 pub use distance::{edit_distance, similarity};
-pub use redact::{MASK, mask as mask_secret, mask_field};
+pub use redact::{
+    MASK, fold_secret_case, mask as mask_secret, mask_declared_field, mask_declared_secret,
+    mask_field,
+};
 
 #[cfg(test)]
 mod cause_tests;

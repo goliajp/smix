@@ -9,10 +9,12 @@
 // Every method returns what `crates/smix-node/index.d.ts` returns; the tree
 // and popups cross as JSON strings, parsed on this side.
 
+import type { TypedRead } from '@goliapkg/smix-node'
+
 /** A live driver: the stateless act + sense verbs, plus session opening. */
-export interface NodeDriver {
+export type NodeDriver = {
   tapById(id: string): Promise<boolean>
-  inputText(text: string): Promise<void>
+  inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead>
   pressKey(key: string): Promise<void>
   swipe(direction: string): Promise<void>
   tapAtCoord(nx: number, ny: number): Promise<string>
@@ -67,6 +69,7 @@ export class MockNodeDriver implements NodeDriver {
     '{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":0,"h":0}}'
   popupsJson = '[]'
   tapByIdResult = true
+  readonly inputTextResults: (TypedRead | Error)[] = []
   readonly session: MockNodeSession
 
   constructor(session: MockNodeSession = new MockNodeSession()) {
@@ -78,8 +81,11 @@ export class MockNodeDriver implements NodeDriver {
     return this.tapByIdResult
   }
 
-  async inputText(text: string): Promise<void> {
-    this.calls.push({ verb: 'inputText', args: [text] })
+  async inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead> {
+    this.calls.push({ verb: 'inputText', args: [text, reads, secret, tappedId] })
+    const result = this.inputTextResults.shift()
+    if (result instanceof Error) throw result
+    return result ?? { readOutcome: 'unread' }
   }
 
   async pressKey(key: string): Promise<void> {

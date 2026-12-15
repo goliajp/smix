@@ -99,32 +99,7 @@ impl Driver for AndroidDriver {
         locales: &[String],
         recognition_level: &str,
     ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        // Google ML Kit Text Recognition, Latin script package. The
-        // Kotlin route reads `locales` and ignores it, which is fine
-        // while every caller sends none and wrong the moment one can
-        // send some: a Chinese needle would be read by a Latin
-        // recogniser and come back "no matching text" — a sentence
-        // about the screen when the truth is about the recogniser.
-        if let Some(tag) = crate::latin_script_only(locales) {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!(
-                    "ocrText locale `{tag}` needs a script this Android runner \
-                     cannot read: it ships ML Kit's Latin package, so Chinese, \
-                     Japanese, Korean and Cyrillic are not available here. Name \
-                     the element from the accessibility tree instead — Android's \
-                     is usually richer than iOS's — or drive this check on iOS"
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Flow)
-            }));
-        }
-        self.told(
-            "find_text_by_ocr",
-            self.runner
-                .find_text_by_ocr(text, locales, recognition_level)
-                .await,
-        )
-        .await
+        self.ocr_find(text, locales, recognition_level).await
     }
 
     async fn system_popups(
@@ -286,11 +261,17 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Type, look_for)
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How {
+            ask,
+            clear_first,
+            entry: Entry::Type,
+        };
+        self.enter_text(selector, text, include, how, look_for)
             .await
     }
 
@@ -298,11 +279,17 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Set, look_for)
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How {
+            ask,
+            clear_first,
+            entry: Entry::Set,
+        };
+        self.enter_text(selector, text, include, how, look_for)
             .await
     }
 
@@ -311,15 +298,8 @@ impl Driver for AndroidDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        if matches!(selector, Selector::Focused { .. }) {
-            return self.clear_focused_field("clear", None).await;
-        }
-        let ((nx, ny), rect) =
-            resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
-        let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
-        self.told("clear: focus tap failed", tapped).await?;
-        self.clear_focused_field("clear", Some(rect)).await
+    ) -> Result<crate::Cleared, ExpectationFailure> {
+        self.clear_input(selector, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

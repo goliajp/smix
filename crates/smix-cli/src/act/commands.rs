@@ -1,4 +1,9 @@
 use super::*;
+use crate::outcome::{Fields, fields};
+use smix_driver::looked::Unverified;
+use smix_runner_wire::ReadOutcome;
+use smix_runner_wire::typed::{Held, TypedAsk, TypedRead};
+use smix_selector_resolver::failure::ExpectationFailure;
 
 /// `smix tap <selector>` — host-resolve + tap_at_norm_coord on the running
 /// runner. Routes through `SimctlDriver::tap` so id/label/role selectors
@@ -179,12 +184,19 @@ pub async fn cmd_find(
 pub async fn cmd_fill(
     selector_str: String,
     text: String,
+    ask: TypedAsk,
     port: u16,
     platform: Platform,
     set: bool,
 ) -> Result<(), ActError> {
-    let selector = parse_selector(&selector_str)
-        .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
+    let selector = if selector_str == "focused" {
+        Selector::Focused {
+            focused: smix_selector::True(true),
+        }
+    } else {
+        parse_selector(&selector_str)
+            .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?
+    };
     if ocr_needle(&selector).is_some() {
         return Err(ActError::BadSelector(
             selector_str.clone(),
@@ -205,34 +217,31 @@ pub async fn cmd_fill(
     // Same rule as the SDK: a named field is replaced, the focused one
     // is typed into. See `App::fill`.
     let names_a_field = !matches!(selector, smix_selector::Selector::Focused { .. });
+    let look = TargetLook::usual();
     let entered = if set {
-        d.set_text(&selector, &text, None, names_a_field, TargetLook::usual())
+        d.set_text(&selector, &text, &ask, None, names_a_field, look)
             .await
     } else {
-        d.fill(&selector, &text, None, names_a_field).await
+        d.fill_for(&selector, &text, &ask, None, names_a_field, look)
+            .await
     };
-    entered
-        // Same refusal, same sentence, one definition: `smix_sdk::focused_fill_refusal`.
-        .map_err(|e| {
-            if names_a_field {
-                e
-            } else {
-                smix_sdk::focused_fill_refusal(e)
+    let read = entered.map_err(|e| {
+        let e = if names_a_field {
+            e
+        } else {
+            smix_sdk::focused_fill_refusal(e)
+        };
+        // smix never quotes the input itself; only a differing read from a
+        // plain field may be shown, and either environment flag hides it
+        let mut e = e.without_typed(&text);
+        if ask.secret {
+            e = e.without_secret(&text);
+            if let Some(reads) = &ask.reads {
+                e = e.without_secret(reads);
             }
-        })
-        // a runner's refusal quotes what it typed and what the field held
-        .map_err(|e| ActError::line(e.without_secret(&text)))?;
-    // The value never comes back out. smix's output is a transcript that
-    // persists and is read by an AI, so a password typed through here
-    // would live in the record forever — and it did: a staging account's
-    // password reached a session log on 2026-08-09 because this line
-    // echoed what the caller had deliberately kept in a shell variable.
-    //
-    // Not a `--secret` flag and not secure-field detection: a default
-    // that protects you only when you remember to ask for it is not a
-    // default, and detection fails open on the fields it cannot read.
-    // The length is confirmation enough — the caller already knows the
-    // value, and what they need to know is that it arrived whole.
+        }
+        fill_failure(e)
+    })?;
     let how = if set {
         ", set without the keyboard"
     } else {
@@ -240,16 +249,63 @@ pub async fn cmd_fill(
     };
     let chars = text.chars().count();
     println!("filled {selector_str} ({chars} chars{how})");
-    let read = field_after_typing(|| d.find_one(&selector, None), &text).await;
-    let (read, took) = crate::outcome::looked::apart(read);
-    let (held, verified) = typed_read_back(&selector_str, read, &text);
-    let result = changes::FILL.done(acted_on(), verified).looked(took);
-    match held {
-        Some(held) => result.after(&held),
-        None => result,
-    }
-    .print();
+    print_fill(&read);
     Ok(())
+}
+
+impl Fields for Held {}
+
+fn fill_fields(read: &TypedRead) -> serde_json::Map<String, serde_json::Value> {
+    let mut own = fields!({ "identifiedBy": read.identified_by() });
+    if let Some(focus) = read.focus_judged() {
+        own.insert("focusJudged".into(), serde_json::json!(focus));
+    }
+    own
+}
+
+fn print_fill(read: &TypedRead) {
+    let verified = match read.read_outcome() {
+        ReadOutcome::Matched => Verified::read_as_asked(read),
+        ReadOutcome::Unread => {
+            let why = read.why().unwrap_or_default();
+            match read.last_reads() {
+                Some([older, newer]) => {
+                    Verified::from(Unverified::still_changing(why, older, newer))
+                }
+                None => Verified::unread(why),
+            }
+        }
+        ReadOutcome::Differs => unreachable!("the driver returns a differing read as a failure"),
+    };
+    let mut own = fill_fields(read);
+    if let Some(warning) = read.warning() {
+        eprintln!("warning: {warning}");
+        own.insert("warning".into(), warning.into());
+    }
+    let mut result = changes::FILL.done(acted_on(), verified).with(&own);
+    if let Some(before) = read.before() {
+        result = result.before(before);
+    }
+    result.after_read(read.after()).print();
+}
+
+fn fill_failure(failure: ExpectationFailure) -> ActError {
+    let Some(read) = failure.typed.as_ref() else {
+        return ActError::line(failure);
+    };
+    let mut own = fill_fields(read);
+    own.extend(fields!({ "readOutcome": read.read_outcome(), "before": read.before() }));
+    if let Some(value) = read.read_value() {
+        own.insert("read".into(), serde_json::json!(value));
+    }
+    let after = read.remains().or(read.after()).cloned();
+    ActError::Failed {
+        said: failure.to_string(),
+        failure: Box::new(failure),
+        after: None,
+        own,
+    }
+    .read_after(after.as_ref())
 }
 
 /// `smix scroll <selector> --direction <up|down|left|right>` — swipe
@@ -289,62 +345,6 @@ pub async fn cmd_scroll(
     println!("scrolled {direction_str} to {selector_str}");
     let verified = scrolled_to(ocr_needle(&selector).is_some());
     changes::SCROLL.done(acted_on(), verified).print();
-    Ok(())
-}
-
-/// Swipe between two normalised points.
-///
-/// The authorised coordinate escape hatch for swipe (§9 #3), on the
-/// same grounds as tap's: a screen with nothing nameable to swipe
-/// between leaves a flow author with no other move. Two points rather
-/// than one, because a swipe is a path — tap's single-point shape does
-/// not describe it.
-pub async fn cmd_swipe_between(
-    from: &str,
-    to: &str,
-    port: u16,
-    platform: Platform,
-) -> Result<(), ActError> {
-    // The same parser the `point:` selector uses, so `50%,80%` and
-    // `0.5,0.8` mean the same thing here as everywhere else and pixels
-    // are refused with the same sentence.
-    let from_pt = smix_selector::point_from_str(from)
-        .map_err(|why| ActError::BadSelector(format!("--from {from}"), why))?;
-    let to_pt = smix_selector::point_from_str(to)
-        .map_err(|why| ActError::BadSelector(format!("--to {to}"), why))?;
-    let d = driver_for(platform, port);
-    d.swipe_at_norm_coord(from_pt, to_pt)
-        .await
-        .map_err(|e| crate::swipe_cmd::refused(e, from_pt, to_pt))?;
-    println!(
-        "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
-        from_pt.0, from_pt.1, to_pt.0, to_pt.1
-    );
-    changes::SWIPE.done(acted_on()).print();
-    Ok(())
-}
-
-/// `smix swipe --direction <direction>` — one swipe across the middle of
-/// the screen, the finger travelling `direction`: the gesture a flow's
-/// `swipe: { direction }` sends, on either platform.
-pub async fn cmd_swipe(
-    direction_str: String,
-    port: u16,
-    platform: Platform,
-) -> Result<(), ActError> {
-    let direction = parse_direction(&direction_str).ok_or_else(|| {
-        ActError::BadSelector(
-            format!("direction:{direction_str}"),
-            "expected up / down / left / right".into(),
-        )
-    })?;
-    let d = driver_for(platform, port);
-    let (from, to) = direction.finger_path();
-    d.swipe_at_norm_coord(from, to)
-        .await
-        .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
-    println!("swiped {direction_str}");
-    changes::SWIPE.done(acted_on()).print();
     Ok(())
 }
 

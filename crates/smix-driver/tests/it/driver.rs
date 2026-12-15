@@ -3,69 +3,14 @@
 use smix_driver::{HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
+use smix_screen::A11yNode;
 use smix_screen::Role;
-use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector};
 use std::time::Duration;
 use wiremock::matchers::{body_json, body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-fn mk_node(label: Option<&str>, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
-    A11yNode {
-        visible_bounds: None,
-        touch_bounds: None,
-        hittable: None,
-        window: None,
-        unreadable_windows: None,
-        raw_type: "other".into(),
-        element_type_raw: 1,
-        role: None,
-        identifier: None,
-        label: label.map(String::from),
-        title: None,
-        placeholder_value: None,
-        value: None,
-        text: None,
-        bounds,
-        enabled: true,
-        selected: false,
-        checked: None,
-        has_focus: false,
-        visible: true,
-        children,
-    }
-}
-
-fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
-    Rect { x, y, w, h }
-}
-
-fn tree_with_login() -> A11yNode {
-    let mut root = mk_node(
-        None,
-        rect(0.0, 0.0, 390.0, 844.0),
-        vec![mk_node(
-            Some("Login"),
-            rect(50.0, 100.0, 200.0, 40.0),
-            vec![],
-        )],
-    );
-    root.raw_type = "application".into();
-    root
-}
-
-fn text_sel(t: &str) -> Selector {
-    Selector::Text {
-        text: Pattern::text(t),
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn focused() -> Selector {
-    Selector::Focused {
-        focused: smix_selector::True(true),
-    }
-}
+use crate::driver_trees::{focused, mk_node, rect, text_sel, tree_with_login};
 
 fn driver_for(server: &MockServer) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
@@ -254,7 +199,10 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
             "selector": {"focused": true},
             "text": "u@x.com",
             "clearFirst": true,
-            "typingFrequency": smix_runner_client::FILL_PACE
+            "typingFrequency": smix_runner_client::FILL_PACE,
+            "readIntervalMs": smix_runner_client::route_limits::TYPED_READ_REST_MS,
+            "readBoundMs": smix_runner_client::route_limits::TYPED_READ_BOUND_MS,
+            "clearBoundMs": smix_runner_client::route_limits::CLEAR_BOUND_MS
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "tree": null, "stages": null
@@ -263,7 +211,15 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&focused(), "u@x.com", None, true).await.unwrap();
+    d.fill(
+        &focused(),
+        "u@x.com",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -299,9 +255,15 @@ async fn fill_with_id_selector_focus_taps_then_fills_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&id_sel("login-btn"), "Hello", None, true)
-        .await
-        .unwrap();
+    d.fill(
+        &id_sel("login-btn"),
+        "Hello",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -900,14 +862,26 @@ async fn android_key_events_mode_still_resolves_the_named_field() {
 
     let resolving = AndroidDriver::new(HttpRunnerClient::new(1));
     let resolved_err = resolving
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
     let mut key_events = AndroidDriver::new(HttpRunnerClient::new(1));
     key_events.set_force_key_events(true);
     let key_err = key_events
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
@@ -981,7 +955,15 @@ async fn clear_first_is_asked_once_for_the_whole_text() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&focused(), "abc", None, true).await.unwrap();
+    d.fill(
+        &focused(),
+        "abc",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 /// A live confirmation that could not be asked is not a confirmation.

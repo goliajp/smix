@@ -1,6 +1,7 @@
 # Each place a result path of smix-cli, smix-mcp, smix-capsule, smix-simctl, smix-lease or
 # smix-sdk could panic, and why it does not: path, item, kind, code line, reason.
 # Read by a-result-path-does-not-panic.py; one line per place, no more and no fewer.
+crates/smix-cli/src/act/commands.rs	print_fill	unreachable!	ReadOutcome::Differs => unreachable!("the driver returns a differing read as a failure"),	The driver returns a differing read through the failure path before the CLI prints a successful fill.
 crates/smix-cli/src/act/error.rs	ActError::read_after	expect	match serde_json::to_value(fields).expect("a command's fields serialize") {	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
 crates/smix-cli/src/act/error.rs	ActError::read_after	unreachable!	other => unreachable!("fields are an object: {other}"),	to_value of a Fields type is an object: Fields is implemented only for structs and json!({..}) maps
 crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	for part in &parts[1..] {	split always yields at least one part, so [1..] is at most empty
@@ -152,7 +153,6 @@ crates/smix-mcp/src/idle.rs	Activity::touch	expect	*self.last_command.lock().exp
 crates/smix-mcp/src/idle.rs	Activity::idle	expect	self.last_command.lock().expect("activity lock").elapsed()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/idle.rs	Activity::beat_due	expect	let mut last = self.last_beat.lock().expect("activity lock");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/idle.rs	Activity::reset_beat	expect	*self.last_beat.lock().expect("activity lock") = None;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
-crates/smix-mcp/src/read_back.rs	ReadBack::fields	index	fields["lookedMs"] = ms.into();	fields is the json! object built two lines above; indexing an object with a string key inserts it and does not panic
 crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_find	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
 crates/smix-mcp/src/selector_params.rs	SelectorParams::to_selector	unreachable!	unreachable!("exactly one field was present")	the count check at the top returns an error unless exactly one field is present, and each field returns in its branch above
 crates/smix-mcp/src/session.rs	SessionState::bind	expect	*self.let_go.lock().expect("session lock") = None;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics

@@ -15,6 +15,8 @@
 
 package dev.smix.sdk
 
+import uniffi.smix.TypedReadFfi
+
 /**
  * Sensing + session-lifecycle surface: the accessibility tree, opening
  * a session, and listing the runner's open sessions. Default impl wraps
@@ -53,8 +55,13 @@ interface Session {
     /** Tap at a normalized coordinate, both in `0.0..1.0`. */
     suspend fun tapAtNormCoord(nx: Double, ny: Double)
 
-    /** Type into the focused element. */
-    suspend fun inputText(text: String)
+    /** Type into the focused element and return what the runner could verify. */
+    suspend fun inputText(
+        text: String,
+        reads: String? = null,
+        secret: Boolean = false,
+        tappedId: String? = null,
+    ): TypedReadFfi
 
     /** Press a hardware-like key. [key] is a runner name ("return", "arrowUp"). */
     suspend fun pressKey(key: String)
@@ -105,7 +112,12 @@ internal class FfiSession(private val inner: uniffi.smix.SmixSession) : Session 
 
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) = inner.tapAtNormCoord(nx, ny, null)
 
-    override suspend fun inputText(text: String) = inner.inputText(text, null)
+    override suspend fun inputText(
+        text: String,
+        reads: String?,
+        secret: Boolean,
+        tappedId: String?,
+    ): TypedReadFfi = inner.inputText(text, reads, secret, tappedId, null)
 
     override suspend fun pressKey(key: String) = inner.pressKey(key, null)
 

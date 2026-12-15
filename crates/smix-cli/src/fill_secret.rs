@@ -151,15 +151,17 @@ pub(crate) fn mask_fill_values(said: &str, args: &[String]) -> String {
 pub(crate) fn text_to_type(text: Option<String>, env: Option<String>) -> Result<String, String> {
     match (text, env) {
         (Some(t), None) => Ok(t),
-        (None, Some(name)) => std::env::var(&name)
-            .ok()
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| {
-                format!("--text-env {name}: the environment variable is not set (or is empty)")
-            }),
+        (None, Some(name)) => environment_text("--text-env", name),
         (Some(_), Some(_)) => Err("give --text or --text-env, not both".into()),
         (None, None) => Err("give --text, or --text-env naming the variable that holds it".into()),
     }
+}
+
+pub(crate) fn environment_text(flag: &str, name: String) -> Result<String, String> {
+    std::env::var(&name)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| format!("{flag} {name}: the environment variable is not set (or is empty)"))
 }
 
 #[cfg(test)]

@@ -232,6 +232,7 @@ mod tests {
                 },
                 "verified": false,
                 "why": "appearance was set to dark and reads light",
+                "readOutcome": "differs",
             })
         );
         let after = one(Key::Appearance, Value::Text("dark".into()));

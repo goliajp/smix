@@ -24,6 +24,30 @@ pub const BOUND: Duration = Duration::from_secs(3);
 /// The rest between two looks.
 const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
 
+/// The rest between two reads of a typed field, sent as `readIntervalMs`.
+pub const TYPED_READ_REST: Duration =
+    Duration::from_millis(smix_runner_client::route_limits::TYPED_READ_REST_MS);
+
+/// How long a typed field is read for after the keys, sent as `readBoundMs`.
+pub const TYPED_READ_BOUND: Duration =
+    Duration::from_millis(smix_runner_client::route_limits::TYPED_READ_BOUND_MS);
+
+/// How long a cleared field is read for, sent as `clearBoundMs`.
+pub const CLEAR_BOUND: Duration =
+    Duration::from_millis(smix_runner_client::route_limits::CLEAR_BOUND_MS);
+
+/// How long a focus seen outside the element a fill tapped is given to arrive in it.
+pub const FOCUS_AFTER_TAP: Duration =
+    Duration::from_millis(smix_runner_client::route_limits::ANDROID_FOCUS_SETTLE_MS);
+
+/// The four as every typed request is given them.
+pub(crate) const TYPED: smix_runner_client::ReadBounds = smix_runner_client::ReadBounds {
+    interval: TYPED_READ_REST,
+    read: TYPED_READ_BOUND,
+    clear: CLEAR_BOUND,
+    focus: FOCUS_AFTER_TAP,
+};
+
 /// What the looking read last, and how long it took from the start of the
 /// first look to the end of the last. The reads are counted in it, so a
 /// read that is slow itself makes it longer than [`BOUND`].
@@ -223,6 +247,12 @@ pub fn for_the_bound(read: impl std::fmt::Display) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_field_is_read_as_any_other_read_back() {
+        assert_eq!(TYPED_READ_REST, BETWEEN_LOOKS);
+        assert_eq!(TYPED_READ_BOUND, BOUND);
+    }
     use std::cell::Cell;
 
     const TINY: Duration = Duration::from_millis(60);

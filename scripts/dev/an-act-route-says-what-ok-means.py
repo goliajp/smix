@@ -36,7 +36,7 @@ with kind one of:
                     no device act
 
 and a handler declaring `injected` or `outcome` must build its response
-through a `*Body` builder that actually puts `ok` on the wire.
+through a builder that actually puts its decided `ok` on the wire.
 
 Not a style rule. A new route cannot be added without someone writing
 down which of those five its `ok` is, and the wire check is the half
@@ -50,8 +50,8 @@ import re
 import sys
 from pathlib import Path
 
-from _android_routes import android_routes
-from _runner_sources import blank, closing_brace, source_texts
+from _android_routes import TYPED_OUTCOMES, android_routes, judge_android_wire, wire_builders
+from _runner_sources import blank, source_texts
 
 ROOT = Path(__file__).resolve().parents[2]
 # routes and handlers are read from every file of a directory, so one
@@ -67,7 +67,6 @@ KINDS_NEEDING_OK = ("injected", "outcome")
 
 DEFN = re.compile(r"(?:private|internal) fun (?:SmixHttpServer\.)?(serve\w+)\s*\(")
 DECL = re.compile(r"//\s*OK MEANS:\s*(?P<kind>[a-z-]+)\s*(?P<sep>[—-])\s*(?P<why>.+)")
-BODY_CALL = re.compile(r"RunnerWire\.(\w*Body)\s*\(")
 
 
 def fail(problems):
@@ -111,41 +110,6 @@ def function_bodies(source):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(source)
         bodies[name] = source[pos:end]
     return bodies
-
-
-def wire_builders(path):
-    """Index methods by the Kotlin object that owns them, including split builders."""
-    methods = {}
-    for text in source_texts(path, ".kt"):
-        if "Body(" not in text:
-            continue
-        code = blank(text, ".kt")
-        for obj in re.finditer(r"^([a-z ]*)object (\w+)\s*\{", code, re.M):
-            end = closing_brace(code, obj.end() - 1)
-            starts = list(re.compile(r"\bfun (\w+)\s*\(").finditer(code, obj.end(), end))
-            for i, method in enumerate(starts):
-                key = (obj[2], method[1])
-                if not method[1].endswith("Body"):
-                    continue
-                if key in methods:
-                    raise ValueError(f"ambiguous Kotlin wire method {obj[2]}.{method[1]}")
-                stop = starts[i + 1].start() if i + 1 < len(starts) else end
-                methods[key] = text[method.start():stop]
-    return methods
-
-
-def puts_computed_ok(text, builders):
-    """Follow a direct forwarding method and read the executable JSON write."""
-    forward = re.search(r"\)\s*:\s*String\s*=\s*(\w+)\.(\w+Body)\(([^()]*)\)", blank(text, ".kt"))
-    if forward:
-        if "ok" not in [arg.strip() for arg in forward[3].split(",")]:
-            return False
-        text = builders.get((forward[1], forward[2]), "")
-    code = blank(text, ".kt")
-    for call in re.finditer(r'\.put\(\s*"ok"\s*,\s*ok\s*\)', text):
-        if code.startswith(".put(", call.start()):
-            return True
-    return False
 
 
 SWIFT_ROUTE = re.compile(r'appendRoute\(\s*"(?P<method>GET|POST) (?P<uri>/[^"]*)"')
@@ -290,34 +254,10 @@ def main(argv):
             continue
         declared_kinds.setdefault(kind, []).append(uri)
 
-        if kind in KINDS_NEEDING_OK:
-            called = set(BODY_CALL.findall(body))
-            if not called:
-                problems.append(
-                    f"POST {uri} → {fn}: declares `{kind}` but builds no `*Body` response, "
-                    f"so there is nowhere for that answer to be"
-                )
-                continue
-            for builder in sorted(called):
-                text = builders.get(("RunnerWire", builder))
-                if text is None:
-                    problems.append(f"POST {uri} → {fn}: `RunnerWire.{builder}` is not defined")
-                    continue
-                checked_for_ok += 1
-                # handed over, not written in: a hardcoded `ok: true` answers nothing
-                if not re.search(r"\bok:\s*Boolean", text):
-                    problems.append(
-                        f"POST {uri} → {fn}: declares `{kind}`, but `RunnerWire.{builder}` "
-                        f"takes no `ok: Boolean` — whatever it puts on the wire is not "
-                        f"something this route decided"
-                    )
-                    continue
-                if not puts_computed_ok(text, builders):
-                    problems.append(
-                        f"POST {uri} → {fn}: declares `{kind}`, but `RunnerWire.{builder}` "
-                        f'never puts `ok` on the wire — the host reads `ok` and nothing reads '
-                        f"`status`, so that answer is computed and thrown away"
-                    )
+        if kind in KINDS_NEEDING_OK or uri in TYPED_OUTCOMES:
+            wire_problems, checked = judge_android_wire(uri, fn, kind, body, builders)
+            problems.extend(f"POST {uri} → {fn}: {p}" for p in wire_problems)
+            checked_for_ok += checked
 
     # a kind nobody declares: a class of route is gone, or declarations drifted
     for kind in KINDS:
@@ -326,9 +266,7 @@ def main(argv):
 
     # Declarations are only meaningful where they are read.
     for fn, body in bodies.items():
-        if fn in {f for _, f in post}:
-            continue
-        if DECL.search(body):
+        if fn not in {f for _, f in post} and DECL.search(body):
             problems.append(
                 f"`{fn}` carries an `OK MEANS` line but serves no POST route — "
                 f"a declaration nothing checks"

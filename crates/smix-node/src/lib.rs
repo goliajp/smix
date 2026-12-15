@@ -3,7 +3,11 @@
 //! Shares the session and drive operations with the UniFFI bindings.
 
 mod rejection;
+mod resolve;
+pub use resolve::{resolve_selector, resolve_selector_count, resolve_selector_labels};
 mod touch;
+mod typed_read;
+pub use typed_read::TypedRead;
 
 use std::sync::Arc;
 
@@ -11,9 +15,9 @@ use napi::Env;
 use napi::bindgen_prelude::PromiseRaw;
 use napi_derive::napi;
 use rejection::{Rejection, settle, told};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
-use smix_selector_resolver::json::{Query, QueryError};
 use touch::{swiped, tap};
 
 /// A runner on this machine. A call that fails rejects with an `Error`
@@ -100,18 +104,31 @@ impl SmixNodeDriver {
         )
     }
 
-    /// Type `text` into the focused element.
-    #[napi(ts_return_type = "Promise<void>")]
+    /// Type `text` into the focused element and return what the runner could verify.
+    /// Pass the id the caller tapped to ask the runner to judge focus.
+    #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn input_text<'env>(
         &self,
         env: &'env Env,
         text: String,
-    ) -> napi::Result<PromiseRaw<'env, ()>> {
+        reads: Option<String>,
+        secret: Option<bool>,
+        tapped_id: Option<String>,
+    ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
         let client = Arc::clone(&self.client);
+        let ask = TypedAsk {
+            reads,
+            secret: secret.unwrap_or_default(),
+        };
         settle(
             env,
-            async move { told(&client, client.input_text(&text).await).await },
-            Ok,
+            async move {
+                client
+                    .input_text(&text, &ask, tapped_id.as_deref())
+                    .await
+                    .map_err(Rejection::from)
+            },
+            |read| Ok(TypedRead::from(read)),
         )
     }
 
@@ -258,38 +275,4 @@ impl SmixNodeSession {
             Ok,
         )
     }
-}
-
-fn query_err(error: QueryError) -> napi::Error {
-    napi::Error::from_reason(error.to_string())
-}
-
-/// Resolve a selector against a tree and return the matched identifiers.
-/// Index modifiers pick a single result; otherwise every match's id.
-#[napi]
-pub fn resolve_selector(tree_json: String, selector_json: String) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .identifiers())
-}
-
-/// Count selector matches against a tree (ignores index modifiers, matching
-/// Playwright "match all" semantics).
-#[napi]
-pub fn resolve_selector_count(tree_json: String, selector_json: String) -> napi::Result<u32> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .count())
-}
-
-/// Resolve a selector and return each match's accessibility label (empty
-/// string where a match has none), aligned 1:1 with the match set.
-#[napi]
-pub fn resolve_selector_labels(
-    tree_json: String,
-    selector_json: String,
-) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .labels())
 }

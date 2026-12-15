@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use smix_runner_client::HttpRunnerClient;
 
-fn read_one_request(s: &mut std::net::TcpStream) -> bool {
+pub(super) fn read_one_request(s: &mut std::net::TcpStream) -> bool {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {

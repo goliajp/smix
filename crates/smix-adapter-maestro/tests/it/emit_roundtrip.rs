@@ -62,6 +62,7 @@ fn emit_core_steps_round_trip() {
         Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),
             text: "a@b.com".to_string(),
+            reads: None,
         }),
         Step::InputText("hello world".to_string()),
         Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
@@ -282,6 +283,7 @@ fn emit_refuses_set_text_by_name() {
     let steps = vec![Step::SetText(smix_adapter_maestro::SetTextArgs {
         selector: Some(id("field")),
         text: "x".to_string(),
+        reads: None,
     })];
     let err = emit_flow_yaml(&steps, "com.x").expect_err("setText refused");
     assert!(

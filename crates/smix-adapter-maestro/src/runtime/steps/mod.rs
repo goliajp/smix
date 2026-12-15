@@ -47,7 +47,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             | Step::HideKeyboard
             | Step::SetClipboard(..)
             | Step::PasteText(..)
-            | Step::CopyTextFrom(..) => self.run_input_step(step).await,
+            | Step::CopyTextFrom(..) => self.run_input_step(step, warnings).await,
             Step::WaitForAnimationToEnd(..)
             | Step::ExtendedWaitUntil(..)
             | Step::AssertVisible(..)

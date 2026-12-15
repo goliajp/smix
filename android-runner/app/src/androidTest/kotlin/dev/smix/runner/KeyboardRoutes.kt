@@ -45,42 +45,16 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }
 
-/// How many characters the field holds once the clear has had time
-/// to reach it, watched rather than sampled.
+/// What the focused field holds, or null when no focused editable node
+/// can be found to ask.
 ///
-/// A Compose field publishes to its accessibility node
-/// asynchronously — the reason `awaitChunk` watches a fill. One read
-/// straight after `ACTION_SET_TEXT` caught `compose_input` still
-/// holding all fifteen characters it was being emptied of, and the
-/// fill that followed was refused as "the clear did not happen"
-/// (the behaviour gate's A10, emulator-5554, 2026-09-25). Returns as
-/// soon as the field reads empty; otherwise what it held when the
-/// budget ran out.
-internal fun SmixHttpServer.awaitEmptied(focusPx: IntArray?, budgetMs: Long): Poll.Held<Int> {
-    // The budget is the whole wait. Each look used to wait for focus on
-    // a budget of its own — FOCUS_SETTLE_MS, 6 s since 2026-09-23 —
-    // so with no field in focus this 2-second wait took 6, and a clear
-    // on a screen with nothing to clear took 12 s to say so (measured
-    // 2026-09-25; the e2e that asks gives it 10).
-    return Poll.untilItStays(
-        budgetMs,
-        50,
-        StaysRule.CLEAR_TEXT_STAYS_MS.toLong(),
-        { left -> focusedTextLength(focusPx, left) },
-        { it == 0 },
-    )
-}
-
-/// How many characters the focused field holds, or -1 when no
-/// focused editable node can be found to ask.
-///
-/// -1 is not zero: "the field is empty" and "I could not find the
+/// Null is not empty: "the field is empty" and "I could not find the
 /// field" are different answers, and only one of them means a clear
 /// worked.
-private fun SmixHttpServer.focusedTextLength(focusPx: IntArray?, budgetMs: Long): Int {
-    val node = awaitEditableFocus(budgetMs, focusPx) ?: return -1
+internal fun SmixHttpServer.focusedText(focusPx: IntArray?, tapped: FocusInTarget.Tapped?, budgetMs: Long): String? {
+    val node = awaitEditableFocus(budgetMs, focusPx, tapped).last.node ?: return null
     return try {
-        FieldText.held(node.text, node.isShowingHintText).length
+        FieldText.held(node.text, node.isShowingHintText)
     } finally {
         node.recycle()
     }

@@ -11,7 +11,7 @@ use smix_sdk::device_control::{ACTION_LEVELS, ActionLevel, Availability, availab
 use smix_sdk::user_state::{USER_STATE_ACTIONS, UserStateGuard};
 use smix_sdk::{
     App, Cause, DeviceControl, DeviceControlError, HttpRunnerClient, LaunchAppOptions, Permission,
-    PermissionAction, SimctlDriver,
+    PermissionAction, SimctlDriver, TypedAsk,
 };
 use smix_simctl::registry::DeviceKind;
 
@@ -167,7 +167,10 @@ async fn through(app: App, way: &str) -> Result<(), smix_sdk::ExpectationFailure
             .map(|_| ()),
         "reset_app_data_at" => app.reset_app_data_at("example://reset").await,
         "set_clipboard" => app.set_clipboard("x").await,
-        "paste_text" => app.paste_text(Some("x")).await,
+        "paste_text" => app
+            .paste_text(Some("x"), &TypedAsk::default())
+            .await
+            .map(|_| ()),
         "add_media" => app.add_media(&["a.png".into()]).await,
         "set_location" => app.set_location(1.0, 2.0).await,
         "clear_location" => app.clear_location().await,

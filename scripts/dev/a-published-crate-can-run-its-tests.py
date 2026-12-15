@@ -67,7 +67,8 @@ REACHES_ON_PURPOSE = {
     "smix-cli": "pins CLI help assertions to the guides that document them",
     "smix-driver": (
         "checks the SDK's failure sites go through the same door as the driver's, "
-        "and that the key press a refusal suggests is one each SDK declares"
+        "and that the key press a refusal suggests is one each SDK declares, "
+        "and runs the typed-text criterion over the cases both runners share"
     ),
     "smix-error": "pins failure-shape assertions to the Swift and Kotlin runners",
     "smix-mcp": "pins tool-surface assertions to the plugin manifest",

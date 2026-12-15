@@ -14,7 +14,7 @@
 use crate::workspace_sources::{Source, enclosing_fn, mentions, production};
 
 /// Calls of `usual_cause()` in each file's production code.
-const TAKEN: [(&str, usize); 46] = [
+const TAKEN: [(&str, usize); 49] = [
     ("smix-adapter-maestro/src/drag.rs", 1),
     ("smix-adapter-maestro/src/hover.rs", 1),
     ("smix-adapter-maestro/src/mouse.rs", 1),
@@ -30,7 +30,7 @@ const TAKEN: [(&str, usize); 46] = [
     ("smix-adapter-maestro/src/runtime/typed_into_mask.rs", 1),
     ("smix-adapter-maestro/src/runtime/video.rs", 1),
     ("smix-adapter-maestro/src/until_effect.rs", 1),
-    ("smix-cli/src/act/read_back.rs", 3),
+    ("smix-cli/src/act/read_back.rs", 1),
     ("smix-cli/src/notification_cmd/opened.rs", 2),
     ("smix-cli/src/sim_launch/read_back.rs", 7),
     ("smix-driver/src/aim.rs", 2),
@@ -38,11 +38,13 @@ const TAKEN: [(&str, usize); 46] = [
     ("smix-driver/src/android/control.rs", 1),
     ("smix-driver/src/android/wait.rs", 1),
     ("smix-driver/src/app_away.rs", 1),
+    ("smix-driver/src/focus_not_taken.rs", 1),
     ("smix-driver/src/ios_driver/input.rs", 1),
     ("smix-driver/src/ios_driver/touch.rs", 3),
     ("smix-driver/src/ios_driver/wait.rs", 1),
     ("smix-driver/src/ios_space.rs", 2),
     ("smix-driver/src/landing.rs", 1),
+    ("smix-driver/src/typed_failure.rs", 2),
     ("smix-driver/src/locate.rs", 2),
     ("smix-driver/src/locate/tree.rs", 1),
     ("smix-driver/src/scroll_until.rs", 1),
@@ -53,10 +55,11 @@ const TAKEN: [(&str, usize); 46] = [
     ("smix-driver/src/traits/not_visible.rs", 1),
     ("smix-driver/src/transport_cause.rs", 4),
     ("smix-driver/src/transport_failure.rs", 1),
-    ("smix-mcp/src/read_back.rs", 4),
+    ("smix-mcp/src/read_back.rs", 2),
     ("smix-sdk/src/app/device.rs", 2),
     ("smix-sdk/src/app/gesture.rs", 1),
-    ("smix-sdk/src/app/touch.rs", 2),
+    ("smix-sdk/src/app/touch.rs", 1),
+    ("smix-sdk/src/app/touch/ocr.rs", 1),
     ("smix-sdk/src/app/wait.rs", 4),
     ("smix-sdk/src/failure_of_device.rs", 5),
     ("smix-sdk/src/png_gray.rs", 2),

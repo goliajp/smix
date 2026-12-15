@@ -4,7 +4,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
-import org.json.JSONObject
 
 /// Empty the focused field in one request.
 ///
@@ -29,64 +28,86 @@ internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     // field happened to hold focus — measured on emulator-5554,
     // compose_password went from ten characters to none while the
     // caller had named compose_input.
-    val focusPx = focusRectPx(RunnerWire.decodeClearText(readBodyString(session)))
+    val req = when (val d = TypedRequest.decoded(readBodyString(session), RunnerWire::decodeClearText)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
+    val focusPx = focusRectPx(req.focusIn)
     val clock = routeClock("/clear-text")
-    val focused = clock.stage("focus") { awaitEditableFocus(clock.budget(FOCUS_SETTLE_MS), focusPx) }
-    if (focused != null && focused.isEditable &&
-        FieldText.held(focused.text, focused.isShowingHintText).isEmpty()
-    ) {
-        // Nothing to clear, and clearing anyway costs the text that
-        // follows: setting a field's text makes the keyboard restart
-        // its input session, and while a keyboard that has just started
-        // (Gboard on API 36, measured 2026-09-29) does that, the first
-        // key events typed after it are lost — `cold1-first` arrived as
-        // `old1-first` in 2 of 5 fills that cleared first, 0 of 5 that
-        // did not.
-        focused.recycle()
-        return clearTextAnswer(clock, focusPx, "already-empty", 0)
+    val focusBound = req.focusBoundMs ?: RouteLimits.FOCUS_SETTLE_MS
+    val next = clock.stage("focus") {
+        FocusInTarget.next(awaitEditableFocus(clock.budget(focusBound), focusPx, req.tapped))
     }
-    if (focused != null && focused.isEditable) {
-        val args = android.os.Bundle()
-        args.putCharSequence(
-            android.view.accessibility.AccessibilityNodeInfo
-                .ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-            "",
-        )
-        val ok = clock.stage("set-text") {
-            focused.performAction(
-                android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,
-                args,
-            )
-        } == true
-        focused.recycle()
-        if (ok) return clearTextAnswer(clock, focusPx, "set-text", 0)
-    } else {
-        focused?.recycle()
-    }
-    // Sent in batches, each only while the route's limit lasts: one
-    // shell command of sixty-four keys has no bound on a loaded
-    // emulator, and it was the one stage this route could not stop.
+    // Nothing is cleared, not even by delete keys, in a field the focus
+    // was seen to be outside what was tapped.
+    return AfterFocus.clear(next, ::focusNotInTarget) { clearField(req, it, focusPx, clock) }
+}
+
+/// Empty [field], or with none the focused field by delete keys, and read what is left.
+private fun SmixHttpServer.clearField(
+    req: TypedRequest.ClearText,
+    field: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>?,
+    focusPx: IntArray?,
+    clock: RouteClock,
+): Response {
+    val focused = field?.node
+    val judged = field?.judged
+    val before = focused?.let { FieldText.held(it.text, it.isShowingHintText) }
+    val masked = focused?.isPassword ?: false
+    // Nothing to clear, and clearing anyway costs the text that
+    // follows: setting a field's text makes the keyboard restart
+    // its input session, and while a keyboard that has just started
+    // (Gboard on API 36, measured 2026-09-29) does that, the first
+    // key events typed after it are lost — `cold1-first` arrived as
+    // `old1-first` in 2 of 5 fills that cleared first, 0 of 5 that
+    // did not.
+    val alreadyEmpty = focused != null && focused.isEditable && before.isNullOrEmpty()
+    var method = "already-empty"
     var deletes = 0
-    while (deletes < FALLBACK_DELETE_COUNT) {
+    var firstEnded: Long? = null
+    val ended = ClearLoop.clearSequence(
+        alreadyEmpty,
+        req.clearBoundMs,
+        TypedVerdict.READ_INTERVAL_MS,
+        {
+            val since = android.os.SystemClock.elapsedRealtime() - (firstEnded ?: android.os.SystemClock.elapsedRealtime())
+            clock.stage("readback") { focusedText(focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
+        },
+        {
+            val (m, d) = clearOnce(focused, clock)
+            method = m
+            deletes += d
+            if (firstEnded == null) firstEnded = android.os.SystemClock.elapsedRealtime()
+        },
+    )
+    focused?.recycle()
+    val body = if (clock.spent) {
+        RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())
+    } else {
+        SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, judged)
+    }
+    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+}
+
+/// One clear: `ACTION_SET_TEXT` on an editable node, else delete keys.
+/// The keys go in batches, each only while the route's limit lasts — one
+/// shell command of sixty-four keys has no bound on a loaded emulator,
+/// and it was the one stage this route could not stop — and a run of
+/// them stops once it has taken DELETE_KEYS_MS.
+private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo?, clock: RouteClock): Pair<String, Int> {
+    if (focused != null && focused.isEditable) {
+        focused.refresh()
+        val args = android.os.Bundle()
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+        val ok = clock.stage("set-text") { focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) } == true
+        if (ok) return "set-text" to 0
+    }
+    val run = RouteClock(RouteLimits.DELETE_KEYS_MS)
+    var deletes = 0
+    while (deletes < FALLBACK_DELETE_COUNT && run.leftMs() > 0) {
         val batch = minOf(DELETE_BATCH, FALLBACK_DELETE_COUNT - deletes)
         clock.stage("delete-keys") { runShellCommand(RunnerWire.deleteKeysCommand(batch)) } ?: break
         deletes += batch
     }
-    return clearTextAnswer(clock, focusPx, "key-events", deletes)
-}
-
-/// Read the field back and answer — or say where the route's limit
-/// ran out. Fifty-odd delete keys with nothing checking what they
-/// did was once the whole of the key-event path's evidence; the field
-/// itself can say.
-private fun SmixHttpServer.clearTextAnswer(clock: RouteClock, focusPx: IntArray?, method: String, deletes: Int): Response {
-    val held = clock.stage("readback") { awaitEmptied(focusPx, clock.budget(TEXT_LAND_MS)) }
-    val body = if (held == null) {
-        RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())
-    } else {
-        val verdict = StaysRule.verdict(held) { "$it character(s)" }
-        RunnerWire.clearTextBody(verdict.ok, method, deletes, held.last)
-    }
-    val marked = StaysRule.mark(JSONObject(body), StaysRule.CLEAR_TEXT_STAYS_MS, held)
-    return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())
+    return "key-events" to deletes
 }

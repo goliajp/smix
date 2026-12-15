@@ -37,10 +37,10 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | `--force-key-events` sends the characters only as key events, for RN hidden inputs; a named field is still looked for first |
-| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`), so a CJK input mode cannot compose it. iOS refuses by name: XCUITest enters text only by typing |
+| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner refuses before typing if it sees focus outside the tapped element for 6 s. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first |
+| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. iOS refuses it because XCUITest enters text by typing |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android empties the focused node exactly (`ACTION_SET_TEXT`), falling back to bounded deletes for a field the tree cannot address |
-| `pasteText` | ✅ | ❌ | Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
+| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |
 

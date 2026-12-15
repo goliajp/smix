@@ -6,10 +6,11 @@
 //! read answers `verified: false` and says why, in the words the command
 //! line uses for the same command.
 
+use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, looked};
+use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead, looked};
 use std::time::Duration;
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
@@ -30,16 +31,6 @@ pub const NO_TARGET: &str =
 /// Why `smix_release` with no device bound is not verified.
 pub const NOTHING_BOUND: &str = "nothing was bound, so there was nothing to read back";
 
-/// A field as the tree gives it after a fill.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct FieldRead {
-    /// Its value; `None` for a field with none.
-    pub value: Option<String>,
-    /// Its placeholder. An empty field on iOS commonly gives this as its
-    /// value too.
-    pub placeholder: Option<String>,
-}
-
 /// What a tool that changed something read afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
@@ -47,6 +38,7 @@ pub struct ReadBack {
     /// How long a read made again until an answer looked; `None` for a
     /// read made once.
     looked: Option<Duration>,
+    typed: Map<String, Value>,
 }
 
 impl ReadBack {
@@ -59,6 +51,7 @@ impl ReadBack {
         Self {
             not_verified: None,
             looked: None,
+            typed: Map::new(),
         }
     }
 
@@ -151,63 +144,28 @@ impl ReadBack {
         }
     }
 
-    /// A field after `typed` went into it, with how the looking at it
-    /// ended. A value that is the field's placeholder is an empty field.
-    /// The text is never repeated: only how many characters each side has.
+    /// What the runner read after typing into a field.
     #[must_use]
-    pub fn of_fill(typed: &str, read: Result<(FieldRead, looked::Ended), String>) -> Self {
-        let typed_len = typed.chars().count();
-        let (field, ended) = match read {
-            Ok(read) => read,
-            Err(e) => {
-                return Self::unread(format!("the field could not be read after the fill: {e}"));
-            }
+    pub fn of_typed(read: &TypedRead) -> Self {
+        let mut back = match read.why() {
+            None => Self::verified(read),
+            Some(why) => match read.last_reads() {
+                Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),
+                None => Self::unread(why),
+            },
         };
-        let empty = field
-            .placeholder
-            .as_ref()
-            .is_some_and(|p| !p.is_empty() && field.value.as_ref() == Some(p));
-        if empty && typed.is_empty() {
-            return Self::verified(&field);
+        back.typed = Map::from_iter([
+            ("before".into(), json!(read.before())),
+            ("after".into(), json!(read.after())),
+            ("identifiedBy".into(), json!(read.identified_by())),
+        ]);
+        if let Some(focus) = read.focus_judged() {
+            back.typed.insert("focusJudged".into(), json!(focus));
         }
-        if empty {
-            return Unverified::as_it_ended(
-                ended,
-                FailureCode::AssertionFailed.usual_cause(),
-                ReadValue::chars(0),
-                format_args!(
-                    "the field reads back its placeholder, as an empty field does, where \
-                     {typed_len} were typed"
-                ),
-            )
-            .into();
+        if let Some(warning) = read.warning() {
+            back.typed.insert("warning".into(), json!(warning));
         }
-        match field.value {
-            None => Self::unread("the field has no value in the tree to read back"),
-            Some(value) if value == typed => Self::verified(&value),
-            Some(value) => {
-                let read_len = value.chars().count();
-                if read_len > 0 && value.chars().all(|c| c == '•') {
-                    Self::unread(format!(
-                        "the field shows its value masked ({read_len} characters, \
-                         {typed_len} typed), so the text cannot be compared"
-                    ))
-                } else {
-                    let unlike = if read_len == typed_len {
-                        "that are not the ones typed".to_string()
-                    } else {
-                        format!("where {typed_len} were typed")
-                    };
-                    Unverified::as_it_ended(
-                        ended,
-                        FailureCode::AssertionFailed.usual_cause(),
-                        ReadValue::chars(read_len),
-                        format_args!("the field reads back {read_len} characters {unlike}"),
-                    )
-                    .into()
-                }
-            }
-        }
+        back
     }
 
     /// An app after a launch (`wanted_running`) or a stop: `read` is
@@ -275,14 +233,22 @@ impl ReadBack {
     /// The fields of a tool's structured result. `ok` is true: a tool
     /// whose act failed answers with an error instead.
     #[must_use]
-    pub fn fields(&self) -> serde_json::Value {
-        let mut fields =
-            serde_json::json!({ "ok": true, "verified": self.is_verified(), "why": self.why() });
+    pub fn fields(&self) -> Value {
+        let mut fields = self.typed.clone();
+        fields.extend([
+            ("ok".into(), json!(true)),
+            ("verified".into(), json!(self.is_verified())),
+            ("why".into(), json!(self.why())),
+            ("readOutcome".into(), json!(self.read_outcome())),
+        ]);
         if let Some(took) = self.looked {
             let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
-            fields["lookedMs"] = ms.into();
+            fields.insert("lookedMs".into(), ms.into());
         }
-        fields
+        if let Some(reads) = self.last_reads() {
+            fields.insert("lastReads".into(), json!(reads));
+        }
+        Value::Object(fields)
     }
 }
 
@@ -291,6 +257,7 @@ impl From<Unverified> for ReadBack {
         Self {
             not_verified: Some(unverified),
             looked: None,
+            typed: Map::new(),
         }
     }
 }
@@ -301,7 +268,7 @@ mod tests {
     use smix_sdk::KeyAsks;
 
     #[test]
-    fn the_read_outcome_leaves_the_tool_output_unchanged() {
+    fn differs_and_unread_each_say_what_was_read_back() {
         let value = ReadValue::flag(false);
         let unread = ReadBack::unread("x");
         let differs = ReadBack::differs(Cause::App, value.clone(), "x");
@@ -309,49 +276,16 @@ mod tests {
         assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
         assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
         assert_eq!(matched.read_outcome(), ReadOutcome::Matched);
-        assert_eq!(differs.fields(), unread.fields());
         assert_eq!(differs.text("acted"), unread.text("acted"));
         assert_eq!(differs.read(), Some(&value));
         assert_eq!(
             differs.fields(),
-            serde_json::json!({ "ok": true, "verified": false, "why": "x" })
-        );
-    }
-
-    type Looked = Result<(FieldRead, looked::Ended), String>;
-
-    /// A field last read when the bound had passed.
-    fn value(v: Option<&str>) -> Looked {
-        let field = FieldRead {
-            value: v.map(str::to_string),
-            placeholder: None,
-        };
-        Ok((field, looked::Ended::Bound))
-    }
-
-    #[test]
-    fn other_text_is_said_as_the_looking_ended() {
-        let other = |ended| value(Some("HUNTER2")).map(|(field, _)| (field, ended));
-        let settled = ReadBack::of_fill("hunter2", other(looked::Ended::Settled));
-        let at_the_bound = ReadBack::of_fill("hunter2", other(looked::Ended::Bound));
-        assert_eq!(
-            settled.why(),
-            Some(
-                "the field reads back 7 characters that are not the ones typed and read the \
-                 same at two looks in a row"
-            )
+            json!({ "ok": true, "verified": false, "why": "x", "readOutcome": "differs" })
         );
         assert_eq!(
-            at_the_bound.why(),
-            Some(
-                "the field reads back 7 characters that are not the ones typed after looking \
-                 until the 3 s bound"
-            )
+            unread.fields(),
+            json!({ "ok": true, "verified": false, "why": "x", "readOutcome": "unread" })
         );
-        assert_eq!(settled.read_outcome(), ReadOutcome::Differs);
-        assert_eq!(settled.read(), Some(&ReadValue::chars(7)));
-        assert_eq!(at_the_bound.read_outcome(), ReadOutcome::Unread);
-        assert_eq!(at_the_bound.read(), None);
     }
 
     #[test]
@@ -359,13 +293,13 @@ mod tests {
         let yes = ReadBack::verified("read");
         assert_eq!(
             yes.fields(),
-            serde_json::json!({ "ok": true, "verified": true, "why": null })
+            json!({ "ok": true, "verified": true, "why": null, "readOutcome": "matched" })
         );
         assert_eq!(yes.text("tapped: id=a"), "tapped: id=a\nverified: true");
         let no = ReadBack::unread(SWIPE);
         assert_eq!(
             no.fields(),
-            serde_json::json!({ "ok": true, "verified": false, "why": SWIPE })
+            json!({ "ok": true, "verified": false, "why": SWIPE, "readOutcome": "unread" })
         );
         assert_eq!(
             no.text("swiped"),
@@ -460,82 +394,6 @@ mod tests {
         let missed = ReadBack::of_touch(&ActVerdict::Missed("landed on id=b".into()));
         assert!(!missed.is_verified());
         assert!(missed.why().is_some_and(|w| w.contains("landed on id=b")));
-    }
-
-    #[test]
-    fn a_fill_is_verified_by_the_same_text_and_never_repeats_it() {
-        let typed = "hunter2-secret";
-        assert_eq!(
-            ReadBack::of_fill(typed, value(Some(typed))),
-            ReadBack::verified("read")
-        );
-        let cases: [(Looked, &str); 5] = [
-            (value(Some("hunter2")), "7 characters where 14 were typed"),
-            (
-                value(Some("hunter2-secreT")),
-                "14 characters that are not the ones typed",
-            ),
-            (
-                value(Some("••••••••••••••")),
-                "masked (14 characters, 14 typed)",
-            ),
-            (value(None), "no value in the tree"),
-            (
-                Err("runner gone".into()),
-                "could not be read after the fill: runner gone",
-            ),
-        ];
-        let mut walked = 0;
-        for (read, said) in cases {
-            let back = ReadBack::of_fill(typed, read);
-            assert!(!back.is_verified(), "{back:?}");
-            let why = back.why().expect("an unverified fill says why");
-            assert!(why.contains(said), "{why}");
-            assert!(!why.contains("hunter2"), "the text came back out: {why}");
-            walked += 1;
-        }
-        assert_eq!(walked, 5);
-    }
-
-    #[test]
-    fn a_field_that_reads_back_its_placeholder_is_an_empty_field() {
-        let shows_placeholder = || {
-            let field = FieldRead {
-                value: Some("Search".into()),
-                placeholder: Some("Search".into()),
-            };
-            Ok((field, looked::Ended::Bound))
-        };
-        // the input was dropped: the field is empty and shows its placeholder
-        let cases = [("Search", "6 were typed"), ("abc", "3 were typed")];
-        let mut walked = 0;
-        for (typed, said) in cases {
-            let dropped = ReadBack::of_fill(typed, shows_placeholder());
-            assert!(
-                !dropped.is_verified(),
-                "{typed:?} typed, the placeholder read back, and it was taken as the text"
-            );
-            let why = dropped.why().expect("an unverified fill says why");
-            assert!(why.contains("its placeholder"), "{why}");
-            assert!(why.contains(said), "{why}");
-            assert!(!why.contains("Search"), "the text came back out: {why}");
-            walked += 1;
-        }
-        assert_eq!(walked, 2);
-        // emptied: the placeholder is what an empty field reads as
-        assert_eq!(
-            ReadBack::of_fill("", shows_placeholder()),
-            ReadBack::verified("read")
-        );
-        // another placeholder: the value is the field's own text
-        let filled = FieldRead {
-            value: Some("Search".into()),
-            placeholder: Some("Find".into()),
-        };
-        assert_eq!(
-            ReadBack::of_fill("Search", Ok((filled, looked::Ended::Answered))),
-            ReadBack::verified("read")
-        );
     }
 
     #[test]

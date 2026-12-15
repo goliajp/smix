@@ -5,6 +5,7 @@
 package dev.smix.runner
 
 import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -168,6 +169,25 @@ class RunnerWireDecodeTest {
             RunnerWire.decodeInputText("""{"text":"x","method":"paste"}""")
         }
         assertEquals("method must be type or setText, not paste", e.message)
+    }
+
+    @Test
+    fun inputTextRefusesAReadIntervalOutsideOneToAThousand() {
+        fun interval(raw: String) = RunnerWire.decodeInputText("""{"text":"x","readIntervalMs":$raw}""").readIntervalMs
+        fun refusal(raw: String) = "readIntervalMs must be a whole number of milliseconds from 1 to 1000, not $raw"
+        assertEquals(100L, RunnerWire.decodeInputText("""{"text":"x"}""").readIntervalMs)
+        assertEquals(listOf(1L, 250L, 1000L), listOf("1", "250", "1000").map(::interval))
+        val refused = listOf("0", "-5", "5000", "\"100\"", "1.5")
+        val messages = refused.map { raw -> assertThrows(IllegalArgumentException::class.java) { interval(raw) }.message }
+        assertEquals(5, messages.size)
+        assertEquals(listOf(refusal("0"), refusal("-5"), refusal("5000"), refusal("100"), refusal("1.5")), messages)
+        val body = TypedRequest.decoded("""{"text":"x","readIntervalMs":0}""", RunnerWire::decodeInputText)
+        val bad = body as TypedRequest.Decoded.BadRequest
+        assertEquals(400, bad.status)
+        val json = JSONObject(bad.body)
+        assertEquals(listOf("bad_request", refusal("0")), listOf(json.getString("error"), json.getString("message")))
+        // the pair: the bound is taken as sent, the refusal is on the pause only
+        assertEquals(60_000L, RunnerWire.decodeInputText("""{"text":"x","readBoundMs":60000}""").readBoundMs)
     }
 
     @Test

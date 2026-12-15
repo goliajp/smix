@@ -14,6 +14,7 @@ DRIVER = "crates/smix-driver/src/looked/unverified.rs"
 VERIFIED = "crates/smix-cli/src/outcome/verified.rs"
 TARGET = "crates/smix-target/src/environment.rs"
 MCP = "crates/smix-mcp/src/read_back.rs"
+TYPED = "crates/smix-runner-wire/src/typed.rs"
 CLI = "crates/smix-cli/src/reads.rs"
 EXTRA = "crates/smix-sdk/src/source.rs"
 CAUSE = "crates/smix-error/src/cause.rs"
@@ -26,6 +27,7 @@ DEFS = {
     VERIFIED: "fn unread() { Unverified::Unread(x); }",
     TARGET: "fn unread() { ReadOutcome::Unread; }",
     MCP: "fn unread() { let x = (); }",
+    TYPED: "fn unread() { ReadOutcome::Unread; }",
 }
 MAPPING = """impl FailureCode {
     fn usual_cause(self) -> Cause {
@@ -59,7 +61,7 @@ class Fixture:
     def __init__(self, root):
         self.root = root
         self.assertions = 0
-        for script in (GATE, "_rust_production.py"):
+        for script in (GATE, "_read_back_ledger.py", "_rust_production.py"):
             destination = root / "scripts/dev" / script
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(DEV / script, destination)
@@ -130,7 +132,7 @@ def variants(case):
                 "    | ReadOutcome::Matched", "    | ReadOutcome::Differs => 0,", "}"))
     case.expect(1, "ReadOutcome::Unread belongs", lines=("ReadOutcome::Unread", "break;"))
     forward = "Unverified::differs(cause, read, words);"
-    case.expect(0, "constructor bodies left out: 5",
+    case.expect(0, "constructor bodies left out: 6",
                 files={DRIVER: DEFS[DRIVER] + f"\nfn differs() {{ {forward} }}"})
     case.expect(1, "site has no row (differs, carried)",
                 files={DRIVER: DEFS[DRIVER] + f"\nfn other() {{ {forward} }}"})

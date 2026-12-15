@@ -5,11 +5,12 @@
 //! is the same however long the reads took. A read back made once has no
 //! `lookedMs`.
 
-use super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email;
+use super::a_device_change_is_read_back::Host;
+use super::a_later_look_reads_what_a_command_set::{changed, emulator_settings, looks_after};
 use super::a_read_back_looks_until_the_bound::{looked_ms, popups, took_the_bound};
 use super::a_scope_is_taken_in_turn::machine;
 use super::an_act_is_read_back::{ok, result_of, window};
-use super::an_act_is_read_from_the_tree::field;
+use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
 use std::time::{Duration, Instant};
 
@@ -41,26 +42,35 @@ fn what_was_asked_read_at_a_later_look_says_how_long_it_looked() {
 }
 
 #[test]
-fn the_same_other_text_at_two_looks_says_how_long_it_looked() {
-    let m = machine("looked-settled");
-    let upper = ("/tree", field(serde_json::json!({ "value": "ADA" })));
-    let (port, _) = runner(&[upper, tap_lands_on_email()], ok());
-    let fill = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
-    let began = Instant::now();
-    let said = result_of(&m, &fill, port);
-    let took = began.elapsed();
+fn the_same_other_setting_at_two_looks_says_how_long_it_looked() {
+    let host = Host::new("looked-settled");
+    host.adb(&emulator_settings(
+        &host,
+        0,
+        "system.font_scale=1.0",
+        "system.font_scale=1.15",
+    ));
+    let (said, took) = changed(
+        &host,
+        &["sim", "settings", "--device", EMULATOR, "text-size=1.3"],
+    );
+    let asked = host.asked();
+    assert_eq!(
+        looks_after(&asked, "settings put system font_scale", "settings list"),
+        2,
+        "{asked:?}"
+    );
     assert_eq!(said["verified"], false, "{said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
     assert_eq!(
         said["why"],
-        "the field reads back 3 characters that are not the 3 typed, and read the same at two \
-         looks in a row",
+        "text-size was set to 1.3 and reads 1.15, and read the same at two looks in a row"
     );
     let looked = looked_ms(&said);
     assert!(
         looked >= Duration::from_millis(100) && looked <= took,
         "it says it looked for {looked:?} and returned after {took:?}: {said}"
     );
-    std::fs::remove_dir_all(&m).unwrap();
 }
 
 #[test]
@@ -96,10 +106,9 @@ fn a_read_back_made_once_says_no_time() {
 /// window list has the app, and says how long it waited.
 #[test]
 fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
-    use super::a_device_change_is_read_back::{APP, Host};
+    use super::a_device_change_is_read_back::APP;
     use super::a_failure_says_whose_it_is::emulator_with_a_notification;
     use super::a_recorded_runner_that_does_not_answer_is_said::{finished, recorded_on};
-    use super::every_command_answers_in_json::EMULATOR;
     let host = Host::new("looked-launch");
     host.adb(&format!(
         "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
@@ -137,7 +146,6 @@ pub(super) fn looks_again(said: &serde_json::Value) -> bool {
         | "sim accessibility"
         | "sim settings"
         | "sim notification tap"
-        | "fill"
         | "system-popup-action" => true,
         "runner down" => android,
         "sim orientation" => !android,

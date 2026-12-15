@@ -18,8 +18,16 @@ use smix_lease::{ProcIdentity, Resource};
 use std::path::Path;
 use std::process::Command;
 
-pub(super) const RESULT_KEYS: [&str; 7] =
-    ["after", "before", "device", "ok", "verb", "verified", "why"];
+pub(super) const RESULT_KEYS: [&str; 8] = [
+    "after",
+    "before",
+    "device",
+    "ok",
+    "readOutcome",
+    "verb",
+    "verified",
+    "why",
+];
 pub(super) use super::read_back_results::result_with;
 
 const LEFT_BEHIND: &str = "0C0C0C0C-1111-2222-3333-555555555555";

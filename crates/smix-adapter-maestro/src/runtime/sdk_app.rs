@@ -41,11 +41,11 @@ impl AppLike for App {
     async fn clear_user_defaults(&self, bundle_id: &str, keys: &[String]) -> Done {
         App::clear_user_defaults(self, bundle_id, keys).await
     }
-    async fn fill(&self, selector: &Selector, text: &str) -> Done {
-        App::fill(self, selector, text, smix_driver::TargetLook::usual()).await
+    async fn fill(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed {
+        App::fill_with(self, selector, text, ask, smix_driver::TargetLook::usual()).await
     }
-    async fn set_text(&self, selector: &Selector, text: &str) -> Done {
-        App::set_text(self, selector, text, TargetLook::usual()).await
+    async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed {
+        App::set_text_with(self, selector, text, ask, TargetLook::usual()).await
     }
     async fn press_key(&self, key: KeyName) -> Done {
         App::press_key(self, key).await
@@ -182,8 +182,8 @@ impl AppLike for App {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
         App::get_clipboard(self).await
     }
-    async fn paste_text(&self, text: Option<&str>) -> Done {
-        App::paste_text(self, text).await
+    async fn paste_text(&self, text: Option<&str>, ask: &smix_sdk::TypedAsk) -> Typed {
+        App::paste_text(self, text, ask).await
     }
     async fn copy_text_from(&self, selector: &Selector) -> Done {
         App::copy_text_from(self, selector, TargetLook::usual()).await

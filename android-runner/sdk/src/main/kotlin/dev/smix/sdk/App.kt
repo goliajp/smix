@@ -49,14 +49,25 @@ class App internal constructor(
     }
 
     /**
-     * Resolve [selector], tap to focus, then type [text]. Mirrors
-     * Swift `App.fill`. The field is looked for until [timeout] is over;
-     * `Duration.ZERO` looks once.
+     * Resolve [selector], tap to focus, then type [text]. The field is looked for
+     * until [timeout] is over. `Duration.ZERO` looks once.
+     *
+     * Pass [reads] when the field rewrites the typed text and set [secret] to
+     * keep the field contents out of failure details.
+     *
+     * The runner reports `ASSERTION_FAILED` when the field reads other text and
+     * `ELEMENT_NOT_FOUND` when it sees keyboard focus outside the tapped element.
      */
-    suspend fun fill(selector: Selector, text: String, timeout: Duration = TargetLook.usual) {
+    suspend fun fill(
+        selector: Selector,
+        text: String,
+        timeout: Duration = TargetLook.usual,
+        reads: String? = null,
+        secret: Boolean = false,
+    ) {
         val id = lookForFirst(selector, timeout)
         session.tapById(id)
-        session.inputText(text)
+        session.inputText(text, reads = reads, secret = secret, tappedId = id)
     }
 
     suspend fun pressKey(key: KeyName) {

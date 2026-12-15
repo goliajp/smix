@@ -65,6 +65,7 @@ mod read_outcome;
 mod schema;
 mod session;
 mod touch;
+pub mod typed;
 pub use diagnostic::*;
 pub use popups::*;
 pub use read_outcome::{ReadOutcome, ReadValue};

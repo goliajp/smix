@@ -53,6 +53,13 @@ impl Verified {
         }
     }
 
+    pub(crate) fn last_reads(&self) -> Option<&[ReadValue; 2]> {
+        match self {
+            Self::Matched(_) | Self::Differs(_) => None,
+            Self::Unread(unread) => unread.last_reads(),
+        }
+    }
+
     /// What was read as asked, or why it could not be verified.
     pub(crate) fn split(self) -> Result<Seen, Unverified> {
         match self {

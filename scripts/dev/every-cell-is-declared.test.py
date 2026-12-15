@@ -75,7 +75,12 @@ LOCATE = "crates/smix-driver/src/locate.rs"
 OCR_USERS = {"DragEnd", "TapOnTarget", "DoubleTapTarget", "LongPressTarget", "FillTarget", "AssertVisibleTarget"}
 ANCHOR_USERS = OCR_USERS - {"AssertVisibleTarget"}
 OCR_OF_ITS_OWN = {"SwipeOverTarget", "WaitVisibleTarget", "RunFlowGate", "ScrollTarget"}
-READ = {(s, "OcrText") for s in OCR_USERS | OCR_OF_ITS_OWN} | {(s, "AnchorRelative") for s in ANCHOR_USERS}
+LOOKUP_CELLS = {(s, "OcrText") for s in OCR_USERS} | {(s, "AnchorRelative") for s in ANCHOR_USERS}
+FILL_LOOKUP = {(s, f) for s, f in LOOKUP_CELLS if s == "FillTarget"}
+FILL_LOCALE = {("FillTarget", "LocalizedText")}
+READ = LOOKUP_CELLS | {(s, "OcrText") for s in OCR_OF_ITS_OWN} | FILL_LOCALE
+INPUT = f"{SRC}/runtime/steps/input.rs"
+TYPED_INTO = f"{SRC}/runtime/typed_into_mask.rs"
 
 # (what is taken out, file, the text, what stands there instead, the cells that must be named)
 BROKEN = [
@@ -86,11 +91,11 @@ BROKEN = [
     ("the lookup's ocr arm", LOCATE, "        Selector::OcrText {\n", "        Selector::Gone {\n",
      {(s, "OcrText") for s in OCR_USERS}),
     ("the one-target entry calling the pass", LOCATE, "    locate_all_for(p, [target], bound)\n", "    nothing()\n",
-     {(s, f) for s, f in READ if s in OCR_USERS - {"DragEnd"}}),
+     {(s, f) for s, f in LOOKUP_CELLS if s != "DragEnd"}),
     ("the gesture entry calling the shared loop", LOCATE, "locate_all(p, targets, bound, LocateAs::Gesture)",
-     "nothing()", {(s, f) for s, f in READ if s in OCR_USERS}),
+     "nothing()", LOOKUP_CELLS),
     ("the shared loop looking up each gesture target", LOCATE, "one(p, target, &mut tree, last).await",
-     "nothing()", {(s, f) for s, f in READ if s in OCR_USERS}),
+     "nothing()", LOOKUP_CELLS),
     ("the flow's app answering the ocr read", f"{SRC}/drag.rs", "self.0.find_by_text_ocr(text, locales).await", "Ok(None)",
      {(s, "OcrText") for s in OCR_USERS}),
     ("the production AppLike's ocr reply", f"{SRC}/runtime/sdk_app.rs",
@@ -103,8 +108,20 @@ BROKEN = [
      "return match None {", {("TapOnTarget", "OcrText")}),
     ("the tap's anchor branch", f"{SRC}/runtime/steps/tap.rs", "return match smix_driver::locate_for(&target, selector, look_for).await {",
      "return match nothing() {", {("TapOnTarget", "AnchorRelative")}),
-    ("the fill arm's way to its helper", f"{SRC}/runtime/steps/input.rs", "self.input_text(text, Some(&into), false).await",
-     "Ok(RunStepReport::Ok)", {("FillTarget", "OcrText"), ("FillTarget", "AnchorRelative")}),
+    ("the named input arm's way to its helper", INPUT, "Step::InputTextInto(args) => {\n                self.run_plain_input(",
+     "Step::InputTextInto(args) => {\n                nothing(", FILL_LOOKUP | FILL_LOCALE),
+    ("the set-text arm's way to its helper", INPUT, "Step::SetText(args) => {\n                self.run_plain_input(",
+     "Step::SetText(args) => {\n                nothing(", FILL_LOOKUP | FILL_LOCALE),
+    ("the secret input arm's way to its helper", INPUT, "self.input_text(&text, into.as_ref(), \"inputSecret\", args.set, ask, warnings)",
+     "nothing()", FILL_LOOKUP | FILL_LOCALE),
+    ("the secret input arm's prepared selector", INPUT, 'self.input_text(&text, into.as_ref(), "inputSecret"',
+     'self.input_text(&text, None, "inputSecret"', FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's named placement", TYPED_INTO, "self.place_then_target(into, verb).await?",
+     "smix_sdk::focused()", FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's selector passed to placement", TYPED_INTO, "self.place_then_target(into, verb).await?",
+     "self.place_then_target(None, verb).await?", FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's locale conversion", INPUT, "let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());",
+     "let into = selector.cloned();", FILL_LOCALE),
     ("the swipe's ocr read", f"{SRC}/placed.rs", ".find_by_text_ocr(ocr_text, locales)", ".nothing()",
      {("SwipeOverTarget", "OcrText")}),
     ("the wait's ocr reads", f"{SRC}/runtime/not_visible.rs", "self.app.find_by_text_ocr(", "nothing(",

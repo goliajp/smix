@@ -92,11 +92,21 @@ impl AppLike for SilentMockApp {
     ) -> Result<smix_driver::ScreenAtTouch, ExpectationFailure> {
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
-    async fn fill(&self, _: &Selector, _: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn fill(
+        &self,
+        _: &Selector,
+        _: &str,
+        _: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
-    async fn set_text(&self, _: &Selector, _: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn set_text(
+        &self,
+        _: &Selector,
+        _: &str,
+        _: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn press_key(&self, _: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
@@ -198,8 +208,12 @@ impl AppLike for SilentMockApp {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
         Ok(String::new())
     }
-    async fn paste_text(&self, _: Option<&str>) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn paste_text(
+        &self,
+        _: Option<&str>,
+        _: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn copy_text_from(&self, _: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())

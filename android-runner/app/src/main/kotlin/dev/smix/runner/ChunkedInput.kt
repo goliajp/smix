@@ -6,8 +6,6 @@
 
 package dev.smix.runner
 
-import org.json.JSONObject
-
 object ChunkedInput {
     /// What one chunk of text did to the field it was typed into.
     sealed class ChunkOutcome {
@@ -18,6 +16,10 @@ object ChunkedInput {
         /// characters of it arrived, all of them its last ones.
         data class MissingHead(val landed: Int) : ChunkOutcome()
         object Mismatch : ChunkOutcome()
+
+        /// Sent and not judged: the caller said what the field will read,
+        /// so the chunk is not held to the text typed.
+        object Sent : ChunkOutcome()
     }
 
     /// One read of the field that was typed into.
@@ -48,9 +50,12 @@ object ChunkedInput {
         data class FieldLeft(val held: String, val chunk: Int, val of: Int, val allSent: Boolean) :
             ChunkedResult()
 
-        /// Chunk `chunk` came up short and the field no longer has focus,
-        /// so typing its tail again would put it in whatever does.
-        data class FocusLeft(val held: String, val chunk: Int, val of: Int) : ChunkedResult()
+        /// The field no longer has focus after chunk `chunk`, so typing more would
+        /// put it in whatever does. `short`: the chunk came up short and that is
+        /// how it showed. Not `short`: no chunk is checked (the caller said what
+        /// the field will read) and the read after the chunk, with chunks still
+        /// to send, found the field without focus.
+        data class FocusLeft(val held: String, val chunk: Int, val of: Int, val short: Boolean) : ChunkedResult()
     }
 
     fun typeInChunks(
@@ -60,6 +65,7 @@ object ChunkedInput {
         chunkPoints: Int,
         retypes: Int,
         outOfTime: () -> Boolean,
+        judge: (base: String, after: String, chunk: String, masked: Boolean) -> ChunkOutcome = ::chunkOutcome,
         send: (erase: Int, sent: String, base: String, chunk: String) -> Reading,
     ): ChunkedResult {
         val chunks = inputChunks(text, chunkPoints)
@@ -81,13 +87,13 @@ object ChunkedInput {
                     return ChunkedResult.FieldLeft(seen, index, chunks.size, index == chunks.lastIndex)
                 }
                 seen = now.text
-                when (val outcome = chunkOutcome(base, now.text, chunk, masked)) {
+                when (val outcome = judge(base, now.text, chunk, masked)) {
                     ChunkOutcome.Landed -> {
                         held = now.text
                         break
                     }
                     is ChunkOutcome.MissingTail -> {
-                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size)
+                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = true)
                         if (tries == retypes) return ChunkedResult.Failed(now.text, index, chunks.size, tries)
                         tries++
                         retyped++
@@ -95,7 +101,7 @@ object ChunkedInput {
                         sent = outcome.rest
                     }
                     is ChunkOutcome.MissingHead -> {
-                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size)
+                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = true)
                         if (tries == retypes) return ChunkedResult.Failed(now.text, index, chunks.size, tries)
                         tries++
                         retyped++
@@ -103,11 +109,24 @@ object ChunkedInput {
                         sent = chunk
                     }
                     ChunkOutcome.Mismatch -> return ChunkedResult.Failed(now.text, index, chunks.size, tries)
+                    ChunkOutcome.Sent -> {
+                        // no short chunk shows that the focus left, so the read says it: the next
+                        // chunk would go into whatever holds the focus now
+                        if (!now.focused && index != chunks.lastIndex) {
+                            return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = false)
+                        }
+                        held = now.text
+                        break
+                    }
                 }
             }
         }
         return ChunkedResult.Done(held, chunks.size, retyped)
     }
+
+    // with reads no chunk is checked, so keys lost on the way are not typed again: they show as a field that differs
+    fun judgeFor(reads: String?): (String, String, String, Boolean) -> ChunkOutcome =
+        if (reads == null) ::chunkOutcome else { _, _, _, _ -> ChunkOutcome.Sent }
 
     /// `text` cut into pieces of at most `size` code points, never
     /// splitting a surrogate pair (a split pair is two characters nobody
@@ -183,33 +202,6 @@ object ChunkedInput {
     /// Times one chunk's missing tail is typed again before giving up.
     const val INPUT_CHUNK_RETYPES: Int = 3
 
-    /// The answer for a field that left the screen once everything had
-    /// been sent: the app took it and moved on, so there is nothing to
-    /// read it back from. Said as that — `readBack: unread` — rather
-    /// than as a field that holds nothing.
-    fun leftWithEverythingBody(
-        text: String,
-        before: String,
-        lastHeld: String,
-        masked: Boolean,
-        chunks: Int,
-        method: String? = null,
-    ): String {
-        val obj = JSONObject()
-            .put("ok", true)
-            .putOpt("method", method)
-            .put("status", "field_left")
-            .put("readBack", "unread")
-            .put("text", text)
-            .put("chunks", chunks)
-        if (masked) {
-            obj.put("beforeLength", before.length).put("lastReadLength", lastHeld.length)
-        } else {
-            obj.put("before", before).put("lastRead", lastHeld)
-        }
-        return obj.toString()
-    }
-
     /// What holds the input focus now, said only when it is not the
     /// field's own app — empty otherwise. An input method's own screen (a
     /// stylus introduction) or a system dialog that comes up while a field
@@ -226,20 +218,75 @@ object ChunkedInput {
     /// Why typing stopped part-way, for a field that went away or lost
     /// focus while text was still to be typed. Nothing more was sent in
     /// either case: `input text` goes where focus is, not to a node.
-    fun stoppedMessage(result: ChunkedResult, text: String, whichField: String, masked: Boolean): String {
+    /// With a masking field or a declared secret it gives lengths only.
+    /// A focus that left says whether a short chunk showed it.
+    fun stoppedMessage(result: ChunkedResult, text: String, whichField: String, masked: Boolean, secret: Boolean): String {
         val (held, chunk, of) = when (result) {
             is ChunkedResult.FieldLeft -> Triple(result.held, result.chunk, result.of)
             is ChunkedResult.FocusLeft -> Triple(result.held, result.chunk, result.of)
             else -> error("stoppedMessage is for a field that left or lost focus, not $result")
         }
-        val had = if (masked) "${held.length} character(s)" else "\"$held\""
-        val why = if (result is ChunkedResult.FieldLeft) {
-            "left the screen after chunk ${chunk + 1} of $of was sent"
-        } else {
-            "lost focus with chunk ${chunk + 1} of $of short"
+        val why = when {
+            result is ChunkedResult.FieldLeft -> "left the screen after chunk ${chunk + 1} of $of was sent"
+            (result as ChunkedResult.FocusLeft).short -> "lost focus with chunk ${chunk + 1} of $of short"
+            else -> "no longer had focus when it was read after chunk ${chunk + 1} of $of was sent"
         }
-        return "input-text: $whichField $why, typing \"${if (masked) "…" else text}\"; it held $had " +
-            "when last read. Nothing more was typed: the rest would have gone into whatever " +
-            "holds focus now, which is not this field."
+        val unchecked = if (result is ChunkedResult.FocusLeft && !result.short) {
+            " With reads no chunk is checked, so this does not say whether that chunk arrived whole."
+        } else {
+            ""
+        }
+        val (typing, had) = if (masked || secret) {
+            "${text.length} character(s)" to "${held.length} character(s)"
+        } else {
+            "\"$text\"" to "\"$held\""
+        }
+        return "input-text: $whichField $why, typing $typing; it held $had when last read.$unchecked " +
+            "Nothing more was typed: the rest would have gone into whatever holds focus now, which is not this field."
+    }
+
+    /// No editable field had focus once the wait of [boundMs] was over.
+    fun noFocusedFieldMessage(boundMs: Long): String =
+        "input-text: no editable field had focus after ${boundMs}ms. `input text` types into the focused " +
+            "field and there was none, so the characters would have gone nowhere while this reported success."
+
+    /// Why a chunk did not land: which chunk, how many times its tail was
+    /// typed again, and what the field held. With a masking field or a
+    /// declared secret it gives lengths only.
+    fun chunkMessage(
+        text: String,
+        whichField: String,
+        masked: Boolean,
+        secret: Boolean,
+        before: String,
+        now: String,
+        index: Int,
+        of: Int,
+        retries: Int,
+        keyboard: () -> String?,
+    ): String = if (masked || secret) {
+        "input-text: chunk ${index + 1} of $of did not land in " + (if (masked) "the masked field " else "the field ") +
+            "$whichField after $retries retype(s) of its missing tail: it went " +
+            "from ${before.length} to ${now.length} characters for ${text.length} " +
+            "typed. " + (
+                if (masked) {
+                    "A masked node reports its length and never its characters, " +
+                        "so the length is the only evidence there is, and it does not add up."
+                } else {
+                    "The text was declared a secret, so only lengths are said, and they do not add up."
+                }
+                )
+    } else {
+        "input-text: typed \"$text\" into $whichField in $of chunk(s); chunk " +
+            "${index + 1} did not land after $retries retype(s) of its missing " +
+            "tail. The field held \"$before\" and holds \"$now\". " +
+            (
+                TextEntry.composedByKeyboard(before, now, text)?.let {
+                    TextEntry.composedSentence(it, keyboard()).trimStart()
+                } ?: (
+                    "Characters are missing from the middle, or there are characters " +
+                        "this step did not type — neither is repaired by typing more."
+                    )
+                )
     }
 }

@@ -11,18 +11,12 @@ crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	
 crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	The keyboard remained visible at the end of the wait.
 crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	The key did not produce a readable change of focus.
 crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	A device button or back pressed as a key has no read-back, with or without a keyboard state.
+crates/smix-cli/src/act/commands.rs	unread	R	-	-	Verified::from(Unverified::still_changing(why, older, newer))	The field kept changing until the bound and both readings are reported.
+crates/smix-cli/src/act/commands.rs	unread	R	-	-	None => Verified::unread(why),	The runner did not obtain a judgeable field reading and explains why.
 crates/smix-cli/src/act/popups.rs	differs	D	device	ReadValue::flag(true)	verified = Verified::differs(smix_error::Cause::Device, ReadValue::flag(true), why);	The popup was read gone after the press and was listed again within 0.5 s.
 crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	The landing check found a missed target, accepted under the explicit warning switch.
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	The landing check could not establish where the touch landed.
 crates/smix-cli/src/act/read_back.rs	unread	by-design	-	-	Verified::unread(	OCR found a text frame without an element in the accessibility tree.
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the field could not be read after typing: {}
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	nothing matches {selector} after typing, so the field could not be read
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread("the field has no value the tree can read"),	the field has no value the tree can read
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(empty)	The field contained only its placeholder after empty text was typed.
-crates/smix-cli/src/act/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(0)	Unverified::as_it_ended(	The field contained only its placeholder after nonempty text was typed.
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	what {selector} matches after typing is not an input field ({}), so what the field holds was not compared
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the field hides what it holds: it reads back as {read} dots after {wanted} characters were typed
-crates/smix-cli/src/act/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(read)	Unverified::as_it_ended(	the field reads back {read} characters that are not the {wanted} typed,
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the popups could not be listed before the button was pressed, so the popup's leaving cannot be told: {}
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the popups could not be listed after the button was pressed: {}
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	None => Verified::unread(format!(	{pressed} was not in the list read before the press, so its leaving cannot be told
@@ -219,6 +213,7 @@ crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/wind
 crates/smix-cli/src/window_cmd.rs	unread	R	-	-	(Ok(()), None) => Verified::unread(	the runner did not say whether the window it read is, in pixels, the size it set
 crates/smix-driver/src/key_read.rs	unread	R	-	-	Some(other) => Err(Unverified::unread(format!(	the runner did not see the screen change after the back press: it settled by {other}
 crates/smix-driver/src/key_read.rs	unread	R	-	-	None => Err(Unverified::unread(	the runner did not say what it saw after the back press
+crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	a field reads other text than was typed or was to be read
 crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	A chain fell through to a point, without an element for a landing check.
 crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	Nothing was bound to release. A matched result may cover such no-op releases later.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))	A swipe names no target to read back.
@@ -229,11 +224,8 @@ crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(
 crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	The key has no readable focus result on this platform.
 crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	the touch missed: {what}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	The landing check could not establish where the touch landed.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	return Self::unread(format!("the field could not be read after the fill: {e}"));	the field could not be read after the fill: {e}
-crates/smix-mcp/src/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(0)	return Unverified::as_it_ended(	the field reads back its placeholder, as an empty field does, where {typed_len} were typed
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread("the field has no value in the tree to read back"),	the field has no value in the tree to read back
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Self::unread(format!(	the field shows its value masked ({read_len} characters, {typed_len} typed), so the text cannot be compared
-crates/smix-mcp/src/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(read_len)	Unverified::as_it_ended(	the field reads back {read_len} characters that are not the ones typed, or where {typed_len} were typed
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	The field still changed at the bound and the last two readings are known.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	The runner did not report a judgeable reading of the field.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(Err(e), _) => Self::unread(format!(	the simulator's running apps could not be read: {e}
 crates/smix-mcp/src/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	(Ok(false), true) => Self::differs(	{bundle} is not among the simulator's running apps after the launch
 crates/smix-mcp/src/read_back.rs	differs	D	device	ReadValue::flag(true)	(Ok(true), false) => Self::differs(	{bundle} is still among the simulator's running apps

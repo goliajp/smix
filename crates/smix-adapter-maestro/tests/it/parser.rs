@@ -2756,7 +2756,9 @@ fn press_key_with_a_plus_is_a_combination() {
 #[test]
 fn input_text_takes_a_secret_by_name() {
     match only_step("- inputText: { secret: E2E_PASSWORD }\n") {
-        Step::InputSecret(smix_adapter_maestro::InputSecretArgs { selector, env, set }) => {
+        Step::InputSecret(smix_adapter_maestro::InputSecretArgs {
+            selector, env, set, ..
+        }) => {
             assert_eq!((selector, env.as_str(), set), (None, "E2E_PASSWORD", false));
         }
         other => panic!("{other:?}"),

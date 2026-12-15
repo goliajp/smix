@@ -27,62 +27,78 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
         Value::Mapping(map) if map.contains_key(Value::String("secret".into())) => {
             parse_input_secret(map)
         }
-        Value::Mapping(map) => {
-            let text =
-                opt_str(map, "inputText", "text")?.ok_or_else(|| ParseError::InvalidValue {
-                    field: "inputText".into(),
-                    reason: "mapping form requires `text:` (what to type) or `secret:` \
-                             (the environment variable holding it)"
-                        .into(),
-                })?;
-            // Everything but `text:` names the target, and `text:` is
-            // the value — which is why this used to accept `id:` and
-            // nothing else. The narrow rule was right about the
-            // ambiguity and wrong about the remedy: a field addressed
-            // by label, role, OCR or a fallback chain simply could not
-            // be typed into, and the verb table said otherwise.
-            let set = input_method(map)?;
-            let mut target = serde_norway::Mapping::new();
-            for (key, value) in map {
-                if matches!(key.as_str(), Some("text" | "method")) {
-                    continue;
-                }
-                target.insert(key.clone(), value.clone());
-            }
-            if set {
-                // Setting needs no target: without one it goes to the
-                // focused field, as the scalar form types there.
-                let selector = if target.is_empty() {
-                    None
-                } else {
-                    Some(selector_from_map(&target, "inputText")?)
-                };
-                return Ok(Step::SetText(crate::SetTextArgs {
-                    selector,
-                    text: text.to_string(),
-                }));
-            }
-            if target.is_empty() {
-                return Err(ParseError::InvalidValue {
-                    field: "inputText".into(),
-                    reason: "mapping form needs a target beside `text:` — `id:`, \
-                             `label:`, `role:`, `ocrText:` or a `fallback:` chain. \
-                             For the focused field use the scalar form. (`text:` \
-                             is what to type here, so it cannot also name the \
-                             element.)"
-                        .into(),
-                });
-            }
-            Ok(Step::InputTextInto(crate::InputTextIntoArgs {
-                selector: selector_from_map(&target, "inputText")?,
-                text: text.to_string(),
-            }))
-        }
+        Value::Mapping(map) => parse_input_mapping(map),
         other => Err(ParseError::InvalidValue {
             field: "inputText".into(),
             reason: format!("expected scalar or {{id, text}} mapping, got {other:?}"),
         }),
     }
+}
+
+fn parse_input_mapping(map: &serde_norway::Mapping) -> Result<Step, ParseError> {
+    needs_its_form(map, "inputText", &[("secret", &["readsSecret"])])?;
+    let text =
+        typing_scalar(map, "inputText", "text")?.ok_or_else(|| ParseError::InvalidValue {
+            field: "inputText".into(),
+            reason: "mapping form requires `text:` (what to type) or `secret:` \
+                 (the environment variable holding it)"
+                .into(),
+        })?;
+    let reads = typing_scalar(map, "inputText", "reads")?;
+    let set = input_method(map)?;
+    let selector = typing_selector(map, &["text", "method", "reads"])?;
+    if set {
+        return Ok(Step::SetText(crate::SetTextArgs {
+            selector,
+            text,
+            reads,
+        }));
+    }
+    let selector = match selector {
+        Some(selector) => selector,
+        None if reads.is_some() => smix_sdk::focused(),
+        None => {
+            return Err(ParseError::InvalidValue {
+                field: "inputText".into(),
+                reason: "mapping form needs a target beside `text:` — `id:`, \
+                         `label:`, `role:`, `ocrText:` or a `fallback:` chain. \
+                         For the focused field use the scalar form. (`text:` \
+                         is what to type here, so it cannot also name the \
+                         element.)"
+                    .into(),
+            });
+        }
+    };
+    Ok(Step::InputTextInto(crate::InputTextIntoArgs {
+        selector,
+        text,
+        reads,
+    }))
+}
+
+fn typing_scalar(
+    map: &serde_norway::Mapping,
+    verb: &str,
+    key: &str,
+) -> Result<Option<String>, ParseError> {
+    match get_spelled(map, key) {
+        Some(Value::Number(n)) => Ok(Some(n.to_string())),
+        _ => Ok(opt_str(map, verb, key)?.map(str::to_string)),
+    }
+}
+
+fn typing_selector(
+    map: &serde_norway::Mapping,
+    own_keys: &[&str],
+) -> Result<Option<Selector>, ParseError> {
+    let target: serde_norway::Mapping = map
+        .iter()
+        .filter(|(key, _)| !key.as_str().is_some_and(|s| own_keys.contains(&s)))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    (!target.is_empty())
+        .then(|| selector_from_map(&target, "inputText"))
+        .transpose()
 }
 
 /// `inputText: { secret: ENV, id: …?, method: setText? }`: the value is
@@ -96,35 +112,40 @@ pub(crate) fn parse_input_secret(map: &serde_norway::Mapping) -> Result<Step, Pa
                 .into(),
         });
     }
-    let env = map
-        .get(Value::String("secret".into()))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-        .ok_or_else(|| ParseError::InvalidValue {
-            field: "inputText.secret".into(),
-            reason: "expected the name of an environment variable, like E2E_PASSWORD — \
-                     the value itself is never written in a flow"
+    if map.contains_key(Value::String("reads".into())) {
+        return Err(ParseError::InvalidValue {
+            field: "inputText.reads".into(),
+            reason: "the field's reading is a secret too: name its variable with readsSecret"
                 .into(),
-        })?
-        .to_string();
-    let set = input_method(map)?;
-    let mut target = serde_norway::Mapping::new();
-    for (key, value) in map {
-        if matches!(key.as_str(), Some("secret" | "method")) {
-            continue;
-        }
-        target.insert(key.clone(), value.clone());
+        });
     }
-    let selector = if target.is_empty() {
-        None
-    } else {
-        Some(selector_from_map(&target, "inputText")?)
-    };
+    let env = typing_env(map, "secret")?
+        .ok_or_else(|| ParseError::MissingField("inputText.secret".into()))?;
+    let reads_secret = typing_env(map, "readsSecret")?;
+    let set = input_method(map)?;
+    let selector = typing_selector(map, &["secret", "method", "readsSecret"])?;
     Ok(Step::InputSecret(crate::InputSecretArgs {
         selector,
         env,
+        reads_secret,
         set,
     }))
+}
+
+fn typing_env(map: &serde_norway::Mapping, key: &str) -> Result<Option<String>, ParseError> {
+    let Some(value) = map.get(Value::String(key.into())) else {
+        return Ok(None);
+    };
+    value
+        .as_str()
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        .map(|s| Some(s.to_string()))
+        .ok_or_else(|| ParseError::InvalidValue {
+            field: format!("inputText.{key}"),
+            reason: "expected the name of an environment variable, like E2E_PASSWORD — \
+                     the value itself is never written in a flow"
+                .into(),
+        })
 }
 
 /// Whether `inputText`'s `method:` asks for the text to be set rather
@@ -207,20 +228,30 @@ pub(crate) fn parse_set_clipboard(v: &Value) -> Result<Step, ParseError> {
     }
 }
 
-// PasteText has two forms: bare `- pasteText` (None) and
-// `pasteText: "literal"` (Some). The literal may contain `${expr}`
-// templates, which the runtime's expand_template handles.
 pub(crate) fn parse_paste_text(v: &Value) -> Result<Step, ParseError> {
-    match v {
-        Value::Null => Ok(Step::PasteText(crate::PasteTextArgs { text: None })),
-        Value::String(s) => Ok(Step::PasteText(crate::PasteTextArgs {
-            text: Some(s.clone()),
-        })),
-        other => Err(ParseError::InvalidValue {
-            field: "pasteText".into(),
-            reason: format!("expected null or string, got {other:?}"),
-        }),
-    }
+    let (text, reads) = match v {
+        Value::Null => (None, None),
+        Value::String(s) => (Some(s.clone()), None),
+        Value::Mapping(map) => (
+            Some(
+                typing_scalar(map, "pasteText", "text")?
+                    .ok_or_else(|| ParseError::MissingField("pasteText.text".into()))?,
+            ),
+            Some(
+                typing_scalar(map, "pasteText", "reads")?
+                    .ok_or_else(|| ParseError::MissingField("pasteText.reads".into()))?,
+            ),
+        ),
+        other => {
+            return Err(ParseError::InvalidValue {
+                field: "pasteText".into(),
+                reason: format!(
+                    "expected null, a string, or a {{text, reads}} mapping, got {other:?}"
+                ),
+            });
+        }
+    };
+    Ok(Step::PasteText(crate::PasteTextArgs { text, reads }))
 }
 
 // CopyTextFrom uses the same selector-extraction pattern as

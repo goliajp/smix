@@ -5,39 +5,100 @@ package dev.smix.sdk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.smix.DriveException
+import uniffi.smix.TypedReadFfi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class AppFillPressKeyMockTest {
+    private val usernameSelector = Selector.Text(Pattern.Literal("Username"))
 
     @Test
-    fun fillTapsByIdThenInputsText() = runBlocking {
-        val field = A11yNode(
-            rawType = "textField",
-            role = A11yRole.TEXT_FIELD,
-            identifier = "input-username",
-            label = "Username",
-            bounds = Rect(50.0, 200.0, 200.0, 40.0),
-            enabled = true,
-            visible = true,
-        )
-        val tree = A11yNode(
-            rawType = "other",
-            bounds = Rect(0.0, 0.0, 393.0, 852.0),
-            visible = true,
-            children = listOf(field),
-        )
+    fun fillReturnsOnMatchedWithDefaultReadArguments() = runBlocking {
         val session = MockSession()
-        val resolver = MockSelectorResolver().apply {
-            registerHit("""{"id":"input-username"}""", "input-username")
-        }
-        val app = mockApp(tree = tree, session = session, resolver = resolver)
+        val app = appWithUsernameField(session)
 
-        app.fill(Selector.Id("input-username"), "alice")
+        app.fill(usernameSelector, "alice")
 
-        // tap-to-focus by resolved id, then a single inputText
         assertEquals(listOf("input-username"), session.tapByIdCalls)
-        assertEquals(listOf("alice"), session.inputTextCalls)
+        val call = session.inputTextCalls.single()
+        assertEquals("alice", call.text)
+        assertNull(call.reads)
+        assertFalse(call.secret)
+    }
+
+    @Test
+    fun fillReturnsOnUnread() = runBlocking {
+        val read = TypedReadFfi(
+            readOutcome = "unread",
+            why = "The field left before it could be read.",
+            beforeChars = null,
+            afterChars = null,
+            masked = null,
+            warning = null,
+            focusJudged = "in",
+        )
+        val session = MockSession(inputTextResult = Result.success(read))
+        val app = appWithUsernameField(session)
+
+        app.fill(usernameSelector, "alice")
+
+        assertEquals("alice", session.inputTextCalls.single().text)
+    }
+
+    @Test
+    fun fillThrowsAssertionFailedWithRunnerDetailOnDiffers() = runBlocking {
+        val detail = "Expected the field to read alice, but it read ALICE."
+        val failure = DriveException.Transport(detail, "ASSERTION_FAILED", "app", null)
+        val app = appWithUsernameField(MockSession(inputTextResult = Result.failure(failure)))
+
+        try {
+            app.fill(usernameSelector, "alice")
+            fail("fill must throw when the field reads other text")
+        } catch (e: DriveException.Transport) {
+            assertEquals("ASSERTION_FAILED", e.code)
+            assertEquals(detail, e.detail)
+        }
+    }
+
+    @Test
+    fun fillForwardsExplicitReadsAndSecret() = runBlocking {
+        val session = MockSession()
+        val app = appWithUsernameField(session)
+
+        app.fill(usernameSelector, "alice", reads = "ALICE", secret = true)
+
+        val call = session.inputTextCalls.single()
+        assertEquals("alice", call.text)
+        assertEquals("ALICE", call.reads)
+        assertTrue(call.secret)
+    }
+
+    @Test
+    fun fillForwardsTheExactNonEmptyTappedId() = runBlocking {
+        val session = MockSession()
+        val app = appWithUsernameField(session)
+
+        app.fill(usernameSelector, "alice")
+
+        val tappedId = session.tapByIdCalls.single()
+        assertTrue(tappedId.isNotEmpty())
+        assertEquals(tappedId, session.inputTextCalls.single().tappedId)
+    }
+
+    @Test
+    fun fillThrowsElementNotFoundOnFocusRefusal() = runBlocking {
+        val failure = DriveException.Transport(
+            "Keyboard focus stayed on other-field.", "ELEMENT_NOT_FOUND", "flow", null,
+        )
+        val app = appWithUsernameField(MockSession(inputTextResult = Result.failure(failure)))
+
+        try {
+            app.fill(usernameSelector, "alice")
+            fail("fill must throw when the runner refuses to type outside the tapped element")
+        } catch (e: DriveException.Transport) {
+            assertEquals("ELEMENT_NOT_FOUND", e.code)
+        }
     }
 
     @Test
@@ -53,7 +114,7 @@ class AppFillPressKeyMockTest {
         }
         assertEquals(1, resolver.calls)
         assertEquals(emptyList<String>(), session.tapByIdCalls)
-        assertEquals(emptyList<String>(), session.inputTextCalls)
+        assertTrue(session.inputTextCalls.isEmpty())
     }
 
     @Test
@@ -66,7 +127,7 @@ class AppFillPressKeyMockTest {
 
         assertEquals(3, resolver.calls)
         assertEquals(listOf("late"), session.tapByIdCalls)
-        assertEquals(listOf("alice"), session.inputTextCalls)
+        assertEquals("alice", session.inputTextCalls.single().text)
     }
 
     @Test
@@ -136,5 +197,22 @@ class AppFillPressKeyMockTest {
             "tapById must NOT fire on resolve failure",
             session.tapByIdCalls.isEmpty(),
         )
+    }
+
+    private fun appWithUsernameField(session: MockSession): App {
+        val field = A11yNode(
+            rawType = "textField",
+            role = A11yRole.TEXT_FIELD,
+            identifier = "input-username",
+            label = "Username",
+            bounds = Rect(50.0, 200.0, 200.0, 40.0),
+            enabled = true,
+            visible = true,
+        )
+        val tree = MockDriver.emptyTree().copy(children = listOf(field))
+        val resolver = MockSelectorResolver().apply {
+            registerHit(encodeSelectorJson(usernameSelector), "input-username")
+        }
+        return mockApp(tree = tree, session = session, resolver = resolver)
     }
 }

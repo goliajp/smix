@@ -10,8 +10,6 @@ struct RunnerActions {
     { req, scope in
       // Per-request target-app rebind.
       let app = await resolveApp()
-      // Tap navigates / changes focus; invalidate keyboard cache.
-      invalidateKeyboardFocus()
       return SmixRunnerUITests.tapElement(on: app, request: req, scope: scope, cachedAppFrame: cachedAppFrame)
     }
   }
@@ -44,17 +42,16 @@ struct RunnerActions {
     // give it focus, then submits the string to the daemon; with no
     // matching element it answers not found and types nothing.
   var fillHandler: SmixRunnerServer.FillHandler {
-    { selectorText, text, scope, dispatch, clearFirst, typingFrequency in
+    { request, scope, dispatch in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixFill(on: app, selectorText: selectorText, text: text, scope: scope,
-                            dispatch: dispatch, clearFirst: clearFirst, typingFrequency: typingFrequency)
+      return await smixFill(on: app, request: request, scope: scope, dispatch: dispatch)
     }
   }
 
   var clearHandler: SmixRunnerServer.ClearHandler {
-    { selectorText, scope in
+    { request, scope in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixClear(on: app, selectorText: selectorText, scope: scope)
+      return await smixClear(on: app, request: request, scope: scope)
     }
   }
 

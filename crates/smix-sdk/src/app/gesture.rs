@@ -132,7 +132,11 @@ impl App {
     /// implicitly rely on (literal form writes clipboard so the post-flow
     /// pasteboard mirrors the typed text — same as native "paste from
     /// clipboard" UX).
-    pub async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure> {
+    pub async fn paste_text(
+        &self,
+        text: Option<&str>,
+        ask: &smix_driver::TypedAsk,
+    ) -> Result<smix_driver::TypedRead, ExpectationFailure> {
         let to_type = match text {
             Some(t) => {
                 self.set_clipboard(t).await?;
@@ -140,7 +144,8 @@ impl App {
             }
             None => self.get_clipboard().await?,
         };
-        self.fill(&focused(), &to_type, Duration::ZERO).await
+        self.fill_with(&focused(), &to_type, ask, Duration::ZERO)
+            .await
     }
 
     /// Double-tap an element. Maps to maestro yaml

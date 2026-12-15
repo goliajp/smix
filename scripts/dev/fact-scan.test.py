@@ -106,6 +106,48 @@ def tool_case(name, claimed, want_agree):
     return True
 
 
+def apart_cases():
+    wire = "docs/ai-guide/wire-format.md"
+    cli = "docs/ai-guide/05-cli.md"
+    actions = "docs/ai-guide/04-actions.md"
+    parity = "docs/ai-guide/verb-parity.md"
+    read = "crates/smix-runner-client/src/route_limits.rs"
+    android = "android-runner/app/src/androidTest/kotlin/dev/smix/runner/TapRoutes.kt"
+    swift = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
+    files = {
+        wire: "The field read what was asked at two reads in a row, 100 ms apart.\n",
+        cli: "The runner verifies the result when two consecutive\nreads 100 ms apart agree.\n",
+        actions: ("- Two touches, 80ms apart on iOS, ~150ms on Android.\n"
+                  "- Startup can take ~270ms on Android.\n"
+                  "- Two reads 100 ms apart on iOS, ~100ms on Android.\n"),
+        parity: "| iOS sends both touches 80 ms apart; Android two clicks 150 ms apart |\n",
+        read: "pub const TYPED_READ_REST_MS: u64 = 100;\n",
+        android: "Thread.sleep(150)\nval second = input.press(px, py)\n",
+        swift: "let defaultIntervalMs: Int = 80\n",
+    }
+
+    def pins(mod):
+        return [pin for pin in mod.PINS if pin[:2] == ("apart", "ms")]
+
+    ok = case("the two tap intervals and the field reads use their own source",
+              files, pins, None)
+    ok &= case("wire and CLI read claims cannot borrow the tap interval",
+               files | {wire: files[wire].replace("100", "150"),
+                        cli: files[cli].replace("100", "150")}, pins,
+               [f"{wire}:1: states `apart 150 ms`, {read} says ['100']",
+                f"{cli}:2: states `apart 150 ms`, {read} says ['100']"])
+    ok &= case("tap intervals cannot borrow another platform's delay",
+               files | {parity: "| iOS two touches 150 ms apart; Android two clicks 80 ms apart |\n",
+                        actions: files[actions].replace("80ms", "150ms")}, pins,
+               [f"{parity}:1: states `apart 150 ms`, {swift} says ['80']",
+                f"{parity}:1: states `apart 80 ms`, {android} says ['150']",
+                f"{actions}:1: states `apart 150 ms`, {swift} says ['80']"])
+    ok &= case("an abbreviated second tap interval is still checked",
+               files | {actions: files[actions].replace("~150ms", "~80ms")}, pins,
+               [f"{actions}:1: states `apart 80 ms`, {android} says ['150']"])
+    return ok
+
+
 def main():
     ok = True
     good_src = 'pub const IOS_UP_TIMEOUT_SECS: u64 = 300;\n'
@@ -127,6 +169,7 @@ def main():
                {DOC: CLAIM, RUNTIME: moved},
                lambda m: [runtime_pin(m)],
                [f"{DOC}:1", "default 300 s", "400"])
+    ok &= apart_cases()
     ok &= tool_case("tools split across the server's files, counted whole", 3, True)
     ok &= tool_case("a claim that counts only main.rs", 1, False)
     print("=== fact-scan.test:", "PASS" if ok else "FAIL", "===")

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// What typing into a field read back, or the failure it is.
+pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
+
 /// Subset of [`smix_sdk::App`] needed by [`Adapter::run`]. The blanket
 /// impl below forwards 1:1 to the real `App`; mock impls in tests
 /// substitute capturing recorders for unit isolation.
@@ -53,10 +56,10 @@ pub trait AppLike: Send + Sync {
     /// Eval JS via fixture-side WKWebView bridge.
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure>;
     /// Type text into the matched field. Mirrors [`App::fill`].
-    async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure>;
+    async fn fill(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
     /// Put text in the matched field without the keyboard. Mirrors
     /// [`App::set_text`].
-    async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure>;
+    async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
     /// Press a hardware / IME key. Mirrors [`App::press_key`].
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;
     /// Press a key with modifiers held. Mirrors [`App::press_key_combo`].
@@ -252,7 +255,7 @@ pub trait AppLike: Send + Sync {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure>;
     /// Paste into focused field. `None` reads clipboard first.
     /// Mirrors [`App::paste_text`].
-    async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure>;
+    async fn paste_text(&self, text: Option<&str>, ask: &smix_sdk::TypedAsk) -> Typed;
     /// Copy matched element's text content to device pasteboard.
     /// Mirrors [`App::copy_text_from`].
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
@@ -358,9 +361,8 @@ pub trait AppLike: Send + Sync {
     async fn start_recording(&self, path: &str) -> Result<(), ExpectationFailure>;
     /// Stop active recording. Mirrors [`App::stop_recording`].
     async fn stop_recording(&self) -> Result<(), ExpectationFailure>;
-    /// Visual regression assertion. Mirrors
-    /// [`App::assert_screenshot`]. Outcome distinguishes auto-record
-    /// (first run) from diff-matched (steady state).
+    /// Visual regression assertion. Mirrors [`App::assert_screenshot`]. Outcome
+    /// distinguishes auto-record (first run) from diff-matched (steady state).
     async fn assert_screenshot(
         &self,
         check: &smix_sdk::ScreenshotCheck<'_>,

@@ -323,22 +323,44 @@ display's rotation reads otherwise: the display read rotation 1 and did not
 stay there: it reads 0 (asked for 1)`, followed by what the app in front
 asks for. A verified turn therefore takes at least 0.5 s.
 
-`fill` reads a field that may keep other text than the text typed for
-good: one that reformats a number, turns letters to capitals or cuts the
-text short. Its read-back goes on for those 3 s only while the text is
-still on its way (the field reads empty, its placeholder, or the beginning
-of the text typed) or while two reads in a row differ. Two reads in a row
-of the same other text are the answer: `verified: false` 0.1 s after the
-first read, and `why` says `the field reads back N characters that are not
-the M typed, and read the same at two looks in a row`, without the 3 s.
-The text a field held before the fill is not read, so a field that shows
-its earlier text at both reads and takes the text typed after them is
-answered the same way. A field that hides its text, or a match that is not
-an input field, is answered at the first read. The text typed is the
-answer at the second read in a row that reads it, 0.1 s after the first: a
-field that shows the text typed at one read and other text at the next (an
-input whose app writes its own value back) is read on under the same
-rules, and is not verified on that one read.
+`fill` reads the focused field before the keys, after any clear, and
+again after typing. For a named field it checks for the typed text after
+replacement. For `focused` it checks for the previous text with the new
+text entered once. Use `--reads` or `--reads-env` to supply the
+expected replacement or insertion when an app reformats the text.
+A masking field is checked by length. Two consecutive reads 100 ms apart
+that match the expected value give `verified: true`. Two consecutive reads of the same other
+value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
+message shows what a plain field read or the length of a masking field.
+On Android, supplying the expected reading disables the per-chunk
+checks. Keys dropped by a keyboard that has just started after a clear
+are never sent again and can leave a field that fails this check.
+
+For `fill`, `verified: false` means there was no judgeable reading. The
+field may supply no value, leave the screen or lose focus. If it is
+still changing after 3 s, the result gives the last two readings. An
+older runner gives a warning and leaves the readings unknown. An empty
+iOS field reads its placeholder, so text equal to the placeholder
+cannot be told from nothing typed. Type other text or read the field
+yourself. On iOS, a field without an accessibility identifier is
+identified by type and frame, marked `identifiedBy: "typeAndFrame"`
+with low confidence. Android reads the editable node and reports
+`identifiedBy: "node"`.
+
+A named fill tells the runner what it tapped. The runner accepts
+keyboard focus in the tapped element, under it in the tree, or drawn
+inside its bounds. If the focus stays elsewhere for 6 s, it refuses
+with `ELEMENT_NOT_FOUND` before any key and says where the focus is.
+The runner also refuses if there is no editable focus or other usable
+way to type. When it can type but cannot judge where the focus is, it
+describes that in `warning` on verification or at the start of `why`
+when it cannot verify. For example, the tapped element may have no
+identifier, label or text to look up. `focusJudged` is `in` or `inBox`
+when the focus is where the tap went. Its other values are
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`.
+The key is absent for `focused` or with `--force-key-events`. An older
+runner can also leave it out. On Android `fill`, `fill --set-text` and clear
+prefer an input field over other selector matches, as on iOS.
 
 `sim settings`, `sim accessibility` and `sim locale` read the same way a
 setting the device may keep at another value than the one set, a size it
@@ -400,7 +422,7 @@ still says the runner reads the device as asked.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the selector, resolved again after typing, matches a node that holds the text typed, at two reads in a row 0.1 s apart. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two matching reads of other text fail. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
@@ -2850,6 +2872,16 @@ as a flag, the way the MCP tools name it: `smix tap --text OK` is
 `smix tap text:OK`, and `--id`, `--label`, `--role`, `--ocr-text` likewise.
 On `fill`, `--text` stays the text to type. A selector given both ways, or
 two flags, is refused.
+
+For `fill`, `--text` supplies literal keystrokes and `--text-env NAME`
+takes them from an environment variable. If a field formats its input,
+give the expected reading with `--reads`, or with `--reads-env NAME`
+to keep it off the command line. For example, use
+`smix fill id:phone --text 5551234 --reads 555-1234`.
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Use `--text-env` for a password in a plain field, even when
+supplying `--reads`. Either environment flag declares the reading secret.
 
 The value is taken as the shell passes it, character for character. A
 text or label over several lines needs a real line break in it, which

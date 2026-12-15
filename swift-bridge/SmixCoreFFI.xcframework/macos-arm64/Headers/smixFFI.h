@@ -320,7 +320,7 @@ RustBuffer uniffi_smix_ffi_fn_method_smixsession_id(uint64_t ptr, RustCallStatus
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_INPUT_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_INPUT_TEXT
-uint64_t uniffi_smix_ffi_fn_method_smixsession_input_text(uint64_t ptr, RustBuffer text, RustBuffer cancel
+uint64_t uniffi_smix_ffi_fn_method_smixsession_input_text(uint64_t ptr, RustBuffer text, RustBuffer reads, int8_t secret, RustBuffer tapped_id, RustBuffer cancel
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_LAUNCH_APP

@@ -242,7 +242,18 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
     let focused = smix_selector::Selector::Focused {
         focused: smix_selector::True(true),
     };
-    said.push(driver.fill(&focused, "a", None, false).await.unwrap_err());
+    said.push(
+        driver
+            .fill(
+                &focused,
+                "a",
+                &smix_driver::TypedAsk::default(),
+                None,
+                false,
+            )
+            .await
+            .unwrap_err(),
+    );
     for failure in &said {
         assert_eq!(failure.code, FailureCode::DriverError);
         let hint = failure.hint.as_deref().expect("a hint");

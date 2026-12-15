@@ -1,13 +1,20 @@
-use super::{ClearTextRes, HttpRunnerClient, RunnerTransportError};
+use super::typed_answer::TypedAnswer;
+use super::{HttpRunnerClient, RunnerTransportError};
 
-fn res(ok: Option<bool>, status: Option<&str>) -> ClearTextRes {
-    ClearTextRes {
+fn res(ok: Option<bool>, status: Option<&str>) -> TypedAnswer {
+    TypedAnswer {
         ok,
         status: status.map(str::to_string),
         method: Some("set-text".into()),
-        saw: None,
-        held: None,
+        ..TypedAnswer::default()
     }
+}
+
+fn method(r: TypedAnswer) -> String {
+    HttpRunnerClient::clear_text_verdict(r)
+        .unwrap()
+        .method
+        .unwrap()
 }
 
 #[test]
@@ -30,16 +37,62 @@ fn a_route_that_ran_out_of_time_says_where() {
 }
 
 #[test]
-fn a_field_left_holding_text_says_how_much() {
-    let mut r = res(Some(false), Some("field_not_empty"));
-    r.held = Some(4);
-    match HttpRunnerClient::clear_text_verdict(r) {
-        Err(RunnerTransportError::RefusedNaming { kind, saw, .. }) => {
-            assert_eq!(kind, "field_not_empty");
-            assert!(saw.contains("4"), "{saw}");
-        }
-        other => panic!("expected the reason named, got {other:?}"),
+fn a_field_left_full_or_a_focus_elsewhere_is_handed_to_the_driver() {
+    // both are answers about the field the driver reads; refusing them
+    // here made the focus refusal a transport error
+    let mut full = res(Some(false), Some("field_not_empty"));
+    full.error = Some("field_not_empty".into());
+    full.held = Some(4);
+    let answer = HttpRunnerClient::clear_text_verdict(full).expect("handed on");
+    assert_eq!(answer.error.as_deref(), Some("field_not_empty"));
+    let elsewhere: TypedAnswer = serde_json::from_value(serde_json::json!({
+        "ok": false, "error": "focus_not_in_target",
+        "focused": {"identifier": "", "type": "android.widget.EditText", "frame": [10.0, 20.0, 100.0, 50.0]},
+        "tappedTakesText": true, "waitedMs": 6000, "saw": "the focus is elsewhere"
+    }))
+    .unwrap();
+    let answer = HttpRunnerClient::clear_text_verdict(elsewhere).expect("handed on");
+    assert_eq!(answer.error.as_deref(), Some("focus_not_in_target"));
+    assert_eq!(
+        answer.focused.unwrap().frame,
+        Some([10.0, 20.0, 100.0, 50.0])
+    );
+    let none_focused =
+        HttpRunnerClient::clear_text_verdict(res(Some(false), Some("no_focused_field")));
+    assert!(
+        matches!(
+            none_focused,
+            Err(RunnerTransportError::RefusedNaming { .. })
+        ),
+        "{none_focused:?}"
+    );
+    let bare = HttpRunnerClient::clear_text_verdict(res(Some(false), None));
+    assert!(
+        matches!(bare, Err(RunnerTransportError::Refused { .. })),
+        "{bare:?}"
+    );
+}
+
+#[test]
+fn an_older_field_not_empty_is_the_fields_only_with_text_counted_in_it() {
+    let mut left = res(Some(false), Some("field_not_empty"));
+    left.held = Some(3);
+    let answer = HttpRunnerClient::clear_text_verdict(left).expect("text was counted in the field");
+    assert_eq!(answer.held, Some(3));
+
+    let mut refused = 0;
+    for held in [Some(-1), Some(0), None] {
+        let mut nothing_counted = res(Some(false), Some("field_not_empty"));
+        nothing_counted.held = held;
+        let e =
+            HttpRunnerClient::clear_text_verdict(nothing_counted).expect_err("no text was counted");
+        assert!(
+            matches!(&e, RunnerTransportError::RefusedNaming { kind, .. } if kind == "field_not_empty"),
+            "{held:?}: {e:?}"
+        );
+        refused += 1;
     }
+    assert_eq!(refused, 3);
 }
 
 #[test]
@@ -50,19 +103,12 @@ fn the_runners_own_answer_is_what_decides() {
     // the older one called that a success.
     let e = HttpRunnerClient::clear_text_verdict(res(Some(false), Some("ok")));
     assert!(matches!(e, Err(RunnerTransportError::Refused { .. })));
-    assert_eq!(
-        HttpRunnerClient::clear_text_verdict(res(Some(true), None)).unwrap(),
-        "set-text"
-    );
+    assert_eq!(method(res(Some(true), None)), "set-text");
 }
 
 #[test]
 fn a_runner_too_old_to_send_ok_is_read_by_its_older_word() {
-    assert_eq!(
-        HttpRunnerClient::clear_text_verdict(res(None, Some("ok"))).unwrap(),
-        "set-text"
-    );
-    assert!(HttpRunnerClient::clear_text_verdict(res(None, Some("field_not_empty"))).is_err());
+    assert_eq!(method(res(None, Some("ok"))), "set-text");
 }
 
 #[test]

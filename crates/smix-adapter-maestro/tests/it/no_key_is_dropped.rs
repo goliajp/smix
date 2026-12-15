@@ -238,7 +238,7 @@ fn a_verb_without_a_mapping_refuses_a_per_step_key_by_name() {
         bad.join("; ")
     );
     // the verbs with no mapping form, each with `label` and `optional`
-    assert_eq!(cells, 2 * 17, "walked {cells} cells");
+    assert_eq!(cells, 2 * 16, "walked {cells} cells");
 }
 
 #[test]

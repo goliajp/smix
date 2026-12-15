@@ -42,7 +42,7 @@ final class InputDispatchModeTests: XCTestCase {
         port: port,
         tapHandler: { _, _ in .notFound },
         snapshotHandler: { _ in nil },
-        fillHandler: { _, _, _, dispatch, _, _ in
+        fillHandler: { _, _, dispatch in
           await fills.add(dispatch)
           return .success(focusMs: 0, daemonSendMs: 0)
         }

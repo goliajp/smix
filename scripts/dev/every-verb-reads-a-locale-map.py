@@ -25,6 +25,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _step_arms  # noqa: E402
+from _rust_production import strip_comments, without_test_items  # noqa: E402
+from _shared_lookup import body_of, passes_typed_target, places_typed_target  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -45,6 +47,56 @@ EXEMPT = {
     # run_step, whose own arm desugars
     "Optional": "it runs the wrapped step through run_step, whose arm desugars",
 }
+
+
+PLAIN_INPUT_TARGETS = {
+    "InputTextInto": r"Some\(\s*&args\.selector\s*\)",
+    "SetText": r"args\.selector\.as_ref\(\s*\)",
+}
+TYPED_INPUTS = set(PLAIN_INPUT_TARGETS) | {"InputSecret"}
+
+
+def typed_input_problems(name, arm, source):
+    if name == "InputSecret":
+        selected = r"args\s*\.\s*selector\s*\.\s*as_ref\(\)"
+        sender, body = "the arm", arm
+    else:
+        target = PLAIN_INPUT_TARGETS[name]
+        if not re.search(r"\bself\s*\.\s*run_plain_input\(\s*&args\.text\s*,\s*args\.reads\.as_deref\(\)\s*,\s*"
+                         + target + r"\s*,", arm):
+            return [f"{name} does not pass its selector to run_plain_input"]
+        selected = "selector"
+        sender, body = "run_plain_input", body_of(source, "run_plain_input")
+    if not re.search(r"\blet into\s*=\s*" + selected + r"\s*\.\s*map\(\s*\|sel\|\s*"
+                     r"self\.desugar_localized_text\(\s*sel\s*\)\.into_owned\(\)\s*\)\s*;", body):
+        return [f"{name}: {sender} does not desugar its selector"]
+    if not passes_typed_target(body):
+        return [f"{name}: {sender} does not pass the desugared selector to input_text"]
+    if not places_typed_target(source):
+        return [f"{name}: input_text does not hand its selector to place_then_target"]
+    return []
+
+
+def selector_problems(name, body, source):
+    # A verb can desugar one call and pass the raw selector to another.
+    # Whitespace around dots also covers a rustfmt-wrapped call.
+    bare = re.findall(r"self\s*\.\s*app\s*\.\s*([a-z_]+)\s*\(\s*&?selector\b", body)
+    desugars = "desugar_localized_text" in body
+    if name in EXEMPT:
+        return [f"{name} is exempt on the grounds that {EXEMPT[name]} — but it "
+                "calls the desugar. The exemption has expired; drop it."] if desugars else []
+    problems = [
+        f"{name} passes the selector to `App::{call}` without desugaring it, "
+        "so `localizedText:` reaches the resolver as a locale map and matches "
+        "nothing. The same element is found by a verb that does desugar."
+        for call in bare
+    ]
+    if name in TYPED_INPUTS:
+        problems += typed_input_problems(name, body, source)
+    elif not bare and not desugars:
+        problems.append(f"{name} takes a selector and neither desugars it nor passes it to an "
+                        "App call this can see. Either it desugars, or it belongs in EXEMPT with a reason.")
+    return problems
 
 
 def main() -> int:
@@ -71,10 +123,12 @@ def main() -> int:
     # checked rather than trusted: delete the desugar there and this
     # says so, instead of four arms quietly losing cover while the gate
     # stays green.
-    probes = []
+    runtime = []
     for rel in _step_arms.files(ROOT):
-        src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
-        probes += re.findall(r"async fn check_selector_visible.*?\n    \}", src, re.S)
+        text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        runtime.append(without_test_items(strip_comments(text)))
+    source = "\n".join(runtime)
+    probes = re.findall(r"async fn check_selector_visible.*?\n    \}", source, re.S)
     if len(probes) != 1:
         problems.append(
             f"check_selector_visible is defined {len(probes)} time(s) under runtime, and four "
@@ -90,38 +144,11 @@ def main() -> int:
     for name in sorted(set(EXEMPT) - set(all_arms)):
         problems.append(f"{name} is exempt and has no arm: the exemption excuses nothing")
     for name, body in sorted(all_arms.items()):
-        if "selector" not in body:
+        body = strip_comments(body)
+        if "selector" not in body and name not in TYPED_INPUTS:
             continue
         checked += 1
-        # Per call site, not per arm. Asking whether the arm mentions the
-        # desugar anywhere passes an arm that desugars one of its two
-        # calls — which is how a partial fix comes to read like a whole
-        # one, the very thing this release is about.
-        # `\s*` around the dots on purpose: rustfmt breaks a long call as
-        # `self.app` then `.method(...)` on the next line, and a pattern
-        # wanting them contiguous would pass such an arm by failing to see
-        # it — a check that reads nothing agrees with everything.
-        bare = re.findall(r"self\s*\.\s*app\s*\.\s*([a-z_]+)\s*\(\s*&?selector\b", body)
-        desugars = "desugar_localized_text" in body
-        if name in EXEMPT:
-            if desugars:
-                problems.append(
-                    f"{name} is exempt on the grounds that {EXEMPT[name]} — but it "
-                    f"calls the desugar. The exemption has expired; drop it."
-                )
-            continue
-        for call in bare:
-            problems.append(
-                f"{name} passes the selector to `App::{call}` without desugaring it, "
-                f"so `localizedText:` reaches the resolver as a locale map and matches "
-                f"nothing. The same element is found by a verb that does desugar."
-            )
-        if not bare and not desugars:
-            problems.append(
-                f"{name} takes a selector and neither desugars it nor passes it to an "
-                f"App call this can see. Either it desugars, or it belongs in EXEMPT "
-                f"with a reason."
-            )
+        problems += selector_problems(name, body, source)
 
     if problems:
         print("every-verb-reads-a-locale-map: FAIL")

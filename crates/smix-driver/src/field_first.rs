@@ -7,15 +7,43 @@
 //! that take text first, at every look, and for any match only when none
 //! of them does.
 
+use smix_runner_client::IncludeScope;
 use smix_screen::Role;
 use smix_selector::{Modifiers, Selector, describe_selector};
 use smix_selector_resolver::failure::ExpectationFailure;
+
+pub(crate) struct FieldSelection<'a> {
+    pub(crate) asked: &'a Selector,
+    pub(crate) include: Option<IncludeScope>,
+    preferred: Option<Selector>,
+}
+
+impl<'a> FieldSelection<'a> {
+    pub(crate) fn new(asked: &'a Selector, include: Option<IncludeScope>) -> Self {
+        Self {
+            asked,
+            include,
+            preferred: field_first(asked),
+        }
+    }
+
+    pub(crate) fn target(&self) -> &Selector {
+        self.preferred.as_ref().unwrap_or(self.asked)
+    }
+
+    pub(crate) fn say_failure(&self, e: ExpectationFailure) -> ExpectationFailure {
+        match self.preferred.as_ref() {
+            Some(preferred) => said_of(e, preferred, self.asked),
+            None => e,
+        }
+    }
+}
 
 /// What to tap for a fill or a clear of `asked`: the matches that take
 /// text when any does, any match otherwise. `None` when `asked` names no
 /// field by its words, or picks one by position, which the caller meant
 /// over every match.
-pub(super) fn field_first(asked: &Selector) -> Option<Selector> {
+fn field_first(asked: &Selector) -> Option<Selector> {
     let mut fallback = Role::text_inputs()
         .map(|role| also(asked, role))
         .collect::<Option<Vec<_>>>()?;
@@ -62,11 +90,7 @@ fn also(asked: &Selector, role: Role) -> Option<Selector> {
 }
 
 /// A failure of the tap on `tapped`, said of the selector the caller wrote.
-pub(super) fn said_of(
-    mut e: ExpectationFailure,
-    tapped: &Selector,
-    asked: &Selector,
-) -> ExpectationFailure {
+fn said_of(mut e: ExpectationFailure, tapped: &Selector, asked: &Selector) -> ExpectationFailure {
     if e.selector.as_ref() == Some(tapped) {
         e.selector = Some(asked.clone());
     }

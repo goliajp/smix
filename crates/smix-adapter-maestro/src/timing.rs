@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use smix_driver::looked::Unverified;
 use smix_driver::phases::Phase;
-use smix_runner_wire::ReadOutcome;
+use smix_runner_wire::{ReadOutcome, typed::TypedRead};
 
 /// One step's time, with the steps it ran under it.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +28,9 @@ pub struct StepTiming {
     /// What the step set and whether each read back; empty for a step
     /// that sets nothing.
     pub read_back: Vec<SettingReadBack>,
+    /// What the typed field read, when the step carries that reading.
+    pub typed: Option<TypedRead>,
+    typed_skip_reason: Option<String>,
 }
 
 /// One setting a step set, and whether it read back as asked.
@@ -71,6 +74,24 @@ pub(crate) fn read_back_json(read: &[SettingReadBack]) -> Value {
     read.iter().map(SettingReadBack::to_json).collect()
 }
 
+/// A typing result's fields, shared by step records, timing and failures.
+pub(crate) fn write_typing_read(entry: &mut Value, read: &TypedRead, include_read: bool) {
+    entry["readOutcome"] = json!(read.read_outcome());
+    entry["before"] = json!(read.before());
+    entry["after"] = json!(read.remains().or(read.after()));
+    entry["identifiedBy"] = json!(read.identified_by());
+    entry["why"] = json!(read.why());
+    if let Some(judged) = read.focus_judged() {
+        entry["focusJudged"] = json!(judged);
+    }
+    if let Some(last_reads) = read.last_reads() {
+        entry["lastReads"] = json!(last_reads);
+    }
+    if include_read && let Some(value) = read.read_value() {
+        entry["read"] = json!(value);
+    }
+}
+
 impl StepTiming {
     /// A step that ended with `result`: its verdict and what it read back
     /// are taken from there.
@@ -82,9 +103,20 @@ impl StepTiming {
         phases: Vec<Phase>,
         steps: Vec<StepTiming>,
     ) -> Self {
-        let (verdict, read_back) = match result {
-            Ok(report) => (report.verdict(), report.read_back().to_vec()),
-            Err(_) => ("failed", Vec::new()),
+        let (verdict, read_back, typed) = match result {
+            Ok(report) => (
+                report.verdict(),
+                report.read_back().to_vec(),
+                report.typed().cloned(),
+            ),
+            Err(_) => ("failed", Vec::new(), None),
+        };
+        let typed_skip_reason = match result {
+            Ok(crate::RunStepReport::Skipped {
+                reason,
+                typed: Some(_),
+            }) => Some(reason.clone()),
+            _ => None,
         };
         Self {
             index,
@@ -94,6 +126,8 @@ impl StepTiming {
             phases,
             steps,
             read_back,
+            typed,
+            typed_skip_reason,
         }
     }
 
@@ -103,6 +137,12 @@ impl StepTiming {
         let mut entry = self.entry_json();
         if !self.read_back.is_empty() {
             entry["readBack"] = read_back_json(&self.read_back);
+        }
+        if let Some(read) = &self.typed {
+            write_typing_read(&mut entry, read, self.typed_skip_reason.is_some());
+        }
+        if let Some(reason) = &self.typed_skip_reason {
+            entry["reason"] = json!(reason);
         }
         entry
     }
@@ -199,6 +239,8 @@ mod tests {
             phases: Vec::new(),
             steps,
             read_back: Vec::new(),
+            typed: None,
+            typed_skip_reason: None,
         }
     }
 

@@ -13,7 +13,16 @@ use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::path::Path;
 
-const RESULT_KEYS: [&str; 7] = ["after", "before", "device", "ok", "verb", "verified", "why"];
+const RESULT_KEYS: [&str; 8] = [
+    "after",
+    "before",
+    "device",
+    "ok",
+    "readOutcome",
+    "verb",
+    "verified",
+    "why",
+];
 
 /// A stand-in `adb` that knows one emulator, takes every write, and answers
 /// the reads named in `arms`: lines of a shell `case` over its arguments.
@@ -282,6 +291,7 @@ fn defaults_written_are_read_from_their_file() {
             "after": { "defaults": { "language": "en" }, "read": "settings-store" },
             "verified": true,
             "why": null,
+            "readOutcome": "matched",
         })
     );
     // reading them changes nothing and prints them where it always did

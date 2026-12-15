@@ -12,7 +12,7 @@ async fn a_later_failure_that_quotes_a_typed_secret_shows_it_masked() {
     let env: std::collections::BTreeMap<String, String> =
         [("E2E_PW".to_string(), "hunter2-secret".to_string())].into();
     let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- inputText: { secret: E2E_PW }\n- assertVisible: \"Signed in as hunter2-secret\"\n",
+        "appId: com.t\n---\n- inputText: { secret: E2E_PW }\n- assertVisible: \"Signed in as HuNtEr2-SeCrEt, hunter2-secret\"\n",
     )
     .unwrap();
     let base = tempfile::tempdir().expect("a base directory");
@@ -25,6 +25,9 @@ async fn a_later_failure_that_quotes_a_typed_secret_shows_it_masked() {
         panic!("an sdk failure, got {err:?}");
     };
     assert!(failure.message.contains("step 2"), "{}", failure.message);
-    assert!(!failure.message.contains("hunter2"), "{}", failure.message);
-    assert!(failure.message.contains("***"), "{}", failure.message);
+    assert!(
+        failure.message.contains("Signed in as ***, ***"),
+        "{}",
+        failure.message
+    );
 }

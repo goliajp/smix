@@ -1,4 +1,6 @@
+use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
 use crate::*;
+use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 impl HttpRunnerClient {
     /// `POST /find` — boolean existence quick-probe.
@@ -83,24 +85,59 @@ impl HttpRunnerClient {
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         // the daemon's full speed, which is what the runner types at
         // when it is told no pace
-        self.fill_paced(selector, text, include, clear_first, 200)
-            .await
+        self.fill_paced(
+            selector,
+            text,
+            &TypedAsk::default(),
+            &ReadBounds::OF_THE_TABLE,
+            include,
+            clear_first,
+            200,
+            None,
+        )
+        .await
     }
 
-    /// `POST /clear` — clear focused / matched input.
+    /// `POST /clear` — clear focused / matched input, and read it back.
     pub async fn clear(
         &self,
         selector: &Selector,
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
         include: Option<IncludeScope>,
-    ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             selector: &'a Selector,
+            #[serde(flatten)]
+            bounds: &'a ReadBounds,
+            #[serde(flatten)]
+            ask: AskKeys<'a>,
         }
-        self.json_post("/clear", &Req { selector }, include).await
+        let ask = AskKeys::of(ask, tapped, bounds.focus);
+        let secret = ask.secret();
+        let wait = crate::route_limits::wait_for_request(
+            "/clear",
+            crate::clear_budget(bounds.clear, ask.focus_bound()),
+            self.auto_activate,
+        )?;
+        self.json_post_within_recorded(
+            "/clear",
+            &Req {
+                selector,
+                bounds,
+                ask,
+            },
+            include,
+            wait,
+            secret,
+        )
+        .await
+        .map_err(|e| without_runner_text(e, secret))
     }
 
     /// `POST /press-key` — press named key (Return/Tab/Delete/etc.).
@@ -237,52 +274,5 @@ impl HttpRunnerClient {
         }
         .require_ok("/back")?;
         Ok(body.settled_by)
-    }
-
-    // ---- recorder ----
-
-    /// `POST /record/start` — begin recording.
-    pub async fn start_record(&self) -> Result<(), RunnerTransportError> {
-        let body: OkEnvelope = self
-            .json_post("/record/start", &serde_json::json!({}), None)
-            .await?;
-        body.require_ok("/record/start")?;
-        Ok(())
-    }
-
-    /// `GET /record/poll` — drain recorded events.
-    pub async fn poll_record(&self) -> Result<Vec<RecordedEvent>, RunnerTransportError> {
-        #[derive(Deserialize)]
-        struct Envelope {
-            events: Vec<RecordedEvent>,
-        }
-        let env: Envelope = self.json_get("/record/poll", None).await?;
-        Ok(env.events)
-    }
-
-    /// `POST /record/stop` — stop recording, drain final events.
-    pub async fn stop_record(&self) -> Result<Vec<RecordedEvent>, RunnerTransportError> {
-        #[derive(Deserialize)]
-        struct Envelope {
-            events: Vec<RecordedEvent>,
-        }
-        let env: Envelope = self
-            .json_post("/record/stop", &serde_json::json!({}), None)
-            .await?;
-        Ok(env.events)
-    }
-
-    /// `POST /record/stop` reading events as raw IRAction JSON, for runners
-    /// that emit IRAction directly (Android). The iOS `stop_record` above reads
-    /// `RecordedEvent` (raw AX codes); reading IRAction through that shape would
-    /// swallow `kind` / `selector` into its `extra`, so this keeps them raw
-    /// `Value`s for the record -> generate glue to hand to the generator.
-    pub async fn stop_record_actions(
-        &self,
-    ) -> Result<Vec<serde_json::Value>, RunnerTransportError> {
-        let env: RecordStopEnvelope = self
-            .json_post("/record/stop", &serde_json::json!({}), None)
-            .await?;
-        Ok(env.events)
     }
 }

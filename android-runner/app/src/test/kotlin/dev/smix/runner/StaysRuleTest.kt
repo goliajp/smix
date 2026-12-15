@@ -67,15 +67,6 @@ class StaysRuleTest {
     }
 
     @Test
-    fun aRouteThatMadeNoLookHasLostNothing() {
-        // an empty /input-text sends no chunk and reads nothing, and passed
-        // before the rule; "no look finished" would fail it
-        assertEquals(StaysRule.Verdict(true, "nothing was read"), StaysRule.verdictIfRead<String>(null) { it })
-        val (lost, _) = held(500, 200)
-        assertEquals(StaysRule.verdict(lost) { it }, StaysRule.verdictIfRead(lost) { it })
-    }
-
-    @Test
     fun aSuccessReadAtOneLookSaysReadOnce() {
         val body = StaysRule.mark(JSONObject().put("ok", true), 0, held(0, null).first)
         assertTrue(body.toString(), body.optBoolean("readOnce"))
@@ -89,7 +80,6 @@ class StaysRuleTest {
 
     @Test
     fun aSuccessThatReadNothingDoesNotSayReadOnce() {
-        // an empty /input-text answers ok and made no look to say so
         val body = StaysRule.mark(JSONObject().put("ok", true), 0, null)
         assertFalse(body.toString(), body.has("readOnce"))
     }
@@ -106,21 +96,11 @@ class StaysRuleTest {
     fun everyRouteAnswersThroughTheRuleOnce() {
         // a route that does not call the rule passes every test above
         val dir = File("src/androidTest/kotlin/dev/smix/runner")
-        // input-text sends nothing for an empty text, and judges by what it read if anything
-        val files = mapOf(
-            "ForegroundRoutes.kt" to "verdict",
-            "KeyboardRoutes.kt" to "verdict",
-            "ClearTextRoutes.kt" to "verdict",
-            "InputTextRoutes.kt" to "verdictIfRead",
-            "WindowRoutes.kt" to "verdict",
-        )
+        val files = listOf("ForegroundRoutes.kt", "KeyboardRoutes.kt", "WindowRoutes.kt")
         assertEquals(StaysRule.ROUTES.size, files.size)
-        for ((name, judge) in files) {
+        for (name in files) {
             val text = File(dir, name).readText()
-            for (call in listOf("verdict", "verdictIfRead")) {
-                val n = Regex("""StaysRule\.$call\(""").findAll(text).count()
-                assertEquals("$name: StaysRule.$call(", if (call == judge) 1 else 0, n)
-            }
+            assertEquals("$name: StaysRule.verdict(", 1, Regex("""StaysRule\.verdict\(""").findAll(text).count())
             assertEquals("$name: StaysRule.mark(", 1, Regex("""StaysRule\.mark\(""").findAll(text).count())
         }
     }
@@ -159,7 +139,5 @@ class StaysRuleTest {
         val looks = calls("KeyboardDismissal.awaitKeyboardGone", keyboard)
         assertEquals(listOf("0", "clock.budget(KEYBOARD_GONE_MS)"), looks.map { it.first() })
         assertEquals(setOf("{ keyboardIsUp() }"), looks.map { it.last() }.toSet())
-        val input = calls("inputTextAnswer", sources.getValue("InputTextRoutes.kt"))
-        assertEquals(listOf("readHeld", "lastRead"), input.map { it.last() })
     }
 }

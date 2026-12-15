@@ -78,6 +78,7 @@ fn a_key_that_moved_focus_is_verified_and_both_elements_are_carried() {
             },
             "verified": true,
             "why": null,
+            "readOutcome": "matched",
             // the focus is read once on an iPhone, which the command names without a device
             "readOnce": true,
         })

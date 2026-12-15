@@ -13,7 +13,9 @@ use smix_selector::describe_selector;
 use std::time::{Duration, Instant};
 
 mod chain_actions;
+mod fill;
 pub use chain_actions::{see_chain, tap_chain};
+pub use fill::fill;
 
 /// A chain's layer that was tapped, and how long the chain was walked.
 #[derive(Debug)]
@@ -50,6 +52,7 @@ pub struct Failed {
     /// `Some(Ended::Missed { .. })` when no layer was there,
     /// `Some(Ended::Failed { .. })` when a layer's failure ended the walk.
     pub chain: Option<Ended>,
+    typed: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Failed {
@@ -62,6 +65,7 @@ impl Failed {
                 target_looked::for_how_long(bound)
             ),
             looked: Some(target_looked::fields(bound, spent)),
+            typed: None,
             chain: Some(Ended::Missed { passes }),
         }
     }
@@ -78,6 +82,7 @@ impl Failed {
             code: ErrorCode::INTERNAL_ERROR,
             said: e.to_prompt(),
             looked: None,
+            typed: None,
             chain: Some(Ended::Failed {
                 layer,
                 selector: describe_selector(&layers[layer]),
@@ -93,6 +98,7 @@ impl Failed {
             said: e.to_prompt(),
             looked: None,
             chain: None,
+            typed: None,
         }
     }
 
@@ -102,6 +108,7 @@ impl Failed {
             said: said.to_owned(),
             looked: None,
             chain: None,
+            typed: None,
         }
     }
 
@@ -115,12 +122,13 @@ impl Failed {
     }
 
     /// The error's `data`: one object holding `looked`'s fields and the
-    /// chain's end; `None` when there is neither.
+    /// chain's end or the reading of a fill; `None` without any of these.
     pub fn data(&self) -> Option<serde_json::Value> {
-        if self.looked.is_none() && self.chain.is_none() {
+        if self.looked.is_none() && self.chain.is_none() && self.typed.is_none() {
             return None;
         }
-        let mut data = self.looked.clone().unwrap_or_default();
+        let mut data = self.typed.clone().unwrap_or_default();
+        data.extend(self.looked.clone().into_iter().flatten());
         data.extend(self.chain.iter().flat_map(Ended::fields));
         Some(serde_json::Value::Object(data))
     }
@@ -284,15 +292,6 @@ pub async fn drag(
     let bound = look.bound();
     let start = Instant::now();
     app.drag_between(from, to, hold_ms, duration_ms, release_ms, bound)
-        .await
-        .map_err(|e| Failed::not_there(e, bound, start.elapsed()))
-}
-
-/// Fill a field found within the bound.
-pub async fn fill(app: &App, sel: &Selector, text: &str, look: Look) -> Result<(), Failed> {
-    let bound = look.bound();
-    let start = Instant::now();
-    app.fill(sel, text, bound)
         .await
         .map_err(|e| Failed::not_there(e, bound, start.elapsed()))
 }

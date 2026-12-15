@@ -1,13 +1,12 @@
-//! The act commands that are read back from the tree: a scroll, a fill, a
-//! system popup, and a setting `adb` reads.
+//! What reads a scroll, a fill, a system popup and a setting back.
 
-use super::a_fill_answers_once_the_field_has_settled::tap_lands_on_email;
 use super::a_json_answer_is_one_object::object;
 use super::a_read_back_looks_until_the_bound::looks_after;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::an_act_is_read_back::*;
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use super::plain_runner::{Answer, runner};
+use serde_json::json as value;
 use std::path::Path;
 
 fn row(identifier: &str) -> serde_json::Value {
@@ -142,55 +141,66 @@ pub(super) fn field(more: serde_json::Value) -> Answer {
     tree(serde_json::json!([node]))
 }
 
-/// What was typed is compared with the field read after the typing, and a
-/// read that does not agree says what was read without guessing at why.
+/// The tap a named field is given before the typing, landed on `Email`.
+pub(crate) fn tap_lands_on_email() -> (&'static str, Answer) {
+    let chain = serde_json::json!({ "ok": true, "chain": [{ "identifier": "", "label": "Email",
+        "frame": { "x": 20.0, "y": 100.0, "w": 360.0, "h": 40.0 } }] });
+    (
+        "/tap-at-norm-coord",
+        Answer::new("200 OK", chain.to_string()),
+    )
+}
+
 #[test]
-fn a_fill_is_verified_by_the_field_read_after_typing() {
+fn a_fill_is_verified_by_the_runners_read_and_the_host_reads_no_tree() {
     let m = machine("fill");
-    let args = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
-    let label = serde_json::json!({
-        "rawType": "staticText", "role": "staticText", "value": "Email address"
-    });
-    let hint = serde_json::json!({ "value": "Email", "placeholderValue": "Email" });
     let cases = [
-        (field(serde_json::json!({ "value": "ada" })), None, 3),
         (
-            field(serde_json::json!({ "value": "ad" })),
-            Some("2 characters"),
-            2,
+            value!({"ok": true, "readOutcome": "matched", "heldLength": 3}),
+            true,
         ),
-        (field(label), Some("not an input field"), 13),
-        (field(hint), Some("placeholder"), 0),
+        (
+            value!({"ok": true, "readOutcome": "unread", "unreadBecause": "no_value"}),
+            false,
+        ),
     ];
-    let mut read = 0;
-    for (after, why, chars) in cases {
-        let (port, asked) = runner(&[("/tree", after), tap_lands_on_email()], ok());
-        let said = result_of(&m, &args, port);
-        let asked = asked.methods();
-        assert!(
-            looks_after(&asked, "POST /fill", "GET /tree") > 0,
-            "the field was not read after the typing: {asked:?}"
+    for (after, verified) in cases {
+        let (port, asked) = runner(
+            &[
+                ("/tree", field(value!({}))),
+                tap_lands_on_email(),
+                ("/fill", json(after)),
+            ],
+            ok(),
         );
-        assert_eq!(said["verified"], why.is_none(), "{said}");
-        let typed = serde_json::json!({ "chars": chars });
-        assert_eq!(said["after"], typed, "{said}");
-        match why {
-            Some(part) => {
-                let said_why = said["why"].as_str().expect("a reason");
-                assert!(
-                    said_why.contains(part),
-                    "the reason does not say `{part}`: {said_why}"
-                );
-                assert!(
-                    !said_why.contains("may have"),
-                    "the reason guesses at what the app did: {said_why}"
-                );
-            }
-            None => assert!(said["why"].is_null(), "{said}"),
-        }
-        read += 1;
+        let p = port.to_string();
+        let out = smix(
+            &m,
+            &[
+                "fill",
+                "text:Email",
+                "--text",
+                "ada",
+                "--platform",
+                "ios",
+                "--runner-port",
+                &p,
+                "--json",
+            ],
+        )
+        .env_remove("SMIX_DEVICE")
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        let said = object(&out, "fill");
+        assert_eq!(said["verified"], verified, "{said}");
+        assert!(said.get("lookedMs").is_none(), "{said}");
+        let asked = asked.methods();
+        assert!(asked.iter().any(|a| a == "GET /tree"), "{asked:?}");
+        assert_eq!(looks_after(&asked, "POST /fill", "/tree"), 0, "{asked:?}");
+        assert_eq!(looks_after(&asked, "POST /fill", "/find"), 0, "{asked:?}");
     }
-    assert_eq!(read, 4);
     std::fs::remove_dir_all(&m).unwrap();
 }
 

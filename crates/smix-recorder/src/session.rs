@@ -125,6 +125,7 @@ impl<'a> RecordingApp<'a> {
         self.app
             .fill(selector, text, smix_sdk::TargetLook::usual())
             .await
+            .map(|_| ())
     }
 
     pub async fn clear(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
@@ -135,6 +136,7 @@ impl<'a> RecordingApp<'a> {
         self.app
             .clear(selector, smix_sdk::TargetLook::usual())
             .await
+            .map(|_| ())
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

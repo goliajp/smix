@@ -32,7 +32,7 @@ fn android_routes() -> BTreeMap<String, u64> {
         .map(|(name, ms)| (name, ms.replace('_', "").parse().expect("digits parse")))
         .collect();
     let routes = pairs(r#""(/[a-z-]+)" to (\w+_STAYS_MS)\b"#, &rule);
-    assert_eq!((spans.len(), routes.len()), (5, 5), "{spans:?} {routes:?}");
+    assert_eq!((spans.len(), routes.len()), (3, 3), "{spans:?} {routes:?}");
     let held: BTreeMap<_, _> = routes
         .into_iter()
         .map(|(route, name)| {
@@ -41,7 +41,7 @@ fn android_routes() -> BTreeMap<String, u64> {
             (route, ms)
         })
         .collect();
-    assert_eq!(held.len(), 5, "a route is named twice: {held:?}");
+    assert_eq!(held.len(), 3, "a route is named twice: {held:?}");
     held
 }
 
@@ -51,7 +51,7 @@ fn row(route: &str) -> Option<ReadOnceAt> {
         "/hide-keyboard" => Some(ReadOnceAt::HideKeyboard),
         "/window-size" => Some(ReadOnceAt::WindowSize),
         // no row: no command's `verified` rests on one of these answers alone
-        "/foreground" | "/clear-text" | "/input-text" => None,
+        "/foreground" => None,
         other => panic!("{other} is a route this test does not place in the table"),
     }
 }

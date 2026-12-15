@@ -10,12 +10,13 @@
 //! field that still held it. A fill or clear prefers the match that takes
 //! text when one does.
 
-use smix_driver::Driver;
+use smix_driver::{Driver, looked::FOCUS_AFTER_TAP};
 use smix_screen::{A11yNode, Rect};
 
 use super::a_fill_whose_field_is_absent_types_nothing::{
     Runner, asked, count, ios, node, runner_showing, text,
 };
+use crate::text_tap_fixture;
 
 const HEADING: Rect = Rect {
     x: 40.0,
@@ -78,7 +79,13 @@ fn inside(ny: f64, r: Rect) -> bool {
 async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
     let server = runner();
     ios(&server)
-        .fill(&text("Email"), "ada@example.com", None, true)
+        .fill(
+            &text("Email"),
+            "ada@example.com",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("the field is on screen");
     let ny = tapped_at(&server);
@@ -87,6 +94,18 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
         "tapped at y={}, not the field",
         ny * 844.0
     );
+    let requests = asked(&server);
+    assert_eq!(count(&requests, "/fill"), 1, "{requests:?}");
+    let body = &requests
+        .iter()
+        .find(|(route, _)| route == "/fill")
+        .unwrap()
+        .1;
+    assert_eq!(
+        body["tapped"],
+        serde_json::json!({"identifier": "email", "label": "Email"})
+    );
+    assert_eq!(body["focusBoundMs"], FOCUS_AFTER_TAP.as_millis() as u64);
 }
 
 #[tokio::test]
@@ -105,13 +124,95 @@ async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
 }
 
 #[tokio::test]
+async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() {
+    use smix_driver::{Platform, ReadOutcome, TypedAsk};
+    use std::time::Duration;
+    use text_tap_fixture::{cleared, driver, field, heading, matched, ok, screen, stand_in};
+
+    let field = field(None);
+    let view = screen(vec![heading(Platform::Android), field.clone()]);
+    let selector = text("Email");
+    let ask = TypedAsk::default();
+    let look = Duration::ZERO;
+    for verb in ["fill", "set", "clear"] {
+        let r = stand_in(
+            &view,
+            &field,
+            &[
+                ("/input-text", ok(matched())),
+                ("/clear-text", ok(cleared())),
+            ],
+        );
+        let d = driver(Platform::Android, &r);
+        match verb {
+            "fill" => assert_eq!(
+                d.fill_for(&selector, "abcdef", &ask, None, true, look)
+                    .await
+                    .unwrap()
+                    .read_outcome(),
+                ReadOutcome::Matched
+            ),
+            "set" => assert_eq!(
+                d.set_text(&selector, "abcdef", &ask, None, true, look)
+                    .await
+                    .unwrap()
+                    .read_outcome(),
+                ReadOutcome::Matched
+            ),
+            "clear" => assert_eq!(
+                d.clear(&selector, None, look).await.unwrap().after,
+                smix_driver::ClearRead::Matched
+            ),
+            _ => unreachable!(),
+        }
+        let y = tapped_at(&r) * 800.0;
+        assert_eq!(y, field.bounds.y + field.bounds.h / 2.0, "{verb}");
+        assert!(
+            !(text_tap_fixture::HEADING.y
+                ..=text_tap_fixture::HEADING.y + text_tap_fixture::HEADING.h)
+                .contains(&y),
+            "{verb}"
+        );
+        let requests = asked(&r);
+        assert_eq!(count(&requests, "/clear-text"), 1, "{verb}: {requests:?}");
+        assert_eq!(
+            count(&requests, "/input-text"),
+            usize::from(verb != "clear"),
+            "{verb}: {requests:?}"
+        );
+        for (route, body) in requests
+            .iter()
+            .filter(|(p, _)| matches!(p.as_str(), "/input-text" | "/clear-text"))
+        {
+            assert_eq!(
+                body["tapped"],
+                serde_json::json!({"identifier": "email", "label": "Email"}),
+                "{verb} {route}"
+            );
+            if route == "/input-text" {
+                assert_eq!(
+                    body["method"],
+                    if verb == "set" { "setText" } else { "type" }
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus_is() {
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
-    d.fill(&text("Email"), "ada@example.com", None, true)
-        .await
-        .expect("key-events fill by text");
+    d.fill(
+        &text("Email"),
+        "ada@example.com",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .expect("key-events fill by text");
     let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
@@ -122,6 +223,8 @@ async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus
     let fills: Vec<_> = asked.iter().filter(|(p, _)| p == "/fill").collect();
     assert_eq!(fills.len(), 1, "{asked:?}");
     assert_eq!(fills[0].1["selector"], serde_json::json!({"focused": true}));
+    assert!(!fills[0].1.as_object().unwrap().contains_key("tapped"));
+    assert!(!fills[0].1.as_object().unwrap().contains_key("focusBoundMs"));
     let tap_at = asked
         .iter()
         .position(|(p, _)| p == "/tap-at-norm-coord")
@@ -164,7 +267,13 @@ async fn a_fill_of_words_a_heading_and_a_text_view_share_taps_the_text_view() {
         }),
     );
     ios(&server)
-        .fill(&text("Notes"), "call back on monday", None, true)
+        .fill(
+            &text("Notes"),
+            "call back on monday",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("the text view is on screen");
     let ny = tapped_at(&server);

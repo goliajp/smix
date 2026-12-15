@@ -18,6 +18,9 @@ pub struct InputTextIntoArgs {
     pub selector: Selector,
     /// What to type.
     pub text: String,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
 }
 
 /// Arguments for [`Step::SetText`].
@@ -27,6 +30,9 @@ pub struct SetTextArgs {
     pub selector: Option<Selector>,
     /// What to put in.
     pub text: String,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
 }
 
 /// Arguments for [`Step::InputSecret`].
@@ -37,6 +43,9 @@ pub struct InputSecretArgs {
     /// The environment variable holding the value (`--env` first,
     /// then the process environment).
     pub env: String,
+    /// The environment variable holding the expected reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads_secret: Option<String>,
     /// `method: setText`: put it in without the keyboard.
     pub set: bool,
 }
@@ -47,6 +56,9 @@ pub struct PasteTextArgs {
     /// `None` = read clipboard, `Some(s)` = set clipboard + fill `s`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
 }
 
 /// Arguments for [`Step::CopyTextFrom`].

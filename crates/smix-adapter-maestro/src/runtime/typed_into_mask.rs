@@ -11,7 +11,8 @@ use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Role};
 
 use super::{Adapter, RunError, RunStepReport, names_a_point_off_the_tree};
 use crate::AppLike;
-use smix_sdk::Selector;
+use smix_sdk::{Selector, TypedAsk};
+use smix_selector_resolver::failure::typed_holds_secret;
 
 /// What a masked field shows for each character: UIKit and Compose draw
 /// `•`, some Android keyboards' fields `●`.
@@ -65,37 +66,84 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         Ok(smix_sdk::focused())
     }
 
+    pub(crate) fn typed_ask(&self, text: Option<&str>, reads: Option<String>) -> TypedAsk {
+        let secret = [text, reads.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|value| self.secrets.iter().any(|s| s == value));
+        TypedAsk { reads, secret }
+    }
+
+    pub(crate) fn expand_typing_text(
+        &self,
+        value: Option<&str>,
+    ) -> Result<Option<String>, RunError> {
+        value.map(|value| self.expand_template(value)).transpose()
+    }
+
     /// `inputText` and `setText`: into the focused field, or into `into`.
-    pub(super) async fn input_text(
+    pub(crate) async fn input_text(
         &mut self,
         text: &str,
         into: Option<&Selector>,
+        verb: &str,
         set: bool,
+        ask: TypedAsk,
+        warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
-        let expanded = self.expand_template(text)?;
-        let verb = if set { "setText" } else { "inputText" };
-        let at = self.place_then_target(into, verb).await?;
+        let target = self.place_then_target(into, verb).await?;
         let done = if set {
-            self.app.set_text(&at, &expanded).await
+            self.app.set_text(&target, text, &ask).await
         } else {
-            self.app.fill(&at, &expanded).await
+            self.app.fill(&target, text, &ask).await
         };
-        self.keep_if_masked(&expanded).await;
-        done?;
-        Ok(RunStepReport::Ok)
+        self.finish_typing(done, Some(text), &ask, warnings).await
     }
 
-    /// After typing `value`: when the field holding the focus masks, keep
-    /// `value` as one of this run's secrets.
-    ///
-    /// A tree that cannot be read keeps nothing, and the step's own answer
-    /// stands: failing a fill that worked over one extra look would be the
-    /// worse error, and a masked field's runner never echoes what it got.
-    pub(super) async fn keep_if_masked(&mut self, value: &str) {
-        if value.is_empty() || self.secrets.iter().any(|s| s == value) {
-            return;
+    pub(crate) async fn finish_typing(
+        &mut self,
+        done: super::app_like::Typed,
+        text: Option<&str>,
+        ask: &TypedAsk,
+        warnings: &mut Vec<String>,
+    ) -> Result<RunStepReport, RunError> {
+        self.keep_if_masked([text, ask.reads.as_deref()]).await;
+        let read = done.map_err(|e| {
+            let e = match text {
+                Some(text) => e.without_typed(text),
+                None => e,
+            };
+            self.without_secrets(e)
+        })?;
+        let read = if ask.secret || self.secrets.iter().any(|s| typed_holds_secret(&read, s)) {
+            read.without_text()
+        } else {
+            read
+        };
+        if let Some(warning) = read.warning()
+            && !self.typing_warnings.iter().any(|w| w == warning)
+        {
+            self.typing_warnings.push(warning.to_string());
+            warnings.push(warning.to_string());
         }
-        if self.app.tree().await.is_ok_and(|t| focus_masks(&t)) {
+        Ok(RunStepReport::Typed(read))
+    }
+
+    /// Keep the typed and expected texts as secrets if the focused field masks.
+    async fn keep_if_masked(&mut self, values: [Option<&str>; 2]) {
+        let has_new = values
+            .into_iter()
+            .flatten()
+            .any(|value| !value.is_empty() && !self.secrets.iter().any(|s| s == value));
+        if has_new && self.app.tree().await.is_ok_and(|t| focus_masks(&t)) {
+            for value in values.into_iter().flatten().filter(|s| !s.is_empty()) {
+                self.keep_secret(value);
+            }
+        }
+    }
+
+    pub(super) fn keep_secret(&mut self, value: &str) {
+        if !self.secrets.iter().any(|s| s == value) {
             self.secrets.push(value.to_string());
         }
     }

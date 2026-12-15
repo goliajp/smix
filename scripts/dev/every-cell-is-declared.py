@@ -57,7 +57,7 @@ SLOT_HELPERS = {
     "TapOnTarget": ("run_tap", "point_for_unreadable"),
     "DoubleTapTarget": ("point_for_unreadable",),
     "LongPressTarget": ("point_for_unreadable",),
-    "FillTarget": ("input_text", "place_then_target", "point_for_unreadable"),
+    "FillTarget": ("run_plain_input", "input_text", "place_then_target", "point_for_unreadable"),
     "AssertVisibleTarget": ("point_for_unreadable",),
     "DragEnd": ("ends_at",),
     "ShownTarget": ("run_stays", "wait_until_shown"),
@@ -80,7 +80,7 @@ SLOT_ARMS = {
     "RepeatTapTarget": ("RepeatTap",),
     "DoubleTapTarget": ("DoubleTapOn",),
     "LongPressTarget": ("LongPressOn",),
-    "FillTarget": ("InputTextInto",),
+    "FillTarget": ("InputTextInto", "SetText", "InputSecret"),
     "CopyTextSource": ("CopyTextFrom",),
     "AssertVisibleTarget": ("AssertVisible",),
     "AssertNotVisibleTarget": ("AssertNotVisible",),
@@ -101,8 +101,7 @@ SLOT_ARMS = {
     "SwipeOverTarget": ("SwipeOver",),
 }
 CELL_ARMS = {
-    (slot, form): arms
-    for slot, arms in SLOT_ARMS.items()
+    (slot, form): arms for slot, arms in SLOT_ARMS.items()
     for form in ("OcrText", "LocalizedText", "AnchorRelative")
 }
 
@@ -194,13 +193,7 @@ def read_runtime(root: str):
                     f"the join says {slot} is served by Step::{a} and the runtime has no arm "
                     f"for it. A missing arm reads as an empty one and excuses the cell."
                 )
-    # The join names helpers and files, and a name that means nothing
-    # reads exactly like a name that is satisfied: `body_of` returns ""
-    # for a helper that has been renamed away, and the cell then passes
-    # on whatever its sibling helper happens to contain. Both of these
-    # had gone stale within one version — `evaluate_run_flow_gate` was
-    # renamed and `scroll_until_visible_with_ocr` deleted — and this
-    # scan went on printing clean.
+    # A missing helper must be reported even if one of its siblings still reads the form.
     for slot, helpers in sorted(SLOT_HELPERS.items()):
         for helper in helpers:
             if not _shared_lookup.body_of(helpers_src, helper):
@@ -212,6 +205,20 @@ def read_runtime(root: str):
     return arms, helpers_src, problems
 
 
+def why_cell_cannot_read(root, text, form):
+    entry = next(
+        (e for e in (_shared_lookup.ENTRY, _shared_lookup.PASS) if _shared_lookup.calls(text, e)),
+        None,
+    )
+    if form == "OcrText" and _shared_lookup.calls(text, "find_by_text_ocr"):
+        return _shared_lookup.why_sdk_cannot_read_ocr(root)
+    if any(_shared_lookup.calls(text, reader) for reader in READS[form]):
+        return None
+    if form in _shared_lookup.FORM_READS and entry:
+        return _shared_lookup.why_not_read(root, form, entry)
+    return "no direct read or call to the shared lookup"
+
+
 def cell_problems(root: str, arms: dict, helpers_src: str, claimed) -> list:
     """Every joined cell `claimed(slot, form)` says is dispatched and nothing reads."""
     out = []
@@ -219,30 +226,25 @@ def cell_problems(root: str, arms: dict, helpers_src: str, claimed) -> list:
         if not claimed(slot, form):
             continue
         helpers = SLOT_HELPERS.get(slot, ())
-        text = _shared_lookup.reached(
-            strip_comments("\n".join(arms.get(a, "") for a in arm_names)), helpers, helpers_src, form
-        )
         rels = SLOT_READS_IN.get(slot, ())
-        text += "".join("\n" + strip_comments(production_half(rel, root)) for rel in rels)
-        entry = next(
-            (e for e in (_shared_lookup.ENTRY, _shared_lookup.PASS) if _shared_lookup.calls(text, e)),
-            None,
-        )
-        if form == "OcrText" and _shared_lookup.calls(text, "find_by_text_ocr"):
-            why = _shared_lookup.why_sdk_cannot_read_ocr(root)
-        elif any(_shared_lookup.calls(text, r) for r in READS[form]):
-            why = None
-        elif form in _shared_lookup.FORM_READS and entry:
-            why = _shared_lookup.why_not_read(root, form, entry)
-        else:
-            why = "no direct read or call to the shared lookup"
-        if why is None:
-            continue
-        out.append(
-            f"the table says {slot} reads `{form}`, and {[*arm_names, *helpers, *rels]} "
-            f"cannot read it: {why}. A cell that claims a dispatch "
-            f"nothing performs is the table agreeing with itself."
-        )
+        external = "".join("\n" + strip_comments(production_half(rel, root)) for rel in rels)
+        # Each typing variant can fill a named target independently.
+        entries = [(a,) for a in arm_names] if slot == "FillTarget" else [arm_names]
+        for entry_arms in entries:
+            arm = strip_comments("\n".join(arms.get(a, "") for a in entry_arms))
+            text = _shared_lookup.reached(arm, helpers, helpers_src, form)
+            if entry_arms == ("InputSecret",) and not _shared_lookup.passes_typed_target(arm):
+                why = "InputSecret does not pass the prepared selector to input_text"
+            elif slot == "FillTarget" and not _shared_lookup.places_typed_target(helpers_src):
+                why = "input_text does not hand its selector to place_then_target"
+            else:
+                why = why_cell_cannot_read(root, text + external, form)
+            if why is not None:
+                out.append(
+                    f"the table says {slot} reads `{form}`, and {[*entry_arms, *helpers, *rels]} "
+                    f"cannot read it: {why}. A cell that claims a dispatch "
+                    f"nothing performs is the table agreeing with itself."
+                )
     return out
 
 
@@ -264,8 +266,6 @@ def main() -> int:
             f"nothing."
         )
 
-    # Per cell, not per form: one reader in one verb would answer "does the
-    # runtime read OCR anywhere" for every cell.
     for slot, rels in sorted(SLOT_READS_IN.items()):
         for rel in rels:
             if not production_half(rel).strip():

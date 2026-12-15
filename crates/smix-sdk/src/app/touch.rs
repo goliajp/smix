@@ -1,5 +1,8 @@
+use crate::set_text::without_typed_secret;
 use crate::*;
+use smix_driver::{Cleared, TypedAsk, TypedRead};
 
+mod ocr;
 mod swipe_from;
 
 impl App {
@@ -102,20 +105,35 @@ impl App {
         selector: &Selector,
         text: &str,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.fill_with(selector, text, &TypedAsk::default(), look_for)
+            .await
+    }
+
+    /// [`Self::fill`], saying what the field will read (`ask.reads`) when
+    /// that is not the text typed, and whether the text is a secret, whose
+    /// failures then give lengths only.
+    pub async fn fill_with(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &TypedAsk,
+        look_for: Duration,
+    ) -> Result<TypedRead, ExpectationFailure> {
         let at = now_ms();
         let names_a_field = !matches!(selector, Selector::Focused { .. });
         let out = match self.driving() {
             Ok(driver) => {
                 driver
-                    .fill_for(selector, text, None, names_a_field, look_for)
+                    .fill_for(selector, text, ask, None, names_a_field, look_for)
                     .await
             }
             Err(failure) => Err(failure),
         };
-        if !names_a_field || !matches!(&out, Err(e) if e.code.ends_a_look()) {
+        if !names_a_field || keys_went_out(&out) {
             self.ledger.record_fill(at, Some(format!("{selector:?}")));
         }
+        let out = out.map_err(|e| without_typed_secret(e, text, ask));
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {
@@ -125,12 +143,13 @@ impl App {
     }
 
     /// Clear the field `selector` names, looked for for `look_for` (zero is
-    /// one look), or the focused one, which is not looked for.
+    /// one look), or the focused one, which is not looked for: what it held
+    /// before, and whether it read empty after.
     pub async fn clear(
         &self,
         selector: &Selector,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<Cleared, ExpectationFailure> {
         self.driving()?.clear(selector, None, look_for).await
     }
 
@@ -212,53 +231,6 @@ impl App {
     /// result as a JSON Value. Bridge must be running in the target app.
     pub async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         self.driving()?.webview_eval(js).await
-    }
-
-    pub async fn find_by_text_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        let locales_slice = smix_driver::ocr_locales(locales);
-        self.driving()?
-            .find_text_by_ocr(text, &locales_slice, smix_driver::OCR_RECOGNITION_LEVEL)
-            .await
-    }
-
-    /// Find by OCR + tap at frame center via IOHID synthesize.
-    /// Convenience for the common OCR fallback path (OCR keyword → tap).
-    /// The text is looked for for `look_for`, zero being one read of the
-    /// screen; `ElementNotFound` when no read finds it.
-    pub async fn tap_by_text_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-        look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        let target = Selector::OcrText {
-            ocr_text: text.to_string(),
-            locales: locales.to_vec(),
-            modifiers: Modifiers::default(),
-        };
-        let driver = self.driving()?;
-        match smix_driver::locate_for(driver, &target, look_for).await {
-            Ok((nx, ny)) => {
-                self.ledger
-                    .record_tap(now_ms(), Some(format!("tap_by_text_ocr text={text}")));
-                driver.tap_at_norm_coord(nx, ny).await.map(|_| ())
-            }
-            Err(e) if e.code != FailureCode::ElementNotFound => Err(e),
-            Err(_) => Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!("tap_by_text_ocr: OCR found no match for \"{text}\""),
-                hint: Some(
-                    "Apple Vision OCR returned 0 matching observations; check spelling \
-                     / recognition language / surface contrast"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            })),
-        }
     }
 
     /// Swipe between two normalized coordinate points — escape hatch for
@@ -367,5 +339,17 @@ impl App {
         self.ledger
             .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
         self.driving()?.scroll_screen(&scroll).await
+    }
+}
+
+/// Whether a named fill's keys went out: not when its field was not found,
+/// and not when the clear before them left the field full.
+fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
+    match out {
+        Ok(_) => true,
+        Err(e) => match &e.typed {
+            Some(typed) => typed.clears().is_none(),
+            None => !e.code.ends_a_look(),
+        },
     }
 }

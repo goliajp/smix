@@ -97,10 +97,14 @@ export class App {
   }
 
   /** Tap the field, then type; the field is looked for until `timeoutMs` is over, `0` looks once. */
-  async fill(selector: Selector, text: string, opts: { timeoutMs?: number } = {}): Promise<void> {
+  async fill(
+    selector: Selector,
+    text: string,
+    opts: { timeoutMs?: number; reads?: string; secret?: boolean } = {},
+  ): Promise<void> {
     const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
     await this.driver.tapById(id)
-    await this.driver.inputText(text)
+    await this.driver.inputText(text, opts.reads, opts.secret, id)
   }
 
   async pressKey(key: KeyName): Promise<void> {

@@ -15,16 +15,12 @@ import org.json.JSONObject
 object StaysRule {
     const val FOREGROUND_STAYS_MS = 0
     const val HIDE_KEYBOARD_STAYS_MS = 0
-    const val CLEAR_TEXT_STAYS_MS = 0
-    const val INPUT_TEXT_STAYS_MS = 0
     const val WINDOW_SIZE_STAYS_MS = 0
 
     /** Every route that answers through this rule, with how long it reads. */
     val ROUTES: Map<String, Int> = linkedMapOf(
         "/foreground" to FOREGROUND_STAYS_MS,
         "/hide-keyboard" to HIDE_KEYBOARD_STAYS_MS,
-        "/clear-text" to CLEAR_TEXT_STAYS_MS,
-        "/input-text" to INPUT_TEXT_STAYS_MS,
         "/window-size" to WINDOW_SIZE_STAYS_MS,
     )
 
@@ -45,14 +41,6 @@ object StaysRule {
             else -> Verdict(false, "$last (read as asked and lost ${held.left} time(s))")
         }
     }
-
-    /**
-     * [verdict] where a look was made. A route that needed no look, as
-     * `/input-text` with no text sends no chunk and reads nothing, has
-     * no state that could have been lost.
-     */
-    fun <T> verdictIfRead(held: Poll.Held<T>?, describe: (T) -> String): Verdict =
-        if (held == null) Verdict(true, "nothing was read") else verdict(held, describe)
 
     /**
      * [body], marked `readOnce` when it is a success that rests on a state

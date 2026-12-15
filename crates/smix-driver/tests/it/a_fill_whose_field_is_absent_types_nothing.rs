@@ -183,7 +183,13 @@ async fn an_ios_fill_of_an_absent_field_fails_and_sends_nothing_to_type() {
     let server = runner();
     let began = tokio::time::Instant::now();
     let f = ios(&server)
-        .fill(&text("Email"), "secret", None, true)
+        .fill(
+            &text("Email"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("the field is not on screen");
     assert_a_miss(&f, began);
@@ -219,7 +225,13 @@ async fn an_ios_clear_of_an_absent_field_fails_and_sends_nothing_to_clear() {
 async fn an_ios_fill_of_a_field_on_screen_taps_it_then_types_where_focus_is() {
     let server = runner();
     ios(&server)
-        .fill(&text("Password"), "secret", None, true)
+        .fill(
+            &text("Password"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("the field is on screen");
     let asked = asked(&server);
@@ -259,7 +271,13 @@ async fn an_ios_clear_of_a_field_on_screen_taps_it_then_clears_where_focus_is() 
 async fn an_ios_fill_that_names_no_field_types_where_focus_is_and_looks_for_nothing() {
     let server = runner();
     ios(&server)
-        .fill(&focused(), "secret", None, true)
+        .fill(
+            &focused(),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("focused fill");
     let asked = asked(&server);
@@ -276,7 +294,13 @@ async fn an_ios_fill_in_key_events_mode_looks_for_its_field_and_a_miss_types_not
     d.set_force_key_events(true);
     let began = tokio::time::Instant::now();
     let f = d
-        .fill(&text("Email"), "secret", None, true)
+        .fill(
+            &text("Email"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("the mode changes how the text is sent, not where");
     assert_a_miss(&f, began);
@@ -289,7 +313,13 @@ async fn an_android_fill_of_an_absent_field_fails_the_same_way() {
     let server = runner();
     let began = tokio::time::Instant::now();
     let f = AndroidDriver::new(HttpRunnerClient::with_base(base(&server)))
-        .fill(&text("Email"), "secret", None, true)
+        .fill(
+            &text("Email"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("the field is not on screen");
     assert_a_miss(&f, began);
@@ -335,7 +365,14 @@ async fn a_key_events_fill_looks_for_its_bound(
     let server = runner_with_a_late_field();
     let began = Instant::now();
     let f = driving(&server)
-        .fill_for(&text("Password"), "secret", None, true, Duration::ZERO)
+        .fill_for(
+            &text("Password"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+            Duration::ZERO,
+        )
         .await
         .expect_err("not there at the first look");
     assert_eq!(f.code, FailureCode::ElementNotFound, "{}", f.message);
@@ -355,6 +392,7 @@ async fn a_key_events_fill_looks_for_its_bound(
         .fill_for(
             &text("Password"),
             "secret",
+            &smix_driver::TypedAsk::default(),
             None,
             true,
             Duration::from_secs(2),

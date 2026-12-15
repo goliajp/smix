@@ -211,31 +211,4 @@ internal object GestureWire {
         .put("durationMs", durationMs)
         .withChain(landing)
         .toString()
-
-    /// What the field held before and after, beside the verdict. A masked
-    /// field is reported by length only: its node shows bullets, and the
-    /// wire is no place to start carrying what a password field holds.
-    fun inputTextBody(
-        ok: Boolean,
-        text: String,
-        before: String,
-        held: String,
-        masked: Boolean,
-        chunks: Int = 1,
-        retyped: Int = 0,
-        method: String = "type",
-    ): String {
-        val obj = JSONObject()
-            .put("ok", ok)
-            .put("status", if (ok) "ok" else "text_did_not_land")
-            .put("method", method)
-            .put("chunks", chunks)
-            .put("retyped", retyped)
-        if (masked) {
-            obj.put("textLength", text.length).put("beforeLength", before.length).put("heldLength", held.length)
-        } else {
-            obj.put("text", text).put("before", before).put("held", held)
-        }
-        return obj.toString()
-    }
 }

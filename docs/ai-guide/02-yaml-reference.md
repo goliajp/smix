@@ -348,8 +348,40 @@ point is used directly.
 
 `copyTextFrom` waits up to 5 s for its source to appear. A secret
 with an `ocrText:` target uses the same lookup and focus path as plain
-`inputText`. For `inputText`, `inputSecret` and `setText`, a missing OCR
-or anchored target fails as not found and sends no text.
+`inputText`. If an OCR or anchored target is missing, `inputText`
+fails as not found and sends no text. This includes
+`inputText: { secret: NAME }` and `inputText` with `method: setText`.
+
+A typing step fails with `ASSERTION_FAILED` and cause `app` when the
+field settles on other text. With `inputText` or Android `setText`, set
+`reads:` to what the field should hold after the app reformats `text:`.
+If the named field is cleared first, give its expected replacement
+value. For the focused field, give the expected insertion. The runner
+checks it against what the field held before typing. `reads:` expands
+variables as `text:` does. With `inputText: { secret: NAME }`, use
+`readsSecret:` to name the variable holding the expected value.
+On iOS, `pasteText` also
+takes `{text, reads}`. Its scalar and clipboard forms still work.
+
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Declare a secret with `inputText: { secret: NAME }`.
+Typing steps take no `optional:` key. To let a mismatch skip the step, put it in a
+`runFlow` or `repeat` with `optional: true`. The skipped block's result
+also carries the reading.
+
+A run's `failure.typed.read` gives the text on a mismatch, or
+`{"chars": N}` for a masking field or declared secret. On a fill's
+result `lastReads` is at the top level and appears only when the field
+is still changing, with the older reading first. Read these keys. Do
+not take the value out of the message. In the typed reading,
+`focusJudged` is `in` or `inBox` when focus is where the tap went, or
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` or `tappedNotSent`
+when a named fill typed without that judgement. It is absent for a
+focused fill or with `--force-key-events`. An older runner can also
+leave the key out.
+
+See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 
 A secret is named, not written: `secret:` takes the name of an environment
 variable (`--env NAME=…` first, then the process environment), and the
@@ -1300,7 +1332,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `hideKeyboard` | nothing | — |
 | `hoverAway` | nothing | — |
 | `hoverOn` | scalar, selector | — |
-| `inputText` | scalar, selector | `secret` `method` |
+| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` |
 | `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
@@ -1308,7 +1340,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
 | `openLink` | scalar, mapping | `link` |
-| `pasteText` | nothing, scalar | — |
+| `pasteText` | nothing, scalar, mapping | `text` `reads` |
 | `pinch` | mapping | `over` `at` `from` `to` `fromSpan` `toSpan` `duration` `pan` `panDuration` `runUp` |
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
@@ -1459,3 +1491,12 @@ selector key.
 | 7 | somebody else holds the device or its lease scope |
 
 A non-zero exit code is paired with a structured JSON error written to stdout (see [07-errors.md](07-errors.md)).
+
+## Check a formatted phone number
+
+If the phone field inserts a separator as you type, specify the reading
+that should verify the fill.
+
+```yaml
+- inputText: { id: phone, text: "5551234", reads: "555-1234" }
+```

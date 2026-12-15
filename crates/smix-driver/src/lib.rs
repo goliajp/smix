@@ -128,6 +128,9 @@ mod android_point;
 mod app_away;
 pub mod binding;
 pub mod chain;
+mod field_first;
+mod focus_moved;
+mod focus_not_taken;
 mod ios_space;
 mod landing;
 mod locate;
@@ -150,10 +153,19 @@ mod scroll_until;
 pub mod settle;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
+mod tapped_field;
 mod target_look;
 pub use target_look::TargetLook;
+mod landed;
 mod touch_aimed;
 mod traits;
+mod typed;
+#[doc(hidden)]
+pub use landed::landed;
+pub use smix_runner_wire::ReadOutcome;
+pub use smix_runner_wire::typed::{
+    ClearRead, Cleared, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk, TypedRead,
+};
 
 pub use android::AndroidDriver;
 pub use scroll_until::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil, scroll_until};
@@ -177,8 +189,8 @@ pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
+    mod android_only;
     mod crown;
-    mod focus_not_taken;
     mod input;
     pub(crate) mod key_asks;
     pub(crate) mod keyboard_record;

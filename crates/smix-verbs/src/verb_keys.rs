@@ -60,7 +60,11 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         &["point", "duration", "captureDuring"],
     ),
     selector("repeatTap", 0, &["times", "intervalMs", "holdMs"]),
-    selector("inputText", SCALAR, &["secret", "method"]),
+    selector(
+        "inputText",
+        SCALAR,
+        &["secret", "method", "reads", "readsSecret"],
+    ),
     row(
         "eraseText",
         BARE | SCALAR,
@@ -68,13 +72,7 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         &[],
         "it takes a count of characters — `eraseText: 5` — or nothing, for 50",
     ),
-    row(
-        "pasteText",
-        BARE | SCALAR,
-        Keys::None,
-        &[],
-        "it takes the text to paste — `pasteText: \"hello\"` — or nothing, for the clipboard",
-    ),
+    only("pasteText", BARE | SCALAR, &["text", "reads"]),
     row(
         "setClipboard",
         SCALAR,

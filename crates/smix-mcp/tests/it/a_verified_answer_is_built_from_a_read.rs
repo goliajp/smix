@@ -10,12 +10,12 @@ use super::source_tree;
 use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
-// 21 including timeout.rs, key_report.rs and bounded/chain_actions.rs
-const FILES: usize = 21;
+// Includes the bounded action submodules.
+const FILES: usize = 22;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.
-const OWN_CALLS: usize = 7;
+const OWN_CALLS: usize = 6;
 
 #[test]
 fn a_verified_answer_is_built_only_from_a_value_that_was_read() {

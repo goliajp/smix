@@ -22,7 +22,7 @@ Sessions are mandatory on iOS in v2 — the legacy per-request rebind path is go
 ## Rust SDK
 
 ```rust
-use smix_sdk::{App, TargetLook, text};
+use smix_sdk::{App, TargetLook, TypedAsk, id, text};
 
 let udid = std::env::var("SMIX_UDID").expect("SMIX_UDID env var required");
 let app = App::connect_to_runner(22087, Some(&udid)).await?
@@ -31,7 +31,8 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
 let mut session = app.open_session("com.example.app", true).await?;
 // Every call below carries `Session-Id` — no activation storm.
 session.app_mut().tap(&text("Sign In"), TargetLook::usual()).await?;
-session.app_mut().fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
+let ask = TypedAsk { reads: Some("555-1234".into()), secret: false };
+let _reading = session.app_mut().fill_with(&id("phone"), "5551234", &ask, TargetLook::usual()).await?;
 session.app_mut().assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 
 // Explicit drift recovery (optional; rate-limited to 1 / 2 s).
@@ -45,6 +46,11 @@ let _app = session.close().await?;
 
 If you skip `close()`, `Drop` clears the client-side `Session-Id` header on a best-effort basis. It cannot `await` a network call, so the runner-side entry is only cleaned up on runner restart. Prefer explicit `close()`.
 
+`App::fill` and `App::fill_with` return `TypedRead`. Use `fill` when
+the field should read what was typed. `fill_with` takes `TypedAsk` to
+set an expected value or declare a secret. `App::clear` returns
+`Cleared` with the readings before and after the clear.
+
 ## Android
 
 The Kotlin runner serves the same `/session/*` surface (open / close /
@@ -55,44 +61,49 @@ there for the SDKs that open one explicitly.
 
 ## TypeScript SDK
 
-Session lifecycle is fully wired in the TypeScript package; driving
-(`Smix.launchApp` and the `App` act/sense methods) is not — those throw
-`SmixNotImplementedError` until the native transport lands. What works:
+Use `Smix.launchApp` with the native addon to open an app and drive it.
 
 ```ts
-import { Session, HttpSimRuntime } from '@goliapkg/smix'
+import { Smix, Selector, bundleId } from '@goliapkg/smix'
 
-const runtime = new HttpSimRuntime('http://127.0.0.1:22087')
-const session = await Session.open(runtime, 'com.example.app', { activate: true })
+const app = await Smix.launchApp(bundleId('com.example.app'))
 try {
-  await session.relaunchApp()
+  await app.fill(Selector.id('phone'), '5551234', { reads: '555-1234' })
 } finally {
-  await session.close()
+  await app.terminate()
 }
 ```
 
-The `HttpSimRuntime` picks up the `Session-Id` header via `setSessionId` inside `Session.open` — the wiring is invisible to callers.
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret: true` to report
+lengths in place of the field's contents. For session-only use,
+`Session.open` with an `HttpSimRuntime` sets its `Session-Id` for you.
 
 ## Swift SDK
 
 ```swift
 import SmixSDK
 
-// Smix.launchApp opens the session for you; open one directly only
-// when you want the handle before launching.
-let driver = SmixDriver(port: Smix.defaultRunnerPort)
-let session = try await Session.open(driver, bundleId: "com.example.app")
+let app = try await Smix.launchApp(.bundleId("com.example.app"))
 do {
-    let app = try await Smix.launchApp(.bundleId("com.example.app"))
     try await app.tap(.text("Sign In"))
-    try await session.close()
+    try await app.fill(.id("phone"), "5551234", reads: "555-1234")
+    try await app.terminate()
 } catch {
-    try? await session.close()
+    try? await app.terminate()
     throw error
 }
 ```
 
 `SmixDriver` comes from the UniFFI-generated bindings and carries every sense / act call over the runner's HTTP surface. The Swift SDK holds no simulator I/O of its own.
+
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret: true` to report lengths
+in place of the field's contents.
 
 ## Kotlin SDK
 
@@ -102,15 +113,22 @@ import dev.smix.sdk.*
 // Kotlin has no public session handle: Driver's implementation and
 // App's session field are both `internal`. Smix.launchApp opens a
 // session and owns it for the App's lifetime.
+val app = Smix.launchApp(AppTarget.BundleId("com.example.app"))
 try {
-    val app = Smix.launchApp(AppTarget.BundleId("com.example.app"))
     app.tap(Selector.Id("btn-login"))
+    app.fill(Selector.Id("phone"), "5551234", reads = "555-1234")
 } finally {
     app.terminate()
 }
 ```
 
 Kotlin's driver wraps the same UniFFI-generated core the Swift SDK uses, so both languages speak one Rust wire client rather than a per-language HTTP client. It is `internal` on purpose — `Smix.launchApp` is the supported entry.
+
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret = true` to report lengths
+in place of the field's contents.
 
 ## Session state + relaunch-app
 

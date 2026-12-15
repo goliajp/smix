@@ -58,8 +58,9 @@ mod keyboard_state;
 pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice, KeyboardState};
 mod mouse;
 mod paced_fill;
+pub mod typed_answer;
 mod window;
-pub use paced_fill::{FILL_PACE, paced_fill_budget};
+pub use paced_fill::{FILL_PACE, ReadBounds, clear_budget, paced_fill_budget};
 mod get;
 pub mod identity;
 mod pinch;
@@ -78,8 +79,11 @@ use liveness::*;
 pub use perception::*;
 pub use transport_error::*;
 mod client {
+    mod clear_text;
     mod config;
     mod input;
+    mod post;
+    mod record;
     pub(crate) mod scroll;
     mod session;
     mod touch;
@@ -420,12 +424,6 @@ impl OkEnvelope {
     }
 }
 
-/// The answer `/clear-text` gives, in one declaration.
-///
-/// `ok` since the Android runner began reading the field back (C6);
-/// `status` is what a runner built before that sends. Both optional,
-/// because a runner that answers neither has not been asked this
-/// question and must not read as a success.
 /// What `GET /display` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -436,20 +434,6 @@ pub struct DisplayInfo {
     pub height: u32,
     /// How many pixels make one device-independent point.
     pub pixels_per_point: f64,
-}
-
-#[derive(Deserialize)]
-struct ClearTextRes {
-    #[serde(default)]
-    ok: Option<bool>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(default)]
-    saw: Option<String>,
-    #[serde(default)]
-    held: Option<i64>,
 }
 
 /// `{ "events": [ <IRAction JSON>, ... ] }` — the Android `/record/stop` body,

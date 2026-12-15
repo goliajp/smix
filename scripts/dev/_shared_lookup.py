@@ -50,6 +50,17 @@ def body_of(src: str, name: str) -> str:
     return ""
 
 
+def passes_typed_target(body: str) -> bool:
+    """The typed input call receives the selector prepared in `into`."""
+    return bool(re.search(r"\bself\s*\.\s*input_text\(\s*&text\s*,\s*into\.as_ref\(\)\s*,", body))
+
+
+def places_typed_target(src: str) -> bool:
+    """The input helper uses its target argument to select where to type."""
+    return bool(re.search(r"\blet target\s*=\s*self\s*\.\s*place_then_target\(\s*into\s*,\s*verb\s*\)"
+                          r"\s*\.await\?\s*;", body_of(src, "input_text")))
+
+
 def without_other_forms(body: str, form: str) -> str:
     """`body` with every `if let Selector::X` block blanked whose X is not `form`."""
     out, at = [], 0

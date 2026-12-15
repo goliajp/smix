@@ -9,10 +9,14 @@ pub enum RunStepReport {
     Ok,
     /// Step set settings; each says whether it read back as asked.
     Set(Vec<crate::SettingReadBack>),
+    /// Step typed into a field and carries the runner's reading.
+    Typed(smix_sdk::TypedRead),
     /// Step was deliberately skipped (graceful warn path).
     Skipped {
         /// Human-readable explanation surfaced to logs / warnings.
         reason: String,
+        /// The reading that caused an optional block to skip.
+        typed: Option<smix_sdk::TypedRead>,
     },
     /// Step was a `runFlow` / `runFlowConditional` whose inner flow was
     /// expanded and run. The nested report holds the inner step outcomes.
@@ -25,10 +29,25 @@ pub enum RunStepReport {
 }
 
 impl RunStepReport {
+    pub(super) fn skipped(reason: String) -> Self {
+        Self::Skipped {
+            reason,
+            typed: None,
+        }
+    }
+
+    pub(crate) fn typed(&self) -> Option<&smix_sdk::TypedRead> {
+        match self {
+            Self::Typed(read) => Some(read),
+            Self::Skipped { typed, .. } => typed.as_ref(),
+            Self::Ok | Self::Set(_) | Self::ExpandedSubflow { .. } => None,
+        }
+    }
+
     /// The verdict word of a step that did not fail.
     pub(crate) fn verdict(&self) -> &'static str {
         match self {
-            Self::Ok | Self::Set(_) => "ok",
+            Self::Ok | Self::Set(_) | Self::Typed(_) => "ok",
             Self::Skipped { .. } => "skipped",
             Self::ExpandedSubflow { .. } => "expanded-subflow",
         }
@@ -37,8 +56,8 @@ impl RunStepReport {
     /// What the `STEP n:` line says once the step has ended.
     pub(crate) fn said(&self) -> String {
         match self {
-            Self::Ok | Self::Set(_) | Self::ExpandedSubflow { .. } => "ok".into(),
-            Self::Skipped { reason } => format!("SKIPPED: {reason}"),
+            Self::Ok | Self::Set(_) | Self::Typed(_) | Self::ExpandedSubflow { .. } => "ok".into(),
+            Self::Skipped { reason, .. } => format!("SKIPPED: {reason}"),
         }
     }
 
@@ -47,7 +66,7 @@ impl RunStepReport {
     pub(crate) fn read_back(&self) -> &[crate::SettingReadBack] {
         match self {
             Self::Set(read) => read,
-            Self::Ok | Self::Skipped { .. } | Self::ExpandedSubflow { .. } => &[],
+            Self::Ok | Self::Typed(_) | Self::Skipped { .. } | Self::ExpandedSubflow { .. } => &[],
         }
     }
 
@@ -55,14 +74,17 @@ impl RunStepReport {
     pub(crate) fn write_into(&self, record: &mut serde_json::Value) {
         use serde_json::json;
         record["outcome"] = match self {
-            Self::Ok | Self::Set(_) => json!("ok"),
-            Self::Skipped { reason } => json!({ "skipped": reason }),
+            Self::Ok | Self::Set(_) | Self::Typed(_) => json!("ok"),
+            Self::Skipped { reason, .. } => json!({ "skipped": reason }),
             Self::ExpandedSubflow { path, .. } => {
                 json!({ "expandedSubflow": path.display().to_string() })
             }
         };
         if let Self::Set(read) = self {
             record["readBack"] = crate::timing::read_back_json(read);
+        }
+        if let Some(read) = self.typed() {
+            crate::timing::write_typing_read(record, read, matches!(self, Self::Skipped { .. }));
         }
     }
 }
