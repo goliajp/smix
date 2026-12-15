@@ -211,7 +211,8 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
     // the binding's input_text reads its error where it used to hand it back:
     // its answer is judged before it is returned
-    assert_eq!((read, handed_back), (63, 19));
+    // Android clear and fill now use the same call to tap before typing
+    assert_eq!((read, handed_back), (62, 19));
 }
 
 /// Runner errors put into a result as words, where the call they came from
