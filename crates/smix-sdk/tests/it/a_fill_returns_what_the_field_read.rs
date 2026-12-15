@@ -116,6 +116,100 @@ async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     assert_eq!(fills_in_ledger(&app), 0, "{:?}", app.issued_actions());
 }
 
+#[tokio::test]
+async fn a_focus_refused_fill_leaves_no_record_on_either_platform() {
+    let refusal = serde_json::json!({
+        "ok": false, "error": "focus_not_in_target", "tappedTakesText": true,
+        "focused": {"identifier": "other-field", "type": "textField", "frame": [10, 20, 100, 50]},
+        "waitedMs": 6000
+    });
+    let matched = serde_json::json!({
+        "ok": true, "readOutcome": "matched", "focusJudged": "in",
+        "typedLength": 3, "beforeLength": 0, "heldLength": 3
+    });
+    for refused in [true, false] {
+        let ios_answer = if refused {
+            refusal.clone()
+        } else {
+            matched.clone()
+        };
+        let (asked, ios) = app_answering(ios_answer);
+        let result = ios.fill(&email(), "abc", LOOK).await;
+        assert_record(&ios, result, refused);
+        let bodies = fill_bodies(&asked);
+        assert_eq!(bodies.len(), 1);
+        assert_eq!(
+            bodies[0]["tapped"],
+            serde_json::json!({"identifier": "email"})
+        );
+
+        let android_clear = if refused {
+            refusal.clone()
+        } else {
+            serde_json::json!({
+                "ok": true, "status": "ok", "held": 0, "beforeLength": 0, "focusJudged": "in"
+            })
+        };
+        let [tree, tap] = email_on_screen();
+        let (port, asked) = crate::plain_runner::runner(
+            &[
+                tree,
+                tap,
+                (
+                    "/display",
+                    json(&serde_json::json!({"width": 390, "height": 844, "pixelsPerPoint": 1.0})),
+                ),
+                ("/clear-text", json(&android_clear)),
+                ("/input-text", json(&matched)),
+            ],
+            Answer::new("404 Not Found", ""),
+        );
+        let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+        let (device, _) = crate::switch_injection::RecordingDevice::new();
+        let android = App::new_with(Box::new(AndroidDriver::new(client)), Box::new(device))
+            .with_udid("UDID-TEST");
+        let result = android.fill(&email(), "abc", LOOK).await;
+        assert_record(&android, result, refused);
+        let requests = asked.lock().expect("log");
+        let clears: Vec<_> = requests
+            .iter()
+            .filter(|(p, _)| p == "/clear-text")
+            .collect();
+        assert_eq!(clears.len(), 1, "{requests:?}");
+        assert_eq!(
+            clears[0].1["tapped"],
+            serde_json::json!({"identifier": "email"})
+        );
+        assert_eq!(
+            requests.iter().filter(|(p, _)| p == "/input-text").count(),
+            usize::from(!refused)
+        );
+    }
+}
+
+fn assert_record(
+    app: &App,
+    result: Result<smix_sdk::TypedRead, smix_selector_resolver::failure::ExpectationFailure>,
+    refused: bool,
+) {
+    if refused {
+        let error = result.expect_err("focus was outside the tap");
+        assert_eq!(error.code, smix_error::FailureCode::ElementNotFound);
+        assert!(error.typed.is_none());
+    } else {
+        assert_eq!(
+            result.unwrap().read_outcome(),
+            smix_sdk::ReadOutcome::Matched
+        );
+    }
+    assert_eq!(
+        fills_in_ledger(app),
+        usize::from(!refused),
+        "{:?}",
+        app.issued_actions()
+    );
+}
+
 /// Each way text goes into the focused field of an Android app whose
 /// runner answers `/input-text` with a 500 of `error` saying `message`,
 /// and what each failure says in full.

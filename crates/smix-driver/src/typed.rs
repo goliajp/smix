@@ -256,3 +256,7 @@ fn reason_of(because: &str, answer: &TypedAnswer) -> String {
 #[cfg(test)]
 #[path = "typed_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "typed_focus_tests.rs"]
+mod focus_tests;

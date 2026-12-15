@@ -91,6 +91,9 @@ mod tests {
         use crate::route_limits::{ANDROID_LOOK_MS, XCUI_STALL_MS};
         let text = "x".repeat(120);
         let sent = timed(&text, &ReadBounds::OF_THE_TABLE, FOCUS).expect("fits");
+        let without_tap = timed(&text, &ReadBounds::OF_THE_TABLE, Duration::ZERO).expect("fits");
+        assert_eq!(sent.budget - without_tap.budget, FOCUS);
+        assert_eq!(sent.wait - without_tap.wait, FOCUS);
         assert_eq!(sent.budget, input_text_budget(&text, READ, FOCUS));
         // the slower runner's extra over the budget: iOS's one stall, or
         // Android's one look past each of its three polls

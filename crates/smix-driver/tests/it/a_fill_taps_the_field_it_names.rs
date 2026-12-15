@@ -16,6 +16,7 @@ use smix_screen::{A11yNode, Rect};
 use super::a_fill_whose_field_is_absent_types_nothing::{
     Runner, asked, count, ios, node, runner_showing, text,
 };
+use crate::text_tap_fixture;
 
 const HEADING: Rect = Rect {
     x: 40.0,
@@ -120,6 +121,82 @@ async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
         "tapped at y={}, not the field",
         ny * 844.0
     );
+}
+
+#[tokio::test]
+async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() {
+    use smix_driver::{Platform, ReadOutcome, TypedAsk};
+    use std::time::Duration;
+    use text_tap_fixture::{cleared, driver, field, heading, matched, ok, screen, stand_in};
+
+    let field = field(None);
+    let view = screen(vec![heading(Platform::Android), field.clone()]);
+    let selector = text("Email");
+    let ask = TypedAsk::default();
+    let look = Duration::ZERO;
+    for verb in ["fill", "set", "clear"] {
+        let r = stand_in(
+            &view,
+            &field,
+            &[
+                ("/input-text", ok(matched())),
+                ("/clear-text", ok(cleared())),
+            ],
+        );
+        let d = driver(Platform::Android, &r);
+        match verb {
+            "fill" => assert_eq!(
+                d.fill_for(&selector, "abcdef", &ask, None, true, look)
+                    .await
+                    .unwrap()
+                    .read_outcome(),
+                ReadOutcome::Matched
+            ),
+            "set" => assert_eq!(
+                d.set_text(&selector, "abcdef", &ask, None, true, look)
+                    .await
+                    .unwrap()
+                    .read_outcome(),
+                ReadOutcome::Matched
+            ),
+            "clear" => assert_eq!(
+                d.clear(&selector, None, look).await.unwrap().after,
+                smix_driver::ClearRead::Matched
+            ),
+            _ => unreachable!(),
+        }
+        let y = tapped_at(&r) * 800.0;
+        assert_eq!(y, field.bounds.y + field.bounds.h / 2.0, "{verb}");
+        assert!(
+            !(text_tap_fixture::HEADING.y
+                ..=text_tap_fixture::HEADING.y + text_tap_fixture::HEADING.h)
+                .contains(&y),
+            "{verb}"
+        );
+        let requests = asked(&r);
+        assert_eq!(count(&requests, "/clear-text"), 1, "{verb}: {requests:?}");
+        assert_eq!(
+            count(&requests, "/input-text"),
+            usize::from(verb != "clear"),
+            "{verb}: {requests:?}"
+        );
+        for (route, body) in requests
+            .iter()
+            .filter(|(p, _)| matches!(p.as_str(), "/input-text" | "/clear-text"))
+        {
+            assert_eq!(
+                body["tapped"],
+                serde_json::json!({"identifier": "email", "label": "Email"}),
+                "{verb} {route}"
+            );
+            if route == "/input-text" {
+                assert_eq!(
+                    body["method"],
+                    if verb == "set" { "setText" } else { "type" }
+                );
+            }
+        }
+    }
 }
 
 #[tokio::test]
