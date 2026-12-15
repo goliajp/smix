@@ -39,8 +39,8 @@ const PLACES: [(&str, &[Place]); 5] = [
             ),
             (
                 "smix-simctl/src/registry/fold.rs",
-                5,
-                "a virtual device's record; what a report says of a book",
+                6,
+                "a virtual device's record and the consent each source book contributed",
             ),
             (
                 "smix-simctl/src/registry/import.rs",
@@ -201,6 +201,15 @@ fn a_row_s_record_is_read_and_written_only_where_it_is_listed() {
     // the one place that makes an `Allowed`
     let consent = crates.join(REGISTRY).join("consent.rs");
     let consent = std::fs::read_to_string(consent).expect("reads");
-    let made = shipped(&consent).filter(|l| l.contains("Allowed(Allowed(()))"));
+    let made = shipped(&consent).filter(|l| l.contains("Consent::Allowed(Allowed {"));
     assert_eq!(made.count(), 2);
+    for value in [false, true] {
+        let field = format!("physical_grant: {value}");
+        assert_eq!(
+            shipped(&consent)
+                .filter(|line| line.contains(&field))
+                .count(),
+            1
+        );
+    }
 }

@@ -87,9 +87,16 @@ impl Folding {
         };
         for alias in &self.added {
             let row = &self.now.sims[alias];
+            let granting_book = || {
+                books.iter().find(|(_, book)| {
+                    book.sims.get(alias).is_some_and(|source| {
+                        source.matches_id(&row.udid) && source.destructive_opt_in.is_on()
+                    })
+                })
+            };
             if row.kind.is_physical()
                 && !row.destructive_opt_in.is_on()
-                && let Some((book, _)) = says(&row.udid, true)
+                && let Some((book, _)) = granting_book()
             {
                 report.opt_ins_left.push(left(alias, &row.udid, book));
             }
@@ -98,7 +105,7 @@ impl Folding {
         for (alias, row) in self.own.all() {
             if self.own.answer_for(&row.udid).is_on()
                 && let Some((book, _)) = says(&row.udid, false)
-                && told.insert(row.udid.to_ascii_uppercase())
+                && told.insert(canonical_identifier(row.kind, &row.udid))
             {
                 report.refusals_left.push(left(alias, &row.udid, book));
             }

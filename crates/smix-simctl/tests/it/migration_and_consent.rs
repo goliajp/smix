@@ -48,7 +48,7 @@ fn a_migration_does_not_reopen_a_phone_that_was_revoked_and_forgotten() {
         all(&outside(&machine), names, false);
         let mut want = vec![("old", PHONE, one.as_path())];
         if books.len() == 2 {
-            want.push(("older", PHONE, one.as_path()));
+            want.push(("older", PHONE, two.as_path()));
         }
         assert_eq!(left(&report.opt_ins_left), want);
         assert!(report.refusals_left.is_empty(), "{report:?}");
