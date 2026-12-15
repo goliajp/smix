@@ -3,6 +3,8 @@
 //! Shares the session and drive operations with the UniFFI bindings.
 
 mod rejection;
+mod resolve;
+pub use resolve::{resolve_selector, resolve_selector_count, resolve_selector_labels};
 mod touch;
 
 use std::sync::Arc;
@@ -13,7 +15,6 @@ use napi_derive::napi;
 use rejection::{Rejection, settle, told};
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
-use smix_selector_resolver::json::{Query, QueryError};
 use touch::{swiped, tap};
 
 /// A runner on this machine. A call that fails rejects with an `Error`
@@ -258,38 +259,4 @@ impl SmixNodeSession {
             Ok,
         )
     }
-}
-
-fn query_err(error: QueryError) -> napi::Error {
-    napi::Error::from_reason(error.to_string())
-}
-
-/// Resolve a selector against a tree and return the matched identifiers.
-/// Index modifiers pick a single result; otherwise every match's id.
-#[napi]
-pub fn resolve_selector(tree_json: String, selector_json: String) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .identifiers())
-}
-
-/// Count selector matches against a tree (ignores index modifiers, matching
-/// Playwright "match all" semantics).
-#[napi]
-pub fn resolve_selector_count(tree_json: String, selector_json: String) -> napi::Result<u32> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .count())
-}
-
-/// Resolve a selector and return each match's accessibility label (empty
-/// string where a match has none), aligned 1:1 with the match set.
-#[napi]
-pub fn resolve_selector_labels(
-    tree_json: String,
-    selector_json: String,
-) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .labels())
 }
