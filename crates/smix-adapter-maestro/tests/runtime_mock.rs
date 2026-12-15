@@ -580,7 +580,12 @@ impl AppLike for MockApp {
             .push(MockCall::LongPressAtCoord(nx, ny, duration_ms));
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
-    async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
+    async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
@@ -596,14 +601,19 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             }));
         }
-        Ok(())
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
-    async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
+    async fn set_text(
+        &self,
+        selector: &Selector,
+        text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::SetText(selector.clone(), text.to_string()));
-        Ok(())
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         self.calls.lock().unwrap().push(MockCall::PressKey(key));
@@ -1017,12 +1027,16 @@ impl AppLike for MockApp {
             .push(MockCall::SetClipboard(text.to_string()));
         Ok(())
     }
-    async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure> {
+    async fn paste_text(
+        &self,
+        text: Option<&str>,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::PasteText(text.map(str::to_string)));
-        Ok(())
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         self.calls

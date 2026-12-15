@@ -261,11 +261,17 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Type, look_for)
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How {
+            ask,
+            clear_first,
+            entry: Entry::Type,
+        };
+        self.enter_text(selector, text, include, how, look_for)
             .await
     }
 
@@ -273,11 +279,17 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Set, look_for)
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How {
+            ask,
+            clear_first,
+            entry: Entry::Set,
+        };
+        self.enter_text(selector, text, include, how, look_for)
             .await
     }
 
@@ -286,15 +298,16 @@ impl Driver for AndroidDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<crate::Cleared, ExpectationFailure> {
+        let ask = crate::TypedAsk::default();
         if matches!(selector, Selector::Focused { .. }) {
-            return self.clear_focused_field("clear", None).await;
+            return self.clear_focused_field("clear", None, &ask).await;
         }
         let ((nx, ny), rect) =
             resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
         let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
         self.told("clear: focus tap failed", tapped).await?;
-        self.clear_focused_field("clear", Some(rect)).await
+        self.clear_focused_field("clear", Some(rect), &ask).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

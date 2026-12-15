@@ -1169,6 +1169,7 @@ version = "27.0.0"
 dependencies = [
  "serde",
  "smix-error",
+ "smix-runner-wire",
  "smix-screen",
  "smix-selector",
 ]

@@ -78,7 +78,13 @@ fn inside(ny: f64, r: Rect) -> bool {
 async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
     let server = runner();
     ios(&server)
-        .fill(&text("Email"), "ada@example.com", None, true)
+        .fill(
+            &text("Email"),
+            "ada@example.com",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("the field is on screen");
     let ny = tapped_at(&server);
@@ -109,9 +115,15 @@ async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
-    d.fill(&text("Email"), "ada@example.com", None, true)
-        .await
-        .expect("key-events fill by text");
+    d.fill(
+        &text("Email"),
+        "ada@example.com",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .expect("key-events fill by text");
     let ny = tapped_at(&server);
     assert!(
         inside(ny, FIELD),
@@ -164,7 +176,13 @@ async fn a_fill_of_words_a_heading_and_a_text_view_share_taps_the_text_view() {
         }),
     );
     ios(&server)
-        .fill(&text("Notes"), "call back on monday", None, true)
+        .fill(
+            &text("Notes"),
+            "call back on monday",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect("the text view is on screen");
     let ny = tapped_at(&server);

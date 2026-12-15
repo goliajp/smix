@@ -83,7 +83,12 @@ async fn typing_that_went_unanswered_is_not_typed_again() {
     let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.ensure_reachable().await.expect("/health answers");
     let err = client
-        .input_text("mock@example.test")
+        .input_text(
+            "mock@example.test",
+            &smix_runner_wire::typed::TypedAsk::default(),
+            &smix_runner_client::ReadBounds::OF_THE_TABLE,
+            None,
+        )
         .await
         .expect_err("a runner that answered nothing cannot have said the text landed");
     assert_eq!(
@@ -108,7 +113,12 @@ async fn typing_at_a_port_that_never_answered_anything_is_sent_once_and_is_no_ru
     let (port, seen) = hangs_up_after_reading();
     let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     let err = client
-        .input_text("mock@example.test")
+        .input_text(
+            "mock@example.test",
+            &smix_runner_wire::typed::TypedAsk::default(),
+            &smix_runner_client::ReadBounds::OF_THE_TABLE,
+            None,
+        )
         .await
         .expect_err("nothing answered");
     assert_eq!(seen.load(Ordering::SeqCst), 1, "typed more than once");

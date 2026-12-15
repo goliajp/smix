@@ -191,9 +191,10 @@ fn every_constructor_of_an_init_or_a_failure_is_given_a_cause() {
         Vec::<String>::new(),
         "an init or a failure made without a cause handed in"
     );
-    // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`
-    // and `without_secret` change one that exists
-    assert_eq!((given, from_itself), (2, 3));
+    // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`,
+    // `without_secret`, `without_typed` and the masking they share change
+    // one that exists
+    assert_eq!((given, from_itself), (2, 5));
 }
 
 /// Whether a literal's fields say whose failure it is: `Ok(true)` by
@@ -306,9 +307,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // 177: copy_text_from reuses the lookup failure on a miss
     // 167: eleven runner calls that built the same failure from a transport
     // error build it through one function
+    // 169: a fill's reading that differs, and one that is unread, each
+    // fail with the cause of an assertion that failed
     assert_eq!(
         (named, spread),
-        (1, 167),
+        (1, 169),
         "literals that name the cause, and that spread it"
     );
     assert!(

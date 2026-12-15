@@ -13,9 +13,12 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::route_limits::{
-    CLEAR_BOUND_MS, CLEAR_RUNS, IOS_DELETE_KEY_MS, TYPED_READ_BOUND_MS, TYPED_READ_REST_MS,
+    ANDROID_FOCUS_SETTLE_MS, CLEAR_BOUND_MS, CLEAR_RUNS, IOS_DELETE_KEY_MS, TYPED_READ_BOUND_MS,
+    TYPED_READ_REST_MS,
 };
-use crate::{HttpRunnerClient, IncludeScope, RunnerKeyboardResult, RunnerTransportError, Selector};
+use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
+use crate::{HttpRunnerClient, IncludeScope, RunnerTransportError, Selector};
+use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 /// Keystrokes a second for a paced fill — maestro types at this rate on
 /// iOS, React Native fields among the apps it drives.
@@ -76,31 +79,42 @@ pub fn clear_budget(clear_bound: Duration, focus_bound: Duration) -> Duration {
         ))
 }
 
-/// The bounds every typed request carries, as the runners read them.
-#[derive(Serialize)]
-pub(crate) struct ReadBounds {
-    #[serde(rename = "readIntervalMs")]
-    read_interval_ms: u64,
-    #[serde(rename = "readBoundMs")]
-    read_bound_ms: u64,
-    #[serde(rename = "clearBoundMs")]
-    clear_bound_ms: u64,
+/// How a typed field is read and how long its focus is waited for. The
+/// caller says them; each request carries the ones its route takes and is
+/// waited for by the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ReadBounds {
+    /// The rest between two reads of the field.
+    #[serde(rename = "readIntervalMs", serialize_with = "in_ms")]
+    pub interval: Duration,
+    /// How long the field is read for after the keys.
+    #[serde(rename = "readBoundMs", serialize_with = "in_ms")]
+    pub read: Duration,
+    /// How long a cleared field is read for.
+    #[serde(rename = "clearBoundMs", serialize_with = "in_ms")]
+    pub clear: Duration,
+    /// How long the focus may take to arrive in the element tapped; sent
+    /// as `focusBoundMs`, only with that element.
+    #[serde(skip)]
+    pub focus: Duration,
 }
 
 impl ReadBounds {
-    pub(crate) const OF_THE_TABLE: ReadBounds = ReadBounds {
-        read_interval_ms: TYPED_READ_REST_MS,
-        read_bound_ms: TYPED_READ_BOUND_MS,
-        clear_bound_ms: CLEAR_BOUND_MS,
+    /// The bounds the route table is made of.
+    pub const OF_THE_TABLE: ReadBounds = ReadBounds {
+        interval: Duration::from_millis(TYPED_READ_REST_MS),
+        read: Duration::from_millis(TYPED_READ_BOUND_MS),
+        clear: Duration::from_millis(CLEAR_BOUND_MS),
+        focus: Duration::from_millis(ANDROID_FOCUS_SETTLE_MS),
     };
+}
 
-    pub(crate) fn read_bound(&self) -> Duration {
-        Duration::from_millis(self.read_bound_ms)
-    }
+pub(crate) fn in_ms<S: serde::Serializer>(d: &Duration, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_u64(whole_ms(*d))
+}
 
-    pub(crate) fn clear_bound(&self) -> Duration {
-        Duration::from_millis(self.clear_bound_ms)
-    }
+pub(crate) fn whole_ms(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[derive(Serialize)]
@@ -113,30 +127,37 @@ struct Req<'a> {
     typing_frequency: u32,
     #[serde(flatten)]
     bounds: &'a ReadBounds,
+    #[serde(flatten)]
+    ask: AskKeys<'a>,
 }
 
 impl HttpRunnerClient {
     /// `POST /fill` of the whole `text` at `pace` keystrokes a second.
     /// A runner that predates `typingFrequency` ignores it and types at
     /// full speed.
+    #[allow(clippy::too_many_arguments)] // each is one key of the request
     pub async fn fill_paced(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
         include: Option<IncludeScope>,
         clear_first: bool,
         pace: u32,
-    ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
-        let bounds = &ReadBounds::OF_THE_TABLE;
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
+        let ask = AskKeys::of(ask, tapped, bounds.focus);
+        let secret = ask.secret();
         let wait = crate::route_limits::wait_for_request(
             "/fill",
             paced_fill_budget(
                 text,
                 pace,
                 clear_first,
-                bounds.read_bound(),
-                bounds.clear_bound(),
-                Duration::ZERO,
+                bounds.read,
+                bounds.clear,
+                ask.focus_bound(),
             ),
             self.auto_activate,
         )?;
@@ -148,11 +169,13 @@ impl HttpRunnerClient {
                 clear_first,
                 typing_frequency: pace,
                 bounds,
+                ask,
             },
             include,
             wait,
         )
         .await
+        .map_err(|e| without_runner_text(e, secret))
     }
 }
 
@@ -221,6 +244,7 @@ mod tests {
             clear_first: false,
             typing_frequency: FILL_PACE,
             bounds: &ReadBounds::OF_THE_TABLE,
+            ask: AskKeys::of(&TypedAsk::default(), None, FOCUS),
         })
         .unwrap();
         // KeyboardRoute.decodeFill reads `typingFrequency`, 1...200

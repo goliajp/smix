@@ -3149,6 +3149,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smix-error",
+ "smix-runner-wire",
  "smix-screen",
  "smix-selector",
  "thiserror",

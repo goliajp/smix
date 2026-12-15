@@ -1,4 +1,6 @@
+use crate::set_text::without_typed_secret;
 use crate::*;
+use smix_driver::{Cleared, TypedAsk, TypedRead};
 
 mod ocr;
 mod swipe_from;
@@ -103,20 +105,35 @@ impl App {
         selector: &Selector,
         text: &str,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.fill_with(selector, text, &TypedAsk::default(), look_for)
+            .await
+    }
+
+    /// [`Self::fill`], saying what the field will read (`ask.reads`) when
+    /// that is not the text typed, and whether the text is a secret, whose
+    /// failures then give lengths only.
+    pub async fn fill_with(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &TypedAsk,
+        look_for: Duration,
+    ) -> Result<TypedRead, ExpectationFailure> {
         let at = now_ms();
         let names_a_field = !matches!(selector, Selector::Focused { .. });
         let out = match self.driving() {
             Ok(driver) => {
                 driver
-                    .fill_for(selector, text, None, names_a_field, look_for)
+                    .fill_for(selector, text, ask, None, names_a_field, look_for)
                     .await
             }
             Err(failure) => Err(failure),
         };
-        if !names_a_field || !matches!(&out, Err(e) if e.code.ends_a_look()) {
+        if !names_a_field || keys_went_out(&out) {
             self.ledger.record_fill(at, Some(format!("{selector:?}")));
         }
+        let out = out.map_err(|e| without_typed_secret(e, text, ask));
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {
@@ -126,12 +143,13 @@ impl App {
     }
 
     /// Clear the field `selector` names, looked for for `look_for` (zero is
-    /// one look), or the focused one, which is not looked for.
+    /// one look), or the focused one, which is not looked for: what it held
+    /// before, and whether it read empty after.
     pub async fn clear(
         &self,
         selector: &Selector,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<Cleared, ExpectationFailure> {
         self.driving()?.clear(selector, None, look_for).await
     }
 
@@ -321,5 +339,17 @@ impl App {
         self.ledger
             .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
         self.driving()?.scroll_screen(&scroll).await
+    }
+}
+
+/// Whether a named fill's keys went out: not when its field was not found,
+/// and not when the clear before them left the field full.
+fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
+    match out {
+        Ok(_) => true,
+        Err(e) => match &e.typed {
+            Some(typed) => typed.clears().is_none(),
+            None => !e.code.ends_a_look(),
+        },
     }
 }

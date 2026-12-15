@@ -143,7 +143,7 @@ async fn a_long_press_capturing_told_a_short_bound_gives_up_at_it() {
 async fn a_clear_told_a_short_bound_gives_up_at_it() {
     let (asked, _, app) = ios_without_the_target();
     let target = submit();
-    let act = Box::pin(app.clear(&target, SHORT));
+    let act = Box::pin(async { app.clear(&target, SHORT).await.map(drop) });
     // a named field is tapped for focus, then cleared
     let acted = ["/tap-at-norm-coord", "/clear"];
     gives_up_at_the_short_bound(&asked, act, "/tree", &acted).await;
@@ -153,7 +153,7 @@ async fn a_clear_told_a_short_bound_gives_up_at_it() {
 async fn a_set_text_told_a_short_bound_gives_up_at_it() {
     let (asked, app) = android_without_the_target();
     let target = submit();
-    let act = Box::pin(app.set_text(&target, "typed", SHORT));
+    let act = Box::pin(async { app.set_text(&target, "typed", SHORT).await.map(drop) });
     // a named field is tapped for focus, then given its text
     let acted = ["/tap-at-norm-coord", "/input-text"];
     gives_up_at_the_short_bound(&asked, act, "/tree", &acted).await;

@@ -9,10 +9,13 @@
 
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+
+use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 use crate::paced_fill::ReadBounds;
-use crate::{HttpRunnerClient, OkEnvelope, RunnerTransportError};
+use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
+use crate::{HttpRunnerClient, RunnerTransportError};
 
 mod timed;
 pub(crate) use timed::{ANSWER_MARGIN, timed};
@@ -27,6 +30,8 @@ struct Req<'a, F: Serialize> {
     method: Method,
     #[serde(flatten)]
     bounds: &'a ReadBounds,
+    #[serde(flatten)]
+    ask: AskKeys<'a>,
     #[serde(flatten)]
     field: F,
 }
@@ -58,13 +63,18 @@ struct AtPoint {
     focus_ny: f64,
 }
 
-/// What `/input-text` answers: the usual envelope, and how the text went in.
-#[derive(Deserialize)]
-struct Answer {
-    #[serde(flatten)]
-    envelope: OkEnvelope,
-    #[serde(default)]
-    method: Option<String>,
+/// A 500 that carries a reading (Android's answer when a chunk missed) is
+/// the runner's answer about the field; any other stays the error it was.
+fn read_in_a_500(e: RunnerTransportError) -> Result<TypedAnswer, RunnerTransportError> {
+    if let RunnerTransportError::NonSuccessStatus {
+        status: 500, body, ..
+    } = &e
+        && let Ok(answer) = serde_json::from_str::<TypedAnswer>(body)
+        && answer.read()
+    {
+        return Ok(answer);
+    }
+    Err(e)
 }
 
 /// A set the runner did not say it did was typed. A runner older than
@@ -86,16 +96,27 @@ fn set_was_done(asked: Method, answered: Option<&str>) -> Result<(), RunnerTrans
 }
 
 impl HttpRunnerClient {
+    /// `focus_waited` says the route's own wait already holds the focus
+    /// bound (Android's `/input-text` has always waited that long for the
+    /// focus), so it is not added again.
     async fn post_input_text<F: Serialize>(
         &self,
         text: &str,
         method: Method,
         field: F,
-    ) -> Result<(), RunnerTransportError> {
-        let bounds = &ReadBounds::OF_THE_TABLE;
-        let timed = timed(text, bounds, Duration::ZERO)?;
+        bounds: &ReadBounds,
+        ask: AskKeys<'_>,
+        focus_waited: bool,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
+        let secret = ask.secret();
+        let focus = if focus_waited {
+            Duration::ZERO
+        } else {
+            ask.focus_bound()
+        };
+        let timed = timed(text, bounds, focus)?;
         let budget_ms = u64::try_from(timed.budget.as_millis()).unwrap_or(u64::MAX);
-        let body: Answer = self
+        let sent: Result<TypedAnswer, _> = self
             .json_post_within(
                 "/input-text",
                 &Req {
@@ -103,21 +124,45 @@ impl HttpRunnerClient {
                     budget_ms,
                     method,
                     bounds,
+                    ask,
                     field,
                 },
                 None,
                 timed.wait,
             )
-            .await?;
-        body.envelope.require_ok("/input-text")?;
-        set_was_done(method, body.method.as_deref())
+            .await;
+        let answer = match sent {
+            Ok(answer) => answer,
+            Err(e) => return read_in_a_500(e).map_err(|e| without_runner_text(e, secret)),
+        };
+        if answer.ok == Some(true) {
+            set_was_done(method, answer.method.as_deref())?;
+        }
+        Ok(answer)
     }
 
     /// `POST /input-text` — type text into currently-focused
     /// input. Caller must tap to focus the field first (AndroidDriver
     /// orchestrates). Android-specific.
-    pub async fn input_text(&self, text: &str) -> Result<(), RunnerTransportError> {
-        self.post_input_text(text, Method::Type, Focused {}).await
+    ///
+    /// `tapped` names what the caller tapped: the runner then checks the
+    /// focus is in it, for up to the focus bound sent beside it.
+    pub async fn input_text(
+        &self,
+        text: &str,
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
+        self.post_input_text(
+            text,
+            Method::Type,
+            Focused {},
+            bounds,
+            AskKeys::of(ask, tapped, bounds.focus),
+            false,
+        )
+        .await
     }
 
     /// `POST /input-text`, naming the field by the box it lies in.
@@ -132,11 +177,22 @@ impl HttpRunnerClient {
         &self,
         text: &str,
         rect: (f64, f64, f64, f64),
-    ) -> Result<(), RunnerTransportError> {
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = InRect {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
         };
-        self.post_input_text(text, Method::Type, field).await
+        self.post_input_text(
+            text,
+            Method::Type,
+            field,
+            bounds,
+            AskKeys::of(ask, tapped, bounds.focus),
+            true,
+        )
+        .await
     }
 
     /// `POST /input-text`, naming the field by where it was tapped.
@@ -156,12 +212,22 @@ impl HttpRunnerClient {
         text: &str,
         nx: f64,
         ny: f64,
-    ) -> Result<(), RunnerTransportError> {
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = AtPoint {
             focus_nx: nx,
             focus_ny: ny,
         };
-        self.post_input_text(text, Method::Type, field).await
+        self.post_input_text(
+            text,
+            Method::Type,
+            field,
+            bounds,
+            AskKeys::of(ask, None, bounds.focus),
+            true,
+        )
+        .await
     }
 
     /// `POST /input-text` with `method: setText` — the focused field is
@@ -169,9 +235,21 @@ impl HttpRunnerClient {
     /// `ACTION_SET_TEXT`. No key goes through the keyboard, so an input
     /// method that composes Latin keys into another script cannot change
     /// the text; the field is read back as a typed one is. Android-specific.
-    pub async fn set_text(&self, text: &str) -> Result<(), RunnerTransportError> {
-        self.post_input_text(text, Method::SetText, Focused {})
-            .await
+    pub async fn set_text(
+        &self,
+        text: &str,
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
+        self.post_input_text(
+            text,
+            Method::SetText,
+            Focused {},
+            bounds,
+            AskKeys::of(ask, None, bounds.focus),
+            true,
+        )
+        .await
     }
 
     /// [`Self::set_text`], naming the field by the box it lies in, as
@@ -180,11 +258,21 @@ impl HttpRunnerClient {
         &self,
         text: &str,
         rect: (f64, f64, f64, f64),
-    ) -> Result<(), RunnerTransportError> {
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = InRect {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
         };
-        self.post_input_text(text, Method::SetText, field).await
+        self.post_input_text(
+            text,
+            Method::SetText,
+            field,
+            bounds,
+            AskKeys::of(ask, None, bounds.focus),
+            true,
+        )
+        .await
     }
 }
 
@@ -199,6 +287,7 @@ mod tests {
             budget_ms: 15_500,
             method: Method::Type,
             bounds: &ReadBounds::OF_THE_TABLE,
+            ask: AskKeys::of(&TypedAsk::default(), None, ReadBounds::OF_THE_TABLE.focus),
             field: AtPoint {
                 focus_nx: 0.5,
                 focus_ny: 0.25,
@@ -229,6 +318,7 @@ mod tests {
             budget_ms: 1,
             method: Method::SetText,
             bounds: &ReadBounds::OF_THE_TABLE,
+            ask: AskKeys::of(&TypedAsk::default(), None, ReadBounds::OF_THE_TABLE.focus),
             field: Focused {},
         })
         .unwrap();

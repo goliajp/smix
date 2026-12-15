@@ -111,7 +111,13 @@ impl SmixNodeDriver {
         let client = Arc::clone(&self.client);
         settle(
             env,
-            async move { told(&client, client.input_text(&text).await).await },
+            async move {
+                client
+                    .input_text(&text, &smix_driver::TypedAsk::default(), None)
+                    .await
+                    .map(|_| ())
+                    .map_err(Rejection::from)
+            },
             Ok,
         )
     }

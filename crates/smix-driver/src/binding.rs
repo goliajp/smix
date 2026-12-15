@@ -176,9 +176,30 @@ impl BindingDriver {
         self.runner.tap_by_id(id).await
     }
 
-    /// Type into the focused element.
-    pub async fn input_text(&self, text: &str) -> Result<(), RunnerTransportError> {
-        self.runner.input_text(text).await
+    /// Type into the focused element, and say what it read back.
+    ///
+    /// `tapped_id` names the element the caller tapped for focus; `None`
+    /// sends no `tapped` and the runner judges no focus.
+    pub async fn input_text(
+        &self,
+        text: &str,
+        ask: &crate::TypedAsk,
+        tapped_id: Option<&str>,
+    ) -> Result<crate::TypedRead, BindingFailure> {
+        let tapped = tapped_id.and_then(|id| smix_runner_wire::typed::Tapped::of(id, "", None));
+        let said = match tapped {
+            Some(_) => smix_runner_wire::typed::TappedSaid::Sent,
+            None => smix_runner_wire::typed::TappedSaid::NotAsked,
+        };
+        let answer = self
+            .told(
+                self.runner
+                    .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
+                    .await,
+            )
+            .await?;
+        crate::typed::read_of("fill", "/input-text", None, answer, ask, said)
+            .map_err(BindingFailure::from)
     }
 
     /// Press a key, sent where the device's keyboard state says, as the

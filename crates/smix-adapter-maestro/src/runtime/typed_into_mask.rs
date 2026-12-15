@@ -76,9 +76,13 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let verb = if set { "setText" } else { "inputText" };
         let at = self.place_then_target(into, verb).await?;
         let done = if set {
-            self.app.set_text(&at, &expanded).await
+            self.app
+                .set_text(&at, &expanded, &smix_sdk::TypedAsk::default())
+                .await
         } else {
-            self.app.fill(&at, &expanded).await
+            self.app
+                .fill(&at, &expanded, &smix_sdk::TypedAsk::default())
+                .await
         };
         self.keep_if_masked(&expanded).await;
         done?;

@@ -204,11 +204,21 @@ impl AppLike for MockApp {
     async fn webview_eval(&self, _js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         Ok(serde_json::Value::Null)
     }
-    async fn fill(&self, _selector: &Selector, _text: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn fill(
+        &self,
+        _selector: &Selector,
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
-    async fn set_text(&self, _selector: &Selector, _text: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn set_text(
+        &self,
+        _selector: &Selector,
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn press_key(&self, _key: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
@@ -352,8 +362,12 @@ impl AppLike for MockApp {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
         Ok(String::new())
     }
-    async fn paste_text(&self, _text: Option<&str>) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn paste_text(
+        &self,
+        _text: Option<&str>,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn copy_text_from(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())

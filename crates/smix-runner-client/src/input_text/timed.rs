@@ -44,7 +44,7 @@ pub(crate) fn timed(
     bounds: &ReadBounds,
     focus_bound: Duration,
 ) -> Result<Timed, RunnerTransportError> {
-    let budget = input_text_budget(text, bounds.read_bound(), focus_bound);
+    let budget = input_text_budget(text, bounds.read, focus_bound);
     let wait = crate::route_limits::wait_for_request("/input-text", budget, false)?;
     Ok(Timed { budget, wait })
 }

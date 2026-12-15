@@ -209,7 +209,9 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
         "a runner call whose error is not read for a runner without the route"
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
-    assert_eq!((read, handed_back), (62, 20));
+    // the binding's input_text reads its error where it used to hand it back:
+    // its answer is judged before it is returned
+    assert_eq!((read, handed_back), (63, 19));
 }
 
 /// Runner errors put into a result as words, where the call they came from

@@ -130,6 +130,9 @@ pub use smix_driver::{
     IncludeScope, KeyAsks, KeyPressed, KeyRead, OcrFrame, RunnerTransportError, ScrollUntil,
     SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
 };
+pub use smix_driver::{
+    ClearRead, Cleared, FocusJudged, Held, IdentifiedBy, ReadOutcome, TypedAsk, TypedRead,
+};
 pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{

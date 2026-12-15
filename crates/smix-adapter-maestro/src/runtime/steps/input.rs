@@ -90,10 +90,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         RunError::Sdk(e) => RunError::Sdk(e.without_secret(&value)),
                         other => other,
                     })?;
+                let ask = smix_sdk::TypedAsk {
+                    reads: None,
+                    secret: true,
+                };
                 let done = if *set {
-                    self.app.set_text(&target, &value).await
+                    self.app.set_text(&target, &value, &ask).await
                 } else {
-                    self.app.fill(&target, &value).await
+                    self.app.fill(&target, &value, &ask).await
                 };
                 done.map_err(|e| e.without_secret(&value))?;
                 Ok(RunStepReport::Ok)
@@ -147,7 +151,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     Some(t) => Some(self.expand_template(t)?),
                     None => None,
                 };
-                self.app.paste_text(expanded.as_deref()).await?;
+                self.app
+                    .paste_text(expanded.as_deref(), &smix_sdk::TypedAsk::default())
+                    .await?;
                 Ok(RunStepReport::Ok)
             }
             Step::CopyTextFrom(crate::CopyTextFromArgs { selector }) => {

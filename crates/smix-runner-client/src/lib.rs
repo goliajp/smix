@@ -58,8 +58,9 @@ mod keyboard_state;
 pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice, KeyboardState};
 mod mouse;
 mod paced_fill;
+pub mod typed_answer;
 mod window;
-pub use paced_fill::{FILL_PACE, clear_budget, paced_fill_budget};
+pub use paced_fill::{FILL_PACE, ReadBounds, clear_budget, paced_fill_budget};
 mod get;
 pub mod identity;
 mod pinch;
@@ -78,7 +79,7 @@ use liveness::*;
 pub use perception::*;
 pub use transport_error::*;
 mod client {
-    pub(crate) mod clear_text;
+    mod clear_text;
     mod config;
     mod input;
     mod record;
@@ -422,12 +423,6 @@ impl OkEnvelope {
     }
 }
 
-/// The answer `/clear-text` gives, in one declaration.
-///
-/// `ok` since the Android runner began reading the field back (C6);
-/// `status` is what a runner built before that sends. Both optional,
-/// because a runner that answers neither has not been asked this
-/// question and must not read as a success.
 /// What `GET /display` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -229,6 +229,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "smix-runner-wire"
+version = "27.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "smix-screen",
+ "smix-selector",
+ "thiserror",
+]
+
+[[package]]
 name = "smix-screen"
 version = "27.0.0"
 dependencies = [
@@ -251,6 +262,7 @@ version = "27.0.0"
 dependencies = [
  "serde",
  "smix-error",
+ "smix-runner-wire",
  "smix-screen",
  "smix-selector",
 ]

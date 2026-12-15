@@ -212,7 +212,15 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&focused(), "u@x.com", None, true).await.unwrap();
+    d.fill(
+        &focused(),
+        "u@x.com",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -248,9 +256,15 @@ async fn fill_with_id_selector_focus_taps_then_fills_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&id_sel("login-btn"), "Hello", None, true)
-        .await
-        .unwrap();
+    d.fill(
+        &id_sel("login-btn"),
+        "Hello",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -849,14 +863,26 @@ async fn android_key_events_mode_still_resolves_the_named_field() {
 
     let resolving = AndroidDriver::new(HttpRunnerClient::new(1));
     let resolved_err = resolving
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
     let mut key_events = AndroidDriver::new(HttpRunnerClient::new(1));
     key_events.set_force_key_events(true);
     let key_err = key_events
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
@@ -930,7 +956,15 @@ async fn clear_first_is_asked_once_for_the_whole_text() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&focused(), "abc", None, true).await.unwrap();
+    d.fill(
+        &focused(),
+        "abc",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 /// A live confirmation that could not be asked is not a confirmation.

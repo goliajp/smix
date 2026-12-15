@@ -152,8 +152,16 @@ pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
 mod target_look;
 pub use target_look::TargetLook;
+mod landed;
 mod touch_aimed;
 mod traits;
+mod typed;
+#[doc(hidden)]
+pub use landed::landed;
+pub use smix_runner_wire::ReadOutcome;
+pub use smix_runner_wire::typed::{
+    ClearRead, Cleared, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk, TypedRead,
+};
 
 pub use android::AndroidDriver;
 pub use scroll_until::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil, scroll_until};

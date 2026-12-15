@@ -3,12 +3,16 @@
 use std::time::Duration;
 
 use smix_error::FailureCode;
+use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_client::{IncludeScope, RunnerTransportError};
+use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::android::AndroidDriver;
 use crate::android_aim::resolve_rect_with_implicit_wait;
+use crate::looked::TYPED;
+use crate::typed;
 
 /// How the text goes into the field: typed through the keyboard, or set
 /// on the field with `ACTION_SET_TEXT`, which no keyboard sees.
@@ -30,8 +34,16 @@ impl Entry {
 /// What the runner calls the refusal when no editable field holds focus.
 const NO_FOCUSED_FIELD: &str = "no_focused_field";
 
+/// How a fill puts its text in: what the caller asked, whether the field
+/// is emptied first, and through which entry.
+pub(crate) struct How<'a> {
+    pub(crate) ask: &'a TypedAsk,
+    pub(crate) clear_first: bool,
+    pub(crate) entry: Entry,
+}
+
 impl AndroidDriver {
-    /// Put `text` in the field `selector` names, the one way `entry` says,
+    /// Put `text` in the field `selector` names, the one way `how` says,
     /// looking for that field for `look_for`.
     ///
     /// Host-resolve → tap to focus → `/input-text`, naming the field by
@@ -43,39 +55,48 @@ impl AndroidDriver {
         selector: &Selector,
         text: &str,
         include: Option<IncludeScope>,
-        clear_first: bool,
-        entry: Entry,
+        how: How<'_>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        let verb = entry.verb();
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let verb = how.entry.verb();
         if matches!(selector, Selector::Focused { .. }) {
-            return self.fill_focused(text, clear_first, entry).await;
+            return self.fill_focused(selector, text, how).await;
         }
         let ((nx, ny), rect) =
             resolve_rect_with_implicit_wait(self, selector, include, look_for).await?;
         let tapped = self.runner().tap_at_norm_coord(nx, ny).await;
         self.told(&format!("{verb}: focus tap failed"), tapped)
             .await?;
-        if clear_first {
-            self.clear_focused_field(verb, Some(rect)).await?;
-        }
-        let typed = self.post_text(text, Some(rect), entry).await;
-        self.told(&format!("{verb}: input_text failed"), typed)
-            .await
+        let before = match how.clear_first {
+            true => Some(self.clear_focused_field(verb, Some(rect), how.ask).await?),
+            false => None,
+        };
+        let typed = self.post_text(text, Some(rect), &how).await;
+        let answer = self
+            .told(&format!("{verb}: input_text failed"), typed)
+            .await?;
+        typed::read_of(
+            verb,
+            "/input-text",
+            Some(selector),
+            cleared_before(answer, before),
+            how.ask,
+            TappedSaid::NotAsked,
+        )
     }
 
     async fn post_text(
         &self,
         text: &str,
         rect: Option<(f64, f64, f64, f64)>,
-        entry: Entry,
-    ) -> Result<(), RunnerTransportError> {
+        how: &How<'_>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         let runner = self.runner();
-        match (entry, rect) {
-            (Entry::Type, None) => runner.input_text(text).await,
-            (Entry::Type, Some(r)) => runner.input_text_in(text, r).await,
-            (Entry::Set, None) => runner.set_text(text).await,
-            (Entry::Set, Some(r)) => runner.set_text_in(text, r).await,
+        match (how.entry, rect) {
+            (Entry::Type, None) => runner.input_text(text, how.ask, &TYPED, None).await,
+            (Entry::Type, Some(r)) => runner.input_text_in(text, r, how.ask, &TYPED, None).await,
+            (Entry::Set, None) => runner.set_text(text, how.ask, &TYPED).await,
+            (Entry::Set, Some(r)) => runner.set_text_in(text, r, how.ask, &TYPED).await,
         }
     }
 
@@ -90,20 +111,33 @@ impl AndroidDriver {
     /// back, so a tap adds nothing but a chance to press something else.
     pub(crate) async fn fill_focused(
         &self,
+        selector: &Selector,
         text: &str,
-        clear_first: bool,
-        entry: Entry,
-    ) -> Result<(), ExpectationFailure> {
-        if clear_first {
-            self.clear_focused_field(entry.verb(), None).await?;
-        }
-        let Err(e) = self.post_text(text, None, entry).await else {
-            return Ok(());
+        how: How<'_>,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let verb = how.entry.verb();
+        let before = match how.clear_first {
+            true => Some(self.clear_focused_field(verb, None, how.ask).await?),
+            false => None,
         };
-        Err(self.failed_as(e, |e| focused_input_failure(&e)).await)
+        match self.post_text(text, None, &how).await {
+            Ok(answer) => {
+                let answer = cleared_before(answer, before);
+                typed::read_of(
+                    verb,
+                    "/input-text",
+                    Some(selector),
+                    answer,
+                    how.ask,
+                    TappedSaid::NotAsked,
+                )
+            }
+            Err(e) => Err(self.failed_as(e, |e| focused_input_failure(&e)).await),
+        }
     }
 
-    /// Empty the field that already holds focus, in one request.
+    /// Empty the field that already holds focus, in one request, and say
+    /// what it held before and whether it was read empty after.
     ///
     /// This sent fifty `/press-key DELETE` posts — fifty sequential
     /// round trips over the adb forward, and once `fill` began
@@ -111,9 +145,6 @@ impl AndroidDriver {
     /// do not empty a field holding more than fifty characters, so the
     /// new text landed after the remainder while the caller was told
     /// its value had been replaced.
-    ///
-    /// The runner does it now, exactly, through the focused node's
-    /// `ACTION_SET_TEXT`.
     ///
     /// `at` names the field by where it was tapped. Without it the
     /// runner empties whatever holds focus, and focus does not move
@@ -123,14 +154,33 @@ impl AndroidDriver {
         &self,
         stage: &str,
         at: Option<(f64, f64, f64, f64)>,
-    ) -> Result<(), ExpectationFailure> {
+        ask: &TypedAsk,
+    ) -> Result<Cleared, ExpectationFailure> {
         let done = match at {
-            Some(rect) => self.runner().clear_text_in(rect).await,
-            None => self.runner().clear_text().await,
+            Some(rect) => self.runner().clear_text_in(rect, ask, &TYPED, None).await,
+            None => self.runner().clear_text(ask, &TYPED).await,
         };
-        let stage = format!("{stage}: clear-first failed");
-        self.told(&stage, done).await.map(|_| ())
+        let answer = self
+            .told(&format!("{stage}: clear-first failed"), done)
+            .await?;
+        typed::cleared_of(
+            stage,
+            "/clear-text",
+            None,
+            answer,
+            ask,
+            TappedSaid::NotAsked,
+        )
     }
+}
+
+/// A fill that cleared first: what the field held before is what the
+/// clear found in it.
+fn cleared_before(mut answer: TypedAnswer, before: Option<Cleared>) -> TypedAnswer {
+    if let Some(held) = before.and_then(|c| c.before) {
+        answer.before_length = Some(held.chars);
+    }
+    answer
 }
 
 /// A focused-field refusal reads as "nothing to type into", which is

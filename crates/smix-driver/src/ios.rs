@@ -232,21 +232,23 @@ impl Driver for IosDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
-        IosDriver::fill_for(self, selector, text, include, clear_first, look_for).await
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        IosDriver::fill_for(self, selector, text, ask, include, clear_first, look_for).await
     }
 
     async fn set_text(
         &self,
         _selector: &Selector,
         _text: &str,
+        _ask: &crate::TypedAsk,
         _include: Option<IncludeScope>,
         _clear_first: bool,
         _look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
         Err(IosDriver::set_text_refused())
     }
 
@@ -255,7 +257,7 @@ impl Driver for IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<crate::Cleared, ExpectationFailure> {
         IosDriver::clear(self, selector, include, look_for).await
     }
 

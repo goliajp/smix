@@ -206,10 +206,25 @@ pub async fn cmd_fill(
     // is typed into. See `App::fill`.
     let names_a_field = !matches!(selector, smix_selector::Selector::Focused { .. });
     let entered = if set {
-        d.set_text(&selector, &text, None, names_a_field, TargetLook::usual())
-            .await
+        let ask = smix_sdk::TypedAsk::default();
+        d.set_text(
+            &selector,
+            &text,
+            &ask,
+            None,
+            names_a_field,
+            TargetLook::usual(),
+        )
+        .await
     } else {
-        d.fill(&selector, &text, None, names_a_field).await
+        d.fill(
+            &selector,
+            &text,
+            &smix_sdk::TypedAsk::default(),
+            None,
+            names_a_field,
+        )
+        .await
     };
     entered
         // Same refusal, same sentence, one definition: `smix_sdk::focused_fill_refusal`.
@@ -221,7 +236,7 @@ pub async fn cmd_fill(
             }
         })
         // a runner's refusal quotes what it typed and what the field held
-        .map_err(|e| ActError::line(e.without_secret(&text)))?;
+        .map_err(|e| ActError::line(e.without_typed(&text)))?;
     // The value never comes back out. smix's output is a transcript that
     // persists and is read by an AI, so a password typed through here
     // would live in the record forever — and it did: a staging account's

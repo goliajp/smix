@@ -73,7 +73,13 @@ fn android(runner: &Runner, key_events: bool) -> AndroidDriver {
 async fn a_key_events_fill_taps_the_named_field_then_types_carrying_the_mode() {
     let server = android_runner();
     android(&server, true)
-        .fill(&text("Password"), "secret", None, false)
+        .fill(
+            &text("Password"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            false,
+        )
         .await
         .expect("the field is on screen");
     let asked = asked(&server);
@@ -98,7 +104,13 @@ async fn a_key_events_fill_taps_the_named_field_then_types_carrying_the_mode() {
 async fn a_fill_without_the_flag_carries_no_mode() {
     let server = android_runner();
     android(&server, false)
-        .fill(&text("Password"), "secret", None, false)
+        .fill(
+            &text("Password"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            false,
+        )
         .await
         .expect("the field is on screen");
     let asked = asked(&server);
@@ -115,7 +127,13 @@ async fn a_key_events_fill_of_an_absent_field_fails_and_sends_nothing_to_type() 
     let server = android_runner();
     let began = Instant::now();
     let f = android(&server, true)
-        .fill(&text("Email"), "secret", None, true)
+        .fill(
+            &text("Email"),
+            "secret",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("the field is not on screen");
     assert_a_miss(&f, began);

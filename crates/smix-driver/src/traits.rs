@@ -307,12 +307,14 @@ pub trait Driver: Send + Sync {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
         self.fill_for(
             selector,
             text,
+            ask,
             include,
             clear_first,
             crate::TargetLook::usual(),
@@ -327,14 +329,18 @@ pub trait Driver: Send + Sync {
     /// `clear_first` empties the field before typing, as "fill" means;
     /// false appends, as maestro's `inputText` does, so a ported flow that
     /// types twice into one field continues the first.
+    ///
+    /// The result is what the field read back after the keys; a field
+    /// that reads other text fails with that reading.
     async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure>;
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
 
     /// Put `text` in a focused / matched input without the keyboard:
     /// the field is given its new content as a whole, so an input method
@@ -345,18 +351,20 @@ pub trait Driver: Send + Sync {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure>;
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
 
-    /// Clear the focused input, or a matched one looked for for `look_for`.
+    /// Clear the focused input, or a matched one looked for for `look_for`:
+    /// what the field held before, and whether it was read empty after.
     async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure>;
+    ) -> Result<crate::Cleared, ExpectationFailure>;
 
     /// Press a named key (Return / Tab / Backspace / etc).
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;

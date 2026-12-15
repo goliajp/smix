@@ -1,4 +1,6 @@
+use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
 use crate::*;
+use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 impl HttpRunnerClient {
     /// `POST /find` — boolean existence quick-probe.
@@ -83,33 +85,58 @@ impl HttpRunnerClient {
         text: &str,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         // the daemon's full speed, which is what the runner types at
         // when it is told no pace
-        self.fill_paced(selector, text, include, clear_first, 200)
-            .await
+        self.fill_paced(
+            selector,
+            text,
+            &TypedAsk::default(),
+            &ReadBounds::OF_THE_TABLE,
+            include,
+            clear_first,
+            200,
+            None,
+        )
+        .await
     }
 
-    /// `POST /clear` — clear focused / matched input.
+    /// `POST /clear` — clear focused / matched input, and read it back.
     pub async fn clear(
         &self,
         selector: &Selector,
+        ask: &TypedAsk,
+        bounds: &ReadBounds,
         include: Option<IncludeScope>,
-    ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
+        tapped: Option<&Tapped>,
+    ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             selector: &'a Selector,
             #[serde(flatten)]
-            bounds: &'a crate::paced_fill::ReadBounds,
+            bounds: &'a ReadBounds,
+            #[serde(flatten)]
+            ask: AskKeys<'a>,
         }
-        let bounds = &crate::paced_fill::ReadBounds::OF_THE_TABLE;
+        let ask = AskKeys::of(ask, tapped, bounds.focus);
+        let secret = ask.secret();
         let wait = crate::route_limits::wait_for_request(
             "/clear",
-            crate::clear_budget(bounds.clear_bound(), std::time::Duration::ZERO),
+            crate::clear_budget(bounds.clear, ask.focus_bound()),
             self.auto_activate,
         )?;
-        self.json_post_within("/clear", &Req { selector, bounds }, include, wait)
-            .await
+        self.json_post_within(
+            "/clear",
+            &Req {
+                selector,
+                bounds,
+                ask,
+            },
+            include,
+            wait,
+        )
+        .await
+        .map_err(|e| without_runner_text(e, secret))
     }
 
     /// `POST /press-key` — press named key (Return/Tab/Delete/etc.).

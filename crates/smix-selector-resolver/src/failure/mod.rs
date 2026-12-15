@@ -97,6 +97,13 @@ pub struct ExpectationFailure {
     /// request reached a runner and may have acted. Not on the wire.
     #[serde(skip)]
     pub runner_hung_up: bool,
+    /// What typing into a field read back, when this failure is a fill's
+    /// reading: the facts the message was built from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed: Option<smix_runner_wire::typed::TypedRead>,
+    /// The verb `typed`'s sentence was built for, so it can be built again.
+    #[serde(skip)]
+    pub typed_verb: Option<String>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -223,6 +230,8 @@ impl ExpectationFailure {
             unreadable_windows: init.unreadable_windows,
             no_runner_answered: init.no_runner_answered,
             runner_hung_up: init.runner_hung_up,
+            typed: None,
+            typed_verb: None,
         }
     }
 }

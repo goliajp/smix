@@ -294,5 +294,6 @@ pub async fn fill(app: &App, sel: &Selector, text: &str, look: Look) -> Result<(
     let start = Instant::now();
     app.fill(sel, text, bound)
         .await
+        .map(|_| ())
         .map_err(|e| Failed::not_there(e, bound, start.elapsed()))
 }

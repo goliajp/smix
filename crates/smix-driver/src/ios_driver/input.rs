@@ -1,4 +1,7 @@
+use crate::looked::TYPED;
 use crate::*;
+use smix_runner_client::typed_answer::TypedAnswer;
+use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 
 mod field_first;
 mod reads;
@@ -9,14 +12,23 @@ impl IosDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        self.fill_for(selector, text, include, clear_first, TargetLook::usual())
-            .await
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.fill_for(
+            selector,
+            text,
+            ask,
+            include,
+            clear_first,
+            TargetLook::usual(),
+        )
+        .await
     }
 
-    /// Fill text into the focused / matched input.
+    /// Fill text into the focused / matched input, and say what the field
+    /// read back.
     ///
     /// **paced fill**: the swift runner's daemon `_XCT_sendString`
     /// path bursts every keystroke at up to 200 chars/sec, which on
@@ -38,46 +50,54 @@ impl IosDriver {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let focused = Selector::Focused {
+            focused: True(true),
+        };
+        let read = |answer| {
+            let said = TappedSaid::NotAsked;
+            crate::typed::read_of("fill", "/fill", Some(selector), answer, ask, said)
+        };
         if matches!(selector, Selector::Focused { .. }) {
-            let focused = Selector::Focused {
-                focused: True(true),
+            let sent = self
+                .paced_fill_sent(&focused, text, ask, include, clear_first)
+                .await;
+            return match self.told(sent).await? {
+                Some(answer) => read(answer),
+                None => Ok(TypedRead::unread("nothing was typed")),
             };
-            self.paced_fill_runner(&focused, text, include, clear_first)
-                .await
-        } else {
-            self.tap_the_field(selector, include, look_for).await?;
-            // The runner waits for some element to hold focus, not for
-            // this one: with a keyboard already up for another field it
-            // proceeds at its first look, and typing sent while focus is
-            // still moving here would go into the field it is leaving.
-            sleep(Duration::from_millis(300)).await;
-            let focused = Selector::Focused {
-                focused: True(true),
-            };
-            let Err(e) = self
-                .paced_fill_sent(&focused, text, include, clear_first)
-                .await
-            else {
-                return Ok(());
-            };
-            let Some(saw) = super::focus_not_taken::runner_saw(&e) else {
-                return Err(self.failed(e).await);
-            };
-            let now = self.tree(include).await.ok();
-            Err(super::focus_not_taken::failure(
-                selector,
-                &saw,
-                now.as_ref(),
-            ))
         }
+        self.tap_the_field(selector, include, look_for).await?;
+        // The runner waits for some element to hold focus, not for
+        // this one: with a keyboard already up for another field it
+        // proceeds at its first look, and typing sent while focus is
+        // still moving here would go into the field it is leaving.
+        sleep(Duration::from_millis(300)).await;
+        let e = match self
+            .paced_fill_sent(&focused, text, ask, include, clear_first)
+            .await
+        {
+            Ok(Some(answer)) => return read(answer),
+            Ok(None) => return Ok(TypedRead::unread("nothing was typed")),
+            Err(e) => e,
+        };
+        let Some(saw) = super::focus_not_taken::runner_saw(&e) else {
+            return Err(self.failed(e).await);
+        };
+        let now = self.tree(include).await.ok();
+        Err(super::focus_not_taken::failure(
+            selector,
+            &saw,
+            now.as_ref(),
+        ))
     }
 
     /// Post the whole text in one request, typed at [`FILL_PACE`]
-    /// keystrokes a second.
+    /// keystrokes a second; `None` when there was nothing to send.
     ///
     /// The pace is for React Native: the daemon types at up to 200 a
     /// second, and a field typed that fast commits its first two or three
@@ -87,52 +107,43 @@ impl IosDriver {
     /// 0.33 s each on a consumer's simulator.
     ///
     /// [`FILL_PACE`]: smix_runner_client::FILL_PACE
-    async fn paced_fill_runner(
-        &self,
-        selector: &Selector,
-        text: &str,
-        include: Option<IncludeScope>,
-        clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        let sent = self
-            .paced_fill_sent(selector, text, include, clear_first)
-            .await;
-        self.told(sent).await
-    }
-
-    /// [`Self::paced_fill_runner`], with the runner's own answer.
     async fn paced_fill_sent(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), smix_runner_client::RunnerTransportError> {
+    ) -> Result<Option<TypedAnswer>, smix_runner_client::RunnerTransportError> {
         // Nothing to type, but "fill it with nothing" is a request to
         // empty the field, and dropping it would leave the old value in
         // place.
         if text.is_empty() && !clear_first {
-            return Ok(());
+            return Ok(None);
         }
         self.runner
             .fill_paced(
                 selector,
                 text,
+                ask,
+                &TYPED,
                 include,
                 clear_first,
                 smix_runner_client::FILL_PACE,
+                None,
             )
             .await
-            .map(|_| ())
+            .map(Some)
     }
 
-    /// Clear the focused input, or look for and tap the named field first.
+    /// Clear the focused input, or look for and tap the named field first,
+    /// and say what the field held before and whether it read empty after.
     pub async fn clear(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<Cleared, ExpectationFailure> {
         if !matches!(selector, Selector::Focused { .. }) {
             self.tap_the_field(selector, include, look_for).await?;
             sleep(Duration::from_millis(300)).await;
@@ -140,9 +151,22 @@ impl IosDriver {
         let focused = Selector::Focused {
             focused: True(true),
         };
-        self.told(self.runner.clear(&focused, include).await)
-            .await
-            .map(|_| ())
+        let ask = TypedAsk::default();
+        let answer = self
+            .told(
+                self.runner
+                    .clear(&focused, &ask, &TYPED, include, None)
+                    .await,
+            )
+            .await?;
+        crate::typed::cleared_of(
+            "clear",
+            "/clear",
+            Some(selector),
+            answer,
+            &ask,
+            TappedSaid::NotAsked,
+        )
     }
 
     /// Tap the field `selector` names for focus, a match that takes text

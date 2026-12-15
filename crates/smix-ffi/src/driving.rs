@@ -194,8 +194,14 @@ impl SmixSession {
         text: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<(), DriveError> {
-        self.told(cancel, self.session.driver().input_text(&text))
-            .await
+        until_cancelled(cancel, async {
+            self.session
+                .driver()
+                .input_text(&text, &smix_driver::TypedAsk::default(), None)
+                .await
+                .map(|_| ())
+        })
+        .await
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it —
