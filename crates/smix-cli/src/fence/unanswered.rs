@@ -25,6 +25,22 @@ pub(crate) fn is_running_emulator(serial: &str, state: &str) -> bool {
     serial.starts_with("emulator-") && state == "device"
 }
 
+/// The running simulators, and what is said of them when simctl gave no
+/// list.
+pub(super) fn running_simulators(
+    booted: Result<Vec<String>, &smix_simctl::DeviceControlError>,
+) -> (Vec<String>, Option<String>) {
+    match booted {
+        Ok(on) => (on, None),
+        Err(e) => (
+            Vec::new(),
+            Some(format!(
+                "whether a simulator runs outside smix was not read: simctl could not list them: {e}"
+            )),
+        ),
+    }
+}
+
 /// The running emulators in what adb `listed`, and what is said of them
 /// when adb gave no list.
 pub(super) fn running_emulators(
@@ -49,7 +65,8 @@ pub(super) fn running_emulators(
 
 /// `smix doctor`'s line: the devices `outside` smix, and what of them was
 /// not read.
-pub(super) fn verdict(outside: &[String], unread: Option<String>) -> (Status, String) {
+pub(super) fn verdict(outside: &[String], unread: &[String]) -> (Status, String) {
+    let unread = (!unread.is_empty()).then(|| unread.join("\n  "));
     match (report(outside), unread) {
         (Some(report), Some(unread)) => (Status::Blocked, format!("{report}\n  {unread}")),
         (Some(report), None) => (Status::Blocked, report),
@@ -116,17 +133,17 @@ mod tests {
     #[test]
     fn the_check_is_ok_only_when_everything_was_read_and_accounted_for() {
         let outside = ["emulator-6554".to_string()];
-        let unread = || Some("not read".to_string());
-        let (status, said) = verdict(&outside, unread());
+        let unread = ["not read".to_string()];
+        let (status, said) = verdict(&outside, &unread);
         assert_eq!(status, Status::Blocked);
         assert!(
             said.contains("emulator-6554") && said.ends_with("\n  not read"),
             "{said}"
         );
-        let (status, said) = verdict(&outside, None);
+        let (status, said) = verdict(&outside, &[]);
         assert_eq!(status, Status::Blocked);
         assert!(!said.contains("not read"), "{said}");
-        assert_eq!(verdict(&[], unread()), (Status::Skipped, "not read".into()));
-        assert_eq!(verdict(&[], None).0, Status::Ok);
+        assert_eq!(verdict(&[], &unread), (Status::Skipped, "not read".into()));
+        assert_eq!(verdict(&[], &[]).0, Status::Ok);
     }
 }

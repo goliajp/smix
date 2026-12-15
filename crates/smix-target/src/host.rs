@@ -12,6 +12,7 @@ use smix_simctl::{DeviceControlError, SimctlDevice};
 
 mod adb_lists;
 mod knows;
+mod simulators;
 
 /// Where a [`Host`] reads what is running. The system's tools in use; a
 /// test's own lists in tests.
@@ -168,26 +169,6 @@ impl<S: Sources> Host<S> {
         self.simulators
             .get_or_init(|| self.src.simulators())
             .as_deref()
-    }
-
-    /// UDIDs of the simulators booted at the look, upper-cased; empty when
-    /// simctl could not be asked.
-    pub fn booted(&self) -> Vec<String> {
-        self.simulators()
-            .map(|ds| {
-                ds.iter()
-                    .filter(|d| d.state == "Booted")
-                    .map(|d| d.udid.to_ascii_uppercase())
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// Whether simctl lists a simulator with this UDID. A machine with no
-    /// simctl answers no: there are no simulators there to be one of.
-    pub fn simctl_knows(&self, udid: &str) -> bool {
-        self.simulators()
-            .is_ok_and(|s| s.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)))
     }
 
     /// The names `device` goes by without asking adb: as written,

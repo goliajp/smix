@@ -5248,7 +5248,8 @@ send you to a command that cannot succeed. `--json` gives the same verdict as
 `{ready, checks[], next}` for scripts. Each check's `status` is `ok`,
 `blocked` or `skipped`; `skipped` was not looked at because an earlier one is
 blocked, or was asked and gave no answer (an `adb devices` that failed or
-had not answered after 30 s).
+had not answered after 30 s; an `xcrun simctl list devices` that failed, for
+which `next.command` is that command).
 
 ```bash
 smix doctor                    # verdict + the next command to run
@@ -5518,8 +5519,11 @@ recorded process has ended; `smix lease prune` clears such rows),
 decide about from the ledger alone. A ledger that cannot be read, in this
 machine's directory or in the checkout underfoot, and `lsof` or `pgrep`
 when it cannot be run, are each named on stderr, and so is an `adb devices`
-that failed or did not answer in 30 s, since which emulators run and what memory they
-hold is then not known; `ok` is then `false` and
+that failed or did not answer in 30 s, or an `xcrun simctl list devices`
+that failed, since which emulators or simulators run and what memory they
+hold is then not known (with `--device`, only the list that device would be
+in); a Mac or Linux host with no `xcrun`, or no adb, has none of that kind.
+`ok` is then `false` and
 the exit code 1. With `--json` each is one `{ "cause", "message" }` in
 `unreadable`, a list that is `[]` when everything was read; all of them
 are reads of this machine, so each `cause` is `host`, and the object's

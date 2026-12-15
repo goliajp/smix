@@ -33,11 +33,13 @@ pub(crate) enum GuardAction {
 /// and a plugin that lags a release would fail every one of them.
 pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
     use crate::readiness::{Check, Status};
-    let booted = crate::host_view::booted().await;
+    let (booted, simulators_unread) =
+        unanswered::running_simulators(crate::host_view::booted().await);
     // adb's own line is all this needs; no device is asked its release
     let (emulators, unread) = unanswered::running_emulators(smix_adb::listing::devices());
     let outside = unanswered::unanswered(booted.iter().chain(&emulators).map(String::as_str));
-    let (status, detail) = unanswered::verdict(&outside, unread);
+    let unread: Vec<String> = simulators_unread.into_iter().chain(unread).collect();
+    let (status, detail) = unanswered::verdict(&outside, &unread);
     checks.push(Check {
         id: "devices-outside-smix",
         status,
@@ -56,18 +58,30 @@ pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
 
 /// Refuse to run against `device` when it is a running simulator or
 /// emulator that smix neither booted nor was told to take on. Devices
-/// that are off or physical are left to the paths that handle them.
+/// that are off or physical are left to the paths that handle them. A
+/// simulator simctl did not list may be running, and is refused unless the
+/// ledger answers for it either way.
 pub(crate) async fn refuse_if_outside(device: Option<&str>) -> Result<(), crate::CliError> {
+    use smix_capsule::device_fence::{Refused, check};
+    use smix_simctl::registry::DeviceKind;
     let Some(id) = device else { return Ok(()) };
-    let running = id.starts_with("emulator-")
-        || (smix_simctl::registry::is_udid(id)
-            && crate::host_view::booted()
-                .await
-                .contains(&id.to_uppercase()));
-    if running {
-        smix_capsule::device_fence::check(id).map_err(refused)?;
+    match crate::device_kind_of(id) {
+        DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => Ok(()),
+        DeviceKind::Emulator => check(id).map_err(refused),
+        DeviceKind::Simulator => match crate::host_view::booted().await {
+            Ok(on) if on.contains(&id.to_uppercase()) => check(id).map_err(refused),
+            Ok(_) => Ok(()),
+            Err(e) => check(id).map_err(|why| match why {
+                Refused::Unanswered { .. } => crate::CliError::host(format!(
+                    "whether {id} is running, started outside smix, could not be read: simctl \
+                     could not list the simulators ({e}). smix neither booted it nor was told to \
+                     take it on, so it is not driven; run the command again once `xcrun simctl \
+                     list devices` answers"
+                )),
+                Refused::NoLedgerHome(_) | Refused::LedgerUnread(_) => refused(why),
+            }),
+        },
     }
-    Ok(())
 }
 
 pub(crate) fn refused(why: smix_capsule::device_fence::Refused) -> crate::CliError {

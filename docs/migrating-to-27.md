@@ -730,6 +730,21 @@ in 30 s:
 `skipped`. `adb kill-server`, or an adb that runs, ends all of these. A
 machine with no adb reads as it did.
 
+### A `simctl list devices` that fails is not "no simulators"
+
+When `xcrun simctl list devices` fails, 26 went on as if this Mac had no
+simulators. In 27:
+
+- `smix status` exits 1 and names the list in `unreadable`; with `--device`
+  only for a simulator
+- `smix run` on a simulator smix neither booted nor was told to take on
+  exits 1 with `cause: "host"` and starts nothing: a simulator running
+  outside smix could not be told from one that is off. One that smix booted,
+  or that `smix lease claim` took on, runs as before
+- `smix doctor` still exits 0; its `device` check is `skipped` and
+  `next.command` is `xcrun simctl list devices`
+- `smix capsule up` exits 1 before it starts a runner or a capture
+
 ### `sim log` on a phone
 
 - `smix sim log --device <alias>` for a physical Android device registered

@@ -13,6 +13,8 @@
 
 use serde::Serialize;
 
+mod device;
+
 /// What the environment looks like. Gathered by the caller; never read
 /// from the world in here.
 #[derive(Debug, Clone, Default)]
@@ -56,13 +58,13 @@ pub struct AdbFacts {
 }
 
 /// What simctl reported.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SimctlFacts {
     /// Runtimes marked available — a runtime that is present but not
     /// available cannot boot a device.
     pub available_runtimes: usize,
-    /// Devices marked available.
-    pub available_devices: usize,
+    /// Devices marked available, or why simctl did not list them.
+    pub available_devices: Result<usize, String>,
 }
 
 /// What the workspace registry holds.
@@ -82,7 +84,7 @@ pub enum Status {
     Ok,
     /// Not satisfied, and it is what stands between here and driving.
     Blocked,
-    /// Not looked at, something it depends on being blocked, or not answered in time.
+    /// Not looked at, something it depends on being blocked, or asked and not answered.
     Skipped,
 }
 
@@ -280,24 +282,11 @@ fn assess_chain(facts: &Facts) -> Readiness {
         detail: format!("{} runtimes available", simctl.available_runtimes),
     });
 
-    if simctl.available_devices == 0 {
-        checks.push(Check {
-            id: "device",
-            status: Status::Blocked,
-            detail: "no available simulator — a runtime is installed but no device uses it".into(),
-        });
-        return blocked(
-            checks,
-            "xcrun simctl create smix-dev 'iPhone 17 Pro' <runtime-id>",
-            "creates a simulator for smix to register and drive",
-            1,
-        );
+    let (device, stopped) = device::check(&simctl.available_devices);
+    checks.push(device);
+    if let Some((command, reason)) = stopped {
+        return blocked(checks, command, reason, 1);
     }
-    checks.push(Check {
-        id: "device",
-        status: Status::Ok,
-        detail: format!("{} simulators available", simctl.available_devices),
-    });
 
     let registered = match &facts.registry {
         Some(r) if r.aliases > 0 => r,
@@ -455,7 +444,7 @@ mod tests {
     fn simctl_ok() -> SimctlFacts {
         SimctlFacts {
             available_runtimes: 1,
-            available_devices: 3,
+            available_devices: Ok(3),
         }
     }
 

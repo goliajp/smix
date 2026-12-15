@@ -109,6 +109,18 @@ pub enum NoPlatform {
         /// What became of the list.
         why: String,
     },
+    /// A UDID nobody registered, while simctl gave no list.
+    #[error(
+        "cannot tell which platform {device} is — it is not in the registry, and whether simctl \
+         lists it could not be read: {why}. Run the command again once `xcrun simctl list \
+         devices` answers, or pass --platform ios to say it once."
+    )]
+    SimctlUnanswered {
+        /// The UDID as named.
+        device: String,
+        /// What became of the list.
+        why: String,
+    },
     /// No device, and the port's registered devices disagree.
     #[error(
         "runner port {0} has devices of more than one platform registered on it \

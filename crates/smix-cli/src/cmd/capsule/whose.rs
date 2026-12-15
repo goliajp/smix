@@ -31,7 +31,7 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
     let said = e.to_string();
     match e {
         // a window is on this machine's screen and a hard capsule was asked for
-        CapsuleUpError::Guard(_) => CliError::host(said),
+        CapsuleUpError::Guard(_) | CapsuleUpError::SimulatorsUnread(_) => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
         // what the command leaves is said after it; the failure decides
         CapsuleUpError::Left { error, .. } => whose_ios::reworded(&not_up(*error), said),
@@ -240,6 +240,14 @@ mod tests {
         let rows = [
             (CapsuleUpError::Guard("a window".into()), Cause::Host),
             (
+                CapsuleUpError::SimulatorsUnread(smix_simctl::DeviceControlError::ListExited {
+                    subcommand: "list devices".into(),
+                    code: Some(1),
+                    stderr: "no answer".into(),
+                }),
+                Cause::Host,
+            ),
+            (
                 runner(
                     not_prepared(),
                     started(CaptureError::Scheme("ftp://a".into())),
@@ -323,7 +331,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 9);
+        assert_eq!(read, 10);
         let rolled = runner(
             B::NoLedgers("none".into()),
             None,

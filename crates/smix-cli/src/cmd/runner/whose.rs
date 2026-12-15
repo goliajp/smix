@@ -33,8 +33,8 @@ pub(crate) fn not_dialled(e: TargetError) -> CliError {
 pub(crate) fn no_platform_cause(e: &NoPlatform) -> Cause {
     match e {
         NoPlatform::Device(_) | NoPlatform::MixedPort(_) => Cause::Flow,
-        // this machine's adb did not say whether it lists the serial
-        NoPlatform::AdbUnanswered { .. } => Cause::Host,
+        // this machine's adb or simctl did not say whether it lists the device
+        NoPlatform::AdbUnanswered { .. } | NoPlatform::SimctlUnanswered { .. } => Cause::Host,
     }
 }
 
@@ -324,6 +324,20 @@ mod tests {
                 Cause::Flow,
             ),
             (
+                TargetError::AdbUnanswered {
+                    alias: "pixel".into(),
+                    why: "adb devices exited 1".into(),
+                },
+                Cause::Host,
+            ),
+            (
+                TargetError::NoPlatform(NoPlatform::SimctlUnanswered {
+                    device: "00000000-0000-4000-8000-0000000005A1".into(),
+                    why: "simctl list devices exited 1".into(),
+                }),
+                Cause::Host,
+            ),
+            (
                 TargetError::NoPlatform(NoPlatform::AdbUnanswered {
                     device: "emulator-5996".into(),
                     why: "adb devices did not answer in 30 s".into(),
@@ -346,7 +360,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 6);
+        assert_eq!(read, 8);
         let no_avd = EmulatorAddress::NoIdentityRecorded {
             serial: "emulator-5996".into(),
         };

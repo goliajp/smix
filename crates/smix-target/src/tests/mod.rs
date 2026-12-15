@@ -8,6 +8,7 @@ use smix_simctl::{DeviceControlError, SimctlDevice};
 use crate::{AdbError, Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
 mod a_list_adb_did_not_give;
+mod a_list_simctl_did_not_give;
 mod an_emulator_here_and_not_answering;
 
 const SIM: &str = "0A000000-0000-4000-8000-000000000001";

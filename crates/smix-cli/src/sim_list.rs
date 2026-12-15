@@ -157,7 +157,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
 /// `xcrun` has no simulators, and nothing was left unread; on a Mac what
 /// simctl did not list is not "none".
 fn not_listed(e: &DeviceControlError, on_a_mac: bool) -> Option<CliError> {
-    if !on_a_mac && no_xcrun(e) {
+    if !on_a_mac && e.no_xcrun() {
         eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
         return None;
     }
@@ -216,11 +216,6 @@ fn said_or_warned<T>(read: Result<Option<T>, smix_adb::listing::ShellUnanswered>
         eprintln!("warning: {unanswered}; that field is left out of its row");
         None
     })
-}
-
-/// Whether `simctl` could not be run because `xcrun` is not installed.
-fn no_xcrun(e: &DeviceControlError) -> bool {
-    matches!(e, DeviceControlError::Spawn(io) if io.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// `smix sim list`: what the platform reports, or with `--registered`

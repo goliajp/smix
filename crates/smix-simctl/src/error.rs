@@ -253,6 +253,14 @@ fn recording_left(stopped: &Result<(), String>, pid: Option<u32>) -> String {
 }
 
 impl DeviceControlError {
+    /// Whether `simctl` could not be run because this machine has no
+    /// `xcrun`: no simulators are here to list. Any other failure of the
+    /// list leaves what it would have said unknown.
+    #[must_use]
+    pub fn no_xcrun(&self) -> bool {
+        matches!(self, Self::Spawn(e) if e.kind() == io::ErrorKind::NotFound)
+    }
+
     /// Synthetic `NonZeroExit` for callers translating a foreign
     /// subprocess error into `DeviceControlError` (e.g.
     /// AndroidDeviceControl adapting adb failures). Fills

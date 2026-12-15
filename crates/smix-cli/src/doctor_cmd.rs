@@ -27,10 +27,12 @@ pub(crate) async fn cmd_doctor(
     // "what do I run next" answer stays correct as checks are added.
     let simctl_facts = match simctl.list_runtimes().await {
         Ok(runtimes) => {
-            let devices = crate::host_view::simulators().await.unwrap_or_default();
+            let devices = crate::host_view::simulators().await;
             Some(readiness::SimctlFacts {
                 available_runtimes: runtimes.iter().filter(|r| r.is_available).count(),
-                available_devices: devices.iter().filter(|d| d.is_available).count(),
+                available_devices: devices
+                    .map(|all| all.iter().filter(|d| d.is_available).count())
+                    .map_err(ToString::to_string),
             })
         }
         // Not an error to report and abort on: "simctl does not run" is

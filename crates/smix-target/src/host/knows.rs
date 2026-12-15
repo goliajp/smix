@@ -24,7 +24,9 @@ impl<S: Sources> Host<S> {
     /// # Errors
     ///
     /// [`NoPlatform::AdbUnanswered`] for an emulator serial nobody
-    /// registered while adb gave no list.
+    /// registered while adb gave no list, and
+    /// [`NoPlatform::SimctlUnanswered`] for such a UDID while simctl gave
+    /// none.
     pub fn kind_of(&self, device: &str) -> Result<Option<DeviceKind>, NoPlatform> {
         if let Some(sim) = self.registered(device) {
             return Ok(Some(sim.kind));
@@ -39,6 +41,15 @@ impl<S: Sources> Host<S> {
             return Ok(listed.then_some(DeviceKind::Emulator));
         }
         let udid = device.to_ascii_uppercase();
-        Ok((registry::is_udid(&udid) && self.simctl_knows(&udid)).then_some(DeviceKind::Simulator))
+        if !registry::is_udid(&udid) {
+            return Ok(None);
+        }
+        let listed = self
+            .simctl_knows(&udid)
+            .map_err(|e| NoPlatform::SimctlUnanswered {
+                device: device.to_string(),
+                why: e.to_string(),
+            })?;
+        Ok(listed.then_some(DeviceKind::Simulator))
     }
 }
