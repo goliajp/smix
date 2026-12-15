@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Read values turning back and report controls that cannot be judged.
-Both routes use stand-in adb, smix and curl with one test serial.
-The bouncing world turns values back. The deaf world cannot see controls.
-"""
+"""Read values turning back and judge controls with stand-in adb, smix and curl."""
 
 import os
 import re
@@ -76,6 +73,9 @@ m3_clear() { with_field_clock kept_m3_clear "$@"; }
 m3_input() { with_field_clock kept_m3_input "$@"; }
 m3_size() { with_field_clock kept_m3_size "$@"; }
 resize_back() { local -x FIELD_RESTORE=1; kept_resize_back "$@"; }
+# In M2 the keyboard follows the explicit raise and hide used to test the count.
+eval "fixture_$(declare -f measure_m2_android)"
+measure_m2_android() { local -x M2_KEEP_HIDDEN=1; fixture_measure_m2_android "$@"; }
 """
 
 # `front` and `kbd` record the state and when it changed; both turn back after 300 ms in the bouncing world
@@ -162,7 +162,7 @@ CURL = r"""#!/bin/sh
 . "$W/world.sh"
 node() { printf '{"identifier":"%s","text":"%s","bounds":{"x":0,"y":%s,"w":200,"h":50},"children":[]},' "$@"; }
 read -r k at < "$W/kbd"
-if [ "$WORLD" = bounce ] && [ "$k" = down ] && [ $((now - at)) -gt "$turns" ]; then k=up; fi
+if [ "$WORLD" = bounce ] && [ -z "${M2_KEEP_HIDDEN:-}" ] && [ "$k" = down ] && [ $((now - at)) -gt "$turns" ]; then k=up; fi
 [ "$WORLD" != deaf ] || k=down
 case "$*" in
   */windows) t=1; [ "$k" = up ] && t=2
