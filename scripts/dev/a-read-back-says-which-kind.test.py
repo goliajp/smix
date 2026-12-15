@@ -59,7 +59,7 @@ class Fixture:
     def __init__(self, root):
         self.root = root
         self.assertions = 0
-        for script in (GATE, "_rust_production.py"):
+        for script in (GATE, "_read_back_ledger.py", "_rust_production.py"):
             destination = root / "scripts/dev" / script
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(DEV / script, destination)

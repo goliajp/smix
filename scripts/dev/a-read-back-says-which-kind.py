@@ -9,10 +9,10 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import NamedTuple
 
+from _read_back_ledger import LEDGER, read_ledger
 from _rust_production import balanced, strip_comments, without_test_items
 
 ROOT = Path(__file__).resolve().parents[2]
-LEDGER = "scripts/dev/read-backs.tsv"
 CAUSE_FILE = "crates/smix-error/src/cause.rs"
 TREES = (
     "crates/smix-cli/src", "crates/smix-mcp/src", "crates/smix-adapter-maestro/src",
@@ -68,25 +68,6 @@ class Site(NamedTuple):
 
     def tsv(self):
         return "\t".join((*self[:2], self.classification, self.whose, self.read, self.line, ""))
-
-
-class Row(NamedTuple):
-    path: str
-    constructor: str
-    classification: str
-    whose: str
-    read: str
-    line: str
-    reason: str
-    number: int
-
-    @property
-    def key(self):
-        return self.path, self.constructor, self.line, self.whose
-
-    @property
-    def location(self):
-        return f"{LEDGER}:{self.number}"
 
 
 def production(source):
@@ -263,21 +244,6 @@ def count_cause(where, whose, mapping, stats, problems):
         problems.append(f"{where}: cause {whose} resolves to forbidden {word}")
     else:
         stats[word] += 1
-
-
-def read_ledger(root, problems):
-    file = root / LEDGER
-    if not file.is_file():
-        problems.append(f"{LEDGER}: ledger is missing")
-        return
-    for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-        if not line or line.startswith("#"):
-            continue
-        fields = line.split("\t")
-        if len(fields) != 7 or any(not field.strip() for field in fields):
-            problems.append(f"{LEDGER}:{number}: expected seven nonempty TSV columns")
-        else:
-            yield Row(*fields, number)
 
 
 def impl_source(source, owner):
