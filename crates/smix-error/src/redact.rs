@@ -31,28 +31,26 @@ pub fn mask(text: &str, secret: &str) -> String {
 
 /// Mask a declared secret and its quoted pieces without regard to case.
 pub fn mask_declared_secret(text: &str, secret: &str) -> String {
-    if secret.is_empty() {
-        return text.to_owned();
-    }
-    let chars = secret.chars().count();
-    let folded = fold_secret_case(secret);
-    let whole = mask_folded(text, &folded, chars < DISTINCT);
-    mask_quotes(&whole, |quoted| is_folded_piece(quoted, &folded, chars))
+    mask_declared(text, secret, false)
 }
 
 /// Mask a declared secret in an element's text, including when the entire
 /// element is a piece of it in another case.
 pub fn mask_declared_field(text: &str, secret: &str) -> String {
+    mask_declared(text, secret, true)
+}
+
+fn mask_declared(text: &str, secret: &str, entire_field: bool) -> String {
     if secret.is_empty() {
         return text.to_owned();
     }
     let chars = secret.chars().count();
     let folded = fold_secret_case(secret);
-    if is_folded_piece(text, &folded, chars) {
-        MASK.to_string()
-    } else {
-        mask_folded(text, &folded, chars < DISTINCT)
+    if entire_field && is_folded_piece(text, &folded, chars) {
+        return MASK.to_string();
     }
+    let whole = mask_folded(text, &folded, chars < DISTINCT);
+    mask_quotes(&whole, |quoted| is_folded_piece(quoted, &folded, chars))
 }
 
 fn mask_quotes(text: &str, is_secret: impl Fn(&str) -> bool) -> String {

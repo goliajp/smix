@@ -18,7 +18,7 @@ fn scrub(value: &mut Value, secrets: &[String]) {
     match value {
         Value::String(text) => {
             for secret in secrets {
-                *text = smix_sdk::mask_declared_secret(text, secret);
+                *text = smix_sdk::mask_declared_field(text, secret);
             }
         }
         Value::Array(items) => {
@@ -43,16 +43,18 @@ mod tests {
     fn masking_secrets_in_diagnostics_keeps_json_primitives_and_escapes() {
         let mut value = serde_json::json!({
             "TRUE": true, "ready": false, "note": null, "attempt": 2,
-            "nested": ["seen TrUe", {"line": "A string\nA quoted \"TRUE\"", "crumb": "N"}],
+            "nested": ["seen TrUe", {"line": "A string\nA quoted \"TRUE\"", "crumb": "N"},
+                {"piece": "UnTER2", "quoted": "seen \"UnTER2\""}],
         });
-        scrub(&mut value, &["TRUE".into(), "N".into()]);
+        scrub(&mut value, &["TRUE".into(), "N".into(), "hunter2".into()]);
         let written = serde_json::to_string_pretty(&value).unwrap();
         let recovered: Value = serde_json::from_str(&written).unwrap();
         assert_eq!(
             recovered,
             serde_json::json!({
                 "TRUE": true, "ready": false, "note": null, "attempt": 2,
-                "nested": ["seen ***", {"line": "A string\nA quoted \"***\"", "crumb": "***"}],
+                "nested": ["seen ***", {"line": "A string\nA quoted \"***\"", "crumb": "***"},
+                    {"piece": "***", "quoted": "seen \"***\""}],
             })
         );
     }
