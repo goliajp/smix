@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use smix_simctl::registry::EmulatorAddress;
 
 use super::{Fake, host};
-use crate::{AdbError, Ask, Host, TargetError};
+use crate::{AdbError, Ask, Host, NoPlatform, Platform, TargetError};
 
 fn is_unread<T: std::fmt::Debug>(got: Result<T, TargetError>) {
     let Err(e @ TargetError::AdbUnanswered { .. }) = &got else {
@@ -69,4 +69,42 @@ fn a_second_look_that_failed_is_not_the_first_one_s_answer() {
         "{got:?}"
     );
     assert!(h.adb_unread().is_none());
+}
+
+// red when a list that ran out of time is read as one without the device
+#[test]
+fn an_adb_that_did_not_answer_has_not_said_the_device_is_absent() {
+    let silent = Fake {
+        adb_silent: true,
+        ..Fake::default()
+    };
+    let h = host(&silent);
+    let why = h.adb_knows("emulator-6600").expect_err("not known");
+    assert_eq!(why.to_string(), "adb devices did not answer in 30 s");
+    let ask = Ask {
+        device: Some("emulator-6600"),
+        ..Ask::default()
+    };
+    let refused = h.target(&ask).expect_err("nothing says what it is");
+    assert!(
+        matches!(
+            refused,
+            TargetError::NoPlatform(NoPlatform::AdbUnanswered { .. })
+        ),
+        "{refused:?}"
+    );
+    let refused = refused.to_string();
+    assert!(refused.contains("did not answer in 30 s"), "{refused}");
+    assert!(!refused.contains("neither adb nor"), "{refused}");
+    let said = Ask {
+        platform: Some(Platform::Android),
+        ..ask
+    };
+    assert!(h.target(&said).is_ok(), "the platform was said");
+    assert_eq!(silent.asked_adb.load(Relaxed), 1);
+    let absent = Fake::default();
+    assert!(matches!(
+        host(&absent).adb_knows("emulator-6600"),
+        Ok(false)
+    ));
 }
