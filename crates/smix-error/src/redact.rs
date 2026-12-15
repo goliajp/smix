@@ -24,8 +24,38 @@ pub fn mask(text: &str, secret: &str) -> String {
     } else {
         text.replace(secret, MASK)
     };
-    let mut out = String::with_capacity(whole.len());
-    let mut rest = whole.as_str();
+    mask_quotes(&whole, |quoted| is_piece(quoted, secret))
+}
+
+/// Mask a declared secret and its quoted pieces without regard to case.
+pub fn mask_declared_secret(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_owned();
+    }
+    let chars = secret.chars().count();
+    let lowered = lower(secret);
+    let whole = mask_lowered(text, &lowered, chars < DISTINCT);
+    mask_quotes(&whole, |quoted| is_lowered_piece(quoted, &lowered, chars))
+}
+
+/// Mask a declared secret in an element's text, including when the entire
+/// element is a piece of it in another case.
+pub fn mask_declared_field(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_owned();
+    }
+    let chars = secret.chars().count();
+    let lowered = lower(secret);
+    if is_lowered_piece(text, &lowered, chars) {
+        MASK.to_string()
+    } else {
+        mask_lowered(text, &lowered, chars < DISTINCT)
+    }
+}
+
+fn mask_quotes(text: &str, is_secret: impl Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
     while let Some(open) = rest.find('"') {
         out.push_str(&rest[..=open]);
         rest = &rest[open + 1..];
@@ -33,7 +63,7 @@ pub fn mask(text: &str, secret: &str) -> String {
             break;
         };
         let quoted = &rest[..close];
-        if is_piece(quoted, secret) {
+        if is_secret(quoted) {
             out.push_str(MASK);
         } else {
             out.push_str(quoted);
@@ -42,6 +72,54 @@ pub fn mask(text: &str, secret: &str) -> String {
         rest = &rest[close + 1..];
     }
     out.push_str(rest);
+    out
+}
+
+fn lower(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
+fn is_lowered_piece(text: &str, lowered_secret: &str, secret_chars: usize) -> bool {
+    text.chars().count() >= SHORTEST_PIECE.min(secret_chars)
+        && lowered_secret.contains(&lower(text))
+}
+
+fn mask_lowered(text: &str, lowered_secret: &str, only_whole_words: bool) -> String {
+    let mut lowered = String::with_capacity(text.len());
+    let mut boundaries = Vec::new();
+    for (source, c) in text.char_indices() {
+        boundaries.push((lowered.len(), source));
+        lowered.extend(c.to_lowercase());
+    }
+    boundaries.push((lowered.len(), text.len()));
+
+    // A lowercased character may expand. If a match crosses only part of
+    // such an expansion, the whole original character is still masked.
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, found) in lowered.match_indices(lowered_secret) {
+        let start = boundaries[boundaries.partition_point(|&(p, _)| p <= at) - 1].1;
+        let stop = boundaries[boundaries.partition_point(|&(p, _)| p < at + found.len())].1;
+        if stop <= copied {
+            continue;
+        }
+        if only_whole_words
+            && (text[..start]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric)
+                || text[stop..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphanumeric))
+        {
+            continue;
+        }
+        out.push_str(&text[copied..start.max(copied)]);
+        out.push_str(MASK);
+        copied = stop;
+    }
+    out.push_str(&text[copied..]);
     out
 }
 
@@ -126,5 +204,36 @@ mod tests {
         assert_eq!(mask(r#"held "hu""#, "hunter2"), r#"held "hu""#);
         // a short secret is masked whole
         assert_eq!(mask("typed ab here", "ab"), "typed *** here");
+    }
+
+    #[test]
+    fn declared_secrets_keep_original_boundaries_when_lowercase_expands() {
+        assert_eq!(
+            mask_declared_secret("İZé | 保留 | i\u{307}zÉ", "i\u{307}zé"),
+            "*** | 保留 | ***"
+        );
+        assert_eq!(mask_declared_secret("İ and É", "é"), "İ and ***");
+        assert_eq!(
+            mask_declared_secret("dd D d Do d", "d"),
+            "dd *** *** Do ***"
+        );
+    }
+
+    #[test]
+    fn declared_secret_masks_repeated_mixed_case_and_quoted_pieces_only() {
+        assert_eq!(
+            mask_declared_secret(r#"HuntEr2 after "UnTER2" and "status" hUNTER2"#, "hunter2"),
+            r#"*** after "***" and "status" ***"#
+        );
+        assert_eq!(mask_declared_field("UnTER2", "hunter2"), MASK);
+        assert_eq!(
+            mask_declared_field("label HuntEr2: still enabled", "hunter2"),
+            "label ***: still enabled"
+        );
+        assert_eq!(mask_declared_field("Label", ""), "Label");
+        assert_eq!(
+            mask_declared_secret("HuntEr2 no leak", ""),
+            "HuntEr2 no leak"
+        );
     }
 }

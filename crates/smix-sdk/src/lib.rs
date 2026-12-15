@@ -133,7 +133,9 @@ pub use smix_driver::{
 pub use smix_driver::{
     ClearRead, Cleared, FocusJudged, Held, IdentifiedBy, ReadOutcome, TypedAsk, TypedRead,
 };
-pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
+pub use smix_error::{
+    Cause, FailureCode, edit_distance, mask_declared_secret, mask_secret, similarity,
+};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{
     A11yNode, Bounds, ElementSummary, Movement, Rect, Role, ScreenDescription, bounds_moved,

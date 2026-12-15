@@ -1,5 +1,5 @@
 use super::ExpectationFailure;
-use smix_error::{mask_field, mask_secret as mask};
+use smix_error::{mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask};
 use smix_runner_wire::typed::TypedRead;
 
 impl ExpectationFailure {
@@ -35,7 +35,7 @@ impl ExpectationFailure {
             };
             self.typed = Some(typed);
         }
-        self.masked_everywhere(secret)
+        self.masked_everywhere(secret, mask_declared_secret, mask_declared_field)
     }
 
     /// This failure with the text typed masked, exact case, for every
@@ -49,7 +49,7 @@ impl ExpectationFailure {
             return self;
         }
         if self.typed.is_none() {
-            return self.masked_everywhere(typed_text);
+            return self.masked_everywhere(typed_text, mask, mask_field);
         }
         for line in &mut self.device_log {
             *line = mask(line, typed_text);
@@ -61,18 +61,23 @@ impl ExpectationFailure {
         self
     }
 
-    fn masked_everywhere(mut self, secret: &str) -> Self {
-        self.message = mask(&self.message, secret);
-        self.hint = self.hint.map(|h| mask(&h, secret));
+    fn masked_everywhere(
+        mut self,
+        secret: &str,
+        mask_text: impl Fn(&str, &str) -> String,
+        mask_element: impl Fn(&str, &str) -> String,
+    ) -> Self {
+        self.message = mask_text(&self.message, secret);
+        self.hint = self.hint.map(|h| mask_text(&h, secret));
         for s in &mut self.suggestions {
-            *s = mask(s, secret);
+            *s = mask_text(s, secret);
         }
         for line in &mut self.device_log {
-            *line = mask(line, secret);
+            *line = mask_text(line, secret);
         }
         for e in &mut self.visible_elements {
-            e.text = e.text.as_deref().map(|t| mask_field(t, secret));
-            e.name = e.name.as_deref().map(|n| mask_field(n, secret));
+            e.text = e.text.as_deref().map(|t| mask_element(t, secret));
+            e.name = e.name.as_deref().map(|n| mask_element(n, secret));
         }
         self
     }
@@ -165,6 +170,61 @@ mod tests {
                 "{}",
                 e.message
             );
+        }
+    }
+
+    #[test]
+    fn only_declared_secrets_mask_mixed_case_in_visible_elements_and_device_logs() {
+        use smix_screen::{ElementSummary, Rect};
+        let with_facts = |mut e: ExpectationFailure| {
+            e.visible_elements.push(ElementSummary {
+                role: None,
+                id: Some("email".into()),
+                name: Some("label HuntEr2, hunter2".into()),
+                text: Some("UnTER2".into()),
+                bounds: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+                enabled: true,
+            });
+            e.device_log = vec![
+                r#"HuntEr2 logged "UnTER2" and hunter2"#.into(),
+                "still alive".into(),
+            ];
+            e
+        };
+        let with_reading = with_facts(read_as(7, "HuntEr2"));
+        let mut no_reading = with_facts(read_as(7, "HuntEr2"));
+        no_reading.typed = None;
+        for e in [with_reading, no_reading] {
+            let ordinary = e.clone().without_typed("hunter2");
+            assert_eq!(
+                ordinary.visible_elements[0].name.as_deref(),
+                Some("label HuntEr2, ***")
+            );
+            assert_eq!(ordinary.visible_elements[0].text.as_deref(), Some("UnTER2"));
+            assert_eq!(
+                ordinary.device_log,
+                [r#"HuntEr2 logged "UnTER2" and ***"#, "still alive"]
+            );
+            if let Some(read) = &ordinary.typed {
+                assert_eq!(read.after().unwrap().text.as_deref(), Some("HuntEr2"));
+            }
+
+            let secret = e.without_secret("hunter2");
+            assert_eq!(
+                secret.visible_elements[0].name.as_deref(),
+                Some("label ***, ***")
+            );
+            assert_eq!(secret.visible_elements[0].text.as_deref(), Some("***"));
+            assert_eq!(
+                secret.device_log,
+                [r#"*** logged "***" and ***"#, "still alive"]
+            );
+            assert_eq!(secret.visible_elements[0].id.as_deref(), Some("email"));
         }
     }
 

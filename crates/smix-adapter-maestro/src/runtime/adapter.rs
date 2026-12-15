@@ -436,7 +436,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub(crate) fn scrubbed(&self, text: String) -> String {
         self.secrets
             .iter()
-            .fold(text, |t, s| smix_sdk::mask_secret(&t, s))
+            .fold(text, |t, s| smix_sdk::mask_declared_secret(&t, s))
     }
 
     /// A secret's value: `--env` first, then the process environment. The
