@@ -257,10 +257,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 match self.app.tree().await {
                     Ok(tree) => {
                         let tree_bytes = self
-                            .scrubbed(
-                                serde_json::to_string_pretty(&smix_sdk::masked(&tree))
-                                    .unwrap_or_default(),
-                            )
+                            .scrubbed_json(&smix_sdk::masked(&tree))
+                            .unwrap_or_default()
                             .into_bytes();
                         let mut warns: Vec<String> = Vec::new();
                         match crate::output::write_yaml_output_lenient(
@@ -301,8 +299,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut warns: Vec<String> = Vec::new();
         let json_written = crate::output::write_yaml_output_lenient(
             &json_path,
-            self.scrubbed(serde_json::to_string_pretty(&record).unwrap_or_default())
-                .as_bytes(),
+            self.scrubbed_json(&record).unwrap_or_default().as_bytes(),
             &mut warns,
         );
         if json_written.is_none() {

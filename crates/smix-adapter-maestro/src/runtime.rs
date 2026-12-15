@@ -135,6 +135,7 @@ mod video;
 mod adapter;
 mod app_like;
 mod classes;
+mod diagnostic_secret;
 mod report;
 mod run_loop;
 mod sdk_app;

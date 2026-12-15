@@ -1,5 +1,7 @@
 use super::ExpectationFailure;
-use smix_error::{mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask};
+use smix_error::{
+    fold_secret_case, mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask,
+};
 use smix_runner_wire::typed::TypedRead;
 
 impl ExpectationFailure {
@@ -21,9 +23,9 @@ impl ExpectationFailure {
         if let Some(typed) = self.typed.take() {
             let typed = if typed_holds_secret(&typed, secret) {
                 let mut unsaid = texts_of(&typed);
-                unsaid.push(secret.to_lowercase());
+                unsaid.push(fold_secret_case(secret));
                 self.suggestions.retain(|s| {
-                    let s = s.to_lowercase();
+                    let s = fold_secret_case(s);
                     !unsaid.iter().any(|text| s.contains(text))
                 });
                 let typed = typed.without_text();
@@ -90,7 +92,7 @@ pub fn typed_holds_secret(typed: &TypedRead, secret: &str) -> bool {
     if secret.is_empty() {
         return false;
     }
-    let secret = secret.to_lowercase();
+    let secret = fold_secret_case(secret);
     texts_of(typed)
         .iter()
         .any(|t| t.contains(&secret) || (t.chars().count() >= 3 && secret.contains(t)))
@@ -108,7 +110,7 @@ fn texts_of(typed: &TypedRead) -> Vec<String> {
     .flatten()
     .filter_map(|h| h.text.as_deref())
     .filter(|t| !t.is_empty())
-    .map(str::to_lowercase)
+    .map(fold_secret_case)
     .collect()
 }
 
@@ -171,6 +173,12 @@ mod tests {
                 e.message
             );
         }
+    }
+
+    #[test]
+    fn a_secret_reading_folds_greek_sigma() {
+        let greek = read_as(2, "ΟΣ").without_secret("ος");
+        assert_eq!(greek.typed.unwrap().after().unwrap().text, None);
     }
 
     #[test]

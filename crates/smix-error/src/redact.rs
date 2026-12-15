@@ -1,5 +1,7 @@
 //! A failure with a secret taken out of everything it says.
 
+use caseless::Caseless;
+
 /// What a secret is shown as.
 pub const MASK: &str = "***";
 
@@ -33,9 +35,9 @@ pub fn mask_declared_secret(text: &str, secret: &str) -> String {
         return text.to_owned();
     }
     let chars = secret.chars().count();
-    let lowered = lower(secret);
-    let whole = mask_lowered(text, &lowered, chars < DISTINCT);
-    mask_quotes(&whole, |quoted| is_lowered_piece(quoted, &lowered, chars))
+    let folded = fold_secret_case(secret);
+    let whole = mask_folded(text, &folded, chars < DISTINCT);
+    mask_quotes(&whole, |quoted| is_folded_piece(quoted, &folded, chars))
 }
 
 /// Mask a declared secret in an element's text, including when the entire
@@ -45,11 +47,11 @@ pub fn mask_declared_field(text: &str, secret: &str) -> String {
         return text.to_owned();
     }
     let chars = secret.chars().count();
-    let lowered = lower(secret);
-    if is_lowered_piece(text, &lowered, chars) {
+    let folded = fold_secret_case(secret);
+    if is_folded_piece(text, &folded, chars) {
         MASK.to_string()
     } else {
-        mask_lowered(text, &lowered, chars < DISTINCT)
+        mask_folded(text, &folded, chars < DISTINCT)
     }
 }
 
@@ -75,29 +77,30 @@ fn mask_quotes(text: &str, is_secret: impl Fn(&str) -> bool) -> String {
     out
 }
 
-fn lower(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
+/// Compare the case of secret text using Unicode's default case folding.
+pub fn fold_secret_case(text: &str) -> String {
+    text.chars().default_case_fold().collect()
 }
 
-fn is_lowered_piece(text: &str, lowered_secret: &str, secret_chars: usize) -> bool {
+fn is_folded_piece(text: &str, folded_secret: &str, secret_chars: usize) -> bool {
     text.chars().count() >= SHORTEST_PIECE.min(secret_chars)
-        && lowered_secret.contains(&lower(text))
+        && folded_secret.contains(&fold_secret_case(text))
 }
 
-fn mask_lowered(text: &str, lowered_secret: &str, only_whole_words: bool) -> String {
-    let mut lowered = String::with_capacity(text.len());
+fn mask_folded(text: &str, folded_secret: &str, only_whole_words: bool) -> String {
+    let mut folded = String::with_capacity(text.len());
     let mut boundaries = Vec::new();
     for (source, c) in text.char_indices() {
-        boundaries.push((lowered.len(), source));
-        lowered.extend(c.to_lowercase());
+        boundaries.push((folded.len(), source));
+        folded.extend(std::iter::once(c).default_case_fold());
     }
-    boundaries.push((lowered.len(), text.len()));
+    boundaries.push((folded.len(), text.len()));
 
-    // A lowercased character may expand. If a match crosses only part of
+    // A folded character may expand. If a match crosses only part of
     // such an expansion, the whole original character is still masked.
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
-    for (at, found) in lowered.match_indices(lowered_secret) {
+    for (at, found) in folded.match_indices(folded_secret) {
         let start = boundaries[boundaries.partition_point(|&(p, _)| p <= at) - 1].1;
         let stop = boundaries[boundaries.partition_point(|&(p, _)| p < at + found.len())].1;
         if stop <= copied {
@@ -213,6 +216,16 @@ mod tests {
             "*** | 保留 | ***"
         );
         assert_eq!(mask_declared_secret("İ and É", "é"), "İ and ***");
+        assert_eq!(
+            mask_declared_secret("ΟΣ / οσ / ος", "ος"),
+            "*** / *** / ***"
+        );
+        assert_eq!(mask_declared_field("ΟΣ", "ος"), MASK);
+        assert_eq!(
+            mask_declared_secret("ẞ, ß, SS; bleibt groß", "ß"),
+            "***, ***, ***; bleibt groß"
+        );
+        assert_eq!(mask_declared_secret("I / ı", "i"), "*** / ı");
         assert_eq!(
             mask_declared_secret("dd D d Do d", "d"),
             "dd *** *** Do ***"

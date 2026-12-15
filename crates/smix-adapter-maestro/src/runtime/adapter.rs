@@ -431,14 +431,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         self.secrets.iter().fold(e, |e, s| e.without_secret(s))
     }
 
-    /// Text about to be written out, with every secret this run has typed
-    /// masked, quoted pieces of one included.
-    pub(crate) fn scrubbed(&self, text: String) -> String {
-        self.secrets
-            .iter()
-            .fold(text, |t, s| smix_sdk::mask_declared_secret(&t, s))
-    }
-
     /// A secret's value: `--env` first, then the process environment. The
     /// failure names the variable, never a value.
     pub(crate) fn secret_value(&self, name: &str) -> Result<String, RunError> {
