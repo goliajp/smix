@@ -103,8 +103,8 @@ fn by_a_checkout(stops: &[(PathBuf, String)], allowed_here: bool) -> String {
             .filter(|(book, _)| !is_file(book))
             .map(|(book, alias)| {
                 format!(
-                    "make that store forget the name; this also takes the rows of a sims.json in \
-             it into the store:\n  SMIX_SIMS_JSON='{}' smix sim unregister {alias}",
+                    "make that store forget the name; this first imports any legacy registry \
+             beside it:\n  SMIX_SIMS_JSON='{}' smix sim unregister {alias}",
                     book.display()
                 )
             }),

@@ -258,6 +258,7 @@ fn down_keeps_the_scoped_runner_on_its_requested_port_and_settles_other_devices(
 
     let residue = format!("4242 xcodebuild test -project SmixRunner id={PROTECTED}");
     let bin = stand_ins(&m, &residue);
+    executable(&bin.join("lsof"), "#!/bin/sh\nexit 1\n");
     simctl_stand_in(&bin, &m);
     let out = smix(&m, &["down", "--runner-port", &port, "--json"])
         .env("PATH", &bin)

@@ -54,9 +54,10 @@ fn a_registry_that_does_not_open_is_not_an_empty_one() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let read = || from_registry(&SimRegistry::open_books(Some(dir.path()), &[]), PHONE);
     assert_eq!(read(), Consent::NotRegistered, "a machine with no registry");
-    std::fs::write(dir.path().join("sims.json"), "{ not json").expect("written");
+    std::fs::create_dir(dir.path().join("kv")).expect("a store directory");
+    std::fs::create_dir(dir.path().join("store.lock")).expect("the lock path is a directory");
     let Consent::Unread(why) = read() else {
-        panic!("a torn registry read as one")
+        panic!("an unreadable store read as an empty registry")
     };
-    assert!(why.contains("sims.json"), "{why}");
+    assert!(why.contains("store.lock"), "{why}");
 }

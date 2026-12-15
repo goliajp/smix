@@ -27,6 +27,7 @@ const IMPLEMENTED: &[&str] = &[
     "platform",
     "as_ios_simctl",
     "is_physical",
+    "authorization_device",
     "allows",
     "recording_pid",
     // answered by the trait's default: a phone's launch cannot be

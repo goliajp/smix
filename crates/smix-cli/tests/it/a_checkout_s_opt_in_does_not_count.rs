@@ -250,7 +250,7 @@ fn what_a_refusing_book_s_refusal_says_to_do_opens_the_phone_there() {
             // is opened again: opening it takes the file's rows in
             names(
                 &said,
-                &["SMIX_SIMS_JSON='", "also takes the rows of a sims.json"],
+                &["SMIX_SIMS_JSON='", "first imports any legacy registry"],
             );
             assert!(
                 said.find(&in_file) < said.find("SMIX_SIMS_JSON='"),

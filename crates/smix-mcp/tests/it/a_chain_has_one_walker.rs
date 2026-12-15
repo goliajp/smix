@@ -164,20 +164,26 @@ fn each_tool_answers_a_chain_through_its_one_function() {
 fn a_run_lists_its_chains_in_four_places_and_the_name_is_spelled_once() {
     let files = production();
     assert!(files.len() > 100, "{} files walked", files.len());
-    let report = "smix-adapter-maestro/src/entry/report.rs";
+    const REPORT: &str = "smix-adapter-maestro/src/entry/report.rs";
+    const STOPPED: &str = "smix-adapter-maestro/src/entry/report/stopped.rs";
     let chain = "smix-driver/src/chain.rs";
     let mut walked = 0;
     for (rel, code) in &files {
         let listed = code.matches("chain::listed(").count();
-        let expected = if rel == report { 4 } else { 0 };
+        let expected = match rel.as_str() {
+            REPORT => 3,
+            STOPPED => 1,
+            _ => 0,
+        };
         if rel != chain {
             assert_eq!(listed, expected, "{rel}: chain::listed(");
         }
-        walked += usize::from(rel == report || rel == "smix-mcp/src/tap_report.rs");
+        walked +=
+            usize::from(rel == REPORT || rel == STOPPED || rel == "smix-mcp/src/tap_report.rs");
     }
     assert_eq!(
-        walked, 2,
-        "report.rs and tap_report.rs are among the files walked"
+        walked, 3,
+        "report.rs, report/stopped.rs and tap_report.rs are among the files walked"
     );
     let spelling: Vec<&str> = files
         .iter()

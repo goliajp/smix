@@ -41,22 +41,22 @@ pub fn survey() -> Survey {
 
 pub(crate) fn survey_with_session_starts() -> (Survey, Vec<(u32, i64)>) {
     let mut not_asked = Vec::new();
-    let out = match std::process::Command::new("lsof")
-        .args(smix_target::port_owner::socket_lsof_args(&[
-            "-iTCP",
-            "-sTCP:LISTEN",
-            "-FpPn",
-        ]))
-        .output()
-        .and_then(read_output)
-    {
+    let out = match read_output(
+        std::process::Command::new("lsof")
+            .args(smix_target::port_owner::socket_lsof_args(&[
+                "-iTCP",
+                "-sTCP:LISTEN",
+                "-FpPn",
+            ]))
+            .output(),
+    ) {
         Ok(out) => out,
         Err(e) => {
             return (
                 Survey {
                     listeners: Vec::new(),
                     not_asked: vec![format!(
-                        "`lsof` did not answer ({e}), so which runners are listening was not read"
+                        "`lsof` {e}, so which runners are listening was not read"
                     )],
                 },
                 Vec::new(),
@@ -86,7 +86,7 @@ pub(crate) fn survey_with_session_starts() -> (Survey, Vec<(u32, i64)>) {
         Ok(pids) => pids,
         Err(e) => {
             not_asked.push(format!(
-                "`pgrep` did not answer ({e}), so which session drives each runner was not read"
+                "`pgrep` {e}, so which session drives each runner was not read"
             ));
             Vec::new()
         }
@@ -230,28 +230,34 @@ fn recorded(device: &str) -> Result<Vec<Record>, String> {
     Ok(out)
 }
 
-fn pgrep_f(pattern: &str) -> std::io::Result<Vec<u32>> {
+fn pgrep_f(pattern: &str) -> Result<Vec<u32>, String> {
     let out = read_output(smix_lease::query::query(
         std::process::Command::new("pgrep").args(["-f", pattern]),
-    )?)?;
+    ))?;
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| l.trim().parse().ok())
         .collect())
 }
 
-fn read_output(out: std::process::Output) -> std::io::Result<std::process::Output> {
+fn read_output(run: std::io::Result<std::process::Output>) -> Result<std::process::Output, String> {
+    let out = run.map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
+            format!("could not be run ({e})")
+        }
+        _ => format!("did not answer ({e})"),
+    })?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if out.status.success()
         || (out.status.code() == Some(1) && out.stdout.is_empty() && stderr.trim().is_empty())
     {
         return Ok(out);
     }
-    Err(std::io::Error::other(format!(
-        "{}: {}",
+    Err(format!(
+        "did not answer ({}: {})",
         out.status,
         stderr.trim()
-    )))
+    ))
 }
 
 #[cfg(test)]
@@ -270,13 +276,13 @@ mod tests {
 
     #[test]
     fn process_queries_distinguish_no_match_from_unread_output() {
-        assert!(read_output(probe(1, b"", b"")).is_ok());
-        assert!(read_output(probe(0, b"p4100", b"")).is_ok());
-        let lsof = read_output(probe(1, b"", b"lsof: permission denied")).expect_err("unread");
-        assert!(lsof.to_string().contains("permission denied"), "{lsof}");
-        let pgrep = read_output(probe(2, b"", b"pgrep: syntax error")).expect_err("unread");
-        assert!(pgrep.to_string().contains("exit status: 2"), "{pgrep}");
-        assert!(pgrep.to_string().contains("syntax error"), "{pgrep}");
+        assert!(read_output(Ok(probe(1, b"", b""))).is_ok());
+        assert!(read_output(Ok(probe(0, b"p4100", b""))).is_ok());
+        let lsof = read_output(Ok(probe(1, b"", b"lsof: permission denied"))).expect_err("unread");
+        assert!(lsof.contains("permission denied"), "{lsof}");
+        let pgrep = read_output(Ok(probe(2, b"", b"pgrep: syntax error"))).expect_err("unread");
+        assert!(pgrep.contains("exit status: 2"), "{pgrep}");
+        assert!(pgrep.contains("syntax error"), "{pgrep}");
     }
 
     #[test]
