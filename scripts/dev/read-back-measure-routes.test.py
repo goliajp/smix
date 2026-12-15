@@ -30,7 +30,7 @@ FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-android")
 
 # a field is `value at later after` in $W/f_<id>: it reads `later` from
 # `after` ms past `at`; `_` is empty
-WORLD_SH = r"""now=$(perl -MTime::HiRes=time -e 'printf "%d", time() * 1000')
+WORLD_SH = r"""now=$(if [ -n "${M34_CLOCK:-}" ]; then cat "$M34_CLOCK"; else perl -MTime::HiRes=time -e 'printf "%d", time() * 1000'; fi)
 ms=${now#??????????}
 fset() { echo "$2 $now $3 $4" > "$W/f_$1"; }
 fget() {
@@ -43,6 +43,27 @@ fget() {
 # $W/early it already has at the first read
 turns=300
 [ ! -e "$W/early" ] || turns=-1
+"""
+
+# M3-4's first read and its later reads share the fixture's clock, which advances only between reads
+M34_TIME = r"""eval "kept_$(declare -f m3_clear)"
+eval "kept_$(declare -f now_ms)"
+eval "kept_$(declare -f pause_ms)"
+now_ms() { if [ -n "${M34_CLOCK:-}" ]; then cat "$M34_CLOCK"; else kept_now_ms; fi; }
+pause_ms() {
+  if [ -n "${M34_CLOCK:-}" ]; then
+    [ "$1" -le 0 ] || printf '%s\n' "$(($(now_ms) + $1))" > "$M34_CLOCK"
+  else
+    kept_pause_ms "$1"
+  fi
+}
+m3_clear() {
+  local at
+  at="$(now_ms)"
+  local -x M34_CLOCK="$W/m34-clock" M34_ROUND="$1"
+  printf '%s\n' "$at" > "$M34_CLOCK"
+  kept_m3_clear "$@"
+}
 """
 
 # the world: files in $W. `front` is the resumed package and the time it
@@ -91,7 +112,7 @@ case "$*" in
   "fill id:fixture_rw_delayed "*)
     t=${4:-_}; d=$(cat "$W/delay"); old=$(fget fixture_rw_delayed)
     if [ -n "${LATE_CLEAR:-}" ] && [ "$t" = _ ]; then fset fixture_rw_delayed zq-held _ 150
-    elif [ "$WORLD" = bounce ] && [ "$t" = _ ]; then fset fixture_rw_delayed _ zq-held "$turns"
+    elif [ "$WORLD" = bounce ] && [ "$t" = _ ] && [ "${M34_ROUND:-}" != control ]; then fset fixture_rw_delayed _ zq-held "$turns"
     elif [ "$d" = 0 ] || [ "$WORLD" = deaf ]; then fset fixture_rw_delayed "$t" - 0
     else fset fixture_rw_delayed "${old:-_}" "$t" "$d"; fi ;;
   "window-size "*)
@@ -166,7 +187,7 @@ def drive(world: str, fn: str, boot_first: bool = False, **extra: str) -> tuple[
     # boot_first: the job's own shape, the boot measurement sourced before
     # the routes under `set -uo pipefail`
     pre = 'set -uo pipefail\nsource "$2"\n' if boot_first else "set -u\n"
-    script = f'{pre}source "$1"\n{fn}\necho REACHED THE END\n'
+    script = f'{pre}source "$1"\n{M34_TIME}\n{fn}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", LIB, BOOT_LIB], capture_output=True, text=True,
                          env=env, timeout=300)
     log = os.path.join(w, "adb.log")
@@ -312,6 +333,16 @@ def stops_answering() -> None:
         assert n > 0 and got == [want], (fn, n, c, got, out.stdout[-2000:])
 
 
+def a_clear_control_only_turns_back_when_it_is_restored() -> None:
+    out, _ = drive("bounce", "routes_up\nhold_now() { :; }\nm3_route M3-4 hold_now m3_clear")
+    control = lines(out, "MEASURE M3-4 run=")
+    assert len(control) == 1 and " run=control " in control[0], out.stdout
+    assert " first=<empty> asked=<empty> asked_ms=0 left_ms=never " in control[0], control[0]
+    assert " turned_back_ms=0 " in control[0], control[0]
+    unjudged = lines(out, "MEASURE-UNJUDGED M3-4 ")
+    assert len(unjudged) == 1 and "the control did not read its own turn back" in unjudged[0], out.stdout
+
+
 def main() -> int:
     # each check drives a world of its own and mostly waits: three at a time, the first failure raised
     with ThreadPoolExecutor(3) as pool:
@@ -326,7 +357,8 @@ def main() -> int:
             pool.submit(drive, "deaf", "measure_routes_b"),
         ]
         for check in [pool.submit(c) for c in (tallied, undone_before_the_first_read, an_answer_that_claims_nothing,
-                                               rounds_no_read_gave_a_value, each_keyboard_round_says_where_it_started, stops_answering)]:
+                                               rounds_no_read_gave_a_value, each_keyboard_round_says_where_it_started,
+                                               stops_answering, a_clear_control_only_turns_back_when_it_is_restored)]:
             check.result()
     out, calls = worlds[0].result()
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
@@ -399,7 +431,7 @@ def main() -> int:
         turned, left = re.search(r" left_ms=(\d+) .* turned_back_ms=(\d+)", runs[0]).groups()[::-1]
         assert int(left) > int(turned), runs[0]
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
-    assert " asked=<empty> " in lines(out, "MEASURE M3-4 run=1 ")[0], out.stdout
+    assert " first=<empty> asked=<empty> asked_ms=0 left_ms=300 " in lines(out, "MEASURE M3-4 run=1 ")[0], out.stdout
     late = lines(out, "MEASURE M4 field=late ")
     # one run at each of the six delays, each arriving no sooner than its
     # delay: both count from the moment the fill was asked, and a read is
@@ -422,7 +454,7 @@ def main() -> int:
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     m34 = lines(out, "MEASURE M3-4 run=")
     assert len(m34) == 2 and "turned_back_ms=" in m34[0], out.stdout
-    assert re.search(r" asked_ms=[1-9]\d* left_ms=0 left_to=zq-held before_first_read=yes ", m34[1]), m34[1]
+    assert " asked_ms=150 left_ms=0 left_to=zq-held before_first_read=yes " in m34[1], m34[1]
     bounced += calls
 
     out, calls = worlds[6].result()
