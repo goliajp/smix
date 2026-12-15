@@ -37,11 +37,12 @@ turn_adb() {
 # screenshots: a turn back shorter than one gap may be missed, one longer
 # than the largest gap is seen. With TURN_ANSWERED_MS set (the moment the
 # turn answered), TRACE_FIRST_MS is how long after it the first screenshot
-# was taken: what happens before that is not seen at all.
+# was taken: what happens before that is not seen at all. TRACE_FIRST is
+# wide or tall, the first screenshot that could be read.
 # shellcheck disable=SC2120  # the turn measurement's control passes one
 turn_trace() {
   local i shape wm acc usr wide_at="" acted="" at last=""
-  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS="" TRACE_FIRST_MS=-
+  TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0})) TRACE_GAPS="" TRACE_FIRST_MS=- TRACE_FIRST=""
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
     # TURN_ON_UNANSWERED, when set, runs when the look's console did not answer its name
     MADB_AVD="$AND" madb_round "$SERIAL" || ${TURN_ON_UNANSWERED:-:}
@@ -61,10 +62,11 @@ print("%dx%d" % (w, h))' "$WORK/trace.png" 2>/dev/null)" || shape=unread
     if [ "$shape" = unread ] || [ -z "$shape" ]; then
       shape=unread UNREAD=$((UNREAD + 1))
     elif shape_is wide "$shape"; then
-      WIDE=$((WIDE + 1))
+      WIDE=$((WIDE + 1)) TRACE_FIRST="${TRACE_FIRST:-wide}"
       [ -n "$wide_at" ] || wide_at=$i
     else
-      TALL=$((TALL + 1))
+      # shellcheck disable=SC2034  # read by the turn measurement that sources this
+      TALL=$((TALL + 1)) TRACE_FIRST="${TRACE_FIRST:-tall}"
       # tall again after a wide reading: the display turned back
       if [ -n "$wide_at" ]; then
         turn_bounce_evidence "$i" "$wide_at"
@@ -144,4 +146,15 @@ turn_rounds() {
     fi
   done
   note AND-TURN-RATE "of $rounds turns to landscape: $yes verified with the display wide throughout, $untrue_yes verified while a screenshot was tall, $no not verified with a tall screenshot, $untrue_no not verified with the display wide throughout, $unjudged not judged"
+}
+
+# turn_gaps_summary: the gaps between screenshots every round so far, and
+# the longest wait from an answer to its first screenshot, as
+# gaps=<n> gap_ms_median=<ms> gap_ms_max=<ms> answer_to_first_look_ms_max=<ms>
+turn_gaps_summary() {
+  python3 -c 'import statistics, sys
+g = sorted(int(x) for x in sys.argv[1].split())
+f = sorted(int(x) for x in sys.argv[2].split() if x != "-")
+print("gaps=%d gap_ms_median=%s gap_ms_max=%s answer_to_first_look_ms_max=%s" % (
+    len(g), int(statistics.median(g)) if g else "-", g[-1] if g else "-", f[-1] if f else "-"))' "${TURN_ALL_GAPS:-}" "${TURN_ALL_FIRST:-}"
 }

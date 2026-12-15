@@ -3,9 +3,10 @@
 # that answers on its first read of the value it asked for, the same value
 # read again at a fixed interval after the answer, to see whether the device
 # turns it back. measure-routes-a: the Android `/foreground`, `/hide-keyboard`
-# and `sim launch` with a runner up, and a tap on a button the keyboard
-# covers. measure-routes-b (read-back-measure-routes-b.sh): `/clear-text`,
-# `/input-text`, `/window-size` and `fill` on fields that rewrite their input.
+# (read-back-measure-routes-hide.sh) and `sim launch` with a runner up, and a
+# tap on a button the keyboard covers. measure-routes-b
+# (read-back-measure-routes-b.sh): `/clear-text`, `/input-text`,
+# `/window-size` and `fill` on fields that rewrite their input.
 #
 # Every route carries a control in which the script itself turns the value
 # back right after its first read; a control the watch did not see leave
@@ -25,6 +26,7 @@ ROUTE_RUNS="${MEASURE_ROUNDS:-20}"
 FIXTURE_APK="$ROUTES_LIB/../../../test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 PORT=""
 ASKS=0
+ROUND_MS=0
 
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'; }
 pause_ms() { [ "$1" -le 0 ] || perl -MTime::HiRes=sleep -e 'sleep($ARGV[0] / 1000)' "$1"; }
@@ -118,10 +120,16 @@ else:
 # right after the first read of the value asked for. The reads go to
 # $OUT/<tag>.ticks at the ms from WATCH_START to the read's return (a stamp
 # before the read would date the value early); WATCHED says when the value
-# was first read as asked and when it first left it after that. A read
-# before the asked value arrived is not a leave: nothing has turned back yet
+# was first read as asked and when it first left it after that, and when the
+# command answered (the clock msmix-commands uses) with how long after it
+# the first read was back. Where the answer claimed the change (watch_claims)
+# and the first read has another value, it was undone before the first read:
+# left_ms=0, before_first_read=yes. Otherwise a read before the asked value
+# arrived is not a leave: nothing has turned back yet. With @first and WAS,
+# the value read before the command, a first read of WAS is such another value
 watch_after() {
   local tag="$1" span="$2" every="$3" asked="$4" t v n=0 first="" seen="" left=never to=none turned="" unread=0
+  local answered_at="$ENDED_MS" early="" took="-"
   shift 4
   : >"$OUT/$tag.ticks"
   madb_round "$SERIAL"
@@ -132,10 +140,12 @@ watch_after() {
     t="$(now_ms)"
     printf '%d %s\n' $((t - start)) "$v" >>"$OUT/$tag.ticks"
     n=$((n + 1))
-    if [ "$v" = unread ]; then
+    # a node not on the screen says nothing until it has been read there; gone after that is a leave
+    if [ "$v" = unread ] || [ "${first:-none} $v" = "none absent" ]; then
       unread=$((unread + 1))
     else
-      [ -n "$first" ] || { first="$v"; [ "$asked" != @first ] || asked="$v"; }
+      [ -n "$first" ] || first="$v"
+      [ "$asked" != @first ] || [ "$v" = "${WAS:-}" ] || asked="$v"
       if [ "$v" = "$asked" ]; then
         [ -n "$seen" ] || seen=$((t - start))
         if [ -n "${TURN_BACK:-}" ] && [ -z "$turned" ]; then
@@ -149,9 +159,21 @@ watch_after() {
     fi
     pause_ms $((start + n * every - $(now_ms)))
   done
-  WATCHED="first=${first:-none} asked=$asked asked_ms=${seen:-never} left_ms=$left left_to=$to reads=$n unread=$unread${turned:+ turned_back_ms=$turned} $(tick_intervals "$OUT/$tag.ticks")"
-  WATCH_LEFT="$left" WATCH_TURNED="$turned"
+  # what a control is judged on: the leave after the script's own turn back
+  WATCH_LEFT="$left" WATCH_TURNED="$turned" WATCH_UNJUDGED=""
+  [ "$n" = 0 ] || took=$((start - answered_at + $(head -1 "$OUT/$tag.ticks" | cut -d' ' -f1)))
+  if watch_claims "$tag"; then
+    if [ -z "$first" ]; then WATCH_UNJUDGED="$NO_VALUE_READ"; elif [ "$first" != "$asked" ]; then left=0 to="$first" early=yes; fi
+  elif [ -z "$seen" ]; then
+    WATCH_UNJUDGED="its answer claimed no change and no read had the value asked for"
+  fi
+  WATCHED="first=${first:-none} asked=$asked asked_ms=${seen:-never} left_ms=$left left_to=$to${early:+ before_first_read=yes} reads=$n unread=$unread${turned:+ turned_back_ms=$turned} answered_at_ms=$answered_at answer_to_first_read_ms=$took $(tick_intervals "$OUT/$tag.ticks")"
 }
+
+# watch_claims <tag>: the watched command said the change is there:
+# `verified: true`, or, with CLAIM_BY=ok (a command that reads nothing back
+# and repeats a runner route's answer), `ok: true`; either with exit 0
+watch_claims() { [ "$ROUND_RC" = 0 ] && [ "$(jfield "$OUT/$1.json" "r.get('${CLAIM_BY:-verified}')")" = true ]; }
 
 # control_seen: the last watch, a control's, recorded the script's own turn
 # back and read the value leave after it
@@ -190,7 +212,7 @@ routes_down() { route_ask runner-down 60 runner down --device "$SERIAL" --platfo
 # `run` (a flow's launchApp that keeps the process: the runner's
 # /foreground) or `sim` (sim launch with the runner up)
 m3_launch() {
-  local id="$1" n="$2" how="$3" flow="$OUT/foreground.yaml" every=50
+  local id="$1" n="$2" how="$3" flow="$OUT/foreground.yaml" every=50 CLAIM_BY=verified
   ARMED=none
   # the runs launch into the hand-over; the control launches plainly and the script turns it back
   if [ -z "$TURN_BACK" ]; then
@@ -200,6 +222,7 @@ m3_launch() {
     route_ask "$id-$n-cold" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
   fi
   if [ "$how" = run ]; then
+    CLAIM_BY=ok
     printf 'appId: %s\n---\n- launchApp:\n    appId: %s\n    stopApp: false\n' "$FIXTURE_PKG" "$FIXTURE_PKG" >"$flow"
     route_ask "$id-$n" 60 run "$flow" --device "$SERIAL" --runner-port "$PORT" --app "$FIXTURE_PKG"
   else
@@ -212,19 +235,6 @@ m3_launch() {
   reading "$id run=$n armed=$ARMED exit=$rc $WATCHED$(route_said ok verified)"
 }
 
-# m3_hide <n>: the keyboard raised on the field that asks for the focus back
-# whenever it loses it, then /hide-keyboard, then the input-method window
-m3_hide() {
-  route_ask "M3-3-$1-raise" 30 tap id:fixture_rw_refocus --device "$SERIAL" --runner-port "$PORT"
-  route_ask "M3-3-$1" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
-  local rc="$RC"
-  ROUND_RC="$rc" ROUND_TAG="$ASKED"
-  watch_after "$ASKED" 2000 50 down read_ime
-  reading "M3-3 run=$1 exit=$rc $WATCHED$(route_said ok verified)"
-}
-
-tap_refocus() { madb_do "$SERIAL" shell input tap "${REFOCUS_AT% *}" "${REFOCUS_AT#* }" >/dev/null; }
-
 # on_rewriting <tag>: the fixture cold on the screen of rewriting fields
 on_rewriting() {
   fixture_fresh "$1"
@@ -234,7 +244,9 @@ on_rewriting() {
 # m3_route <id> <one-run…>: the control, then ROUTE_RUNS runs; the control
 # is one run whose value the script turns back with CONTROL. Each one-run
 # function leaves ROUND_RC and ROUND_TAG naming the route it asked: a run
-# counts when that route answered (tally_answered)
+# counts when that route answered (tally_answered). One that did not start
+# from the state it names (ROUND_SETUP), or whose answer claimed no change
+# while no read had the value asked for, is unjudged
 m3_route() {
   local id="$1" back="$2" t0 i
   shift 2
@@ -247,9 +259,14 @@ m3_route() {
   # each run is a reading of its own, kept whatever the watch read after an answer
   for i in $(seq 1 "$ROUTE_RUNS"); do
     measure_next "$id" "$i" "$ROUTE_RUNS"
-    ROUND_RC="" ROUND_TAG=""
+    ROUND_RC="" ROUND_TAG="" ROUND_SETUP="" WATCH_UNJUDGED=""
     "$@" "$i"
-    tally_answered "${ROUND_RC:-unset}" "${ROUND_TAG:-unset}"
+    if [ -n "$ROUND_SETUP" ]; then
+      unjudged "$id run=$i the round did not start as its variant says: $ROUND_SETUP"
+      tally_round 2
+    else
+      tally_unless "${ROUND_RC:-unset}" "${ROUND_TAG:-unset}" "$id run=$i" "$WATCH_UNJUDGED"
+    fi
   done
   ROUND_MS=$((ROUND_MS + $(now_ms) - t0))
 }
@@ -259,6 +276,8 @@ m3_8() { m3_launch M3-8 "$1" sim; }
 
 # shellcheck source=SCRIPTDIR/read-back-measure-routes-m2.sh
 source "$ROUTES_LIB/read-back-measure-routes-m2.sh"
+# shellcheck source=SCRIPTDIR/read-back-measure-routes-hide.sh
+source "$ROUTES_LIB/read-back-measure-routes-hide.sh"
 
 # measure_routes_a: M3 ② ③ ⑧ and the Android half of M2
 measure_routes_a() {
@@ -269,15 +288,12 @@ measure_routes_a() {
   ROUND_MS=0
   m3_route M3-2 press_home m3_2
   m3_route M3-8 press_home m3_8
-  on_rewriting M3-3
-  REFOCUS_AT="$(node_of fixture_rw_refocus centre)"
-  reading "M3-3 refocus_at=${REFOCUS_AT// /,}"
-  m3_route M3-3 tap_refocus m3_hide
+  m3_hides
   local t2 m2
   t2="$(now_ms)"
   measure_m2_android
   m2=$(($(now_ms) - t2))
   routes_down
-  # a round is one run of each route; M2 is five rounds whatever the count
+  # a round is one run of each route, the keyboard's two variants both; M2 is five rounds whatever the count
   reading "routes-a rounds=$ROUTE_RUNS round_secs=$((ROUND_MS / 1000 / ROUTE_RUNS)) m2_secs=$((m2 / 1000)) setup_secs=$((setup / 1000)) total_secs=$((($(now_ms) - t0) / 1000))"
 }

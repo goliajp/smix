@@ -30,10 +30,11 @@ set_delay() {
   [ "$(node_of fixture_rw_delay text)" = "delay_$1_ms" ]
 }
 
-# the fixture's task bounds in `am stack list`, the list /window-size reads back
+# the fixture's task bounds in `am stack list`, the list /window-size reads
+# back; a list with no such line, or none, says nothing of the size
 read_bounds() {
   madb_read "$SERIAL" shell am stack list 2>/dev/null | grep -m1 -F "$FIXTURE_PKG/" \
-    | grep -o 'bounds=\[[0-9,-]*\]\[[0-9,-]*\]' | head -1 | grep . || echo none
+    | grep -o 'bounds=\[[0-9,-]*\]\[[0-9,-]*\]' | head -1 | grep . || echo unread
 }
 
 # m3_clear <n>: the late field (200 ms) holding text, emptied by `fill`,
@@ -52,6 +53,8 @@ m3_clear() {
 # m3_input <n>: lower-case text typed into the field that turns it into
 # capitals; its text every 50 ms for 1 s
 m3_input() {
+  local WAS
+  WAS="$(node_of fixture_rw_upper text)"
   route_ask "M3-5-$1" 30 fill id:fixture_rw_upper --text "abc$1" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
   ROUND_RC="$rc" ROUND_TAG="$ASKED"
@@ -59,13 +62,16 @@ m3_input() {
   reading "M3-5 run=$1 exit=$rc $WATCHED$(route_said ok verified why)"
 }
 
-# m3_size <n>: the fixture's window resized; its task bounds every 100 ms for 2 s
+# m3_size <n>: the fixture's window resized; its task bounds every 100 ms for
+# 2 s. Three sizes in turn, so that a window put back to the size before is
+# not at the size the next run asks for, and WAS is another value
 m3_size() {
-  local size=800x600 span=2000
+  local size=800x600 span=2000 WAS
+  WAS="$(read_bounds)"
   case "$1" in
     # the control's own resize takes about as long as the window it is watched in
     control) span=4000 ;;
-    *[13579]) size=700x500 ;;
+    *) case $(($1 % 3)) in 1) size=700x500 ;; 2) size=750x550 ;; esac ;;
   esac
   route_ask "M3-6-$1" 30 window-size "$size" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC" tag="$ASKED"
@@ -109,12 +115,12 @@ measure_m4_android() {
   [[ "$FILLED" == "exit=0 "* ]] && [[ "$(route_said verified)" == " verified=true "* ]] \
     || { unjudged "M4 d=0 into an empty field did not answer verified: true"; return; }
   control_judged
-  # a run counts when its fill answered (tally_answered); what it read back is the reading
+  # a run counts when its fill answered and a read after it found the field's text (WATCH_UNJUDGED)
   for i in $(seq 1 "$n"); do
     measure_next M4-capitals "$i" "$n"
     m4_fill "M4-upper-$i" fixture_rw_upper "lower$i"
     reading "M4 field=capitals run=$i $FILLED$(route_said verified why)"
-    tally_answered "$ROUND_RC" "$ROUND_TAG"
+    tally_unless "$ROUND_RC" "$ROUND_TAG" "M4 field=capitals run=$i" "$WATCH_UNJUDGED"
   done
   for d in 0 50 100 200 400 800; do
     if ! set_delay "$d"; then
@@ -128,7 +134,7 @@ measure_m4_android() {
       route_ask "M4-late-$d-$i-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
       m4_fill "M4-late-$d-$i" fixture_rw_delayed "late$i"
       reading "M4 field=late d=$d run=$i $FILLED$(route_said verified why)"
-      tally_answered "$ROUND_RC" "$ROUND_TAG"
+      tally_unless "$ROUND_RC" "$ROUND_TAG" "M4 field=late d=$d run=$i" "$WATCH_UNJUDGED"
     done
   done
   route_ask M4-text-size 60 sim settings --device "$SERIAL" text-size=3
@@ -150,7 +156,7 @@ measure_routes_b() {
   fi
   m3_route M3-5 type_q m3_input
   fixture_fresh M3-6
-  route_ask M3-6-first 30 window-size 800x600 --device "$SERIAL" --runner-port "$PORT"
+  route_ask M3-6-first 30 window-size 900x700 --device "$SERIAL" --runner-port "$PORT"
   if [ "$RC" = 0 ]; then
     m3_route M3-6 resize_back m3_size
   else

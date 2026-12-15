@@ -77,20 +77,12 @@ turn_answered() {
   ! grep -qs "no answer came back" "$OUT/$1.json" "$OUT/$1.err" || turn_stop_unanswered "$1"
 }
 
-# turn_gaps_summary: the gaps between screenshots every round so far, and
-# the longest wait from an answer to its first screenshot, as
-# gaps=<n> gap_ms_median=<ms> gap_ms_max=<ms> answer_to_first_look_ms_max=<ms>
-turn_gaps_summary() {
-  python3 -c 'import statistics, sys
-g = sorted(int(x) for x in sys.argv[1].split())
-f = sorted(int(x) for x in sys.argv[2].split() if x != "-")
-print("gaps=%d gap_ms_median=%s gap_ms_max=%s answer_to_first_look_ms_max=%s" % (
-    len(g), int(statistics.median(g)) if g else "-", g[-1] if g else "-", f[-1] if f else "-"))' "${TURN_ALL_GAPS:-}" "${TURN_ALL_FIRST:-}"
-}
-
-# turn_once <id> <round> [command…]: one turn to landscape, traced, then back
+# turn_once <id> <round> [command…]: one turn to landscape, traced, then
+# back. An answer of `verified: true` and a first screenshot that is tall is
+# a turn back too, over before the first look; an answer that claimed
+# nothing, with no wide screenshot, is unjudged (TURN_ROUND_COUNTS=2)
 turn_once() {
-  local id="$1" r="$2" rc verified b0 t0
+  local id="$1" r="$2" rc verified b0 t0 early=""
   shift 2
   t0="$(now_ms)"
   msmix "$id-$r" 120 sim orientation landscape --device "$SERIAL" --runner-port "$TURN_PORT"
@@ -102,7 +94,10 @@ turn_once() {
   turn_trace "$@"
   TURN_ON_UNANSWERED=""
   TURN_BOUNCED=$((TURN_BOUNCES - b0)) TURN_ALL_GAPS="${TURN_ALL_GAPS:-}$TRACE_GAPS" TURN_ALL_FIRST="${TURN_ALL_FIRST:-} $TRACE_FIRST_MS"
-  reading "$id round=$r exit=$rc verified=${verified:-none} wide=$WIDE tall=$TALL unread=$UNREAD bounced=$TURN_BOUNCED answer_to_first_look_ms=$TRACE_FIRST_MS gaps_ms=\"${TRACE_GAPS# }\" trace=\"$TRACE\""
+  if [ "$r" != control ] && [ "$verified $TRACE_FIRST" = "True tall" ]; then
+    TURN_BOUNCED=$((TURN_BOUNCED + 1)) early=" left_ms=0 left_to=tall before_first_read=yes"
+  fi
+  reading "$id round=$r exit=$rc verified=${verified:-none} wide=$WIDE tall=$TALL unread=$UNREAD bounced=$TURN_BOUNCED$early answer_to_first_look_ms=$TRACE_FIRST_MS gaps_ms=\"${TRACE_GAPS# }\" trace=\"$TRACE\""
   msmix "$id-$r-back" 120 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
   turn_answered "$id-$r-back"
   TURN_ON_UNANSWERED="${TURN_ARMED:+turn_stop_unanswered console-$id-$r-back}"
@@ -111,6 +106,7 @@ turn_once() {
   # a round counts when the turn answered 0 and at least one screenshot was read
   TURN_ROUND_COUNTS=1
   [ "$rc" != 0 ] || [ $((WIDE + TALL)) = 0 ] || TURN_ROUND_COUNTS=0
+  [ "$TURN_ROUND_COUNTS$verified$WIDE" != 0False0 ] || TURN_ROUND_COUNTS=2
   TURN_ROUND_MS=$(($(now_ms) - t0))
   [ "$TURN_ROUND_MS" -le "${TURN_LONGEST_MS:-0}" ] || TURN_LONGEST_MS=$TURN_ROUND_MS
   reading "$id round=$r round_ms=$TURN_ROUND_MS"

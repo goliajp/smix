@@ -48,7 +48,7 @@ echo "$*" >> "$W/smix.log"
 if [ -s "$W/mute" ]; then
   while read -r p; do case "$1" in $p) echo "stand-in: $1 does not answer" >&2; exit 1 ;; esac; done < "$W/mute"
 fi
-logged() { printf '12-12 05:31:59.123  %s  %s I smix-fixture-submits: submits %s\r\n' "$(cat "$W/pid")" "$(cat "$W/pid")" "$1" >> "$W/logcat"; }
+logged() { [ ! -e "$W/nolog" ] || return 0; printf '12-12 05:31:59.123  %s  %s I smix-fixture-submits: submits %s\r\n' "$(cat "$W/pid")" "$(cat "$W/pid")" "$1" >> "$W/logcat"; }
 case "$*" in
   "runner up "*)
     touch "$W/up"
@@ -162,8 +162,19 @@ def stops_answering() -> None:
     assert n == 12 and got == ["MEASURE-TALLY kind=k started=12 counted=0 not_counted=12 unjudged=0", "tally-rc=77"], (n, got, out[-1500:])
 
 
+def a_count_that_was_not_read() -> None:
+    # the tap answers and the fixture's log has no count: what happened to the count is not known, and no round counts
+    out, _, _ = drive('eval "kept_$(declare -f control_judged)"\ncontrol_judged() { kept_control_judged; : >"$W/nolog"; }\n'
+                      'measure_m1_c\nmeasure_tally k; echo "tally-rc=$?"', "relaunching")
+    got = [l for l in out.splitlines() if l.startswith("MEASURE-TALLY ") or l.startswith("tally-rc=")]
+    assert got == ["MEASURE-TALLY kind=k started=12 counted=0 not_counted=0 unjudged=12", "tally-rc=77"], got
+    assert "MEASURE M1-c cells exit=0,unread:12" in out, out
+    assert len(re.findall(r"^MEASURE-UNJUDGED M1-c offset=\d+ms the fixture's count was not read around the tap$", out, re.M)) == 12, out
+
+
 def main() -> int:
     tallied()
+    a_count_that_was_not_read()
     stops_answering()
     out, _, out_dir = drive("measure_m1_c", "relaunching")
     alive = control(out, "alive")
@@ -242,4 +253,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # one check alone when named
+    if len(sys.argv) > 1:
+        globals()[sys.argv[1]]()
+        sys.exit(0)
     sys.exit(main())

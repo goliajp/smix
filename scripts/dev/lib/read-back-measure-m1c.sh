@@ -106,7 +106,7 @@ else:
 # with the two controls first: alive must read exit 0 and the count up by
 # one, none exit 6 and the count unchanged, each in one live process
 measure_m1_c() {
-  local port off r r1 alive none ca cn cells=""
+  local port off r r1 cell why alive none ca cn cells=""
   port="$(free_port)"
   alive="$(m1_c_round "$port" alive)"
   none="$(m1_c_round "$port" none)"
@@ -125,9 +125,12 @@ measure_m1_c() {
     reading "M1-c offset=${off}ms $r"
     # the round's command is its tap: the exit it read and the object it printed
     r1="${r%% *}"
-    tally_answered "${r1#exit=}" "M1-c-$off"
+    cell="$(m1_c_cell "$r")"
+    why=""
+    [ "$cell" != unread ] || why="the fixture's count was not read around the tap"
+    tally_unless "${r1#exit=}" "M1-c-$off" "M1-c offset=${off}ms" "$why"
     cells="$cells
-${r%% *},$(m1_c_cell "$r")"
+$r1,$cell"
   done
   python3 -c 'import collections, sys
 c = collections.Counter(l for l in sys.argv[1].splitlines() if l)

@@ -89,6 +89,8 @@ if a[:3] == ["sim", "orientation", "landscape"]:
         print(json.dumps({"ok": False, "error": "the request was sent and no answer came back"})); sys.exit(1)
     if os.environ.get("LANDSCAPE_FAILS") and n > 1:
         print(json.dumps({"ok": False, "error": "the display did not turn"}, indent=2)); sys.exit(1)
+    if os.environ.get("UNVERIFIED_TALL") and n > 1:
+        print(json.dumps(dict(ok, verified=False, why="the display reads taller than wide"))); sys.exit()
     if str(n) == os.environ.get("CONSOLE_HANGS_AT"):
         open(d + "/console-hangs", "w").write("")
 if a[:2] == ["sim", "orientation"]:
@@ -235,6 +237,12 @@ def main() -> int:
     assert lines(out, "MEASURE M8-control turned back right after the first wide look"), out.stdout
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
 
+    # each round said `verified: true` and its first look read the display tall: turned back before it
+    assert all(" verified=True " in l and " bounced=1 left_ms=0 left_to=tall before_first_read=yes " in l
+               for l in rounds[1:]), rounds
+    assert "before_first_read" not in rounds[0], rounds[0]
+    assert lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=2 "), out.stdout
+
     # the display never reads wide: the control never runs and the
     # instrument is not judged
     out, adb, smix, _ = drive("measure_turn_a", BOUNCE_AFTER="0")
@@ -257,6 +265,7 @@ def main() -> int:
         ("measure_turn_a", {"IGNORE_FIRST_PORTRAIT": "1"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
         ("measure_turn_a", {"BOUNCE_AFTER": "0"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
         ("measure_turn_a", {"FAIL_FIRST_PORTRAIT": "1", "BOUNCE_AFTER": "1"}, "unjudged", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
+        ("measure_turn_a", {"UNVERIFIED_TALL": "1"}, "matched", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
         ("measure_turn_b", {}, "external", "started=2 counted=0 not_counted=0 unjudged=2 rc=77"),
     ):
         assert_turn_tally(fn, control, tally, **env)

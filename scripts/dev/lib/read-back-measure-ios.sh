@@ -165,7 +165,7 @@ print("keyboard=%s ancestors=%s button=%s" % (
 # m2_round <i>: the ask from a fresh state, aimed under the keyboard, then
 # after hide-keyboard (the control: that tap is counted)
 m2_round() {
-  local i="$1" t="M2-r$1" k a0 a1 a2 a3 a4 up text down hid
+  local i="$1" t="M2-r$1" k a0 a1 a2 a3 a4 up text down hid under=unread
   mios_runner_down "$t"
   msmix "$t-revoke" 180 sim permission --device "$UDID" --app "$MIOS_APP_ID" notifications revoke
   msmix "$t-reset" 180 sim permission --device "$UDID" --app "$MIOS_APP_ID" notifications reset
@@ -204,8 +204,10 @@ m2_round() {
   mios_answer_popup "$t-tap-down"
   reading "M2 round=$i keyboard-up $up text $text keyboard-down $down"
   if [ -n "$a3" ] && [ -n "$a4" ] && [ "$a4" = $((a3 + 1)) ]; then
-    reading "M2 round=$i control=counted judged=yes counted-under-keyboard=$([ -n "$a1" ] && [ "$a1" -gt "${a0:-0}" ] && echo yes || echo no)"
+    [ -z "$a0" ] || [ -z "$a1" ] || under="$([ "$a1" -gt "$a0" ] && echo yes || echo no)"
+    reading "M2 round=$i control=counted judged=yes counted-under-keyboard=$under"
     control_judged
+    [ "$under" != unread ] || { unjudged "M2 round=$i the count was not read around the tap under the keyboard: $a0->$a1"; tally_round 2; return 0; }
     tally_round 0
   else
     unjudged "M2 round=$i the tap after hide-keyboard was not counted once: asks $a3->$a4"
@@ -223,9 +225,14 @@ measure_keyboard_ios() {
 
 # m3_round <screen> <field> <label> <i> <for-ms> [control]: hide-keyboard,
 # then /keyboard-state every 50 ms; a control taps the field again once
-# the first read is in, and its reads must see the focus come back
+# the first read is in, and M3_BACK is its reads judged around that tap
+# (read-back-measure-poll.py judge), which must see the focus come back. An
+# answer of `verified: true` and a first value that is not `none` is a
+# keyboard undone before the first read. 1 when hide-keyboard did not
+# answer, 2 when the answer claimed nothing and no read was `none`, 3 when
+# no read said a value
 m3_round() {
-  local screen="$1" field="$2" label="$3" t="M3-1-$1-r$4" mark="" hid poller
+  local screen="$1" field="$2" label="$3" t="M3-1-$1-r$4" mark="" hid poller verified first early="" ended took
   on "$t-tap-field" 120 tap "id:$field"
   mios_says "$t-shown" "$label" "keyboard shown" 10 || { reading "M3-1 screen=$screen round=$4 no-keyboard said=\"$SAW\""; return 1; }
   on "$t" 90 hide-keyboard
@@ -236,29 +243,48 @@ m3_round() {
   if [ -n "$mark" ]; then
     until [ -e "$mark" ] || ! kill -0 "$poller" 2>/dev/null; do python3 -c 'import time; time.sleep(0.02)'; done
     on "$t-tap-back" 120 tap "id:$field"
+    ended="$ENDED_MS" took="$TOOK"
   fi
   wait "$poller"
+  [ -z "$mark" ] || M3_BACK="$(python3 "$MIOS_POLL" judge "$OUT/$t.poll" $((ended - took)) "$ended")"
   mios_read "$t-label" "$label"
-  reading "M3-1 screen=$screen round=$4${6:+ control=yes} exit=$hid verified=$(jfield "$OUT/$t.json" 'r["verified"]') $(tail -1 "$OUT/$t.poll") app-label=\"$SAW\""
+  verified="$(jfield "$OUT/$t.json" 'r["verified"]')"
+  first="$(poll_first "$OUT/$t.poll")"
+  case "$verified $first" in
+    "true none" | "true ") ;;
+    true*) early=" left_ms=0 left_to=$first before_first_read=yes" ;;
+  esac
+  reading "M3-1 screen=$screen round=$4${6:+ control=yes} exit=$hid verified=$verified $(tail -1 "$OUT/$t.poll")$early app-label=\"$SAW\""
+  command_answered "$hid" "$t" || return 1
+  [ -n "$first" ] || return 3
+  [ "$verified" = true ] || grep -q ' said=none$' "$OUT/$t.poll" || return 2
 }
 
 # m3_screen <launch argument> <field> <label> <rounds> <judged|recorded>
 m3_screen() {
-  local screen="${1#-}" i
+  local screen="${1#-}" i rc
   mios_launch "M3-1-$screen" -- "$1"
   for i in $(seq 1 "$4"); do
     round_started
-    m3_round "$screen" "$2" "$3" "$i" "$M3_POLL_MS"
-    tally_round $? || true
+    rc=0
+    m3_round "$screen" "$2" "$3" "$i" "$M3_POLL_MS" || rc=$?
+    case "$rc $5" in
+      # on the recorded screen a hide that is refused is what is read
+      "2 recorded") rc=0 ;;
+      2*) unjudged "M3-1 screen=$screen round=$i its answer claimed no change and no read had the value asked for" ;;
+      3*) unjudged "M3-1 screen=$screen round=$i $NO_VALUE_READ"; rc=2 ;;
+    esac
+    tally_round "$rc" || true
   done
   [ "$5" = judged ] || return 0
+  # the focus came back: none before the tap, the field in a read begun after its answer
+  M3_BACK=""
   if m3_round "$screen" "$2" "$3" control "$M3_CONTROL_POLL_MS" control \
-    && tail -1 "$OUT/M3-1-$screen-rcontrol.poll" | grep -Eq "changed=[1-9]" \
-    && grep -q "said=$2\$" "$OUT/M3-1-$screen-rcontrol.poll"; then
+    && case "$M3_BACK" in *" start=none "*" after="*"|$2|"*" judged=yes") ;; *) false ;; esac; then
     reading "M3-1 screen=$screen control=read-the-focus-come-back judged=yes"
     control_judged
   else
-    unjudged "M3-1 screen=$screen the control's reads did not see the focus come back: $(tail -1 "$OUT/M3-1-$screen-rcontrol.poll" 2>/dev/null)"
+    unjudged "M3-1 screen=$screen the control's reads did not see the focus come back: ${M3_BACK:-no reads around the tap}"
   fi
 }
 

@@ -7,7 +7,7 @@
 # outcome, so the readings of that measurement are not counted.
 #
 # Needs SMIX (the binary) and OUT (the job's output directory).
-# SMIX and OUT are the job's; RC and TOOK are read by the files that source this
+# SMIX and OUT are the job's; RC, TOOK and ENDED_MS are read by the files that source this
 # shellcheck disable=SC2153,SC2034
 
 # shellcheck source=SCRIPTDIR/../../lib/deadline.sh
@@ -28,7 +28,7 @@ free_port() {
 
 # msmix <tag> <secs> <args…>: smix with --json, its object kept as
 # $OUT/<tag>.json, its exit code in RC and the milliseconds it took in
-# TOOK; a command still running at the bound is RC=timeout, and the adb
+# TOOK, and the moment it ended in ENDED_MS; a command still running at the bound is RC=timeout, and the adb
 # calls it started end with it. Each call adds a line to
 # $OUT/msmix-commands with its start and how long it took: a job log that
 # has only the end of each command cannot say which one was slow. `--json`
@@ -44,7 +44,8 @@ msmix() {
   RC=0
   t0="$(now_ms)"
   with_group_deadline "$secs" "$SMIX" "${argv[@]}" >"$OUT/$tag.json" 2>"$OUT/$tag.err" </dev/null || RC=$?
-  TOOK=$(($(now_ms) - t0))
+  ENDED_MS="$(now_ms)"
+  TOOK=$((ENDED_MS - t0))
   [ "$RC" != "$DEADLINE_STATUS" ] || RC="timeout"
   printf 'start=%s start_ms=%s took_ms=%s rc=%s tag=%s smix %s\n' "$(perl -e '@t = localtime(shift); printf "%02d:%02d:%02d", @t[2, 1, 0]' $((t0 / 1000)))" \
     "$t0" "$TOOK" "$RC" "$tag" "$*" >>"$OUT/msmix-commands"
@@ -150,6 +151,45 @@ tally_answered() {
   if command_answered "$1" "$2"; then tally_round 0; else tally_round 1; fi
 }
 
+# why a round is unjudged when nothing after its answer was read
+NO_VALUE_READ="no read after its answer said a value"
+
+# tally_unless <rc> <tag> <round> <why>: tally_answered, and unjudged when the
+# command answered and <why> says what its reads could not tell
+tally_unless() {
+  if [ -n "$4" ] && command_answered "$1" "$2"; then
+    unjudged "$3 $4"
+    tally_round 2
+  else
+    tally_answered "$1" "$2"
+  fi
+}
+
+# poll_first <poll file>: the first read of read-back-measure-poll.py that said
+# a value; nothing when every read was unanswered, refused or found nothing
+# to say it of. With no such read a round says nothing, whatever its answer claimed
+poll_first() {
+  sed -n 's/^read t=.* said=//p' "$1" | grep -Evm1 '^(unanswered:.*|http-[0-9]+|exit-[-0-9]+|focus-unread|absent)$'
+}
+
+# tally_read <rc> <tag> <round>: tally_unless, over the reads in $OUT/<tag>.poll
+tally_read() {
+  local why=""
+  [ -n "$(poll_first "$OUT/$2.poll")" ] || why="$NO_VALUE_READ"
+  tally_unless "$1" "$2" "$3" "$why"
+}
+
+# judged_why <line of read-back-measure-poll.py judge>: why the round it
+# judged says nothing, for tally_unless; nothing when it was judged
+judged_why() {
+  case "$1" in
+    *" judged=yes") ;;
+    *" judged=no-after") echo "$NO_VALUE_READ" ;;
+    *" judged=no-start") echo "no read that ended before its command began said a value" ;;
+    *) echo "its reads were not judged: $1" ;;
+  esac
+}
+
 # tally_round <status of one round>: the round written to $OUT/tally as
 # counted (0), unjudged (2) or not counted (any other); 0 only for a round
 # that counts. measure_tally adds them up against the rounds started
@@ -163,6 +203,16 @@ tally_round() {
     *) printf 'not_counted\n' >>"$OUT/tally" ;;
   esac
   return 1
+}
+
+# tally_recount <n>: <n> rounds tallied unjudged that a later round gave a
+# control to are counted. They were tallied when they ended, so a job ended
+# in between has every round it finished in one class
+tally_recount() {
+  [ "$1" = 0 ] || {
+    awk -v n="$1" '$0 == "unjudged" && n > 0 { n--; $0 = "counted" } { print }' "$OUT/tally" >"$OUT/tally.recount" &&
+      mv "$OUT/tally.recount" "$OUT/tally"
+  }
 }
 
 # a job whose rounds were all dropped is not a measurement: its exit, apart

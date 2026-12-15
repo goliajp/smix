@@ -13,7 +13,7 @@ m2_count() { [[ "$1" =~ ([0-9]+)$ ]] && echo "${BASH_REMATCH[1]}"; }
 # m2_round <n>: the covered button tapped with the keyboard up, then after
 # hide-keyboard; each with the /windows of that moment and the button's count
 m2_round() {
-  local before after state rc up_before="" up_after="" b a
+  local before after state rc up_before="" up_after="" b a under=unread
   route_ask "M2-$1-raise" 30 tap id:fixture_rw_upper --device "$SERIAL" --runner-port "$PORT"
   for state in keyboard hidden; do
     [ "$state" = keyboard ] || route_ask "M2-$1-hide" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
@@ -28,8 +28,10 @@ m2_round() {
   b="$(m2_count "$before")" a="$(m2_count "$after")"
   if [ -n "$b" ] && [ -n "$a" ] && [ "$a" = $((b + 1)) ]; then
     b="$(m2_count "$up_before")" a="$(m2_count "$up_after")"
-    reading "M2 round=$1 control=counted judged=yes counted-under-keyboard=$([ -n "$b" ] && [ -n "$a" ] && [ "$a" -gt "$b" ] && echo yes || echo no)"
+    [ -z "$b" ] || [ -z "$a" ] || under="$([ "$a" -gt "$b" ] && echo yes || echo no)"
+    reading "M2 round=$1 control=counted judged=yes counted-under-keyboard=$under"
     control_judged
+    [ "$under" != unread ] || { unjudged "M2 round=$1 the count was not read around the tap under the keyboard: $up_before -> $up_after"; tally_round 2; return; }
     tally_round 0
   else
     unjudged "M2 round=$1 the tap after hide-keyboard did not add one to the covered button's count: $before -> $after"

@@ -31,7 +31,7 @@ m9_space() {
 
 # m9_orientation <page> <the id that opens it>: five turns to landscapeLeft
 m9_orientation() {
-  local i t space wide=0
+  local i t space why wide=0
   for i in $(seq 1 "$M9_ROUNDS"); do
     t="M9-orientation-$1-r$i"
     round_started
@@ -41,8 +41,9 @@ m9_orientation() {
     space="$(m9_space "$t")"
     reading "M9-orientation page=$1 round=$i exit=$RC verified=$(jfield "$OUT/$t.json" 'r["verified"]')" \
       "after=$(jfield "$OUT/$t.json" 'r["after"]["orientation"]') $space"
-    case "$space" in *wide=yes) wide=$((wide + 1)) ;; esac
-    tally_answered "$RC" "$t"
+    why=""
+    case "$space" in *wide=yes) wide=$((wide + 1)) ;; *wide=-) why="$NO_VALUE_READ" ;; esac
+    tally_unless "$RC" "$t" "M9-orientation page=$1 round=$i" "$why"
     on "$t-back" 120 sim orientation portrait
   done
   M9_WIDE="$wide"
@@ -71,7 +72,7 @@ m9_push() {
     python3 "$MIOS_POLL" cmd "\"title\": *\"m9 push r$i\"" 100 "$M9_PUSH_POLL_MS" -- \
       "$SMIX" sim notification list --device "$UDID" --app "$MIOS_APP_ID" --json >"$OUT/$t.poll" 2>&1
     reading "M9-push round=$i exit=$rc took=$TOOK $(tail -1 "$OUT/$t.poll")"
-    tally_answered "$rc" "$t"
+    tally_read "$rc" "$t" "M9-push round=$i"
   done
 }
 
@@ -135,9 +136,11 @@ m9_hwkb() {
 
 # m9_key <key> <i> [<verb…>]: the field focused, the key pressed (or the
 # verb given asked) while /keyboard-state is read every 50 ms for three
-# seconds from just before it
+# seconds from just before it. M9_KEY_SAID is the round judged on those
+# reads (read-back-measure-poll.py judge): from the last value read before
+# the key, over the reads begun after its answer
 m9_key() {
-  local key="$1" t="M9-keys-$1-r$2" poller mark
+  local key="$1" t="M9-keys-$1-r$2" poller mark ended took
   shift 2
   [ $# -gt 0 ] || set -- press-key "$key"
   on "$t-focus" 120 tap id:live-input
@@ -147,8 +150,9 @@ m9_key() {
   # the first read is the focus before the key
   until [ -e "$mark" ] || ! kill -0 "$poller" 2>/dev/null; do python3 -c 'import time; time.sleep(0.02)'; done
   on "$t" 60 "$@"
+  ended="$ENDED_MS" took="$TOOK"
   wait "$poller"
-  M9_KEY_SAID="$(tail -1 "$OUT/$t.poll")"
+  M9_KEY_SAID="$(python3 "$MIOS_POLL" judge "$OUT/$t.poll" $((ended - took)) "$ended")"
 }
 
 m9_keys() {
@@ -160,7 +164,7 @@ m9_keys() {
   m9_key control 1 tap id:live-password
   reading "M9-keys control round=1 exit=$RC $M9_KEY_SAID"
   case "$M9_KEY_SAID" in
-    *" changed=0 "* | "") unjudged "M9-keys the control tapped the second field and the reads did not see the focus change: $M9_KEY_SAID"; return ;;
+    *" changed=0 "* | *" changed=- "* | "") unjudged "M9-keys the control tapped the second field and the reads did not see the focus change: $M9_KEY_SAID"; return ;;
   esac
   control_judged
   for key in tab left right up down return a; do
@@ -168,7 +172,7 @@ m9_keys() {
       round_started
       m9_key "$key" "$i"
       reading "M9-keys key=$key round=$i exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-keys-$key-r$i.json" 'r["verified"]') $M9_KEY_SAID"
-      tally_answered "$RC" "M9-keys-$key-r$i"
+      tally_unless "$RC" "M9-keys-$key-r$i" "M9-keys key=$key round=$i" "$(judged_why "$M9_KEY_SAID")"
     done
   done
 }

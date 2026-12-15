@@ -17,7 +17,9 @@
 # counted, how many came back, the longest time to coming back, one and a
 # half times that, and whether that fits in 500 ms. A control that did not
 # read the other outcome prints MEASURE-UNJUDGED and no summary; a command
-# that never answered `verified: true` prints `MEASURE <id> unreadable`.
+# that never answered `verified: true` prints `MEASURE <id> unreadable`. A
+# round none of whose looks read the state is unjudged, and not one that
+# never came back.
 #
 # The job sets SMIX, OUT, and SERIAL (the emulator smix booted, from its
 # own answer) or UDID (the simulator), with the fixture installed and no
@@ -76,45 +78,45 @@ except (ValueError, KeyError, TypeError, AttributeError):
 print("-" if v is None else json.dumps(v))' "$2"
 }
 
-# look_after <id> <round> <every-ms> <for-ms> <probe> [<at-ms> <act...>]:
-# from the answer (T0, read by the caller right after the command returned)
-# runs <probe> every <every-ms> (0: each look right after the last) until
-# <for-ms>. A probe prints `as-asked …`, `back …` or `unread …`; the first
-# `back` is the change coming back, kept in BACK_MS. <act> runs once, in the
-# background, <at-ms> after the answer. FIRST_SAID is the first look's.
-look_after() {
-  local id="$1" round="$2" every="$3" span="$4" probe="$5" t said next act_pid="" act_rc looks=0
-  shift 5
-  BACK_MS="" FIRST_SAID=""
-  if [ $# -gt 0 ]; then
-    local at="$1"
-    shift
-    # the act's own clock is kept: when the setup before the first look
-    # runs past <at-ms>, the act fires late and the reading says so
-    (wait_until $((T0 + at)) && echo "act-ran-ms $(($(now_ms) - T0))" >"$OUT/$id-r$round-act.at" && "$@") >"$OUT/$id-r$round-act.out" 2>&1 &
-    act_pid=$!
-  fi
-  next="$T0"
-  while :; do
-    [ $(($(now_ms) - T0)) -lt "$span" ] || break
-    said="$("$probe")"
-    # stamped when the look is back: what it read was true by then, and a
-    # stamp before it would date a change early
-    t=$(($(now_ms) - T0))
-    looks=$((looks + 1))
-    [ "$looks" != 1 ] || FIRST_SAID="$said"
-    reading "$id round=$round t=$t $said"
-    case "$said" in back*) [ -n "$BACK_MS" ] || BACK_MS="$t" ;; esac
-    next=$((next + every))
-    [ "$every" = 0 ] || wait_until "$next"
+# look_after, once_act and judge_look
+# shellcheck source=SCRIPTDIR/read-back-measure-once-look.sh
+source "$ONCE_LIB/read-back-measure-once-look.sh"
+
+# lock_series <id> <what is locked> <one-round…>: M13_ROUNDS rounds of a
+# lock, each <one-round…> with its number, and their summary. A round whose
+# first look read it as asked counts, and is the control: the look can read
+# a lock. One whose first look read it open was undone before that look,
+# BACK_MS 0 (or, after looks that read nothing, the time it was read open).
+# That counts as well once any round of the series, before it or after it,
+# has read a lock; with none, nothing tells an undone lock from a look that
+# cannot read one, and it stays unjudged
+lock_series() {
+  local id="$1" what="$2" r rc asked="" undone=0 backs=()
+  shift 2
+  for r in $(seq 1 "$M13_ROUNDS"); do
+    measure_next "$id" "$r" "$M13_ROUNDS"
+    rc=0
+    "$@" "$r" || rc=$?
+    if [ "$rc" = 0 ] && [ "${FIRST_SAID#back}" != "$FIRST_SAID" ]; then
+      if [ "$UNREAD_FIRST" = 0 ]; then
+        BACK_MS=0
+        reading "$id round=$r left_ms=0 left_to=\"${FIRST_SAID#back }\" before_first_read=yes"
+      fi
+      [ -n "$asked" ] || { undone=$((undone + 1)) rc=2; }
+      backs+=("$BACK_MS")
+    elif [ "$rc" = 0 ]; then
+      [ -n "$asked" ] || tally_recount "$undone"
+      asked=yes
+      control_judged
+      backs+=("${BACK_MS:--}")
+    fi
+    tally_round "$rc" || true
   done
-  if [ -n "$act_pid" ]; then
-    act_rc=0
-    wait "$act_pid" || act_rc=$?
-    reading "$id round=$round act_at_ms=$at act_ran_ms=$(sed -n 's/^act-ran-ms //p' "$OUT/$id-r$round-act.at" 2>/dev/null) act=\"$*\" act_exit=$act_rc act_said=$(tail -c 300 "$OUT/$id-r$round-act.out" | tr '\n' ' ')"
+  if [ -z "$asked" ]; then
+    unjudged "$id no round read the $what open before sim lock and locked after it"
+    return
   fi
-  # the window is the bound of what was looked for: a change back after it is not seen
-  reading "$id round=$round back=$([ -n "$BACK_MS" ] && echo yes || echo no) back_ms=${BACK_MS:--} looks=$looks window_ms=$span"
+  summary "$id" decides "${backs[@]}"
 }
 
 # summary <id> <how> <back_ms of each counted round, `-` for none…>: the
@@ -130,7 +132,7 @@ summary() {
     [ "$ms" -le "$longest" ] || longest="$ms"
   done
   if [ "$n" = 0 ]; then
-    reading "$id unreadable no round was answered with verified: true"
+    reading "$id unreadable no round was answered with verified: true and then read"
     return
   fi
   if [ "$k" = 0 ]; then

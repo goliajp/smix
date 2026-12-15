@@ -39,7 +39,7 @@ m4_fill() {
   M4_RC="$RC"
   python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /tree "value:$field" 100 "$M4_POLL_MS" >"$OUT/$tag.poll" 2>&1
   typed="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$text")"
-  first="$(sed -n '1s/.*said=//p' "$OUT/$tag.poll")"
+  first="$(poll_first "$OUT/$tag.poll")"
   ! grep -Fq "said=$typed" "$OUT/$tag.poll" || later=yes
   M4_LAST_VERIFIED="$(jfield "$OUT/$tag.json" 'r["verified"]')"
   reading "M4 $4 exit=$RC ok=$(jfield "$OUT/$tag.json" 'r["ok"]') verified=$M4_LAST_VERIFIED" \
@@ -79,13 +79,13 @@ m4_fills() {
   fi
   # the app is launched again before every round: a round starts from the
   # screen as it comes up, not from the text the round before left. A round
-  # counts when its fill answered (tally_answered); what it read is the reading
+  # counts when its fill answered and a read after it said a value (tally_read)
   for i in $(seq 1 "$M4_ROUNDS"); do
     round_started
     mios_launch "M4-upper-r$i" -- -rewriting
     mios_says "M4-upper-r$i-up" rw-delay "delay 0 ms" 30 || { unjudged "M4 upper round=$i the -rewriting screen did not come up: $SAW"; tally_round 2; continue; }
     m4_fill "M4-upper-r$i" rw-upper "m4 lower r$i" "field=upper round=$i"
-    tally_answered "$M4_RC" "M4-upper-r$i"
+    tally_read "$M4_RC" "M4-upper-r$i" "M4 field=upper round=$i"
   done
   for d in $M4_DELAYS; do
     for i in $(seq 1 "$M4_ROUNDS"); do
@@ -93,7 +93,7 @@ m4_fills() {
       mios_launch "M4-d$d-r$i" -- -rewriting -rewriting-delay-ms "$d"
       mios_says "M4-d$d-r$i-up" rw-delay "delay $d ms" 30 || { unjudged "M4 d=$d round=$i the screen did not come up: $SAW"; tally_round 2; continue; }
       m4_fill "M4-d$d-r$i" rw-delayed "typed m4 r$i" "field=delayed d=$d held=not-empty round=$i"
-      tally_answered "$M4_RC" "M4-d$d-r$i"
+      tally_read "$M4_RC" "M4-d$d-r$i" "M4 field=delayed d=$d round=$i"
     done
   done
 }

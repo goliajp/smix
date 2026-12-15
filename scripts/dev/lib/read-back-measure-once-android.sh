@@ -28,7 +28,8 @@ and_pid_probe() {
 }
 
 # the power manager's wakefulness and whether the keyguard shows, the two
-# places sim lock reads; asked asleep and locked
+# places sim lock reads; asked asleep and locked, or asleep alone where
+# the lock's own answer said the device has no lock screen (LOCKED=false)
 and_lock_probe() {
   local w k
   w="$(madb_read "$SERIAL" shell dumpsys power 2>&1 | tr -d '\r' | grep -o 'mWakefulness=[A-Za-z]*' | head -1)"
@@ -36,7 +37,7 @@ and_lock_probe() {
   w="${w#mWakefulness=}" k="${k#isKeyguardShowing=}"
   if [ -z "$w" ] || [ -z "$k" ]; then
     echo "unread wakefulness=${w:--} keyguard=${k:--}"
-  elif [ "$w" = Awake ] || [ "$k" = false ]; then
+  elif [ "$w" = Awake ] || { [ "$k" = false ] && [ "${LOCKED:-}" != false ]; }; then
     echo "back wakefulness=$w keyguard=$k"
   else
     echo "as-asked wakefulness=$w keyguard=$k"
@@ -72,7 +73,7 @@ and_camera_again() {
     "$SMIX" tap id:fixture_ask_camera --device "$SERIAL" --runner-port "$PORT" --json
 }
 
-# m10_android_round <round> <entry> <window> [<at> <act…>]: the camera asked
+# m10_android_round <round> <entry> <window> [control <at> <act…>]: the camera asked
 # for from <entry> while unasked, refused, and the popups looked at after
 m10_android_round() {
   local r="$1" entry="$2" span="$3"
@@ -91,7 +92,7 @@ m10_android_round() {
 m10_android() {
   local r backs=()
   # the control: the entry that asks once, the permission put back and asked again by the script
-  if ! m10_android_round control fixture_ask_camera "$CONTROL_WINDOW_MS" 300 and_camera_again || [ -z "$BACK_MS" ]; then
+  if ! m10_android_round control fixture_ask_camera "$CONTROL_WINDOW_MS" control 300 and_camera_again || [ -z "$BACK_MS" ]; then
     unjudged "M10-android the control did not read the popup come back after the script asked again"
     return
   fi
@@ -108,7 +109,7 @@ m10_android() {
   summary M10-android decides ${backs[@]+"${backs[@]}"}
 }
 
-# m11_android_round <round> <at> <act…>: the app launched, stopped with
+# m11_android_round <round> [control] <at> <act…>: the app launched, stopped with
 # sim terminate, and its process looked for after
 m11_android_round() {
   local r="$1"
@@ -123,7 +124,7 @@ m11_android_round() {
 
 m11_android() {
   local r backs=()
-  if ! m11_android_round control 300 and_launch || [ -z "$BACK_MS" ]; then
+  if ! m11_android_round control control 300 and_launch || [ -z "$BACK_MS" ]; then
     unjudged "M11-android the control did not read the process come back after the script launched the app"
     return
   fi
@@ -137,7 +138,7 @@ m11_android() {
   summary M11-android decides ${backs[@]+"${backs[@]}"}
 }
 
-# m12_round <round> <sticky|idle> [<at> <act…>]: the app launched, the
+# m12_round <round> <sticky|idle> [control <at> <act…>]: the app launched, the
 # sticky service started or not, sent home, ended with --reclaim
 m12_round() {
   local r="$1" how="$2" before ask
@@ -180,7 +181,7 @@ m12() {
     unjudged "M12 the control with no service read $idle_back of $idle rounds coming back; it must read none of at least one"
     return
   fi
-  if ! m12_round control idle 300 and_launch || [ -z "$BACK_MS" ]; then
+  if ! m12_round control idle control 300 and_launch || [ -z "$BACK_MS" ]; then
     unjudged "M12 the control did not read the process come back after the script launched the app"
     return
   fi

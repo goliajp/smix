@@ -79,9 +79,14 @@ def reads(udid: str, bundle: str, secs: float, then=None) -> list:
     return said
 
 
+# what a launchd read says when it listed the processes; a failed read is no value, never the first one nor a change
+VALUES = ("running", "stopped")
+
+
 def summary(said: list) -> str:
-    first = said[0][1]
-    changed = [t for t, s in said if s != first]
+    values = [(t, s) for t, s in said if s in VALUES]
+    first = values[0][1] if values else "-"
+    changed = [t for t, s in values if s != first]
     return (f"reads={len(said)} first={first} changed={len(changed)} "
             f"first_change_ms={changed[0] if changed else '-'} "
             f"seq={','.join(f'{t}:{s}' for t, s in said)}")
@@ -116,16 +121,28 @@ def main(argv: list) -> int:
             text = " ".join(c.get("text", "") for c in (got.get("result") or {}).get("content") or [])
             verified = (re.search(r"verified: (true|false)", text) or [None, "-"])[1]
             error = "yes" if "error" in got or (got.get("result") or {}).get("isError") else "no"
+            values = [s for _, s in said if s in VALUES]
+            # the answer claims the app is listed, and it was gone before the first read that said so
+            early = " left_ms=0 left_to=stopped before_first_read=yes" \
+                if verified == "true" and values[:1] == ["stopped"] else ""
             print(f"MEASURE M3-7 round={n} took={took} error={error} verified={verified} "
-                  f"said=\"{' '.join((text or json.dumps(got.get('error')))[:200].split())}\" {summary(said)}",
+                  f"said=\"{' '.join((text or json.dumps(got.get('error')))[:200].split())}\" {summary(said)}{early}",
                   flush=True)
+            # no read listed the simulator's processes, whatever the answer claimed
+            why = "no read after its answer said a value" if not values else \
+                "its answer claimed no change and no read had the value asked for" \
+                if verified != "true" and "running" not in values else ""
             if n == "control":
                 control = said
             else:
                 # a round of its own, counted when the server answered the call with
-                # one reply (a result or an error of its own), whatever the reads saw
+                # one reply (a result or an error of its own); one with a `why` says
+                # nothing of a change undone
+                kind = "not_counted" if got.get("unanswered") else "unjudged" if why else "counted"
+                if kind == "unjudged":
+                    print(f"MEASURE-UNJUDGED M3-7 round={n} {why}", flush=True)
                 with open(os.path.join(out, "tally"), "a") as f:
-                    f.write("not_counted\n" if got.get("unanswered") else "counted\n")
+                    f.write(kind + "\n")
         server.close()
     if control and any(s == "stopped" for _, s in control[1:]) and control[0][1] == "running":
         print("MEASURE M3-7 control=read-the-app-go judged=yes")

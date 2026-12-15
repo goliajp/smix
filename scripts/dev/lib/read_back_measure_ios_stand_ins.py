@@ -13,7 +13,7 @@ import os
 STATE0 = {
     "scenario": "device", "screen": "main", "delay": 0, "asks": 0, "answer": "unanswered",
     "keyboard": False, "focused": None, "fields": {}, "running": False, "page": "",
-    "orientation": "portrait", "pushed": [],
+    "orientation": "portrait", "pushed": [], "hides": 0,
     "settings": {"appearance": "light", "hardware-keyboard": False, "text-size": "large"},
 }
 
@@ -32,8 +32,9 @@ def node(ident, label="", value=None, box=(0, 0, 10, 10), children=()):
 def tree_of(s: dict) -> dict:
     kids = [node(f, value=s["fields"].get(f)) for f in FIELDS.get(s["screen"], [])]
     if s["screen"] == "main":
-        kids += [node("fixture-ask-count", f"asks {s['asks']} {s['answer']}"),
-                 node("fixture-ask-notifications", "Ask notifications", box=(20, 700, 100, 40))]
+        if not (s["keyboard"] and s["scenario"] == "count-under-keyboard-unread"):
+            kids.append(node("fixture-ask-count", f"asks {s['asks']} {s['answer']}"))
+        kids += [node("fixture-ask-notifications", "Ask notifications", box=(20, 700, 100, 40))]
     if s["screen"] in LABELS:
         kids.append(node(LABELS[s["screen"]], "keyboard shown" if s["keyboard"] else "keyboard hidden"))
     if s["screen"] == "-rewriting":
@@ -115,7 +116,12 @@ elif a[0] == "hide-keyboard":
     if s["focused"] == "hk_field":
         out, rc = {"ok": False}, 1
     else:
-        s.update(keyboard=False, focused=None)
+        if s["scenario"] == "hide-late":
+            open(os.path.join(HOME, "late-focus"), "w").write(s["focused"])
+        # the focus back before the first read after the answer, which claims it went or does not
+        s.update(keyboard=False, focused=s["focused"] if s["scenario"].startswith("focus-back") else None)
+        out["verified"] = s["scenario"] != "focus-back-unclaimed"
+    s["hides"] += 1
 elif verb == "sim orientation":
     s["orientation"] = a[2]
     out["after"] = {"orientation": a[2]}
@@ -151,6 +157,18 @@ sys.exit(rc)
 
 XCRUN = PRELUDE + """
 logged("xcrun")
+# a simulator whose launchd cannot be asked
+silent = os.path.join(HOME, "silent")
+if os.path.exists(silent) and "launchctl" in open(silent).read().split():
+    sys.exit(149)
+# a launchd read that fails once: <home>/launchctl-fails-after holds how many reads pass before it
+blip = os.path.join(HOME, "launchctl-fails-after")
+if os.path.exists(blip) and "launchctl" in sys.argv:
+    left = int(open(blip).read())
+    if left == 0:
+        os.remove(blip)
+        sys.exit(149)
+    open(blip, "w").write(str(left - 1))
 if sys.argv[1:3] == ["simctl", "spawn"] and load()["running"]:
     print("4242\\t0\\tUIKitApplication:jp.golia.smix.fixture[a1b2][rb-legacy]")
 """
@@ -170,8 +188,13 @@ for line in sys.stdin:
         sys.exit(1)
     if msg["method"] == "tools/call":
         s = load()
-        s["running"] = True
+        # an app that is gone again before the first read after the answer
+        s["running"] = not s["scenario"].startswith("app-gone")
         save(s)
-        result = {"content": [{"type": "text", "text": "launched: jp.golia.smix.fixture\\nverified: true"}]}
+        # `launchctl-blip-<n>`: the launchd read after <n> reads of this round fails once
+        if s["scenario"].startswith("launchctl-blip-"):
+            open(os.path.join(HOME, "launchctl-fails-after"), "w").write(s["scenario"][-1])
+        verified = "false" if s["scenario"] == "app-gone-unclaimed" else "true"
+        result = {"content": [{"type": "text", "text": "launched: jp.golia.smix.fixture\\nverified: " + verified}]}
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
 """

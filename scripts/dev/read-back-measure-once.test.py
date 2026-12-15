@@ -100,7 +100,11 @@ if a[:2] == ["sim", "push"]:
     if env("PUSH_WAKES"): put("wake", "Awake")
     ok()
 if a[:2] == ["sim", "lock"]:
-    if not env("LOCK_DOES_NOTHING"): put("wake", "Asleep"); put("keyguard", "true"); put("lockstate", "1")
+    n = int(get("locks", "0")) + 1
+    put("locks", str(n))
+    if not env("LOCK_DOES_NOTHING") and int(os.environ.get("LOCK_UNDONE_TO", "0")) < n < int(os.environ.get("LOCK_UNDONE_AT", "1000")):
+        put("wake", "Asleep"); put("keyguard", "false" if env("NO_KEYGUARD") else "true"); put("lockstate", "1")
+    if env("NO_KEYGUARD"): ok(after={"locked": False, "screen": "off"})
     ok("sim-lock")
 if a[:2] == ["sim", "wake"]:
     put("wake", "Awake"); ok()
@@ -147,7 +151,7 @@ SMALL = dict(M10_ROUNDS="2", M10_IOS_ROUNDS="1", M10_WINDOW_MS="600", M11_ROUNDS
              M14_WINDOW_MS="800", CONTROL_WINDOW_MS="2500")
 
 
-def drive(body: str, rc: int = 0, **switches: str) -> tuple[subprocess.CompletedProcess, dict]:
+def drive(body: str, rc: int = 0, timeout: float = 240, **switches: str) -> tuple[subprocess.CompletedProcess, dict]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     bin_dir, state, out = (os.path.join(d, n) for n in ("bin", "state", "out"))
     for p in (bin_dir, state, out):
@@ -162,7 +166,7 @@ def drive(body: str, rc: int = 0, **switches: str) -> tuple[subprocess.Completed
     for k in ("ADB", "SMIX_E2E_EVIDENCE", "MEASURE_KIND"):
         env.pop(k, None)
     script = f'set -uo pipefail\nsource "$1"\n{body}\necho REACHED THE END\n'
-    run = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env, timeout=240)
+    run = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env, timeout=timeout)
     logs = {}
     for n in ("adb", "xcrun", "smix"):
         p = os.path.join(state, n + ".log")
@@ -228,7 +232,7 @@ def the_decision() -> None:
     assert summary(run.stdout, "Y")["row"] == "read-once-came-back-later", run.stdout
     assert summary(run.stdout, "Z") == dict(rounds="2", back="0", longest_back_ms="-", hold_needed_ms="-",
                                             row="none-came-back"), run.stdout
-    assert "MEASURE W unreadable no round was answered with verified: true" in run.stdout, run.stdout
+    assert "MEASURE W unreadable no round was answered with verified: true and then read" in run.stdout, run.stdout
     assert summary(run.stdout, "V")["row"] == "recorded-only:read-once-came-back-later", run.stdout
 
 
@@ -339,7 +343,89 @@ def an_unlock_that_fails_is_unjudged() -> None:
         tallied(run.stdout, 2, 1, 0, 1)
     # every round answered and none counted: the job is not a measurement, said by its own exit
     run, _ = drive("once_android_up\nm13_android" + TALLY, LOCK_DOES_NOTHING="1")
-    tallied(run.stdout, 2, 0, 2, 0, rc=77)
+    tallied(run.stdout, 2, 0, 0, 2, rc=77)
+
+
+def a_lock_undone_before_the_first_look() -> None:
+    # `verified: true` and a first look that reads it open: undone at 0 ms, and counted, once another round has
+    # read it locked; before that the round does not tell an undone lock from a look that cannot read one
+    for body, mid, said in (("once_android_up\nm13_android", "M13-android", "wakefulness=Awake keyguard=false"),
+                            ('WORK="$OUT" DEV="$UDID" PORT=1\nm13_ios', "M13-ios", "com.apple.springboard.lockstate 0")):
+        run, _ = drive(body + TALLY, LOCK_UNDONE_AT="2")
+        early = f'MEASURE {mid} round=2 left_ms=0 left_to="{said}" before_first_read=yes'
+        assert early in run.stdout.splitlines(), run.stdout
+        got = summary(run.stdout, mid)
+        assert (got["rounds"], got["back"], got["longest_back_ms"]) == ("2", "1", "0"), run.stdout
+        tallied(run.stdout, 2, 2, 0, 0)
+
+
+LOCKS = (("once_android_up\nm13_android", "M13-android"), ('WORK="$OUT" DEV="$UDID" PORT=1\nm13_ios', "M13-ios"))
+
+
+def a_lock_undone_before_any_was_read_as_asked() -> None:
+    # the round undone first is classed once the rounds are over: a later one read the lock, so it counts, at 0 ms
+    for body, mid in LOCKS:
+        run, _ = drive(body + TALLY, LOCK_UNDONE_TO="1")
+        assert re.search(rf"^MEASURE {mid} round=1 left_ms=0 left_to=.* before_first_read=yes$", run.stdout, re.M), run.stdout
+        got = summary(run.stdout, mid)
+        assert (got["rounds"], got["back"], got["longest_back_ms"]) == ("2", "1", "0"), run.stdout
+        assert "MEASURE-UNJUDGED" not in run.stdout, run.stdout
+        tallied(run.stdout, 2, 2, 0, 0)
+        # a job stopped before that later round leaves it unjudged, and the tally adding up
+        run, _ = drive('eval "kept_$(declare -f measure_next)"\n'
+                       f'measure_next() {{ [ "$2" = 1 ] || {{ {TALLY.strip()}; exit 3; }}; kept_measure_next "$@"; }}\n{body}',
+                       rc=3, LOCK_UNDONE_TO="1")
+        tallied(run.stdout, 1, 0, 0, 1, rc=77)
+    # an unread first look dates nothing: the first that says a value does, and an undone lock keeps its own time
+    for body, mid in LOCKS:
+        blink = ('eval "kept_$(declare -f look_after)"\n'
+                 'blink() { if [ -e "$OUT/blinked-$R" ]; then "$P"; else : >"$OUT/blinked-$R"; echo "unread blinked"; fi; }\n'
+                 'look_after() { R="$2" P="$5"; kept_look_after "$1" "$2" "$3" "$4" blink "${@:6}"; }\n')
+        run, _ = drive(blink + body + TALLY, LOCK_UNDONE_AT="2")
+        got = summary(run.stdout, mid)
+        assert (got["rounds"], got["back"]) == ("2", "1") and int(got["longest_back_ms"]) > 0, run.stdout
+        tallied(run.stdout, 2, 2, 0, 0)
+
+
+# every look after an answer reads nothing, from the start or once a control was judged
+BLIND = ('eval "kept_$(declare -f look_after)"\nblind_probe() { echo "unread blinded"; }\n'
+         'blind() { look_after() { kept_look_after "$1" "$2" "$3" "$4" blind_probe "${@:6}"; }; }\n')
+BLIND_AFTER_CONTROL = BLIND + 'eval "kept_$(declare -f control_judged)"\ncontrol_judged() { kept_control_judged; blind; }\n'
+
+
+def a_round_whose_looks_read_nothing() -> None:
+    # `verified: true` and no look that read the state: the round says nothing of a change undone, and is unjudged
+    ios = 'WORK="$OUT" DEV="$UDID" PORT=1\n'
+    for hook, body, mid, n in (
+            (BLIND_AFTER_CONTROL, "once_android_up\nm10_android", "M10-android", 2),
+            (BLIND_AFTER_CONTROL, "once_android_up\nm11_android", "M11-android", 2),
+            (BLIND_AFTER_CONTROL, "once_android_up\nm12", "M12-sticky", 2),
+            (BLIND + "blind\n", "once_android_up\nm13_android", "M13-android", 2),
+            (BLIND + "blind\n", "once_android_up\nm13_wake", "M13-wake", 1),
+            (BLIND_AFTER_CONTROL, "once_android_up\nm14_android", "M14-android", 2),
+            (BLIND_AFTER_CONTROL, ios + "m10_ios", "M10-ios", 1), (BLIND_AFTER_CONTROL, ios + "m11_ios", "M11-ios", 2),
+            (BLIND + "blind\n", ios + "m13_ios", "M13-ios", 2), (BLIND_AFTER_CONTROL, ios + "m14_ios", "M14-ios", 2)):
+        run, _ = drive(hook + body + TALLY)
+        tallied(run.stdout, n, 0, 0, n, rc=77)
+        why = re.findall(rf"^MEASURE-UNJUDGED {mid} round=\d+ no look after its answer read the state$", run.stdout, re.M)
+        assert len(why) == n and " summary " not in run.stdout, (mid, run.stdout)
+    # a control that read nothing is said so, not taken for a command that did not answer
+    for body, why in (("once_android_up\nm14_android", "M14-android the control did not read an app see the screen reader off"),
+                      (ios + "m14_ios", "M14-ios the control did not read an app see reduce motion off")):
+        run, _ = drive(BLIND + "blind\n" + body)
+        assert f"MEASURE-UNJUDGED {why}" in run.stdout and "unreadable" not in run.stdout, run.stdout
+    # with no service, rounds that read nothing do not show that the process stays away
+    run, _ = drive(BLIND + "blind\nonce_android_up\nm12")
+    assert "MEASURE-UNJUDGED M12 the control with no service read 0 of 0 rounds coming back" in run.stdout, run.stdout
+
+
+def a_device_with_no_lock_screen_is_locked_when_its_screen_is_off() -> None:
+    # the answer says there is no lock screen (`locked: false` beside `verified: true`): the screen off is all it claims
+    run, _ = drive("once_android_up\nm13_android" + TALLY, NO_KEYGUARD="1")
+    assert "MEASURE-UNJUDGED" not in run.stdout, run.stdout
+    assert re.search(r"^MEASURE M13-android round=1 t=\d+ as-asked wakefulness=Asleep keyguard=false$", run.stdout, re.M), run.stdout
+    assert summary(run.stdout, "M13-android")["back"] == "0", run.stdout
+    tallied(run.stdout, 2, 2, 0, 0)
 
 
 def controls_that_read_the_same_outcome() -> None:
@@ -368,12 +454,47 @@ def controls_that_read_the_same_outcome() -> None:
             every_adb_call_names_the_serial(logs)
 
 
+# M11-ios's control with a stand-in act (the launch, 0.4 s, marking its begin and end) and probe, in a window that outlasts
+# it; SLOW's first look returns 0.5 s after it began, past the act's 300 ms
+ACT = 'WORK="$OUT" DEV="$UDID" PORT=1\nios_launch() { : >"$OUT/act-began"; sleep 0.4; : >"$OUT/act-done"; }\n'
+BACK_IF = 'if {}; then echo "back pid=1"; else echo "as-asked no-process"; fi'
+SLOW = '[ -e "$OUT/slowed" ] || { : >"$OUT/slowed"; sleep 0.5; }; ' + BACK_IF.format('[ -e "$OUT/act-done" ]')
+JUDGED, UNJUDGED = r"^MEASURE M11-ios round=control back=yes ", "MEASURE-UNJUDGED M11-ios the control did not read the process come back"
+
+
+def a_control_is_read_after_its_act() -> None:
+    act_drive = lambda probe, before="", **kw: drive(ACT + before + f"ios_pid_probe() {{ {probe}; }}\nm11_ios", M11_WINDOW_MS="1500", **kw)[0].stdout  # noqa: E731
+    # the looks read alone: a `back` begun once the act returned counts after a look that read it as asked by the act's start
+    out = drive('printf "act-ran-ms 100\\nact-ended-ms 300\\n" >"$OUT/s"; for a in back as-asked; do printf "0 5 %s\\n400 410 back\\n" $a >"$OUT/l"; judge_look "$OUT/l" "$OUT/s"; done')[0].stdout
+    assert out.splitlines() == ["410", "REACHED THE END"], out
+    # the probe says `back` while the act runs and never once it returned: the control is not judged; once it returned, it is
+    out = act_drive(BACK_IF.format('[ -e "$OUT/act-began" ] && [ ! -e "$OUT/act-done" ]'))
+    assert re.search(r"^MEASURE M11-ios round=control t=\d+ back pid=1$", out, re.M) and UNJUDGED in out, out
+    out = act_drive(BACK_IF.format('[ -e "$OUT/act-done" ]'))
+    assert re.search(JUDGED, out, re.M) and "UNJUDGED" not in out, out
+    # the first look returns after the act's 300 ms: the act waits for it, and the control is still judged
+    out = act_drive(SLOW)
+    assert int(re.search(r"^MEASURE M11-ios round=control t=(\d+) as-asked", out, re.M)[1]) > 300 and re.search(JUDGED, out, re.M) and "UNJUDGED" not in out, out
+    # no look reads the state: the act is not run, and the control ends unjudged within its window and 5 s
+    out = act_drive('echo "unread nothing"', timeout=1.5 + 5)
+    assert re.search(r"^MEASURE M11-ios round=control act_at_ms=300 act_ran_ms=- ", out, re.M) and UNJUDGED in out, out
+    # marks a run before left in $OUT neither start the act before the slow first look nor stop it
+    out = act_drive(SLOW, ': >"$OUT/M11-ios-rcontrol-act.asked"; : >"$OUT/M11-ios-rcontrol-act.over"\n')
+    assert re.search(JUDGED, out, re.M) and "UNJUDGED" not in out, out
+
+
 def main() -> int:
-    for check in (a_job_ended_from_outside, the_decision, an_answer_is_read_whole, an_unlock_that_fails_is_unjudged, android_a, android_b, ios, controls_that_read_the_same_outcome):
+    for check in (a_job_ended_from_outside, the_decision, an_answer_is_read_whole, an_unlock_that_fails_is_unjudged, a_lock_undone_before_the_first_look,
+                  a_lock_undone_before_any_was_read_as_asked, a_round_whose_looks_read_nothing,
+                  a_device_with_no_lock_screen_is_locked_when_its_screen_is_off, android_a, android_b, ios, controls_that_read_the_same_outcome, a_control_is_read_after_its_act):
         check()
     print("read-back-measure-once.test: ok")
     return 0
 
 
 if __name__ == "__main__":
+    # one check alone when named
+    if len(sys.argv) > 1:
+        globals()[sys.argv[1]]()
+        sys.exit(0)
     sys.exit(main())

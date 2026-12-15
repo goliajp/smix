@@ -64,14 +64,14 @@ ios_ask_fresh() {
 asks_label() { look "$UDID" "$PORT" && node fixture-ask-count said; }
 
 m10_ios_round() {
-  local r="$1" before after again
+  local r="$1" before after again read=0
   ios_ask_fresh "M10-ios-r$r" || { reading "M10-ios round=$r no-popup saw=\"$SAW\""; return 1; }
   ONCE_TITLE="$(popup_title)"
   msmix "M10-ios-r$r" 60 system-popup-action "$POPUP" "$BUTTON" --device "$UDID" --runner-port "$PORT"
   T0="$(now_ms)"
   answered "M10-ios-r$r" || { reading "M10-ios round=$r not-counted exit=$RC said=$(answer "M10-ios-r$r")"; return 1; }
   reading "M10-ios round=$r answered title=\"$ONCE_TITLE\""
-  look_after M10-ios "$r" 0 "$M10_WINDOW_MS" popup_probe
+  look_after M10-ios "$r" 0 "$M10_WINDOW_MS" popup_probe || read=$?
   M10_BACK="${BACK_MS:--}"
   # whether iOS asks again for a permission it was answered: the button pressed once more
   before="$(asks_label)"
@@ -82,6 +82,7 @@ m10_ios_round() {
   reading "M10-ios-again round=$r tap_exit=$again asks_before=\"$before\" asks_after=\"$after\" popup_back=$([ -n "$BACK_MS" ] && echo yes || echo no)"
   # a popup the second press raised is answered before the next round
   ! popup_listed "allow" || msmix "M10-ios-r$r-clear" 60 system-popup-action "$POPUP" "$BUTTON" --device "$UDID" --runner-port "$PORT"
+  return "$read"
 }
 
 m10_ios() {
@@ -123,7 +124,7 @@ m11_ios_round() {
 
 m11_ios() {
   local r backs=()
-  if ! m11_ios_round control 300 ios_launch || [ -z "$BACK_MS" ]; then
+  if ! m11_ios_round control control 300 ios_launch || [ -z "$BACK_MS" ]; then
     unjudged "M11-ios the control did not read the process come back after the script launched the app"
     return
   fi
@@ -139,8 +140,8 @@ m11_ios() {
 
 # m13_ios_round <round>: the home button through the runner opens a
 # simulator with no passcode, read back as lockstate 0; sim lock from
-# there, a push 300 ms after. An unlock that does not read 0 makes the
-# round unjudged, said with what was read
+# there, a push 300 ms after; lock_series says how it counts. An unlock
+# that does not read 0 makes the round unjudged, said with what was read
 m13_ios_round() {
   local r="$1" pre
   msmix "M13-ios-r$r-home" 60 press-key home --device "$UDID" --runner-port "$PORT"
@@ -154,25 +155,9 @@ m13_ios_round() {
   T0="$(now_ms)"
   answered "M13-ios-r$r" || { reading "M13-ios round=$r not-counted exit=$RC said=$(answer "M13-ios-r$r")"; return 1; }
   look_after M13-ios "$r" 200 "$M13_WINDOW_MS" ios_lock_probe 300 ios_push
-  case "$FIRST_SAID" in as-asked*) ;; *) reading "M13-ios round=$r not-counted the first look did not read it locked"; return 1 ;; esac
 }
 
-m13_ios() {
-  local r backs=()
-  for r in $(seq 1 "$M13_ROUNDS"); do
-    measure_next M13-ios "$r" "$M13_ROUNDS"
-    m13_ios_round "$r"
-    # a round that counted read the simulator open before and locked after: its own control
-    tally_round $? || continue
-    control_judged
-    backs+=("${BACK_MS:--}")
-  done
-  if [ ${#backs[@]} = 0 ]; then
-    unjudged "M13-ios no round read the simulator open before sim lock and locked after it"
-    return
-  fi
-  summary M13-ios decides "${backs[@]}"
-}
+m13_ios() { lock_series M13-ios simulator m13_ios_round; }
 
 m14_ios_round() {
   local r="$1"
@@ -181,8 +166,8 @@ m14_ios_round() {
   T0="$(now_ms)"
   local on=1
   if answered "M14-ios-r$r"; then
-    on=0
     look_after M14-ios "$r" 0 "$M14_WINDOW_MS" ios_a11y_probe "$@"
+    on=$?
   else
     reading "M14-ios round=$r not-counted exit=$RC said=$(answer "M14-ios-r$r")"
   fi
@@ -192,8 +177,9 @@ m14_ios_round() {
 }
 
 m14_ios() {
-  local r backs=()
-  if ! m14_ios_round control 300 ios_reduce_motion_off; then
+  local r rc=0 backs=()
+  m14_ios_round control control 300 ios_reduce_motion_off || rc=$?
+  if [ "$rc" = 1 ]; then
     reading "M14-ios unreadable sim accessibility --reduce-motion on did not answer verified: true: $(answer M14-ios-rcontrol)"
     return
   fi
