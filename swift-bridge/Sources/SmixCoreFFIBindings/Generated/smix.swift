@@ -992,9 +992,12 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     func id()  -> String
     
     /**
-     * Type into the focused element.
+     * Type into the focused element and return what the runner could verify.
+     *
+     * `tapped_id` names the element the caller tapped for this text. `None`
+     * types into whatever holds the focus without asking the runner to judge it.
      */
-    func inputText(text: String, cancel: CancelToken?) async throws 
+    func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?) async throws  -> TypedReadFfi
     
     /**
      * Launch the session's app.
@@ -1147,20 +1150,23 @@ open func id() -> String  {
 }
     
     /**
-     * Type into the focused element.
+     * Type into the focused element and return what the runner could verify.
+     *
+     * `tapped_id` names the element the caller tapped for this text. `None`
+     * types into whatever holds the focus without asking the runner to judge it.
      */
-open func inputText(text: String, cancel: CancelToken?)async throws   {
+open func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?)async throws  -> TypedReadFfi  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_smix_ffi_fn_method_smixsession_input_text(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterOptionTypeCancelToken.lower(cancel)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterOptionString.lower(reads),FfiConverterBool.lower(secret),FfiConverterOptionString.lower(tappedId),FfiConverterOptionTypeCancelToken.lower(cancel)
                 )
             },
-            pollFunc: ffi_smix_ffi_rust_future_poll_void,
-            completeFunc: ffi_smix_ffi_rust_future_complete_void,
-            freeFunc: ffi_smix_ffi_rust_future_free_void,
-            liftFunc: { $0 },
+            pollFunc: ffi_smix_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_smix_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_smix_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTypedReadFfi_lift,
             errorHandler: FfiConverterTypeDriveError_lift
         )
 }
@@ -1400,6 +1406,125 @@ public func FfiConverterTypeSmixSession_lower(_ value: SmixSession) -> UInt64 {
 
 
 /**
+ * What the runner could verify after typing.
+ */
+public struct TypedReadFfi: Equatable, Hashable {
+    /**
+     * `matched` when the field read as asked, or `unread` when it could not be judged.
+     */
+    public var readOutcome: String
+    /**
+     * Why the runner could not judge the reading, when unread.
+     */
+    public var why: String?
+    /**
+     * How many characters the field held before typing, in the runner's unit.
+     */
+    public var beforeChars: UInt32?
+    /**
+     * How many characters the field held after typing, in the runner's unit.
+     */
+    public var afterChars: UInt32?
+    /**
+     * Whether the field masks its contents, if the runner read the field.
+     */
+    public var masked: Bool?
+    /**
+     * A warning when the runner was older or could not judge focus.
+     */
+    public var warning: String?
+    /**
+     * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+     */
+    public var focusJudged: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `matched` when the field read as asked, or `unread` when it could not be judged.
+         */readOutcome: String, 
+        /**
+         * Why the runner could not judge the reading, when unread.
+         */why: String?, 
+        /**
+         * How many characters the field held before typing, in the runner's unit.
+         */beforeChars: UInt32?, 
+        /**
+         * How many characters the field held after typing, in the runner's unit.
+         */afterChars: UInt32?, 
+        /**
+         * Whether the field masks its contents, if the runner read the field.
+         */masked: Bool?, 
+        /**
+         * A warning when the runner was older or could not judge focus.
+         */warning: String?, 
+        /**
+         * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+         */focusJudged: String?) {
+        self.readOutcome = readOutcome
+        self.why = why
+        self.beforeChars = beforeChars
+        self.afterChars = afterChars
+        self.masked = masked
+        self.warning = warning
+        self.focusJudged = focusJudged
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TypedReadFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TypedReadFfi {
+        return
+            try TypedReadFfi(
+                readOutcome: FfiConverterString.read(from: &buf), 
+                why: FfiConverterOptionString.read(from: &buf), 
+                beforeChars: FfiConverterOptionUInt32.read(from: &buf), 
+                afterChars: FfiConverterOptionUInt32.read(from: &buf), 
+                masked: FfiConverterOptionBool.read(from: &buf), 
+                warning: FfiConverterOptionString.read(from: &buf), 
+                focusJudged: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TypedReadFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.readOutcome, into: &buf)
+        FfiConverterOptionString.write(value.why, into: &buf)
+        FfiConverterOptionUInt32.write(value.beforeChars, into: &buf)
+        FfiConverterOptionUInt32.write(value.afterChars, into: &buf)
+        FfiConverterOptionBool.write(value.masked, into: &buf)
+        FfiConverterOptionString.write(value.warning, into: &buf)
+        FfiConverterOptionString.write(value.focusJudged, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypedReadFfi_lift(_ buf: RustBuffer) throws -> TypedReadFfi {
+    return try FfiConverterTypeTypedReadFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypedReadFfi_lower(_ value: TypedReadFfi) -> RustBuffer {
+    return FfiConverterTypeTypedReadFfi.lower(value)
+}
+
+
+/**
  * What can go wrong driving the runner.
  */
 public 
@@ -1417,7 +1542,7 @@ enum DriveError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case Transport(
         /**
-         * What the transport reported, verbatim.
+         * The failure's own words.
          */detail: String, 
         /**
          * The failure code the CLI gives the same error (`DRIVER_ERROR`,
@@ -1596,6 +1721,54 @@ public func FfiConverterTypeFfiError_lift(_ buf: RustBuffer) throws -> FfiError 
 #endif
 public func FfiConverterTypeFfiError_lower(_ value: FfiError) -> RustBuffer {
     return FfiConverterTypeFfiError.lower(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
 }
 
 #if swift(>=5.8)
@@ -1794,7 +1967,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_id() != 21990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 30584) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 44190) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 33092) {
