@@ -49,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_routes import android_dispatch
+from _kotlin_reading import code_only, kotlin_functions, polls_in, route_limits
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -73,10 +74,6 @@ def read(root: str, rel: str) -> str:
         return "\n".join(source_texts(path, ".swift" if rel == IOS else ".kt"))
     with open(path, encoding="utf-8") as fh:
         return fh.read()
-
-
-def code_only(text: str) -> str:
-    return "\n".join(re.sub(r"//.*", "", l) for l in text.split("\n") if not l.strip().startswith("//"))
 
 
 def statements(text: str) -> tuple[dict[str, str], list[str]]:
@@ -148,53 +145,6 @@ def android_total(row: dict, look: int) -> str | None:
     return str(int(own) + row["looks"] * look)
 
 
-def kotlin_functions(text: str) -> dict[str, str]:
-    """Each `fun name(` → its body (a block, or an expression up to a blank line)."""
-    out: dict[str, str] = {}
-    for m in re.finditer(r"\bfun\s+(?:<[^>]*>\s*)?(?:[A-Za-z_.]+\.)?([A-Za-z_]\w*)\s*\(", text):
-        i, depth = m.end(), 1
-        while depth and i < len(text):
-            depth += {"(": 1, ")": -1}.get(text[i], 0)
-            i += 1
-        k = i
-        while k < len(text) and text[k] not in "{=":
-            k += 1
-        if k >= len(text):
-            continue
-        if text[k] == "=":
-            end = text.find("\n\n", k)
-            body = text[k : end if end > 0 else len(text)]
-        else:
-            depth, e = 0, k
-            while e < len(text):
-                depth += {"{": 1, "}": -1}.get(text[e], 0)
-                if depth == 0:
-                    break
-                e += 1
-            body = text[k : e + 1]
-        out.setdefault(m.group(1), body)
-    return out
-
-
-def polls_in(body: str) -> int:
-    """Looks a handler can make past its budgets: one for each `Poll.until` and
-    hand-written loop that sleeps between looks, two for each `Poll.untilItStays`."""
-    # a look begun past the budget may be the first to read the state asked
-    # for, and untilItStays then makes one more to read whether it stayed
-    n = len(re.findall(r"\bPoll\.until\b", body)) + 2 * len(re.findall(r"\bPoll\.untilItStays\b", body))
-    for m in re.finditer(r"\bwhile\s*\(", body):
-        i = body.find("{", m.end())
-        depth, e = 0, i
-        while 0 <= e < len(body):
-            depth += {"{": 1, "}": -1}.get(body[e], 0)
-            if depth == 0:
-                break
-            e += 1
-        if i >= 0 and re.search(r"\b(?:Thread|SystemClock)\.sleep\b", body[i:e]):
-            n += 1
-    return n
-
-
 def android_polls(root, entries):
     """Each Android route → the polls its handler reaches through calls; and
     the handlers that were not found.
@@ -234,10 +184,6 @@ def android_polls(root, entries):
                     lost.append(f"android: {path} keeps the clock for {clock}")
                 clocked.add(clock)
     return out, clocked, lost
-
-
-def route_limits(text: str) -> dict[str, str]:
-    return {p: v.replace("_", "") for p, v in re.findall(r'"(/[^"]+)" to ([\d_]+)L', code_only(text))}
 
 
 def host_calls(root: str) -> dict[str, str]:
