@@ -177,6 +177,7 @@ pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
+    mod android_only;
     mod crown;
     mod focus_not_taken;
     mod input;

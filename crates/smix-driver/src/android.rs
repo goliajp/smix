@@ -33,6 +33,7 @@ use crate::android_notes::dispatch_unsupported_err;
 use crate::traits::{Driver, Platform};
 
 mod control;
+mod ocr;
 mod touch;
 mod wait;
 

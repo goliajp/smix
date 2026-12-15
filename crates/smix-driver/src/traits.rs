@@ -248,10 +248,7 @@ pub trait Driver: Send + Sync {
         _nx: f64,
         _ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(unsupported::at_coordinate(
-            "double_tap_at_norm_coord",
-            "double-tap",
-        ))
+        Err(unsupported::double_tap())
     }
 
     /// Long-press at a viewport-normalized coordinate. Defaulted for
@@ -262,10 +259,7 @@ pub trait Driver: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(unsupported::at_coordinate(
-            "long_press_at_norm_coord",
-            "long press",
-        ))
+        Err(unsupported::long_press())
     }
 
     /// Tap by accessibility identifier via the swift `/tap-by-id`
@@ -475,11 +469,7 @@ pub trait Driver: Send + Sync {
         _rotations: f64,
         _velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        Err(unsupported::action(
-            "rotateCrown: this device has no Digital Crown; only an Apple Watch or \
-                      Apple Vision Pro has one"
-                .into(),
-        ))
+        Err(unsupported::no_crown())
     }
 
     /// Bring app to foreground.

@@ -1,6 +1,7 @@
 use crate::*;
 
 mod field_first;
+mod reads;
 
 impl IosDriver {
     /// Fill the named or focused field with the usual target lookup bound.
@@ -224,35 +225,6 @@ impl IosDriver {
             }));
         }
         Ok(())
-    }
-
-    /// Eval JS via the app-side WKWebView bridge. Direct HTTP POST to
-    /// `127.0.0.1:28080/eval` (iOS sim shares host loopback) — does
-    /// NOT use the XCUITest runner. Returns the parsed JS result as a
-    /// JSON Value; surfaces bridge error / transport failure as
-    /// DriverError.
-    pub async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
-        self.runner
-            .webview_eval(js)
-            .await
-            .map_err(|e| crate::runner_call_failure(format!("webview_eval: {e}"), None, &e))
-    }
-
-    /// `POST /find-text-by-ocr` passthru — Apple Vision OCR over the
-    /// current XCUIScreen screenshot. Returns the matching text
-    /// observation's bounding box (UIKit normalized) or `None`.
-    pub async fn find_text_by_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-        recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        self.told(
-            self.runner
-                .find_text_by_ocr(text, locales, recognition_level)
-                .await,
-        )
-        .await
     }
 
     /// `POST /swipe-at-norm-coord {from, to}` passthru — escape hatch

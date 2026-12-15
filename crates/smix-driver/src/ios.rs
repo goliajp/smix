@@ -3,12 +3,11 @@
 use async_trait::async_trait;
 use std::time::Duration;
 
-use smix_error::FailureCode;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
 use smix_runner_client::{IncludeScope, InputDispatchMode, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::traits::{Driver, Platform};
 use crate::{IosDriver, Orientation, key_route::KeyAsked};
@@ -299,17 +298,7 @@ impl Driver for IosDriver {
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        // XCUITest's hover is macOS-only, and a simulator's pointer is the
-        // Mac's own: moving it takes it from the person at the Mac.
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::mouse: `{}` moves a mouse pointer, which is Android-only; \
-                 XCUITest on iOS has no pointer to hover with.",
-                mouse.kind()
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::mouse_refused(mouse))
     }
 
     async fn set_window_size(
@@ -317,25 +306,11 @@ impl Driver for IosDriver {
         _app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::set_window_size: resizing an app's window to {size} is Android-only \
-                 (a desktop window); XCUITest on iOS has no call that sizes an app's window."
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::set_window_size_refused(size))
     }
 
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message:
-                "IosDriver::window_bounds: a screenshot of an app's own window is Android-only \
-                      (a desktop window); an iOS app fills the screen and has no window of its own."
-                    .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::window_bounds_refused())
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {

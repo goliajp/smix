@@ -6,12 +6,12 @@ use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
-use smix_runner_wire::{
-    SessionAppLifecycleRequest, SessionCloseRequest, SessionListResponse, SessionOpenRequest,
-    SessionRelaunchAppRequest, SessionRenewActivationRequest, SystemPopup, TapAtCoordResult,
-};
+use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::sync::Arc;
+
+mod session;
+pub use session::BindingSession;
 
 /// A failed call as the language SDKs hand it to their caller: the words
 /// it always had, and whose failure it is.
@@ -208,82 +208,5 @@ impl BindingDriver {
         to: (f64, f64),
     ) -> Result<(), RunnerTransportError> {
         self.runner.swipe_at_norm_coord(from, to).await
-    }
-}
-
-/// A session and its scoped driver. Lifecycle requests carry the same ID
-/// in their bodies that reads and actions carry in the Session-Id header.
-pub struct BindingSession {
-    driver: BindingDriver,
-    id: String,
-}
-
-impl BindingSession {
-    /// Runner-issued session identifier.
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// Read and act with this session's headers.
-    pub fn driver(&self) -> &BindingDriver {
-        &self.driver
-    }
-
-    fn lifecycle(&self) -> SessionAppLifecycleRequest {
-        SessionAppLifecycleRequest {
-            session_id: self.id.clone(),
-            ..Default::default()
-        }
-    }
-
-    /// Launch the session's app.
-    pub async fn launch(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .launch_session_app(&self.lifecycle())
-            .await
-            .map(|_| ())
-    }
-
-    /// Terminate the session's app.
-    pub async fn terminate(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .terminate_session_app(&self.lifecycle())
-            .await
-            .map(|_| ())
-    }
-
-    /// Relaunch the session's app.
-    pub async fn relaunch(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .relaunch_session_app(&SessionRelaunchAppRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
-    }
-
-    /// Renew the app's activation.
-    pub async fn renew_activation(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .renew_session_activation(&SessionRenewActivationRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
-    }
-
-    /// Close this session.
-    pub async fn close(&self) -> Result<(), RunnerTransportError> {
-        self.driver
-            .runner
-            .close_session(&SessionCloseRequest {
-                session_id: self.id.clone(),
-            })
-            .await
-            .map(|_| ())
     }
 }

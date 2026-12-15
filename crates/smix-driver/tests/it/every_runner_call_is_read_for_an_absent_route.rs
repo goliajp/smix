@@ -33,7 +33,7 @@ const MAKES_NO_FAILURE: [(&str, &str, &str, &str); 7] = [
         "a second opinion; unread, the first stands",
     ),
     (
-        "ios_driver/input.rs",
+        "ios_driver/input/reads.rs",
         "webview_eval",
         "webview_eval",
         "the app's own bridge, not a runner route",
