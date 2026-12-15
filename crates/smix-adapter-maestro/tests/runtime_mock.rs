@@ -129,31 +129,6 @@ enum MockCall {
     GetClipboard,
 }
 
-/// A flat grayscale PNG, standing in for a device screenshot.
-fn mock_png(shade: u8) -> Vec<u8> {
-    mock_png_sized(64, 64, |_, _| shade)
-}
-
-/// A grayscale PNG built from a pixel callback — the frame fixtures for
-/// quiescence, where what matters is which samples differ between frames.
-fn mock_png_sized(width: u32, height: u32, mut pixel: impl FnMut(u32, u32) -> u8) -> Vec<u8> {
-    let mut out = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Grayscale);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().unwrap();
-        let mut data = Vec::with_capacity((width * height) as usize);
-        for y in 0..height {
-            for x in 0..width {
-                data.push(pixel(x, y));
-            }
-        }
-        writer.write_image_data(&data).unwrap();
-    }
-    out
-}
-
 struct MockApp {
     calls: Mutex<Vec<MockCall>>,
     /// When set, `fill` fails quoting what it was given, the way the
@@ -1241,6 +1216,9 @@ fn parse_inline(yaml: &str) -> smix_adapter_maestro::Flow {
 mod chain_point;
 #[path = "runtime_mock_chain/walk.rs"]
 mod chain_walk;
+#[path = "runtime_mock/png.rs"]
+mod mock_png;
+use mock_png::{mock_png, mock_png_sized};
 #[path = "runtime_mock/swipe_over.rs"]
 mod swipe_over;
 
