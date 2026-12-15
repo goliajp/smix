@@ -47,18 +47,19 @@ public actor App {
         _ = try await session.tapById(id: id, cancel: nil)
     }
 
-    /// Type text into a selector. Element must be a text input.
-    /// Snapshots the tree, resolves the selector, taps the target to
-    /// focus it, then sends the string via the session's keyboard path.
-    /// The field is looked for until `timeout` is over; `.zero` looks once.
+    /// Find and tap a text field, then type into it. A zero `timeout` looks once.
+    /// Use `reads` when the field rewrites the typed text, and `secret` to hide its contents in failures.
+    /// Throws if the runner detects a different focused field or a mismatched reading.
     public func fill(
         _ selector: Selector,
         _ text: String,
-        timeout: Duration = TargetLook.usual
+        timeout: Duration = TargetLook.usual,
+        reads: String? = nil,
+        secret: Bool = false
     ) async throws {
         let id = try await lookForFirst(selector, timeout: timeout)
         _ = try await session.tapById(id: id, cancel: nil)
-        try await session.inputText(text: text, cancel: nil)
+        _ = try await session.inputText(text: text, reads: reads, secret: secret, tappedId: id, cancel: nil)
     }
 
     /// Press a hardware-like key.
