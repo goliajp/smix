@@ -50,7 +50,7 @@ from _fact_sources import (
     DISCOVERED_COORDINATE_PATTERNS,
     COORDINATE_EXEMPT,
     SPM_PRODUCT_CLAIM,
-    CONSTANT_CLAIM,
+    constant_mentions,
     PINS,
     CONSTANT_SURFACES,
     TOOL_COUNT_CLAIM,
@@ -180,25 +180,8 @@ def check_constants(tracked, failures, pins=PINS):
     docs = [rel for rel in tracked if rel.endswith(".md") and rel.startswith(CONSTANT_SURFACES)]
     for rel, text in swept_texts(docs):
         doc_lines = text.splitlines()
-        for lineno, line in enumerate(doc_lines, 1):
-            # A pin's subject is looked for around the claim, not on its
-            # own line: prose wraps, and "more than the default 300 s"
-            # sits a line below the sentence that says what it is the
-            # timeout for.
-            context = "\n".join(doc_lines[max(0, lineno - 4) : lineno + 2])
-            for groups in CONSTANT_CLAIM.findall(line):
-                # One regex, three alternations: whichever matched
-                # leaves its three groups filled and the rest empty.
-                filled = [g for g in groups if g]
-                if len(filled) != 3:
-                    continue
-                if filled[0].isdigit():
-                    number, unit, keyword = filled
-                else:
-                    keyword, number, unit = filled
-                keyword = keyword.lower()
-                unit = unit.lower()
-                unit = "s" if unit == "seconds" else unit
+        for lineno in range(1, len(doc_lines) + 1):
+            for keyword, number, unit, subject in constant_mentions(doc_lines, lineno):
                 # Exact (keyword, unit): a looser match let "first N
                 # seconds" borrow the pin for "first N nodes" and report
                 # a drift where the real answer is "nothing pins this".
@@ -207,7 +190,7 @@ def check_constants(tracked, failures, pins=PINS):
                     for p in pins
                     if p[0] == keyword
                     and p[1] == unit
-                    and (len(p) < 5 or re.search(p[4], context, re.I))
+                    and (len(p) < 5 or re.search(p[4], subject, re.I))
                 ]
                 if not matching:
                     failures.append(

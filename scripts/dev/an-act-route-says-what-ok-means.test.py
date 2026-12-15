@@ -23,6 +23,63 @@ ROUTES = ANDROID / "androidTest/kotlin/dev/smix/runner"
 WIRE = ANDROID / "main/kotlin/dev/smix/runner"
 
 
+def disconnected_response_cases(case, route):
+    fixed = '"""{"ok":true}"""'
+    case("input entry replaces the result of its focus callback",
+         route(") { typeInto(req, it, started) }", f") {{ okJson({fixed}) }}"),
+         "POST /input-text → serveInputText: the input route does not return the result of typeInto")
+    case("clear entry replaces the result of its focus callback",
+         route("{ clearField(req, it, focusPx, clock) }",
+               f'{{ newFixedLengthResponse(Response.Status.OK, "application/json", {fixed}) }}'),
+         "POST /clear-text → serveClearText: the clear route does not return the result of clearField")
+    keyboard = 'TypedWire.inputTextBody(read, judged.decision, done.chunks, done.retyped, "type")'
+    case("keyboard input computes the answer and sends a fixed body",
+         route(f"return okJson({keyboard})", f"val computed = {keyboard}\n    return okJson({fixed})"),
+         "POST /input-text → serveInputText: the field reading does not reach TypedWire.inputTextBody in the returned response")
+    send_ok = 'private fun okJson(body: String): Response = newFixedLengthResponse(Response.Status.OK, "application/json", body)'
+    case("okJson replaces the computed response with a fixed body",
+         route(send_ok, send_ok.removesuffix("body)") + f"{fixed})"),
+         "POST /input-text → serveInputText: okJson does not send the computed input response body")
+    set_response = 'return newFixedLengthResponse(Response.Status.lookup(answer.status), "application/json", answer.body)'
+    case("set text computes the answer and sends a fixed body",
+         route(set_response, set_response.replace("answer.body", fixed)),
+         "POST /input-text → serveInputText: the set text response does not send the status and body from TypedWire.setAnswer")
+    clear_response = ('SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, judged)\n'
+                      '    }\n    return newFixedLengthResponse(Response.Status.OK, "application/json", body)')
+    case("clear computes the answer and sends a fixed body",
+         route(clear_response, clear_response.removesuffix("body)") + f"{fixed})"),
+         "POST /clear-text → serveClearText: the clear response does not send the body from SessionWire.clearTextBody")
+
+
+def typed_cases(case, route, wire):
+    case("typed input no longer sends the field reading to its builder",
+         route('TypedWire.inputTextBody(read, judged.decision, done.chunks, done.retyped, "type")',
+               "TypedWire.leftWithEverythingBody(read, before, done.chunks)"),
+         "POST /input-text → serveInputText: the field reading does not reach TypedWire.inputTextBody")
+    case("typed input always answers success",
+         wire("val ok = d !is TypedVerdict.Decision.Differs", "val ok = true"),
+         "POST /input-text → serveInputText: TypedWire.inputTextBody does not put the computed field verdict in `ok`")
+    case("setting text stops forwarding the verdict",
+         wire('Answer(200, inputTextBody(r, d, 1, 0, "setText"))',
+              'Answer(200, leftWithEverythingBody(r, r.before, 1, "setText"))'),
+         "POST /input-text → serveInputText: the set text reading does not reach TypedWire.inputTextBody")
+    case("clear sends a fixed last reading",
+         route("SessionWire.clearTextBody(method, deletes, before, ended.last,",
+               "SessionWire.clearTextBody(method, deletes, before, null,"),
+         "POST /clear-text → serveClearText: the field reading does not reach SessionWire.clearTextBody")
+    case("clear accepts an absent field as empty",
+         wire("val ok = held == 0", "val ok = held <= 0"),
+         "POST /clear-text → serveClearText: SessionWire.clearTextBody does not put the computed field verdict in `ok`")
+    for uri, name, starts in (
+        ("/input-text", "serveInputText", "the characters are in the field"),
+        ("/clear-text", "serveClearText", "the field is empty afterwards"),
+    ):
+        case(f"{uri} declares bookkeeping instead of outcome",
+             route(f"OK MEANS: outcome — {starts}", f"OK MEANS: bookkeeping — {starts}"),
+             f"POST {uri} → {name}: declares `bookkeeping` but must declare `outcome`")
+    disconnected_response_cases(case, route)
+
+
 def main():
     failures = []
 
@@ -88,6 +145,23 @@ def main():
          "thrown away")
     case("argument dropped in forwarding", wire("GestureWire.dragBody(ok)", "GestureWire.dragBody(true)"),
          "thrown away")
+
+    def overload(owner, method):
+        def edit(_routes, wire_dir):
+            path = wire_dir / f"{owner}.kt"
+            text = path.read_text()
+            old = f"    fun {method}("
+            assert text.count(old) == 1
+            added = f'    fun {method}(detail: String): String = detail\n\n'
+            path.write_text(text.replace(old, added + old))
+        return edit
+
+    case("overload on a bookkeeping route", overload("SessionWire", "sessionCloseBody"))
+    case("overload of a called builder", overload("RunnerWire", "dragBody"),
+         "POST /drag-at-norm-coord → serveDrag: ambiguous Kotlin wire method RunnerWire.dragBody")
+    case("overload of a forwarded builder", overload("GestureWire", "dragBody"),
+         "POST /drag-at-norm-coord → serveDrag: ambiguous Kotlin wire method GestureWire.dragBody")
+    typed_cases(case, route, wire)
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
