@@ -186,7 +186,7 @@ async fn the_acting_methods_reach_their_routes() {
 
     let session = open_session(&server).await;
     session
-        .input_text("hello".to_string(), None)
+        .input_text("hello".to_string(), None, false, None, None)
         .await
         .expect("input-text");
     session

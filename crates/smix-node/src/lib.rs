@@ -6,6 +6,8 @@ mod rejection;
 mod resolve;
 pub use resolve::{resolve_selector, resolve_selector_count, resolve_selector_labels};
 mod touch;
+mod typed_read;
+pub use typed_read::TypedRead;
 
 use std::sync::Arc;
 
@@ -13,6 +15,7 @@ use napi::Env;
 use napi::bindgen_prelude::PromiseRaw;
 use napi_derive::napi;
 use rejection::{Rejection, settle, told};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
 use touch::{swiped, tap};
@@ -101,24 +104,31 @@ impl SmixNodeDriver {
         )
     }
 
-    /// Type `text` into the focused element.
-    #[napi(ts_return_type = "Promise<void>")]
+    /// Type `text` into the focused element and return what the runner could verify.
+    /// Pass the id the caller tapped to ask the runner to judge focus.
+    #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn input_text<'env>(
         &self,
         env: &'env Env,
         text: String,
-    ) -> napi::Result<PromiseRaw<'env, ()>> {
+        reads: Option<String>,
+        secret: Option<bool>,
+        tapped_id: Option<String>,
+    ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
         let client = Arc::clone(&self.client);
+        let ask = TypedAsk {
+            reads,
+            secret: secret.unwrap_or_default(),
+        };
         settle(
             env,
             async move {
                 client
-                    .input_text(&text, &smix_driver::TypedAsk::default(), None)
+                    .input_text(&text, &ask, tapped_id.as_deref())
                     .await
-                    .map(|_| ())
                     .map_err(Rejection::from)
             },
-            Ok,
+            |read| Ok(TypedRead::from(read)),
         )
     }
 

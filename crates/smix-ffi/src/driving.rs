@@ -11,17 +11,20 @@
 
 mod cancel;
 mod error;
+mod typed_read;
 
 use std::sync::Arc;
 
 use cancel::until_cancelled;
 pub use error::DriveError;
 use error::{refused, unencoded};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_driver::tv_swipe::swipe_refusal_for;
 use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
+pub use typed_read::TypedReadFfi;
 
 /// Whose spelling a refusal is written in. The Kotlin SDK loads this
 /// library on Android only; every other build is the Swift SDK's.
@@ -188,20 +191,24 @@ impl SmixSession {
         .await
     }
 
-    /// Type into the focused element.
+    /// Type into the focused element and return what the runner could verify.
+    ///
+    /// `tapped_id` names the element the caller tapped for this text. `None`
+    /// types into whatever holds the focus without asking the runner to judge it.
     pub async fn input_text(
         &self,
         text: String,
+        reads: Option<String>,
+        secret: bool,
+        tapped_id: Option<String>,
         cancel: Option<Arc<CancelToken>>,
-    ) -> Result<(), DriveError> {
-        until_cancelled(cancel, async {
-            self.session
-                .driver()
-                .input_text(&text, &smix_driver::TypedAsk::default(), None)
-                .await
-                .map(|_| ())
-        })
-        .await
+    ) -> Result<TypedReadFfi, DriveError> {
+        let ask = TypedAsk { reads, secret };
+        let call = self
+            .session
+            .driver()
+            .input_text(&text, &ask, tapped_id.as_deref());
+        until_cancelled(cancel, call).await.map(TypedReadFfi::from)
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it —

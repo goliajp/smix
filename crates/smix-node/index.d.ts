@@ -49,8 +49,11 @@ export declare class SmixNodeDriver {
    * UniFFI surface).
    */
   tapById(id: string): Promise<boolean>
-  /** Type `text` into the focused element. */
-  inputText(text: string): Promise<void>
+  /**
+   * Type `text` into the focused element and return what the runner could verify.
+   * Pass the id the caller tapped to ask the runner to judge focus.
+   */
+  inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>
   /**
    * Press a key by name, read as a flow's `pressKey` reads it (e.g.
    * `return`, `back`, `Volume Up`). The keyboard diagnostic payload is dropped —
@@ -109,3 +112,14 @@ export declare function resolveSelectorCount(treeJson: string, selectorJson: str
  * string where a match has none), aligned 1:1 with the match set.
  */
 export declare function resolveSelectorLabels(treeJson: string, selectorJson: string): Array<string>
+
+/** What the runner could verify after typing. */
+export interface TypedRead {
+  readOutcome: string
+  why?: string
+  beforeChars?: number
+  afterChars?: number
+  masked?: boolean
+  warning?: string
+  focusJudged?: string
+}

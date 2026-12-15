@@ -5,13 +5,18 @@ use crate::{ScreenAtTouch, absent_route, point_tap, settle::Settle, transport_to
 use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
+use smix_runner_client::typed_answer::FOCUS_NOT_IN_TARGET;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
+use smix_runner_wire::typed::{Tapped, TappedSaid};
 use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
+use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::sync::Arc;
 
 mod session;
+mod typed_read;
 pub use session::BindingSession;
+pub use typed_read::BindingTypedRead;
 
 /// A failed call as the language SDKs hand it to their caller: the words
 /// it always had, and whose failure it is.
@@ -30,8 +35,15 @@ pub struct BindingFailure {
 
 impl From<ExpectationFailure> for BindingFailure {
     fn from(failure: ExpectationFailure) -> Self {
+        // a typed read already quotes the value in its sentence; the full
+        // prompt repeats it in the suggestion for a reads override
+        let message = if failure.typed.is_some() {
+            failure.message
+        } else {
+            failure.to_string()
+        };
         Self {
-            message: failure.to_string(),
+            message,
             code: failure.code,
             cause: failure.cause,
             hint: failure.hint,
@@ -178,19 +190,24 @@ impl BindingDriver {
 
     /// Type into the focused element, and say what it read back.
     ///
-    /// `tapped_id` names the element the caller tapped for focus; `None`
-    /// sends no `tapped` and the runner judges no focus.
+    /// `tapped_id` names the element the caller tapped for focus. `None` asks
+    /// nothing about focus, and an empty id reports that the tap could not be named.
     pub async fn input_text(
         &self,
         text: &str,
         ask: &crate::TypedAsk,
         tapped_id: Option<&str>,
     ) -> Result<crate::TypedRead, BindingFailure> {
-        let tapped = tapped_id.and_then(|id| smix_runner_wire::typed::Tapped::of(id, "", None));
-        let said = match tapped {
-            Some(_) => smix_runner_wire::typed::TappedSaid::Sent,
-            None => smix_runner_wire::typed::TappedSaid::NotAsked,
+        let tapped = tapped_id.and_then(|id| Tapped::of(id, "", None));
+        let said = match (&tapped, tapped_id) {
+            (Some(_), _) => TappedSaid::Sent,
+            (None, Some(_)) => TappedSaid::NothingToNameIt,
+            (None, None) => TappedSaid::NotAsked,
         };
+        let asked = tapped_id.map(|id| Selector::Id {
+            id: id.to_string(),
+            modifiers: Default::default(),
+        });
         let answer = self
             .told(
                 self.runner
@@ -198,7 +215,15 @@ impl BindingDriver {
                     .await,
             )
             .await?;
-        crate::typed::read_of("fill", "/input-text", None, answer, ask, said)
+        if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET)
+            && let Some(asked) = &asked
+        {
+            let now = self.tree().await.ok();
+            // the screen can expose a stored secret in an unmasked field
+            let screen = now.as_ref().map(|tree| &tree.root).filter(|_| !ask.secret);
+            return Err(crate::focus_not_taken::refused("fill", asked, &answer, screen).into());
+        }
+        crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
             .map_err(BindingFailure::from)
     }
 

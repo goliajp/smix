@@ -77,7 +77,7 @@ pub(crate) async fn check(
     Ok(answer)
 }
 
-fn refused(
+pub(crate) fn refused(
     verb: &str,
     asked: &Selector,
     answer: &TypedAnswer,
