@@ -12,9 +12,28 @@ use std::collections::HashMap;
 
 use smix_lease::procinfo::{self, ProcRow};
 
+const LAUNCHD_SIM: &str = "launchd_sim";
+
+/// Whether a process's arguments, its program first, are the `launchd_sim`
+/// of `udid`: that program, given a file of that device's. A shell, `pgrep`
+/// or `log` run with both words is another program.
+fn is_launchd_sim_of(args: &[String], udid: &str) -> bool {
+    let file_of_it = format!("/{udid}/");
+    args.split_first().is_some_and(|(program, rest)| {
+        program.rsplit('/').next() == Some(LAUNCHD_SIM)
+            && rest.iter().any(|a| a.contains(&file_of_it))
+    })
+}
+
 /// The pids under a simulator: its `launchd_sim` processes (tvOS runs
-/// two) and everything they started.
-fn simulator_pids(rows: &[ProcRow], udid: &str) -> Vec<u32> {
+/// two) and everything they started. `args_of` gives a process's arguments
+/// kept apart: a row's joined command line does not say where its program,
+/// in `…/iOS 26.0.simruntime/…`, ends.
+fn simulator_pids(
+    rows: &[ProcRow],
+    udid: &str,
+    args_of: impl Fn(u32) -> Option<Vec<String>>,
+) -> Vec<u32> {
     let mut kids: HashMap<u32, Vec<u32>> = HashMap::new();
     for r in rows {
         kids.entry(r.ppid).or_default().push(r.pid);
@@ -22,7 +41,8 @@ fn simulator_pids(rows: &[ProcRow], udid: &str) -> Vec<u32> {
     let mut out = Vec::new();
     let mut stack: Vec<u32> = rows
         .iter()
-        .filter(|r| r.cmd.contains("launchd_sim") && r.cmd.contains(udid))
+        .filter(|r| r.cmd.contains(LAUNCHD_SIM) && r.cmd.contains(udid))
+        .filter(|r| args_of(r.pid).is_some_and(|args| is_launchd_sim_of(&args, udid)))
         .map(|r| r.pid)
         .collect();
     while let Some(p) = stack.pop() {
@@ -51,7 +71,8 @@ pub(crate) fn of_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> HashMap<
             let pids = if smix_simctl::registry::is_emulator_serial(id) {
                 emulator_pid(&rows, id).into_iter().collect()
             } else {
-                simulator_pids(&rows, id)
+                // a process gone or unread since the look holds no memory to count
+                simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())
             };
             let read = procinfo::footprints(&pids);
             (!read.is_empty()).then(|| (id.to_owned(), read.values().sum()))
@@ -63,36 +84,109 @@ pub(crate) fn of_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> HashMap<
 mod tests {
     use super::*;
 
-    fn rows() -> Vec<ProcRow> {
-        [
-            (1, 0, "launchd"),
-            (100, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/AAAA-1/data/var/run/launchd_bootstrap.plist"),
-            (101, 100, "SpringBoard"),
-            (102, 101, "child"),
-            (200, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/BBBB-2/data/var/run/launchd_bootstrap.plist"),
-            (201, 200, "SpringBoard"),
-            (300, 1, "qemu-system-aarch64-headless -avd phone -port 6554 -no-window"),
+    const DEVICES: &str = "/Users/u/Library/Developer/CoreSimulator/Devices";
+
+    /// A process table: pid, parent, arguments.
+    type Table = Vec<(u32, u32, Vec<String>)>;
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    fn bootstrap(udid: &str) -> String {
+        format!("{DEVICES}/{udid}/data/var/run/launchd_bootstrap.plist")
+    }
+
+    fn table() -> Table {
+        let qemu = |avd, port| {
+            words(&[
+                "qemu-system-aarch64-headless",
+                "-avd",
+                avd,
+                "-port",
+                port,
+                "-no-window",
+            ])
+        };
+        vec![
+            (1, 0, words(&["launchd"])),
+            (100, 1, words(&["launchd_sim", &bootstrap("AAAA-1")])),
+            (101, 100, words(&["SpringBoard"])),
+            (102, 101, words(&["child"])),
+            (200, 1, words(&["launchd_sim", &bootstrap("BBBB-2")])),
+            (201, 200, words(&["SpringBoard"])),
+            (300, 1, qemu("phone", "6554")),
             // a child of the tab's emulator before its exec, listed first
-            (302, 301, "qemu-system-aarch64-headless -avd tab -port 6584 -no-window"),
-            (301, 1, "qemu-system-aarch64-headless -avd tab -port 6584 -no-window"),
+            (302, 301, qemu("tab", "6584")),
+            (301, 1, qemu("tab", "6584")),
         ]
-        .into_iter()
-        .map(|(pid, ppid, cmd)| ProcRow { pid, ppid, cmd: cmd.to_owned() })
-        .collect()
+    }
+
+    /// The rows as the process table joins them.
+    fn rows(table: &Table) -> Vec<ProcRow> {
+        table
+            .iter()
+            .map(|(pid, ppid, args)| ProcRow {
+                pid: *pid,
+                ppid: *ppid,
+                cmd: args.join(" "),
+            })
+            .collect()
+    }
+
+    fn simulator(table: &Table, udid: &str) -> Vec<u32> {
+        let args_of = |pid| Some(table.iter().find(|(p, ..)| *p == pid)?.2.clone());
+        let mut got = simulator_pids(&rows(table), udid, args_of);
+        got.sort_unstable();
+        got
     }
 
     #[test]
     fn a_simulator_is_its_launchd_sim_and_everything_under_it() {
-        let rows = rows();
-        let mut got = simulator_pids(&rows, "AAAA-1");
-        got.sort();
-        assert_eq!(got, vec![100, 101, 102]);
-        assert!(simulator_pids(&rows, "CCCC-3").is_empty());
+        assert_eq!(simulator(&table(), "AAAA-1"), vec![100, 101, 102]);
+        assert!(simulator(&table(), "CCCC-3").is_empty());
+    }
+
+    // red when a simulator is any row whose text holds both words
+    #[test]
+    fn a_command_that_only_names_launchd_sim_is_not_the_simulator() {
+        let line = format!("launchd_sim {}", bootstrap("AAAA-1"));
+        let others = [
+            words(&["/bin/sh", "-c", &line]),
+            // the same words as arguments of a wrapper
+            words(&["/bin/sh", "wrap", "launchd_sim", &bootstrap("AAAA-1")]),
+            words(&["pgrep", "-f", "launchd_sim.*AAAA-1"]),
+            words(&["/usr/bin/log", "stream", "--predicate", &line]),
+            // the program, and another device named in its arguments
+            words(&["launchd_sim", &bootstrap("AAAA-11")]),
+        ];
+        for other in others {
+            let mut table = table();
+            table.push((400, 1, other.clone()));
+            table.push((401, 400, words(&["child"])));
+            assert_eq!(
+                simulator(&table, "AAAA-1"),
+                vec![100, 101, 102],
+                "{other:?}"
+            );
+        }
+    }
+
+    // red when the program is the command line up to its first space
+    #[test]
+    fn a_launchd_sim_under_a_path_with_a_space_is_the_simulator() {
+        let runtime = "/Library/Developer/CoreSimulator/Volumes/iOS_23A343/Library/Developer/\
+                       CoreSimulator/Profiles/Runtimes/iOS 26.0.simruntime/Contents/Resources/\
+                       RuntimeRoot/sbin/launchd_sim";
+        for program in [runtime, "/Applications/launchd_sim", "launchd_sim"] {
+            let table = vec![(7, 1, words(&[program, &bootstrap("AAAA-1")]))];
+            assert_eq!(simulator(&table, "AAAA-1"), vec![7], "{program}");
+        }
     }
 
     #[test]
     fn an_emulator_is_the_qemu_on_its_port() {
-        let rows = rows();
+        let rows = rows(&table());
         assert_eq!(emulator_pid(&rows, "emulator-6584"), Some(301));
         assert_eq!(emulator_pid(&rows, "emulator-655"), None);
         assert_eq!(emulator_pid(&rows, "R5CT0000000"), None);

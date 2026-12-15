@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use smix_capsule::holder_gate::DownError;
+use smix_capsule::shutdown_gate::{HolderVerdict, StoppedByMe, unrecorded_holder_gate};
 
 use crate::capsule::{CapsuleStateError, CaptureError, clear_state, post_json, read_state};
 use crate::teardown_gate::{Teardown, teardown_verdict};
@@ -22,6 +23,7 @@ pub(crate) enum Step {
     Ledger(String),
     Capture(CaptureError),
     Shutdown(smix_simctl::DeviceControlError),
+    ShutdownRefused(String),
 }
 
 impl Step {
@@ -31,7 +33,7 @@ impl Step {
             Step::Runner(_) => "runner",
             Step::Ledger(_) => "ledger",
             Step::Capture(_) => "capture",
-            Step::Shutdown(_) => "shutdown",
+            Step::Shutdown(_) | Step::ShutdownRefused(_) => "shutdown",
         }
     }
 }
@@ -46,6 +48,7 @@ impl std::fmt::Display for Step {
             ),
             Step::Capture(e) => write!(f, "capture: {e}"),
             Step::Shutdown(e) => write!(f, "shutdown: {e}"),
+            Step::ShutdownRefused(why) => write!(f, "shutdown refused: {why}"),
         }
     }
 }
@@ -63,7 +66,7 @@ fn joined(first: &Step, later: &[Step]) -> String {
 pub(crate) enum CapsuleDownError {
     #[error("{0}")]
     Record(#[from] CapsuleStateError),
-    /// The runner was not stopped, and nothing after it was tried.
+    /// The runner teardown or the shutdown check refused before capture stopped.
     #[error("capsule down stopped before the capture, the shutdown and the record: {0}")]
     Refused(String),
     /// At least one step did not finish, in the order the steps ran.
@@ -97,19 +100,29 @@ pub(crate) struct Plan {
 
 /// `Err` is the refusal to stop with: the runner was not stopped because
 /// somebody else's run is on the device, or whose it is could not be
-/// read, and nothing after it may happen either.
+/// read, or a runner session drives the simulator that `gate` was asked
+/// about before a shutdown, and nothing after it may happen either.
 pub(crate) fn plan_after_runner(
     runner: &Result<(), DownError>,
     verdict: &Teardown,
+    gate: impl FnOnce() -> HolderVerdict,
 ) -> Result<Plan, CapsuleDownError> {
     let mut errors = Vec::new();
     match runner {
         Ok(()) => {}
-        Err(DownError::Refused(why)) => return Err(CapsuleDownError::Refused(why.clone())),
+        Err(DownError::Refused { why, .. }) => return Err(CapsuleDownError::Refused(why.clone())),
         Err(DownError::Failed(why)) => errors.push(Step::Runner(why.clone())),
     }
     let shutdown = match verdict {
-        Teardown::Proceed => true,
+        Teardown::Proceed => match gate() {
+            HolderVerdict::Proceed => true,
+            HolderVerdict::Refuse { mut why } => {
+                if let Some((first, rest)) = errors.split_first() {
+                    why = format!("{}\n{why}", joined(first, rest));
+                }
+                return Err(CapsuleDownError::Refused(why));
+            }
+        },
         Teardown::NotOurs | Teardown::OursButHeld { .. } => false,
         Teardown::Unreadable(why) => {
             errors.push(Step::Ledger(why.clone()));
@@ -136,17 +149,16 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
         return Ok(());
     };
     let runner = smix_capsule::runner::down(state.runner_port);
-    let verdict = match smix_capsule::runner::machine_leases() {
-        Ok(leases) => {
-            teardown_verdict(smix_lease::store::collect_facts(&leases, &state.udid).as_ref())
-        }
-        Err(e) => Teardown::Unreadable(e),
-    };
+    let verdict = device_teardown(&state.udid);
     let Plan {
         stop_capture,
         shutdown,
         mut errors,
-    } = plan_after_runner(&runner, &verdict)?;
+    } = plan_after_runner(&runner, &verdict, || {
+        // a runner `down` stopped without a problem no longer answers on its
+        // port, so nothing of it is left to be taken for a holder
+        unrecorded_holder_gate(&state.udid, &StoppedByMe::default())
+    })?;
 
     if stop_capture && !state.no_capture {
         let capture_stop_url = format!("{}/api/capture/stop", state.capture_endpoint);
@@ -161,12 +173,18 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
     }
 
     if shutdown {
-        let simctl = smix_simctl::SimctlClient::new();
-        if let Err(e) = simctl.shutdown(&state.udid).await {
-            eprintln!("capsule down: simctl shutdown failed: {e}");
-            errors.push(Step::Shutdown(e));
-        } else {
-            crate::sim_shutdown::end_the_keeper(&state.udid);
+        let result = shutdown_after_capture(
+            || device_teardown(&state.udid),
+            || unrecorded_holder_gate(&state.udid, &StoppedByMe::default()),
+            || async { smix_simctl::SimctlClient::new().shutdown(&state.udid).await },
+        )
+        .await;
+        match result {
+            Ok(()) => crate::sim_shutdown::end_the_keeper(&state.udid),
+            Err(step) => {
+                eprintln!("capsule down: {step}");
+                errors.push(step);
+            }
         }
     } else {
         println!("capsule down: {} left running ({verdict:?})", state.udid);
@@ -182,14 +200,104 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
     }
 }
 
+fn device_teardown(udid: &str) -> Teardown {
+    match smix_capsule::runner::machine_leases() {
+        Ok(leases) => teardown_verdict(smix_lease::store::collect_facts(&leases, udid).as_ref()),
+        Err(e) => Teardown::Unreadable(e),
+    }
+}
+
+async fn shutdown_after_capture<F>(
+    lease: impl FnOnce() -> Teardown,
+    sessions: impl FnOnce() -> HolderVerdict,
+    shutdown: impl FnOnce() -> F,
+) -> Result<(), Step>
+where
+    F: std::future::Future<Output = Result<(), smix_simctl::DeviceControlError>>,
+{
+    match lease() {
+        Teardown::Proceed => {}
+        Teardown::NotOurs => {
+            return Err(Step::ShutdownRefused(
+                "the boot row is no longer ours".into(),
+            ));
+        }
+        Teardown::OursButHeld { pid } => {
+            return Err(Step::ShutdownRefused(format!(
+                "device held by live pid {pid}"
+            )));
+        }
+        Teardown::Unreadable(why) => return Err(Step::Ledger(why)),
+    }
+    match sessions() {
+        HolderVerdict::Proceed => shutdown().await.map_err(Step::Shutdown),
+        HolderVerdict::Refuse { why } => Err(Step::ShutdownRefused(why)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn shutdown_rechecks_the_lease_and_sessions_after_capture() {
+        let permitted_before_capture = plan_after_runner(&Ok(()), &Teardown::Proceed, free);
+        assert!(permitted_before_capture.is_ok_and(|plan| plan.shutdown));
+        let refuse_lease = shutdown_after_capture(
+            || Teardown::OursButHeld { pid: 4100 },
+            || panic!("queried sessions on a device the lease already refused"),
+            || async { panic!("shut down under a new lease holder") },
+        )
+        .await;
+        assert!(matches!(refuse_lease, Err(Step::ShutdownRefused(why)) if why.contains("4100")));
+
+        let refuse_session = shutdown_after_capture(
+            || Teardown::Proceed,
+            || HolderVerdict::Refuse {
+                why: "a new session is driving the simulator".into(),
+            },
+            || async { panic!("shut down under a new session") },
+        )
+        .await;
+        assert!(
+            matches!(refuse_session, Err(Step::ShutdownRefused(why)) if why.contains("new session"))
+        );
+        shutdown_after_capture(|| Teardown::Proceed, free, || async { Ok(()) })
+            .await
+            .expect("the rechecks allow the stand-in shutdown");
+    }
+
+    fn free() -> HolderVerdict {
+        HolderVerdict::Proceed
+    }
+
+    // red when capsule down shuts its simulator down without asking whether
+    // a runner session drives it
+    #[test]
+    fn a_simulator_a_session_drives_stops_capsule_down_before_the_shutdown() {
+        let held = || HolderVerdict::Refuse {
+            why: "the runner on port 22096 is driven by `xcodebuild` session pid 4100".into(),
+        };
+        let runner = Err(DownError::Failed("the port forward still answers".into()));
+        let plan = plan_after_runner(&runner, &Teardown::Proceed, held);
+        let Err(CapsuleDownError::Refused(why)) = &plan else {
+            panic!("the shutdown would still run: {plan:?}");
+        };
+        assert!(
+            why.starts_with("runner: the port forward still answers\n"),
+            "{why}"
+        );
+        assert!(why.contains("session pid 4100"), "{why}");
+        let not_ours = plan_after_runner(&Ok(()), &Teardown::NotOurs, || {
+            panic!("asked about a simulator capsule down does not shut down")
+        });
+        assert!(not_ours.is_ok_and(|plan| !plan.shutdown));
+    }
+
     #[test]
     fn a_refused_runner_stops_everything_after_it() {
-        let refused = Err(DownError::Refused("pid 4242 is driving it".into()));
-        let plan = plan_after_runner(&refused, &Teardown::Proceed);
+        let refused = Err(DownError::refused(None, "pid 4242 is driving it"));
+        let plan = plan_after_runner(&refused, &Teardown::Proceed, free);
         assert!(
             plan.as_ref().is_err_and(|e| e.to_string()
                 == "capsule down stopped before the capture, the shutdown and the record: \
@@ -198,9 +306,39 @@ mod tests {
         );
     }
 
+    // red when a refusal after the recorded runner was stopped turns into a
+    // failure, after which the plan stops the capture and shuts down
+    #[test]
+    fn a_refusal_after_the_runner_was_stopped_stops_everything_after_it() {
+        use smix_capsule::runner::{Unrecorded, end_unrecorded};
+        let mut problems = vec!["port 22095 still answers /health after teardown".into()];
+        let decided = Unrecorded::Reported(vec![4100]);
+        let said = end_unrecorded(
+            22095,
+            Some("CAPSULE-DEVICE"),
+            decided,
+            true,
+            &mut problems,
+            &mut |pid, _| panic!("signalled {pid}"),
+        );
+        let plan = plan_after_runner(&said.map(|_| ()), &Teardown::Proceed, free);
+        let Err(refused) = &plan else {
+            panic!("the capture and the shutdown would still run: {plan:?}");
+        };
+        let said = refused.to_string();
+        assert!(
+            said.starts_with("capsule down stopped before the capture"),
+            "{said}"
+        );
+        assert!(
+            said.contains("still answers") && said.contains("pid 4100"),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_stopped_runner_on_a_device_we_booted_stops_capture_and_shuts_down() {
-        let plan = plan_after_runner(&Ok(()), &Teardown::Proceed).expect("no refusal");
+        let plan = plan_after_runner(&Ok(()), &Teardown::Proceed, free).expect("no refusal");
         assert!(plan.stop_capture && plan.shutdown, "{plan:?}");
         assert!(plan.errors.is_empty(), "{plan:?}");
         assert!(unfinished(plan.errors).is_none());
@@ -208,7 +346,7 @@ mod tests {
 
     #[test]
     fn a_device_we_did_not_boot_is_left_on_and_the_record_still_goes() {
-        let plan = plan_after_runner(&Ok(()), &Teardown::NotOurs).expect("no refusal");
+        let plan = plan_after_runner(&Ok(()), &Teardown::NotOurs, free).expect("no refusal");
         assert!(!plan.shutdown, "expected no shutdown, got {plan:?}");
         assert!(plan.stop_capture);
         assert!(unfinished(plan.errors).is_none());
@@ -216,7 +354,7 @@ mod tests {
 
     #[test]
     fn a_device_whose_ledger_cannot_be_read_is_left_on_and_the_record_kept() {
-        let plan = plan_after_runner(&Ok(()), &Teardown::Unreadable("not JSON".into()))
+        let plan = plan_after_runner(&Ok(()), &Teardown::Unreadable("not JSON".into()), free)
             .expect("no refusal");
         assert!(!plan.shutdown, "expected no shutdown, got {plan:?}");
         assert_eq!(plan.errors.len(), 1, "{plan:?}");
@@ -229,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_failed_capture_stop_still_shuts_down_but_keeps_the_record() {
-        let mut plan = plan_after_runner(&Ok(()), &Teardown::Proceed).expect("no refusal");
+        let mut plan = plan_after_runner(&Ok(()), &Teardown::Proceed, free).expect("no refusal");
         plan.errors.push(Step::Capture(CaptureError::Status {
             code: 500,
             body: String::new(),

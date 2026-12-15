@@ -7,12 +7,18 @@ pub(super) fn residue_report(
     books: &Books,
     leases: &LeaseDir,
     problems: &mut Vec<String>,
+    skip: &Skip,
 ) -> Result<(), crate::CliError> {
     println!("=== 6. residue report ===");
     let lines = processes(reg)?;
     let mut residue = Vec::new();
     for line in &lines {
-        match classify(line, books, scope_refusal, |id| foreign_holder(leases, id)) {
+        match classify(
+            line,
+            books,
+            |id| skip.why(id).or_else(|| scope_refusal(id)),
+            |id| foreign_holder(leases, id),
+        ) {
             Residue::Ours => residue.push(line.as_str()),
             Residue::Held { device, pid } => {
                 println!("  not this sweep's: {device} is held by live pid {pid} — {line}");

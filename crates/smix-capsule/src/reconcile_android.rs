@@ -68,7 +68,8 @@ pub(crate) fn stop_android_runner(
     refusal: impl Fn() -> Option<String>,
 ) -> Outcome {
     stop_android_runner_with(port, serial, proc, |target| {
-        crate::runner_android::down_with_guarded(target, false, refusal).map_err(DownError::from)
+        crate::runner_android::down_with_guarded(target, false, refusal)
+            .map_err(|e| e.for_device(target))
     })
 }
 
@@ -98,7 +99,7 @@ fn stop_android_runner_with(
     };
     match down(serial) {
         Ok(()) => Outcome::Closed(format!("android runner on {serial}:{port}: {how}")),
-        Err(DownError::Refused(e)) => {
+        Err(DownError::Refused { why: e, .. }) => {
             Outcome::Refused(format!("android runner on {serial}:{port}: {e}"))
         }
         Err(DownError::Failed(e)) => Outcome::Failed(CloseFailure::AndroidRunnerNotStopped {

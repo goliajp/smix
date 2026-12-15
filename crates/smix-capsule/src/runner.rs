@@ -297,16 +297,6 @@ pub(crate) fn udid_from_device_path(cmd: &str) -> Option<String> {
     }
 }
 
-/// Whether a command line is an `xcodebuild` session driving `udid`.
-///
-/// `runner_up` puts the sim in `-destination platform=iOS Simulator,
-/// id=<UDID>`, which is the only place the session names its device —
-/// the port arrives as an environment variable, and macOS does not let
-/// one process read another's environment.
-pub(crate) fn xcodebuild_drives_udid(cmd: &str, udid: &str) -> bool {
-    cmd.contains("xcodebuild") && cmd.contains(&format!("id={udid}"))
-}
-
 /// `kill <sig> <pid>`, read back: `Err` names the pid when `kill` could
 /// not be run or refused (no such process, not permitted).
 pub(crate) fn signal(pid: u32, sig: &str) -> Result<(), String> {

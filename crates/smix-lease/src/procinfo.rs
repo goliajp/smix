@@ -16,12 +16,14 @@
 //! process": a holder whose pid could not be read is not a holder that
 //! exited, and reading it as one let a teardown end a live run.
 
-use std::collections::HashMap;
-
 use crate::store::PsFacts;
 
+mod args;
 mod rows;
-pub use rows::ProcRow;
+mod started;
+pub use args::args;
+pub use rows::{ProcRow, footprints, list};
+pub use started::started;
 
 /// The process table could not be asked about a pid, or answered with
 /// something that is not a process record.
@@ -57,22 +59,6 @@ pub fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
     sys::parent(pid)
 }
 
-/// Every process this user can see, with its parent and command line.
-#[must_use]
-pub fn list() -> Vec<ProcRow> {
-    rows::list()
-}
-
-/// Physical footprint in bytes of each of `pids` that could be read —
-/// the number `footprint` and Activity Monitor's Memory column report.
-/// A pid that is gone or belongs to another user is left out.
-#[must_use]
-pub fn footprints(pids: &[u32]) -> HashMap<u32, u64> {
-    pids.iter()
-        .filter_map(|&p| rows::footprint(p).map(|b| (p, b)))
-        .collect()
-}
-
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 mod text;
 #[cfg(all(
@@ -81,11 +67,11 @@ mod text;
 ))]
 use text::lstart;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
-use text::{join_args, start_text};
+use text::{arg_list, start_text};
 
 #[cfg(target_os = "macos")]
 mod sys {
-    use super::{ProcUnreadable, join_args, start_text};
+    use super::{ProcUnreadable, arg_list, start_text};
     use crate::store::PsFacts;
     use std::mem::size_of;
 
@@ -96,6 +82,7 @@ mod sys {
     // user, root's included; this does not.
     pub(super) const KINFO_SIZE: usize = 648;
     const START_SEC: usize = 0;
+    const START_USEC: usize = 8;
     const STAT: usize = 36;
     const COMM: usize = 243;
     const COMM_LEN: usize = 17;
@@ -202,7 +189,7 @@ mod sys {
     /// argv of `pid` from `KERN_PROCARGS2`: argc, the executable path,
     /// padding, then argc NUL-terminated arguments. `None` for a process
     /// of another user, whose arguments the kernel does not hand out.
-    fn argv(pid: u32) -> Option<String> {
+    pub(super) fn argv(pid: u32) -> Option<Vec<String>> {
         let mut argmax: libc::c_int = 0;
         let mut size = size_of::<libc::c_int>();
         let mut mib = [libc::CTL_KERN, libc::KERN_ARGMAX];
@@ -247,12 +234,12 @@ mod sys {
         // skip the executable path, then the NUL padding after it
         let after_path = rest.iter().position(|&b| b == 0)?;
         let start = after_path + rest[after_path..].iter().position(|&b| b != 0)?;
-        Some(join_args(rest[start..].split(|&b| b == 0).take(argc)))
+        Some(arg_list(rest[start..].split(|&b| b == 0).take(argc)))
     }
 
     pub(super) fn cmd_of(pid: u32, k: &Kinfo<'_>) -> String {
         // what `ps` shows for a process whose arguments it may not read
-        argv(pid).unwrap_or_else(|| format!("({})", k.comm()))
+        argv(pid).map_or_else(|| format!("({})", k.comm()), |a| a.join(" "))
     }
 
     pub(super) fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
@@ -270,11 +257,18 @@ mod sys {
     pub(super) fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
         Ok(kinfo(pid)?.map(|b| Kinfo(&b).ppid()))
     }
+
+    pub(super) fn started_us(pid: u32) -> Result<Option<i64>, ProcUnreadable> {
+        Ok(kinfo(pid)?.map(|b| {
+            let k = Kinfo(&b);
+            k.start() * 1_000_000 + i64::from(k.i32_at(START_USEC))
+        }))
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod sys {
-    use super::{ProcUnreadable, join_args, start_text};
+    use super::{ProcUnreadable, arg_list, start_text};
     use crate::store::PsFacts;
     use std::sync::OnceLock;
 
@@ -335,14 +329,18 @@ mod sys {
         .ok_or_else(|| ProcUnreadable("/proc/stat has no readable btime line".into()))
     }
 
+    pub(super) fn argv(pid: u32) -> Option<Vec<String>> {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let args = raw.strip_suffix(&[0]).unwrap_or(&raw);
+        (!raw.is_empty()).then(|| arg_list(args.split(|&b| b == 0)))
+    }
+
     pub(super) fn cmd_of(pid: u32) -> String {
-        match std::fs::read(format!("/proc/{pid}/cmdline")) {
-            Ok(raw) if !raw.is_empty() => {
-                join_args(raw.strip_suffix(&[0]).unwrap_or(&raw).split(|&b| b == 0))
-            }
+        match argv(pid) {
+            Some(args) => args.join(" "),
             // a kernel thread, or one whose arguments are hidden: `ps`
             // shows the bracketed name
-            _ => std::fs::read_to_string(format!("/proc/{pid}/comm"))
+            None => std::fs::read_to_string(format!("/proc/{pid}/comm"))
                 .map(|c| format!("[{}]", c.trim_end()))
                 .unwrap_or_default(),
         }
@@ -352,9 +350,7 @@ mod sys {
         let Some(stat) = read_stat(pid)? else {
             return Ok(None);
         };
-        // SAFETY: sysconf has no preconditions.
-        let hz = i64::from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as i32).max(1);
-        let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz)?;
+        let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz())?;
         Ok(Some(PsFacts {
             started_at,
             cmd: cmd_of(pid),
@@ -365,29 +361,27 @@ mod sys {
     pub(super) fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
         Ok(read_stat(pid)?.map(|s| s.ppid))
     }
+
+    /// Clock ticks in a second.
+    fn hz() -> i64 {
+        // SAFETY: sysconf has no preconditions.
+        i64::from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as i32).max(1)
+    }
+
+    pub(super) fn started_us(pid: u32) -> Result<Option<i64>, ProcUnreadable> {
+        let Some(stat) = read_stat(pid)? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            boot_time()? * 1_000_000 + stat.start_ticks * 1_000_000 / hz(),
+        ))
+    }
 }
 
-/// A platform with no process table this process may read — iOS, where
-/// these crates are built into the SDK's library. `ps` did not run there
-/// either, so nothing about a holder can be checked and every ownership
-/// decision there stops.
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
-mod sys {
-    use super::ProcUnreadable;
-    use crate::store::PsFacts;
-
-    fn none() -> ProcUnreadable {
-        ProcUnreadable("no process table on this platform".into())
-    }
-
-    pub(super) fn facts(_pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
-        Err(none())
-    }
-
-    pub(super) fn parent(_pid: u32) -> Result<Option<u32>, ProcUnreadable> {
-        Err(none())
-    }
-}
+mod no_table;
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+use no_table as sys;
 
 #[cfg(test)]
 mod tests {

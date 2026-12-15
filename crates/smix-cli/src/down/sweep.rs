@@ -1,5 +1,6 @@
 use super::*;
 
+use smix_capsule::shutdown_gate::{StoppedByMe, unrecorded_holder_gate};
 use smix_lease::{Lease, Resource, store};
 use smix_simctl::registry::{DeviceKind, RegisteredSim};
 
@@ -10,10 +11,15 @@ pub(super) fn sweep_recorders(
     books: &Books,
     leases: &store::LeaseDir,
     problems: &mut Vec<String>,
+    skip: &Skip,
 ) {
     println!("=== 4. orphan recorders / motion loops (registered UDIDs only) ===");
     let Some(reg) = reg else { return };
     for (alias, sim) in reg.sims() {
+        if let Some(why) = skip.why(&sim.udid) {
+            println!("  {alias} ({}): {why}", sim.udid);
+            continue;
+        }
         let Some(expected) = recorded_boot(books, &sim.udid) else {
             continue;
         };
@@ -138,6 +144,7 @@ pub(super) async fn shutdown_registered(
     leases: &store::LeaseDir,
     problems: &mut Vec<String>,
     smix_dir: &Path,
+    skip: &Skip,
 ) -> Result<(), crate::CliError> {
     println!("=== 5. shutdown registered sims (per-UDID) ===");
     let Some(reg) = reg else {
@@ -159,6 +166,10 @@ pub(super) async fn shutdown_registered(
         let Some(expected) = recorded_boot(books, &sim.udid) else {
             continue;
         };
+        if let Some(why) = skip.why(&sim.udid) {
+            println!("  {alias} ({}): {why}", sim.udid);
+            continue;
+        }
         let booted = match sim.kind {
             DeviceKind::Emulator => running_emulators
                 .as_ref()
@@ -181,7 +192,11 @@ pub(super) async fn shutdown_registered(
                 continue;
             }
         }
-        if may_use_boot(leases, alias, &sim.udid, expected, problems) {
+        let gate = |device: &str| unrecorded_holder_gate(device, &StoppedByMe::default());
+        let boot_ok = may_use_boot(leases, alias, &sim.udid, expected, problems);
+        // a runner the runner step stopped has stopped answering on its port,
+        // so none of it is left to be taken for a holder
+        if super::held::shutdown_permitted(boot_ok, alias, &sim.udid, skip, &gate, problems) {
             stop_device(&simctl, &adb, alias, sim).await?;
             finish_shutdown(leases, alias, &sim.udid, expected, problems);
         }

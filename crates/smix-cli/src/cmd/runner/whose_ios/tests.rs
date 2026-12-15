@@ -98,10 +98,7 @@ fn cycles() -> Vec<(CycleError, Cause)> {
         (CycleError::RunnerUnread("r".into()), Cause::Host),
         (CycleError::NotRecorded(1), Cause::Flow),
         (CycleError::Rebuild("r".into()), Cause::Host),
-        (
-            CycleError::Down(DownError::Refused("r".into())),
-            Cause::Host,
-        ),
+        (CycleError::Down(DownError::refused(None, "r")), Cause::Host),
         (CycleError::Down(DownError::Failed("f".into())), Cause::Host),
         (CycleError::Up(UpError::NoApp), Cause::Flow),
         (

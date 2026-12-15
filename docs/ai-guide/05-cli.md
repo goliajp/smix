@@ -1737,6 +1737,38 @@ If it should go, say so:
   smix runner down --runner-port 22087 --include-unrecorded
 ```
 
+`--include-unrecorded` interrupts the `xcodebuild` whose arguments ask for
+`test` or `test-without-building` and whose `-destination` names the runner's
+device. A build of the same scheme for that device is not signalled, nor is a
+session that started after the process holding the port or that the ledger
+records for another port. A session that began after another port's runner
+app was already up cannot drive that app, so it can still be a candidate
+for this port. `xcodebuild test
+-enumerate-tests` lists tests and drives nothing, and is not signalled. A
+runner whose own session has exited keeps serving, and the command then says
+the port still answers; where the ledger recorded that runner, it says its
+session is stopped or gone and its app still serves, and takes no other
+process for its session.
+
+When it cannot be told that a session is this runner's, none is signalled,
+with the flag or without it, and the command exits 1 (`cause: host`) with the
+pids and the reason: more than one such session names the device, the device
+has another runner on another port and no record says which of them the session
+is for, or a start time, a process or the ledger could not be read. Look at
+each, end the runner's own by its pid, and read `smix status` again:
+
+```
+$ smix runner down --runner-port 22087 --include-unrecorded
+error: port 22087 is held by a runner the device ledger has no record of, and
+more than one `xcodebuild` test session names its device (session pids 40112,
+40260), so which of them drives the runner is not known and none was signalled.
+Look at each:
+  ps -o pid=,lstart=,command= -p 40112,40260
+`smix status` lists the runners of every port. If this one should go and you
+know which session is its, end that by pid:
+  kill -INT <pid>
+```
+
 `smix runner up` refuses the same port for the same reason. The two commands
 agree deliberately: ending somebody else's runner used to be one keystroke
 away, and silent.
@@ -1807,8 +1839,17 @@ Wait for it to finish, or say `--take-over` to stop it deliberately.
 the sweep. It also reports devices protected by a lease scope and leaves
 their ledger, recorder, runner, forward, and boot state alone. A protected
 device on the requested runner port leaves the rest of the sweep eligible
-to proceed. `smix runner cycle` does not ask whose run it is: it brings the
-same runner back on the same simulator and port, for whoever is driving it.
+to proceed. Before shutting down an iOS simulator, `smix down` and
+`smix capsule down` also check for a runner session on every port that
+leads to it. They leave it running if a session holds it, if which
+session drives it is unclear, or if the process survey could not answer.
+`smix down` continues on other devices and exits 1 (`cause: host`) when
+such a refusal leaves a device running. It waits for the runner-port
+teardown before shutting down any iOS simulator, and leaves all iOS
+simulators running if that teardown refuses without identifying its device.
+`smix runner cycle` does not ask
+whose run it is: it brings the same runner back on the same simulator and
+port, for whoever is driving it.
 
 A holder whose process has exited is not a holder, so the ordinary teardown
 after a flow is unaffected.

@@ -155,7 +155,7 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
         CycleError::NoLedgers(_)
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
-        | CycleError::Down(DownError::Refused(_) | DownError::Failed(_)) => Cause::Host,
+        | CycleError::Down(DownError::Refused { .. } | DownError::Failed(_)) => Cause::Host,
         CycleError::Up(up) => return not_up(up),
         // what the cycle leaves is said after it; the failure decides
         CycleError::Left { error, .. } => return reworded(&not_cycled(*error), said),

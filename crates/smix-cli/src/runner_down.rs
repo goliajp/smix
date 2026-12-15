@@ -233,7 +233,7 @@ pub(crate) async fn run(
         Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
         // another run holds the device, whose it is did not read, or a
         // process nothing recorded holds the port
-        Err(DownError::Refused(why)) => Err(CliError::host(why)),
+        Err(DownError::Refused { why, .. }) => Err(CliError::host(why)),
     }
 }
 

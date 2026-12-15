@@ -1,4 +1,5 @@
 use super::{ScreenshotError, Unrecorded, decide_unrecorded, http_body, unrecorded_refusal};
+use crate::runner_view::Session;
 
 #[test]
 fn a_signal_that_reached_nobody_says_so() {
@@ -94,7 +95,7 @@ fn an_unrecorded_session_is_reported_not_taken() {
     // session without asking. Two commands, one situation, opposite
     // answers — and the quiet one was the dangerous one.
     assert_eq!(
-        decide_unrecorded(vec![4242], false),
+        decide_unrecorded(vec![Session::Pid(4242)], false),
         Unrecorded::Reported(vec![4242])
     );
 }
@@ -104,7 +105,7 @@ fn consent_takes_it_down() {
     // Not "never" — `up`'s refusal points here, and a guard that
     // leaves someone with no way through gets worked around.
     assert_eq!(
-        decide_unrecorded(vec![4242, 4243], true),
+        decide_unrecorded(vec![Session::Pid(4242), Session::Pid(4243)], true),
         Unrecorded::Taken(vec![4242, 4243])
     );
 }
@@ -378,26 +379,4 @@ fn udid_absent_when_the_path_is_not_under_a_device() {
         None
     );
     assert_eq!(udid_from_device_path(""), None);
-}
-
-#[test]
-fn xcodebuild_session_matched_by_the_sim_it_drives() {
-    let cmd = format!(
-        "/usr/bin/xcodebuild test -project /r/SmixRunner.xcodeproj -scheme SmixRunner \
-         -destination platform=iOS Simulator,id={UDID}"
-    );
-    assert!(xcodebuild_drives_udid(&cmd, UDID));
-    assert!(!xcodebuild_drives_udid(
-        &cmd,
-        "FFC57DAE-4B26-4B0C-9FAD-4F5735C0C2B1"
-    ));
-}
-
-#[test]
-fn a_non_xcodebuild_process_is_never_a_runner_session() {
-    // Something else mentioning the same sim must not be swept: the
-    // whole point of scoping is that we only ever stop our own
-    // xcodebuild sessions.
-    let cmd = format!("/usr/bin/log stream --predicate device == '{UDID}'");
-    assert!(!xcodebuild_drives_udid(&cmd, UDID));
 }

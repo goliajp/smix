@@ -278,8 +278,9 @@ crates/smix-lease/src/procinfo.rs	Kinfo::comm	index	String::from_utf8_lossy(&raw
 crates/smix-lease/src/procinfo.rs	argv	index	let argc = usize::try_from(i32::from_ne_bytes(buf[..4].try_into().ok()?)).ok()?;	size >= size_of::<c_int>() = 4 is checked above and buf is truncated to size
 crates/smix-lease/src/procinfo.rs	argv	index	let rest = &buf[4..];	size >= size_of::<c_int>() = 4 is checked above and buf is truncated to size
 crates/smix-lease/src/procinfo.rs	argv	index	let start = after_path + rest[after_path..].iter().position(|&b| b != 0)?;	after_path is a position in rest
-crates/smix-lease/src/procinfo.rs	argv	index	Some(join_args(rest[start..].split(|&b| b == 0).take(argc)))	start is after_path plus a position in rest[after_path..], inside rest
-crates/smix-lease/src/procinfo.rs	facts	division	let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz)?;	hz is .max(1), never zero
+crates/smix-lease/src/procinfo.rs	argv	index	Some(arg_list(rest[start..].split(|&b| b == 0).take(argc)))	start is after_path plus a position in rest[after_path..], inside rest
+crates/smix-lease/src/procinfo.rs	facts	division	let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz())?;	hz() is .max(1), never zero
+crates/smix-lease/src/procinfo.rs	started_us	division	boot_time()? * 1_000_000 + stat.start_ticks * 1_000_000 / hz(),	hz() is .max(1), never zero
 crates/smix-lease/src/query.rs	drain	expect	let mut pipe = pipe.expect("piped");	both callers pass child.stdout / child.stderr of a command spawned with Stdio::piped() for each
 crates/smix-lease/src/scope.rs	Scope::settle	index	let until = self.queue[0].until.as_deref();	the condition checked !self.queue.is_empty()
 crates/smix-lease/src/scope.rs	Scope::acquire	index	let w = &mut self.queue[i];	i is a position in self.queue found above

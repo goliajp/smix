@@ -1,3 +1,4 @@
+use crate::holder_gate::DownError;
 use smix_lease::{
     Lease, Resource,
     store::{self, LeaseDir},
@@ -12,21 +13,20 @@ use smix_lease::{
 /// whose runner was long gone. A ledger that cannot be read, or a
 /// forwarder that did not stop, is an `Err` and its row stays, so the
 /// next `down` or reconcile finds it.
-pub fn stop_forwards(leases: &LeaseDir, udid: &str) -> Result<Vec<String>, String> {
+pub fn stop_forwards(leases: &LeaseDir, udid: &str) -> Result<Vec<String>, DownError> {
     stop_forwards_guarded(leases, udid, |port| {
-        crate::holder_gate::ios_forward_holder(leases, port, udid, false)
-            .map(|()| true)
-            .map_err(String::from)
+        crate::holder_gate::ios_forward_holder(leases, port, udid, false).map(|()| true)
     })
 }
 
 fn stop_forwards_guarded(
     leases: &LeaseDir,
     udid: &str,
-    authorize: impl Fn(u16) -> Result<bool, String>,
-) -> Result<Vec<String>, String> {
-    let Some(lease) = store::read(leases, udid)
-        .map_err(|e| format!("the port forward on {udid} was left alone: {e}"))?
+    authorize: impl Fn(u16) -> Result<bool, DownError>,
+) -> Result<Vec<String>, DownError> {
+    let Some(lease) = store::read(leases, udid).map_err(|e| {
+        DownError::Failed(format!("the port forward on {udid} was left alone: {e}"))
+    })?
     else {
         return Ok(Vec::new());
     };
@@ -38,8 +38,8 @@ pub(crate) fn stop_forward_rows<'a>(
     udid: &str,
     lease: &Lease,
     rows: impl IntoIterator<Item = &'a Resource>,
-    authorize: impl Fn(u16) -> Result<bool, String>,
-) -> Result<Vec<String>, String> {
+    authorize: impl Fn(u16) -> Result<bool, DownError>,
+) -> Result<Vec<String>, DownError> {
     let mut said = Vec::new();
     let mut left = Vec::new();
     for row in rows {
@@ -47,27 +47,30 @@ pub(crate) fn stop_forward_rows<'a>(
             local_port, proc, ..
         } = row
         {
-            let can_act =
-                || Ok(authorize(*local_port)? && still_recorded(leases, udid, lease, row)?);
-            match stop_forward(*local_port, proc, can_act) {
-                Ok(Some(lines)) => {
-                    if let Err(why) = forget_forward(leases, udid, lease, row, can_act) {
-                        left.push(why);
-                    }
-                    said.extend(lines);
-                }
-                Ok(None) => {}
-                Err(why) => left.push(why),
+            let can_act = || {
+                Ok(authorize(*local_port)?
+                    && still_recorded(leases, udid, lease, row).map_err(DownError::Failed)?)
+            };
+            let stopped = stop_forward(*local_port, proc, can_act).and_then(|lines| {
+                let Some(lines) = lines else { return Ok(()) };
+                said.extend(lines);
+                forget_forward(leases, udid, lease, row, can_act)
+            });
+            match stopped {
+                Ok(()) => {}
+                Err(DownError::Failed(why)) => left.push(why),
+                // nothing more is done against this device
+                Err(refused @ DownError::Refused { .. }) => return Err(refused.after(&left)),
             }
         }
     }
     if left.is_empty() {
         Ok(said)
     } else {
-        Err(format!(
+        Err(DownError::Failed(format!(
             "{}; unsettled ledger rows are kept for the next `runner down`",
             left.join("; ")
-        ))
+        )))
     }
 }
 
@@ -93,14 +96,14 @@ fn still_recorded(
 fn stop_forward(
     port: u16,
     proc: &smix_lease::ProcIdentity,
-    authorize: impl FnOnce() -> Result<bool, String>,
-) -> Result<Option<[String; 2]>, String> {
+    authorize: impl FnOnce() -> Result<bool, DownError>,
+) -> Result<Option<[String; 2]>, DownError> {
     if !authorize()? {
         return Ok(None);
     }
     let outcome = crate::reconcile::stop_port_forward(port, proc);
     if !outcome.is_clean() {
-        return Err(outcome.line());
+        return Err(DownError::Failed(outcome.line()));
     }
     Ok(Some([
         format!("stopping port forward on {port}: pid={}", proc.pid),
@@ -113,8 +116,8 @@ fn forget_forward(
     udid: &str,
     lease: &Lease,
     row: &Resource,
-    authorize: impl FnOnce() -> Result<bool, String>,
-) -> Result<(), String> {
+    authorize: impl FnOnce() -> Result<bool, DownError>,
+) -> Result<(), DownError> {
     if authorize()? {
         store::retain_resources_if(
             leases,
@@ -123,7 +126,9 @@ fn forget_forward(
             |current| current != row,
         )
         .map_err(|e| {
-            format!("the port forward on {udid} stopped, but its ledger row was not dropped: {e}")
+            DownError::Failed(format!(
+                "the port forward on {udid} stopped, but its ledger row was not dropped: {e}"
+            ))
         })?;
     }
     Ok(())

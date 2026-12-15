@@ -11,6 +11,8 @@ pub(crate) struct Guard<'a> {
     pub(crate) id: &'a str,
     lease: &'a Lease,
     runner_closed: Cell<bool>,
+    /// The runners this guard's closes stopped, for the shutdown after them.
+    stopped: RefCell<smix_capsule::shutdown_gate::StoppedByMe>,
 }
 
 /// A scope refusal is a retained device in batch commands and exit 7 for
@@ -35,6 +37,7 @@ impl<'a> Guard<'a> {
             id,
             lease,
             runner_closed: Cell::new(false),
+            stopped: RefCell::default(),
         }
     }
 
@@ -101,12 +104,17 @@ impl<'a> Guard<'a> {
         }
         self.require_current_lease()?;
         let stopped = RefCell::new(None);
-        let outcome = reconcile::execute_guarded_action_for(action, self.id, &|actual| {
-            let why = self.check_actual_target(actual).err()?;
-            let message = why.why().to_owned();
-            stopped.replace(Some(why));
-            Some(message)
-        });
+        let outcome = reconcile::execute_guarded_action_with_runner_stops(
+            action,
+            self.id,
+            &|actual| {
+                let why = self.check_actual_target(actual).err()?;
+                let message = why.why().to_owned();
+                stopped.replace(Some(why));
+                Some(message)
+            },
+            &mut self.stopped.borrow_mut(),
+        );
         match (stopped.into_inner(), outcome) {
             (Some(Stopped::Scope(why, _)), Outcome::Failed(failed)) => {
                 Err(Stopped::Scope(why, Some(Box::new(failed))))
@@ -116,7 +124,7 @@ impl<'a> Guard<'a> {
             }
             (Some(stopped), _) => Err(stopped),
             (None, outcome) => {
-                if matches!(action, CleanupAction::StopRunner { .. })
+                if let CleanupAction::StopRunner { .. } = action
                     && matches!(outcome, Outcome::Closed(_))
                 {
                     self.runner_closed.set(true);

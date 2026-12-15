@@ -2,7 +2,8 @@ use super::*;
 use crate::holder_gate::{ios_forward_entries_gate, ios_forwards_on, ios_recorded_on};
 use crate::runner_rows::{ForwardEntry, same_runner_lease, stop_forward_rows};
 use crate::runner_state::RecordedRunner;
-use port::finish_port;
+use port::{PortProbes, finish_port};
+pub(crate) use recorded::down_recorded_with_stop;
 use recorded::stop_recorded_runner;
 use smix_adb::wait::Deadline;
 use smix_lease::ProcIdentity;
@@ -10,88 +11,10 @@ use smix_lease::store;
 
 mod port;
 mod recorded;
-
-/// PIDs of `xcodebuild` runner sessions driving the sim that holds
-/// `port`, with no state handle of our own to go on.
-///
-/// This used to be `pkill -f "xcodebuild.*SmixRunner"`, which matches on
-/// the process name and so reached every runner on the machine. `smix`
-/// supports several at once — `--parallel` and federation both depend on
-/// it — and a teardown pinned to one port killed a resident runner on
-/// another, belonging to someone else.
-///
-/// A session that is not answering on this port is not found here, and
-/// that is the trade: an unrecorded, wedged runner now has to be stopped
-/// by hand rather than by a sweep that could not tell whose it was.
-fn unrecorded_sessions_on(port: u16) -> Vec<u32> {
-    // Reads the same survey `smix status` reads. It used to run
-    // its own `lsof` and its own `pgrep`, which meant two answers to
-    // "what counts as a smix runner process" — and two answers drift.
-    // The machine root had six copies of its own question and three of
-    // them did not consult XDG_DATA_HOME.
-    crate::runner_view::listeners()
-        .into_iter()
-        .filter(|l| l.port == port)
-        .filter_map(|l| l.session_pid)
-        .collect()
-}
-
-/// What to do about runner sessions the device ledger has no record of.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Unrecorded {
-    /// Nothing is holding the port but us.
-    None,
-    /// Something is, and nobody said to take it down.
-    Reported(Vec<u32>),
-    /// Something is, and somebody said so.
-    Taken(Vec<u32>),
-}
-
-/// Decide what a teardown may do to a runner it did not start.
-///
-/// The ledger is the authority: what is not written down is not this
-/// command's to end. `runner up` has said so since C6 — it refuses a
-/// port held by a runner the ledger has no record of, rather than killing
-/// blindly. `down` did the opposite, quietly, and that is the shape of
-/// the 2026-07 incident where a sweep took out another session's runner.
-///
-/// The fix is not "never" — `up`'s refusal points at `runner down` as the
-/// way out, and a guard that leaves someone with no path gets worked
-/// around rather than obeyed. It is "not silently": the default reports,
-/// and taking it down is something a person says out loud.
-#[must_use]
-pub fn decide_unrecorded(pids: Vec<u32>, consented: bool) -> Unrecorded {
-    if pids.is_empty() {
-        Unrecorded::None
-    } else if consented {
-        Unrecorded::Taken(pids)
-    } else {
-        Unrecorded::Reported(pids)
-    }
-}
-
-/// What a teardown says when it will not end a runner it did not start.
-///
-/// Its own function so the wording can be asserted rather than grepped
-/// for: the sentence *is* the deliverable here — a refusal that does not
-/// say whose the process might be, or how to proceed, is how a guard
-/// turns into an obstacle and then into something people route around.
-#[must_use]
-pub fn unrecorded_refusal(port: u16, pids: &[u32]) -> String {
-    let list = pids
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "port {port} is held by a runner the device ledger has no record of \
-         (pid {list}), and it is still running.\n\
-         It may belong to another session — check before ending it:\n  \
-         ps -o lstart=,command= -p {list}\n\
-         If it should go, say so:\n  \
-         smix runner down --runner-port {port} --include-unrecorded"
-    )
-}
+mod unrecorded;
+pub use unrecorded::{
+    Unrecorded, decide_unrecorded, end_unrecorded, unclear_refusal, unrecorded_refusal,
+};
 
 /// Tear the runner down. SIGINT first — xcodebuild cancels the XCUITest
 /// session cleanly via testmanagerd; a hard kill SIGABRTs the runner app
@@ -125,16 +48,23 @@ pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), DownE
 }
 
 pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError> {
-    let leases = machine_leases().map_err(DownError::Refused)?;
-    down_impl(&leases, port, consent, take_over, None)
+    let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
+    down_impl(
+        &leases,
+        port,
+        consent,
+        take_over,
+        None,
+        &mut PortProbes::live(&mut signal),
+    )
+    .map(|_| ())
 }
 
 /// Tear down the recorded targets on `port`, consulting the caller for
 /// each device. A refused device is left in place and the caller reports it.
 #[doc(hidden)]
 pub fn down_guarded(port: u16, refusal: &dyn Fn(&str) -> Option<String>) -> Result<(), DownError> {
-    let leases = machine_leases().map_err(DownError::Refused)?;
-    down_impl(&leases, port, false, false, Some(refusal))
+    down_recorded_with_stop(port, Some(refusal)).map(|_| ())
 }
 
 pub(crate) type TargetRefusal<'a> = dyn Fn(&str) -> Option<String> + 'a;
@@ -145,23 +75,20 @@ fn down_impl(
     consent: bool,
     take_over: bool,
     refusal: Option<&TargetRefusal<'_>>,
-) -> Result<(), DownError> {
+    probes: &mut PortProbes<'_>,
+) -> Result<Option<(u32, i64)>, DownError> {
     let targets = DownTargets {
         leases,
         port,
         take_over,
         refusal,
-        refused: std::cell::Cell::new(false),
+        left_alone: std::cell::RefCell::new(None),
     };
     let mut problems = Vec::new();
-    let mut acted = false;
-    if let Some(recorded) = ios_recorded_on(leases, port)? {
-        match stop_recorded_runner(&targets, &recorded, &mut problems) {
-            Ok(stopped) => acted = stopped,
-            Err(DownError::Refused(_)) if targets.refused.get() => {}
-            Err(e) if problems.is_empty() => return Err(e),
-            Err(e) => problems.push(e.to_string()),
-        }
+    let recorded = ios_recorded_on(leases, port)?;
+    let stopped = if let Some(recorded) = &recorded {
+        stop_recorded_runner(&targets, recorded, &mut problems)
+            .map(|start| start.map(|start| (recorded.proc.pid, start)))
     } else {
         // keep the unguarded call's all-or-nothing holder check
         let entries = if refusal.is_some() {
@@ -169,14 +96,40 @@ fn down_impl(
         } else {
             ios_forward_entries_gate(leases, port, take_over)?
         };
-        for entry in entries {
-            report_forward_stop(targets.stop_forward_entry(&entry), &mut problems);
+        entries
+            .iter()
+            .try_for_each(|entry| {
+                report_forward_stop(targets.stop_forward_entry(entry), &mut problems)
+            })
+            .map(|()| None)
+    };
+    let stopped = match stopped {
+        Ok(stopped) => stopped,
+        Err(e) if targets.is_left_alone(&e) => None,
+        Err(e @ DownError::Refused { .. }) => return Err(e.after(&problems)),
+        Err(e) if problems.is_empty() => return Err(e),
+        Err(e) => {
+            problems.push(e.to_string());
+            None
         }
+    };
+    // a device the caller left alone ends the port's teardown; it fails only
+    // after a problem, and then as a refusal, so nothing goes on past it
+    if let Some((device, why)) = targets.left_alone.take() {
+        return match problems.is_empty() {
+            true => Ok(None),
+            false => Err(DownError::refused(Some(&device), why).after(&problems)),
+        };
     }
-    if targets.refused.get() {
-        return finish_problems(problems);
-    }
-    finish_port(port, consent, acted, problems)
+    finish_port(
+        port,
+        consent,
+        recorded.is_some(),
+        stopped.is_some(),
+        problems,
+        probes,
+    )?;
+    Ok(stopped)
 }
 
 struct DownTargets<'a> {
@@ -184,20 +137,33 @@ struct DownTargets<'a> {
     port: u16,
     take_over: bool,
     refusal: Option<&'a TargetRefusal<'a>>,
-    refused: std::cell::Cell<bool>,
+    /// The last device the caller left alone, and why.
+    left_alone: std::cell::RefCell<Option<(String, String)>>,
 }
 
 impl DownTargets<'_> {
     fn scope_refusal(&self, udid: &str) -> Option<String> {
         let why = self.refusal?(udid)?;
-        self.refused.set(true);
+        self.left_alone
+            .replace(Some((udid.to_string(), why.clone())));
         Some(why)
+    }
+
+    /// Is `e` the caller leaving a device alone, rather than a refusal of
+    /// this teardown's own?
+    fn is_left_alone(&self, e: &DownError) -> bool {
+        match (e, &*self.left_alone.borrow()) {
+            (DownError::Refused { device, why }, Some((udid, said))) => {
+                device.as_deref() == Some(udid.as_str()) && why == said
+            }
+            (DownError::Refused { .. } | DownError::Failed(_), _) => false,
+        }
     }
 
     fn authorize_runner(&self, original: &RecordedRunner) -> Result<(), DownError> {
         let udid = &original.state.udid;
         if let Some(why) = self.scope_refusal(udid) {
-            return Err(DownError::Refused(why));
+            return Err(DownError::refused(Some(udid), why));
         }
         crate::holder_gate::ios_runner_holder(self.leases, self.port, udid, self.take_over)?;
         self.runner_still_recorded(original)
@@ -205,18 +171,26 @@ impl DownTargets<'_> {
 
     fn runner_still_recorded(&self, original: &RecordedRunner) -> Result<(), DownError> {
         let udid = &original.state.udid;
-        let current = store::read(self.leases, udid)
-            .map_err(|e| DownError::Refused(format!("cannot recheck the runner on {udid}: {e}")))?;
+        let current = store::read(self.leases, udid).map_err(|e| {
+            DownError::refused(
+                Some(udid),
+                format!("cannot recheck the runner on {udid}: {e}"),
+            )
+        })?;
         if current.is_some_and(|current| same_runner_lease(&original.lease, &current)) {
             return Ok(());
         }
-        Err(DownError::Refused(format!(
-            "cannot continue teardown on port {}: the runner, supervisor or lease changed on {udid}",
-            self.port
-        )))
+        Err(DownError::refused(
+            Some(udid),
+            format!(
+                "cannot continue teardown on port {}: the runner, supervisor or lease changed on \
+                 {udid}",
+                self.port
+            ),
+        ))
     }
 
-    fn authorize_forward(&self, udid: &str, port: u16) -> Result<bool, String> {
+    fn authorize_forward(&self, udid: &str, port: u16) -> Result<bool, DownError> {
         if self.scope_refusal(udid).is_some() {
             return Ok(false);
         }
@@ -224,7 +198,7 @@ impl DownTargets<'_> {
         Ok(true)
     }
 
-    fn stop_forward_entry(&self, entry: &ForwardEntry) -> Result<Vec<String>, String> {
+    fn stop_forward_entry(&self, entry: &ForwardEntry) -> Result<Vec<String>, DownError> {
         if self.scope_refusal(&entry.udid).is_some() {
             return Ok(Vec::new());
         }
@@ -238,11 +212,18 @@ impl DownTargets<'_> {
     }
 }
 
-fn report_forward_stop(result: Result<Vec<String>, String>, problems: &mut Vec<String>) {
+/// Print what a forward's stop said, or keep its failure; a refusal is
+/// handed back, since nothing more may be done against its device.
+fn report_forward_stop(
+    result: Result<Vec<String>, DownError>,
+    problems: &mut Vec<String>,
+) -> Result<(), DownError> {
     match result {
         Ok(said) => said.iter().for_each(|l| println!("{l}")),
-        Err(e) => problems.push(e),
+        Err(DownError::Failed(e)) => problems.push(e),
+        Err(refused @ DownError::Refused { .. }) => return Err(refused),
     }
+    Ok(())
 }
 
 fn stop_supervisor(
@@ -314,6 +295,8 @@ fn finish_problems(problems: Vec<String>) -> Result<(), DownError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod refusals;
     use smix_lease::store::{LeaseDir, add_resource, read, set_holder};
     use smix_lease::{ProcIdentity, Resource};
     use std::cell::Cell;
@@ -344,7 +327,7 @@ mod tests {
             port: PORT,
             take_over: false,
             refusal: Some(refusal),
-            refused: Cell::new(false),
+            left_alone: std::cell::RefCell::new(None),
         }
     }
 
@@ -456,7 +439,7 @@ mod tests {
             assert!(
                 matches!(
                     targets.authorize_runner(&original),
-                    Err(DownError::Refused(_))
+                    Err(DownError::Refused { .. })
                 ),
                 "the next step accepted the changed {changed}"
             );
@@ -495,8 +478,9 @@ mod tests {
         };
         let mut problems = Vec::new();
         assert!(
-            !stop_recorded_runner(&targets(&leases, &scope), &original, &mut problems)
+            stop_recorded_runner(&targets(&leases, &scope), &original, &mut problems)
                 .expect("the original is gone")
+                .is_none()
         );
         assert_eq!(checks.get(), 2);
         assert!(problems.is_empty(), "{problems:?}");
@@ -542,8 +526,22 @@ mod tests {
             }
             other => panic!("unexpected device {other}"),
         };
-        down_impl(&leases, port_number, false, false, Some(&authorize))
-            .expect("one protected forward does not fail the rest of the port teardown");
+        let mut send = |pid: u32, _: &str| -> Result<(), String> { panic!("signalled {pid}") };
+        let mut probes = PortProbes {
+            survey: &|port| panic!("the sessions on port {port} were asked for"),
+            health_ok: &|_| false,
+            read_health: &|_| crate::runner::HealthRead::Refused,
+            signal: &mut send,
+        };
+        down_impl(
+            &leases,
+            port_number,
+            false,
+            false,
+            Some(&authorize),
+            &mut probes,
+        )
+        .expect("one protected forward does not fail the rest of the port teardown");
 
         assert_eq!(
             checks.get(),

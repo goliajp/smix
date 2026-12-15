@@ -86,10 +86,11 @@ impl std::fmt::Display for AndroidDownError {
 
 impl std::error::Error for AndroidDownError {}
 
-impl From<AndroidDownError> for DownError {
-    fn from(e: AndroidDownError) -> Self {
-        match e {
-            AndroidDownError::Refused(said) => DownError::Refused(said),
+impl AndroidDownError {
+    /// The teardown's answer for `serial`, the device a refusal is about.
+    pub fn for_device(self, serial: &str) -> DownError {
+        match self {
+            AndroidDownError::Refused(said) => DownError::refused(Some(serial), said),
             AndroidDownError::Adb(said) | AndroidDownError::Unfinished { said, .. } => {
                 DownError::Failed(said)
             }
@@ -162,7 +163,7 @@ pub async fn runner_running(serial: &str) -> Result<bool, String> {
 
 /// Stop the instrumentation, drop the port forward, and clear the rows.
 pub fn down(serial: &str) -> Result<(), DownError> {
-    down_with(serial, false).map_err(DownError::from)
+    down_with(serial, false).map_err(|e| e.for_device(serial))
 }
 
 /// [`down`], and with `take_over` also end a runner a live process other
@@ -186,7 +187,7 @@ pub(crate) fn down_with_guarded(
     smix_adb::adb_usable().map_err(AndroidDownError::Adb)?;
     let leases = crate::runner::machine_leases().map_err(AndroidDownError::Refused)?;
     crate::holder_gate::android_gate(&leases, serial, take_over, "down").map_err(|e| match e {
-        DownError::Refused(why) => AndroidDownError::Refused(why),
+        DownError::Refused { why, .. } => AndroidDownError::Refused(why),
         // the gate acts on nothing, so nothing of adb's is in this
         DownError::Failed(said) => AndroidDownError::Unfinished {
             said,

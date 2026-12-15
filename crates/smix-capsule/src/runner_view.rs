@@ -6,11 +6,7 @@
 //! consult had no record of it, so it could neither be confirmed an
 //! orphan nor killed.
 //!
-//! Both sides, side by side, and when only one has something the row
-//! says which one. The judging is separated from the probing for the
-//! reason the rest of this crate separates them: a rule reachable only
-//! when some session happens to be alive on some machine is a rule
-//! nobody checks.
+//! The row reports whether the ledger, the process table, or both know the runner.
 //!
 //! **The pairing key is (device, port), never a pid.** A healthy iOS
 //! runner has two of them: `runner up` spawns `xcodebuild` on the host
@@ -22,7 +18,11 @@
 
 use smix_lease::{Lease, Resource};
 
+mod session;
 mod survey;
+mod xcodebuild_args;
+pub use session::{Session, Unclear};
+pub(crate) use survey::survey_with_session_starts;
 pub use survey::{Survey, listeners, survey};
 
 /// A smix runner socket found on this machine.
@@ -34,11 +34,8 @@ pub struct Listener {
     pub device_id: String,
     /// The process holding the socket — the app, inside the simulator.
     pub app_pid: u32,
-    /// The `xcodebuild` session driving it, when one can be found.
-    ///
-    /// `None` is not "there is none": it is "nothing here could name
-    /// it". A runner whose session has exited keeps serving.
-    pub session_pid: Option<u32>,
+    /// The `xcodebuild` session driving it.
+    pub session: Session,
 }
 
 /// Which side of the machine a runner turned up on.
@@ -50,8 +47,8 @@ pub enum Seen {
         app_pid: u32,
         /// The session the ledger names.
         ledger_session_pid: u32,
-        /// The session found alongside the socket, if one was.
-        live_session_pid: Option<u32>,
+        /// The session found alongside the socket.
+        live_session: Session,
     },
     /// The ledger records it; nothing is listening on that port.
     LedgerOnly {
@@ -67,8 +64,8 @@ pub enum Seen {
     ProcessOnly {
         /// The process holding the socket.
         app_pid: u32,
-        /// The session driving it, if one was found.
-        session_pid: Option<u32>,
+        /// The session driving it.
+        session: Session,
         /// A checkout that names this device, with its path.
         named_by: Option<String>,
     },
@@ -168,7 +165,7 @@ pub fn attribute(
                 Probe::AndroidAlive => Seen::Both {
                     app_pid: ledger_pid,
                     ledger_session_pid: ledger_pid,
-                    live_session_pid: Some(ledger_pid),
+                    live_session: Session::Pid(ledger_pid),
                 },
                 Probe::AndroidGone => Seen::ProcessGone { ledger_pid },
                 Probe::Ios => match listeners
@@ -178,7 +175,7 @@ pub fn attribute(
                     Some(l) => Seen::Both {
                         app_pid: l.app_pid,
                         ledger_session_pid: ledger_pid,
-                        live_session_pid: l.session_pid,
+                        live_session: l.session.clone(),
                     },
                     None => Seen::LedgerOnly { ledger_pid },
                 },
@@ -207,7 +204,7 @@ pub fn attribute(
             device_id: l.device_id.clone(),
             seen: Seen::ProcessOnly {
                 app_pid: l.app_pid,
-                session_pid: l.session_pid,
+                session: l.session.clone(),
                 named_by,
             },
         });
@@ -254,12 +251,12 @@ mod tests {
         )
     }
 
-    fn listener(device: &str, port: u16, app: u32, session: Option<u32>) -> Listener {
+    fn listener(device: &str, port: u16, app: u32, session: Session) -> Listener {
         Listener {
             port,
             device_id: device.into(),
             app_pid: app,
-            session_pid: session,
+            session,
         }
     }
 
@@ -276,7 +273,7 @@ mod tests {
                     proc: proc(14176),
                 },
             )],
-            &[listener("D", 22087, 14209, Some(14176))],
+            &[listener("D", 22087, 14209, Session::Pid(14176))],
             &[],
             &std::collections::HashSet::new(),
         );
@@ -286,7 +283,7 @@ mod tests {
             Seen::Both {
                 app_pid: 14209,
                 ledger_session_pid: 14176,
-                live_session_pid: Some(14176),
+                live_session: Session::Pid(14176),
             }
         );
     }
@@ -310,7 +307,7 @@ mod tests {
                     proc: proc(99999),
                 },
             )],
-            &[listener("D", 22087, 14209, Some(14176))],
+            &[listener("D", 22087, 14209, Session::Pid(14176))],
             &[],
             &std::collections::HashSet::new(),
         );
@@ -318,11 +315,11 @@ mod tests {
         match &rows[0].seen {
             Seen::Both {
                 ledger_session_pid,
-                live_session_pid,
+                live_session,
                 ..
             } => {
                 assert_eq!(*ledger_session_pid, 99999);
-                assert_eq!(*live_session_pid, Some(14176));
+                assert_eq!(*live_session, Session::Pid(14176));
             }
             other => panic!("expected Both, got {other:?}"),
         }
@@ -353,7 +350,7 @@ mod tests {
     fn a_listener_no_machine_ledger_knows_is_process_only() {
         let rows = attribute(
             &[],
-            &[listener("E", 22300, 14209, Some(14176))],
+            &[listener("E", 22300, 14209, Session::Pid(14176))],
             &[],
             &std::collections::HashSet::new(),
         );
@@ -361,7 +358,7 @@ mod tests {
             rows[0].seen,
             Seen::ProcessOnly {
                 app_pid: 14209,
-                session_pid: Some(14176),
+                session: Session::Pid(14176),
                 named_by: None,
             }
         );
@@ -372,7 +369,7 @@ mod tests {
     fn a_checkout_that_knows_the_device_is_named_not_obeyed() {
         let rows = attribute(
             &[],
-            &[listener("E", 22300, 14209, None)],
+            &[listener("E", 22300, 14209, Session::NotFound)],
             &[ledger(
                 "E",
                 Resource::Runner {

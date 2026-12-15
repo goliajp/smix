@@ -63,6 +63,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `RegistryError` gains `StillAllowed`. `smix_lease::may_destroy` and
   `DeviceClass::destructive_opt_in` are removed, and
   `DestructiveRefused::on(device)` builds the refusal.
+- **Rust: runner teardown refusals name their device.** Match
+  `smix_capsule::holder_gate::DownError::Refused { device, why }` in place of
+  `Refused(why)`. `device` is the simulator UDID or emulator serial, or `None`
+  when the device could not be identified. Convert an `AndroidDownError`
+  with `error.for_device(serial)` in place of `error.into()`.
 - **`smix sim list` on a Mac with no `xcrun` fails instead of listing no
   simulators.** It exits 1 and says the iOS simulators are not in the list
   and why, with the Android devices still listed; with `--json` the failure
@@ -2085,6 +2090,34 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **An adb that cannot be started (permission denied when smix runs it) is no longer read as no devices.** `smix sim list`, `smix status` and `smix runner up` on an Android device exit 1 with `cause: "host"` and say why adb could not start, where they said there were no devices. A machine with no adb on it still has none.
 - **An `adb devices` that runs out of time or ends in failure is no longer read as a machine with no Android devices.** The command that needed the list fails with `cause: "host"` and says that `adb devices` did not answer in 30 s, or how it exited and in what words: `runner up` on an Android device (it would have said there is no such device), `sim register` of an emulator serial (it would have recorded a running emulator as off), `sim boot` of an emulator (it would have started a second one), and a command naming an emulator serial nobody registered without `--platform` (it would have said adb lists no such device). `sim list` prints the simulators, says the Android devices are not in the list and exits 1; `status` names the running emulators and their memory in `unreadable` and exits 1; `doctor` says the check for devices started outside smix was not read; the check of the ledgers before a `sim`, `run`, `runner` or `lease` command says on stderr that it could not look for the Android devices. A command on an emulator's alias says that where it is running could not be read, where it said the AVD is not running and to start it with `sim boot` (`cause: "device"`), and a verb on such an alias no longer dials the registered or default runner port instead. A machine with no adb reads as before: it has no Android devices.
 - **`sim boot` of an emulator ends at the first `adb devices` that gives no list.** With an adb that never answers it looked four times by alias, 120 s, and twice by serial, once more each when a device ledger named an Android device; it now fails after one look, 30 s, and starts nothing.
+- **`runner down --include-unrecorded` signals only the `xcodebuild` session of the runner on that port.** The session was the first process `pgrep -f` found with the words, so a shell, `pgrep` or `log` run with the same words could be taken for it and interrupted, and so could the session of another runner on the same device; `status` showed its pid too. A session is now a process whose program is `xcodebuild`, whose arguments ask for `test` or `test-without-building` and whose `-destination` names the device, and not its copy in a child that has not yet run its own program; somebody's `xcodebuild build` of the same scheme for the same device is left alone. A session that started after the process holding the port, or that the device ledger records for another port, is not that runner's: a runner on 22095 that outlived its session no longer has the session of the same device's runner on 22096 interrupted in its place. When which session drives the runner cannot be told (two of them name the device; the device has another runner on another port and no record says whose the session is; a start time, a process or the ledger was not read), `runner down` signals none and fails with `cause: "host"`, naming the pids, the reason and how to end the right one; `status` gives that runner no `sessionPid` and says the same in its `note`.
+- **A runner teardown keeps a refusal after an earlier problem.** If a port
+  forward was stopped or could not be stopped before an unrecorded runner
+  refused the teardown, the command reports what happened and then reports
+  the refusal. If a recorded runner was partly stopped and the ownership
+  recheck refuses the rest, the earlier problems likewise come first.
+  `capsule down` and the session reconciler stop that device's plan on
+  either refusal. A port whose recorded runner was stopped considers only
+  the session recorded for it, so a colleague's earlier `xcodebuild test`
+  of the same device is left alone. If that port still answers, the command
+  says its app still serves. When a port has no record and `pgrep` could not
+  be run, the command says which check it could not make. `xcodebuild test
+  -enumerate-tests` lists tests without driving the runner. A session that
+  began after another port's runner app was already up cannot drive that
+  app and can still be considered for this port.
+- **Automatic cleanup checks for sessions before shutting down an iOS
+  simulator.** `smix down`, `smix capsule down`, and reconciliation,
+  including reconciliation when the Rust SDK acquires a lease, check the
+  device lease and then look at runner listeners on every port. If a
+  session drives the simulator, might drive it, or the process survey
+  could not answer, the shutdown is refused and the reason is reported.
+  `smix down` leaves a device whose teardown was refused running and
+  continues with the other devices. `smix down` waits for the runner port's
+  teardown result before any iOS shutdown, so a refusal that cannot name a
+  device leaves every iOS simulator running. Android emulator cleanup still
+  uses the device lease.
+- **Rust: which session drives a runner is a type.** `smix_capsule::runner_view::Session` (`NotFound`, `Pid`, `Unclear`) replaces `Option<u32>`: `Listener::session_pid` is `Listener::session`, `Seen::ProcessOnly`'s `session_pid` is `session`, and `Seen::Both`'s `live_session_pid` is `live_session`. `smix_capsule::runner::decide_unrecorded` takes `Vec<Session>`, `Unrecorded` has a new variant `Unclear`, and `runner_view::Unclear` and `runner::unclear_refusal` are new. `smix_lease::procinfo` gains `args` and `started`. See `docs/migrating-to-27.md`.
+- **A simulator's memory in `status` no longer counts processes that only name it.** Any process with `launchd_sim` and the device's UDID in its command line was counted with all its children; now the program has to be `launchd_sim`, wherever it is run from, a path with a space in it (`…/iOS 26.0.simruntime/…`) included.
 - **A device whose shell does not answer no longer holds `sim list`**: each release and form-factor read `sim list` makes of a device ends after 5 s and the adb call is ended; the device stays listed without that field and stderr names the device and the question. `doctor` no longer asks any device its release.
 
 - **A read the runner took and never answered no longer says the runner

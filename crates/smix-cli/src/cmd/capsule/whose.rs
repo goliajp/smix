@@ -77,7 +77,7 @@ fn step_cause(step: &Step) -> Cause {
     match step {
         // every failure of the iOS runner's teardown is a process, a
         // ledger or a port of this machine: nothing in it asks the device
-        Step::Runner(_) | Step::Ledger(_) => Cause::Host,
+        Step::Runner(_) | Step::Ledger(_) | Step::ShutdownRefused(_) => Cause::Host,
         Step::Capture(e) => capture_cause(e),
         Step::Shutdown(e) => crate::error::simctl_cause(e),
     }

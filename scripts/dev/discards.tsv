@@ -44,6 +44,7 @@ crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optio
 crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
 crates/smix-adb/src/avd_name.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
 crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
+crates/smix-cli/src/footprint.rs	simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())	optional	a process whose arguments were not read is not taken for the launchd_sim, and a simulator with none has no memory in the list, shown as unknown
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
 crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
@@ -198,6 +199,7 @@ crates/smix-lease/src/procinfo.rs	.ok()?	optional	the None becomes the ProcUnrea
 crates/smix-lease/src/procinfo.rs	let argc = usize::try_from(i32::from_ne_bytes(buf[..4].try_into().ok()?)).ok()?;	optional	a KERN_PROCARGS2 buffer without a valid argc has no command line, and the process is shown without one
 crates/smix-lease/src/procinfo.rs	let mut buf = vec![0u8; usize::try_from(argmax).ok()?];	optional	argmax was just checked positive, so the conversion cannot fail on supported targets
 crates/smix-lease/src/procinfo.rs	libc::c_int::try_from(pid).ok()?,	optional	a pid that does not fit c_int is not a process the kernel can name; it has no command line
+crates/smix-lease/src/procinfo.rs	let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;	optional	a process whose arguments cannot be read is shown by the bracketed name ps gives it
 crates/smix-lease/src/procinfo.rs	ppid: fields.get(1).and_then(|s| s.parse().ok()).ok_or_else(bad)?,	optional	the None becomes the ProcUnreadable error on the same line, so no error is lost
 crates/smix-lease/src/procinfo/rows.rs	.filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())	optional	/proc entries whose name is not a number are not processes
 crates/smix-lease/src/procinfo/rows.rs	.ok()?;	optional	a status file without a VmRSS line (kernel threads) has no memory footprint to show

@@ -1,11 +1,21 @@
 use super::*;
 use smix_lease::Resource;
 
+pub(crate) fn down_recorded_with_stop(
+    port: u16,
+    refusal: Option<&TargetRefusal<'_>>,
+) -> Result<Option<(u32, i64)>, DownError> {
+    let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
+    let mut send = signal;
+    let mut probes = PortProbes::live(&mut send);
+    down_impl(&leases, port, false, false, refusal, &mut probes)
+}
+
 pub(super) fn stop_recorded_runner(
     targets: &DownTargets<'_>,
     original: &RecordedRunner,
     problems: &mut Vec<String>,
-) -> Result<bool, DownError> {
+) -> Result<Option<i64>, DownError> {
     let st = &original.state;
     let authorize = || targets.authorize_runner(original);
     authorize()?;
@@ -33,8 +43,8 @@ pub(super) fn stop_recorded_runner(
             Ok(allowed)
         },
     );
-    report_forward_stop(forwards, problems);
-    if !targets.refused.get() && problems.len() == prior_problems {
+    report_forward_stop(forwards, problems)?;
+    if targets.left_alone.borrow().is_none() && problems.len() == prior_problems {
         authorize()?;
         if let Err(e) = forget_runner_lease(targets.leases, original) {
             problems.push(e);
@@ -46,7 +56,7 @@ pub(super) fn stop_recorded_runner(
 fn stop_runner_process(
     original: &RecordedRunner,
     authorize: &impl Fn() -> Result<(), DownError>,
-) -> Result<bool, DownError> {
+) -> Result<Option<i64>, DownError> {
     let st = &original.state;
     let acted = match pid_command(st.pid)? {
         Some(cmd) if cmd.contains("xcodebuild") => {
@@ -62,11 +72,11 @@ fn stop_runner_process(
                 "stale handle: pid {} is now {:?} (not xcodebuild) — dropping state without killing",
                 st.pid, other
             );
-            false
+            None
         }
         None => {
             println!("runner pid {} already gone — dropping stale handle", st.pid);
-            false
+            None
         }
     };
     Ok(acted)

@@ -56,19 +56,27 @@ pub(crate) fn stop(pid: u32, grace: Duration) -> Result<(), String> {
         .map_err(String::from)
 }
 
-/// Stop the recorded process. Returns whether SIGINT was sent.
+/// Stop the recorded process. Return its start time only if SIGINT was sent.
 pub(crate) fn stop_guarded(
     proc: &ProcIdentity,
     grace: Duration,
     authorize: &impl Fn() -> Result<(), DownError>,
-) -> Result<bool, DownError> {
-    stop_with(
+) -> Result<Option<i64>, DownError> {
+    let read_start = || {
+        smix_lease::procinfo::started(proc.pid)
+            .map_err(|e| format!("cannot read the start of runner pid {}: {e}", proc.pid))
+    };
+    let Some(started) = read_start()? else {
+        return Ok(None);
+    };
+    let signalled = stop_with(
         proc.pid,
         grace,
-        &|_| running_recorded(proc),
+        &|_| Ok(running_recorded(proc)? && read_start()? == Some(started)),
         &mut crate::runner::signal,
         authorize,
-    )
+    )?;
+    Ok(signalled.then_some(started))
 }
 
 /// [`stop`] for the runner a bring-up started and recorded. The caller
@@ -262,9 +270,7 @@ mod tests {
             },
             &|| {
                 if held.get() {
-                    return Err(DownError::Refused(
-                        "a new holder acquired the device".into(),
-                    ));
+                    return Err(DownError::refused(None, "a new holder acquired the device"));
                 }
                 Ok(())
             },
@@ -272,9 +278,7 @@ mod tests {
         assert_eq!(sent, ["-INT"]);
         assert_eq!(
             result,
-            Err(DownError::Refused(
-                "a new holder acquired the device".into()
-            ))
+            Err(DownError::refused(None, "a new holder acquired the device"))
         );
     }
 

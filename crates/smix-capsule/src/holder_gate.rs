@@ -17,9 +17,18 @@ use crate::runner_state::{self, Lookup, RecordedRunner};
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownError {
-    /// Stopped before acting: somebody else's run is on the device, or
-    /// whose it is could not be read. Nothing was ended.
-    Refused(String),
+    /// Stopped: somebody else's run is on the device, or whose it is could
+    /// not be read. Whoever reads it does nothing more against that device;
+    /// what this teardown had already ended or failed to end goes before the
+    /// refusal in `why`.
+    Refused {
+        /// The device the refusal is about, or `None` when none can be
+        /// named, as when the machine's ledgers cannot be read: then no
+        /// device may be taken for safe.
+        device: Option<String>,
+        /// What was refused and why.
+        why: String,
+    },
     /// Something was attempted and did not finish.
     Failed(String),
 }
@@ -27,12 +36,37 @@ pub enum DownError {
 impl std::fmt::Display for DownError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DownError::Refused(s) | DownError::Failed(s) => f.write_str(s),
+            DownError::Refused { why: s, .. } | DownError::Failed(s) => f.write_str(s),
         }
     }
 }
 
 impl std::error::Error for DownError {}
+
+impl DownError {
+    /// A refusal about `device`.
+    pub fn refused(device: Option<&str>, why: impl Into<String>) -> Self {
+        DownError::Refused {
+            device: device.map(str::to_string),
+            why: why.into(),
+        }
+    }
+
+    /// The same answer, with the `problems` a teardown met before it first.
+    pub(crate) fn after(self, problems: &[String]) -> Self {
+        if problems.is_empty() {
+            return self;
+        }
+        let first = problems.join("\n");
+        match self {
+            DownError::Refused { device, why } => DownError::Refused {
+                device,
+                why: format!("{first}\n{why}"),
+            },
+            DownError::Failed(why) => DownError::Failed(format!("{first}\n{why}")),
+        }
+    }
+}
 
 impl From<DownError> for String {
     fn from(e: DownError) -> Self {
@@ -54,8 +88,10 @@ pub fn android_gate(
     verb: &str,
 ) -> Result<(), DownError> {
     holder::may_end(holder::foreign_holder(leases, serial), take_over).map_err(|r| match r {
-        Refusal::Foreign(h) => DownError::Refused(android_refusal(serial, &h, verb)),
-        Refusal::Unreadable(u) => DownError::Refused(u.refusal(&format!("`runner {verb}`"))),
+        Refusal::Foreign(h) => DownError::refused(Some(serial), android_refusal(serial, &h, verb)),
+        Refusal::Unreadable(u) => {
+            DownError::refused(Some(serial), u.refusal(&format!("`runner {verb}`")))
+        }
     })
 }
 
@@ -78,7 +114,10 @@ pub(crate) fn ios_recorded_on(
     port: u16,
 ) -> Result<Option<RecordedRunner>, DownError> {
     runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+        DownError::refused(
+            None,
+            unreadable_port(leases, port, why).refusal("`runner down`"),
+        )
     })
 }
 
@@ -89,8 +128,8 @@ pub(crate) fn ios_runner_holder(
     take_over: bool,
 ) -> Result<(), DownError> {
     holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
-        Refusal::Foreign(h) => DownError::Refused(ios_refusal(port, &h)),
-        Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
+        Refusal::Foreign(h) => DownError::refused(Some(udid), ios_refusal(port, &h)),
+        Refusal::Unreadable(u) => DownError::refused(Some(udid), u.refusal("`runner down`")),
     })
 }
 
@@ -137,7 +176,10 @@ pub(crate) fn ios_forwards_on(
     port: u16,
 ) -> Result<Vec<ForwardEntry>, DownError> {
     crate::runner_rows::forward_entries_on(leases, port).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+        DownError::refused(
+            None,
+            unreadable_port(leases, port, why).refusal("`runner down`"),
+        )
     })
 }
 
@@ -148,8 +190,8 @@ pub(crate) fn ios_forward_holder(
     take_over: bool,
 ) -> Result<(), DownError> {
     holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
-        Refusal::Foreign(h) => DownError::Refused(ios_forward_refusal(port, udid, &h)),
-        Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
+        Refusal::Foreign(h) => DownError::refused(Some(udid), ios_forward_refusal(port, udid, &h)),
+        Refusal::Unreadable(u) => DownError::refused(Some(udid), u.refusal("`runner down`")),
     })
 }
 

@@ -8,13 +8,19 @@
 //! this whole mechanism exists to prevent, wearing the mechanism's own
 //! uniform.
 
-use crate::holder_gate::DownError;
 pub use crate::reconcile_failure::CloseFailure;
 use crate::runner::TargetRefusal;
 use smix_lease::{CleanupAction, ProcIdentity};
-use std::time::Duration;
 
+mod process;
+mod runner_close;
+mod shutdown;
 mod supervisor;
+use crate::shutdown_gate::StoppedByMe;
+pub(crate) use process::stop_port_forward;
+use process::stop_recording;
+use runner_close::stop_runner;
+use shutdown::shutdown_sim;
 use supervisor::stop_supervisor;
 
 /// What became of one owed close.
@@ -58,201 +64,15 @@ impl Outcome {
     }
 }
 
-/// Is this pid still the process the ledger recorded?
-fn still_the_same(recorded: &ProcIdentity) -> Result<bool, Outcome> {
-    // unreadable is a failure, not a skip: a skip counts as clean
-    let probe = smix_lease::holder::probe_checked(recorded).map_err(|e| {
-        Outcome::Failed(CloseFailure::ProcessUnread {
-            pid: recorded.pid,
-            error: e,
-        })
-    })?;
-    if !probe.pid_exists {
-        return Err(Outcome::AlreadyGone(format!(
-            "pid {} already exited",
-            recorded.pid
-        )));
-    }
-    if !probe.identity_matches {
-        return Err(Outcome::Skipped(format!(
-            "pid {} is alive but is no longer the recorded process — not signalled",
-            recorded.pid
-        )));
-    }
-    Ok(true)
-}
-
-/// Whether `pid` is gone within `limit`, asked every `step`. Timed rather
-/// than counted: a count of asks left the wait as long as the asks took,
-/// and on a loaded machine one `ps` takes far longer than the step.
-fn exited_within(pid: u32, limit: Duration, step: Duration) -> bool {
-    let deadline = smix_adb::wait::Deadline::after(limit);
-    loop {
-        let look = deadline.look();
-        // a pid that cannot be read has not been seen to exit
-        if smix_lease::holder::identify_checked(pid).is_ok_and(|p| p.is_none()) {
-            return true;
-        }
-        if deadline.passed_by(look) {
-            return false;
-        }
-        std::thread::sleep(step);
-    }
-}
-
-/// SIGINT and wait, so a `simctl` recording flushes its mp4 trailer.
-///
-/// The wait is the point: SIGINT then walking away leaves the encoder
-/// mid-flush, which is the truncated file the hard kill would have
-/// produced anyway.
-fn stop_recording(path: &str, proc: &ProcIdentity) -> Outcome {
-    if let Err(o) = still_the_same(proc) {
-        return o;
-    }
-    // This crate denies unsafe; signalling goes through the same
-    // `kill` shell-out `runner.rs` uses, so there is one spelling of
-    // "send a signal" in here rather than two.
-    let sent = crate::runner::signal(proc.pid, "-INT");
-    if exited_within(
-        proc.pid,
-        Duration::from_secs(10),
-        Duration::from_millis(100),
-    ) {
-        return Outcome::Closed(format!("recording stopped, {path} kept its trailer"));
-    }
-    if let Err(e) = sent {
-        return Outcome::Failed(CloseFailure::RecordingNotInterrupted {
-            pid: proc.pid,
-            path: path.to_string(),
-            error: e,
-        });
-    }
-    Outcome::Failed(CloseFailure::RecordingIgnoredInterrupt {
-        pid: proc.pid,
-        path: path.to_string(),
-    })
-}
-
-/// Hand the runner to the teardown that already knows how to end an
-/// XCUITest session without a crash dialog.
-///
-/// This deliberately calls the existing path rather than sending signals
-/// here. A second implementation of "stop the runner" would be a second
-/// place for the SIGINT-first discipline to be forgotten.
-///
-/// The teardown runs **whatever the probe found**, and that is the point.
-/// A hard-killed `xcodebuild` leaves things its own death did not take
-/// with it: the XCUITest session on the device, and whoever still answers
-/// on the port. Returning early on "the launcher is already gone" would
-/// declare the device clean while a session still occupies its automation
-/// slot — the failure this whole mechanism exists to prevent.
-///
-/// Skipping is therefore about signals, not about the teardown: `down`
-/// checks the recorded pid is still an `xcodebuild` before signalling it,
-/// so a recycled pid is safe to hand it. The probe here only decides how
-/// to describe what happened.
-fn stop_runner(
-    port: u16,
-    proc: &ProcIdentity,
-    target_refusal: Option<&TargetRefusal<'_>>,
-) -> Outcome {
-    let probe = match smix_lease::holder::probe_checked(proc) {
-        Ok(p) => p,
-        Err(e) => {
-            return Outcome::Failed(CloseFailure::RunnerLauncherUnread { port, error: e });
-        }
-    };
-    let how = if !probe.pid_exists {
-        "launcher already exited; cleared the port and the session it left"
-    } else if !probe.identity_matches {
-        "launcher's pid was reused — not signalled; cleared the port instead"
-    } else {
-        "stopped SIGINT-first"
-    };
-    // No: reconcile acts on a ledger row, so the runner it is closing
-    // is recorded by definition. Anything else on the port is not the
-    // session being settled.
-    let held = std::cell::RefCell::new(None);
-    let result = match target_refusal {
-        Some(refusal) => crate::runner::down_guarded(port, &|udid| {
-            let why = refusal(udid)?;
-            held.replace(Some(why.clone()));
-            Some(why)
-        }),
-        None => crate::runner::down(port),
-    };
-    match (held.into_inner(), result) {
-        (None, Ok(())) => Outcome::Closed(format!("runner on port {port}: {how}")),
-        (Some(why), Ok(())) => Outcome::Refused(format!("runner on port {port}: {why}")),
-        (why, Err(DownError::Refused(error))) => {
-            let why = why.map_or(error.clone(), |why| format!("{why}\n{error}"));
-            Outcome::Refused(format!("runner on port {port}: {why}"))
-        }
-        (why, Err(DownError::Failed(error))) => {
-            let error = match why {
-                Some(why) => format!("{error}\n{why}"),
-                None => error,
-            };
-            Outcome::Failed(CloseFailure::RunnerNotStopped { port, error })
-        }
-    }
-}
-
-/// Stop a port forwarder.
-///
-/// The listener lives inside a process, so ending the process ends it.
-/// SIGTERM rather than SIGINT: nothing is buffering output that needs
-/// flushing, and a forwarder that has already gone with its process is
-/// the ordinary case, not a failure.
-pub(crate) fn stop_port_forward(local_port: u16, proc: &ProcIdentity) -> Outcome {
-    if let Err(o) = still_the_same(proc) {
-        return o;
-    }
-    let sent = crate::runner::signal(proc.pid, "-TERM");
-    if exited_within(proc.pid, Duration::from_secs(5), Duration::from_millis(250)) {
-        return Outcome::Closed(format!("port forward on {local_port} stopped"));
-    }
-    if let Err(e) = sent {
-        return Outcome::Failed(CloseFailure::ForwardNotSignalled {
-            local_port,
-            error: e,
-        });
-    }
-    Outcome::Failed(CloseFailure::ForwardIgnoredTerm {
-        local_port,
-        pid: proc.pid,
-    })
-}
-
-fn shutdown_sim(udid: &str, refusal: Option<&TargetRefusal<'_>>) -> Outcome {
-    if smix_simctl::registry::is_emulator_serial(udid) {
-        return crate::reconcile_android::shutdown_emulator(udid, || {
-            refusal.and_then(|check| check(udid))
-        });
-    }
-    if let Some(why) = refusal.and_then(|check| check(udid)) {
-        return Outcome::Refused(why);
-    }
-    use smix_simctl::blocking::ShutdownOutcome;
-    match smix_simctl::blocking::shutdown(udid) {
-        Ok(ShutdownOutcome::Closed) => Outcome::Closed(format!("simulator {udid} shut down")),
-        Ok(ShutdownOutcome::AlreadyOff) => {
-            Outcome::AlreadyGone(format!("simulator {udid} was already shut down"))
-        }
-        Err(error) => Outcome::Failed(CloseFailure::Shutdown {
-            udid: udid.to_string(),
-            error,
-        }),
-    }
-}
-
 /// Perform the owed closes, in the order given.
 ///
 /// Order is not an optimisation: the recording is stopped before the
 /// runner that was driving what it recorded, and the device is shut down
 /// only once nothing is left talking to it.
 pub fn execute(actions: &[CleanupAction]) -> Vec<Outcome> {
-    execute_with(actions, close)
+    execute_with_runner_stops(actions, &mut StoppedByMe::default(), |action, stopped| {
+        close_action(action, None, None, stopped)
+    })
 }
 
 /// [`execute`], with the close of each action handed in. A refusal ends
@@ -263,9 +83,22 @@ pub fn execute_with(
     actions: &[CleanupAction],
     mut close: impl FnMut(&CleanupAction) -> Outcome,
 ) -> Vec<Outcome> {
+    execute_with_runner_stops(actions, &mut StoppedByMe::default(), |action, _| {
+        close(action)
+    })
+}
+
+/// [`execute_with`], with each close also given the runners the plan has
+/// stopped so far, so the shutdown can distinguish a session still exiting.
+/// Keep the same `stopped` across all parts of one plan.
+pub fn execute_with_runner_stops(
+    actions: &[CleanupAction],
+    stopped: &mut StoppedByMe,
+    mut close: impl FnMut(&CleanupAction, &mut StoppedByMe) -> Outcome,
+) -> Vec<Outcome> {
     let mut out = Vec::with_capacity(actions.len());
     for action in actions {
-        let outcome = close(action);
+        let outcome = close(action, stopped);
         let refused = match &outcome {
             Outcome::Refused(_) => true,
             Outcome::Closed(_)
@@ -281,10 +114,6 @@ pub fn execute_with(
     out
 }
 
-fn close(action: &CleanupAction) -> Outcome {
-    close_action(action, None, None)
-}
-
 /// Execute one cleanup action with the ledger's device available to actions
 /// that carry only a process identity. Checks that resolve their own device
 /// ask about the device they actually act on.
@@ -294,17 +123,35 @@ pub fn execute_guarded_action_for(
     ledger_id: &str,
     refusal: &dyn Fn(&str) -> Option<String>,
 ) -> Outcome {
-    close_action(action, Some(ledger_id), Some(refusal))
+    execute_guarded_action_with_runner_stops(
+        action,
+        ledger_id,
+        refusal,
+        &mut StoppedByMe::default(),
+    )
+}
+
+/// [`execute_guarded_action_for`], with the runner stops from the same plan.
+pub fn execute_guarded_action_with_runner_stops(
+    action: &CleanupAction,
+    ledger_id: &str,
+    refusal: &dyn Fn(&str) -> Option<String>,
+    stopped: &mut StoppedByMe,
+) -> Outcome {
+    close_action(action, Some(ledger_id), Some(refusal), stopped)
 }
 
 fn close_action(
     action: &CleanupAction,
     ledger_id: Option<&str>,
     target_refusal: Option<&TargetRefusal<'_>>,
+    stopped: &mut StoppedByMe,
 ) -> Outcome {
     match action {
         CleanupAction::StopRecording { path, proc } => stop_recording(path, proc),
-        CleanupAction::StopRunner { port, proc } => stop_runner(*port, proc, target_refusal),
+        CleanupAction::StopRunner { port, proc } => {
+            stop_runner(*port, proc, target_refusal, stopped)
+        }
         CleanupAction::StopSupervisor { proc } => {
             stop_supervisor(proc, || target_refusal?(ledger_id?))
         }
@@ -357,7 +204,7 @@ fn close_action(
                 }),
             }
         }
-        CleanupAction::ShutdownSim { udid } => shutdown_sim(udid, target_refusal),
+        CleanupAction::ShutdownSim { udid } => shutdown_sim(udid, target_refusal, stopped),
     }
 }
 
@@ -459,6 +306,45 @@ mod tests {
         assert!(!outcomes[1].is_clean(), "a refusal is not a clean close");
         let report = Reconciler.report(outcomes);
         assert!(report.iter().any(|r| !r.clean), "{report:?}");
+    }
+
+    // red when the runner's refusal after a stop it made turns into a failure,
+    // which the plan goes on past to the shutdown
+    #[test]
+    fn a_refusal_after_a_partial_stop_stops_the_plan_before_the_shutdown() {
+        use crate::runner::{Unrecorded, end_unrecorded};
+        let mut asked = Vec::new();
+        let outcomes = execute_with(&plan(), |a| {
+            asked.push(std::mem::discriminant(a));
+            let CleanupAction::StopRunner { port, .. } = a else {
+                return Outcome::Closed("closed".into());
+            };
+            // the recorded runner was stopped; a colleague's session is left
+            let mut problems = vec!["port 1 still answers /health after teardown".into()];
+            let decided = Unrecorded::Reported(vec![4100]);
+            let said = end_unrecorded(
+                *port,
+                Some("RECONCILE-DEVICE"),
+                decided,
+                true,
+                &mut problems,
+                &mut |pid, _| panic!("signalled {pid}"),
+            );
+            runner_close::runner_outcome(*port, "stopped SIGINT-first", None, said.map(|_| ()))
+        });
+        assert_eq!(
+            outcomes.len(),
+            2,
+            "the plan went past the refusal: {outcomes:?}"
+        );
+        assert!(!asked.contains(&std::mem::discriminant(&plan()[2])));
+        let Outcome::Refused(why) = &outcomes[1] else {
+            panic!("not a refusal: {outcomes:?}");
+        };
+        assert!(
+            why.contains("still answers") && why.contains("pid 4100"),
+            "{why}"
+        );
     }
 
     #[test]

@@ -74,7 +74,7 @@ fn a_live_holder_that_is_not_us_stops_the_verb() {
     let taken = android_gate(&leases, "emulator-6554", true, "down");
     let _ = child.kill();
     let _ = child.wait();
-    let Err(DownError::Refused(text)) = refused else {
+    let Err(DownError::Refused { why: text, .. }) = refused else {
         panic!("expected a refusal for a live holder that is not us, got {refused:?}");
     };
     assert!(text.contains(&format!("pid {}", stranger.pid)), "{text}");
@@ -158,7 +158,7 @@ fn a_ledger_that_cannot_be_read_stops_the_verb_even_with_take_over() {
 
     for (verb, take_over) in [("up", false), ("up", true), ("down", false), ("down", true)] {
         let gate = android_gate(&leases, "emulator-6554", take_over, verb);
-        let Err(DownError::Refused(text)) = gate else {
+        let Err(DownError::Refused { why: text, .. }) = gate else {
             panic!("expected refusal for `runner {verb}` take_over={take_over}, got {gate:?}");
         };
         for needle in [

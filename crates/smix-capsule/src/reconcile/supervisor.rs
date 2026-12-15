@@ -1,4 +1,6 @@
+use super::process::{exited_within, still_the_same};
 use super::*;
+use std::time::Duration;
 
 /// Stop the supervisor sidecar.
 ///

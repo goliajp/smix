@@ -13,9 +13,13 @@ use smix_simctl::registry::SimRegistry;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod held;
 mod residue;
+mod settle;
 mod sweep;
+use held::Skip;
 use residue::residue_report;
+use settle::{Pending, settle_ledger};
 use sweep::*;
 pub(crate) use sweep::{Left, left_open};
 
@@ -101,8 +105,14 @@ fn report_problem(problems: &mut Vec<String>, why: String) {
 }
 
 /// Close the resources recorded by each inactive device ledger.
-fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems: &mut Vec<String>) {
+fn settle_ledgers<'a>(
+    leases: &smix_lease::store::LeaseDir,
+    books: &'a Books,
+    problems: &mut Vec<String>,
+    skip: &mut Skip,
+) -> Vec<Pending<'a>> {
     let mut any = false;
+    let mut pending = Vec::new();
     for (id, facts) in books {
         let held = match facts {
             Ok(f) => match &f.existing {
@@ -131,135 +141,68 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems:
             );
             continue;
         }
-        settle_ledger(leases, id, &held.lease, problems);
+        if let Some(plan) = settle_ledger(leases, id, &held.lease, problems, skip) {
+            pending.push(plan);
+        }
     }
     if !any {
         println!("  no device ledgers");
     }
+    pending
 }
 
-fn settle_ledger(
+/// Step 2 asks about the device the port actually resolves to. A refusal
+/// prevents the pending shutdowns and later sweep from acting on its device.
+fn runner_step(
     leases: &smix_lease::store::LeaseDir,
-    id: &str,
-    lease: &smix_lease::Lease,
+    port: u16,
     problems: &mut Vec<String>,
+    skip: &mut Skip,
 ) {
-    use smix_capsule::reconcile::{Outcome, execute_guarded_action_for, execute_with};
-
-    let cleanup = smix_lease::plan_cleanup(lease);
-    if cleanup.is_empty() {
-        println!("  {id}: nothing owed");
-    }
-    let left_alone = std::cell::Cell::new(false);
-    let outcomes = execute_with(&cleanup, |action| {
-        let authorize = |actual: &str| cleanup_refusal(leases, id, lease, actual, &left_alone);
-        let before_action = |actual: &str| {
-            authorize(actual).or_else(|| {
-                if matches!(action, smix_lease::CleanupAction::ShutdownSim { .. }) {
-                    return boot_row_refusal(leases, id, lease);
-                }
-                None
-            })
-        };
-        match before_action(id) {
-            Some(why) => Outcome::Refused(why),
-            None => execute_guarded_action_for(action, id, &before_action),
-        }
-    });
-    let all_clean = outcomes.iter().all(Outcome::is_clean);
-    for outcome in &outcomes {
-        println!("  {id}: {}", outcome.line());
-        if let Outcome::Refused(line) = outcome
-            && !left_alone.get()
-        {
-            report_problem(problems, line.clone());
-        }
-    }
-    if left_alone.get() {
-        println!("  {id}: left alone — ledger kept");
-    } else if all_clean {
-        if !may_act(leases, id, problems) {
-            return;
-        }
-        if let Some(why) = changed_holder(leases, id, lease) {
-            report_problem(problems, why);
-            return;
-        }
-        match smix_capsule::runner::forget_after_cleanup(leases, id, lease) {
-            Ok(true) => {}
-            Ok(false) => report_problem(problems, format!("{id}: replacement ledger kept")),
-            Err(e) => eprintln!("  {id}: ledger not updated: {e}"),
-        }
-    } else {
-        println!("  {id}: some closes failed — ledger kept so they stay visible");
-    }
+    runner_step_with(
+        port,
+        problems,
+        skip,
+        |id| device_refusal(leases, id),
+        |refuse| smix_capsule::runner::down_guarded(port, refuse),
+    );
 }
 
-fn cleanup_refusal(
-    leases: &smix_lease::store::LeaseDir,
-    id: &str,
-    lease: &smix_lease::Lease,
-    actual: &str,
-    left_alone: &std::cell::Cell<bool>,
-) -> Option<String> {
-    if !lease.device_id.eq_ignore_ascii_case(id) {
-        return Some(format!(
-            "{id}: the ledger records device {}",
-            lease.device_id
-        ));
-    }
-    if !actual.eq_ignore_ascii_case(id) {
-        return Some(format!(
-            "{id}: the port now leads to {actual}, not the ledger device {id}"
-        ));
-    }
-    match device_refusal(leases, id) {
-        Ok(None) => changed_holder(leases, id, lease),
-        Ok(Some(why)) => {
-            left_alone.set(true);
-            Some(why)
-        }
-        Err(why) => Some(why),
-    }
-}
-
-fn boot_row_refusal(
-    leases: &smix_lease::store::LeaseDir,
-    id: &str,
-    expected: &smix_lease::Lease,
-) -> Option<String> {
-    match smix_lease::store::read(leases, id) {
-        Ok(Some(current))
-            if same_lease(&current, expected) && smix_lease::may_shut_down(Some(&current)) =>
-        {
-            None
-        }
-        Ok(_) => Some(format!(
-            "{id}: the boot row or its lease changed after enumeration"
-        )),
-        Err(e) => Some(unreadable_refusal(leases, id, &e)),
-    }
-}
-
-/// Step 2 asks about the device the port actually resolves to.
-fn runner_step(leases: &smix_lease::store::LeaseDir, port: u16, problems: &mut Vec<String>) {
+fn runner_step_with(
+    port: u16,
+    problems: &mut Vec<String>,
+    skip: &mut Skip,
+    device_refusal: impl Fn(&str) -> Result<Option<String>, String>,
+    down: impl FnOnce(
+        &dyn Fn(&str) -> Option<String>,
+    ) -> Result<(), smix_capsule::holder_gate::DownError>,
+) {
     let unreadable = std::cell::RefCell::new(Vec::new());
-    let result =
-        smix_capsule::runner::down_guarded(port, &|udid| match device_refusal(leases, udid) {
+    let skip = std::cell::RefCell::new(skip);
+    let result = down(&|udid| {
+        if let Some(why) = skip.borrow().why(udid) {
+            println!("  {udid}: left alone — {why}");
+            return Some(why);
+        }
+        match device_refusal(udid) {
             Ok(None) => None,
             Ok(Some(why)) => {
+                skip.borrow_mut().add_device(udid);
                 eprintln!("  runner on port {port}, {udid}, left alone — {why}");
                 Some(why)
             }
             Err(why) => {
+                skip.borrow_mut().add_device(udid);
                 unreadable.borrow_mut().push(why.clone());
                 Some(why)
             }
-        });
+        }
+    });
     for why in unreadable.into_inner() {
         report_problem(problems, why);
     }
     if let Err(e) = result {
+        skip.into_inner().add(&e);
         problems.push(format!("runner on port {port}: {e}"));
     }
 }
@@ -287,20 +230,56 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), crate::CliError> {
     let books =
         read_books(&leases, registered.collect::<Vec<_>>()).map_err(crate::CliError::host)?;
     let mut problems: Vec<String> = Vec::new();
+    let mut skip = Skip::default();
 
     println!("=== 1. device ledgers (close what we opened) ===");
-    settle_ledgers(&leases, &books, &mut problems);
+    let pending = settle_ledgers(&leases, &books, &mut problems, &mut skip);
 
     println!("=== 2. XCUITest runner ===");
-    runner_step(&leases, runner_port, &mut problems);
+    runner_step(&leases, runner_port, &mut problems, &mut skip);
+    for plan in pending {
+        plan.resume(&leases, &mut problems, &mut skip);
+    }
 
     println!("=== 3. web demo stack ===");
     pkill("-TERM", "smix/web/node_modules/.bin/vite", "vite");
     pkill("-TERM", "smix-demo-target/debug/smix-server", "smix-server");
 
-    sweep_recorders(&reg, &books, &leases, &mut problems);
+    sweep_recorders(&reg, &books, &leases, &mut problems, &skip);
 
-    shutdown_registered(&reg, &books, &leases, &mut problems, &smix_dir).await?;
+    shutdown_registered(&reg, &books, &leases, &mut problems, &smix_dir, &skip).await?;
 
-    residue_report(&reg, &books, &leases, &mut problems)
+    residue_report(&reg, &books, &leases, &mut problems, &skip)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn callback_refusals_survive_a_successful_runner_step() {
+        let mut problems = Vec::new();
+        let mut skip = Skip::default();
+        runner_step_with(
+            22096,
+            &mut problems,
+            &mut skip,
+            |id| match id {
+                "HELD" => Ok(Some("pid 4100 holds the lease".into())),
+                "UNREAD" => Err("its lease could not be read".into()),
+                "FREE" => Ok(None),
+                _ => panic!("unexpected device {id}"),
+            },
+            |refuse| {
+                assert!(refuse("HELD").is_some());
+                assert!(refuse("UNREAD").is_some());
+                assert!(refuse("FREE").is_none());
+                Ok(())
+            },
+        );
+        assert!(skip.why("HELD").is_some());
+        assert!(skip.why("UNREAD").is_some());
+        assert!(skip.why("FREE").is_none());
+        assert_eq!(problems, ["its lease could not be read"]);
+    }
 }

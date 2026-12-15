@@ -66,7 +66,7 @@ fn a_live_driver_that_is_not_us_is_named() {
     let taken = ios_gate(&leases, PORT, true);
     let _ = child.kill();
     let _ = child.wait();
-    let Err(DownError::Refused(text)) = refused else {
+    let Err(DownError::Refused { why: text, .. }) = refused else {
         panic!("expected a refusal for a live driver that is not us, got {refused:?}");
     };
     assert!(text.contains(&format!("pid {}", stranger.pid)), "{text}");
@@ -139,7 +139,7 @@ fn a_ledger_that_cannot_be_read_stops_down_even_with_take_over() {
 
     for take_over in [false, true] {
         let gate = ios_gate(&leases, PORT, take_over);
-        let Err(DownError::Refused(text)) = gate else {
+        let Err(DownError::Refused { why: text, .. }) = gate else {
             panic!("expected refusal with take_over={take_over}, got {gate:?}");
         };
         for needle in [
@@ -170,7 +170,7 @@ fn a_ledger_directory_that_cannot_be_listed_stops_down() {
         not_a_dir.display()
     );
     let gate = ios_gate(&leases, PORT, false);
-    let Err(DownError::Refused(text)) = gate else {
+    let Err(DownError::Refused { why: text, .. }) = gate else {
         panic!("expected a refusal, got {gate:?}");
     };
     assert!(text.contains("smix status --device"), "{text}");
@@ -213,7 +213,7 @@ fn a_ledger_unreadable_at_the_forward_stage_fails_down_and_keeps_the_row() {
     let kept = has_forward(&leases);
     let _ = child.kill();
     let _ = child.wait();
-    let Err(text) = stopped else {
+    let Err(DownError::Failed(text)) = stopped else {
         panic!("expected Failed for an unreadable ledger, got {stopped:?}");
     };
     assert!(
@@ -245,5 +245,30 @@ fn a_forwarder_that_has_exited_is_closed_and_its_row_dropped() {
     assert!(
         !has_forward(&leases),
         "the forward row is gone once it is closed"
+    );
+}
+
+// red when the holder check of a forward on a device somebody else drives
+// is turned into text and so into a failure
+#[test]
+fn a_forward_on_a_device_another_process_drives_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let (mut child, stranger) = a_live_stranger();
+    forward_on(&leases, stranger.clone());
+    smix_lease::store::set_holder(&leases, UDID, stranger).expect("the stranger holds it");
+
+    let stopped = smix_capsule::runner_rows::stop_forwards(&leases, UDID);
+    let kept = has_forward(&leases);
+    let _ = child.kill();
+    let _ = child.wait();
+    let Err(DownError::Refused { device, why }) = stopped else {
+        panic!("expected a refusal, got {stopped:?}");
+    };
+    assert_eq!(device.as_deref(), Some(UDID));
+    assert!(why.contains("a device another process is driving"), "{why}");
+    assert!(
+        kept,
+        "the forward row was dropped although nothing was stopped"
     );
 }

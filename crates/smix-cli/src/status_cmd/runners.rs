@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
-use smix_capsule::runner_view::{self, Seen};
+use smix_capsule::runner_view::{self, Seen, Session};
 use smix_lease::Lease;
 use smix_lease::store::CheckoutLedgers;
 
@@ -130,24 +130,26 @@ fn row(
         Seen::Both {
             app_pid,
             ledger_session_pid,
-            live_session_pid,
+            live_session,
         } => {
             out.seen = "both";
             out.app_pid = Some(app_pid);
             out.ledger_pid = Some(ledger_session_pid);
-            out.session_pid = live_session_pid;
             // two pids for one runner is the healthy state; only a live
             // session that is not the one written down is worth a note
-            out.note = match live_session_pid {
-                Some(live) if live != ledger_session_pid => Some(format!(
-                    "the session driving it now is pid {live}, not the one recorded"
-                )),
-                None => Some(
+            out.note = match live_session {
+                Session::Pid(live) => {
+                    out.session_pid = Some(live);
+                    (live != ledger_session_pid).then(|| {
+                        format!("the session driving it now is pid {live}, not the one recorded")
+                    })
+                }
+                Session::NotFound => Some(
                     "no session here answers for it: it keeps serving after the session \
                      that started it exits"
                         .into(),
                 ),
-                Some(_) => None,
+                Session::Unclear(unclear) => Some(unclear.to_string()),
             };
         }
         Seen::LedgerOnly { ledger_pid } => {
@@ -174,19 +176,24 @@ fn row(
         }
         Seen::ProcessOnly {
             app_pid,
-            session_pid,
+            session,
             named_by,
         } => {
             out.seen = "process-only";
             out.app_pid = Some(app_pid);
-            out.session_pid = session_pid;
-            out.note = Some(match (checkout, named_by) {
+            let mut note: String = match (checkout, named_by) {
                 (Some(c), Some(_)) => format!(
                     "this machine's ledgers have no record of it; {c} names this device, \
                      which is evidence about where to look, not authority"
                 ),
                 _ => "this machine's ledgers have no record of it".into(),
-            });
+            };
+            match session {
+                Session::Pid(pid) => out.session_pid = Some(pid),
+                Session::NotFound => {}
+                Session::Unclear(unclear) => note = format!("{note}; {unclear}"),
+            }
+            out.note = Some(note);
         }
         Seen::NotProbed { ledger_pid, why } => {
             out.seen = "not-probed";
@@ -248,6 +255,7 @@ pub(super) async fn ask_sessions(row: &mut DeviceRow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_capsule::runner_view::Unclear;
 
     fn seen(seen: Seen) -> runner_view::RunnerRow {
         runner_view::RunnerRow {
@@ -262,7 +270,7 @@ mod tests {
         let r = row(
             seen(Seen::ProcessOnly {
                 app_pid: 9,
-                session_pid: None,
+                session: Session::NotFound,
                 named_by: Some("UDID-A".into()),
             }),
             &HashMap::new(),
@@ -280,6 +288,40 @@ mod tests {
         );
     }
 
+    // red when a session that may be another runner's is printed as this one's
+    #[test]
+    fn sessions_that_may_be_the_runner_s_are_named_and_none_is_its_own() {
+        for (pids, said_of) in [
+            (vec![40, 50], "two of them (session pids 40, 50), so which"),
+            (vec![50], "two of them (session pid 50), so whether it"),
+        ] {
+            let unclear = || {
+                Session::Unclear(Unclear {
+                    pids: pids.clone(),
+                    why: "two of them".into(),
+                })
+            };
+            let rows = [
+                Seen::Both {
+                    app_pid: 9,
+                    ledger_session_pid: 40,
+                    live_session: unclear(),
+                },
+                Seen::ProcessOnly {
+                    app_pid: 9,
+                    session: unclear(),
+                    named_by: None,
+                },
+            ];
+            for of in rows {
+                let r = row(seen(of), &HashMap::new(), None);
+                assert_eq!(r.session_pid, None, "{r:?}");
+                let said = line(&r);
+                assert!(said.contains(said_of), "{said}");
+            }
+        }
+    }
+
     #[test]
     fn a_runner_only_a_ledger_names_follows_its_hidden_device() {
         let mut rows: Vec<RunnerRow> = [
@@ -288,7 +330,7 @@ mod tests {
             Seen::Both {
                 app_pid: 3,
                 ledger_session_pid: 3,
-                live_session_pid: Some(3),
+                live_session: Session::Pid(3),
             },
         ]
         .into_iter()

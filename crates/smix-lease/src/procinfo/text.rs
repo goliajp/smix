@@ -1,5 +1,5 @@
 //! How the process table's answers are spelled: the start time as `ps`
-//! spells it in the C locale, and the arguments as `ps` joins them.
+//! spells it in the C locale, and the arguments as text.
 
 use super::ProcUnreadable;
 
@@ -38,9 +38,8 @@ pub(super) fn start_text(pid: u32, epoch: i64) -> Result<String, ProcUnreadable>
     })
 }
 
-/// Arguments joined by spaces, the way `ps -o command=` joins them.
-pub(super) fn join_args<'a>(args: impl Iterator<Item = &'a [u8]>) -> String {
-    args.map(String::from_utf8_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Arguments as text, a byte that is not UTF-8 replaced.
+pub(super) fn arg_list<'a>(args: impl Iterator<Item = &'a [u8]>) -> Vec<String> {
+    args.map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect()
 }

@@ -1481,6 +1481,27 @@ In Rust, `smix_ffi::driving::DriveError` converts from
 `smix_runner_client::RunnerTransportError::variant()`, which names the
 variant, is new and hidden from the docs; it is for tests, not code to rely on.
 
+## Rust: which session drives a runner
+
+`smix_capsule::runner_view::Session` says which `xcodebuild` test session
+drives a runner: `NotFound`, `Pid(pid)`, or `Unclear(Unclear { pids, why })`
+when sessions that may drive it were found and it cannot be told that one
+does. `Listener::session` and `Seen::ProcessOnly`'s `session` hold it where
+`session_pid: Option<u32>` was, and `Seen::Both`'s `live_session` where
+`live_session_pid` was: `Some(pid)` is `Pid(pid)`, `None` is `NotFound`.
+`smix_capsule::runner::decide_unrecorded` takes `Vec<Session>` where it took
+`Vec<u32>`, and `Unrecorded` has a variant more, `Unclear(Unclear)`, for
+sessions no teardown may choose between.
+
+`smix_capsule::holder_gate::DownError::Refused(String)` is now
+`DownError::Refused { device, why }`. The `device` is the iOS simulator UDID
+or Android emulator serial, or `None` when the command could not identify
+the device. Match `DownError::Refused { why, .. }` to read the old message.
+Use `DownError::refused(device, why)` to construct a refusal from an optional
+`&str`. Replace conversion from `AndroidDownError` via `Into<DownError>`
+with `error.for_device(serial)`. The refusal ends the rest of the plan for
+that device. Any problems from earlier steps appear before the refusal.
+
 ## Rust errors of a close
 
 `smix_capsule::reconcile::Outcome::Failed(String)` is now
