@@ -7,6 +7,7 @@
 package dev.smix.sdk
 
 import kotlinx.serialization.json.Json
+import uniffi.smix.TypedReadFfi
 
 /** In-memory [Driver]: returns a canned tree as JSON, records nothing else. */
 class MockDriver(
@@ -42,10 +43,28 @@ class MockSession(
     var idResult: String = "mock-session",
     var tapByIdResult: Boolean = true,
     var systemPopupsJson: String = "[]",
+    private val inputTextResult: Result<TypedReadFfi> = Result.success(
+        TypedReadFfi(
+            readOutcome = "matched",
+            why = null,
+            beforeChars = null,
+            afterChars = null,
+            masked = null,
+            warning = null,
+            focusJudged = "in",
+        ),
+    ),
 ) : Session {
+    data class InputTextCall(
+        val text: String,
+        val reads: String?,
+        val secret: Boolean,
+        val tappedId: String?,
+    )
+
     val tapByIdCalls = mutableListOf<String>()
     val tapAtNormCoordCalls = mutableListOf<Pair<Double, Double>>()
-    val inputTextCalls = mutableListOf<String>()
+    val inputTextCalls = mutableListOf<InputTextCall>()
     val pressKeyCalls = mutableListOf<String>()
     val swipeOnceCalls = mutableListOf<String>()
     var launchAppCalls = 0
@@ -66,7 +85,15 @@ class MockSession(
         return tapByIdResult
     }
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) { tapAtNormCoordCalls.add(nx to ny) }
-    override suspend fun inputText(text: String) { inputTextCalls.add(text) }
+    override suspend fun inputText(
+        text: String,
+        reads: String?,
+        secret: Boolean,
+        tappedId: String?,
+    ): TypedReadFfi {
+        inputTextCalls.add(InputTextCall(text, reads, secret, tappedId))
+        return inputTextResult.getOrThrow()
+    }
     override suspend fun pressKey(key: String) { pressKeyCalls.add(key) }
     override suspend fun swipeOnce(direction: String) { swipeOnceCalls.add(direction) }
     override suspend fun systemPopups(): String = systemPopupsJson
