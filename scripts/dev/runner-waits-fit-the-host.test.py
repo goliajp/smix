@@ -125,7 +125,8 @@ TOGETHER = [
 # A `#[cfg(test)]` item above the code read: what follows it is still production.
 TEST_ITEM_FIRST = [
     ("table rows after a test module declaration are read",
-     [(TABLE, "use std::time::Duration;\n", "#[cfg(test)]\nmod t;\nuse std::time::Duration;\n")], 0, None),
+     [(TABLE, "use Longest::{FromRequest as Req, Ms};\n",
+       "#[cfg(test)]\nmod t;\nuse Longest::{FromRequest as Req, Ms};\n")], 0, None),
     ("a host call after a test function is read",
      [("crates/smix-runner-client/src/hide_keyboard.rs", "use std::time::Duration;\n",
        "#[cfg(test)]\nfn f() {}\nuse std::time::Duration;\n"),
