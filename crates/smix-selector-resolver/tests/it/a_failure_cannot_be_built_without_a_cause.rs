@@ -235,7 +235,7 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     let sources = production();
     let mut problems = Vec::new();
     let (mut named, mut spread, mut asked, mut imported) = (0, 0, 0, 0);
-    let (mut declared, mut implemented, mut received) = (0, 0, 0);
+    let (mut declared, mut implemented, mut received, mut forwarded) = (0, 0, 0, 0);
     for file in &sources {
         let home = file.rel == HOME;
         for at in mentions(&file.code, "FailureInit") {
@@ -266,6 +266,12 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
                 implemented += 1;
             } else if home && after.starts_with(')') && lead.ends_with("(init:") {
                 received += 1;
+            } else if file.rel == "smix-driver/src/focus_not_taken.rs"
+                && enclosing_fn(&file.code, at) == "with_screen"
+                && lead.ends_with("(init:")
+                && after.starts_with(',')
+            {
+                forwarded += 1;
             } else if after.starts_with('{') && !lead.ends_with("->") && !lead.ends_with("for") {
                 let open = at + file.code[at..].find('{').expect("the literal");
                 let inside = &file.code[open + 1..closing(&file.code, open) - 1];
@@ -285,9 +291,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         "an init that does not take its cause from `FailureInit::caused_by` or name it"
     );
     assert_eq!(
-        (declared, implemented, received),
-        (1, 1, 1),
-        "the struct, its one impl, and `ExpectationFailure::new(init)`"
+        (declared, implemented, received, forwarded),
+        (1, 1, 1, 1),
+        "the struct, its impl, its constructor, and the focus refusal that adds a screen"
     );
     // exact, so a walk that read nothing cannot pass; a literal added or
     // removed changes the second number
@@ -309,9 +315,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // error build it through one function
     // 169: a fill's reading that differs, and one that is unread, each
     // fail with the cause of an assertion that failed
+    // 170: a focus refusal for a tap on something that does not take text
     assert_eq!(
         (named, spread),
-        (1, 169),
+        (1, 170),
         "literals that name the cause, and that spread it"
     );
     assert!(
