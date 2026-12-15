@@ -37,6 +37,37 @@ pub const XCUI_STALL_MS: u64 = 36_000;
 /// run past it.
 pub const ANDROID_LOOK_MS: u64 = 4_000;
 
+/// How long the Android runner waits for a focused field, and how long a
+/// focus seen outside what a fill tapped is given to arrive in it
+/// (`RouteLimits.FOCUS_SETTLE_MS`).
+pub const ANDROID_FOCUS_SETTLE_MS: u64 = 6_000;
+
+/// One run of `/clear-text`'s delete keys; the run stops there
+/// (`RouteLimits.DELETE_KEYS_MS`).
+pub const ANDROID_DELETE_KEYS_MS: u64 = 2_500;
+
+/// How long a cleared field is read for, sent as `clearBoundMs`
+/// (`RouteLimits.CLEAR_BOUND_MAX_MS`, the most the runner takes).
+pub const CLEAR_BOUND_MS: u64 = 2_000;
+
+/// A clear and its one repeat (`RouteLimits.CLEAR_RUNS`).
+pub const CLEAR_RUNS: u64 = 2;
+
+/// How long a field is read for after the keys, sent as `readBoundMs`.
+pub const TYPED_READ_BOUND_MS: u64 = 3_000;
+
+/// The pause between two reads of a field, sent as `readIntervalMs`; both
+/// runners refuse a value outside 1 to 1000.
+pub const TYPED_READ_REST_MS: u64 = 100;
+
+/// One delete key on iOS: the runner sends them at 200 a second.
+pub const IOS_DELETE_KEY_MS: u64 = 5;
+
+/// `/clear-text`'s own waits on Android: the focus, two runs of delete
+/// keys and the reads of the cleared field.
+pub const CLEAR_TEXT_OWN_MS: u64 =
+    ANDROID_FOCUS_SETTLE_MS + CLEAR_RUNS * ANDROID_DELETE_KEYS_MS + CLEAR_BOUND_MS;
+
 /// How long the iOS runner's HTTP server lets any handler run before it
 /// answers 500 in the handler's place. It is not a second clock: the host
 /// decides how long to wait, and this only has to outlast every such wait.
@@ -213,14 +244,17 @@ pub const ROUTES: &[Route] = &[
     // before the key, then the 2 s back settle.
     r("/back", ms(20_500), ms(3_500), true).looks(2),
     r("/hide-keyboard", REQ, ms(2_500), true).looks(1),
-    r("/input-text", REQ, REQ, false).looks(2),
-    // iOS: one automation stall and every key at the request's pace.
+    // Android: the focus wait, the chunks' read-backs and the reads after
+    // the keys.
+    r("/input-text", REQ, REQ, false).looks(3),
+    // iOS: one automation stall, every key at the request's pace, the
+    // clear's bound and the read's bound.
     r("/fill", REQ, NONE, true),
-    r("/clear", ms(0), NONE, true),
-    // Android: 6 s for focus, a 0.5 s idle wait, the delete keys (sent in
-    // batches, each started only while the route's limit lasts) and 2 s for
-    // the field to empty.
-    r("/clear-text", NONE, ms(11_000), false).looks(2),
+    // iOS: the focus bound, two runs of delete keys and the clear's bound.
+    r("/clear", REQ, NONE, true),
+    // Android: the focus wait, two runs of delete keys, the reads of the
+    // cleared field, and one look past each of its two polls.
+    r("/clear-text", NONE, ms(CLEAR_TEXT_OWN_MS), false).looks(2),
     // iOS: activate(). Android: 0.5 s idle wait and 3 s for the package to
     // come to the front.
     r("/foreground", ms(XCUI_APP_CALL_MS), ms(3_500), false).looks(1),
@@ -316,6 +350,7 @@ mod tests {
     #[test]
     fn a_route_the_request_sets_has_no_fixed_wait() {
         assert_eq!(route_wait("/input-text", false), None);
+        assert_eq!(route_wait("/clear", false), None);
         assert_eq!(route_wait("/tap-at-norm-coord", false), None);
     }
 
@@ -332,8 +367,19 @@ mod tests {
     #[test]
     fn a_fill_on_ios_is_waited_for_through_one_automation_stall() {
         // the CI run: one existence check inside /fill took 17.9 s
-        let wait = wait_for_request("/fill", crate::paced_fill_budget("", 200, false), false)
-            .expect("fits");
+        let wait = wait_for_request(
+            "/fill",
+            crate::paced_fill_budget(
+                "",
+                200,
+                false,
+                Duration::from_millis(TYPED_READ_BOUND_MS),
+                Duration::from_millis(CLEAR_BOUND_MS),
+                Duration::ZERO,
+            ),
+            false,
+        )
+        .expect("fits");
         assert!(
             wait > Duration::from_millis(17_900) + ANSWER_MARGIN,
             "{wait:?}"
@@ -376,8 +422,10 @@ mod tests {
             0usize, 1, 100, 1_000, 2_000, 2_136, 2_137, 3_000, 100_000, 10_000_000,
         ] {
             let text = "x".repeat(n);
-            match crate::input_text::input_text_wait(&text) {
-                Ok(wait) => {
+            let bounds = &crate::paced_fill::ReadBounds::OF_THE_TABLE;
+            match crate::input_text::timed(&text, bounds, Duration::ZERO) {
+                Ok(sent) => {
+                    let wait = sent.wait;
                     assert!(wait < server, "{n} characters: {wait:?}");
                     last_sent = n;
                 }
@@ -408,11 +456,13 @@ mod tests {
         // one last look just before its budget ends and finish a look later
         assert_eq!(
             android_longest("/clear-text"),
-            Some(Duration::from_millis(11_000 + 2 * ANDROID_LOOK_MS))
+            Some(Duration::from_millis(
+                CLEAR_TEXT_OWN_MS + 2 * ANDROID_LOOK_MS
+            ))
         );
         assert_eq!(
             route_wait("/clear-text", false),
-            Some(Duration::from_millis(11_000 + 2 * ANDROID_LOOK_MS) + ANSWER_MARGIN)
+            Some(Duration::from_millis(CLEAR_TEXT_OWN_MS + 2 * ANDROID_LOOK_MS) + ANSWER_MARGIN)
         );
         assert_eq!(
             android_longest("/hide-keyboard"),
@@ -423,13 +473,23 @@ mod tests {
     #[test]
     fn a_request_set_wait_on_android_adds_its_looks() {
         // the iOS side of /input-text is longer, so the Android side alone
-        let android_only = r("/input-text", NONE, REQ, false).looks(2);
+        let android_only = r("/input-text", NONE, REQ, false).looks(3);
         let from_request = Duration::from_millis(1_000);
         assert_eq!(
             longest_with(&android_only, from_request, false),
-            Some(from_request + Duration::from_millis(2 * ANDROID_LOOK_MS))
+            Some(from_request + Duration::from_millis(3 * ANDROID_LOOK_MS))
         );
         assert_eq!(android_longest("/input-text"), None);
+    }
+
+    #[test]
+    fn the_pause_between_reads_is_one_both_runners_take() {
+        // both runners refuse a readIntervalMs outside 1 to 1000: every fill
+        // would be a 400
+        assert!(
+            (1..=1000).contains(&TYPED_READ_REST_MS),
+            "{TYPED_READ_REST_MS}"
+        );
     }
 
     #[test]

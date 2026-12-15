@@ -59,7 +59,7 @@ pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice
 mod mouse;
 mod paced_fill;
 mod window;
-pub use paced_fill::{FILL_PACE, paced_fill_budget};
+pub use paced_fill::{FILL_PACE, clear_budget, paced_fill_budget};
 mod get;
 pub mod identity;
 mod pinch;

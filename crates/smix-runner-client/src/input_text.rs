@@ -11,30 +11,11 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{HttpRunnerClient, OkEnvelope, REQUEST_TIMEOUT, RunnerTransportError};
+use crate::paced_fill::ReadBounds;
+use crate::{HttpRunnerClient, OkEnvelope, RunnerTransportError};
 
-/// What each character adds to the budget: about twice the slowest rate
-/// measured on an idle-enough emulator, for a machine under load.
-const PER_CHARACTER: Duration = Duration::from_millis(250);
-
-/// Kept past the budget for the answer: the runner checks the budget
-/// before each `input text` it sends, so one already under way can
-/// still be finishing when the budget runs out.
-pub(crate) const ANSWER_MARGIN: Duration = Duration::from_secs(15);
-
-/// The budget sent to the runner as `budgetMs` for typing `text`.
-///
-/// Counted in characters (code points), which is what the runner cuts
-/// its chunks by.
-pub fn input_text_budget(text: &str) -> Duration {
-    let characters = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-    REQUEST_TIMEOUT.saturating_add(PER_CHARACTER.saturating_mul(characters))
-}
-
-/// How long the host waits for the answer to typing `text`.
-pub fn input_text_wait(text: &str) -> Result<Duration, RunnerTransportError> {
-    crate::route_limits::wait_for_request("/input-text", input_text_budget(text), false)
-}
+mod timed;
+pub(crate) use timed::{ANSWER_MARGIN, timed};
 
 /// Every `/input-text` body: the text, the budget, how it goes in, and
 /// the optional field target flattened in beside them.
@@ -44,6 +25,8 @@ struct Req<'a, F: Serialize> {
     #[serde(rename = "budgetMs")]
     budget_ms: u64,
     method: Method,
+    #[serde(flatten)]
+    bounds: &'a ReadBounds,
     #[serde(flatten)]
     field: F,
 }
@@ -109,7 +92,9 @@ impl HttpRunnerClient {
         method: Method,
         field: F,
     ) -> Result<(), RunnerTransportError> {
-        let budget_ms = u64::try_from(input_text_budget(text).as_millis()).unwrap_or(u64::MAX);
+        let bounds = &ReadBounds::OF_THE_TABLE;
+        let timed = timed(text, bounds, Duration::ZERO)?;
+        let budget_ms = u64::try_from(timed.budget.as_millis()).unwrap_or(u64::MAX);
         let body: Answer = self
             .json_post_within(
                 "/input-text",
@@ -117,10 +102,11 @@ impl HttpRunnerClient {
                     text,
                     budget_ms,
                     method,
+                    bounds,
                     field,
                 },
                 None,
-                input_text_wait(text)?,
+                timed.wait,
             )
             .await?;
         body.envelope.require_ok("/input-text")?;
@@ -207,37 +193,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_empty_text_gets_the_plain_request_timeout() {
-        assert_eq!(input_text_budget(""), REQUEST_TIMEOUT);
-    }
-
-    #[test]
-    fn the_budget_grows_with_every_character() {
-        // 120 characters took 11–15 s on an emulator at load 9; the old
-        // flat 15 s cut them off.
-        let budget = input_text_budget(&"x".repeat(120));
-        assert_eq!(budget, REQUEST_TIMEOUT + PER_CHARACTER * 120);
-        assert!(budget >= Duration::from_secs(40), "{budget:?}");
-    }
-
-    #[test]
-    fn characters_are_counted_not_bytes() {
-        // four two-byte characters and one four-byte one
-        assert_eq!(input_text_budget("éééé😀"), input_text_budget("abcde"));
-    }
-
-    #[test]
-    fn the_host_waits_past_the_budget_it_sends() {
-        let text = "x".repeat(120);
-        assert!(input_text_wait(&text).expect("fits") > input_text_budget(&text));
-    }
-
-    #[test]
     fn a_body_carries_the_budget_beside_the_field() {
         let body = serde_json::to_value(Req {
             text: "ab",
             budget_ms: 15_500,
             method: Method::Type,
+            bounds: &ReadBounds::OF_THE_TABLE,
             field: AtPoint {
                 focus_nx: 0.5,
                 focus_ny: 0.25,
@@ -246,7 +207,8 @@ mod tests {
         .unwrap();
         assert_eq!(
             body,
-            serde_json::json!({"text": "ab", "budgetMs": 15_500, "method": "type", "focusNx": 0.5, "focusNy": 0.25})
+            serde_json::json!({"text": "ab", "budgetMs": 15_500, "method": "type", "focusNx": 0.5, "focusNy": 0.25,
+                "readIntervalMs": 100, "readBoundMs": 3000, "clearBoundMs": 2000})
         );
     }
 
@@ -266,6 +228,7 @@ mod tests {
             text: "probe@example.test",
             budget_ms: 1,
             method: Method::SetText,
+            bounds: &ReadBounds::OF_THE_TABLE,
             field: Focused {},
         })
         .unwrap();

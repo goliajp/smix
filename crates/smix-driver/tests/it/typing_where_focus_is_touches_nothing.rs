@@ -86,9 +86,14 @@ async fn an_ios_clear_of_focus_just_sends_clear() {
         .await
         .expect("cleared");
     assert_eq!(server.1.methods(), ["POST /clear"]);
+    // the focused selector, and the bounds of the reads of the cleared field
+    use smix_runner_client::route_limits::{
+        CLEAR_BOUND_MS, TYPED_READ_BOUND_MS, TYPED_READ_REST_MS,
+    };
     assert_eq!(
         server.1.lock().expect("log")[0].1,
-        serde_json::json!({"selector": focused()})
+        serde_json::json!({"selector": focused(), "readIntervalMs": TYPED_READ_REST_MS,
+            "readBoundMs": TYPED_READ_BOUND_MS, "clearBoundMs": CLEAR_BOUND_MS})
     );
 }
 

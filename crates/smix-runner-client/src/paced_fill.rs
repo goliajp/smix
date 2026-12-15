@@ -12,6 +12,9 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::route_limits::{
+    CLEAR_BOUND_MS, CLEAR_RUNS, IOS_DELETE_KEY_MS, TYPED_READ_BOUND_MS, TYPED_READ_REST_MS,
+};
 use crate::{HttpRunnerClient, IncludeScope, RunnerKeyboardResult, RunnerTransportError, Selector};
 
 /// Keystrokes a second for a paced fill — maestro types at this rate on
@@ -27,18 +30,77 @@ const FILL_STALL: Duration = Duration::from_secs(20);
 /// `FocusArrival.fillBudget` in the runner.
 const FOCUS_WAIT: Duration = Duration::from_secs(2);
 
-/// Deletes a clear sends at most before the text: the field's own length
-/// and four more, which this side cannot know; a long field is assumed.
+/// Deletes one run of a clear sends at most: the field's own length and
+/// four more, which this side cannot know; a long field is assumed.
 const CLEAR_KEYS: u64 = 68;
 
 /// How long `/fill` may take to type `text` at `pace` keystrokes a
 /// second, clearing first when `clear_first`: the stall, the wait for
-/// focus, then every key.
-pub fn paced_fill_budget(text: &str, pace: u32, clear_first: bool) -> Duration {
+/// focus and `focus_bound` (zero when the request names no tapped element),
+/// every key, the clear's `clear_bound` when it clears, then `read_bound`.
+pub fn paced_fill_budget(
+    text: &str,
+    pace: u32,
+    clear_first: bool,
+    read_bound: Duration,
+    clear_bound: Duration,
+    focus_bound: Duration,
+) -> Duration {
     let keys = u64::try_from(text.chars().count()).unwrap_or(u64::MAX)
-        + if clear_first { CLEAR_KEYS } else { 0 };
+        + if clear_first {
+            CLEAR_RUNS * CLEAR_KEYS
+        } else {
+            0
+        };
     let per_key_ms = 1000 / u64::from(pace.max(1));
-    (FILL_STALL + FOCUS_WAIT).saturating_add(Duration::from_millis(keys.saturating_mul(per_key_ms)))
+    let cleared = if clear_first {
+        clear_bound
+    } else {
+        Duration::ZERO
+    };
+    (FILL_STALL + FOCUS_WAIT)
+        .saturating_add(focus_bound)
+        .saturating_add(Duration::from_millis(keys.saturating_mul(per_key_ms)))
+        .saturating_add(cleared)
+        .saturating_add(read_bound)
+}
+
+/// How long iOS `/clear` may take: `focus_bound` (zero when the request
+/// names no tapped element), the reads of the cleared field, and two runs
+/// of delete keys at the runner's own rate.
+pub fn clear_budget(clear_bound: Duration, focus_bound: Duration) -> Duration {
+    focus_bound
+        .saturating_add(clear_bound)
+        .saturating_add(Duration::from_millis(
+            CLEAR_RUNS * CLEAR_KEYS * IOS_DELETE_KEY_MS,
+        ))
+}
+
+/// The bounds every typed request carries, as the runners read them.
+#[derive(Serialize)]
+pub(crate) struct ReadBounds {
+    #[serde(rename = "readIntervalMs")]
+    read_interval_ms: u64,
+    #[serde(rename = "readBoundMs")]
+    read_bound_ms: u64,
+    #[serde(rename = "clearBoundMs")]
+    clear_bound_ms: u64,
+}
+
+impl ReadBounds {
+    pub(crate) const OF_THE_TABLE: ReadBounds = ReadBounds {
+        read_interval_ms: TYPED_READ_REST_MS,
+        read_bound_ms: TYPED_READ_BOUND_MS,
+        clear_bound_ms: CLEAR_BOUND_MS,
+    };
+
+    pub(crate) fn read_bound(&self) -> Duration {
+        Duration::from_millis(self.read_bound_ms)
+    }
+
+    pub(crate) fn clear_bound(&self) -> Duration {
+        Duration::from_millis(self.clear_bound_ms)
+    }
 }
 
 #[derive(Serialize)]
@@ -49,6 +111,8 @@ struct Req<'a> {
     clear_first: bool,
     #[serde(rename = "typingFrequency")]
     typing_frequency: u32,
+    #[serde(flatten)]
+    bounds: &'a ReadBounds,
 }
 
 impl HttpRunnerClient {
@@ -63,9 +127,17 @@ impl HttpRunnerClient {
         clear_first: bool,
         pace: u32,
     ) -> Result<RunnerKeyboardResult, RunnerTransportError> {
+        let bounds = &ReadBounds::OF_THE_TABLE;
         let wait = crate::route_limits::wait_for_request(
             "/fill",
-            paced_fill_budget(text, pace, clear_first),
+            paced_fill_budget(
+                text,
+                pace,
+                clear_first,
+                bounds.read_bound(),
+                bounds.clear_bound(),
+                Duration::ZERO,
+            ),
             self.auto_activate,
         )?;
         self.json_post_within(
@@ -75,6 +147,7 @@ impl HttpRunnerClient {
                 text,
                 clear_first,
                 typing_frequency: pace,
+                bounds,
             },
             include,
             wait,
@@ -87,20 +160,44 @@ impl HttpRunnerClient {
 mod tests {
     use super::*;
 
+    const READ: Duration = Duration::from_millis(TYPED_READ_BOUND_MS);
+    const CLEARED: Duration = Duration::from_millis(CLEAR_BOUND_MS);
+    const FOCUS: Duration = Duration::from_millis(crate::route_limits::ANDROID_FOCUS_SETTLE_MS);
+
     #[test]
     fn the_budget_is_the_stall_the_wait_for_focus_and_every_key_at_the_pace() {
-        // the runner looks for focus for up to 2 s before the first key
-        let before_keys = FILL_STALL + Duration::from_secs(2);
-        assert_eq!(paced_fill_budget("", FILL_PACE, false), before_keys);
+        let none = Duration::ZERO;
         assert_eq!(
-            paced_fill_budget(&"x".repeat(14), FILL_PACE, false),
-            before_keys + Duration::from_millis(1400)
+            paced_fill_budget("abc", 10, true, READ, CLEARED, none),
+            FILL_STALL
+                + FOCUS_WAIT
+                + Duration::from_millis((3 + CLEAR_RUNS * CLEAR_KEYS) * 100)
+                + CLEARED
+                + READ
         );
-        // a clear's deletes go in at the same pace
         assert_eq!(
-            paced_fill_budget("ab", FILL_PACE, true),
-            before_keys + Duration::from_millis((2 + CLEAR_KEYS) * 100)
+            paced_fill_budget("abc", 10, true, READ, CLEARED, FOCUS)
+                - paced_fill_budget("abc", 10, true, READ, CLEARED, none),
+            FOCUS
         );
+        assert_eq!(
+            paced_fill_budget("abc", 10, false, READ, CLEARED, none),
+            FILL_STALL + FOCUS_WAIT + Duration::from_millis(300) + READ
+        );
+        assert_eq!(
+            clear_budget(CLEARED, none),
+            CLEARED + Duration::from_millis(CLEAR_RUNS * CLEAR_KEYS * IOS_DELETE_KEY_MS)
+        );
+        assert_eq!(
+            clear_budget(CLEARED, FOCUS) - clear_budget(CLEARED, none),
+            FOCUS
+        );
+        // what each was before the reads after the keys and the second
+        // clear: a formula that keeps the old sum is red here
+        let before = |keys: u64| FILL_STALL + FOCUS_WAIT + Duration::from_millis(keys * 100);
+        assert!(paced_fill_budget("abc", 10, true, READ, CLEARED, none) > before(3 + CLEAR_KEYS));
+        assert!(paced_fill_budget("abc", 10, false, READ, CLEARED, none) > before(3));
+        assert!(clear_budget(CLEARED, none) > Duration::ZERO);
     }
 
     #[test]
@@ -108,7 +205,7 @@ mod tests {
         let text = "x".repeat(2000);
         crate::route_limits::wait_for_request(
             "/fill",
-            paced_fill_budget(&text, FILL_PACE, true),
+            paced_fill_budget(&text, FILL_PACE, true, READ, CLEARED, FOCUS),
             false,
         )
         .expect("2000 characters at 10 a second fit");
@@ -123,9 +220,13 @@ mod tests {
             text: "a",
             clear_first: false,
             typing_frequency: FILL_PACE,
+            bounds: &ReadBounds::OF_THE_TABLE,
         })
         .unwrap();
         // KeyboardRoute.decodeFill reads `typingFrequency`, 1...200
         assert_eq!(body["typingFrequency"], 10);
+        assert_eq!(body["readIntervalMs"], TYPED_READ_REST_MS);
+        assert_eq!(body["readBoundMs"], TYPED_READ_BOUND_MS);
+        assert_eq!(body["clearBoundMs"], CLEAR_BOUND_MS);
     }
 }

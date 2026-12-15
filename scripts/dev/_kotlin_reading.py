@@ -1,5 +1,6 @@
-"""Reading Kotlin sources as the runner-wait gate does: comments out,
-function bodies and the looks a handler can make past its budgets."""
+"""Reading Kotlin and table sources as the runner-wait gate does: comments
+out, constants resolved in file order, function bodies and the looks a
+handler can make past its budgets."""
 
 from __future__ import annotations
 
@@ -8,6 +9,26 @@ import re
 
 def code_only(text: str) -> str:
     return "\n".join(re.sub(r"//.*", "", l) for l in text.split("\n") if not l.strip().startswith("//"))
+
+
+def resolve(defs: list[tuple[str, str]], strip_long: bool) -> dict[str, int]:
+    """Each `NAME = expr` in file order → its value. An expression holds
+    digits, `_`, `*`, `+` and names defined above it; anything else, or a
+    name not defined above, is left out, so a row that uses it cannot be read."""
+    out: dict[str, int] = {}
+    for name, expr in defs:
+        expr = re.sub(r"\s+", " ", expr).strip()
+        if strip_long:
+            expr = re.sub(r"(\d)L\b", r"\1", expr)
+        resolved = re.sub(r"\b[A-Z][A-Z0-9_]*\b", lambda m: str(out.get(m.group(0), "?")), expr).replace("_", "")
+        if re.fullmatch(r"[\d\s*+]+", resolved):
+            out[name] = eval(resolved)  # digits, * and + only, checked above
+    return out
+
+
+def kotlin_consts(text: str) -> dict[str, int]:
+    """Every `const val NAME = expr` of RouteLimits.kt, resolved in file order."""
+    return resolve(re.findall(r"\bconst val ([A-Z][A-Z0-9_]*) = ([^\n]+)", code_only(text)), True)
 
 
 def kotlin_functions(text: str) -> dict[str, str]:
@@ -58,4 +79,10 @@ def polls_in(body: str) -> int:
 
 
 def route_limits(text: str) -> dict[str, str]:
-    return {p: v.replace("_", "") for p, v in re.findall(r'"(/[^"]+)" to ([\d_]+)L', code_only(text))}
+    """Each path of `RouteLimits.MS` → its limit; an entry written as a name
+    is that name's value, and a name not defined there reads as `?`."""
+    consts = kotlin_consts(text)
+    out: dict[str, str] = {}
+    for p, v in re.findall(r'"(/[^"]+)" to ([\d_]+L|[A-Z][A-Z0-9_]*)', code_only(text)):
+        out[p] = v[:-1].replace("_", "") if v.endswith("L") else str(consts.get(v, "?"))
+    return out

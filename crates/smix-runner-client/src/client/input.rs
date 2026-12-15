@@ -99,8 +99,17 @@ impl HttpRunnerClient {
         #[derive(Serialize)]
         struct Req<'a> {
             selector: &'a Selector,
+            #[serde(flatten)]
+            bounds: &'a crate::paced_fill::ReadBounds,
         }
-        self.json_post("/clear", &Req { selector }, include).await
+        let bounds = &crate::paced_fill::ReadBounds::OF_THE_TABLE;
+        let wait = crate::route_limits::wait_for_request(
+            "/clear",
+            crate::clear_budget(bounds.clear_bound(), std::time::Duration::ZERO),
+            self.auto_activate,
+        )?;
+        self.json_post_within("/clear", &Req { selector, bounds }, include, wait)
+            .await
     }
 
     /// `POST /press-key` — press named key (Return/Tab/Delete/etc.).

@@ -200,7 +200,10 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
             "selector": {"focused": true},
             "text": "u@x.com",
             "clearFirst": true,
-            "typingFrequency": smix_runner_client::FILL_PACE
+            "typingFrequency": smix_runner_client::FILL_PACE,
+            "readIntervalMs": smix_runner_client::route_limits::TYPED_READ_REST_MS,
+            "readBoundMs": smix_runner_client::route_limits::TYPED_READ_BOUND_MS,
+            "clearBoundMs": smix_runner_client::route_limits::CLEAR_BOUND_MS
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "tree": null, "stages": null

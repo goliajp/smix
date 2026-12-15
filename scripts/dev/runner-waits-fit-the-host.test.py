@@ -95,6 +95,22 @@ RED = [
     ("a poll that waits for a state to stay, read as no poll",
      ORIENTATION, "Poll.untilItStays", "Poll.waitItStays",
      "/set-orientation: the android handler reaches 0 poll(s) and"),
+    # the parts of /clear-text's wait: a part changed on one side is named
+    # as the part and moves that side's total
+    ("a part of the host's clear-text wait that the runner does not share",
+     TABLE, "ANDROID_DELETE_KEYS_MS: u64 = 2_500", "ANDROID_DELETE_KEYS_MS: u64 = 2_000",
+     ("clear-text parts: " + TABLE + " has ANDROID_DELETE_KEYS_MS = 2000 and " + LIMITS + " has DELETE_KEYS_MS = 2500",
+      "/clear-text: android says 21000 and " + TABLE + " says 20000")),
+    ("a part of the runner's clear-text limit that the host does not share",
+     LIMITS, "const val CLEAR_RUNS = 2L", "const val CLEAR_RUNS = 1L",
+     ("clear-text parts: " + TABLE + " has CLEAR_RUNS = 2 and " + LIMITS + " has CLEAR_RUNS = 1",
+      "/clear-text: " + LIMITS + " keeps to 18500 ms")),
+    ("a table row whose wait names nothing defined",
+     TABLE, "ms(CLEAR_TEXT_OWN_MS)", "ms(NOT_A_NAME)",
+     TABLE + " could not be read"),
+    ("a part the runner no longer names",
+     LIMITS, "    const val LOOK_MS = 4_000L\n", "",
+     "clear-text parts: LOOK_MS is missing from " + LIMITS),
 ]
 
 WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
@@ -111,7 +127,7 @@ MOVES = [
 # total that leaves out a look.
 TOGETHER = [
     ("a route that drops a look it still makes",
-     [(TABLE, 'r("/clear-text", NONE, ms(11_000), false).looks(2)', 'r("/clear-text", NONE, ms(11_000), false).looks(1)'),
+     [(TABLE, 'ms(CLEAR_TEXT_OWN_MS), false).looks(2)', 'ms(CLEAR_TEXT_OWN_MS), false).looks(1)'),
       (ANDROID, "// LONGEST WAIT /clear-text: 21000 ms", "// LONGEST WAIT /clear-text: 17000 ms"),
       (LIMITS, '+ 2 * LOOK_MS', '+ 1 * LOOK_MS')],
      "/clear-text: the android handler reaches 2 poll(s) and"),
@@ -191,7 +207,7 @@ for name, edits, must in [(n, [(r, o, w)], m) for n, r, o, w, m in RED] + TOGETH
         problems.append(f"{name}: exit {rc}, wanted 1:\n{out}")
     elif "Traceback" in out:
         problems.append(f"{name}: red by crash, not by verdict:\n{out}")
-    elif must not in out:
+    elif any(m not in out for m in (must if isinstance(must, tuple) else (must,))):
         problems.append(f"{name}: red, but not for this — wanted {must!r}:\n{out}")
     shutil.rmtree(root)
 
@@ -227,9 +243,26 @@ for name, edits, want, must in TEST_ITEM_FIRST:
         problems.append(f"{name}: exit {rc}, wanted {want}" + (f" naming {must!r}" if must else "") + f":\n{out}")
     shutil.rmtree(root)
 
+# the gate itself with one pair of the clear-text parts dropped: it reads
+# four pairs and must say so
+PAIR = '    ("ANDROID_LOOK_MS", "LOOK_MS"),\n'
+gate_text = open(GATE).read()
+if gate_text.count(PAIR) != 1:
+    problems.append("a dropped clear-text pair: the case no longer applies — the LOOK_MS pair moved")
+else:
+    root = tree()
+    dropped = os.path.join(root, "gate.py")
+    open(dropped, "w").write(gate_text.replace(PAIR, ""))
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(GATE))
+    p = subprocess.run([sys.executable, dropped, "--root", root], capture_output=True, text=True, env=env)
+    out = p.stdout + p.stderr
+    if p.returncode != 1 or "Traceback" in out or "clear-text parts: 4 pairs compared, wanted 5" not in out:
+        problems.append(f"a dropped clear-text pair: exit {p.returncode}, wanted 1 naming 4 of 5 pairs:\n{out}")
+    shutil.rmtree(root)
+
 if problems:
     print("runner-waits-fit-the-host.test: FAIL")
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES) + len(TEST_ITEM_FIRST)} changes are each judged")
+print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES) + len(TEST_ITEM_FIRST) + 1} changes are each judged")

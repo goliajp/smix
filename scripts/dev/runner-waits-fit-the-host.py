@@ -32,7 +32,10 @@ This gate holds the three against each other:
   handler reaches: `Poll.until` returns only after a look begun past its
   budget, and on a loaded emulator one look has taken seconds. The runner's
   statement is the total, and so is the limit it keeps to itself
-  (`RouteLimits`), for every route that keeps one.
+  (`RouteLimits`), for every route that keeps one;
+- the parts `/clear-text`'s wait is built from are named on both sides
+  and equal pair by pair, so a part changed on one side is named as the
+  part, not only as a total that moved.
 
 A statement can still be wrong about its handler; the number is read from
 the code by a person. What this makes impossible is the host and the
@@ -49,7 +52,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_routes import android_dispatch
-from _kotlin_reading import code_only, kotlin_functions, polls_in, route_limits
+from _kotlin_reading import code_only, kotlin_consts, kotlin_functions, polls_in, resolve, route_limits
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -96,9 +99,15 @@ def ios_routes(text: str) -> set[str]:
     return found
 
 
+def table_consts(text: str) -> dict[str, int]:
+    """Every `pub const NAME: u64 = expr;` of the table, resolved in file order."""
+    code = code_only(without_test_items(text))
+    return resolve(re.findall(r"\bpub const ([A-Z][A-Z0-9_]*): u64 =\s*([^;]+);", code), False)
+
+
 def table(text: str) -> dict[str, dict]:
     """path → {"ios": "req"/ms/None, "android": …, "looks": n}."""
-    consts = {"XCUI_APP_CALL_MS": int(re.search(r"XCUI_APP_CALL_MS: u64 = ([\d_]+)", text).group(1).replace("_", ""))}
+    consts = table_consts(text)
     rows: dict[str, dict] = {}
 
     def side(expr: str) -> str | None:
@@ -110,9 +119,7 @@ def table(text: str) -> dict[str, dict]:
         m = re.fullmatch(r"ms\((.+)\)", expr)
         if not m:
             raise ValueError(f"cannot read {expr!r}")
-        inner = m.group(1)
-        for k, v in consts.items():
-            inner = inner.replace(k, str(v))
+        inner = re.sub(r"\b[A-Z][A-Z0-9_]*\b", lambda n: str(consts.get(n.group(0), "?")), m.group(1))
         inner = inner.replace("_", "")
         if not re.fullmatch(r"[\d\s*+]+", inner):
             raise ValueError(f"cannot read {expr!r}")
@@ -184,6 +191,40 @@ def android_polls(root, entries):
                     lost.append(f"android: {path} keeps the clock for {clock}")
                 clocked.add(clock)
     return out, clocked, lost
+
+
+# The parts of /clear-text's wait, each named once on each side: the host's
+# total and the runner's are built from them, so a part changed on one side
+# moves one total and is named here too.
+PARTS = [
+    ("ANDROID_FOCUS_SETTLE_MS", "FOCUS_SETTLE_MS"),
+    ("ANDROID_DELETE_KEYS_MS", "DELETE_KEYS_MS"),
+    ("CLEAR_BOUND_MS", "CLEAR_BOUND_MAX_MS"),
+    ("CLEAR_RUNS", "CLEAR_RUNS"),
+    ("ANDROID_LOOK_MS", "LOOK_MS"),
+]
+
+
+def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
+    """How many pairs were compared equal, and what differs or is missing."""
+    host, runner = table_consts(table_text), kotlin_consts(limits_text)
+    problems: list[str] = []
+    equal = 0
+    for h, k in PARTS:
+        if h not in host:
+            problems.append(f"clear-text parts: {h} is missing from {TABLE}")
+        elif k not in runner:
+            problems.append(f"clear-text parts: {k} is missing from {ROUTE_LIMITS}")
+        elif host[h] != runner[k]:
+            problems.append(
+                f"clear-text parts: {TABLE} has {h} = {host[h]} and {ROUTE_LIMITS} has {k} = {runner[k]}"
+            )
+        else:
+            equal += 1
+    # the five parts written out: a pair dropped from PARTS is a part no longer compared
+    if not problems and equal != 5:
+        problems.append(f"clear-text parts: {equal} pairs compared, wanted 5")
+    return equal, problems
 
 
 def host_calls(root: str) -> dict[str, str]:
@@ -263,6 +304,7 @@ def judge(root: str) -> list[str]:
 
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
+    problems += parts(read(root, TABLE), limits_text)[1]
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):
@@ -330,7 +372,11 @@ def main() -> int:
             print(f"  - {p}")
         return 1
     rows = table(read(args.root, TABLE))
-    print(f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table the host waits by")
+    equal, _ = parts(read(args.root, TABLE), read(args.root, ROUTE_LIMITS))
+    print(
+        f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table "
+        f"the host waits by; clear-text parts: {equal} pairs equal"
+    )
     return 0
 
 
