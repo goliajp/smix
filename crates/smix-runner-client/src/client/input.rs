@@ -125,7 +125,7 @@ impl HttpRunnerClient {
             crate::clear_budget(bounds.clear, ask.focus_bound()),
             self.auto_activate,
         )?;
-        self.json_post_within(
+        self.json_post_within_recorded(
             "/clear",
             &Req {
                 selector,
@@ -134,6 +134,7 @@ impl HttpRunnerClient {
             },
             include,
             wait,
+            secret,
         )
         .await
         .map_err(|e| without_runner_text(e, secret))

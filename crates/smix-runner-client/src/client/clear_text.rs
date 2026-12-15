@@ -65,7 +65,7 @@ impl HttpRunnerClient {
         // the focus bound sent is the wait the route has always made for
         // the focus, which the table's wait already holds
         let mut body: TypedAnswer = self
-            .json_post(
+            .json_post_within_recorded(
                 "/clear-text",
                 &Req {
                     clear_bound: bounds.clear,
@@ -73,6 +73,8 @@ impl HttpRunnerClient {
                     field,
                 },
                 None,
+                REQUEST_TIMEOUT,
+                secret,
             )
             .await
             .map_err(|e| without_runner_text(e, secret))?;

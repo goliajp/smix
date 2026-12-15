@@ -198,6 +198,11 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
                 ),
             )
         }
+        RunnerTransportError::RefusedNaming { endpoint, kind, .. }
+            if endpoint == "/input-text" && kind == crate::android_input::NO_FOCUSED_FIELD =>
+        {
+            (FailureCode::ElementNotFound, None)
+        }
         RunnerTransportError::RefusedNaming { kind, saw, .. } => (
             FailureCode::DriverError,
             Some(refusal_hint::hint(kind, saw)),

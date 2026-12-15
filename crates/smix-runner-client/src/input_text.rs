@@ -14,7 +14,7 @@ use serde::Serialize;
 use smix_runner_wire::typed::{Tapped, TypedAsk};
 
 use crate::paced_fill::ReadBounds;
-use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
+use crate::typed_answer::{AskKeys, LEFT_OUT, TypedAnswer, without_runner_text};
 use crate::{HttpRunnerClient, RunnerTransportError};
 
 mod timed;
@@ -63,18 +63,39 @@ struct AtPoint {
     focus_ny: f64,
 }
 
-/// A 500 that carries a reading (Android's answer when a chunk missed) is
-/// the runner's answer about the field; any other stays the error it was.
-fn read_in_a_500(e: RunnerTransportError) -> Result<TypedAnswer, RunnerTransportError> {
+/// Android uses status 500 for a missed chunk with a reading, and for
+/// no focused field before any typing. Keep these two answers distinct.
+fn failed_input(
+    e: RunnerTransportError,
+    secret: bool,
+) -> Result<TypedAnswer, RunnerTransportError> {
+    const NO_FOCUSED_FIELD: &str = "no_focused_field";
     if let RunnerTransportError::NonSuccessStatus {
-        status: 500, body, ..
+        status: 500,
+        body,
+        endpoint,
     } = &e
+        && endpoint == "/input-text"
         && let Ok(answer) = serde_json::from_str::<TypedAnswer>(body)
-        && answer.read()
     {
-        return Ok(answer);
+        if answer.read() {
+            return Ok(answer);
+        }
+        if answer.error.as_deref() == Some(NO_FOCUSED_FIELD)
+            && let Some(message) = answer.message
+        {
+            return Err(RunnerTransportError::RefusedNaming {
+                endpoint: endpoint.clone(),
+                kind: NO_FOCUSED_FIELD.to_string(),
+                saw: if secret {
+                    LEFT_OUT.to_string()
+                } else {
+                    message
+                },
+            });
+        }
     }
-    Err(e)
+    Err(without_runner_text(e, secret))
 }
 
 /// A set the runner did not say it did was typed. A runner older than
@@ -117,7 +138,7 @@ impl HttpRunnerClient {
         let timed = timed(text, bounds, focus)?;
         let budget_ms = u64::try_from(timed.budget.as_millis()).unwrap_or(u64::MAX);
         let sent: Result<TypedAnswer, _> = self
-            .json_post_within(
+            .json_post_within_recorded(
                 "/input-text",
                 &Req {
                     text,
@@ -129,11 +150,12 @@ impl HttpRunnerClient {
                 },
                 None,
                 timed.wait,
+                secret,
             )
             .await;
         let answer = match sent {
             Ok(answer) => answer,
-            Err(e) => return read_in_a_500(e).map_err(|e| without_runner_text(e, secret)),
+            Err(e) => return failed_input(e, secret),
         };
         if answer.ok == Some(true) {
             set_was_done(method, answer.method.as_deref())?;

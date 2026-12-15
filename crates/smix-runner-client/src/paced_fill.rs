@@ -161,7 +161,7 @@ impl HttpRunnerClient {
             ),
             self.auto_activate,
         )?;
-        self.json_post_within(
+        self.json_post_within_recorded(
             "/fill",
             &Req {
                 selector,
@@ -173,6 +173,7 @@ impl HttpRunnerClient {
             },
             include,
             wait,
+            secret,
         )
         .await
         .map_err(|e| without_runner_text(e, secret))

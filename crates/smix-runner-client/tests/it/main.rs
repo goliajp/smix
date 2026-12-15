@@ -16,6 +16,7 @@ mod an_older_host_reads_the_new_bodies;
 mod coordinate_space_is_optional;
 mod plain_runner;
 mod screenshot_route;
+mod secret_input_history;
 mod the_keyboard_beside_the_probe;
 mod the_keyboard_state_is_read_or_absent;
 mod wire;

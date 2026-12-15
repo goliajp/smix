@@ -134,7 +134,7 @@ pub const LEFT_OUT: &str = "what the runner said is left out, since the text typ
 
 /// The refusals a runner gives before any key is sent. They say what held
 /// the focus or which route is missing, and quote no field.
-const BEFORE_ANY_KEY: [&str; 3] = ["not_found", "no_focused_field", "not_implemented"];
+const BEFORE_ANY_KEY: [&str; 2] = ["not_found", "not_implemented"];
 
 /// `e` for a text declared a secret, without the runner's own sentences: a
 /// runner older than `secret` quotes the text and what the field held, and
@@ -150,6 +150,15 @@ pub(crate) fn without_runner_text(e: RunnerTransportError, secret: bool) -> Runn
             endpoint,
             status,
             body: word_and_counts(body),
+        },
+        RunnerTransportError::AppUnavailable {
+            endpoint, category, ..
+        } if secret => RunnerTransportError::AppUnavailable {
+            endpoint,
+            target: None,
+            reason: category.clone(),
+            category,
+            hint: None,
         },
         other => other,
     }

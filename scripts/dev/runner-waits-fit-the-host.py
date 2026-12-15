@@ -243,8 +243,8 @@ def host_calls(root: str) -> dict[str, str]:
 def sent_with_its_own_wait(path: str, text: str) -> bool:
     for m in re.finditer(re.escape(f'"{path}"'), text):
         before = text[max(0, m.start() - 200) : m.start()]
-        call = re.findall(r"\.(json_post_within|json_post|json_get|send_with_retry)\s*\(", before)
-        if call and call[-1] == "json_post_within":
+        call = re.findall(r"\.(json_post_within(?:_recorded)?|json_post|json_get|send_with_retry)\s*\(", before)
+        if call and call[-1] in ("json_post_within", "json_post_within_recorded"):
             return True
     return False
 

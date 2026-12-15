@@ -308,54 +308,6 @@ impl HttpRunnerClient {
         Ok(bytes.to_vec())
     }
 
-    pub(crate) async fn json_post<B: Serialize, T: for<'de> Deserialize<'de>>(
-        &self,
-        endpoint: &str,
-        body: &B,
-        include: Option<IncludeScope>,
-    ) -> Result<T, RunnerTransportError> {
-        self.json_post_within(endpoint, body, include, REQUEST_TIMEOUT)
-            .await
-    }
-
-    /// [`Self::json_post`] for a request that may take longer than
-    /// [`REQUEST_TIMEOUT`].
-    pub(crate) async fn json_post_within<B: Serialize, T: for<'de> Deserialize<'de>>(
-        &self,
-        endpoint: &str,
-        body: &B,
-        include: Option<IncludeScope>,
-        timeout: Duration,
-    ) -> Result<T, RunnerTransportError> {
-        let url = self.url(endpoint, include);
-        let res = self
-            .send_with_retry(endpoint, Replay::ActsOnDevice, |c| {
-                self.apply_context(c.post(&url).json(body).timeout(timeout))
-            })
-            .await?;
-        let status = res.status();
-        if !status.is_success() {
-            let body = self.body_of(endpoint, res).await?;
-            let err = classify_error_body(endpoint, status.as_u16(), &body);
-            self.record_outcome(endpoint, false, &err.to_string());
-            return Err(err);
-        }
-        match res.json::<T>().await {
-            Ok(v) => {
-                self.record_outcome(endpoint, true, "");
-                Ok(v)
-            }
-            Err(source) => {
-                let err = RunnerTransportError::NonJsonBody {
-                    endpoint: endpoint.to_string(),
-                    source,
-                };
-                self.record_outcome(endpoint, false, &err.to_string());
-                Err(err)
-            }
-        }
-    }
-
     // ---- public methods (mirrors TS RunnerClient surface) ----
 
     /// `GET /display` — the screen's size in pixels and how many of those

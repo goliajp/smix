@@ -9,11 +9,48 @@ use std::time::Duration;
 use smix_driver::binding::{BindingDriver, RunnerTransportError};
 use smix_error::{Cause, FailureCode};
 use smix_input::KeyName;
+use smix_runner_wire::typed::TypedAsk;
 
 use crate::a_route_the_runner_lacks_is_explained::apple_health;
 use crate::plain_runner::{Answer, runner};
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
+
+#[tokio::test]
+async fn input_without_a_focused_field_is_an_element_failure_without_secret_text() {
+    const PRIVATE_DIAGNOSTIC: &str = "ONLY THE FIXTURE KNOWS THIS";
+    let body = serde_json::json!({
+        "error": "no_focused_field", "windows": [], "message": PRIVATE_DIAGNOSTIC,
+    });
+    let (port, asked) = runner(
+        &[(
+            "/input-text",
+            Answer::new("500 Internal Server Error", body.to_string()),
+        )],
+        Answer::new("404 Not Found", ""),
+    );
+    let driver = BindingDriver::new(port);
+    for secret in [false, true] {
+        let ask = TypedAsk {
+            secret,
+            ..TypedAsk::default()
+        };
+        let failed = driver
+            .input_text("fixture input", &ask, Some("email"))
+            .await
+            .expect_err("no field held the keyboard focus");
+        assert_eq!(failed.code, FailureCode::ElementNotFound);
+        assert_eq!(failed.cause, FailureCode::ElementNotFound.usual_cause());
+        assert_eq!(failed.message.contains(PRIVATE_DIAGNOSTIC), !secret);
+        assert!(
+            failed
+                .hint
+                .as_ref()
+                .is_none_or(|hint| !hint.contains(PRIVATE_DIAGNOSTIC))
+        );
+    }
+    assert_eq!(asked.methods(), vec!["POST /input-text"; 2]);
+}
 
 /// A connection refused: nothing listens on port 1 of loopback.
 async fn connect_refused() -> reqwest::Error {

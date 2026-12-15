@@ -36,7 +36,7 @@ impl Entry {
 }
 
 /// What the runner calls the refusal when no editable field holds focus.
-const NO_FOCUSED_FIELD: &str = "no_focused_field";
+pub(crate) const NO_FOCUSED_FIELD: &str = "no_focused_field";
 
 /// How a fill puts its text in: what the caller asked, whether the field
 /// is emptied first, and through which entry.

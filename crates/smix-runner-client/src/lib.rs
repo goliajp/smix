@@ -82,6 +82,7 @@ mod client {
     mod clear_text;
     mod config;
     mod input;
+    mod post;
     mod record;
     pub(crate) mod scroll;
     mod session;
