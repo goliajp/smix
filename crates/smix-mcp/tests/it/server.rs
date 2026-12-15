@@ -11,16 +11,22 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_smix-mcp"));
+        command
             // nothing listens on port 1 and the only adb fails: no adb server
             // of the machine is asked, and none is started
             .env("ANDROID_ADB_SERVER_PORT", "1")
             .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
             .env_remove("ANDROID_SDK_ROOT")
             .env("SMIX_RUNNER_PORT", "1")
+            .stderr(Stdio::null());
+        Self::from_command(&mut command)
+    }
+
+    pub(super) fn from_command(command: &mut Command) -> Self {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
             .spawn()
             .expect("smix-mcp spawns");
         let stdin = child.stdin.take().expect("stdin");
@@ -32,12 +38,17 @@ impl Server {
         }
     }
 
-    pub(super) fn call(&mut self, req: serde_json::Value) -> serde_json::Value {
-        writeln!(self.stdin, "{req}").expect("write");
-        self.stdin.flush().expect("flush");
+    pub(super) fn call(&mut self, req: Value) -> Value {
+        self.call_wire(req).0
+    }
+
+    pub(super) fn call_wire(&mut self, req: Value) -> (Value, String) {
+        self.notify(req);
         let mut line = String::new();
         self.stdout.read_line(&mut line).expect("read");
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON-RPC: {line:?} ({e})"))
+        let reply =
+            serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON-RPC: {line:?} ({e})"));
+        (reply, line)
     }
 
     pub(super) fn notify(&mut self, req: serde_json::Value) {
@@ -56,7 +67,12 @@ impl Drop for Server {
 impl Server {
     pub(super) fn initialized() -> Self {
         let mut server = Self::start();
-        let init = server.call(json!({
+        server.initialize();
+        server
+    }
+
+    pub(super) fn initialize(&mut self) {
+        let init = self.call(json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
                 "protocolVersion": "2024-11-05",
@@ -65,10 +81,9 @@ impl Server {
             }
         }));
         assert!(init.get("result").is_some(), "no handshake: {init}");
-        server.notify(json!({
+        self.notify(json!({
             "jsonrpc": "2.0", "method": "notifications/initialized"
         }));
-        server
     }
 
     pub(super) fn listed(&mut self) -> Vec<Value> {

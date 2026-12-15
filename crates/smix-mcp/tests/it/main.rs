@@ -3,6 +3,7 @@ mod a_chain_has_one_walker;
 mod a_chain_is_walked_within_one_bound;
 mod a_chain_tap_then_screenshot;
 mod a_change_says_whether_it_was_read_back;
+mod a_fill_that_reads_other_text_is_an_error;
 mod a_handler_goes_through_its_row;
 mod a_key_claims_no_read_it_did_not_make;
 mod a_key_says_what_it_asks;

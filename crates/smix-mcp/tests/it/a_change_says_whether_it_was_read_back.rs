@@ -29,7 +29,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_fill",
-        reads: &["of_fill"],
+        reads: &["of_typed"],
         reasons: &[],
     },
     Changing {

@@ -102,6 +102,11 @@ struct FillParams {
     target: SelectorParams,
     /// The text to type.
     text: String,
+    /// What the field will read after typing, when it rewrites what it is given
+    /// (a phone number it formats, letters it capitalises). Without it the field must read the text typed.
+    reads: Option<String>,
+    /// The text is a secret: results and errors give lengths only, never what the field reads.
+    secret: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

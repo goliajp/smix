@@ -218,11 +218,8 @@ crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(
 crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	The key has no readable focus result on this platform.
 crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	the touch missed: {what}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	The landing check could not establish where the touch landed.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	return Self::unread(format!("the field could not be read after the fill: {e}"));	the field could not be read after the fill: {e}
-crates/smix-mcp/src/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(0)	return Unverified::as_it_ended(	the field reads back its placeholder, as an empty field does, where {typed_len} were typed
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread("the field has no value in the tree to read back"),	the field has no value in the tree to read back
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Self::unread(format!(	the field shows its value masked ({read_len} characters, {typed_len} typed), so the text cannot be compared
-crates/smix-mcp/src/read_back.rs	as-ended	by-ending	code:AssertionFailed	ReadValue::chars(read_len)	Unverified::as_it_ended(	the field reads back {read_len} characters that are not the ones typed, or where {typed_len} were typed
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	The field still changed at the bound and the last two readings are known.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	The runner did not report a judgeable reading of the field.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(Err(e), _) => Self::unread(format!(	the simulator's running apps could not be read: {e}
 crates/smix-mcp/src/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	(Ok(false), true) => Self::differs(	{bundle} is not among the simulator's running apps after the launch
 crates/smix-mcp/src/read_back.rs	differs	D	device	ReadValue::flag(true)	(Ok(true), false) => Self::differs(	{bundle} is still among the simulator's running apps

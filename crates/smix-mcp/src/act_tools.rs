@@ -1,6 +1,6 @@
 use crate::*;
 use smix_mcp::read_again;
-use smix_mcp::read_back::{self, FieldRead, ReadBack};
+use smix_mcp::read_back::{self, ReadBack};
 use smix_mcp::{bounded, key_report, timeout};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
@@ -43,7 +43,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards, for up to 3 s while it shows other text: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Fails when the field, read after typing, holds other text than was typed at two reads in a row: the error says what a plain field reads, and only the length for a field that masks or when secret is true. reads names what a field that rewrites its input will hold. verified: false means the field could not be read, not that it is wrong. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -77,34 +77,19 @@ impl SmixMcpService {
         }
         let look = timeout::FILL.bound(params.target.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        bounded::fill(&app, &sel, &params.text, look)
+        let ask = smix_sdk::TypedAsk {
+            reads: params.reads,
+            secret: params.secret.unwrap_or_default(),
+        };
+        let read = bounded::fill(&app, &sel, &params.text, &ask, look)
             .await
             .map_err(bounded::Failed::into_error)?;
-        let field = || async {
-            match app.find_one(&sel).await {
-                Ok(Some(field)) => Ok(FieldRead {
-                    value: field.value,
-                    placeholder: field.placeholder_value,
-                }),
-                Ok(None) => Err("no element answers to that selector any more".to_string()),
-                Err(e) => Err(e.message),
-            }
-        };
-        let (read, took) =
-            smix_sdk::looked::apart(read_again::after_a_fill(&params.text, field).await);
-        // The value never comes back out — see `cmd_fill` in smix-cli
-        // for why the length is the whole confirmation. This surface is
-        // the more exposed of the two: an MCP result is written into the
-        // conversation by construction.
         let said = format!(
             "filled {} ({} chars)",
             smix_selector::describe_selector(&sel),
             params.text.chars().count()
         );
-        Ok(tap_report::acted(
-            said,
-            &ReadBack::of_fill(&params.text, read).looked(took),
-        ))
+        Ok(tap_report::acted(said, &ReadBack::of_typed(&read)))
     }
 
     #[tool(
