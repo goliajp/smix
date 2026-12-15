@@ -13,7 +13,8 @@ line, and it had been sitting in the tree for days.
 
 This asks the cheap question early: does each fuzz crate typecheck? No
 nightly, no sanitizer, no corpus. It does not replace the fuzz smoke --
-that one runs them.
+that one runs them. The check uses the recorded lockfiles so it cannot
+rewrite a stale one before the lockfile gate reads it.
 
 Every fuzz crate is its own workspace with its own target directory, so
 left alone each one compiles libfuzzer-sys, serde and the rest of its
@@ -58,7 +59,7 @@ problems: list[str] = []
 for manifest in manifests:
     rel = os.path.relpath(manifest, ROOT)
     proc = subprocess.run(
-        ["cargo", "check", "--manifest-path", manifest, "--message-format", "short"],
+        ["cargo", "check", "--locked", "--manifest-path", manifest, "--message-format", "short"],
         cwd=ROOT,
         env=env,
         capture_output=True,
