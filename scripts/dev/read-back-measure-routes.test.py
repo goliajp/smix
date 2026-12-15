@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""The route measurements read a value turning back, and say when they cannot.
+"""Read values turning back, and report controls that cannot be judged.
 
-`measure_routes_a` (scripts/dev/lib/read-back-measure-routes.sh) and
-`measure_routes_b` (read-back-measure-routes-b.sh) are each driven for one round against stand-in `adb`, `smix` and `curl` written into a
-temporary directory; no device, emulator or network is asked. In one world
-the device turns every value back a moment after the command's answer, and
-the readings say so; in a world whose reads never change, the controls (the
-script turning the value back itself) are not seen and each route prints
-MEASURE-UNJUDGED. Every adb call names the job's serial.
+Both route measurements use temporary adb, smix and curl stand-ins. The
+bouncing world turns values back. The deaf world cannot see the controls.
+Every adb call names the test's serial.
 """
 
 import os
@@ -49,11 +45,10 @@ turns=300
 [ ! -e "$W/early" ] || turns=-1
 """
 
-# the M3-4 and M3-5 reads share the fixture's clock, which advances only between reads
-FIELD_TIME = r"""eval "kept_$(declare -f m3_clear)"
-eval "kept_$(declare -f m3_input)"
-eval "kept_$(declare -f now_ms)"
-eval "kept_$(declare -f pause_ms)"
+# the field and window-size watches share the fixture's clock, advanced between reads
+FIELD_TIME = r"""for fn in m3_clear m3_input m3_size resize_back now_ms pause_ms; do
+  eval "kept_$(declare -f "$fn")"
+done
 now_ms() {
   local current
   if [ -n "${FIELD_CLOCK:-}" ]; then
@@ -71,20 +66,21 @@ pause_ms() {
   fi
 }
 with_field_clock() {
-  local measure="$1" at
+  local measure="$1" at previous=0
   shift
   at="$(now_ms)"
-  local -x FIELD_CLOCK="$W/field-clock" FIELD_ROUND="$1"
-  printf '%s\n' "$at" > "$FIELD_CLOCK"
+  local -x FIELD_CLOCK="$W/$measure-clock" FIELD_ROUND="$1"
+  [ ! -e "$FIELD_CLOCK" ] || IFS= read -r previous < "$FIELD_CLOCK"
+  printf '%s\n' "$((at > previous ? at : previous))" > "$FIELD_CLOCK"
   "$measure" "$@"
 }
 m3_clear() { with_field_clock kept_m3_clear "$@"; }
 m3_input() { with_field_clock kept_m3_input "$@"; }
+m3_size() { with_field_clock kept_m3_size "$@"; }
+resize_back() { local -x FIELD_RESTORE=1; kept_resize_back "$@"; }
 """
 
-# the world: files in $W. `front` is the resumed package and the time it
-# came forward, `kbd` the keyboard and the time it changed; in the bouncing
-# world a hand-over launch and a hidden keyboard turn back after 300 ms
+# `front` and `kbd` record the state and when it changed; both turn back after 300 ms in the bouncing world
 ADB = r"""#!/bin/sh
 echo "$*" >> "$W/adb.log"
 . "$W/world.sh"
@@ -134,7 +130,9 @@ case "$*" in
     else fset fixture_rw_delayed "${old:-_}" "$t" "$d"; fi ;;
   "window-size "*)
     if [ "$WORLD" = deaf ]; then echo '{"ok":false,"code":"not_a_desktop_window"}'; exit 1; fi
-    fset bounds "bounds=[0,0][${2%x*},${2#*x}]" "bounds=[0,0][1080,2400]" "$turns" ;;
+    back="bounds=[0,0][1080,2400]"
+    [ "${FIELD_ROUND:-} ${FIELD_RESTORE:-}" != "control " ] || back=-
+    fset bounds "bounds=[0,0][${2%x*},${2#*x}]" "$back" "$turns" ;;
   "tap id:fixture_hand_over_next_launch"*) touch "$W/mark" ;;
   "sim launch"* | "run "*)
     over=0; [ -e "$W/mark" ] && over=1; rm -f "$W/mark"
@@ -350,9 +348,10 @@ def stops_answering() -> None:
         assert n > 0 and got == [want], (fn, n, c, got, out.stdout[-2000:])
 
 
-def a_field_control_only_turns_back_when_it_is_restored() -> None:
+def a_control_only_turns_back_when_it_is_restored() -> None:
     for rid, turn, measure, first in (("M3-4", "hold_now", "m3_clear", "<empty>"),
-                                      ("M3-5", "type_q", "m3_input", "ABCCONTROL")):
+                                      ("M3-5", "type_q", "m3_input", "ABCCONTROL"),
+                                      ("M3-6", "resize_back", "m3_size", "bounds=[0,0][800,600]")):
         out, _ = drive("bounce", f"routes_up\n{turn}() {{ :; }}\nm3_route {rid} {turn} {measure}")
         control = lines(out, f"MEASURE {rid} run=")
         assert len(control) == 1 and " run=control " in control[0], out.stdout
@@ -377,7 +376,7 @@ def main() -> int:
         ]
         for check in [pool.submit(c) for c in (tallied, undone_before_the_first_read, an_answer_that_claims_nothing,
                                                rounds_no_read_gave_a_value, each_keyboard_round_says_where_it_started,
-                                               stops_answering, a_field_control_only_turns_back_when_it_is_restored)]:
+                                               stops_answering, a_control_only_turns_back_when_it_is_restored)]:
             check.result()
     out, calls = worlds[0].result()
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
@@ -452,6 +451,7 @@ def main() -> int:
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
     assert " first=<empty> asked=<empty> asked_ms=0 left_ms=300 " in lines(out, "MEASURE M3-4 run=1 ")[0], out.stdout
     assert " first=ABC1 asked=ABC1 asked_ms=0 left_ms=300 " in lines(out, "MEASURE M3-5 run=1 ")[0], out.stdout
+    assert " first=bounds=[0,0][700,500] asked=bounds=[0,0][700,500] asked_ms=0 left_ms=300 " in lines(out, "MEASURE M3-6 run=1 ")[0], out.stdout
     late = lines(out, "MEASURE M4 field=late ")
     # one run at each of the six delays, each arriving no sooner than its
     # delay: both count from the moment the fill was asked, and a read is
