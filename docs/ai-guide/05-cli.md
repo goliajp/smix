@@ -1557,7 +1557,14 @@ keeps who booted each one, who may shut it down and its PIN. In two places:
 - `smix runner up`, `smix run` and the MCP server's `smix_use` refuse a
   running simulator or emulator that smix neither booted nor was told to take
   on, which also catches a device a script started where no hook could see
-  it. `smix sim list` and `smix doctor` name such devices.
+  it. `smix sim list` and `smix doctor` name such devices. When
+  `xcrun simctl list devices` fails, a simulator smix neither booted nor was
+  told to take on cannot be told apart from one that is off, so `smix run` and
+  `smix runner up` refuse it, exit 1 with `cause: "host"`, and `smix capsule up`
+  exits 1 before it starts a runner or a capture. A UDID nobody registered is
+  then said as one simctl did not list, `cause: "host"`, where it used to say
+  simctl does not know it (`cause: "flow"`). An emulator or a phone is not refused for
+  it: simctl is not asked about them.
 
 The ways past are explicit, and written to `fence-exceptions.jsonl` in the
 machine directory: `smix lease claim --device <DEVICE> --reason "<why>"` takes on a
@@ -1932,6 +1939,9 @@ it. The sidecar is `smix runner supervise --runner-port <port>`: it finds
 the runner it watches by port, so two supervised runners in one checkout
 each watch their own. Port comes from `--runner-port`, else the alias's `runnerPort` in
 the registry, else 22087.
+
+`capsule up` on a simulator while `xcrun simctl list devices` fails exits 1
+with `cause: "host"` before it starts anything, and leaves nothing.
 
 A failure of `runner up` on iOS, of `capsule up` or of `runner cycle`
 after the command started something ends with a line saying what it
@@ -2412,7 +2422,10 @@ when it cannot be run, are each named on stderr, and so is an `adb devices`
 that failed or did not answer in 30 s, or an `xcrun simctl list devices`
 that failed, since which emulators or simulators run and what memory they
 hold is then not known (with `--device`, only the list that device would be
-in); a Mac or Linux host with no `xcrun`, or no adb, has none of that kind.
+in). A Linux host has no simulators and a machine with no adb has no
+Android devices; a Mac with only the Command Line Tools has an `xcrun` whose
+`simctl` exits 72, which is a list that failed, so `status` there exits 1 even
+for someone who drives only Android devices.
 `ok` is then `false` and
 the exit code 1. With `--json` each is one `{ "cause", "message" }` in
 `unreadable`, a list that is `[]` when everything was read; all of them

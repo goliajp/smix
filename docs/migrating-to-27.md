@@ -744,6 +744,17 @@ simulators. In 27:
 - `smix doctor` still exits 0; its `device` check is `skipped` and
   `next.command` is `xcrun simctl list devices`
 - `smix capsule up` exits 1 before it starts a runner or a capture
+- A command naming a simulator UDID nobody registered says simctl did not
+  list it, `cause: "host"`, where it said simctl does not know it, `cause: "flow"`
+- On a Mac with only the Command Line Tools, `xcrun` is there and
+  `xcrun simctl` exits 72: that is a list that failed, so `smix status` exits
+  1 with `ok: false` even for someone who drives only Android devices.
+  Installing Xcode, or `xcode-select` pointing at it, ends it
+
+An adb that cannot be started at all (permission denied when smix runs it)
+is a list that failed too: `smix sim list`, `smix status` and `smix runner up`
+on an Android device exit 1 with `cause: "host"`, where 26 said there were no
+devices. A machine with no adb on it still has no Android devices.
 
 ### `sim log` on a phone
 
