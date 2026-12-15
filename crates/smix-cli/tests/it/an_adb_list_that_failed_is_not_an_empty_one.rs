@@ -35,10 +35,36 @@ fn every_command_that_needs_the_list_fails_as_the_host_s() {
         &["sim", "resolve", "--device", "pixel"],
         &["sim", "shutdown", "--device", "pixel"],
         &["sim", "terminate", "--app", APP, "--device", "pixel"],
-        &["runner", "up", "--app", APP, "--device", EMULATOR],
-        &["runner", "up", "--app", APP, "--device", "pixel"],
+        &[
+            "runner",
+            "up",
+            "--app",
+            APP,
+            "--device",
+            EMULATOR,
+            "--runner-port",
+            "9",
+        ],
+        &[
+            "runner",
+            "up",
+            "--app",
+            APP,
+            "--device",
+            "pixel",
+            "--runner-port",
+            "9",
+        ],
         // nobody registered it: what it is, is adb's to say
-        &["tap", "--id", "made-up", "--device", "emulator-5994"],
+        &[
+            "tap",
+            "--id",
+            "made-up",
+            "--device",
+            "emulator-5994",
+            "--runner-port",
+            "9",
+        ],
     ];
     let mut ran = 0;
     for command in commands {
@@ -67,7 +93,16 @@ fn a_verb_on_an_alias_whose_serial_was_not_read_dials_nothing() {
     let registered = host.run(&register);
     assert_eq!(registered.status.code(), Some(0), "{}", text(&registered));
     host.adb(FAILS);
-    let out = host.run(&["tap", "--id", "made-up", "--device", "pixel", "--json"]);
+    let out = host.run(&[
+        "tap",
+        "--id",
+        "made-up",
+        "--device",
+        "pixel",
+        "--json",
+        "--runner-port",
+        "9",
+    ]);
     is_the_host_s(&out, "tap --json", WORDS);
 }
 
@@ -102,7 +137,7 @@ fn status_fails_and_doctor_calls_the_running_devices_not_read() {
         "{why}"
     );
 
-    let out = host.run(&["doctor", "--json"]);
+    let out = host.run(&["doctor", "--json", "--runner-port", "9"]);
     let said = object(&out, "doctor --json");
     let check = outside_smix(&said);
     assert_eq!(check["status"], "skipped", "{said}");

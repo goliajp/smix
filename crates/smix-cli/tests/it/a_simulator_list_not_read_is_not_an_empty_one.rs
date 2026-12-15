@@ -81,7 +81,7 @@ fn status_of_one_device_says_it_only_for_a_simulator() {
 #[test]
 fn doctor_counts_no_simulators_it_did_not_read() {
     let host = host("simctl-doctor");
-    let out = host.run(&["doctor", "--json"]);
+    let out = host.run(&["doctor", "--json", "--runner-port", "9"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let said = object(&out, "doctor --json");
     assert_eq!(said["ready"], false, "{said}");
