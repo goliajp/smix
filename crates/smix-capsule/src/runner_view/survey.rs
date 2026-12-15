@@ -3,7 +3,7 @@
 use super::Listener;
 use super::session::{Candidate, Processes, Record, Runner};
 use smix_lease::procinfo;
-use smix_lease::store::{self, LeaseDir};
+use smix_lease::store;
 
 /// Every smix runner socket this machine is holding open.
 ///
@@ -209,8 +209,7 @@ fn app_start(pid: u32) -> Result<Option<i64>, String> {
 /// The runners the ledger of `device` records, or why they were not read.
 fn recorded(device: &str) -> Result<Vec<Record>, String> {
     let unread = |e| format!("the device ledger of {device} was not read: {e}");
-    let leases = LeaseDir::machine()
-        .ok_or_else(|| unread("neither HOME nor XDG_DATA_HOME is set".to_string()))?;
+    let leases = crate::runner::machine_leases().map_err(unread)?;
     let mut out = Vec::new();
     for id in leases.device_ids().map_err(|e| unread(e.to_string()))? {
         if !id.eq_ignore_ascii_case(device) {
