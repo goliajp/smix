@@ -89,12 +89,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Err(e) if e.code != FailureCode::ElementNotFound => Err(RunError::Sdk(e)),
                 Err(_) => {
                     if optional {
-                        Ok(RunStepReport::Skipped {
-                            reason: format!(
-                                "optional tapOn anchored: anchor not found ({})",
-                                smix_sdk::describe_selector(anchor)
-                            ),
-                        })
+                        Ok(RunStepReport::skipped(format!(
+                            "optional tapOn anchored: anchor not found ({})",
+                            smix_sdk::describe_selector(anchor)
+                        )))
                     } else {
                         Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                             code: Some(FailureCode::ElementNotFound),
@@ -136,11 +134,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 None => {
                     if optional {
-                        Ok(RunStepReport::Skipped {
-                            reason: format!(
-                                "optional tapOn ocrText: OCR found no match for \"{ocr_text}\" (locales={effective_locales:?})"
-                            ),
-                        })
+                        Ok(RunStepReport::skipped(format!(
+                            "optional tapOn ocrText: OCR found no match for \"{ocr_text}\" (locales={effective_locales:?})"
+                        )))
                     } else {
                         Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                             code: Some(FailureCode::ElementNotFound),
@@ -180,12 +176,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             return match self.app.tap_xcui(id).await {
                 Ok(()) => Ok(RunStepReport::Ok),
                 Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::Skipped {
-                        reason: format!(
-                            "optional tapOn (modal-dismiss tap_xcui): element not found ({}); skipped",
-                            smix_sdk::describe_selector(selector)
-                        ),
-                    })
+                    Ok(RunStepReport::skipped(format!(
+                        "optional tapOn (modal-dismiss tap_xcui): element not found ({}); skipped",
+                        smix_sdk::describe_selector(selector)
+                    )))
                 }
                 Err(e) => Err(RunError::Sdk(e)),
             };
@@ -205,12 +199,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             return match self.app.tap_xcui(id).await {
                 Ok(()) => Ok(RunStepReport::Ok),
                 Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::Skipped {
-                        reason: format!(
-                            "optional tapOn (nav-tab tap_xcui): element not found ({}); skipped",
-                            smix_sdk::describe_selector(selector)
-                        ),
-                    })
+                    Ok(RunStepReport::skipped(format!(
+                        "optional tapOn (nav-tab tap_xcui): element not found ({}); skipped",
+                        smix_sdk::describe_selector(selector)
+                    )))
                 }
                 Err(e) => Err(RunError::Sdk(e)),
             };
@@ -219,12 +211,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         match result {
             Ok(()) => Ok(RunStepReport::Ok),
             Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                Ok(RunStepReport::Skipped {
-                    reason: format!(
-                        "optional tapOn: element not found ({}); skipped",
-                        smix_sdk::describe_selector(selector)
-                    ),
-                })
+                Ok(RunStepReport::skipped(format!(
+                    "optional tapOn: element not found ({}); skipped",
+                    smix_sdk::describe_selector(selector)
+                )))
             }
             Err(e) => Err(RunError::Sdk(e)),
         }
@@ -347,7 +337,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         pass,
                     }));
                 }
-                Ok(RunStepReport::Skipped { reason }) => self.trace.push(format!(
+                Ok(RunStepReport::Skipped { reason, .. }) => self.trace.push(format!(
                     "fallback[{i}] {said} MISS: {}",
                     fallback_report::layer_miss(&reason)
                 )),
@@ -359,7 +349,11 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                     ))
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
-                Ok(RunStepReport::Set(_) | RunStepReport::ExpandedSubflow { .. }) => self
+                Ok(
+                    RunStepReport::Set(_)
+                    | RunStepReport::Typed(_)
+                    | RunStepReport::ExpandedSubflow { .. },
+                ) => self
                     .trace
                     .push(format!("fallback[{i}] {said} unexpected report")),
             }
@@ -384,12 +378,10 @@ fn chain_missed(
         smix_sdk::target_looked::for_how_long(bound)
     );
     if optional {
-        return Ok(RunStepReport::Skipped {
-            reason: format!(
-                "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
-                trace.join("; ")
-            ),
-        });
+        return Ok(RunStepReport::skipped(format!(
+            "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
+            trace.join("; ")
+        )));
     }
     Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),

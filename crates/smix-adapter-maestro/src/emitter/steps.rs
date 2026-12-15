@@ -71,18 +71,6 @@ pub(super) fn emit_touch_step(step: &Step) -> Result<Value, EmitError> {
 
 pub(super) fn emit_input_step(step: &Step) -> Result<Value, EmitError> {
     match step {
-        Step::InputText(s) => Ok(single("inputText", Value::String(s.clone()))),
-        Step::InputTextInto(crate::InputTextIntoArgs { selector, text }) => {
-            let id = match selector {
-                Selector::Id { id, modifiers } if is_default_modifiers(modifiers) => id.clone(),
-                _ => return Err(EmitError::Unsupported { verb: "inputText" }),
-            };
-            let mut inner = Mapping::new();
-            inner.insert(Value::String("id".into()), Value::String(id));
-            inner.insert(Value::String("text".into()), Value::String(text.clone()));
-            Ok(single("inputText", Value::Mapping(inner)))
-        }
-        Step::SetText(..) => Err(EmitError::Unsupported { verb: "inputText" }),
         Step::Back(opts) if opts.is_default() => Ok(Value::String("back".into())),
         Step::Back(opts) => {
             let mut inner = Mapping::new();

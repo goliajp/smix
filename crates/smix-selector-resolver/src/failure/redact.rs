@@ -19,7 +19,7 @@ impl ExpectationFailure {
             return self;
         }
         if let Some(typed) = self.typed.take() {
-            let typed = if typed_holds(&typed, secret) {
+            let typed = if typed_holds_secret(&typed, secret) {
                 let mut unsaid = texts_of(&typed);
                 unsaid.push(secret.to_lowercase());
                 self.suggestions.retain(|s| {
@@ -78,9 +78,13 @@ impl ExpectationFailure {
     }
 }
 
-/// A text of the reading holds the secret in any case, or is a piece of
-/// it at least three characters long.
-fn typed_holds(typed: &TypedRead, secret: &str) -> bool {
+/// Whether a reading contains the secret in any case, or a piece of it
+/// at least three characters long.
+#[must_use]
+pub fn typed_holds_secret(typed: &TypedRead, secret: &str) -> bool {
+    if secret.is_empty() {
+        return false;
+    }
     let secret = secret.to_lowercase();
     texts_of(typed)
         .iter()

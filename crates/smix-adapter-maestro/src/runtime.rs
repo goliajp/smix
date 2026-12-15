@@ -170,6 +170,7 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// typed in one step can surface in another: a keyboard's suggestion
     /// strip showed the last piece of a typed password.
     secrets: Vec<String>,
+    typing_warnings: Vec<String>,
     /// What `setEnvironment` changed; see `environment`.
     environment: environment::EnvState,
     /// Env store used by the expression engine for bare `${NAME}`
@@ -348,6 +349,7 @@ fn block_outcome(
                     label_suffix(opts),
                     f.message
                 ),
+                typed: f.typed,
             })
         }
         other => other,

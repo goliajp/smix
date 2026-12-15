@@ -212,7 +212,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     cmd
                 );
                 warnings.push(reason.clone());
-                return Ok(RunStepReport::Skipped { reason });
+                return Ok(RunStepReport::skipped(reason));
             }
             Err(other) => return Err(RunError::Parse(other)),
         };
@@ -329,12 +329,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 if let Some(c) = when {
                     let (holds, checked) = self.evaluate_condition(c).await?;
                     if !holds {
-                        return Ok(RunStepReport::Skipped {
-                            reason: format!(
-                                "{}: {checked}",
-                                opts.label.clone().unwrap_or_else(|| "runScript".into())
-                            ),
-                        });
+                        return Ok(RunStepReport::skipped(format!(
+                            "{}: {checked}",
+                            opts.label.clone().unwrap_or_else(|| "runScript".into())
+                        )));
                     }
                 }
                 // `env` is carried by the step and read by nothing yet:
@@ -380,7 +378,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         steps.len(),
                         if steps.len() == 1 { "" } else { "s" }
                     );
-                    return Ok(RunStepReport::Skipped { reason });
+                    return Ok(RunStepReport::skipped(reason));
                 }
                 let outer = self.enter_env(env)?;
                 let result = Box::pin(self.run_steps_inner(steps, warnings)).await;
@@ -400,7 +398,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         "runFlow{} {gate}; skipped subflow {file}",
                         label_suffix(opts)
                     );
-                    return Ok(RunStepReport::Skipped { reason });
+                    return Ok(RunStepReport::skipped(reason));
                 }
                 let outer = self.enter_env(env)?;
                 let result = self.expand_subflow(file, warnings).await;

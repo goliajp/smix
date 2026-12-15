@@ -199,7 +199,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         let reason =
                             "stopApp with no last_bundle and empty flow appId; skipped".to_string();
                         warnings.push(reason.clone());
-                        Ok(RunStepReport::Skipped { reason })
+                        Ok(RunStepReport::skipped(reason))
                     }
                 }
             }
@@ -358,7 +358,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     let reason = "clearKeychain with no last_bundle and empty flow appId; skipped"
                         .to_string();
                     warnings.push(reason.clone());
-                    Ok(RunStepReport::Skipped { reason })
+                    Ok(RunStepReport::skipped(reason))
                 }
             },
             Step::SetPermissions(crate::SetPermissionsArgs {

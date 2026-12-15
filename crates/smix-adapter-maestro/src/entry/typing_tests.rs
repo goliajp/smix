@@ -1,0 +1,133 @@
+use super::*;
+use serde_json::{Value, json};
+use smix_sdk::{HttpRunnerClient, SimctlClient, SimctlDriver};
+
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
+mod plain_runner;
+
+fn json_answer(value: Value) -> plain_runner::Answer {
+    plain_runner::Answer::new("200 OK", value.to_string())
+}
+
+fn tree() -> Value {
+    let field = json!({
+        "identifier": "f", "label": "Field", "rawType": "textField", "role": "textField",
+        "enabled": true, "selected": false, "hasFocus": true, "visible": true,
+        "bounds": {"x": 20, "y": 30, "w": 100, "h": 40}, "children": []
+    });
+    json!({
+        "rawType": "application", "enabled": true, "selected": false, "hasFocus": false,
+        "visible": true, "bounds": {"x": 0, "y": 0, "w": 400, "h": 800}, "children": [field]
+    })
+}
+
+#[tokio::test]
+async fn a_flow_sends_its_reading_expectation_and_reports_the_drivers_failure() {
+    for (step, text, reads, read, secret) in [
+        (
+            "{ id: f, text: hello, reads: Hello }",
+            "hello",
+            "Hello",
+            "HELLO",
+            false,
+        ),
+        (
+            "{ id: f, secret: P, readsSecret: R }",
+            "hunter2",
+            "hunter-2",
+            "HUNTER2",
+            true,
+        ),
+    ] {
+        let (port, asked) = plain_runner::runner(
+            &[
+                ("/tree", json_answer(tree())),
+                (
+                    "/display",
+                    json_answer(json!({"width": 400, "height": 800, "pixelsPerPoint": 1})),
+                ),
+                (
+                    "/tap-at-norm-coord",
+                    json_answer(json!({"ok": true, "complete": true, "chain": [{
+                        "identifier": "f", "label": "Field",
+                        "frame": {"x": 20, "y": 30, "w": 100, "h": 40}
+                    }]})),
+                ),
+                (
+                    "/fill",
+                    json_answer(json!({
+                        "ok": false, "error": "text_did_not_land", "readOutcome": "differs",
+                        "masked": false, "identifiedBy": "identifier", "focusJudged": "noFocusSeen",
+                        "typedLength": text.len(), "beforeLength": 0, "heldLength": read.len(), "heldText": read,
+                    })),
+                ),
+            ],
+            plain_runner::Answer::new("404 Not Found", ""),
+        );
+        let mut http = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+        http.set_session_id("test-session");
+        let app = App::new(SimctlDriver::new(http), SimctlClient::new());
+        let dir = tempfile::tempdir().unwrap();
+        let flow =
+            crate::parse_flow_yaml(&format!("appId: com.t\n---\n- inputText: {step}\n")).unwrap();
+        let mut adapter = Adapter::new(&app, dir.path().into())
+            .with_env([("P".into(), text.into()), ("R".into(), reads.into())].into());
+        let failure = adapter.run(&flow).await.unwrap_err();
+        assert_eq!(run_error_to_exit(&failure), 3);
+        let timing = crate::RunTiming {
+            total_ms: 0,
+            setup_ms: 0,
+            teardown_ms: 0,
+            steps: adapter.step_timings().to_vec(),
+        };
+        let report = json_failure_line(
+            Path::new("flow.yaml"),
+            &failure,
+            adapter.stopped_in_step(),
+            &Recorded::default(),
+            &timing,
+        );
+        assert_eq!(report["ok"], false);
+        assert_eq!(report["failure"]["stepIndex"], 1);
+        assert_eq!(report["failure"]["cause"], "app");
+        assert_eq!(report["failure"]["code"], "ASSERTION_FAILED");
+        let typed = &report["failure"]["typed"];
+        assert_eq!(typed["readOutcome"], "differs");
+        assert_eq!(typed["focusJudged"], "noFocusSeen");
+        assert_eq!(
+            typed["after"],
+            json!({"chars": read.len(), "masked": false})
+        );
+        let shown = if secret {
+            json!({"chars": read.len()})
+        } else {
+            json!(read)
+        };
+        assert_eq!(typed["read"], shown);
+        let stderr = format!("error: {failure}");
+        assert!(stderr.contains("ASSERTION_FAILED"), "{stderr}");
+        for said in [report.to_string(), stderr] {
+            if secret {
+                for value in [text, reads, read] {
+                    assert_eq!(said.matches(value).count(), 0, "{said}");
+                }
+            } else {
+                assert!(said.matches(read).count() >= 1, "{said}");
+                assert_eq!(said.matches("***").count(), 0, "{said}");
+            }
+        }
+        let log = asked.lock().unwrap();
+        let requests: Vec<_> = log.iter().filter(|(path, _)| path == "/fill").collect();
+        assert_eq!(requests.len(), 1, "{log:?}");
+        let mut request = json!({
+            "selector": {"focused": true}, "text": text, "reads": reads,
+            "clearFirst": true, "typingFrequency": 10, "readIntervalMs": 100,
+            "readBoundMs": 3000, "clearBoundMs": 2000, "focusBoundMs": 6000,
+            "tapped": {"identifier": "f", "label": "Field"},
+        });
+        if secret {
+            request["secret"] = json!(true);
+        }
+        assert_eq!(requests[0].1, request);
+    }
+}

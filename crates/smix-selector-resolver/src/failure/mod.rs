@@ -2,6 +2,7 @@
 mod redact;
 mod render;
 mod suggest;
+pub use redact::typed_holds_secret;
 use serde::{Deserialize, Serialize};
 use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};

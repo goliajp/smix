@@ -20,10 +20,13 @@ use smix_adapter_maestro::{
     Adapter, AppLike, RunError, RunStepReport, parse_flow_file, parse_flow_yaml,
 };
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, KeyName, Selector, SwipeDirection};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
+
+#[path = "runtime_mock/flow_typing.rs"]
+mod flow_typing;
 
 // --------------------------------------------------------------------
 // MockApp — hand-rolled AppLike capturing call sequence.
@@ -131,6 +134,9 @@ enum MockCall {
 
 struct MockApp {
     calls: Mutex<Vec<MockCall>>,
+    typing_asks: Mutex<Vec<smix_sdk::TypedAsk>>,
+    typing_masks: bool,
+    typing_answers: Mutex<VecDeque<Result<smix_sdk::TypedRead, ExpectationFailure>>>,
     /// When set, `fill` fails quoting what it was given, the way the
     /// Android runner's refusal quotes the typed text and what the field held.
     fill_quotes_its_text: Mutex<bool>,
@@ -247,6 +253,9 @@ impl MockApp {
     fn new() -> Self {
         Self {
             calls: Mutex::new(Vec::new()),
+            typing_asks: Mutex::default(),
+            typing_masks: false,
+            typing_answers: Mutex::default(),
             fill_quotes_its_text: Mutex::new(false),
             find_returns: Mutex::new(HashMap::new()),
             find_error_selectors: Mutex::new(std::collections::HashSet::new()),
@@ -284,6 +293,18 @@ impl MockApp {
             tap_at_coord_failure: Mutex::new(None),
             cut_by_the_edge: Mutex::new(false),
         }
+    }
+
+    fn typing_answer(
+        &self,
+        ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.typing_asks.lock().unwrap().push(ask.clone());
+        self.typing_answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing")))
     }
 
     fn with_scroll_failure(self, code: FailureCode) -> Self {
@@ -584,7 +605,7 @@ impl AppLike for MockApp {
         &self,
         selector: &Selector,
         text: &str,
-        _ask: &smix_sdk::TypedAsk,
+        ask: &smix_sdk::TypedAsk,
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
@@ -601,19 +622,19 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             }));
         }
-        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+        self.typing_answer(ask)
     }
     async fn set_text(
         &self,
         selector: &Selector,
         text: &str,
-        _ask: &smix_sdk::TypedAsk,
+        ask: &smix_sdk::TypedAsk,
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::SetText(selector.clone(), text.to_string()));
-        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+        self.typing_answer(ask)
     }
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         self.calls.lock().unwrap().push(MockCall::PressKey(key));
@@ -995,6 +1016,10 @@ impl AppLike for MockApp {
             ),
             vec![],
         )];
+        if self.typing_masks {
+            children[0].has_focus = true;
+            children[0].role = Some(smix_sdk::Role::SecureTextField);
+        }
         if read < *self.input_from_read.lock().unwrap() {
             children.clear();
         }
@@ -1030,13 +1055,13 @@ impl AppLike for MockApp {
     async fn paste_text(
         &self,
         text: Option<&str>,
-        _ask: &smix_sdk::TypedAsk,
+        ask: &smix_sdk::TypedAsk,
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::PasteText(text.map(str::to_string)));
-        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+        self.typing_answer(ask)
     }
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         self.calls
@@ -1277,7 +1302,7 @@ async fn mock_run_tap_id_optional_swallows_not_found() {
         .expect("optional should swallow ElementNotFound");
     assert_eq!(report.steps.len(), 1);
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(
                 reason.contains("optional") || reason.contains("not found"),
                 "skip reason should mention optional/not found, got {reason:?}"
@@ -2243,7 +2268,7 @@ async fn mock_run_paste_text_literal() {
         .run(&flow)
         .await
         .expect("pasteText literal dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Typed(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::PasteText(Some("x".to_string()))]
@@ -2256,7 +2281,7 @@ async fn mock_run_paste_text_bare_reads_clipboard() {
     let app = MockApp::new();
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("pasteText bare dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Typed(_)));
     assert_eq!(app.calls(), vec![MockCall::PasteText(None)]);
 }
 
@@ -3159,7 +3184,7 @@ async fn run_flow_inline_when_false_swallows_find_error() {
     // Outer flow: 1 step, outcome Skipped (not Failed).
     assert_eq!(report.steps.len(), 1);
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(
                 reason.contains("when.visible=false"),
                 "expected skip reason to mention when.visible=false, got {reason:?}"
@@ -3207,7 +3232,10 @@ async fn run_flow_conditional_when_false_swallows_find_error() {
         RunStepReport::ExpandedSubflow { .. } => {
             panic!("subflow should NOT have expanded when when.visible=false")
         }
-        RunStepReport::Skipped { .. } | RunStepReport::Ok | RunStepReport::Set(_) => (),
+        RunStepReport::Skipped { .. }
+        | RunStepReport::Ok
+        | RunStepReport::Typed(_)
+        | RunStepReport::Set(_) => (),
     }
 }
 
@@ -3624,7 +3652,7 @@ fn finds(app: &MockApp) -> usize {
 
 fn skip_reason(report: &smix_adapter_maestro::RunReport) -> String {
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => reason.clone(),
+        RunStepReport::Skipped { reason, .. } => reason.clone(),
         other => panic!("expected the block to be skipped, got {other:?}"),
     }
 }
@@ -4061,7 +4089,7 @@ async fn a_run_script_for_another_platform_is_skipped_not_failed() {
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("skipped, not failed");
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(reason.contains("platform"), "reason: {reason}");
         }
         other => panic!("expected Skipped, got {other:?}"),
@@ -4312,7 +4340,7 @@ async fn an_optional_watch_that_saw_it_is_skipped_with_the_verdict() {
     .await
     .expect("an optional watch failed the flow");
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(reason.contains("neverVisible"), "{reason}");
         }
         other => panic!("expected the watch skipped, got {other:?}"),
@@ -5652,7 +5680,7 @@ async fn an_optional_assertion_is_skipped_at_the_top_and_inside_a_run_flow() {
             let report = report
                 .unwrap_or_else(|e| panic!("optional assertion failed the flow:\n{body}\n{e:?}"));
             let reason = match &report.steps[0] {
-                RunStepReport::Skipped { reason } => reason.clone(),
+                RunStepReport::Skipped { reason, .. } => reason.clone(),
                 _ => report.warnings.join("\n"),
             };
             assert!(

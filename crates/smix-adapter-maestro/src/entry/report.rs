@@ -163,7 +163,7 @@ pub(super) fn json_failure_payload(
     // For SDK failures, surface the ExpectationFailure's own
     // structured form when we can. For parse/io/unknown, plain string.
     if let crate::RunError::Sdk(f) = err {
-        let payload = json!({
+        let mut payload = json!({
             "flow": flow.display().to_string(),
             "runOutcome": "failure",
             "failure": {
@@ -177,6 +177,11 @@ pub(super) fn json_failure_payload(
                 "visibleCount": f.visible_elements.len(),
             }
         });
+        if let Some(read) = &f.typed {
+            let failure = &mut payload["failure"];
+            failure["code"] = json!(f.code.as_str());
+            crate::timing::write_typing_read(&mut failure["typed"], read, true);
+        }
         with_chains(payload, smix_driver::chain::listed(&recorded.chains))
     } else {
         build_summary_json(flow, Err(err), recorded)

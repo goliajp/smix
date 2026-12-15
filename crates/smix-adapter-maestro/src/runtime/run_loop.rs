@@ -33,6 +33,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// report. Per-variant graceful behaviors are documented at the
     /// module level.
     pub async fn run(&mut self, flow: &Flow) -> Result<RunReport, RunError> {
+        self.typing_warnings.clear();
         // Seed last_bundle so a bare `stopApp` at the top of a flow can
         // target the declared appId. Subsequent launchApp overrides it.
         if self.last_bundle.is_none() && !flow.app_id.is_empty() {
@@ -51,6 +52,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut ran = self.run_steps(&flow.steps).await;
         if let Ok(report) = &mut ran {
             report.warnings.extend(notice);
+            for warning in &self.typing_warnings {
+                if !report.warnings.contains(warning) {
+                    report.warnings.push(warning.clone());
+                }
+            }
         }
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
@@ -172,6 +178,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     "kind": kind,
                     "message": message,
                 });
+                if let RunError::Sdk(f) = err
+                    && let Some(read) = &f.typed
+                {
+                    crate::timing::write_typing_read(&mut fail["typed"], read, true);
+                }
                 let png_path = base.with_extension("fail.png");
                 match self.app.screenshot().await {
                     Ok(mut bytes) => {
@@ -354,7 +365,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         for step in steps {
             let (result, _) = Box::pin(self.timed_step(None, step, warnings)).await;
             // a block reports one result; a skip inside it would leave no trace
-            if let RunStepReport::Skipped { reason } = result? {
+            if let RunStepReport::Skipped { reason, .. } = result? {
                 warnings.push(format!("inside a block: {reason}"));
             }
         }

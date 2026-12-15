@@ -30,6 +30,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             output: std::collections::BTreeMap::new(),
             remembered_bounds: std::collections::BTreeMap::new(),
             secrets: Vec::new(),
+            typing_warnings: Default::default(),
             environment: Default::default(),
             env: std::collections::BTreeMap::new(),
             debug_output: None,
