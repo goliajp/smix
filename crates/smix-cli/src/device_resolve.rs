@@ -83,7 +83,7 @@ pub(crate) fn emulator_alias_address(
 
 mod android;
 mod refusal;
-pub(crate) use android::android_devices;
+pub(crate) use android::{adb_knows, android_devices, running_unread};
 pub(crate) use refusal::{emulator_address_refusal, not_answering};
 
 /// Resolve a device ref to the identifier its platform addresses it by.
@@ -182,22 +182,6 @@ pub(crate) fn classify_device(
         return DeviceKind::Emulator;
     }
     DeviceKind::Simulator
-}
-
-/// Does `adb` list a device with this serial, ready to drive? Case is
-/// preserved — `adb` matches serials verbatim. An adb that gave no list is
-/// an error: the device may be running.
-pub(crate) fn adb_knows(serial: &str) -> Result<bool, CliError> {
-    let known = host::host().adb_knows(serial);
-    known.map_err(|e| CliError::host(running_unread(serial, e)))
-}
-
-/// What is said of `device` when adb gave no list to look for it in.
-pub(crate) fn running_unread(device: &str, why: &smix_adb::AdbError) -> String {
-    format!(
-        "whether {device} is running could not be read: {why}. Run the command again once \
-         `adb devices` answers"
-    )
 }
 
 /// Where a device fact is written: this machine.

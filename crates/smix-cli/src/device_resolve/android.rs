@@ -1,6 +1,8 @@
 //! The Android devices adb lists, as `sim list` shows them.
 
 use super::{AndroidDevice, load_registry, may_ask_release};
+use crate::CliError;
+use crate::host;
 
 /// Every Android device adb can see, with its OS release.
 ///
@@ -29,4 +31,20 @@ pub(crate) fn android_devices() -> Result<Vec<AndroidDevice>, smix_adb::AdbError
             }
         })
         .collect())
+}
+
+/// Does `adb` list a device with this serial, ready to drive? Case is
+/// preserved — `adb` matches serials verbatim. An adb that gave no list is
+/// an error: the device may be running.
+pub(crate) fn adb_knows(serial: &str) -> Result<bool, CliError> {
+    let known = host::host().adb_knows(serial);
+    known.map_err(|e| CliError::host(running_unread(serial, e)))
+}
+
+/// What is said of `device` when adb gave no list to look for it in.
+pub(crate) fn running_unread(device: &str, why: &smix_adb::AdbError) -> String {
+    format!(
+        "whether {device} is running could not be read: {why}. Run the command again once \
+         `adb devices` answers"
+    )
 }
