@@ -66,15 +66,6 @@ describe('App act verbs (C3)', () => {
     )
   })
 
-  it('fill focuses then types', async () => {
-    const { app, driver, resolver } = makeApp()
-    resolver.registerHit(encodeSelectorJson(Selector.id('inp')), 'inp')
-    await app.fill(Selector.id('inp'), 'hello')
-    const verbs = driver.calls.map((c) => c.verb)
-    expect(verbs).toEqual(expect.arrayContaining(['tapById', 'inputText']))
-    expect(driver.calls.find((c) => c.verb === 'inputText')?.args[0]).toBe('hello')
-  })
-
   it('pressKey maps enter to return and passes others through', async () => {
     const { app, driver } = makeApp()
     await app.pressKey('enter')
@@ -135,6 +126,71 @@ describe('App act verbs (C3)', () => {
     await app.relaunch()
     const verbs = driver.session.calls.map((c) => c.verb)
     expect(verbs).toEqual(['terminateApp', 'relaunchApp'])
+  })
+})
+
+describe('App.fill read-back', () => {
+  const selector = Selector.id('field')
+
+  function makeFillApp() {
+    const { app, driver, resolver } = makeApp()
+    resolver.registerHit(encodeSelectorJson(selector), 'resolved-field')
+    return { app, driver }
+  }
+
+  it('returns void when the read matches and leaves read options unspecified by default', async () => {
+    const { app, driver } = makeFillApp()
+    driver.inputTextResults.push({ readOutcome: 'matched' })
+    await expect(app.fill(selector, 'hello')).resolves.toBeUndefined()
+    expect(driver.calls.find((c) => c.verb === 'inputText')?.args.slice(0, 3)).toEqual([
+      'hello',
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('returns void when the field cannot be read', async () => {
+    const { app, driver } = makeFillApp()
+    driver.inputTextResults.push({ readOutcome: 'unread', why: 'no_value' })
+    await expect(app.fill(selector, 'hello')).resolves.toBeUndefined()
+  })
+
+  it('rejects with the assertion failure code and message when the read differs', async () => {
+    const { app, driver } = makeFillApp()
+    const message = 'The field read "goodbye" after typing "hello".'
+    driver.inputTextResults.push(Object.assign(new Error(message), { code: 'ASSERTION_FAILED' }))
+    await expect(app.fill(selector, 'hello')).rejects.toMatchObject({
+      code: 'ASSERTION_FAILED',
+      message,
+    })
+  })
+
+  it('forwards the expected reading and secrecy to inputText', async () => {
+    const { app, driver } = makeFillApp()
+    await app.fill(selector, 'hello', { reads: '', secret: true })
+    expect(driver.calls.find((c) => c.verb === 'inputText')?.args.slice(0, 3)).toEqual([
+      'hello',
+      '',
+      true,
+    ])
+  })
+
+  it('passes the same nonempty id to tapById and inputText, in that order', async () => {
+    const { app, driver } = makeFillApp()
+    await app.fill(selector, 'hello')
+    expect(driver.calls.filter((c) => c.verb === 'tapById' || c.verb === 'inputText')).toEqual([
+      { verb: 'tapById', args: ['resolved-field'] },
+      { verb: 'inputText', args: ['hello', undefined, undefined, 'resolved-field'] },
+    ])
+  })
+
+  it('rejects with ELEMENT_NOT_FOUND when the driver refuses to type outside the tapped element', async () => {
+    const { app, driver } = makeFillApp()
+    const error = Object.assign(new Error('Focus was outside the tapped element.'), {
+      code: 'ELEMENT_NOT_FOUND',
+    })
+    driver.inputTextResults.push(error)
+    await expect(app.fill(selector, 'hello')).rejects.toMatchObject({ code: 'ELEMENT_NOT_FOUND' })
   })
 })
 
