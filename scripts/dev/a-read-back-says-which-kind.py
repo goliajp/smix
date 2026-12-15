@@ -23,6 +23,7 @@ DEFINITION_FILES = (
     "crates/smix-driver/src/looked/unverified.rs",
     "crates/smix-cli/src/outcome/verified.rs",
     "crates/smix-target/src/environment.rs",
+    "crates/smix-runner-wire/src/typed.rs",
 )
 MCP_READ_BACK = "crates/smix-mcp/src/read_back.rs"
 CONSTRUCTOR_FILES = (*DEFINITION_FILES, MCP_READ_BACK)
