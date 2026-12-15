@@ -872,6 +872,60 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **A fill fails when the field settles on other text.** On iOS, 26
+  `fill` exited 0 without reading the field. Android 26 failed when the
+  text did not land. Both now fail when two consecutive reads agree on
+  other text. During 27 development that result exited 0 with
+  `verified: false`. This also applies to flow typing steps, including
+  `pasteText` on iOS. Android now reports `ASSERTION_FAILED` and cause
+  `app` in place of `DRIVER_ERROR` and cause `smix`. An enclosing
+  `runFlow` or `repeat` with `optional: true` now skips a typing
+  mismatch and records the reading.
+- **Android verifies a fill on two equal reads 100 ms apart.** A field
+  that takes the text at once costs one extra read and one 100 ms pause
+  in the host-side runner test. With `reads`, Android skips the
+  per-chunk checks and does not resend dropped keys.
+- **Long field readings are cut in messages and structured results.**
+  Messages give the full length in Unicode code points.
+- **Typing returns a reading to Rust callers.** `App::fill`,
+  `App::set_text` and `App::paste_text` return `TypedRead`.
+  `App::fill_with`, `App::set_text_with`, `App::paste_text`,
+  `Driver::fill_for` and `Driver::set_text` take `&TypedAsk`.
+  `Driver::clear` and
+  `App::clear` return `Cleared`. `AppLike` uses the corresponding
+  signatures. `BindingDriver::input_text` takes `&TypedAsk` and the
+  tapped id and returns `TypedRead`. UniFFI `input_text` and Node
+  `inputText` take `reads`, `secret` and the tapped id and return the
+  reading. `ExpectationFailure` has new public `typed` and
+  `typed_verb` fields for typing failures.
+- **`HttpRunnerClient` typing and clearing methods return
+  `TypedAnswer`.** The methods are `fill`, `fill_paced`, `clear`,
+  `clear_text`, `clear_text_at`, `clear_text_in`, `input_text`,
+  `input_text_at`, `input_text_in`, `set_text`, `set_text_in` and
+  `set_text_in_tapped`. Use the new public `ReadBounds` type to
+  supply the applicable read and focus intervals to the methods that
+  take it. `paced_fill_budget` now takes the read, clear and focus
+  bounds. `clear_budget` computes the iOS clear budget from the
+  clear and focus bounds.
+- **Android's `/input-text` replaces five reply keys.** `text`,
+  `textLength`, `before`, `held` and `lastRead` give way to
+  `typedLength`, `beforeLength`, `heldLength` and `lastReadLength`.
+  `heldText` is available for a plain field that differs or is still
+  changing when the request does not declare a secret.
+- **Android `fill`, `fill --set-text`, flow `inputText` and
+  `setText`, and `clear` prefer an input field among selector
+  matches**, as on iOS. A heading with the field's words could be
+  tapped before. On both platforms, `fill`, `fill --set-text`,
+  `inputText`, `setText` and Swift, Kotlin and TypeScript `fill`
+  fail with `ELEMENT_NOT_FOUND` before any key if the runner sees
+  focus outside what they tapped for 6 s. `App::clear` is refused with
+  `ELEMENT_NOT_FOUND` and deletes nothing when focus stays outside
+  the element it tapped. Before, it emptied whichever field held
+  focus. A fill whose focus is already where the tap went adds no
+  request or wait to judge focus.
+- **A clear that leaves text repeats once.** The Android `/clear-text`
+  route can take 21 s, up from 19 s.
+
 - **`ocrText:` targets get the same 5 s default lookup as tree selectors**, including in taps that used to look once.
 - **Fallback chains share one 5 s lookup bound.** Previously, each layer in a flow tap could spend 5 s and a chain without OCR made only one pass. Now every pass tries the layers in order and stops at the first present layer.
 - **A covered layer counts as absent on that pass** when the tap walks a fallback chain.
@@ -1513,6 +1567,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **A fill can specify the value the field should read.** Use
+  `--reads` or `--reads-env` in the CLI, `reads` or `readsSecret`
+  in a flow, and `reads` and `secret` in `smix_fill` and the SDKs.
+- **Fill results give the field reading.** `before` gives the
+  original length, `identifiedBy` names how the field was identified,
+  and `focusJudged` describes where the keyboard focus was judged to
+  be. `read` gives the reading on a mismatch. `lastReads` gives the
+  last two readings when the field is still changing at the bound.
+  `App::clear` returns `Cleared` with its before and after readings.
+
 - **`chainHit` records every walked fallback chain** in `smix run --json` and `run-summary.json`, on success or failure. A run that fails before its first step has an empty list. Each item has `step`, `layer`, `selector`, `pass` and `outcome` (`hit`, `missed` or `failed`). Hits and layer failures name the layer, selector and pass. Misses, including optional skips, have null layer and selector and the number of passes walked. The console reports each outcome, and `--debug-output` includes the object in `steps[]` without `step`. Chain taps and `smix_assert_visible` return it in structured MCP results or error `data`.
 - **A command that reads back a setting it wrote says where it read it,
   as `after.read`.** `sim orientation` and `window-size` say
@@ -1726,6 +1790,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   read, and `Differs::words()` gives the explanation.
 
 ### Fixed
+
+- **Fills read the field before clearing and typing.** On iOS,
+  clear-first could type on top of text the delete keys left, and a
+  clear could report success without reading the field. A fill no
+  longer mistakes text already there for a rewrite. On Android, a
+  failed final check now keeps what the field read.
+- **A named fill or clear checks where the tap put focus.** A selector
+  that matched only an element that takes no text could type into
+  whichever field had focus. Android clear could tap a heading with
+  the field's words and clear whatever held focus.
 
 - **Android `runner up --app` (`--bundle` in 26) did not start an app whose
   applicationId differs from its namespace.** The launcher class of such an app lies

@@ -132,6 +132,12 @@ A flow's fallback chain reports `chainHit` and its pass count in the
 [run report](05-cli.md#output-formats). A chain miss also says how long
 it was looked for.
 
+A named fill or clear also fails with this code if the runner found
+and tapped the target but saw keyboard focus outside it for 6 s. It
+sends no typing or delete keys. Check the focus named in the error
+and select the input field itself. The runner also refuses when there
+is no editable focus for the operation.
+
 **Common causes**:
 1. Typo in the testid/text
 2. Element off-screen (LazyRow / LazyColumn / scrollable tab bar)
@@ -197,7 +203,21 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 ### ASSERTION_FAILED
 
-**Trigger**: `assertTrue` JS expression evaluated to falsy.
+**Trigger**: an `assertTrue` JavaScript expression was falsy, a fill or
+typing step read the same unexpected value twice in a row, or the
+field still contained text at the end of a clear's read bound. A typing
+mismatch or a clear that leaves text has cause `app`. Use the expected
+reading option when the app formats the input.
+
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Use `inputText: { secret: NAME }` in YAML, `--text-env` in the
+CLI, or `secret: true` in MCP or an SDK. A long reading is cut to its
+first characters and includes the original length
+as `… (truncated, N characters in total)`. The count is in Unicode code
+points, so a joined emoji or a letter with a separate accent counts as
+several. The cut can back up to keep joined emoji and combining
+accents together.
 
 **Fix**:
 - Print the eval'd context: in your `evalScript`, log `output.*` values to see what was actually computed.

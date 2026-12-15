@@ -337,18 +337,20 @@ already have: `tapOn` it, then the scalar form.
   `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
   selector that matched no field typed into the first text field on
   screen instead.
-- `inputSecret` into an `ocrText:` target uses the same lookup and focus
-  path as `inputText`. If the OCR or anchored target is absent, those
-  steps and `setText` fail before typing. `copyTextFrom` waits up to 5 s
+- `inputText: { secret: NAME }` with an `ocrText:` target uses the same
+  lookup and focus path as plain `inputText`. If the OCR or anchored
+  target is absent, both forms fail before typing, including with
+  `method: setText`. `copyTextFrom` waits up to 5 s
   for the source element.
-- iOS, typing into the focus: the runner types once some element holds
+- iOS, typing into the existing focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks
   again every 0.1 s for up to 2 s before the step fails as nothing to
-  type into; focus already there costs one look. A field named by `id`,
-  `label` or `role` that was tapped and never took focus fails as
-  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
-  with how long the runner looked and the elements on screen.
+  type into. Focus already there costs one look.
+- A named fill waits when the runner sees keyboard focus outside the
+  tapped element, its descendants and its bounds. After 6 s it fails
+  with `ELEMENT_NOT_FOUND` before any key and says where the focus was.
+  If the runner could not judge the focus, the result says so.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -356,19 +358,15 @@ already have: `tapOn` it, then the scalar form.
 - Android, with a named field: the tree read that finds the field also
   supplies the tap point and the bounds used to check focus. Key-events
   dispatch changes how the characters are sent after that lookup.
-- Android read-back: the runner checks that the characters arrived
-  before answering. A field that masks its contents cannot be asked
-  that question — its accessibility node reports one bullet per
-  character and never the characters — so a masked field is judged by
-  how much longer it got instead. The masked branch is keyed on the
-  node reporting itself as a password, never on the text looking like
-  one, so a plaintext field holding `aaaa` is still checked by content.
-- Android targeting: a named fill tells the runner where the field was
-  tapped, and the runner waits for focus to reach *that* field rather
-  than for any field to have focus. Without it, a fill naming one field
-  could clear and type into whichever field had focus a moment earlier.
-  A scalar `inputText` names no field and still means "wherever focus
-  is".
+- On both platforms, two consecutive reads of the expected value verify
+  the fill. The runner uses length for a masking field. Two consecutive
+  reads of the same other value fail with `ASSERTION_FAILED` and cause
+  `app`. Use `reads:` when the app formats the value and `readsSecret:`
+  when the expected value is a secret. On Android, supplying the expected
+  value turns off the per-chunk checks and repairs. Missing keys show up
+  in the field's reading.
+- On Android, `inputText` and `setText` choose a field first from the
+  selector matches, as do `fill`, `fill --set-text` and SDK clear.
 - Special chars: spaces and backslashes are escaped internally. On
   Android, `input text` cannot type anything past ASCII (it throws), so
   text with such characters — Japanese, emoji, accented letters — is set
@@ -395,10 +393,9 @@ already have: `tapOn` it, then the scalar form.
 the device has up. A keyboard in a Chinese, Japanese or Korean input
 mode composes Latin keys into its own script: on a Samsung S22 in
 Chinese mode, `probe@example.test` landed as `probe@买票了.`. The read-back
-catches it and fails the step with `text_did_not_land`, and the message
-says so: the field gained characters no key makes, which the keyboard
-on screen composed (or the app rewrote), and it names the keyboard's
-package.
+catches it and fails the step with `ASSERTION_FAILED` and cause `app`.
+Use `method: setText` when you want to put the original text in the
+field without passing through the keyboard.
 
 `method: setText` puts the text in without the keyboard: the field is
 given what it held with the new text after it (`ACTION_SET_TEXT`), so no
@@ -406,9 +403,10 @@ input method sees a key. The field is read back as a typed one is, and
 the app's text listeners still hear the change. `method: type` is the
 default spelled out. From the command line it is `smix fill --set-text`.
 
-- Never chosen for you. A typed step that the keyboard rewrote fails;
-  it is not retried as a set, because what typing left in the field is
-  yours to see, and a set would replace it.
+- Android can choose `ACTION_SET_TEXT` before sending keys when the
+  requested characters cannot be typed. Once it has sent keys, a
+  typing mismatch fails and leaves what the field read. The runner
+  does not switch to `ACTION_SET_TEXT` to retry it.
 - No pasteboard: the device's clipboard is shared with the user's Mac
   and their other devices.
 - Android only. iOS refuses the step by name: XCUITest enters text by
@@ -416,8 +414,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 - A masked field that already holds text is refused, as it is for text
   past ASCII: its content cannot be read back to keep. Clear it first,
   or name it — a named field is emptied before the set.
-- An app that rewrites what is set on it (a formatter, a length limit)
-  fails the read-back, as it would when typed.
+- If the app reformats or limits what is set, give the expected value
+  in `reads:` to accept that result.
 
 ### Clear
 
@@ -428,6 +426,12 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 - iOS: XCUI `typeText(XCUIKeyboardKeyDelete)` × N.
 - Android: dispatched as N "BACK" key events (or N input shell calls if BACK not available).
+
+The Rust SDK's `App::clear` clears a named field or the existing focus
+and returns what it read in `Cleared`. After tapping a named field it
+refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner keeps
+seeing focus elsewhere for 6 s. If the field still holds text after the
+clear's 2 s read bound, the clear fails.
 
 ### Hide keyboard
 

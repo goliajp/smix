@@ -307,7 +307,7 @@ and say in `after.read` where their read was made.
 |---|---|---|
 | `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking until the 3 s bound`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two consecutive reads of the same other value fail the call | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
 | `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
@@ -317,6 +317,27 @@ and say in `after.read` where their read was made.
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
 | `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
+
+`smix_fill` takes optional `reads` for the value a formatter leaves in
+the field. For example, use
+`{"target":{"id":"phone"},"text":"5551234","reads":"555-1234"}`.
+Set `secret: true` when entering confidential text into a plain field.
+The call then reports lengths without returning the field's contents.
+If the field settles on another value, the error's `data` contains
+`code: "ASSERTION_FAILED"`, `cause: "app"` and `read`, which holds
+the text or `{"chars": N}` for a masking field or a declared secret.
+On a fill's result `lastReads` is at the top level. It appears only
+when the field is still changing and gives the two reads, older first.
+Read these keys. Do not take the value out of the message.
+
+`focusJudged` on the result is `in` or `inBox` when the focus was seen
+in the tapped element, under it, or drawn inside its bounds.
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`
+mean a named fill typed without that judgement. The key is absent for
+a fill of the existing focus or under forced key-event dispatch. An
+older runner can also leave it out.
+If the runner sees focus outside the tapped element for 6 s, it
+refuses with `ELEMENT_NOT_FOUND` before typing.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

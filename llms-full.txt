@@ -515,8 +515,40 @@ point is used directly.
 
 `copyTextFrom` waits up to 5 s for its source to appear. A secret
 with an `ocrText:` target uses the same lookup and focus path as plain
-`inputText`. For `inputText`, `inputSecret` and `setText`, a missing OCR
-or anchored target fails as not found and sends no text.
+`inputText`. If an OCR or anchored target is missing, `inputText`
+fails as not found and sends no text. This includes
+`inputText: { secret: NAME }` and `inputText` with `method: setText`.
+
+A typing step fails with `ASSERTION_FAILED` and cause `app` when the
+field settles on other text. With `inputText` or Android `setText`, set
+`reads:` to what the field should hold after the app reformats `text:`.
+If the named field is cleared first, give its expected replacement
+value. For the focused field, give the expected insertion. The runner
+checks it against what the field held before typing. `reads:` expands
+variables as `text:` does. With `inputText: { secret: NAME }`, use
+`readsSecret:` to name the variable holding the expected value.
+On iOS, `pasteText` also
+takes `{text, reads}`. Its scalar and clipboard forms still work.
+
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Declare a secret with `inputText: { secret: NAME }`.
+Typing steps take no `optional:` key. To let a mismatch skip the step, put it in a
+`runFlow` or `repeat` with `optional: true`. The skipped block's result
+also carries the reading.
+
+A run's `failure.typed.read` gives the text on a mismatch, or
+`{"chars": N}` for a masking field or declared secret. On a fill's
+result `lastReads` is at the top level and appears only when the field
+is still changing, with the older reading first. Read these keys. Do
+not take the value out of the message. In the typed reading,
+`focusJudged` is `in` or `inBox` when focus is where the tap went, or
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` or `tappedNotSent`
+when a named fill typed without that judgement. It is absent for a
+focused fill or with `--force-key-events`. An older runner can also
+leave the key out.
+
+See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 
 A secret is named, not written: `secret:` takes the name of an environment
 variable (`--env NAME=…` first, then the process environment), and the
@@ -1462,7 +1494,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `hideKeyboard` | nothing | — |
 | `hoverAway` | nothing | — |
 | `hoverOn` | scalar, selector | — |
-| `inputText` | scalar, selector | `secret` `method` |
+| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` |
 | `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
@@ -1470,7 +1502,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
 | `openLink` | scalar, mapping | `link` |
-| `pasteText` | nothing, scalar | — |
+| `pasteText` | nothing, scalar, mapping | `text` `reads` |
 | `pinch` | mapping | `over` `at` `from` `to` `fromSpan` `toSpan` `duration` `pan` `panDuration` `runUp` |
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
@@ -1621,6 +1653,15 @@ selector key.
 | 7 | somebody else holds the device or its lease scope |
 
 A non-zero exit code is paired with a structured JSON error written to stdout (see [07-errors.md](07-errors.md)).
+
+## Check a formatted phone number
+
+If the phone field inserts a separator as you type, specify the reading
+that should verify the fill.
+
+```yaml
+- inputText: { id: phone, text: "5551234", reads: "555-1234" }
+```
 
 
 <!-- ===== docs/ai-guide/03-selectors.md ===== -->
@@ -2536,18 +2577,20 @@ already have: `tapOn` it, then the scalar form.
   `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
   selector that matched no field typed into the first text field on
   screen instead.
-- `inputSecret` into an `ocrText:` target uses the same lookup and focus
-  path as `inputText`. If the OCR or anchored target is absent, those
-  steps and `setText` fail before typing. `copyTextFrom` waits up to 5 s
+- `inputText: { secret: NAME }` with an `ocrText:` target uses the same
+  lookup and focus path as plain `inputText`. If the OCR or anchored
+  target is absent, both forms fail before typing, including with
+  `method: setText`. `copyTextFrom` waits up to 5 s
   for the source element.
-- iOS, typing into the focus: the runner types once some element holds
+- iOS, typing into the existing focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks
   again every 0.1 s for up to 2 s before the step fails as nothing to
-  type into; focus already there costs one look. A field named by `id`,
-  `label` or `role` that was tapped and never took focus fails as
-  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
-  with how long the runner looked and the elements on screen.
+  type into. Focus already there costs one look.
+- A named fill waits when the runner sees keyboard focus outside the
+  tapped element, its descendants and its bounds. After 6 s it fails
+  with `ELEMENT_NOT_FOUND` before any key and says where the focus was.
+  If the runner could not judge the focus, the result says so.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -2555,19 +2598,15 @@ already have: `tapOn` it, then the scalar form.
 - Android, with a named field: the tree read that finds the field also
   supplies the tap point and the bounds used to check focus. Key-events
   dispatch changes how the characters are sent after that lookup.
-- Android read-back: the runner checks that the characters arrived
-  before answering. A field that masks its contents cannot be asked
-  that question — its accessibility node reports one bullet per
-  character and never the characters — so a masked field is judged by
-  how much longer it got instead. The masked branch is keyed on the
-  node reporting itself as a password, never on the text looking like
-  one, so a plaintext field holding `aaaa` is still checked by content.
-- Android targeting: a named fill tells the runner where the field was
-  tapped, and the runner waits for focus to reach *that* field rather
-  than for any field to have focus. Without it, a fill naming one field
-  could clear and type into whichever field had focus a moment earlier.
-  A scalar `inputText` names no field and still means "wherever focus
-  is".
+- On both platforms, two consecutive reads of the expected value verify
+  the fill. The runner uses length for a masking field. Two consecutive
+  reads of the same other value fail with `ASSERTION_FAILED` and cause
+  `app`. Use `reads:` when the app formats the value and `readsSecret:`
+  when the expected value is a secret. On Android, supplying the expected
+  value turns off the per-chunk checks and repairs. Missing keys show up
+  in the field's reading.
+- On Android, `inputText` and `setText` choose a field first from the
+  selector matches, as do `fill`, `fill --set-text` and SDK clear.
 - Special chars: spaces and backslashes are escaped internally. On
   Android, `input text` cannot type anything past ASCII (it throws), so
   text with such characters — Japanese, emoji, accented letters — is set
@@ -2594,10 +2633,9 @@ already have: `tapOn` it, then the scalar form.
 the device has up. A keyboard in a Chinese, Japanese or Korean input
 mode composes Latin keys into its own script: on a Samsung S22 in
 Chinese mode, `probe@example.test` landed as `probe@买票了.`. The read-back
-catches it and fails the step with `text_did_not_land`, and the message
-says so: the field gained characters no key makes, which the keyboard
-on screen composed (or the app rewrote), and it names the keyboard's
-package.
+catches it and fails the step with `ASSERTION_FAILED` and cause `app`.
+Use `method: setText` when you want to put the original text in the
+field without passing through the keyboard.
 
 `method: setText` puts the text in without the keyboard: the field is
 given what it held with the new text after it (`ACTION_SET_TEXT`), so no
@@ -2605,9 +2643,10 @@ input method sees a key. The field is read back as a typed one is, and
 the app's text listeners still hear the change. `method: type` is the
 default spelled out. From the command line it is `smix fill --set-text`.
 
-- Never chosen for you. A typed step that the keyboard rewrote fails;
-  it is not retried as a set, because what typing left in the field is
-  yours to see, and a set would replace it.
+- Android can choose `ACTION_SET_TEXT` before sending keys when the
+  requested characters cannot be typed. Once it has sent keys, a
+  typing mismatch fails and leaves what the field read. The runner
+  does not switch to `ACTION_SET_TEXT` to retry it.
 - No pasteboard: the device's clipboard is shared with the user's Mac
   and their other devices.
 - Android only. iOS refuses the step by name: XCUITest enters text by
@@ -2615,8 +2654,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 - A masked field that already holds text is refused, as it is for text
   past ASCII: its content cannot be read back to keep. Clear it first,
   or name it — a named field is emptied before the set.
-- An app that rewrites what is set on it (a formatter, a length limit)
-  fails the read-back, as it would when typed.
+- If the app reformats or limits what is set, give the expected value
+  in `reads:` to accept that result.
 
 ### Clear
 
@@ -2627,6 +2666,12 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 - iOS: XCUI `typeText(XCUIKeyboardKeyDelete)` × N.
 - Android: dispatched as N "BACK" key events (or N input shell calls if BACK not available).
+
+The Rust SDK's `App::clear` clears a named field or the existing focus
+and returns what it read in `Cleared`. After tapping a named field it
+refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner keeps
+seeing focus elsewhere for 6 s. If the field still holds text after the
+clear's 2 s read bound, the clear fails.
 
 ### Hide keyboard
 
@@ -3379,22 +3424,44 @@ display's rotation reads otherwise: the display read rotation 1 and did not
 stay there: it reads 0 (asked for 1)`, followed by what the app in front
 asks for. A verified turn therefore takes at least 0.5 s.
 
-`fill` reads a field that may keep other text than the text typed for
-good: one that reformats a number, turns letters to capitals or cuts the
-text short. Its read-back goes on for those 3 s only while the text is
-still on its way (the field reads empty, its placeholder, or the beginning
-of the text typed) or while two reads in a row differ. Two reads in a row
-of the same other text are the answer: `verified: false` 0.1 s after the
-first read, and `why` says `the field reads back N characters that are not
-the M typed, and read the same at two looks in a row`, without the 3 s.
-The text a field held before the fill is not read, so a field that shows
-its earlier text at both reads and takes the text typed after them is
-answered the same way. A field that hides its text, or a match that is not
-an input field, is answered at the first read. The text typed is the
-answer at the second read in a row that reads it, 0.1 s after the first: a
-field that shows the text typed at one read and other text at the next (an
-input whose app writes its own value back) is read on under the same
-rules, and is not verified on that one read.
+`fill` reads the focused field before the keys, after any clear, and
+again after typing. For a named field it checks for the typed text after
+replacement. For `focused` it checks for the previous text with the new
+text entered once. Use `--reads` or `--reads-env` to supply the
+expected replacement or insertion when an app reformats the text.
+A masking field is checked by length. Two consecutive reads 100 ms apart
+that match the expected value give `verified: true`. Two consecutive reads of the same other
+value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
+message shows what a plain field read or the length of a masking field.
+On Android, supplying the expected reading disables the per-chunk
+checks. Keys dropped by a keyboard that has just started after a clear
+are never sent again and can leave a field that fails this check.
+
+For `fill`, `verified: false` means there was no judgeable reading. The
+field may supply no value, leave the screen or lose focus. If it is
+still changing after 3 s, the result gives the last two readings. An
+older runner gives a warning and leaves the readings unknown. An empty
+iOS field reads its placeholder, so text equal to the placeholder
+cannot be told from nothing typed. Type other text or read the field
+yourself. On iOS, a field without an accessibility identifier is
+identified by type and frame, marked `identifiedBy: "typeAndFrame"`
+with low confidence. Android reads the editable node and reports
+`identifiedBy: "node"`.
+
+A named fill tells the runner what it tapped. The runner accepts
+keyboard focus in the tapped element, under it in the tree, or drawn
+inside its bounds. If the focus stays elsewhere for 6 s, it refuses
+with `ELEMENT_NOT_FOUND` before any key and says where the focus is.
+The runner also refuses if there is no editable focus or other usable
+way to type. When it can type but cannot judge where the focus is, it
+describes that in `warning` on verification or at the start of `why`
+when it cannot verify. For example, the tapped element may have no
+identifier, label or text to look up. `focusJudged` is `in` or `inBox`
+when the focus is where the tap went. Its other values are
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`.
+The key is absent for `focused` or with `--force-key-events`. An older
+runner can also leave it out. On Android `fill`, `fill --set-text` and clear
+prefer an input field over other selector matches, as on iOS.
 
 `sim settings`, `sim accessibility` and `sim locale` read the same way a
 setting the device may keep at another value than the one set, a size it
@@ -3456,7 +3523,7 @@ still says the runner reads the device as asked.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the selector, resolved again after typing, matches a node that holds the text typed, at two reads in a row 0.1 s apart. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two matching reads of other text fail. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
@@ -5726,6 +5793,16 @@ as a flag, the way the MCP tools name it: `smix tap --text OK` is
 On `fill`, `--text` stays the text to type. A selector given both ways, or
 two flags, is refused.
 
+For `fill`, `--text` supplies literal keystrokes and `--text-env NAME`
+takes them from an environment variable. If a field formats its input,
+give the expected reading with `--reads`, or with `--reads-env NAME`
+to keep it off the command line. For example, use
+`smix fill id:phone --text 5551234 --reads 555-1234`.
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Use `--text-env` for a password in a plain field, even when
+supplying `--reads`. Either environment flag declares the reading secret.
+
 The value is taken as the shell passes it, character for character. A
 text or label over several lines needs a real line break in it, which
 bash and zsh write as `$'text:First line\nSecond line'`; inside ordinary
@@ -6740,6 +6817,12 @@ A flow's fallback chain reports `chainHit` and its pass count in the
 [run report](05-cli.md#output-formats). A chain miss also says how long
 it was looked for.
 
+A named fill or clear also fails with this code if the runner found
+and tapped the target but saw keyboard focus outside it for 6 s. It
+sends no typing or delete keys. Check the focus named in the error
+and select the input field itself. The runner also refuses when there
+is no editable focus for the operation.
+
 **Common causes**:
 1. Typo in the testid/text
 2. Element off-screen (LazyRow / LazyColumn / scrollable tab bar)
@@ -6805,7 +6888,21 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 ### ASSERTION_FAILED
 
-**Trigger**: `assertTrue` JS expression evaluated to falsy.
+**Trigger**: an `assertTrue` JavaScript expression was falsy, a fill or
+typing step read the same unexpected value twice in a row, or the
+field still contained text at the end of a clear's read bound. A typing
+mismatch or a clear that leaves text has cause `app`. Use the expected
+reading option when the app formats the input.
+
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Use `inputText: { secret: NAME }` in YAML, `--text-env` in the
+CLI, or `secret: true` in MCP or an SDK. A long reading is cut to its
+first characters and includes the original length
+as `… (truncated, N characters in total)`. The count is in Unicode code
+points, so a joined emoji or a letter with a separate accent counts as
+several. The cut can back up to keep joined emoji and combining
+accents together.
 
 **Fix**:
 - Print the eval'd context: in your `evalScript`, log `output.*` values to see what was actually computed.
@@ -8003,7 +8100,7 @@ Sessions are mandatory on iOS in v2 — the legacy per-request rebind path is go
 ## Rust SDK
 
 ```rust
-use smix_sdk::{App, TargetLook, text};
+use smix_sdk::{App, TargetLook, TypedAsk, id, text};
 
 let udid = std::env::var("SMIX_UDID").expect("SMIX_UDID env var required");
 let app = App::connect_to_runner(22087, Some(&udid)).await?
@@ -8012,7 +8109,8 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
 let mut session = app.open_session("com.example.app", true).await?;
 // Every call below carries `Session-Id` — no activation storm.
 session.app_mut().tap(&text("Sign In"), TargetLook::usual()).await?;
-session.app_mut().fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
+let ask = TypedAsk { reads: Some("555-1234".into()), secret: false };
+let _reading = session.app_mut().fill_with(&id("phone"), "5551234", &ask, TargetLook::usual()).await?;
 session.app_mut().assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 
 // Explicit drift recovery (optional; rate-limited to 1 / 2 s).
@@ -8026,6 +8124,11 @@ let _app = session.close().await?;
 
 If you skip `close()`, `Drop` clears the client-side `Session-Id` header on a best-effort basis. It cannot `await` a network call, so the runner-side entry is only cleaned up on runner restart. Prefer explicit `close()`.
 
+`App::fill` and `App::fill_with` return `TypedRead`. Use `fill` when
+the field should read what was typed. `fill_with` takes `TypedAsk` to
+set an expected value or declare a secret. `App::clear` returns
+`Cleared` with the readings before and after the clear.
+
 ## Android
 
 The Kotlin runner serves the same `/session/*` surface (open / close /
@@ -8036,44 +8139,49 @@ there for the SDKs that open one explicitly.
 
 ## TypeScript SDK
 
-Session lifecycle is fully wired in the TypeScript package; driving
-(`Smix.launchApp` and the `App` act/sense methods) is not — those throw
-`SmixNotImplementedError` until the native transport lands. What works:
+Use `Smix.launchApp` with the native addon to open an app and drive it.
 
 ```ts
-import { Session, HttpSimRuntime } from '@goliapkg/smix'
+import { Smix, Selector, bundleId } from '@goliapkg/smix'
 
-const runtime = new HttpSimRuntime('http://127.0.0.1:22087')
-const session = await Session.open(runtime, 'com.example.app', { activate: true })
+const app = await Smix.launchApp(bundleId('com.example.app'))
 try {
-  await session.relaunchApp()
+  await app.fill(Selector.id('phone'), '5551234', { reads: '555-1234' })
 } finally {
-  await session.close()
+  await app.terminate()
 }
 ```
 
-The `HttpSimRuntime` picks up the `Session-Id` header via `setSessionId` inside `Session.open` — the wiring is invisible to callers.
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret: true` to report
+lengths in place of the field's contents. For session-only use,
+`Session.open` with an `HttpSimRuntime` sets its `Session-Id` for you.
 
 ## Swift SDK
 
 ```swift
 import SmixSDK
 
-// Smix.launchApp opens the session for you; open one directly only
-// when you want the handle before launching.
-let driver = SmixDriver(port: Smix.defaultRunnerPort)
-let session = try await Session.open(driver, bundleId: "com.example.app")
+let app = try await Smix.launchApp(.bundleId("com.example.app"))
 do {
-    let app = try await Smix.launchApp(.bundleId("com.example.app"))
     try await app.tap(.text("Sign In"))
-    try await session.close()
+    try await app.fill(.id("phone"), "5551234", reads: "555-1234")
+    try await app.terminate()
 } catch {
-    try? await session.close()
+    try? await app.terminate()
     throw error
 }
 ```
 
 `SmixDriver` comes from the UniFFI-generated bindings and carries every sense / act call over the runner's HTTP surface. The Swift SDK holds no simulator I/O of its own.
+
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret: true` to report lengths
+in place of the field's contents.
 
 ## Kotlin SDK
 
@@ -8083,15 +8191,22 @@ import dev.smix.sdk.*
 // Kotlin has no public session handle: Driver's implementation and
 // App's session field are both `internal`. Smix.launchApp opens a
 // session and owns it for the App's lifetime.
+val app = Smix.launchApp(AppTarget.BundleId("com.example.app"))
 try {
-    val app = Smix.launchApp(AppTarget.BundleId("com.example.app"))
     app.tap(Selector.Id("btn-login"))
+    app.fill(Selector.Id("phone"), "5551234", reads = "555-1234")
 } finally {
     app.terminate()
 }
 ```
 
 Kotlin's driver wraps the same UniFFI-generated core the Swift SDK uses, so both languages speak one Rust wire client rather than a per-language HTTP client. It is `internal` on purpose — `Smix.launchApp` is the supported entry.
+
+`fill` taps the element and types only when the keyboard focus is in
+it, under it or drawn inside it, or when the runner cannot judge the
+focus. A focus seen somewhere else for 6 s is refused with
+`ELEMENT_NOT_FOUND` before any key. Use `secret = true` to report lengths
+in place of the field's contents.
 
 ## Session state + relaunch-app
 
@@ -8646,7 +8761,7 @@ and say in `after.read` where their read was made.
 |---|---|---|
 | `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking until the 3 s bound`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two consecutive reads of the same other value fail the call | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
 | `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
@@ -8656,6 +8771,27 @@ and say in `after.read` where their read was made.
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
 | `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
+
+`smix_fill` takes optional `reads` for the value a formatter leaves in
+the field. For example, use
+`{"target":{"id":"phone"},"text":"5551234","reads":"555-1234"}`.
+Set `secret: true` when entering confidential text into a plain field.
+The call then reports lengths without returning the field's contents.
+If the field settles on another value, the error's `data` contains
+`code: "ASSERTION_FAILED"`, `cause: "app"` and `read`, which holds
+the text or `{"chars": N}` for a masking field or a declared secret.
+On a fill's result `lastReads` is at the top level. It appears only
+when the field is still changing and gives the two reads, older first.
+Read these keys. Do not take the value out of the message.
+
+`focusJudged` on the result is `in` or `inBox` when the focus was seen
+in the tapped element, under it, or drawn inside its bounds.
+`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`
+mean a named fill typed without that judgement. The key is absent for
+a fill of the existing focus or under forced key-event dispatch. An
+older runner can also leave it out.
+If the runner sees focus outside the tapped element for 6 s, it
+refuses with `ELEMENT_NOT_FOUND` before typing.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.
@@ -8992,9 +9128,21 @@ read it from a response, and do not OR-merge the two — a response has
 
 ### `POST /fill`
 
-Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope }`
+Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
 Header: `Input-Dispatch-Mode`
-Response: `{ ok: bool, focusMs?: u64, daemonSendMs?: u64 }`
+Response, one of these bodies, all `200`:
+
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength?, heldLength, focusJudged?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart; `beforeLength` when the field had a value before the keys
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text, which an empty field reads too)
+- `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; `beforeLength` when the field had a value before the keys
+- `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`, the field held a value before the clear and gave none after it; nothing was typed
+- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, waitedMs, saw }`: nothing was cleared or typed
+
+`readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000. `readIntervalMs` is a whole number from 1 to 1000 on `/fill`, `/clear` and `/input-text`; anything else is answered `400 { ok: false, error: "bad_request", reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000" }`.
+
+`tapped` names the element the caller tapped: the runner types only when the keyboard focus is in it, under it or drawn inside it, and answers `focus_not_in_target`, before any key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` says what was judged: `in` (the focus was in what was tapped), `noFocusSeen` (no element held the keyboard focus), `tappedNotSeen` (what was tapped was not in the runner's view of the screen); it is absent when the request carried no `tapped`. `tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`. A `tapped` that names neither key is answered with the reason `tapped names no identifier and no label`, and one with an empty `identifier` or `label` with `tapped.identifier is empty` or `tapped.label is empty`.
+
+POST /input-text on iOS types into the focused element without clearing and answers with the same bodies (no `stages`); it takes the same `reads`, `secret`, `readIntervalMs`, `readBoundMs`, `tapped` and `focusBoundMs`.
 
 `clearFirst` empties the field before typing, and is **true when
 absent** — typing appends, so a route named `fill` that did not clear
@@ -9037,8 +9185,15 @@ it) and type with no selector, the scalar `inputText: "…"`.
 
 ### `POST /clear`
 
-Body: `{ selector: Selector | "_focused_", include?: IncludeScope }`
-Response: `{ ok: bool }`
+Body: `{ selector: Selector | "_focused_", include?: IncludeScope, secret?: bool, readIntervalMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
+Response, one of these bodies, all `200`:
+
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy, beforeLength, heldLength: 0, clears, focusJudged?, stages }`: the field was read empty (`clears` 0 when it already was)
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause: "no_value" | "field_left" | "read_failed", saw, clears, beforeLength?, focusJudged? }`: the delete keys were sent and the field gives no value to read
+- `field_not_empty` — as for `/fill`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`)
+- `focus_not_in_target` — as for `/fill`: nothing was deleted
+
+`tapped` and `focusBoundMs` are what they are for `/fill`: the runner deletes only when the keyboard focus is in what was tapped, under it or drawn inside it, and answers `focus_not_in_target`, before any delete key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` is written as for `/fill`.
 
 A selector that names a field clears the typable element it matches;
 when nothing typable matches, the runner answers `404 { ok: false,
@@ -9071,23 +9226,83 @@ it is attached and smix cannot read it. The two want different fixes.
 
 ### `POST /clear-text` (Android)
 
-Body: `{ focusRect?: [nx, ny, nw, nh] }` — the focused field is the target
-(the one inside `focusRect` when given); the host focuses it first.
-Response: `{ ok: bool, status: "ok" | "field_not_empty" | "no_focused_field",
-method: "set-text" | "key-events", deletes: int, held: int }`
+Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, secret?: bool, clearBoundMs?: int }`
+— the focused field is the target (the one inside `focusRect` when given);
+the host focuses it first. `tapped` and `focusBoundMs` are as for
+`/input-text` below. `secret: true` keeps the field's text out of the
+answer. `clearBoundMs` is how long the field is watched after the first
+clear; it is held to at most 2000.
 
-`ok` is whether the field is empty when the route looks again. `held` is
-how many characters it still holds, and -1 when no focused field could be
-found to ask — `no_focused_field`, which is not the same answer as a field
-with something left in it. The whole wait for that second look is bounded
-by the route's own budget (about 8 s when nothing takes focus).
+Responses, status 200:
+
+- `clear-text-ok`: `{ ok: true, status: "ok", method, deletes: int, held: 0, masked: bool, beforeLength: int, clears: int }`
+- `field_not_empty`: `{ ok: false, status: "field_not_empty", error: "field_not_empty", method, deletes, held: int, masked, beforeLength, clears, remainsLength: int, remainsText?: string, saw }`
+  — `remainsText` only for a field that does not mask, with no `secret`;
+  `saw` gives lengths only
+- `{ ok: false, status: "no_focused_field", …, held: -1 }` when no focused field could be found to ask
+- `focus_not_in_target`, as for `/input-text`
+
+`method` is `"set-text" | "key-events" | "already-empty"`. `held` is the
+count of characters the field still holds, as it has always been, and -1
+when no focused field could be found to ask — `no_focused_field`, which
+is not the same answer as a field with something left in it.
+
+The field is read again every 100 ms after the first clear. When it
+still holds text half a second after that clear, it is cleared once
+more; it is never cleared a third time. `clears` is how many clears were
+sent (0 for a field that was already empty). A field that still holds
+text when `clearBoundMs` has passed since the first clear returned is
+`field_not_empty`, whether or not its last two reads agree.
 
 `method` is not decoration. `set-text` empties the field through the
 focused node's `ACTION_SET_TEXT` and is exact at any length.
 `key-events` is the fallback for a field the accessibility tree cannot
 address: it sends a bounded number of deletes, so a longer field
 survives it partly filled, and a caller that cannot tell the two apart
-cannot know which answer it got.
+cannot know which answer it got. One run of delete keys stops after
+2.5 s.
+
+`tapped: { identifier?, label?, text? }` names what the host tapped to
+focus the field, by the words its tree gave the element: `identifier` in
+the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
+the content description, `text` the words of an element that is no
+field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
+and a key inside it the runner does not know is ignored. With an
+identifier, label and text are compared only when no element on screen has that identifier.
+A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
+
+With tapped, the runner clears only when the focused field is the element named,
+inside it or drawn inside it; focusRect is used only when no element on screen carries what tapped names, and
+for a caller that sends no tapped.
+
+`focusBoundMs: int` is how long the runner waits for the focus to be seen
+in what was tapped, from 0 to 6000. It is required with `tapped`; a
+request without the key waits 6000. A value outside that range, or
+`tapped` without the key, is answered 400
+`{ error: "bad_request", message }` with a message that names
+`focusBoundMs`.
+
+When the focus is seen outside what was tapped for the whole bound,
+nothing is cleared and the answer is 200:
+
+```
+{ ok: false, error: "focus_not_in_target",
+  focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
+  tappedTakesText: bool, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+```
+
+`frame` is in pixels: the node's screen bounds as
+`[left, top, right - left, bottom - top]`.
+
+Every other answer carries `focusJudged` when the request carried
+`tapped` or `focusRect`, and no such key when it carried neither:
+
+| `focusJudged` | means |
+|---|---|
+| `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
+| `tappedNotSeen` | no element on screen carries what `tapped` names and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
+| `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 
 This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
@@ -9095,17 +9310,109 @@ began clearing first, and still wrong past fifty characters.
 
 ### `POST /input-text` (Android)
 
-Body: `{ text: string, method?: "type" | "setText", focusRect?: [nx, ny, nw, nh], budgetMs?: number }`
-Response: `{ ok: bool, status: "ok" | "text_did_not_land", method: "type" | "setText", text, before, held, chunks, retyped }`
-— for a masked field `beforeLength` and `heldLength` in place of `before`
-and `held`.
+Body: `{ text: string, method?: "type" | "setText", focusRect?: [nx, ny, nw, nh], budgetMs?: number, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, tapped?: {…}, focusBoundMs?: int }`
+
+Every answer about the field says, in `readOutcome`, what the reads
+after the keys found: `matched` (the field holds what it held before
+with the text put in once, at two reads in a row, one `readIntervalMs`
+apart (100 by default)),
+`differs` (two reads in a row agree on other text), or `unread` (no
+judgeable reading; `unreadBecause` says why: `field_left`,
+`focus_moved`, `still_changing`). What was typed is in no key; counts end
+in `Length`. These keys changed from 26.16.0:
+
+| 26.16.0 key (Android `/input-text`) | 27 |
+|---|---|
+| `text` (the typed text, echoed; plain field) | gone; `typedLength` |
+| `textLength` (masking field only) | `typedLength`, always there |
+| `before` (string; plain field) | `beforeLength`, always there; the text is not sent |
+| `held` (string; plain field) | `heldLength`, always there; `heldText` only in a `differs` or a `still_changing` on a field that does not mask, with no `secret` |
+| `lastRead` (string; `field_left` body) | `lastReadLength`, always there |
+| `status:"text_did_not_land"` with no `error` (200) | the same `status`, plus `error:"text_did_not_land"` and `readOutcome:"differs"` |
+
+Responses:
+
+- `matched`, 200: `{ ok: true, status: "ok", method: "type" | "setText", chunks, retyped, readOutcome: "matched", masked: bool, identifiedBy: "node", typedLength, beforeLength, heldLength }`
+- `unread`, 200: `{ ok: true, status: "ok", …, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength, heldLength? }`;
+  for `still_changing` also `previousLength`, and `heldText` / `previousText` for a field that does not mask, with no `secret`
+- `differs`, 200, after the last chunk: `{ ok: false, status: "text_did_not_land", error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength, heldLength, heldText?, saw }`
+- `differs`, 500, a chunk that did not land or a set that did not land: `{ error: "text_did_not_land", message, readOutcome: "differs", … }` with the keys above
+- `stopped`, 500, a chunk that did not land on a field still changing when the read bound passed: as the 500 `differs` with `readOutcome: "unread", unreadBecause: "still_changing"`. Both 500s stay failures: not all the text was sent
+- `left-part-way`, 500: `{ error: "field_left" | "focus_left", message }`
+- `focus_not_in_target`, 200, below
+
+`heldText` is sent only for a field that does not mask and a request with
+no `secret`; `saw` gives lengths only. With `secret: true`, or a masking
+field, no key and no `message` holds the field's text or the typed text.
+Without `secret`, the `message` of a 500 for a plain field still quotes
+both.
+
+`reads` is what the caller says the field will read once the text is
+in (a field that formats a phone number, a field that capitalises). It
+is what the field is judged against in place of `text`. With reads, no chunk is checked: keys lost on the way are not typed again and show as a field that differs. A field read without the focus before the last chunk still stops the typing with `focus_left`.
+
+`readIntervalMs` (default 100) is the pause between the reads after the
+keys: a whole number from 1 to 1000, and anything else is answered 400
+`{ error: "bad_request", message }` with a message that names
+`readIntervalMs`. `readBoundMs` (default 3000) is how long the reads go
+on. The bound is cut to what is left of `budgetMs`, and is never under
+one `readIntervalMs`: one read is no verdict on the text, so `matched`,
+`differs` and `still_changing` always rest on two reads, and a request
+whose budget is spent when the keys are done is answered one pause
+later. A field that has left the screen is said so (`field_left`) at
+the read that finds it. In the reads after the last chunk and after a
+set, so is a field that has lost the focus with the text still on its
+way (`focus_moved`). The reads after a chunk that did not land report
+only `differs`, `still_changing` or `field_left`. All three keep to the
+same bound.
+
+`tapped: { identifier?, label?, text? }` names what the host tapped to
+focus the field, by the words its tree gave the element: `identifier` in
+the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
+the content description, `text` the words of an element that is no
+field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
+and a key inside it the runner does not know is ignored. With an
+identifier, label and text are compared only when no element on screen has that identifier.
+A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
+
+With tapped, the runner types only when the focused field is the element named,
+inside it or drawn inside it; focusRect is used only when no element on screen carries what tapped names, and
+for a caller that sends no tapped.
+
+`focusBoundMs: int` is how long the runner waits for the focus to be seen
+in what was tapped, from 0 to 6000. It is required with `tapped`; a
+request without the key waits 6000. A value outside that range, or
+`tapped` without the key, is answered 400
+`{ error: "bad_request", message }` with a message that names
+`focusBoundMs`.
+
+When the focus is seen outside what was tapped for the whole bound,
+nothing is cleared or typed and the answer is 200:
+
+```
+{ ok: false, error: "focus_not_in_target",
+  focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
+  tappedTakesText: bool, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+```
+
+`frame` is in pixels: the node's screen bounds as
+`[left, top, right - left, bottom - top]`.
+
+Every other answer carries `focusJudged` when the request carried
+`tapped` or `focusRect`, and no such key when it carried neither:
+
+| `focusJudged` | means |
+|---|---|
+| `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
+| `tappedNotSeen` | no element on screen carries what `tapped` names and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
+| `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 
 Types into the focused field (the one inside `focusRect` when given) and
 reads it back. With `Input-Dispatch-Mode: key-events` the characters go
 only as `input text` key events: `method: "setText"`, or text `input text`
-cannot type, is answered `400 bad_request` and nothing is entered. `ok` means the field holds what it held before with `text`
-put in once, at the caret. A field holding characters this request did
-not type is not `ok`, and neither is one missing some. A masked field
+cannot type, is answered `400 bad_request` and nothing is entered. A field holding characters this request did
+not type is not `matched`, and neither is one missing some. A masked field
 cannot be read, so its length is the whole of the judgement, and its
 content never goes on the wire.
 
@@ -9115,7 +9422,7 @@ whose end did not arrive has only its missing part typed again, up to
 three times; `chunks` is how many there were and `retyped` how many of
 those repairs it took. A chunk missing characters from its middle, or
 holding one nobody typed, is not repaired — the failure names the
-chunk and what the field held.
+chunk and, without `secret`, what the field held.
 
 Typing costs time per character, so the host waits longer for a longer
 text and tells the runner how long in `budgetMs`. The runner checks it
@@ -9129,21 +9436,42 @@ back as the node that was typed into, and a repair is typed only while
 that node still has focus. A field can leave the screen as it fills — a
 code field that submits itself when full. When that happens after the
 last chunk was sent, the answer is `{ ok: true, status: "field_left",
-readBack: "unread", text, before, lastRead, chunks }`: the app took the
-text and moved on, and there is nothing left to read. When it happens
-with text still to send, or a short chunk's field has lost focus, the
-runner types nothing more and answers `{ error: "field_left" }` or
-`{ error: "focus_left" }`, the message naming the chunk and what the
-field held when last read.
+readBack: "unread", readOutcome: "unread", unreadBecause: "field_left",
+saw, masked, identifiedBy, typedLength, beforeLength, lastReadLength,
+chunks }`: the app took the text and moved on, and there is nothing left
+to read. `readBack: "unread"` stays beside `readOutcome`. The keys of
+this body changed from 26.16.0:
+
+| 26.16.0 key (Android `/input-text`) | 27 |
+|---|---|
+| `text` (the typed text, echoed; plain field) | gone; `typedLength` |
+| `textLength` (masking field only) | `typedLength`, always there |
+| `before` (string; plain field) | `beforeLength`, always there; the text is not sent |
+| `held` (string; plain field) | `heldLength`, always there; `heldText` only in a `differs` or a `still_changing` on a field that does not mask, with no `secret` |
+| `lastRead` (string; `field_left` body) | `lastReadLength`, always there |
+| `status:"text_did_not_land"` with no `error` (200) | the same `status`, plus `error:"text_did_not_land"` and `readOutcome:"differs"` |
+
+When it happens with text still to send, the runner types nothing more
+and answers `{ error: "field_left" }`. A field that is still there and
+has lost the focus stops the typing with `{ error: "focus_left" }` at
+the point where the runner notices it. Without `reads` that is only at
+a chunk that came up short: its missing part is not typed again, and
+the message says the chunk was short; a chunk that landed whole is
+followed by the next one, whatever the focus. With `reads` no chunk is
+checked, so it is at the read after any chunk but the last that finds
+the field without focus, and the message says that, not that the chunk
+was short. Either message names the chunk and what the field held when
+last read (lengths only with `secret` or a masking field).
 
 `method: "setText"` (absent means `"type"`) gives the focused field
 what it held with `text` after it through `ACTION_SET_TEXT`, which no
 keyboard sees, and reads it back the same way; text `input text` cannot
 type (past ASCII) is set this way whatever `method` says, and the
-response's `method` says which way it went in. A set that did not land
-answers `{ error: "text_did_not_land", message }`, the message saying
-whether the node took the action and what the field held. Any other
-`method` is a 400 `bad_request`.
+response's `method` says which way it went in. A set is answered by
+the reads alone, whether or not the node took the action: `matched` and
+`unread` are the 200s above, and a field that differs is the 500
+`differs` above, the message saying whether the node took the action and
+what the field held. Any other `method` is a 400 `bad_request`.
 
 When typed ASCII leaves characters past ASCII in the field, the
 `text_did_not_land` message says the keyboard composed them, names the
@@ -9526,10 +9854,10 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | `--force-key-events` sends the characters only as key events, for RN hidden inputs; a named field is still looked for first |
-| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`), so a CJK input mode cannot compose it. iOS refuses by name: XCUITest enters text only by typing |
+| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner refuses before typing if it sees focus outside the tapped element for 6 s. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first |
+| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. iOS refuses it because XCUITest enters text by typing |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android empties the focused node exactly (`ACTION_SET_TEXT`), falling back to bounded deletes for a field the tree cannot address |
-| `pasteText` | ✅ | ❌ | Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
+| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |
 

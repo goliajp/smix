@@ -396,12 +396,16 @@ fields. Three things a 26 script has to change:
   without `--json` too:
   - `smix window-size` exited 1 when the window read back at another size.
     It exits 0, prints the size read and a line `not verified: …`.
-  - `fill`, `hide-keyboard` and `system-popup-action` read the screen once
+  - `hide-keyboard` and `system-popup-action` read the screen once
     more after acting (`system-popup-action` also lists the popups once
     before pressing; a list that cannot be read does not stop the press),
-    and `fill`, `long-press`, `hide-keyboard`, `system-popup-action`,
+    and `long-press`, `hide-keyboard`, `system-popup-action`,
     `scroll` and `press-key back` print `  not verified: <why>` when what
     was read does not confirm the change. Their exit codes are as in 26.
+  - In 26.16.0, `fill` exited 0 on iOS regardless of what the field
+    held. On Android it failed when the text did not land. In 27 both
+    fail with exit 1 when the field reads other text on two consecutive
+    reads. Use `--reads` to accept the expected reformatted value.
 
   The `sim` commands that change a device and the commands that change
   what this machine holds print the same result; several of them exited
@@ -879,6 +883,69 @@ refuses an `inputText` step with
 `method: setText`, and any text that is not plain ASCII, with `400` and
 enters nothing, where it set such text on the field; drop the flag for such
 text.
+
+On both platforms a fill that names a field is refused with
+`ELEMENT_NOT_FOUND` before any key when the runner sees the keyboard
+focus outside the tapped element for 6 s. On Android, `fill`,
+`fill --set-text`, flow `inputText` and `setText`, and `clear` now
+prefer an input field among the selector matches. In 26 a heading or
+label that shared the field's words could be tapped first.
+
+`App::clear(selector)` returned `Ok(())` in 26 after emptying whichever
+field held keyboard focus. In 27 it returns `Err` with code
+`ELEMENT_NOT_FOUND` and deletes nothing when the runner sees focus
+outside the matched element for 6 s. Name the field itself. On iOS,
+clear also fails when the field still holds text after its 2 s read
+bound.
+
+Swift, Kotlin and TypeScript `fill` now throw `ELEMENT_NOT_FOUND` and
+type nothing when the runner sees focus outside the element they tapped
+for 6 s. In 26 they typed into whichever field held keyboard focus.
+All three take optional `reads` and `secret`.
+
+### Typing steps fail when the field reads other text
+
+On iOS in 27, `inputText` (including `inputText: { secret: NAME }`)
+and `pasteText` fail when the field settles on other text. The
+`method: setText` option is Android-only and uses the
+same read-back as typing. On Android the failure now has code
+`ASSERTION_FAILED` and cause `app`. In 26 it had code `DRIVER_ERROR`
+and cause `smix`. Use `reads:` for expected rewrites and
+`readsSecret:` to name the variable holding an expected secret.
+
+A typing step takes no `optional:` key. In 27 a mismatch in a
+`runFlow` or `repeat` with `optional: true` skips that block on
+both platforms and the block's result records what the field read.
+On Android the old `DRIVER_ERROR` would fail even an optional block.
+
+### Rust and binding calls return readings
+
+`App::fill` returns `TypedRead`, and `App::fill_with` takes a
+`&TypedAsk` to specify the expected value or declare a secret.
+`Driver::fill_for` and `Driver::set_text` take `&TypedAsk` and return
+`TypedRead`. `Driver::clear` and `App::clear` return `Cleared`.
+Implementations of `AppLike` take the same typing options and return
+the corresponding readings. `BindingDriver::input_text` takes the
+ask and an optional tapped id. UniFFI's `input_text` and the Node
+addon's `inputText` take `reads`, `secret` and the tapped id, and
+return the typed reading.
+
+### Android runner replies to `/input-text` use length keys
+
+| 26.16.0 key | 27 |
+|---|---|
+| `text` (echoed input for a plain field) | removed. Use `typedLength` |
+| `textLength` (masking fields only) | `typedLength`, present for either kind of field |
+| `before` (text from a plain field) | `beforeLength` |
+| `held` (text from a plain field) | `heldLength`. `heldText` is available on a mismatch or while the value is still changing, for a plain field with no `secret` |
+| `lastRead` (text when the field left) | `lastReadLength` |
+| `status: "text_did_not_land"` in a successful HTTP response | the same status plus `error: "text_did_not_land"` and the runner's mismatch verdict |
+
+| Version pairing | What the host reports |
+|---|---|
+| 27 host and an older runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. The old runner ignores the tapped identity and continues to use its existing focus checks |
+| 27 host and an older Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint to bring the runner up again. The host does not use the old text keys |
+| Older host and a 27 runner | The host sends no tapped identity. It reports success when the runner verifies the fill or cannot judge it. A mismatch or a clear that leaves text fails with `DRIVER_ERROR` and cause `smix` |
 
 ### A tap under the keyboard touches nothing
 
