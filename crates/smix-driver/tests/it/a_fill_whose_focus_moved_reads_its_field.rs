@@ -152,6 +152,21 @@ async fn rereading_uses_reads_and_withholds_masked_or_secret_text() {
             assert_eq!(held.text.as_deref(), (!(masked || secret)).then_some(value));
             assert_eq!(read.secret(), secret);
         }
+        let read = named_read(
+            platform,
+            Reread {
+                ask: TypedAsk {
+                    reads: Some("EXPECTED".into()),
+                    secret: true,
+                },
+                ..reading([Some(INPUT); 2])
+            },
+        )
+        .await;
+        assert_eq!(read.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(read.typed_chars(), 8);
+        assert!(read.secret());
+        assert_eq!(serde_json::to_value(read).unwrap()["withReads"], true);
     }
 }
 

@@ -198,6 +198,23 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
             }
         }
     }
+    field.label = Some("Email".into());
+    let view = screen(vec![field.clone()]);
+    for platform in BOTH {
+        let p = route(platform, false);
+        let r = stand_in(&view, &field, &[(p, ok(matched()))]);
+        let read = driver(platform, &r)
+            .fill_for(&selector, "abcdef", &TypedAsk::default(), None, false, LOOK)
+            .await
+            .unwrap();
+        assert_eq!(read.focus_judged(), Some(FocusJudged::In));
+        assert_eq!(read.focus_not_judged(), None);
+        assert_eq!(read.warning(), None);
+        let requests = asked(&r);
+        assert_eq!(count(&requests, p), 1, "{requests:?}");
+        let body = &requests.iter().find(|(route, _)| route == p).unwrap().1;
+        assert_eq!(body["tapped"], json!({"label": "Email"}));
+    }
 }
 
 #[tokio::test]
