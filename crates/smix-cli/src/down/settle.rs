@@ -76,6 +76,7 @@ impl Pending<'_> {
             return;
         }
         if !may_act(leases, id, problems) {
+            skip.add_device(id);
             return;
         }
         if let Some(why) = changed_holder(leases, id, lease) {
@@ -85,8 +86,14 @@ impl Pending<'_> {
         }
         match smix_capsule::runner::forget_after_cleanup(leases, id, lease) {
             Ok(true) => {}
-            Ok(false) => report_problem(problems, format!("{id}: replacement ledger kept")),
-            Err(e) => eprintln!("  {id}: ledger not updated: {e}"),
+            Ok(false) => {
+                skip.add_device(id);
+                report_problem(problems, format!("{id}: replacement ledger kept"));
+            }
+            Err(e) => {
+                skip.add_device(id);
+                eprintln!("  {id}: ledger not updated: {e}");
+            }
         }
     }
 
@@ -123,6 +130,7 @@ impl Pending<'_> {
             println!("  {id}: {}", outcome.line());
         }
         if left_alone.get() {
+            skip.add_device(id);
             println!("  {id}: left alone — ledger kept");
             return true;
         }

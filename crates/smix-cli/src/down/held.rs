@@ -1,5 +1,5 @@
 //! What `smix down` asks before it shuts a simulator down, after the lease:
-//! whether the runner step refused one, and whether a runner session on
+//! whether an earlier step refused it, and whether a runner session on
 //! this machine drives it.
 
 use smix_capsule::holder_gate::DownError;

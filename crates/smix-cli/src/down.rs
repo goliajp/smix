@@ -63,7 +63,15 @@ fn device_refusal(
 }
 
 fn may_act(leases: &smix_lease::store::LeaseDir, id: &str, problems: &mut Vec<String>) -> bool {
-    match device_refusal(leases, id) {
+    report_device_refusal(id, device_refusal(leases, id), problems)
+}
+
+fn report_device_refusal(
+    id: &str,
+    refusal: Result<Option<String>, String>,
+    problems: &mut Vec<String>,
+) -> bool {
+    match refusal {
         Ok(None) => true,
         Ok(Some(why)) => {
             println!("  {id}: left alone — {why}");
@@ -114,6 +122,9 @@ fn settle_ledgers<'a>(
     let mut any = false;
     let mut pending = Vec::new();
     for (id, facts) in books {
+        if skip.why(id).is_some() {
+            continue;
+        }
         let held = match facts {
             Ok(f) => match &f.existing {
                 Some(held) => held,
@@ -121,6 +132,7 @@ fn settle_ledgers<'a>(
             },
             Err(e) => {
                 any = true;
+                skip.add_device(id);
                 if let Some(why) = scope_refusal(id) {
                     println!("  {id}: left alone — {why}");
                 } else {
@@ -131,14 +143,7 @@ fn settle_ledgers<'a>(
             }
         };
         any = true;
-        if !may_act(leases, id, problems) {
-            continue;
-        }
-        if let Some(pid) = held_by_another(held) {
-            println!(
-                "  {id}: held by pid {pid} ({}) — still alive, left alone",
-                smix_lease::store::redacted(&held.lease.holder.cmd)
-            );
+        if !may_settle_ledger(id, held, device_refusal(leases, id), problems, skip) {
             continue;
         }
         if let Some(plan) = settle_ledger(leases, id, &held.lease, problems, skip) {
@@ -149,6 +154,28 @@ fn settle_ledgers<'a>(
         println!("  no device ledgers");
     }
     pending
+}
+
+fn may_settle_ledger(
+    id: &str,
+    held: &smix_lease::Held,
+    refusal: Result<Option<String>, String>,
+    problems: &mut Vec<String>,
+    skip: &mut Skip,
+) -> bool {
+    if !report_device_refusal(id, refusal, problems) {
+        skip.add_device(id);
+        return false;
+    }
+    if let Some(pid) = held_by_another(held) {
+        println!(
+            "  {id}: held by pid {pid} ({}) — still alive, left alone",
+            smix_lease::store::redacted(&held.lease.holder.cmd)
+        );
+        skip.add_device(id);
+        return false;
+    }
+    true
 }
 
 /// Step 2 asks about the device the port actually resolves to. A refusal
@@ -255,6 +282,68 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), crate::CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_capsule::shutdown_gate::HolderVerdict;
+
+    #[test]
+    fn the_final_sweep_leaves_a_device_whose_initial_holder_released_it() {
+        let id = "0F0F0F0F-AAAA-BBBB-CCCC-000000000001";
+        let mut snapshot = smix_lease::Held {
+            lease: smix_lease::Lease {
+                device_id: id.into(),
+                holder: smix_lease::ProcIdentity {
+                    pid: std::process::id().wrapping_add(1),
+                    started_at: "Tue Dec 15 09:00:00 2026".into(),
+                    cmd: "lease holder fixture".into(),
+                },
+                acquired_at: "2026-12-15T00:00:00Z".into(),
+                heartbeat_at: "2026-12-15T00:00:00Z".into(),
+                resources: Vec::new(),
+            },
+            holder: smix_lease::HolderProbe {
+                pid_exists: true,
+                identity_matches: true,
+            },
+            any_resource_alive: false,
+        };
+        let mut problems = Vec::new();
+        let mut skip = Skip::default();
+        assert!(!may_settle_ledger(
+            id,
+            &snapshot,
+            Ok(None),
+            &mut problems,
+            &mut skip
+        ));
+
+        snapshot.holder.pid_exists = false;
+        snapshot.holder.identity_matches = false;
+        let mut fresh_sweep = Skip::default();
+        assert!(may_settle_ledger(
+            id,
+            &snapshot,
+            Ok(None),
+            &mut problems,
+            &mut fresh_sweep
+        ));
+        let no_session = |_: &str| HolderVerdict::Proceed;
+        assert!(held::shutdown_permitted(
+            true,
+            "test-sim",
+            id,
+            &fresh_sweep,
+            &no_session,
+            &mut problems
+        ));
+        assert!(!held::shutdown_permitted(
+            true,
+            "test-sim",
+            id,
+            &skip,
+            &no_session,
+            &mut problems
+        ));
+        assert!(problems.is_empty(), "{problems:?}");
+    }
 
     #[test]
     fn callback_refusals_survive_a_successful_runner_step() {
