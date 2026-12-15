@@ -12,7 +12,7 @@ use smix_runner_client::RunnerTransportError;
 
 /// What the runner saw, when `e` is its not-found answer; an empty
 /// string from a runner that says only that it found nothing.
-pub(super) fn runner_saw(e: &RunnerTransportError) -> Option<String> {
+pub(crate) fn runner_saw(e: &RunnerTransportError) -> Option<String> {
     let RunnerTransportError::NonSuccessStatus { status, body, .. } = e else {
         return None;
     };
@@ -27,7 +27,7 @@ pub(super) fn runner_saw(e: &RunnerTransportError) -> Option<String> {
 
 /// The failure for `selector`, tapped and holding no focus; `now` is the
 /// screen read after the runner gave up, when it could be read.
-pub(super) fn failure(
+pub(crate) fn failure(
     selector: &Selector,
     saw: &str,
     now: Option<&A11yNode>,

@@ -15,7 +15,7 @@ use smix_selector_resolver::failure::ExpectationFailure;
 /// text when any does, any match otherwise. `None` when `asked` names no
 /// field by its words, or picks one by position, which the caller meant
 /// over every match.
-pub(super) fn field_first(asked: &Selector) -> Option<Selector> {
+pub(crate) fn field_first(asked: &Selector) -> Option<Selector> {
     let mut fallback = Role::text_inputs()
         .map(|role| also(asked, role))
         .collect::<Option<Vec<_>>>()?;
@@ -62,7 +62,7 @@ fn also(asked: &Selector, role: Role) -> Option<Selector> {
 }
 
 /// A failure of the tap on `tapped`, said of the selector the caller wrote.
-pub(super) fn said_of(
+pub(crate) fn said_of(
     mut e: ExpectationFailure,
     tapped: &Selector,
     asked: &Selector,

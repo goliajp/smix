@@ -3,7 +3,6 @@ use crate::*;
 use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 
-mod field_first;
 mod reads;
 
 impl IosDriver {
@@ -85,15 +84,11 @@ impl IosDriver {
             Ok(None) => return Ok(TypedRead::unread("nothing was typed")),
             Err(e) => e,
         };
-        let Some(saw) = super::focus_not_taken::runner_saw(&e) else {
+        let Some(saw) = focus_not_taken::runner_saw(&e) else {
             return Err(self.failed(e).await);
         };
         let now = self.tree(include).await.ok();
-        Err(super::focus_not_taken::failure(
-            selector,
-            &saw,
-            now.as_ref(),
-        ))
+        Err(focus_not_taken::failure(selector, &saw, now.as_ref()))
     }
 
     /// Post the whole text in one request, typed at [`FILL_PACE`]

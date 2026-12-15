@@ -128,6 +128,8 @@ mod android_point;
 mod app_away;
 pub mod binding;
 pub mod chain;
+mod field_first;
+mod focus_not_taken;
 mod ios_space;
 mod landing;
 mod locate;
@@ -187,7 +189,6 @@ pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
     mod android_only;
     mod crown;
-    mod focus_not_taken;
     mod input;
     pub(crate) mod key_asks;
     pub(crate) mod keyboard_record;
