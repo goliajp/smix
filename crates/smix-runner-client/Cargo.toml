@@ -32,7 +32,7 @@ thiserror.workspace = true
 smix-target.workspace = true
 # wiremock — mock HTTP server for wire-level integration tests.
 wiremock.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 criterion.workspace = true
 
 [[bench]]

@@ -4,10 +4,10 @@ use smix_runner_wire::typed::{FocusJudged, FocusNotJudged};
 use super::*;
 
 const NO_VALUE: &str = "the field has no value the runner can read";
-const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in text=\"Email\"";
-const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in text=\"Email\"";
-const NAMELESS: &str = "text=\"Email\" matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
-const GONE: &str = "text=\"Email\" was not found again in the tree read after it was aimed at, so it was not checked that the keyboard focus was in it";
+const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in { text=\"Email\" }";
+const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
+const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
+const GONE: &str = "{ text=\"Email\" } was not found again in the tree read after it was aimed at, so it was not checked that the keyboard focus was in it";
 
 fn body(reading: &str) -> Value {
     match reading {

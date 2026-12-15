@@ -11,7 +11,7 @@ use crate::a_fill_whose_field_is_absent_types_nothing::{asked, count, text};
 use crate::text_tap_fixture::*;
 
 const INPUT: &str = "abcdef";
-const NOTE: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in text=\"Email\"";
+const NOTE: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 
 struct Reread<'a> {
     values: [Option<&'a str>; 2],
@@ -121,7 +121,7 @@ async fn the_named_field_is_read_twice_and_matches_only_an_equal_value_with_know
             assert_eq!(read.warning(), None);
             let mut why = format!("{NOTE}; the focus moved to another element after the keys");
             if let Some(n) = count {
-                why.push_str(&format!("; text=\"Email\" reads {n} characters"));
+                why.push_str(&format!("; {{ text=\"Email\" }} reads {n} characters"));
             }
             assert_eq!(read.why(), Some(why.as_str()));
         }

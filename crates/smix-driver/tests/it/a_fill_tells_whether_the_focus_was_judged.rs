@@ -7,9 +7,9 @@ use crate::a_fill_whose_field_is_absent_types_nothing::{asked, count, text};
 use crate::text_tap_fixture::*;
 
 const LOOK: Duration = Duration::ZERO;
-const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in text=\"Email\"";
-const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in text=\"Email\"";
-const NAMELESS: &str = "text=\"Email\" matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
+const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
+const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in { text=\"Email\" }";
+const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
 
 fn unread(reason: &str) -> Value {
     json!({"ok": true, "readOutcome": "unread", "unreadBecause": reason})

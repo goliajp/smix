@@ -274,7 +274,7 @@ async fn android_set_keeps_the_identity_on_clear_and_on_an_input_refusal() {
             assert_eq!(e.cause, FailureCode::ElementNotFound.usual_cause());
             assert_eq!(
                 e.message,
-                r#"set_text: tapping id="email" did not put the keyboard focus inside what it matched: the keyboard focus is in other-type "other-field" at (10, 20, 100, 50) after 6.0 s. Nothing was typed"#
+                r#"set_text: tapping { id="email" } did not put the keyboard focus inside what it matched: the keyboard focus is in other-type "other-field" at (10, 20, 100, 50) after 6.0 s. Nothing was typed"#
             );
             let after = &requests[write + 1..];
             assert_eq!(count(after, "/tree"), 1, "{requests:?}");
