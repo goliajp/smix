@@ -79,10 +79,7 @@ fn two_checkout_books_names_migrate_without_their_opt_ins() {
     let left = answer["optInsNotCarried"].as_array().expect("rows");
     assert_eq!(left.len(), 2, "{answer}");
     for (alias, checkout) in [("first-alias", first), ("second-alias", second)] {
-        let book = checkout
-            .join(".smix/sims.json")
-            .canonicalize()
-            .expect("book");
+        let book = checkout.join(".smix/sims.json");
         assert!(
             left.contains(&json!({
                 "alias": alias,

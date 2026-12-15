@@ -243,7 +243,13 @@ fn what_a_refusing_book_s_refusal_says_to_do_opens_the_phone_there() {
         names(&said, &[".smix", "machine's registry allows"]);
         assert!(!said.contains("smix lease migrate"), "{said}");
 
-        let in_file = format!("take phone out of {}", file.display());
+        let discovered = host
+            .dir
+            .path()
+            .canonicalize()
+            .expect("the checkout is there")
+            .join(".smix/sims.json");
+        let in_file = format!("take phone out of {}", discovered.display());
         names(&said, &[&in_file]);
         if kind == "store" {
             // both books are named, and the file is edited before the store
