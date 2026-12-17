@@ -22,8 +22,16 @@ rewrites_reset() {
   [ "$RC" = 0 ]
 }
 
+# field_empty <id>: in the tree last read the field is there and holds no text
+field_empty() {
+  python3 -c '
+import json, sys
+n = json.loads(sys.argv[1])
+sys.exit(1 if n["value"] or n["text"] else 0)' "$(node "$1" raw)"
+}
+
 rewrites_check() {
-  local p="$1" field
+  local p="$1" field held before='r["before"]["chars"] == 0'
   case "$p" in
     AND)
       field=fixture_rw_upper
@@ -31,6 +39,9 @@ rewrites_check() {
       ;;
     IOS)
       field=rw-upper
+      # iOS gives an empty field no value, so the answer has no count for it;
+      # it has none either when nothing was read, so the tree has to say empty
+      before='(r["before"] is None or r["before"]["chars"] == 0)'
       launch_fresh IOS-REWRITE-OPEN -- -rewriting
       ;;
   esac
@@ -43,11 +54,13 @@ rewrites_check() {
     fi
 
     if rewrites_reset "$p" && until_ok 30 app_has "$field" ""; then
+      held=""
+      if [ "$p" = IOS ] && ! field_empty "$field"; then held="; the tree before it reads $field as $(node "$field" raw)"; fi
       ask "$p-REWRITE-DIFFERS" 120 fill "id:$field" --text "$REWRITE_TYPED" --device "$DEV" --runner-port "$PORT"
-      if [ "$RC" = 1 ] && is "$p-REWRITE-DIFFERS" 'r["ok"] is False and r["readOutcome"] == "differs" and r["cause"] == "app" and r["read"] == a and r["before"]["chars"] == 0' "$REWRITE_READS"; then
+      if [ -z "$held" ] && [ "$RC" = 1 ] && is "$p-REWRITE-DIFFERS" 'r["ok"] is False and r["readOutcome"] == "differs" and r["cause"] == "app" and r["read"] == a and '"$before" "$REWRITE_READS"; then
         pass "$p-REWRITE-DIFFERS" "fill id:$field without --reads: exit 1, differs, the app left capitals :: $(whole "$p-REWRITE-DIFFERS" json)"
       else
-        flunk "$p-REWRITE-DIFFERS" "fill id:$field without --reads: exit $RC, expected an empty field before, exit 1, differs, cause app and capitals in read :: $(whole "$p-REWRITE-DIFFERS" json)"
+        flunk "$p-REWRITE-DIFFERS" "fill id:$field without --reads: exit $RC, expected an empty field before, exit 1, differs, cause app and capitals in read$held :: $(whole "$p-REWRITE-DIFFERS" json)"
       fi
     else
       flunk "$p-REWRITE-DIFFERS" "the screen with $field was not reopened before the second fill :: $SAW" "$LAST_ASKED"
