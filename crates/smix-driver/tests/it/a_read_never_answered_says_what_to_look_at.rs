@@ -4,12 +4,12 @@
 //! A read whose tries failed another way in between takes the cause of
 //! that way.
 
-use std::io::Read;
-use std::net::TcpListener;
 use std::time::Duration;
 
 use smix_driver::{RunnerTransportError, transport_cause, transport_to_failure};
 use smix_error::{Cause, FailureCode};
+
+use super::plain_runner::{Answer, runner};
 
 #[test]
 fn a_read_never_answered_says_how_long_whose_and_what_next() {
@@ -55,13 +55,7 @@ async fn a_read_refused_in_between_is_the_host_s() {
 /// whose that is the error does not say beyond smix's runner not answering.
 #[tokio::test]
 async fn a_read_closed_in_between_is_smix_s() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        let (mut s, _) = listener.accept().expect("the read");
-        let mut chunk = [0u8; 4096];
-        let _ = s.read(&mut chunk);
-    });
+    let (port, _) = runner(&[], Answer::new("200 OK", "{}").hangs_up());
     let closed = reqwest::Client::new()
         .get(format!("http://127.0.0.1:{port}/tree"))
         .send()

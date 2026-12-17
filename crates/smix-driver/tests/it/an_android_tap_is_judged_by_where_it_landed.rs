@@ -4,12 +4,13 @@
 //! now, and the tap is a miss reported after the fact.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient};
 use smix_error::FailureCode;
 use smix_selector::Selector;
+
+use super::plain_runner::stand_in::{Connection, serving};
 
 type Log = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -75,23 +76,16 @@ fn tap_reply(body: &str) -> (&'static str, String) {
 /// A runner with no probe, whose screen holds the button, and which writes
 /// down every request with its body.
 fn runner_whose_button_leaves() -> (u16, Log) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let asked: Log = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&asked);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            let log = Arc::clone(&log);
-            std::thread::spawn(move || serve(stream, &log));
-        }
+    let port = serving(move |incoming| {
+        incoming.each_at_once(|connection| serve(&connection, &log));
     });
     (port, asked)
 }
 
-fn serve(stream: std::net::TcpStream, log: &Mutex<Vec<(String, String)>>) {
-    let mut writer = stream.try_clone().expect("clone");
-    let mut reader = BufReader::new(stream);
+fn serve(connection: &Connection, log: &Mutex<Vec<(String, String)>>) {
+    let mut reader = BufReader::new(&**connection);
     loop {
         let mut request_line = String::new();
         if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
@@ -133,7 +127,7 @@ fn serve(stream: std::net::TcpStream, log: &Mutex<Vec<(String, String)>>) {
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{reply}",
             reply.len()
         );
-        if writer.write_all(response.as_bytes()).is_err() {
+        if (&**connection).write_all(response.as_bytes()).is_err() {
             return;
         }
     }

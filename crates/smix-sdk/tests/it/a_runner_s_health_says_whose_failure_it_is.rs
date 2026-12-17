@@ -3,25 +3,15 @@
 //! read: a port nothing listens on is the machine's, a runner that answered
 //! with a status nobody named is smix not understanding its own runner.
 
-use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use smix_sdk::{App, Cause};
 
+use super::plain_runner::{Answer, runner};
+
 /// A port that answered `/health` with a bare 500.
 fn answers_500() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { continue };
-            let mut chunk = [0u8; 4096];
-            let _ = s.read(&mut chunk);
-            let _ =
-                s.write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 4\r\n\r\nboom");
-        }
-    });
-    port
+    runner(&[], Answer::new("500 Internal Server Error", "boom")).0
 }
 
 #[tokio::test]
