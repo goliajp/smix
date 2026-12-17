@@ -50,8 +50,21 @@ export declare class SmixNodeDriver {
    */
   tapById(id: string): Promise<boolean>
   /**
-   * Type `text` into the focused element and return what the runner could verify.
-   * Pass the id the caller tapped to ask the runner to judge focus.
+   * Empty the field the caller tapped, type `text` into it, and return
+   * what the field read. `tappedId` is the identifier of that field; an
+   * empty one is refused before any request. Nothing is typed when the
+   * runner still saw text in the field after clearing it, or still saw the
+   * keyboard focus outside it. Unless `focusJudged` is `in` or `inBox`, the
+   * text may have gone to another field, and the reading is not `matched`.
+   */
+  fill(text: string, tappedId: string, reads?: string | undefined | null, secret?: boolean | undefined | null): Promise<TypedRead>
+  /**
+   * Type `text` where the keyboard focus is, after what is there, and
+   * return what the field read. Pass the id the caller tapped for this
+   * text and nothing is typed when the runner still saw the keyboard focus
+   * outside it; unless `focusJudged` is then `in` or `inBox`, the text may
+   * have gone to another field, and the reading is not `matched`. An empty
+   * one is refused before any request.
    */
   inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>
   /**

@@ -703,6 +703,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_smix_ffi_checksum_method_smixsession_close(
     ): Int
+    external fun uniffi_smix_ffi_checksum_method_smixsession_fill(
+    ): Int
     external fun uniffi_smix_ffi_checksum_method_smixsession_id(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_smixsession_input_text(
@@ -774,6 +776,8 @@ internal object UniffiLib {
     external fun uniffi_smix_ffi_fn_free_smixsession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_smix_ffi_fn_method_smixsession_close(`ptr`: Long,`cancel`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_smix_ffi_fn_method_smixsession_fill(`ptr`: Long,`text`: RustBuffer.ByValue,`tappedId`: RustBuffer.ByValue,`reads`: RustBuffer.ByValue,`secret`: Byte,`cancel`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -952,10 +956,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 46460) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 44190) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 36035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
@@ -2138,15 +2145,33 @@ public interface SmixSessionInterface {
     suspend fun `close`(`cancel`: CancelToken?)
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or still saw the keyboard focus outside
+     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?): TypedReadFfi
+    
+    /**
      * The runner's token for this session.
      */
     fun `id`(): kotlin.String
     
     /**
-     * Type into the focused element and return what the runner could verify.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
      *
-     * `tapped_id` names the element the caller tapped for this text. `None`
-     * types into whatever holds the focus without asking the runner to judge it.
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner still saw the keyboard focus outside it.
+     * Unless the reading's focus judgment is then `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
     suspend fun `inputText`(`text`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `tappedId`: kotlin.String?, `cancel`: CancelToken?): TypedReadFfi
     
@@ -2347,6 +2372,43 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or still saw the keyboard focus outside
+     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    @Throws(DriveException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?) : TypedReadFfi {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_smix_ffi_fn_method_smixsession_fill(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`tappedId`),
+        FfiConverterOptionalString.lower(`reads`),
+        FfiConverterBoolean.lower(`secret`),
+        FfiConverterOptionalTypeCancelToken.lower(`cancel`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTypedReadFfi.lift(it) },
+        // Error FFI converter
+        DriveException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * The runner's token for this session.
      */override fun `id`(): kotlin.String {
             return FfiConverterString.lift(
@@ -2363,10 +2425,15 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
-     * Type into the focused element and return what the runner could verify.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
      *
-     * `tapped_id` names the element the caller tapped for this text. `None`
-     * types into whatever holds the focus without asking the runner to judge it.
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner still saw the keyboard focus outside it.
+     * Unless the reading's focus judgment is then `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2700,12 +2767,12 @@ data class TypedReadFfi (
     var `why`: kotlin.String?
     , 
     /**
-     * How many characters the field held before typing, in the runner's unit.
+     * How many characters the field held before the call, in the runner's unit.
      */
     var `beforeChars`: kotlin.UInt?
     , 
     /**
-     * How many characters the field held after typing, in the runner's unit.
+     * How many characters the field held after the call, in the runner's unit.
      */
     var `afterChars`: kotlin.UInt?
     , 
@@ -2720,7 +2787,7 @@ data class TypedReadFfi (
     var `warning`: kotlin.String?
     , 
     /**
-     * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+     * The runner's focus judgment.
      */
     var `focusJudged`: kotlin.String?
     

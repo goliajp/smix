@@ -989,15 +989,33 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     func close(cancel: CancelToken?) async throws 
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or still saw the keyboard focus outside
+     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?) async throws  -> TypedReadFfi
+    
+    /**
      * The runner's token for this session.
      */
     func id()  -> String
     
     /**
-     * Type into the focused element and return what the runner could verify.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
      *
-     * `tapped_id` names the element the caller tapped for this text. `None`
-     * types into whatever holds the focus without asking the runner to judge it.
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner still saw the keyboard focus outside it.
+     * Unless the reading's focus judgment is then `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
     func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?) async throws  -> TypedReadFfi
     
@@ -1140,6 +1158,33 @@ open func close(cancel: CancelToken?)async throws   {
 }
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or still saw the keyboard focus outside
+     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+open func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?)async throws  -> TypedReadFfi  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_smix_ffi_fn_method_smixsession_fill(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterString.lower(tappedId),FfiConverterOptionString.lower(reads),FfiConverterBool.lower(secret),FfiConverterOptionTypeCancelToken.lower(cancel)
+                )
+            },
+            pollFunc: ffi_smix_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_smix_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_smix_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTypedReadFfi_lift,
+            errorHandler: FfiConverterTypeDriveError_lift
+        )
+}
+    
+    /**
      * The runner's token for this session.
      */
 open func id() -> String  {
@@ -1152,10 +1197,15 @@ open func id() -> String  {
 }
     
     /**
-     * Type into the focused element and return what the runner could verify.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
      *
-     * `tapped_id` names the element the caller tapped for this text. `None`
-     * types into whatever holds the focus without asking the runner to judge it.
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner still saw the keyboard focus outside it.
+     * Unless the reading's focus judgment is then `in` or `inBox`, the text
+     * may have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
 open func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?)async throws  -> TypedReadFfi  {
     return
@@ -1420,11 +1470,11 @@ public struct TypedReadFfi: Equatable, Hashable {
      */
     public var why: String?
     /**
-     * How many characters the field held before typing, in the runner's unit.
+     * How many characters the field held before the call, in the runner's unit.
      */
     public var beforeChars: UInt32?
     /**
-     * How many characters the field held after typing, in the runner's unit.
+     * How many characters the field held after the call, in the runner's unit.
      */
     public var afterChars: UInt32?
     /**
@@ -1436,7 +1486,7 @@ public struct TypedReadFfi: Equatable, Hashable {
      */
     public var warning: String?
     /**
-     * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+     * The runner's focus judgment.
      */
     public var focusJudged: String?
 
@@ -1450,10 +1500,10 @@ public struct TypedReadFfi: Equatable, Hashable {
          * Why the runner could not judge the reading, when unread.
          */why: String?, 
         /**
-         * How many characters the field held before typing, in the runner's unit.
+         * How many characters the field held before the call, in the runner's unit.
          */beforeChars: UInt32?, 
         /**
-         * How many characters the field held after typing, in the runner's unit.
+         * How many characters the field held after the call, in the runner's unit.
          */afterChars: UInt32?, 
         /**
          * Whether the field masks its contents, if the runner read the field.
@@ -1462,7 +1512,7 @@ public struct TypedReadFfi: Equatable, Hashable {
          * A warning when the runner was older or could not judge focus.
          */warning: String?, 
         /**
-         * The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+         * The runner's focus judgment.
          */focusJudged: String?) {
         self.readOutcome = readOutcome
         self.why = why
@@ -1966,10 +2016,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_close() != 50364) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_smix_ffi_checksum_method_smixsession_fill() != 46460) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_smix_ffi_checksum_method_smixsession_id() != 21990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 44190) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 36035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 33092) {

@@ -313,6 +313,11 @@ void uniffi_smix_ffi_fn_free_smixsession(uint64_t handle, RustCallStatus *_Nonnu
 uint64_t uniffi_smix_ffi_fn_method_smixsession_close(uint64_t ptr, RustBuffer cancel
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_FILL
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_FILL
+uint64_t uniffi_smix_ffi_fn_method_smixsession_fill(uint64_t ptr, RustBuffer text, RustBuffer tapped_id, RustBuffer reads, int8_t secret, RustBuffer cancel
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_ID
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_ID
 RustBuffer uniffi_smix_ffi_fn_method_smixsession_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -700,6 +705,12 @@ uint16_t uniffi_smix_ffi_checksum_method_smixdriver_tree(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_CLOSE
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_CLOSE
 uint16_t uniffi_smix_ffi_checksum_method_smixsession_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_FILL
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_FILL
+uint16_t uniffi_smix_ffi_checksum_method_smixsession_fill(void
     
 );
 #endif
