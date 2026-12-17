@@ -75,6 +75,8 @@ jobs:
       - name: ffi bindings are what smix-ffi generates
         run: bash scripts/dev/ffi-bindings-fresh.sh
       - name: cargo test
+        env:
+          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER: ${{ github.workspace }}/scripts/dev/cli-suite-waits-side-by-side.sh
         run: cargo test --workspace
       # The perf_gate tests are release-only, so the debug suite above never
       # compiles them; six of eight had stopped compiling unnoticed.
