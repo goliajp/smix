@@ -1,16 +1,19 @@
 import UIKit
 
 /// Two fields that do not keep what was typed the way it was typed, for
-/// reading what `fill` says about a field that rewrites its input.
+/// reading what `fill` says about a field that rewrites its input, and one
+/// ordinary field without an identifier.
 ///
 /// `rw-upper` turns its text into capitals on every change, at once.
 /// `rw-delayed` applies each change `d` ms late, `d` from
 /// `-rewriting-delay-ms <d>` (0 applies it at once). It starts holding
 /// `zq-held`, which is not the start of anything a check types, or nothing
 /// with `-rewriting-empty`. `rw-delay` names the delay in force.
+/// The field labelled `unnamed field` starts holding `zq-anon`.
 final class RewritingFieldsController: UIViewController, UITextFieldDelegate {
   private let upper = UITextField()
   private let delayed = UITextField()
+  private let unnamed = UITextField()
   private let delayMs = RewritingFieldsController.argument("-rewriting-delay-ms").flatMap(Int.init) ?? 0
 
   static func argument(_ name: String) -> String? {
@@ -31,8 +34,11 @@ final class RewritingFieldsController: UIViewController, UITextFieldDelegate {
     field(delayed, id: "rw-delayed", placeholder: "late")
     delayed.text = CommandLine.arguments.contains("-rewriting-empty") ? "" : "zq-held"
     delayed.delegate = self
+    field(unnamed, placeholder: "unnamed")
+    unnamed.accessibilityLabel = "unnamed field"
+    unnamed.text = "zq-anon"
 
-    let column = UIStackView(arrangedSubviews: [label, upper, delayed])
+    let column = UIStackView(arrangedSubviews: [label, upper, delayed, unnamed])
     column.axis = .vertical
     column.spacing = 16
     column.translatesAutoresizingMaskIntoConstraints = false
@@ -44,7 +50,7 @@ final class RewritingFieldsController: UIViewController, UITextFieldDelegate {
     ])
   }
 
-  private func field(_ f: UITextField, id: String, placeholder: String) {
+  private func field(_ f: UITextField, id: String? = nil, placeholder: String) {
     f.accessibilityIdentifier = id
     f.placeholder = placeholder
     f.borderStyle = .roundedRect

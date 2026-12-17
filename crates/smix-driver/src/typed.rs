@@ -244,9 +244,10 @@ fn reason_of(because: &str, answer: &TypedAnswer) -> String {
         "field_left" => "the field left the screen once the text was sent".into(),
         FOCUS_MOVED => "the focus moved to another element after the keys".into(),
         "same_as_placeholder" => format!(
-            "the field reads its placeholder's own text ({} characters): an empty field reads the same, so \
-             what was typed cannot be told from nothing typed. Type text that differs from the \
-             placeholder, or read the field yourself afterwards",
+            "the field reads its placeholder's own text ({} characters): the runner could \
+             not tell this value from the placeholder, so what was typed cannot be told from \
+             nothing typed. Type text that differs from the placeholder, or read the field \
+             yourself afterwards",
             answer.held_length.unwrap_or(0)
         ),
         STILL_CHANGING => "the field still changed when the bound passed".into(),

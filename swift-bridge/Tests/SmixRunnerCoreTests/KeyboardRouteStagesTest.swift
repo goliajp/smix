@@ -70,12 +70,15 @@ final class KeyboardRouteStagesTest: XCTestCase {
     let residueBody = m
       ? #"{"ok":false,"error":"field_not_empty","masked":true,"beforeLength":7,"remainsLength":2,"clears":2,"saw":"the field still held 2 characters 2 s after it was cleared 2 times; nothing was typed"}"#
       : #"{"ok":false,"error":"field_not_empty","masked":false,"beforeLength":7,"remainsLength":2,"remainsText":"zq","clears":2,"saw":"the field still held 2 characters 2 s after it was cleared 2 times; nothing was typed"}"#
+    let refused = answer(.unread("read_failed"), masked: m, before: "zq-held", held: nil, clears: 1)
+    let refusedBody = #"{"ok":true,"readOutcome":"unread","unreadBecause":"read_failed","saw":"the field could not be read","masked":\#(m),"clears":1,"beforeLength":7}"#
     let texts: [(String, FillSequence.Route, A, String)] = [
       ("unread still_changing", .fill, still, stillBody),
       ("differs /fill", .fill, differs, differsBody),
       ("differs /input-text", .inputText, differs, differsBody),
       ("field-not-empty /fill", .fill, residue, residueBody),
       ("field-not-empty /clear", .clear, residue, residueBody),
+      ("clear-unread after deletes", .clear, refused, refusedBody),
     ]
     if masked { return texts }
     let away = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: true))
@@ -88,7 +91,7 @@ final class KeyboardRouteStagesTest: XCTestCase {
       ("unread no_value", .fill, answer(.unread("no_value"), held: nil),
        #"{"ok":true,"readOutcome":"unread","unreadBecause":"no_value","saw":"the focused element gave no value to read","masked":false,"identifiedBy":"identifier","typedLength":3,"beforeLength":2}"#),
       ("unread same_as_placeholder", .fill, answer(.unread("same_as_placeholder"), before: "", held: "type here"),
-       #"{"ok":true,"readOutcome":"unread","unreadBecause":"same_as_placeholder","saw":"the field reads its placeholder's own text (9 characters): an empty field reads the same","masked":false,"identifiedBy":"identifier","typedLength":3,"beforeLength":0,"heldLength":9}"#),
+       #"{"ok":true,"readOutcome":"unread","unreadBecause":"same_as_placeholder","saw":"the field reads its placeholder's own text (9 characters): the runner cannot tell this value from the placeholder","masked":false,"identifiedBy":"identifier","typedLength":3,"beforeLength":0,"heldLength":9}"#),
       ("not-read-empty", .fill, answer(.notReadEmpty, before: "zq-held", held: nil, clears: 1),
        #"{"ok":false,"error":"field_not_empty","unreadBecause":"read_failed","masked":false,"beforeLength":7,"clears":1,"saw":"the field could not be read after it was cleared"}"#),
       ("cleared", .clear, answer(.cleared, before: "zq-held", held: "", clears: 1),
@@ -107,8 +110,8 @@ final class KeyboardRouteStagesTest: XCTestCase {
 
   func testEveryBodyByName() {
     let all = bodies(masked: false) + bodies(masked: true)
-    XCTAssertEqual(all.count, 20)
-    XCTAssertEqual(Set(all.map(\.0)).count, 15)
+    XCTAssertEqual(all.count, 22)
+    XCTAssertEqual(Set(all.map(\.0)).count, 16)
     for (name, route, a, want) in all {
       XCTAssertEqual(FillSequence.body(a, route: route, stages: (4, 5)), want, name)
     }

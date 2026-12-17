@@ -1,11 +1,23 @@
-import Foundation
+import XCTest
 
 @testable import SmixRunnerCore
 
 /// A field and a clock for `FillSequence`: every closure call is logged
 /// (sleeps are counted, not logged), and time moves only when a step says so.
 final class FillStandIn {
+  /// what a field that holds nothing reads as
+  enum EmptyForm: Equatable { case emptyString, missing, notString, placeholder(String) }
+  struct SendFailed: Error {}
+
   var value: String
+  var emptyForm = EmptyForm.emptyString
+  var identifier = "email"
+  var typeNumber: UInt = 49
+  var frame: [Double] = [0, 100, 300, 40]
+  /// what a delete run leaves of the field's text
+  var deleteTakes: (String, Int) -> String = { text, n in String(text.dropLast(n)) }
+  var deletesFail = false
+  var textFails = false
   /// the delete run, counted from 1, from which deletes take
   var deletesTakeFrom: Int
   /// what the field makes of text typed into it
@@ -34,8 +46,32 @@ final class FillStandIn {
   }
 
   var fieldRead: TextLanded.Read {
-    .of(.init(typeNumber: masked ? 50 : 49, identifier: "email", label: "", frame: [0, 100, 300, 40],
-              value: value, placeholder: nil))
+    guard value.isEmpty else { return read(value) }
+    switch emptyForm {
+    case .emptyString: return read("")
+    case .missing: return read(nil)
+    case .notString: return read(nil, notString: true)
+    case .placeholder(let p): return read(p, placeholder: p)
+    }
+  }
+
+  /// A read of the field with another value, or of another field.
+  func read(
+    _ value: String?, identifier: String? = nil, type: UInt? = nil, placeholder: String? = nil,
+    notString: Bool = false
+  ) -> TextLanded.Read {
+    .of(.init(typeNumber: type ?? (masked ? 50 : typeNumber), identifier: identifier ?? self.identifier,
+              label: "", frame: frame, value: value, placeholder: placeholder, valueNotString: notString))
+  }
+
+  /// A sequence that never answers ends here: the clock passes every bound
+  /// and no field is left to read.
+  private func runaway() -> Bool {
+    if reads == 199 {
+      XCTFail("200 reads and no answer")
+      t += 1000
+    }
+    return reads >= 199
   }
 
   static let elsewhere = FocusInTarget.Look(
@@ -49,6 +85,7 @@ final class FillStandIn {
       read: {
         self.log.append("read")
         defer { self.reads += 1 }
+        if self.runaway() { return .absent }
         return self.readOverride(self.reads) ?? self.fieldRead
       },
       look: { _ in
@@ -63,12 +100,14 @@ final class FillStandIn {
           self.readsBeforeFirstDelete = self.reads
           self.sleepsBeforeFirstDelete = self.sleeps
         }
+        if self.deletesFail { throw SendFailed() }
         self.deleteRuns += 1
         self.t += self.deleteSeconds
-        if self.deleteRuns >= self.deletesTakeFrom { self.value = String(self.value.dropLast(n)) }
+        if self.deleteRuns >= self.deletesTakeFrom { self.value = self.deleteTakes(self.value, n) }
       },
       sendText: { text in
         self.log.append("text")
+        if self.textFails { throw SendFailed() }
         self.textSends += 1
         self.value = self.rewrite(self.value + text)
       },

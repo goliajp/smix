@@ -77,12 +77,14 @@ public enum FocusInTarget {
     public var placeholder: (AnyObject) -> String?
     /// whether the attributes of this node can be read at all
     public var casts: (AnyObject) -> Bool
+    public var valueNotString: (AnyObject) -> Bool
     public init(
       hasKeyboardFocus: @escaping (AnyObject) -> Bool, identifier: @escaping (AnyObject) -> String,
       label: @escaping (AnyObject) -> String, typeNumber: @escaping (AnyObject) -> UInt,
       frame: @escaping (AnyObject) -> [Double], children: @escaping (AnyObject) -> [AnyObject],
       value: @escaping (AnyObject) -> String?, placeholder: @escaping (AnyObject) -> String?,
-      casts: @escaping (AnyObject) -> Bool
+      casts: @escaping (AnyObject) -> Bool,
+      valueNotString: @escaping (AnyObject) -> Bool = { _ in false }
     ) {
       self.hasKeyboardFocus = hasKeyboardFocus
       self.identifier = identifier
@@ -93,6 +95,7 @@ public enum FocusInTarget {
       self.value = value
       self.placeholder = placeholder
       self.casts = casts
+      self.valueNotString = valueNotString
     }
   }
 
@@ -124,7 +127,8 @@ public enum FocusInTarget {
     let read = TextLanded.Read.of(
       TextLanded.RawField(
         typeNumber: r.typeNumber(focused), identifier: w.focusedIdentifier, label: "",
-        frame: frame, value: r.value(focused), placeholder: r.placeholder(focused)))
+        frame: frame, value: r.value(focused), placeholder: r.placeholder(focused),
+        valueNotString: r.valueNotString(focused)))
     if w.under { return Look(seen: .inTarget, read: read, readByQuery: false) }
     if w.carriers.isEmpty { return Look(seen: .tappedNotSeen, read: read, readByQuery: false) }
     if w.carriers.contains(where: { drawnInside(frame, r.frame($0)) }) {

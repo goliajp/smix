@@ -19,11 +19,20 @@ final class FillSequenceTests: XCTestCase {
   func testClearDecideAnswersEveryCaseOfTheFixture() throws {
     let data = try Data(contentsOf: TextLandedTests.fixture("clear-cases.json"))
     let cases = try JSONDecoder().decode([ClearCase].self, from: data)
-    XCTAssertEqual(cases.count, 7)
+    // only iOS reads a field with no String: those cases are not in the shared file
+    let more: [(last: String?, same: Bool, twice: Bool, at: Double, want: FillSequence.ClearStep)] = [
+      (nil, true, true, 0.1, .empty),
+      (nil, true, true, 2.4, .empty),
+      (nil, true, false, 2.4, .residue),
+      ("", false, false, 0.1, .lookAgain),
+      ("zq", false, false, 0.6, .lookAgain),
+      ("zq", false, false, 2.0, .residue),
+    ]
+    XCTAssertEqual([cases.count, more.count], [7, 6])
     for c in cases {
       let got = FillSequence.clearDecide(
-        last: c.last, placeholder: c.placeholder, clearsSent: c.clearsSent,
-        sinceFirst: c.sinceFirst, bound: 2)
+        last: c.last, placeholder: c.placeholder, sameField: true, noStringTwice: false,
+        clearsSent: c.clearsSent, sinceFirst: c.sinceFirst, bound: 2)
       let word: String
       switch got {
       case .empty: word = "empty"
@@ -32,6 +41,13 @@ final class FillSequenceTests: XCTestCase {
       case .residue: word = "residue"
       }
       XCTAssertEqual(word, c.expect, c.name)
+    }
+    // without a placeholder, one read that gave no String is not an empty field
+    for (i, c) in more.enumerated() {
+      let got = FillSequence.clearDecide(
+        last: c.last, placeholder: nil, sameField: c.same, noStringTwice: c.twice, clearsSent: 1,
+        sinceFirst: c.at, bound: 2)
+      XCTAssertEqual(got, c.want, "case \(i)")
     }
   }
 

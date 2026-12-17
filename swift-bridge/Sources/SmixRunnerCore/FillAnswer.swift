@@ -23,6 +23,10 @@ extension FillSequence {
     public var heldLength: Int?
     public var previousText: String?
     public var clears: Int?
+    /// nil: the clear did not begin
+    public var firstForm: FirstForm?
+    public var clearResult: ClearResult?
+    public var clearReads: [ClearRead] = []
     public var focusJudged: String?
     public var waitedMs = 0
     public var readBound: TimeInterval
@@ -75,7 +79,9 @@ extension FillSequence {
       if route == .clear { keys.append(("clears", n(a.clears))) }
     case .unread(let why) where route == .clear:
       keys = [("ok", "true"), ("readOutcome", q("unread")), ("unreadBecause", q(why)),
-        ("saw", q(unreadSaw(why, a))), ("clears", n(a.clears)), ("beforeLength", n(a.beforeText?.count))]
+        ("saw", q(unreadSaw(why, a)))]
+      if a.beforeText != nil { keys.append(("masked", "\(a.masked)")) }
+      keys += [("clears", n(a.clears)), ("beforeLength", n(a.beforeText?.count))]
     case .unread(let why):
       keys = [("ok", "true"), ("readOutcome", q("unread")), ("unreadBecause", q(why)),
         ("saw", q(unreadSaw(why, a))), ("masked", "\(a.masked)"),
@@ -133,7 +139,7 @@ extension FillSequence {
         + "\(a.previousText?.count ?? 0) and then \(a.heldLength ?? 0) characters"
     case "same_as_placeholder":
       return "the field reads its placeholder's own text (\(a.heldLength ?? 0) characters): "
-        + "an empty field reads the same"
+        + "the runner cannot tell this value from the placeholder"
     default: return "the focused element gave no value to read"
     }
   }

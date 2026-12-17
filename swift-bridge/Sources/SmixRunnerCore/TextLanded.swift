@@ -14,9 +14,11 @@ public enum TextLanded {
     public var frame: [Double]
     public var value: String?
     public var placeholder: String?
+    /// the element has a value and it is no String
+    public var valueNotString: Bool
     public init(
       typeNumber: UInt, identifier: String, label: String, frame: [Double],
-      value: String?, placeholder: String?
+      value: String?, placeholder: String?, valueNotString: Bool = false
     ) {
       self.typeNumber = typeNumber
       self.identifier = identifier
@@ -24,10 +26,13 @@ public enum TextLanded {
       self.frame = frame
       self.value = value
       self.placeholder = placeholder
+      self.valueNotString = valueNotString
     }
   }
 
-  /// One read of the focused field. `raw` nil: no value could be read.
+  public enum ValueKind: Equatable, Sendable { case string, missing, notString }
+
+  /// One read of the focused field. `raw` nil: the element gave no String.
   public struct Read: Equatable, Sendable {
     public let raw: String?
     public let placeholder: String?
@@ -40,6 +45,12 @@ public enum TextLanded {
     public let type: String
     /// x, y, w, h in points
     public let frame: [Double]
+    public let valueKind: ValueKind
+
+    /// A text input is there and gave no String.
+    public var givesNoString: Bool {
+      present && raw == nil && FocusInTarget.takesText.contains(type)
+    }
 
     /// The read of a present element. The one place such a `Read` is built:
     /// the read by query and the look both call it, so the two spell `type`
@@ -48,13 +59,14 @@ public enum TextLanded {
       let type = TreeRoute.elementTypeName(raw.typeNumber)
       return Read(
         raw: raw.value, placeholder: raw.placeholder, masked: type == "secureTextField",
-        present: true, identifier: raw.identifier, type: type, frame: raw.frame)
+        present: true, identifier: raw.identifier, type: type, frame: raw.frame,
+        valueKind: raw.value != nil ? .string : raw.valueNotString ? .notString : .missing)
     }
 
     /// The read when no element holds the keyboard focus or it could not be read.
     public static let absent = Read(
       raw: nil, placeholder: nil, masked: false, present: false, identifier: "", type: "",
-      frame: [])
+      frame: [], valueKind: .missing)
   }
 
   public enum Outcome: String, Sendable { case matched, differs, unread }
@@ -93,6 +105,14 @@ public enum TextLanded {
       return (first.identifier == now.identifier, .identifier)
     }
     return (first.type == now.type && first.frame == now.frame, .typeAndFrame)
+  }
+
+  /// Whether a read of the clear's poll is of the field `first` was: by
+  /// identifier, or for a field without one by its type and having none. The
+  /// frame is not asked: the keyboard can move the field meanwhile.
+  public static func sameForClear(_ first: Read, _ now: Read) -> Bool {
+    guard now.present, first.identifier == now.identifier else { return false }
+    return !first.identifier.isEmpty || first.type == now.type
   }
 
   public enum Decision: Equatable {

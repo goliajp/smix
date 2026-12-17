@@ -58,16 +58,21 @@ public enum FillSequence {
     }
   }
 
-  public enum ClearStep: Equatable { case empty, clearAgain(deletes: Int), lookAgain, residue }
+  public enum ClearStep: Equatable, Sendable { case empty, clearAgain(deletes: Int), lookAgain, residue }
 
   /// One read of the clear's poll; the first branch that holds wins.
+  /// `sameField`: the read is of the field that was cleared. `noStringTwice`:
+  /// so was the one before it, and neither gave a String.
   public static func clearDecide(
-    last: String?, placeholder: String?, clearsSent: Int, sinceFirst: TimeInterval,
-    bound: TimeInterval
+    last: String?, placeholder: String?, sameField: Bool, noStringTwice: Bool, clearsSent: Int,
+    sinceFirst: TimeInterval, bound: TimeInterval
   ) -> ClearStep {
-    if let last, last.isEmpty || last == placeholder { return .empty }
+    if sameField && noStringTwice { return .empty }
+    if sameField, let last, last.isEmpty || last == placeholder { return .empty }
     if sinceFirst >= bound { return .residue }
-    if let last, clearsSent == 1 && sinceFirst >= 0.5 { return .clearAgain(deletes: last.count + 4) }
+    if sameField, let last, clearsSent == 1 && sinceFirst >= 0.5 {
+      return .clearAgain(deletes: last.count + 4)
+    }
     return .lookAgain
   }
 
@@ -143,50 +148,70 @@ public enum FillSequence {
     return first
   }
 
-  /// Step 3. true: the field was read empty; false: it could not be read and
-  /// four deletes were sent blind; nil: the answer is in `a`, type nothing.
+  /// Step 3. true: the field was read empty, or gave no String twice after its
+  /// text was deleted; false: it could not be read and four deletes were sent
+  /// blind; nil: the answer is in `a`, type nothing.
   private static func clearStep(
     _ ask: Ask, _ s: Steps, _ first: TextLanded.Read, _ a: inout Answer, notReadEmpty: Bool
   ) async -> Bool? {
+    a.firstForm = FirstForm(first)
     guard first.present, let raw = first.raw else {
       guard await sent({ try await s.sendDeletes(4) }, &a) else { return nil }
       a.clears = 1
+      a.clearResult = .blind
       return false
     }
     a.clears = 0
-    if raw.isEmpty { return true }
+    if raw.isEmpty {
+      a.clearResult = .emptyString
+      return true
+    }
     guard await sent({ try await s.sendDeletes(raw.count + 4) }, &a) else { return nil }
-    var clearsSent = 1
+    var (clearsSent, previousGaveNone) = (1, false)
+    a.clears = clearsSent
     let firstClearEnded = s.now()
     while true {
       let r = await s.read()
       let sinceFirst = s.now() - firstClearEnded
-      a.clears = clearsSent
-      switch clearDecide(
-        last: r.raw, placeholder: r.placeholder, clearsSent: clearsSent, sinceFirst: sinceFirst,
-        bound: ask.clearBound)
-      {
+      let sameField = TextLanded.sameForClear(first, r)
+      let gaveNone = sameField && r.givesNoString
+      let step = clearDecide(
+        last: r.raw, placeholder: r.placeholder, sameField: sameField,
+        noStringTwice: gaveNone && previousGaveNone, clearsSent: clearsSent,
+        sinceFirst: sinceFirst, bound: ask.clearBound)
+      previousGaveNone = gaveNone
+      let read = ClearRead(r, same: sameField, sinceFirst: sinceFirst, decision: step)
+      a.clearReads.append(read)
+      switch step {
       case .empty:
-        if r.present { a.identifiedBy = TextLanded.same(first, r).1 }
+        a.identifiedBy = TextLanded.same(first, r).1
+        a.clearResult = ClearResult(emptyAt: read)
         return true
       case .residue:
-        if let remains = r.raw {
-          a.kind = .fieldNotEmpty(remains: remains)
-        } else if notReadEmpty {
-          a.kind = .notReadEmpty
-        } else {
-          a.kind = .unread(r.present ? "read_failed" : "field_left")
-        }
+        remained(r, sameField: sameField, &a, notReadEmpty: notReadEmpty)
         return nil
       case .clearAgain(let deletes):
         guard await sent({ try await s.sendDeletes(deletes) }, &a) else { return nil }
         clearsSent = 2
-        a.clears = 2
+        a.clears = clearsSent
         await s.sleep(ask.readInterval)
       case .lookAgain:
         await s.sleep(ask.readInterval)
       }
     }
+  }
+
+  /// The bound passed and the field was not read empty.
+  private static func remained(
+    _ r: TextLanded.Read, sameField: Bool, _ a: inout Answer, notReadEmpty: Bool
+  ) {
+    if sameField, let remains = r.raw {
+      a.kind = .fieldNotEmpty(remains: remains)
+      a.clearResult = .residue
+      return
+    }
+    a.kind = notReadEmpty ? .notReadEmpty : .unread(r.present ? "read_failed" : "field_left")
+    a.clearResult = .notRead
   }
 
   private static func sent(_ send: () async throws -> Void, _ a: inout Answer) async -> Bool {
@@ -195,6 +220,7 @@ public enum FillSequence {
       return true
     } catch {
       a.kind = .sendFailed
+      a.clearResult = .sendFailed
       return false
     }
   }

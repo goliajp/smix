@@ -156,9 +156,10 @@ func smixFill(
   let t1 = DispatchTime.now()
   let answer = await FillSequence.fill(
     request.ask, smixFillSteps(app, typingFrequency: request.typingFrequency))
+  let daemonSendMs = SmixRunnerServer.msBetween(t1, DispatchTime.now())
+  ClearLogWriter.shared.write(answer, route: .fill)
   return .answered(
-    answer, focusMs: SmixRunnerServer.msBetween(t0, t1),
-    daemonSendMs: SmixRunnerServer.msBetween(t1, DispatchTime.now()))
+    answer, focusMs: SmixRunnerServer.msBetween(t0, t1), daemonSendMs: daemonSendMs)
 }
 
 func smixClear(
@@ -175,9 +176,27 @@ func smixClear(
   }
   let t1 = DispatchTime.now()
   let answer = await FillSequence.clear(request.ask, smixFillSteps(app, typingFrequency: 200))
+  let daemonSendMs = SmixRunnerServer.msBetween(t1, DispatchTime.now())
+  ClearLogWriter.shared.write(answer, route: .clear)
   return .answered(
-    answer, focusMs: SmixRunnerServer.msBetween(t0, t1),
-    daemonSendMs: SmixRunnerServer.msBetween(t1, DispatchTime.now()))
+    answer, focusMs: SmixRunnerServer.msBetween(t0, t1), daemonSendMs: daemonSendMs)
+}
+
+/// Numbers the fills and clears of this process and writes what each clear
+/// read to the runner's log.
+private final class ClearLogWriter: @unchecked Sendable {
+  static let shared = ClearLogWriter()
+  private let lock = NSLock()
+  private var requests = 0
+
+  func write(_ answer: FillSequence.Answer, route: FillSequence.Route) {
+    lock.withLock {
+      requests += 1
+      for line in FillSequence.logLines(answer, route: route, request: requests) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+      }
+    }
+  }
 }
 
 func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
@@ -255,13 +274,17 @@ func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence
     now: { ProcessInfo.processInfo.systemUptime })
 }
 
-/// The six attributes of a snapshot node, by its public properties.
+private func smixNotAString(_ value: Any?) -> Bool { value != nil && !(value is String) }
+
+/// The attributes of a snapshot node, by its public properties.
 func smixRawField(_ snap: XCUIElementSnapshot) -> TextLanded.RawField {
   let f = snap.frame
+  let value = snap.value
   return TextLanded.RawField(
     typeNumber: snap.elementType.rawValue, identifier: snap.identifier, label: snap.label,
     frame: [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init),
-    value: snap.value as? String, placeholder: snap.placeholderValue)
+    value: value as? String, placeholder: snap.placeholderValue,
+    valueNotString: smixNotAString(value))
 }
 
 /// The element holding the keyboard focus, read from its own snapshot; nil
@@ -293,7 +316,8 @@ let smixSnapshotReader = FocusInTarget.Reader(
   children: { (($0 as? NSObject)?.value(forKey: "children") as? [AnyObject]) ?? [] },
   value: { ($0 as? XCUIElementSnapshot)?.value as? String },
   placeholder: { ($0 as? XCUIElementSnapshot)?.placeholderValue },
-  casts: { $0 is XCUIElementSnapshot })
+  casts: { $0 is XCUIElementSnapshot },
+  valueNotString: { smixNotAString(($0 as? XCUIElementSnapshot)?.value) })
 
 /// Where the keyboard focus is relative to what the host tapped: the
 /// focused element first, then a query for a carrier holding it, the app's
