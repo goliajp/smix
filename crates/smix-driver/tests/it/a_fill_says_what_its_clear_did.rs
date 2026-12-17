@@ -179,7 +179,7 @@ async fn a_clear_that_lost_its_field_is_unread_and_stops_the_fill() {
     let view = screen(vec![field(None)]);
     for (word, went) in [
         ("focus_left", "before the focus left it"),
-        ("field_left", "before it left the screen"),
+        ("field_left", "before it could be read back"),
     ] {
         let r = android(&view, lost(word), ok(matched()));
         let cleared = driver(Platform::Android, &r)

@@ -58,7 +58,7 @@ impl ClearedFirst {
         let went = if lost.word == FOCUS_LEFT {
             "before the focus left it"
         } else {
-            "before it left the screen"
+            "before it could be read back"
         };
         let saw = lost.saw.as_ref().map(|s| format!(": {s}"));
         Err(ExpectationFailure::new(FailureInit {

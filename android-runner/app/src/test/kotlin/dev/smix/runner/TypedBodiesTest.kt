@@ -90,7 +90,7 @@ class TypedBodiesTest {
     fun typing_that_stopped_part_way_is_a_500_with_a_reading() {
         val r = TypedWire.Read(false, false, 8, "x", "in")
         val left = ChunkedInput.ChunkedResult.FieldLeft("abcd", 0, 3, false)
-        val lost = ChunkedInput.ChunkedResult.FocusLeft("abcd", 1, 3, short = true)
+        val lost = ChunkedInput.ChunkedResult.FocusLeft("abcd", 1, 3, ChunkedInput.LastChunk.SHORT)
         val over = ChunkedInput.focusNow("com.app", "com.kb")
         val cases = listOf(
             Triple("field_left", 1, TypedWire.stopped(left, "abcdefgh", "email", r, "")),
@@ -120,8 +120,8 @@ class TypedBodiesTest {
         val secret = TypedWire.Read(false, true, typed.length, "", null)
         val plain = TypedWire.Read(false, false, typed.length, "", null)
         val left = ChunkedInput.ChunkedResult.FieldLeft(readText, 0, 2, false)
-        val lost = ChunkedInput.ChunkedResult.FocusLeft(readText, 0, 2, short = true)
-        val unfocused = ChunkedInput.ChunkedResult.FocusLeft(readText, 0, 2, short = false)
+        val lost = ChunkedInput.ChunkedResult.FocusLeft(readText, 0, 2, ChunkedInput.LastChunk.SHORT)
+        val unfocused = ChunkedInput.ChunkedResult.FocusLeft(readText, 0, 2, ChunkedInput.LastChunk.UNCHECKED)
         val withSecret = listOf(
             TypedWire.inputTextBody(secret, Decision.Differs(readText), 1, 0, "type"),
             TypedWire.failureBody(

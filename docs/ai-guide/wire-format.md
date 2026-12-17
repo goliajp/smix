@@ -462,14 +462,13 @@ this body changed from 26.16.0:
 When it happens with text still to send, the runner types nothing more
 and answers `{ error: "field_left" }`. A field that is still there and
 has lost the focus stops the typing with `{ error: "focus_left" }` at
-the point where the runner notices it. Without `reads` that is only at
-a chunk that came up short: its missing part is not typed again, and
-the message says the chunk was short; a chunk that landed whole is
-followed by the next one, whatever the focus. With `reads` no chunk is
-checked, so it is at the read after any chunk but the last that finds
-the field without focus, and the message says that, not that the chunk
-was short. Either message names the chunk and what the field held when
-last read (lengths only with `secret` or a masking field).
+the read after a chunk that finds the field without focus. The missing
+part of a chunk that came up short is not typed again, and the message
+says the chunk was short. After a chunk that landed whole, and with
+`reads`, where no chunk is checked, the next chunk is not typed; the
+last chunk has none after it, and stops nothing. The message names the
+chunk and what the field held when last read (lengths only with
+`secret` or a masking field).
 
 `method: "setText"` (absent means `"type"`) gives the focused field
 what it held with `text` after it through `ACTION_SET_TEXT`, which no

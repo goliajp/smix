@@ -74,7 +74,7 @@ class ChunkedReadsTest {
         assertEquals(3, ChunkedInput.inputChunks(seventy, ChunkedInput.INPUT_CHUNK_POINTS).size)
         val moved = Field(focusedAt = { n -> n == 0 }) { s, _ -> s }
         val r = type(moved, seventy, seventy)
-        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(seventy.take(64), chunk = 1, of = 3, short = false), r)
+        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(seventy.take(64), chunk = 1, of = 3, ChunkedInput.LastChunk.UNCHECKED), r)
         // the third chunk is not typed
         assertEquals(2, moved.sends)
         // the route answers a focus that left with its own error
@@ -87,14 +87,14 @@ class ChunkedReadsTest {
 
     @Test
     fun a_focus_that_left_is_called_short_only_when_a_chunk_was_judged_short() {
-        val message = { short: Boolean, secret: Boolean ->
-            ChunkedInput.stoppedMessage(ChunkedInput.ChunkedResult.FocusLeft("abcd", 1, 3, short), "abcdefgh", "email", false, secret)
+        val message = { last: ChunkedInput.LastChunk, secret: Boolean ->
+            ChunkedInput.stoppedMessage(ChunkedInput.ChunkedResult.FocusLeft("abcd", 1, 3, last), "abcdefgh", "email", false, secret)
         }
         val rest = " Nothing more was typed: the rest would have gone into whatever holds focus now, which is not this field."
         val unchecked = " With reads no chunk is checked, so this does not say whether that chunk arrived whole."
         val read = "input-text: email no longer had focus when it was read after chunk 2 of 3 was sent"
-        val sentences = listOf(message(true, false), message(true, true), message(false, false), message(false, true))
-        assertEquals(4, sentences.size)
+        val sentences = ChunkedInput.LastChunk.entries.flatMap { last -> listOf(false, true).map { message(last, it) } }
+        assertEquals(6, sentences.size)
         assertEquals(
             "input-text: email lost focus with chunk 2 of 3 short, typing \"abcdefgh\"; it held \"abcd\" when last read.$rest",
             sentences[0],
@@ -103,9 +103,11 @@ class ChunkedReadsTest {
             "input-text: email lost focus with chunk 2 of 3 short, typing 8 character(s); it held 4 character(s) when last read.$rest",
             sentences[1],
         )
-        assertEquals("$read, typing \"abcdefgh\"; it held \"abcd\" when last read.$unchecked$rest", sentences[2])
-        assertEquals("$read, typing 8 character(s); it held 4 character(s) when last read.$unchecked$rest", sentences[3])
-        // the finding is the word: a sentence about a chunk nobody judged does not call it short
-        assertEquals(listOf(1, 1, 0, 0), sentences.map { Regex("\\bshort\\b").findAll(it).count() })
+        assertEquals("$read, typing \"abcdefgh\"; it held \"abcd\" when last read.$rest", sentences[2])
+        assertEquals("$read, typing 8 character(s); it held 4 character(s) when last read.$rest", sentences[3])
+        assertEquals("$read, typing \"abcdefgh\"; it held \"abcd\" when last read.$unchecked$rest", sentences[4])
+        assertEquals("$read, typing 8 character(s); it held 4 character(s) when last read.$unchecked$rest", sentences[5])
+        // the finding is the word: a sentence about a chunk that landed, or that nobody judged, does not call it short
+        assertEquals(listOf(1, 1, 0, 0, 0, 0), sentences.map { Regex("\\bshort\\b").findAll(it).count() })
     }
 }

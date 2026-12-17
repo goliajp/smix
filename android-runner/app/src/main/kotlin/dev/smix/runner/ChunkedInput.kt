@@ -51,11 +51,17 @@ object ChunkedInput {
             ChunkedResult()
 
         /// The field no longer has focus after chunk `chunk`, so typing more would
-        /// put it in whatever does. `short`: the chunk came up short and that is
-        /// how it showed. Not `short`: no chunk is checked (the caller said what
-        /// the field will read) and the read after the chunk, with chunks still
-        /// to send, found the field without focus.
-        data class FocusLeft(val held: String, val chunk: Int, val of: Int, val short: Boolean) : ChunkedResult()
+        /// put it in whatever does. `last` is what is known of that chunk.
+        data class FocusLeft(val held: String, val chunk: Int, val of: Int, val last: LastChunk) : ChunkedResult()
+    }
+
+    /// The chunk after which a field was read without focus.
+    enum class LastChunk {
+        SHORT,
+        LANDED,
+
+        /// the caller said what the field will read, so no chunk is checked
+        UNCHECKED,
     }
 
     fun typeInChunks(
@@ -88,12 +94,17 @@ object ChunkedInput {
                 }
                 seen = now.text
                 when (val outcome = judge(base, now.text, chunk, masked)) {
-                    ChunkOutcome.Landed -> {
+                    // the next chunk would go into whatever holds the focus now
+                    ChunkOutcome.Landed, ChunkOutcome.Sent -> {
+                        if (!now.focused && index != chunks.lastIndex) {
+                            val last = if (outcome == ChunkOutcome.Landed) LastChunk.LANDED else LastChunk.UNCHECKED
+                            return ChunkedResult.FocusLeft(now.text, index, chunks.size, last)
+                        }
                         held = now.text
                         break
                     }
                     is ChunkOutcome.MissingTail -> {
-                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = true)
+                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, LastChunk.SHORT)
                         if (tries == retypes) return ChunkedResult.Failed(now.text, index, chunks.size, tries)
                         tries++
                         retyped++
@@ -101,7 +112,7 @@ object ChunkedInput {
                         sent = outcome.rest
                     }
                     is ChunkOutcome.MissingHead -> {
-                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = true)
+                        if (!now.focused) return ChunkedResult.FocusLeft(now.text, index, chunks.size, LastChunk.SHORT)
                         if (tries == retypes) return ChunkedResult.Failed(now.text, index, chunks.size, tries)
                         tries++
                         retyped++
@@ -109,15 +120,6 @@ object ChunkedInput {
                         sent = chunk
                     }
                     ChunkOutcome.Mismatch -> return ChunkedResult.Failed(now.text, index, chunks.size, tries)
-                    ChunkOutcome.Sent -> {
-                        // no short chunk shows that the focus left, so the read says it: the next
-                        // chunk would go into whatever holds the focus now
-                        if (!now.focused && index != chunks.lastIndex) {
-                            return ChunkedResult.FocusLeft(now.text, index, chunks.size, short = false)
-                        }
-                        held = now.text
-                        break
-                    }
                 }
             }
         }
@@ -219,7 +221,7 @@ object ChunkedInput {
     /// focus while text was still to be typed. Nothing more was sent in
     /// either case: `input text` goes where focus is, not to a node.
     /// With a masking field or a declared secret it gives lengths only.
-    /// A focus that left says whether a short chunk showed it.
+    /// A focus that left says what is known of the last chunk.
     fun stoppedMessage(result: ChunkedResult, text: String, whichField: String, masked: Boolean, secret: Boolean): String {
         val (held, chunk, of) = when (result) {
             is ChunkedResult.FieldLeft -> Triple(result.held, result.chunk, result.of)
@@ -228,10 +230,10 @@ object ChunkedInput {
         }
         val why = when {
             result is ChunkedResult.FieldLeft -> "left the screen after chunk ${chunk + 1} of $of was sent"
-            (result as ChunkedResult.FocusLeft).short -> "lost focus with chunk ${chunk + 1} of $of short"
+            (result as ChunkedResult.FocusLeft).last == LastChunk.SHORT -> "lost focus with chunk ${chunk + 1} of $of short"
             else -> "no longer had focus when it was read after chunk ${chunk + 1} of $of was sent"
         }
-        val unchecked = if (result is ChunkedResult.FocusLeft && !result.short) {
+        val unchecked = if (result is ChunkedResult.FocusLeft && result.last == LastChunk.UNCHECKED) {
             " With reads no chunk is checked, so this does not say whether that chunk arrived whole."
         } else {
             ""

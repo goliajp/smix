@@ -41,8 +41,8 @@ struct Focus {
     word: Option<FocusJudged>,
     /// a target was sent and the runner did not say the focus was in it
     unjudged: bool,
-    /// the answer has no word for the focus, which the reading's hint puts
-    /// down to a runner older than this smix
+    /// the answer has no word for the focus, or one a runner of this smix
+    /// refuses with, which the reading's hint puts down to an older runner
     older: bool,
     said: String,
 }

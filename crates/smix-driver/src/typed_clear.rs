@@ -94,6 +94,6 @@ fn lost_why(word: &str, answer: &TypedAnswer, ask: &TypedAsk) -> String {
         None if word == FOCUS_LEFT => {
             "the keyboard focus left the field while it was being cleared".to_string()
         }
-        None => "the field left the screen before it was read empty".to_string(),
+        None => "the field could not be read back with the focus in it".to_string(),
     }
 }
