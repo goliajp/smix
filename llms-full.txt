@@ -7130,12 +7130,9 @@ Android a fill refused after its clear says what that clear did to the
 field. Check the focus named in the error and select the input field
 itself. On Android a named fill or clear also stops when no field holds
 the focus, with or without `--force-key-events`, and nothing more is
-sent. A clear refused for that fails with this code: `smix clear`, the
-Rust SDK's `clear`, and the clear a named fill sends first. So does the
-Swift, Kotlin and TypeScript `fill`. When the clear went through and the
-typing after it is refused for that, `smix fill`, flow `inputText` and
-`setText`, and the Rust SDK's `fill` fail with `DRIVER_ERROR`, and say
-what the clear did to the field. On iOS the check needs a focus the
+sent. It fails with this code whether the clear or the typing after it
+was refused; when the clear went through, the failure says what it did
+to the field. On iOS the check needs a focus the
 runner can judge, and is not made with `--force-key-events`. Where it
 is not made, a fill or a clear still sends its keys, and they go to
 whichever field holds the focus when they arrive.

@@ -1017,12 +1017,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `clear`, and Swift, Kotlin and TypeScript `fill` fail with
   `ELEMENT_NOT_FOUND` and send nothing to that field. With no field
   holding the focus, a named fill or clear stops and nothing more is
-  sent. A clear refused for that (`clear`, the Rust SDK's `clear`, and
-  the clear a named fill sends first) fails with `ELEMENT_NOT_FOUND`, as
-  does Swift, Kotlin and TypeScript `fill`; when the typing after the
-  clear is refused for that, `fill`, flow `inputText` and `setText`, and
-  the Rust SDK's `fill` fail with `DRIVER_ERROR` and say what the clear
-  did to the field. `--force-key-events` does not change
+  sent: it fails with `ELEMENT_NOT_FOUND`, whether the clear or the
+  typing after it was refused, and a fill whose clear went through says
+  what the clear did to the field. `--force-key-events` does not change
   either refusal. Before, `/clear-text` sent 64
   delete keys when it found no focused field, and typing went on when no
   element on the screen carried what was tapped. Each set and each batch

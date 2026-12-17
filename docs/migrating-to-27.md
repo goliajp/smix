@@ -1009,10 +1009,7 @@ comes at the typing, after that clear, the failure says what the clear
 did to the field. On Android a named fill or clear is also refused when
 no field holds the focus, with `--force-key-events` too, and nothing
 more is sent; a fill whose clear went out first says what that clear
-did. The clear's refusal is `ELEMENT_NOT_FOUND`; a refusal at the
-typing, after the clear, is `DRIVER_ERROR` from `smix fill`, flow
-`inputText` and `setText`, and the Rust SDK's `fill`, and
-`ELEMENT_NOT_FOUND` from the Swift, Kotlin and TypeScript `fill`.
+did. Either refusal is `ELEMENT_NOT_FOUND`.
 On Android, `fill`, `fill --set-text`, flow `inputText` and `setText`,
 and `clear` now prefer an input field among the selector matches. In 26 a heading or
 label that shared the field's words could be tapped first.
