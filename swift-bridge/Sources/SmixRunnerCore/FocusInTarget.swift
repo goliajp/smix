@@ -223,6 +223,15 @@ public enum FocusInTarget {
     return [appFrame[0] + appFrame[2] * normalised[0], appFrame[1] + appFrame[3] * normalised[1]]
   }
 
+  /// A point in the app's points, normalised to the app's frame: the
+  /// inverse of `place`; nil for a frame of no size.
+  public static func normalised(_ point: [Double], in appFrame: [Double]) -> [Double]? {
+    guard point.count == 2, appFrame.count == 4, appFrame[2] > 0, appFrame[3] > 0 else {
+      return nil
+    }
+    return [(point[0] - appFrame[0]) / appFrame[2], (point[1] - appFrame[1]) / appFrame[3]]
+  }
+
   /// The two queries of the query form.
   public struct Queries {
     /// the element holding the keyboard focus, read once

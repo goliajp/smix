@@ -43,6 +43,9 @@ extension SmixRunnerServer {
     /// A fill that names no field, and nothing to type into: what the
     /// looks saw, for the not-found answer to carry.
     case nothingFocused(saw: String)
+    /// A fill or a clear whose named field matched and could not be read:
+    /// refused before any key, with what the runner saw.
+    case fieldNotRead(saw: String)
     /// A fill or a clear that read the field: what it found, and the timing.
     case answered(FillSequence.Answer, focusMs: UInt32, daemonSendMs: UInt32)
   }
