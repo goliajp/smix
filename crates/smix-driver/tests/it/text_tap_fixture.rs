@@ -39,10 +39,17 @@ pub(crate) fn screen(children: Vec<A11yNode>) -> A11yNode {
 }
 
 pub(crate) fn field(value: Option<&str>) -> A11yNode {
-    let mut field = node(Some("Email"), "textField", FIELD, vec![]);
-    field.identifier = Some("email".into());
+    let mut field = field_as(value, "textField", None);
     field.role = Some(Role::TextField);
+    field
+}
+
+/// The field with no role, which the tree read derives from `raw_type`.
+pub(crate) fn field_as(value: Option<&str>, raw_type: &str, placeholder: Option<&str>) -> A11yNode {
+    let mut field = node(Some("Email"), raw_type, FIELD, vec![]);
+    field.identifier = Some("email".into());
     field.value = value.map(String::from);
+    field.placeholder_value = placeholder.map(String::from);
     field
 }
 

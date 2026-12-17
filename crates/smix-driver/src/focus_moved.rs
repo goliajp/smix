@@ -1,6 +1,7 @@
 use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{Held, IdentifiedBy, TypedAsk, TypedFacts, TypedRead};
+use smix_screen::Role;
 use smix_selector::{Selector, describe_selector};
 
 use crate::Driver;
@@ -11,15 +12,53 @@ use crate::typed::FOCUS_MOVED;
 /// The runner's reading before the keys, including after a separate Android clear.
 pub(crate) struct BeforeKeys {
     chars: Option<usize>,
-    masked: bool,
 }
 
 impl From<&TypedAnswer> for BeforeKeys {
     fn from(answer: &TypedAnswer) -> Self {
         Self {
             chars: answer.before_length,
-            masked: answer.masked == Some(true),
         }
+    }
+}
+
+/// What the tree says of the named field after the focus moved.
+struct Reread {
+    value: Option<String>,
+    secure: bool,
+    placeholder: Option<String>,
+}
+
+/// Why a reread does not say that the keys went in.
+#[derive(Debug, PartialEq)]
+enum Refused {
+    Plain,
+    Secure,
+    Placeholder,
+}
+
+/// The field's value when both rereads prove that it holds `want`. Only
+/// text is compared: a secure field shows bullets or its placeholder, and
+/// either can have the length of the text.
+fn promoted(
+    before: &BeforeKeys,
+    first: Option<&Reread>,
+    second: &Reread,
+    want: &str,
+) -> Result<String, Refused> {
+    let either = |is: fn(&Reread) -> bool| first.is_some_and(is) || is(second);
+    if either(|r| r.value.is_some() && r.value == r.placeholder) {
+        return Err(Refused::Placeholder);
+    }
+    if either(|r| r.secure) {
+        return Err(Refused::Secure);
+    }
+    let same = first.is_some_and(|r| r.value == second.value);
+    match &second.value {
+        Some(v) if before.chars == Some(0) && same && crate::landed("", v, want, false) => {
+            Ok(v.clone())
+        }
+        _ => Err(Refused::Plain),
     }
 }
 
@@ -37,33 +76,35 @@ pub(crate) async fn read_field(
     {
         return read;
     }
-    let first = value(driver, field).await;
+    let first = reread(driver, field).await;
     tokio::time::sleep(TYPED_READ_REST).await;
-    let Some(second) = value(driver, field).await else {
+    let Some(second) = reread(driver, field).await else {
         return read;
     };
-    let chars = second.chars().count();
+    let Some(chars) = second.value.as_ref().map(|v| v.chars().count()) else {
+        return read;
+    };
     let want = ask.reads.as_deref().unwrap_or(text);
-    if before.chars == Some(0)
-        && first.as_ref() == Some(&second)
-        && crate::landed("", &second, want, before.masked)
-    {
-        let shown = (!before.masked && !ask.secret).then_some(second);
-        return read.matched_by(
+    match promoted(&before, first.as_ref(), &second, want) {
+        Ok(value) => read.matched_by(
             IdentifiedBy::Selector,
-            Held::shown(chars, before.masked, shown),
-        );
+            Held::shown(chars, false, (!ask.secret).then_some(value)),
+        ),
+        Err(refused) => still_unread(read, field, ask, chars, refused),
     }
-    still_unread(read, field, ask, chars)
 }
 
-async fn value(driver: &impl Driver, field: &FieldSelection<'_>) -> Option<String> {
-    driver
+async fn reread(driver: &impl Driver, field: &FieldSelection<'_>) -> Option<Reread> {
+    let node = driver
         .find_one(field.target(), field.include)
         .await
         .ok()
-        .flatten()?
-        .value
+        .flatten()?;
+    Some(Reread {
+        secure: node.role == Some(Role::SecureTextField),
+        value: node.value,
+        placeholder: node.placeholder_value,
+    })
 }
 
 fn still_unread(
@@ -71,6 +112,7 @@ fn still_unread(
     field: &FieldSelection<'_>,
     ask: &TypedAsk,
     chars: usize,
+    refused: Refused,
 ) -> TypedRead {
     let facts = TypedFacts {
         before: read.before().cloned(),
@@ -81,9 +123,15 @@ fn still_unread(
         identified_by: read.identified_by(),
     };
     let selector_said = describe_selector(field.asked);
-    let why = format!(
-        "the focus moved to another element after the keys; {selector_said} reads {chars} characters"
-    );
+    let found = match refused {
+        Refused::Plain => format!("{selector_said} reads {chars} characters"),
+        Refused::Secure => format!(
+            "{selector_said} is a secure field, so its {chars} characters were not compared \
+             with the text"
+        ),
+        Refused::Placeholder => format!("{selector_said} reads its placeholder's own text"),
+    };
+    let why = format!("the focus moved to another element after the keys; {found}");
     let reread = TypedRead::unread_for(facts, FOCUS_MOVED, why);
     let reread = match read.focus_not_judged() {
         Some(note) => reread.with_focus_not_judged(note, &selector_said),
@@ -94,3 +142,7 @@ fn still_unread(
         None => reread,
     }
 }
+
+#[cfg(test)]
+#[path = "focus_moved_tests.rs"]
+mod tests;

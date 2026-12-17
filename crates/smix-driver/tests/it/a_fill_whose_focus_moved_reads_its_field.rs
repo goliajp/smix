@@ -13,8 +13,14 @@ use crate::text_tap_fixture::*;
 const INPUT: &str = "abcdef";
 const NOTE: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 
+const PLAIN: (&str, Option<&str>) = ("textField", None);
+const SECURE: (&str, Option<&str>) = ("secureTextField", None);
+
 struct Reread<'a> {
     values: [Option<&'a str>; 2],
+    /// the raw type and the placeholder of the field at each reread
+    nodes: [(&'a str, Option<&'a str>); 2],
+    focus_judged: FocusJudged,
     before_keys: Option<usize>,
     masked: bool,
     ask: TypedAsk,
@@ -34,18 +40,25 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         let mut body = moved();
         body["masked"] = case.masked.into();
         body["beforeLength"] = json!(case.before_keys);
+        if case.focus_judged == FocusJudged::In {
+            body["focusJudged"] = "in".into();
+        }
         body
     };
     let typed = route(platform, false);
-    let after_tree = |value| ok(json!(screen(vec![heading(platform), field(value)])));
+    let after_tree = |i: usize| {
+        let (raw_type, placeholder) = case.nodes[i];
+        let field = field_as(case.values[i], raw_type, placeholder);
+        ok(json!(screen(vec![heading(platform), field])))
+    };
     let r = stand_in(
         &view,
         &before,
         &[
             (typed, ok(answer)),
             ("/clear-text", ok(cleared())),
-            ("/tree", after_tree(case.values[0])),
-            ("/tree", after_tree(case.values[1])),
+            ("/tree", after_tree(0)),
+            ("/tree", after_tree(1)),
         ],
     );
     let read = driver(platform, &r)
@@ -74,14 +87,18 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         trees.iter().all(|p| p.contains("include=all-windows")),
         "{trees:?}"
     );
-    assert_eq!(read.focus_judged(), Some(FocusJudged::TappedNotSeen));
-    assert_eq!(read.focus_not_judged(), Some(FocusNotJudged::TappedNotSeen));
+    assert_eq!(read.focus_judged(), Some(case.focus_judged));
+    let not_judged =
+        (case.focus_judged == FocusJudged::TappedNotSeen).then_some(FocusNotJudged::TappedNotSeen);
+    assert_eq!(read.focus_not_judged(), not_judged);
     read
 }
 
 fn reading(values: [Option<&str>; 2]) -> Reread<'_> {
     Reread {
         values,
+        nodes: [PLAIN; 2],
+        focus_judged: FocusJudged::TappedNotSeen,
         before_keys: Some(0),
         masked: false,
         ask: TypedAsk::default(),
@@ -129,29 +146,38 @@ async fn the_named_field_is_read_twice_and_matches_only_an_equal_value_with_know
 }
 
 #[tokio::test]
-async fn rereading_uses_reads_and_withholds_masked_or_secret_text() {
+async fn rereading_uses_reads_and_withholds_secret_text() {
     for platform in BOTH {
-        for (masked, secret, value) in [
-            (false, false, "ABCDEF"),
-            (false, true, "ABCDEF"),
-            (true, false, "••••••"),
-        ] {
+        for secret in [false, true] {
             let case = Reread {
-                masked,
                 ask: TypedAsk {
                     reads: Some("ABCDEF".into()),
                     secret,
                 },
-                ..reading([Some(value); 2])
+                ..reading([Some("ABCDEF"); 2])
             };
             let read = named_read(platform, case).await;
             assert_eq!(read.read_outcome(), ReadOutcome::Matched);
             let held = read.after().unwrap();
             assert_eq!(held.chars, 6);
-            assert_eq!(held.masked, masked);
-            assert_eq!(held.text.as_deref(), (!(masked || secret)).then_some(value));
+            assert!(!held.masked);
+            assert_eq!(held.text.as_deref(), (!secret).then_some("ABCDEF"));
             assert_eq!(read.secret(), secret);
         }
+        let bullets = named_read(
+            platform,
+            Reread {
+                masked: true,
+                ask: TypedAsk {
+                    reads: Some("ABCDEF".into()),
+                    secret: false,
+                },
+                ..reading([Some("••••••"); 2])
+            },
+        )
+        .await;
+        assert_eq!(bullets.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(bullets.after(), None);
         let read = named_read(
             platform,
             Reread {
@@ -168,6 +194,60 @@ async fn rereading_uses_reads_and_withholds_masked_or_secret_text() {
         assert!(read.secret());
         assert_eq!(serde_json::to_value(read).unwrap()["withReads"], true);
     }
+}
+
+const COUNTED: &str = "reads 6 characters";
+const NOT_COMPARED: &str = "is a secure field, so its 6 characters were not compared with the text";
+const ITS_PLACEHOLDER: &str = "reads its placeholder's own text";
+
+#[tokio::test]
+async fn a_field_is_matched_by_its_own_text_and_never_by_a_length() {
+    let hinted = ("textField", Some(INPUT));
+    let empty_secure = ("secureTextField", Some("PIN"));
+    // the answer's `masked`, the field and its value at each reread, and
+    // why it stays unread; nothing when it is matched
+    let rows = [
+        (true, [PLAIN; 2], "uvwxyz", Some(COUNTED)),
+        (true, [SECURE; 2], "••••••", Some(NOT_COMPARED)),
+        (false, [SECURE; 2], INPUT, Some(NOT_COMPARED)),
+        (false, [hinted; 2], INPUT, Some(ITS_PLACEHOLDER)),
+        (false, [PLAIN; 2], INPUT, None),
+        (false, [SECURE, PLAIN], INPUT, Some(NOT_COMPARED)),
+        (false, [hinted, PLAIN], INPUT, Some(ITS_PLACEHOLDER)),
+        (true, [PLAIN; 2], INPUT, None),
+        (true, [empty_secure; 2], "PIN", Some(ITS_PLACEHOLDER)),
+    ];
+    let (mut matched, mut unread) = (0, 0);
+    for platform in BOTH {
+        for (i, (masked, nodes, value, refused)) in rows.into_iter().enumerate() {
+            let case = Reread {
+                nodes,
+                masked,
+                focus_judged: FocusJudged::In,
+                ..reading([Some(value); 2])
+            };
+            let read = named_read(platform, case).await;
+            let row = format!("{platform:?} row {i}: {read:?}");
+            let Some(found) = refused else {
+                assert_eq!(read.read_outcome(), ReadOutcome::Matched, "{row}");
+                assert_eq!(read.identified_by(), Some(IdentifiedBy::Selector), "{row}");
+                let held = read.after().unwrap();
+                assert_eq!(held.text.as_deref(), Some(INPUT), "{row}");
+                assert!(!held.masked, "{row}");
+                matched += 1;
+                continue;
+            };
+            assert_eq!(read.read_outcome(), ReadOutcome::Unread, "{row}");
+            assert_eq!(read.unread_because(), Some("focus_moved"), "{row}");
+            assert_eq!(read.after(), None, "{row}");
+            let why = format!(
+                "the focus moved to another element after the keys; {{ text=\"Email\" }} {found}"
+            );
+            assert_eq!(read.why(), Some(why.as_str()), "{row}");
+            unread += 1;
+        }
+    }
+    assert_eq!((matched, unread), (4, 14));
 }
 
 #[tokio::test]
