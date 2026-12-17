@@ -1966,6 +1966,28 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **In the Swift and Kotlin SDKs `tree()` and every call that names an
+  element failed, whatever was on the screen.** `tap` and `fill` ended at
+  once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;
+  `tree()` and every check of a `find` ended with `tree JSON decode failed`.
+  Calls that name no element, such as `tapAtCoord` and `pressKey`, were not
+  touched. The native library's `SmixDriver.tree` answered the tree inside
+  an object that says which reader it came from, and the SDKs took that
+  answer for the tree itself. It answers the tree's root again. The first
+  release that fails is 11.0.0.
+- **In the TypeScript SDK every call that names an element failed from
+  10.0.0 on, for the same reason.** `tap` and `fill` rejected with the
+  resolver's `invalid tree JSON` error, the checks of a `find` with
+  `DRIVER_ERROR`, and `snapshotTree` gave the object instead of the tree.
+  The SDK now takes the root from it. This follows from the code and was
+  not read on a device.
+- **The Kotlin SDK's `toBeVisible`, `toContainText`, `toHaveLabel` and
+  `toHaveCount` failed on any screen with an element that is not selected,**
+  with an `invalid tree JSON` error that names a missing field. They wrote
+  the tree out again before resolving the selector in it, without the
+  fields that held their default. They now resolve in the tree as the
+  library answered it, as `tap` and `fill` do. From 11.0.0 on, the failure
+  of `tree()` above ended these checks first.
 - **`smix sim boot` of an Android emulator no longer fails when simctl
   does.** On a Mac every such boot ran `xcrun simctl list devices -j` twice,
   and ended in simctl's error when it failed. An emulator that is already
