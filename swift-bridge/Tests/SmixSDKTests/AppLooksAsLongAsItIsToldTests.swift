@@ -7,12 +7,15 @@ import SmixCoreFFIBindings
 import XCTest
 @testable import SmixSDK
 
-private final class LateDriver: SmixDriver, @unchecked Sendable {
+/// A screen that shows the recorded tree from its `firstVisibleRead`th look.
+final class LateDriver: SmixDriver, @unchecked Sendable {
     private(set) var reads = 0
     private let firstVisibleRead: Int
+    private let screen: () throws -> String
 
-    init(firstVisibleRead: Int = 3) {
+    init(firstVisibleRead: Int = 3, screen: @escaping () throws -> String = LibraryAnswer.tree.json) {
         self.firstVisibleRead = firstVisibleRead
+        self.screen = screen
         super.init(noHandle: NoHandle())
     }
 
@@ -20,49 +23,13 @@ private final class LateDriver: SmixDriver, @unchecked Sendable {
 
     override func tree(cancel: CancelToken?) async throws -> String {
         reads += 1
-        return reads < firstVisibleRead ? try LibraryAnswer.emptyTree() : try LibraryAnswer.tree.json()
-    }
-}
-
-private final class CountingSession: SmixSession, @unchecked Sendable {
-    struct Input {
-        let text: String
-        let reads: String?
-        let secret: Bool
-        let tappedId: String?
-    }
-
-    static let matched = TypedReadFfi(
-        readOutcome: "matched", why: nil, beforeChars: 0, afterChars: 5, masked: false,
-        warning: nil, focusJudged: "in")
-
-    private(set) var taps: [String] = []
-    private(set) var inputs: [Input] = []
-    private let inputResult: Result<TypedReadFfi, DriveError>
-
-    init(inputResult: Result<TypedReadFfi, DriveError> = .success(CountingSession.matched)) {
-        self.inputResult = inputResult
-        super.init(noHandle: NoHandle())
-    }
-
-    required init(unsafeFromHandle handle: UInt64) { fatalError("a fake has no handle") }
-
-    override func tapById(id: String, cancel: CancelToken?) async throws -> Bool {
-        taps.append(id)
-        return true
-    }
-
-    override func inputText(
-        text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?
-    ) async throws -> TypedReadFfi {
-        inputs.append(Input(text: text, reads: reads, secret: secret, tappedId: tappedId))
-        return try inputResult.get()
+        return reads < firstVisibleRead ? try LibraryAnswer.emptyTree() : try screen()
     }
 }
 
 final class AppLooksAsLongAsItIsToldTests: XCTestCase {
     private let driver = LateDriver()
-    private let session = CountingSession()
+    private let session = TypingSession()
     private lazy var app = App(bundleId: "dev.smix.fixture", driver: driver, session: session)
 
     private func assertNotFound(_ act: () async throws -> Void) async {
@@ -92,74 +59,13 @@ final class AppLooksAsLongAsItIsToldTests: XCTestCase {
         await assertNotFound { try await app.fill(.id("email_field"), "hello", timeout: .zero) }
         XCTAssertEqual(driver.reads, 1)
         XCTAssertEqual(session.taps, [])
-        XCTAssertTrue(session.inputs.isEmpty)
+        XCTAssertTrue(session.fills.isEmpty)
     }
 
     func testFillWaitsForAFieldThatComesLate() async throws {
         try await app.fill(.id("email_field"), "hello", timeout: .seconds(2))
         XCTAssertEqual(driver.reads, 3)
         XCTAssertEqual(session.taps, ["email_field"])
-        XCTAssertEqual(session.inputs.map(\.text), ["hello"])
-    }
-}
-
-final class AppFillTests: XCTestCase {
-    private func app(using session: CountingSession) -> App {
-        App(bundleId: "dev.smix.fixture", driver: LateDriver(firstVisibleRead: 1), session: session)
-    }
-
-    func testFillReturnsWhenReadingMatches() async throws {
-        let session = CountingSession(inputResult: .success(CountingSession.matched))
-        try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-        XCTAssertEqual(session.inputs.map(\.text), ["hello"])
-    }
-
-    func testFillReturnsWhenReadingIsUnread() async throws {
-        let unread = TypedReadFfi(
-            readOutcome: "unread", why: "the field has no value the runner can read",
-            beforeChars: nil, afterChars: nil, masked: nil, warning: nil, focusJudged: "in")
-        let session = CountingSession(inputResult: .success(unread))
-        try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-        XCTAssertEqual(session.inputs.map(\.text), ["hello"])
-    }
-
-    func testFillThrowsReadingMismatchWithOriginalDetail() async throws {
-        let sentence = "The field read HELLO after typing."
-        let session = CountingSession(inputResult: .failure(.Transport(
-            detail: sentence, code: "ASSERTION_FAILED", whose: "app", hint: nil)))
-        do {
-            try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-            XCTFail("fill should throw when the reading differs")
-        } catch DriveError.Transport(let detail, let code, _, _) {
-            XCTAssertEqual(detail, sentence)
-            XCTAssertEqual(code, "ASSERTION_FAILED")
-        }
-    }
-
-    func testFillForwardsExpectedReadingAndSecret() async throws {
-        let session = CountingSession()
-        try await app(using: session).fill(
-            .label("Email"), "hello", timeout: .zero, reads: "HELLO", secret: true)
-        XCTAssertEqual(session.inputs.map(\.reads), ["HELLO"])
-        XCTAssertEqual(session.inputs.map(\.secret), [true])
-    }
-
-    func testFillForwardsTheNonemptyIdItTapped() async throws {
-        let session = CountingSession()
-        try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-        XCTAssertEqual(session.taps, ["email_field"])
-        XCTAssertEqual(session.inputs.map(\.tappedId), session.taps.map { Optional($0) })
-    }
-
-    func testFillThrowsWhenRunnerRefusesFocusOutsideTarget() async throws {
-        let session = CountingSession(inputResult: .failure(.Transport(
-            detail: "Keyboard focus is outside the tapped element.", code: "ELEMENT_NOT_FOUND",
-            whose: "flow", hint: nil)))
-        do {
-            try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-            XCTFail("fill should throw when the runner refuses to type")
-        } catch DriveError.Transport(_, let code, _, _) {
-            XCTAssertEqual(code, "ELEMENT_NOT_FOUND")
-        }
+        XCTAssertEqual(session.fills.map(\.text), ["hello"])
     }
 }

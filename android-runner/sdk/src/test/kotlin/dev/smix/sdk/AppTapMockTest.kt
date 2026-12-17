@@ -133,6 +133,48 @@ class AppTapMockTest {
         }
     }
 
+    // MARK: - Not tapped
+
+    @Test
+    fun tapRefusesAnElementWithoutAnIdentifierBeforeTheTap() = runBlocking {
+        val session = MockSession()
+        val resolver = MockSelectorResolver().apply { registerHit("""{"label":"Submit"}""", "") }
+
+        val refused = refusalOf(mockApp(session = session, resolver = resolver), Selector.Label("Submit"))
+
+        assertEquals(
+            "tap: the element that matched has no identifier, and this binding taps by identifier",
+            refused.message,
+        )
+        assertEquals("""{"label":"Submit"}""", refused.selectorJson)
+        assertTrue(session.tapByIdCalls.isEmpty())
+    }
+
+    @Test
+    fun tapThrowsWhenTheRunnerDidNotTapTheElement() = runBlocking {
+        val session = MockSession(tapByIdResult = false)
+        val resolver = MockSelectorResolver().apply { registerHit("""{"label":"Submit"}""", "submit_button") }
+
+        val refused = refusalOf(mockApp(session = session, resolver = resolver), Selector.Label("Submit"))
+
+        assertEquals(
+            """tap: {"label":"Submit"} was found in the tree and the runner could not tap it""",
+            refused.message,
+        )
+        assertEquals("""{"label":"Submit"}""", refused.selectorJson)
+        assertEquals(listOf("submit_button"), session.tapByIdCalls)
+    }
+
+    private suspend fun refusalOf(app: App, selector: Selector): ExpectationFailure {
+        try {
+            app.tap(selector, Duration.ZERO)
+        } catch (e: ExpectationFailure) {
+            assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
+            return e
+        }
+        throw AssertionError("tap must refuse")
+    }
+
     // MARK: - How long it looks
 
     @Test

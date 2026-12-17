@@ -1045,6 +1045,20 @@ ask and an optional tapped id. UniFFI's `input_text` and the Node
 addon's `inputText` take `reads`, `secret` and the tapped id, and
 return the typed reading.
 
+Swift, Kotlin and TypeScript `fill` empty the field first and return the
+reading. `fill` no longer accepts the focused selector and fails for an
+element without an identifier: it never reached such an element, it typed
+where the focus was. `tap` and `fill` throw `ELEMENT_NOT_FOUND` when the
+element has no identifier or the runner did not tap it; in 26 the call
+returned. To type where the focus is, or after what a field holds, tap
+and call the new `inputText`:
+
+| SDK | type after what the field holds |
+|---|---|
+| Swift | `try await app.tap(field); try await app.inputText("more")` |
+| Kotlin | `app.tap(field); app.inputText("more")` |
+| TypeScript | `await app.tap(field); await app.inputText('more')` |
+
 ### Android runner replies to `/input-text` use length keys
 
 | 26.16.0 key | 27 |

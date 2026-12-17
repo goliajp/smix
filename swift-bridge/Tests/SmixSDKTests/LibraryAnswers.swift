@@ -15,6 +15,14 @@ enum LibraryAnswer: String {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// The recorded screen with the checkbox "Terms" carrying no identifier.
+    static func treeWithUnnamedTerms() throws -> String {
+        let named = try tree.json()
+        let unnamed = named.replacingOccurrences(of: #""identifier":"terms_box","#, with: "")
+        XCTAssertNotEqual(unnamed, named)
+        return unnamed
+    }
+
     /// The recorded screen before anything is on it.
     static func emptyTree() throws -> String {
         let data = Data(try tree.json().utf8)

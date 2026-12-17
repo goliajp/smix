@@ -14,6 +14,7 @@ export {
   type NodeDriver,
   type NodeSession,
   type RecordedCall,
+  type TypedRead,
 } from './NodeDriver.js'
 
 export {

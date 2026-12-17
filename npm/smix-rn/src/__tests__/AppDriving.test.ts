@@ -66,6 +66,30 @@ describe('App act verbs (C3)', () => {
     )
   })
 
+  it('tap refuses an element without an identifier before the tap', async () => {
+    const { app, driver, resolver } = makeApp()
+    resolver.registerHit(encodeSelectorJson(Selector.label('Submit')), '')
+    await expect(app.tap(Selector.label('Submit'))).rejects.toMatchObject({
+      name: 'ExpectationFailure',
+      code: 'ELEMENT_NOT_FOUND',
+      message: 'tap: the element that matched has no identifier, and this binding taps by identifier',
+      selectorJson: '{"label":"Submit"}',
+    })
+    expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree'])
+  })
+
+  it('tap rejects when the runner did not tap the element', async () => {
+    const { app, driver, resolver } = makeApp()
+    resolver.registerHit(encodeSelectorJson(Selector.id('btn-ok')), 'btn-ok')
+    driver.tapByIdResult = false
+    await expect(app.tap(Selector.id('btn-ok'))).rejects.toMatchObject({
+      name: 'ExpectationFailure',
+      code: 'ELEMENT_NOT_FOUND',
+      message: 'tap: {"id":"btn-ok"} was found in the tree and the runner could not tap it',
+      selectorJson: '{"id":"btn-ok"}',
+    })
+  })
+
   it('pressKey maps enter to return and passes others through', async () => {
     const { app, driver } = makeApp()
     await app.pressKey('enter')
@@ -129,68 +153,119 @@ describe('App act verbs (C3)', () => {
   })
 })
 
-describe('App.fill read-back', () => {
+describe('App.fill', () => {
   const selector = Selector.id('field')
 
-  function makeFillApp() {
+  function makeFillApp(id = 'resolved-field') {
     const { app, driver, resolver } = makeApp()
-    resolver.registerHit(encodeSelectorJson(selector), 'resolved-field')
+    resolver.registerHit(encodeSelectorJson(selector), id)
     return { app, driver }
   }
 
-  it('returns void when the read matches and leaves read options unspecified by default', async () => {
+  it('returns the reading the driver answers', async () => {
     const { app, driver } = makeFillApp()
-    driver.inputTextResults.push({ readOutcome: 'matched' })
-    await expect(app.fill(selector, 'hello')).resolves.toBeUndefined()
-    expect(driver.calls.find((c) => c.verb === 'inputText')?.args.slice(0, 3)).toEqual([
-      'hello',
-      undefined,
-      undefined,
-    ])
-  })
-
-  it('returns void when the field cannot be read', async () => {
-    const { app, driver } = makeFillApp()
-    driver.inputTextResults.push({ readOutcome: 'unread', why: 'no_value' })
-    await expect(app.fill(selector, 'hello')).resolves.toBeUndefined()
+    const matched = { readOutcome: 'matched', beforeChars: 7, afterChars: 5 }
+    const unread = { readOutcome: 'unread', why: 'no_value' }
+    driver.fillResults.push(matched, unread)
+    await expect(app.fill(selector, 'hello')).resolves.toEqual(matched)
+    await expect(app.fill(selector, 'hello')).resolves.toEqual(unread)
   })
 
   it('rejects with the assertion failure code and message when the read differs', async () => {
     const { app, driver } = makeFillApp()
     const message = 'The field read "goodbye" after typing "hello".'
-    driver.inputTextResults.push(Object.assign(new Error(message), { code: 'ASSERTION_FAILED' }))
+    driver.fillResults.push(Object.assign(new Error(message), { code: 'ASSERTION_FAILED' }))
     await expect(app.fill(selector, 'hello')).rejects.toMatchObject({
       code: 'ASSERTION_FAILED',
       message,
     })
   })
 
-  it('forwards the expected reading and secrecy to inputText', async () => {
+  it('forwards the expected reading and secrecy', async () => {
     const { app, driver } = makeFillApp()
     await app.fill(selector, 'hello', { reads: '', secret: true })
-    expect(driver.calls.find((c) => c.verb === 'inputText')?.args.slice(0, 3)).toEqual([
-      'hello',
-      '',
-      true,
-    ])
+    expect(driver.calls.at(-1)).toEqual({
+      verb: 'fill',
+      args: ['hello', 'resolved-field', '', true],
+    })
   })
 
-  it('passes the same nonempty id to tapById and inputText, in that order', async () => {
+  it('taps the id it then fills, and asks for nothing else', async () => {
     const { app, driver } = makeFillApp()
     await app.fill(selector, 'hello')
-    expect(driver.calls.filter((c) => c.verb === 'tapById' || c.verb === 'inputText')).toEqual([
+    expect(driver.calls).toEqual([
+      { verb: 'snapshotTree', args: [] },
       { verb: 'tapById', args: ['resolved-field'] },
-      { verb: 'inputText', args: ['hello', undefined, undefined, 'resolved-field'] },
+      { verb: 'fill', args: ['hello', 'resolved-field', undefined, undefined] },
     ])
   })
 
-  it('rejects with ELEMENT_NOT_FOUND when the driver refuses to type outside the tapped element', async () => {
+  it('rejects with ELEMENT_NOT_FOUND when the driver saw no focus in the element', async () => {
     const { app, driver } = makeFillApp()
     const error = Object.assign(new Error('Focus was outside the tapped element.'), {
       code: 'ELEMENT_NOT_FOUND',
     })
-    driver.inputTextResults.push(error)
+    driver.fillResults.push(error)
     await expect(app.fill(selector, 'hello')).rejects.toMatchObject({ code: 'ELEMENT_NOT_FOUND' })
+  })
+
+  it('refuses the focused selector before any request', async () => {
+    const { app, driver } = makeFillApp()
+    await expect(app.fill(Selector.focused(), 'hello')).rejects.toMatchObject({
+      name: 'ExpectationFailure',
+      code: 'ELEMENT_NOT_FOUND',
+      message: 'fill names a field. To type where the keyboard focus is, use inputText',
+      selectorJson: '{"focused":true}',
+    })
+    expect(driver.calls).toEqual([])
+  })
+
+  it('refuses an element without an identifier before the tap', async () => {
+    const { app, driver } = makeFillApp('')
+    await expect(app.fill(selector, 'hello')).rejects.toMatchObject({
+      name: 'ExpectationFailure',
+      code: 'ELEMENT_NOT_FOUND',
+      message:
+        'fill: the element that matched has no identifier, and this binding names a field by its identifier. To type where the keyboard focus is, use inputText',
+      selectorJson: '{"id":"field"}',
+    })
+    expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree'])
+  })
+
+  it('leaves the selector out of the message of a secret fill', async () => {
+    const { app, driver } = makeFillApp()
+    driver.tapByIdResult = false
+    await expect(app.fill(selector, 'hello', { secret: true })).rejects.toMatchObject({
+      message:
+        'fill: the element was found in the tree and the runner could not tap it; nothing was typed',
+    })
+  })
+
+  it('fills nothing when the runner did not tap the element', async () => {
+    const { app, driver } = makeFillApp()
+    driver.tapByIdResult = false
+    await expect(app.fill(selector, 'hello')).rejects.toMatchObject({
+      name: 'ExpectationFailure',
+      code: 'ELEMENT_NOT_FOUND',
+      message:
+        'fill: {"id":"field"} was found in the tree and the runner could not tap it; nothing was typed',
+      selectorJson: '{"id":"field"}',
+    })
+    expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree', 'tapById'])
+  })
+})
+
+describe('App.inputText', () => {
+  it('types with no element named and returns the reading', async () => {
+    const { app, driver } = makeApp()
+    const matched = { readOutcome: 'matched', beforeChars: 5, afterChars: 10 }
+    driver.inputTextResults.push(matched)
+    await expect(app.inputText('-more', { reads: 'HELD-MORE', secret: true })).resolves.toEqual(matched)
+    await app.inputText('-more')
+    expect(driver.calls).toEqual([
+      { verb: 'inputText', args: ['-more', 'HELD-MORE', true, undefined] },
+      { verb: 'inputText', args: ['-more', undefined, undefined, undefined] },
+    ])
   })
 })
 
@@ -239,7 +314,7 @@ describe('App.tap and App.fill look as long as they are told', () => {
     await expect(app.fill(target, 'hello', { timeoutMs: 0 })).rejects.toSatisfy(isNotFound)
     expect(driver.count('snapshotTree')).toBe(1)
     expect(driver.count('tapById')).toBe(0)
-    expect(driver.count('inputText')).toBe(0)
+    expect(driver.count('fill')).toBe(0)
   })
 
   it('fill waits for a field that comes late and types into it once', async () => {
@@ -247,7 +322,7 @@ describe('App.tap and App.fill look as long as they are told', () => {
     await app.fill(target, 'hello', { timeoutMs: 2000 })
     expect(driver.count('snapshotTree')).toBe(3)
     expect(driver.count('tapById')).toBe(1)
-    expect(driver.count('inputText')).toBe(1)
+    expect(driver.count('fill')).toBe(1)
   })
 
   it('a failure that is not a missing element ends the look', async () => {

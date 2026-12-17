@@ -36,8 +36,8 @@ private final class RecordedSession: SmixSession, @unchecked Sendable {
         taps.append(id)
         return true
     }
-    override func inputText(
-        text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?
+    override func fill(
+        text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?
     ) async throws -> TypedReadFfi {
         typed.append(text)
         return TypedReadFfi(

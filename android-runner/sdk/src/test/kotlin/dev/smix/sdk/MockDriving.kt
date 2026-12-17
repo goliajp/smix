@@ -7,7 +7,6 @@
 package dev.smix.sdk
 
 import kotlinx.serialization.json.Json
-import uniffi.smix.TypedReadFfi
 
 /**
  * The JSON the Rust library answers, as its own tests record it: `tree`,
@@ -50,23 +49,31 @@ class MockDriver(
     }
 }
 
+fun matchedRead(beforeChars: UInt? = null, afterChars: UInt? = null): TypedRead = TypedRead(
+    readOutcome = "matched",
+    why = null,
+    beforeChars = beforeChars,
+    afterChars = afterChars,
+    masked = null,
+    warning = null,
+    focusJudged = "in",
+)
+
 /** In-memory [Session]: records every act call for assertions. */
 class MockSession(
     var idResult: String = "mock-session",
     var tapByIdResult: Boolean = true,
     var systemPopupsJson: String = "[]",
-    private val inputTextResult: Result<TypedReadFfi> = Result.success(
-        TypedReadFfi(
-            readOutcome = "matched",
-            why = null,
-            beforeChars = null,
-            afterChars = null,
-            masked = null,
-            warning = null,
-            focusJudged = "in",
-        ),
-    ),
+    private val fillResult: Result<TypedRead> = Result.success(matchedRead()),
+    private val inputTextResult: Result<TypedRead> = Result.success(matchedRead()),
 ) : Session {
+    data class FillCall(
+        val text: String,
+        val tappedId: String,
+        val reads: String?,
+        val secret: Boolean,
+    )
+
     data class InputTextCall(
         val text: String,
         val reads: String?,
@@ -76,6 +83,7 @@ class MockSession(
 
     val tapByIdCalls = mutableListOf<String>()
     val tapAtNormCoordCalls = mutableListOf<Pair<Double, Double>>()
+    val fillCalls = mutableListOf<FillCall>()
     val inputTextCalls = mutableListOf<InputTextCall>()
     val pressKeyCalls = mutableListOf<String>()
     val swipeOnceCalls = mutableListOf<String>()
@@ -97,12 +105,21 @@ class MockSession(
         return tapByIdResult
     }
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) { tapAtNormCoordCalls.add(nx to ny) }
+    override suspend fun fill(
+        text: String,
+        tappedId: String,
+        reads: String?,
+        secret: Boolean,
+    ): TypedRead {
+        fillCalls.add(FillCall(text, tappedId, reads, secret))
+        return fillResult.getOrThrow()
+    }
     override suspend fun inputText(
         text: String,
         reads: String?,
         secret: Boolean,
         tappedId: String?,
-    ): TypedReadFfi {
+    ): TypedRead {
         inputTextCalls.add(InputTextCall(text, reads, secret, tappedId))
         return inputTextResult.getOrThrow()
     }

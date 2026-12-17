@@ -1,7 +1,7 @@
 import { type A11yNode, flatten } from './A11yNode.js'
 import { ExpectationFailure } from './ExpectationFailure.js'
 import { Locator, POLL_INTERVAL_MS, SmixNotImplementedError, delay } from './Locator.js'
-import type { NodeDriver, NodeSession } from './NodeDriver.js'
+import type { NodeDriver, NodeSession, TypedRead } from './NodeDriver.js'
 import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 import type { SystemPopup } from './SystemPopup.js'
@@ -25,6 +25,16 @@ type KeyName =
   | 'enter'
 
 type SwipeDirection = 'up' | 'down' | 'left' | 'right'
+
+function notActedOn(selector: Selector, message: string): ExpectationFailure {
+  return new ExpectationFailure({
+    code: 'ELEMENT_NOT_FOUND',
+    message,
+    selectorJson: encodeSelectorJson(selector),
+  })
+}
+
+const NOT_TAPPED = 'was found in the tree and the runner could not tap it'
 
 /**
  * A handle to a running app on the simulator / emulator.
@@ -90,21 +100,69 @@ export class App {
     }
   }
 
-  /** Tap the first match, looking for it until `timeoutMs` is over; `0` looks once. */
+  /**
+   * Tap the first match, looking for it until `timeoutMs` is over; `0` looks once.
+   * Throws when the element has no identifier or the runner did not tap it.
+   */
   async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
     const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
-    await this.driver.tapById(id)
+    if (id === '') {
+      throw notActedOn(
+        selector,
+        'tap: the element that matched has no identifier, and this binding taps by identifier',
+      )
+    }
+    if (!(await this.driver.tapById(id))) {
+      throw notActedOn(selector, `tap: ${encodeSelectorJson(selector)} ${NOT_TAPPED}`)
+    }
   }
 
-  /** Tap the field, then type; the field is looked for until `timeoutMs` is over, `0` looks once. */
+  /**
+   * Find the field, tap it, empty it, then type. Returns what the field read.
+   * Throws when the element has no identifier, when the tap did not reach it,
+   * when text was still seen in the field after clearing it, when the
+   * keyboard focus was still seen outside it, or when it reads other text
+   * with the focus judged in it. Unless `focusJudged` is `in` or `inBox`, the
+   * text may have gone to another field, and the reading is not `matched`.
+   *
+   * The field is looked for until `timeoutMs` is over; `0` looks once. Pass
+   * `reads` when the field rewrites the typed text, and `secret` to keep its
+   * contents out of failures.
+   */
   async fill(
     selector: Selector,
     text: string,
     opts: { timeoutMs?: number; reads?: string; secret?: boolean } = {},
-  ): Promise<void> {
+  ): Promise<TypedRead> {
+    if (selector.data.kind === 'focused') {
+      throw notActedOn(
+        selector,
+        'fill names a field. To type where the keyboard focus is, use inputText',
+      )
+    }
     const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
-    await this.driver.tapById(id)
-    await this.driver.inputText(text, opts.reads, opts.secret, id)
+    if (id === '') {
+      throw notActedOn(
+        selector,
+        'fill: the element that matched has no identifier, and this binding names a field by its identifier. To type where the keyboard focus is, use inputText',
+      )
+    }
+    if (!(await this.driver.tapById(id))) {
+      const named = opts.secret ? 'the element' : encodeSelectorJson(selector)
+      throw notActedOn(selector, `fill: ${named} ${NOT_TAPPED}; nothing was typed`)
+    }
+    return this.driver.fill(text, id, opts.reads, opts.secret)
+  }
+
+  /**
+   * Type where the keyboard focus is, after what is there. Clears nothing and
+   * moves no cursor. Returns what the field read.
+   */
+  async inputText(
+    text: string,
+    opts: { reads?: string; secret?: boolean } = {},
+  ): Promise<TypedRead> {
+    return this.driver.inputText(text, opts.reads, opts.secret)
   }
 
   async pressKey(key: KeyName): Promise<void> {

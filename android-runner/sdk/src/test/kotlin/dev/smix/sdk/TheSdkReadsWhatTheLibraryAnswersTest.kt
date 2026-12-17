@@ -48,7 +48,7 @@ class TheSdkReadsWhatTheLibraryAnswersTest {
     fun fillNamesANodeOfTheTree() = runBlocking {
         app.fill(Selector.Id("email_field"), "hello", Duration.ZERO)
         assertEquals(listOf("email_field"), session.tapByIdCalls)
-        assertEquals(listOf("hello"), session.inputTextCalls.map { it.text })
+        assertEquals(listOf("hello" to "email_field"), session.fillCalls.map { it.text to it.tappedId })
     }
 
     @Test

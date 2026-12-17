@@ -11,9 +11,12 @@
 
 import type { TypedRead } from '@goliapkg/smix-node'
 
+export type { TypedRead }
+
 /** A live driver: the stateless act + sense verbs, plus session opening. */
 export type NodeDriver = {
   tapById(id: string): Promise<boolean>
+  fill(text: string, tappedId: string, reads?: string, secret?: boolean): Promise<TypedRead>
   inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead>
   pressKey(key: string): Promise<void>
   swipe(direction: string): Promise<void>
@@ -58,6 +61,12 @@ export class MockNodeSession implements NodeSession {
   }
 }
 
+function nextReading(results: (TypedRead | Error)[]): TypedRead {
+  const result = results.shift()
+  if (result instanceof Error) throw result
+  return result ?? { readOutcome: 'unread' }
+}
+
 /**
  * Mock driver for vitest. Pre-set the tree / popups JSON it returns; records
  * every call; `tapById` reports a hit by default. `openSession` hands back a
@@ -69,6 +78,7 @@ export class MockNodeDriver implements NodeDriver {
     '{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":0,"h":0}}'
   popupsJson = '[]'
   tapByIdResult = true
+  readonly fillResults: (TypedRead | Error)[] = []
   readonly inputTextResults: (TypedRead | Error)[] = []
   readonly session: MockNodeSession
 
@@ -81,11 +91,14 @@ export class MockNodeDriver implements NodeDriver {
     return this.tapByIdResult
   }
 
+  async fill(text: string, tappedId: string, reads?: string, secret?: boolean): Promise<TypedRead> {
+    this.calls.push({ verb: 'fill', args: [text, tappedId, reads, secret] })
+    return nextReading(this.fillResults)
+  }
+
   async inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead> {
     this.calls.push({ verb: 'inputText', args: [text, reads, secret, tappedId] })
-    const result = this.inputTextResults.shift()
-    if (result instanceof Error) throw result
-    return result ?? { readOutcome: 'unread' }
+    return nextReading(this.inputTextResults)
   }
 
   async pressKey(key: string): Promise<void> {

@@ -55,6 +55,17 @@ interface Session {
     /** Tap at a normalized coordinate, both in `0.0..1.0`. */
     suspend fun tapAtNormCoord(nx: Double, ny: Double)
 
+    /**
+     * Empty the field tapped as [tappedId], type [text] into it and return
+     * what the field read.
+     */
+    suspend fun fill(
+        text: String,
+        tappedId: String,
+        reads: String? = null,
+        secret: Boolean = false,
+    ): TypedReadFfi
+
     /** Type into the focused element and return what the runner could verify. */
     suspend fun inputText(
         text: String,
@@ -111,6 +122,13 @@ internal class FfiSession(private val inner: uniffi.smix.SmixSession) : Session 
     override suspend fun tapById(id: String): Boolean = inner.tapById(id, null)
 
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) = inner.tapAtNormCoord(nx, ny, null)
+
+    override suspend fun fill(
+        text: String,
+        tappedId: String,
+        reads: String?,
+        secret: Boolean,
+    ): TypedReadFfi = inner.fill(text, tappedId, reads, secret, null)
 
     override suspend fun inputText(
         text: String,

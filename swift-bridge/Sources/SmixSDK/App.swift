@@ -9,6 +9,9 @@ import Foundation
 import SmixCoreFFIBindings
 import SmixRunnerCore
 
+/// What a field read after typing into it.
+public typealias TypedRead = TypedReadFfi
+
 /// A handle to a running app on the simulator. All methods are async
 /// + Sendable to interop with Swift Concurrency.
 ///
@@ -38,34 +41,79 @@ public actor App {
     ///
     /// The target is looked for until `timeout` is over; `.zero` looks once.
     ///
+    /// Throws when the element has no identifier or the runner did not tap it.
     /// Throws [`ExpectationFailure`] with `code: .elementNotFound` when the
     /// last look still has zero matches — populates `visibleElements`
     /// with the first 20 nodes from the current tree for AI agent
     /// diagnosis.
     public func tap(_ selector: Selector, timeout: Duration = TargetLook.usual) async throws {
         let id = try await lookForFirst(selector, timeout: timeout)
-        _ = try await session.tapById(id: id, cancel: nil)
+        guard !id.isEmpty else {
+            throw notActedOn(
+                selector,
+                "tap: the element that matched has no identifier, and this binding taps by identifier")
+        }
+        guard try await session.tapById(id: id, cancel: nil) else {
+            throw notActedOn(selector, "tap: \(try encodeSelector(selector)) \(notTapped)")
+        }
     }
 
-    /// Find and tap a text field, then type into it. A zero `timeout` looks once.
-    /// Use `reads` when the field rewrites the typed text, and `secret` to hide its contents in failures.
-    /// Throws if the runner detects a different focused field or a mismatched reading.
+    /// Find the field, tap it, empty it, then type. Returns what the field
+    /// read. Throws when the element has no identifier, when the tap did not
+    /// reach it, when text was still seen in the field after clearing it,
+    /// when the keyboard focus was still seen outside it, or when it reads
+    /// other text with the focus judged in it. Unless `focusJudged` is `in`
+    /// or `inBox`, the text may have gone to another field, and the reading
+    /// is not `matched`.
+    ///
+    /// The field is looked for until `timeout` is over; `.zero` looks once.
+    /// Use `reads` when the field rewrites the typed text, and `secret` to
+    /// keep its contents out of failures.
+    @discardableResult
     public func fill(
         _ selector: Selector,
         _ text: String,
         timeout: Duration = TargetLook.usual,
         reads: String? = nil,
         secret: Bool = false
-    ) async throws {
+    ) async throws -> TypedRead {
+        guard selector != .focused else {
+            throw notActedOn(
+                selector, "fill names a field. To type where the keyboard focus is, use inputText")
+        }
         let id = try await lookForFirst(selector, timeout: timeout)
-        _ = try await session.tapById(id: id, cancel: nil)
-        _ = try await session.inputText(text: text, reads: reads, secret: secret, tappedId: id, cancel: nil)
+        guard !id.isEmpty else {
+            throw notActedOn(
+                selector,
+                "fill: the element that matched has no identifier, and this binding names a field "
+                    + "by its identifier. To type where the keyboard focus is, use inputText")
+        }
+        guard try await session.tapById(id: id, cancel: nil) else {
+            let named = secret ? "the element" : try encodeSelector(selector)
+            throw notActedOn(selector, "fill: \(named) \(notTapped); nothing was typed")
+        }
+        return try await session.fill(text: text, tappedId: id, reads: reads, secret: secret, cancel: nil)
+    }
+
+    /// Type where the keyboard focus is, after what is there. Clears nothing
+    /// and moves no cursor. Returns what the field read.
+    @discardableResult
+    public func inputText(
+        _ text: String, reads: String? = nil, secret: Bool = false
+    ) async throws -> TypedRead {
+        try await session.inputText(text: text, reads: reads, secret: secret, tappedId: nil, cancel: nil)
     }
 
     /// Press a hardware-like key.
     public func pressKey(_ key: KeyName) async throws {
         try await session.pressKey(key: key.wireName, cancel: nil)
     }
+
+    private func notActedOn(_ selector: Selector, _ message: String) -> ExpectationFailure {
+        ExpectationFailure(code: .elementNotFound, message: message, selector: selector)
+    }
+
+    private var notTapped: String { "was found in the tree and the runner could not tap it" }
 
     /// Looks for `selector` again while it is not there, until a look that
     /// began after `timeout` still misses. Any other failure ends the look.
@@ -125,9 +173,11 @@ public actor App {
     /// boundary. Throws ExpectationFailure(.driverError) on encode failure
     /// (which would be an SDK bug, not a test author issue).
     internal func encodeSelector(_ selector: Selector) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let selData: Data
         do {
-            selData = try JSONEncoder().encode(selector)
+            selData = try encoder.encode(selector)
         } catch {
             throw ExpectationFailure(
                 code: .driverError,

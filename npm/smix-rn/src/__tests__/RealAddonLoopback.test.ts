@@ -14,13 +14,15 @@ import { Smix, bundleId } from '../Smix.js'
 const A11Y_ROOT =
   '{"rawType":"application","identifier":"root","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":0,"h":0}}'
 
+type Routes = Record<string, (body: Record<string, unknown>) => unknown>
+
 interface Wire {
   port: number
   seen: Record<string, unknown>
   close: () => Promise<void>
 }
 
-async function startFakeWire(): Promise<Wire> {
+async function startFakeWire(routes: Routes = {}): Promise<Wire> {
   const seen: Record<string, unknown> = {}
   const server = http.createServer((req, res) => {
     let body = ''
@@ -31,8 +33,10 @@ async function startFakeWire(): Promise<Wire> {
       // routes on the path whatever the query says
       const path = (req.url ?? '').split('?')[0] ?? ''
       seen[path] = parsed
-      const reply =
-        path === '/tree'
+      const route = routes[path]
+      const reply = route
+        ? JSON.stringify(route(parsed))
+        : path === '/tree'
           ? A11Y_ROOT
           : path === '/session/open'
             ? '{"sessionId":"s-1"}'
@@ -65,6 +69,46 @@ async function startFakeWire(): Promise<Wire> {
         server.close(() => r())
       }),
   }
+}
+
+/**
+ * One field that holds what is typed, as each platform's runner answers for
+ * it: iOS empties and types in one request, Android in two.
+ */
+function oneField(platform: 'ios' | 'android') {
+  const field = { text: '' }
+  const type = (body: Record<string, unknown>, beforeLength: number) => {
+    field.text += body.text
+    return {
+      ok: true,
+      readOutcome: 'matched',
+      typedLength: (body.text as string).length,
+      beforeLength,
+      heldLength: field.text.length,
+      focusJudged: 'in',
+    }
+  }
+  const empty = () => {
+    const held = field.text.length
+    field.text = ''
+    return held
+  }
+  const routes: Routes =
+    platform === 'ios'
+      ? { '/fill': (body) => type(body, body.clearFirst ? empty() : field.text.length) }
+      : {
+          '/health': () => ({ ok: true, runner: 'smix-android-runner', runnerVersion: '27.0.0' }),
+          '/clear-text': () => ({
+            ok: true,
+            status: 'ok',
+            beforeLength: empty(),
+            held: 0,
+            heldLength: 0,
+            focusJudged: 'in',
+          }),
+          '/input-text': (body) => type(body, field.text.length),
+        }
+  return { field, routes }
 }
 
 describe('smix-rn drives through the real napi addon (C4)', () => {
@@ -103,6 +147,27 @@ describe('smix-rn drives through the real napi addon (C4)', () => {
 
       await app.tap(Selector.id('root'))
       expect((wire.seen['/tap-by-id'] as { id?: string })?.id).toBe('root')
+    } finally {
+      await wire.close()
+    }
+  })
+
+  it.each(['ios', 'android'] as const)('a second fill replaces the first on %s', async (platform) => {
+    const { field, routes } = oneField(platform)
+    const wire = await startFakeWire(routes)
+    try {
+      const driver = await loadNodeDriver(wire.port)
+      const resolver = new MockSelectorResolver()
+      resolver.registerHit(encodeSelectorJson(Selector.id('root')), 'root')
+      const app = await Smix.launchApp(bundleId('com.acme.app'), { driver, resolver: resolver.resolve })
+
+      const first = await app.fill(Selector.id('root'), 'held1')
+      expect(field.text).toBe('held1')
+      expect(first).toMatchObject({ readOutcome: 'matched', beforeChars: 0, afterChars: 5 })
+
+      const second = await app.fill(Selector.id('root'), 'two')
+      expect(field.text).toBe('two')
+      expect(second).toMatchObject({ readOutcome: 'matched', beforeChars: 5, afterChars: 3 })
     } finally {
       await wire.close()
     }

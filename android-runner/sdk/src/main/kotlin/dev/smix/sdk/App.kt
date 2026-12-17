@@ -13,6 +13,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import uniffi.smix.TypedReadFfi
+
+private const val NOT_TAPPED = "was found in the tree and the runner could not tap it"
+
+/** What a field read after typing into it. */
+typealias TypedRead = TypedReadFfi
 
 /**
  * A handle to a running app on the emulator. All methods are suspend
@@ -39,24 +45,34 @@ class App internal constructor(
      * The target is looked for until [timeout] is over; `Duration.ZERO`
      * looks once.
      *
+     * Throws when the element has no identifier or the runner did not tap it.
      * Throws [ExpectationFailure] with `code = ELEMENT_NOT_FOUND` when the
      * last look still has zero matches — populates `visibleElements` with
      * the first 20 nodes from the current tree for AI agent diagnosis.
      */
     suspend fun tap(selector: Selector, timeout: Duration = TargetLook.usual) {
         val id = lookForFirst(selector, timeout)
-        session.tapById(id)
+        if (id.isEmpty()) {
+            throw notActedOn(
+                selector,
+                "tap: the element that matched has no identifier, and this binding taps by identifier",
+            )
+        }
+        if (!session.tapById(id)) throw notActedOn(selector, "tap: ${encodeSelectorJson(selector)} $NOT_TAPPED")
     }
 
     /**
-     * Resolve [selector], tap to focus, then type [text]. The field is looked for
-     * until [timeout] is over. `Duration.ZERO` looks once.
+     * Find the field, tap it, empty it, then type. Returns what the field
+     * read. Throws when the element has no identifier, when the tap did not
+     * reach it, when text was still seen in the field after clearing it, when
+     * the keyboard focus was still seen outside it, or when it reads other
+     * text with the focus judged in it. Unless `focusJudged` is `in` or
+     * `inBox`, the text may have gone to another field, and the reading is
+     * not `matched`.
      *
-     * Pass [reads] when the field rewrites the typed text and set [secret] to
-     * keep the field contents out of failure details.
-     *
-     * The runner reports `ASSERTION_FAILED` when the field reads other text and
-     * `ELEMENT_NOT_FOUND` when it sees keyboard focus outside the tapped element.
+     * The field is looked for until [timeout] is over; `Duration.ZERO` looks
+     * once. Pass [reads] when the field rewrites the typed text and set
+     * [secret] to keep its contents out of failures.
      */
     suspend fun fill(
         selector: Selector,
@@ -64,11 +80,31 @@ class App internal constructor(
         timeout: Duration = TargetLook.usual,
         reads: String? = null,
         secret: Boolean = false,
-    ) {
+    ): TypedRead {
+        if (selector is Selector.Focused) {
+            throw notActedOn(selector, "fill names a field. To type where the keyboard focus is, use inputText")
+        }
         val id = lookForFirst(selector, timeout)
-        session.tapById(id)
-        session.inputText(text, reads = reads, secret = secret, tappedId = id)
+        if (id.isEmpty()) {
+            throw notActedOn(
+                selector,
+                "fill: the element that matched has no identifier, and this binding names a field " +
+                    "by its identifier. To type where the keyboard focus is, use inputText",
+            )
+        }
+        if (!session.tapById(id)) {
+            val named = if (secret) "the element" else encodeSelectorJson(selector)
+            throw notActedOn(selector, "fill: $named $NOT_TAPPED; nothing was typed")
+        }
+        return session.fill(text, tappedId = id, reads = reads, secret = secret)
     }
+
+    /**
+     * Type where the keyboard focus is, after what is there. Clears nothing
+     * and moves no cursor. Returns what the field read.
+     */
+    suspend fun inputText(text: String, reads: String? = null, secret: Boolean = false): TypedRead =
+        session.inputText(text, reads = reads, secret = secret)
 
     suspend fun pressKey(key: KeyName) {
         session.pressKey(key.wireName)
@@ -109,6 +145,12 @@ class App internal constructor(
     suspend fun relaunch() {
         session.relaunchApp()
     }
+
+    private fun notActedOn(selector: Selector, message: String) = ExpectationFailure(
+        code = FailureCode.ELEMENT_NOT_FOUND,
+        message = message,
+        selectorJson = encodeSelectorJson(selector),
+    )
 
     /**
      * Looks for [selector] again while it is not there, until a look that
