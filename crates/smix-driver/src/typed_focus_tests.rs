@@ -6,7 +6,6 @@ use super::*;
 const NO_VALUE: &str = "the field has no value the runner can read";
 const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
-const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
 const ELSEWHERE: &str = "another element held the keyboard focus when the runner looked after the tap, so the focus was not seen in { text=\"Email\" }";
 const NO_WORD: &str = "the runner did not say that the keyboard focus was in { text=\"Email\" }, so it was not checked";
 const MAY: &str = "the keys may have been sent";
@@ -62,20 +61,6 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
             Some("tappedNotSeen"),
             FocusNotJudged::TappedNotSeen,
             NOT_SEEN,
-        ),
-        (
-            NothingToNameIt,
-            Some("boxHoldsNoField"),
-            Some("boxHoldsNoField"),
-            FocusNotJudged::NothingToNameIt,
-            NAMELESS,
-        ),
-        (
-            NothingToNameIt,
-            None,
-            Some("tappedNotSent"),
-            FocusNotJudged::NothingToNameIt,
-            NAMELESS,
         ),
         (
             NotFoundAgain,
@@ -170,7 +155,7 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 30);
+    assert_eq!(seen, 24);
 }
 
 #[test]
@@ -179,7 +164,6 @@ fn a_judged_box_and_a_request_that_asked_nothing_have_no_focus_sentence() {
     for (tapped, wire, word) in [
         (TappedSaid::Sent, "in", Some("in")),
         (TappedSaid::Sent, "inBox", Some("inBox")),
-        (TappedSaid::NothingToNameIt, "inBox", Some("inBox")),
         (TappedSaid::NotFoundAgain, "inBox", Some("inBox")),
         (TappedSaid::NotAsked, "noFocusSeen", None),
         (TappedSaid::NotAsked, "tappedNotSeen", None),
@@ -202,7 +186,7 @@ fn a_judged_box_and_a_request_that_asked_nothing_have_no_focus_sentence() {
         }
         assert_eq!(serde_json::to_value(&read).unwrap(), expected);
     }
-    assert_eq!(with_word, 4);
+    assert_eq!(with_word, 3);
     assert_eq!(FocusJudged::of_wire("tappedNotSent"), None);
     assert_eq!(FocusJudged::of_wire("sideways"), None);
     for (judged, expected) in [

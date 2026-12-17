@@ -9,8 +9,6 @@ pub enum FocusNotJudged {
     NoFocusSeen,
     /// What was tapped was not in the runner's view of the screen.
     TappedNotSeen,
-    /// What was tapped had nothing to name it by.
-    NothingToNameIt,
     /// The selector was not found again after the aim.
     NotFoundAgain,
     /// The keyboard focus was in another element.
@@ -20,8 +18,8 @@ pub enum FocusNotJudged {
 }
 
 /// Where the keyboard focus was judged to be, as a result says it (`focusJudged`): the words
-/// a runner may write, and `TappedNotSent`, the host's, for a fill or a clear that sent no
-/// `tapped` and got no word back.
+/// a runner may write, and `TappedNotSent`, which is kept for its wire word and which
+/// nothing produces any more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FocusJudged {
@@ -37,7 +35,7 @@ pub enum FocusJudged {
     BoxHoldsNoField,
     /// Another element held the focus.
     Elsewhere,
-    /// The host sent no `tapped` and the runner said nothing.
+    /// Kept for its wire word; nothing produces it any more.
     TappedNotSent,
 }
 
@@ -46,7 +44,7 @@ impl TappedSaid {
     pub fn target_sent(self) -> bool {
         match self {
             TappedSaid::Sent | TappedSaid::NotFoundAgain => true,
-            TappedSaid::NotAsked | TappedSaid::NothingToNameIt => false,
+            TappedSaid::NotAsked => false,
         }
     }
 }
@@ -142,8 +140,6 @@ pub enum TappedSaid {
     NotAsked,
     /// The request named what was tapped, or where it is.
     Sent,
-    /// The element had nothing to name it by.
-    NothingToNameIt,
     /// The selector was not found again after the tap: the place of the tap was sent.
     NotFoundAgain,
 }
@@ -198,16 +194,6 @@ pub fn focus_judged_of(
         TappedSaid::Sent | TappedSaid::NotFoundAgain => match judged {
             Some(j) => (not_judged(j), Some(j)),
             None => (Some(FocusNotJudged::NoPositiveWord), None),
-        },
-        TappedSaid::NothingToNameIt => match judged {
-            Some(j) if j.judged() => (None, Some(j)),
-            Some(j) => (Some(FocusNotJudged::NothingToNameIt), Some(j)),
-            // a word this host does not know is no reading of the focus
-            None if word.is_some() => (None, None),
-            None => (
-                Some(FocusNotJudged::NothingToNameIt),
-                Some(FocusJudged::TappedNotSent),
-            ),
         },
     }
 }

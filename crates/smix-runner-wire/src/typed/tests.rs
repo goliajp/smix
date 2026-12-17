@@ -257,13 +257,6 @@ fn the_focus_words_are_read_and_judged() {
     ];
     assert_eq!(all.iter().filter(|j| j.judged()).count(), 2);
     assert_eq!(
-        focus_judged_of(TappedSaid::NothingToNameIt, None),
-        (
-            Some(FocusNotJudged::NothingToNameIt),
-            Some(FocusJudged::TappedNotSent)
-        )
-    );
-    assert_eq!(
         focus_judged_of(TappedSaid::NotFoundAgain, Some("inBox")),
         (None, Some(FocusJudged::InBox))
     );
@@ -306,16 +299,10 @@ fn a_target_sent_is_judged_by_the_runners_word_alone() {
             assert_eq!(focus_judged_of(tapped, word), want, "{tapped:?} {word:?}");
         }
     }
-    for tapped in [TappedSaid::NotAsked, TappedSaid::NothingToNameIt] {
-        assert!(!tapped.target_sent(), "{tapped:?}");
-    }
+    assert!(!TappedSaid::NotAsked.target_sent());
     assert_eq!(
         focus_judged_of(TappedSaid::NotAsked, Some("elsewhere")),
         (None, None)
-    );
-    assert_eq!(
-        focus_judged_of(TappedSaid::NothingToNameIt, Some("elsewhere")),
-        (Some(N::NothingToNameIt), Some(J::Elsewhere))
     );
 }
 
