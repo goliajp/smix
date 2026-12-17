@@ -1,8 +1,11 @@
 //! A runner on a plain listener: each path gets the answer given for it,
-//! and every request is written down.
+//! and every request is written down. It is gone when its test is.
 
+#[path = "stand_in.rs"]
+pub mod stand_in;
+
+use stand_in::{Connection, serving};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
 /// Every request the runner got, in order.
@@ -126,29 +129,20 @@ impl Answer {
 /// `otherwise`. A path listed more than once gets its answers in that
 /// order, the last one from then on. Returns its port and what it was asked.
 pub fn runner(paths: &[(&str, Answer)], otherwise: Answer) -> (u16, Asked) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let asked = Asked::default();
     let log = Arc::clone(&asked);
-    let paths: Arc<Vec<(String, Answer)>> = Arc::new(
-        paths
-            .iter()
-            .map(|(p, a)| (p.to_string(), a.clone()))
-            .collect(),
-    );
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            let (log, paths, otherwise) = (Arc::clone(&log), Arc::clone(&paths), otherwise.clone());
-            std::thread::spawn(move || serve(stream, &log, &paths, &otherwise));
-        }
+    let paths: Vec<(String, Answer)> = paths
+        .iter()
+        .map(|(p, a)| (p.to_string(), a.clone()))
+        .collect();
+    let port = serving(move |incoming| {
+        incoming.each_at_once(|connection| serve(&connection, &log, &paths, &otherwise));
     });
     (port, asked)
 }
 
-fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: &Answer) {
-    let mut writer = stream.try_clone().expect("clone");
-    let mut reader = BufReader::new(stream);
+fn serve(connection: &Connection, log: &Asked, paths: &[(String, Answer)], otherwise: &Answer) {
+    let mut reader = BufReader::new(&**connection);
     loop {
         let mut request_line = String::new();
         if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
@@ -215,8 +209,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         } else {
             &answer.body[..]
         };
-        std::thread::sleep(answer.held);
-        if answer.hangs_up {
+        if connection.test_ends_within(answer.held) || answer.hangs_up {
             return;
         }
         let head = format!(
@@ -224,7 +217,8 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             answer.status,
             answer.body.len(),
         );
-        if writer.write_all(&[head.as_bytes(), sent].concat()).is_err() || answer.cut_short {
+        let whole = [head.as_bytes(), sent].concat();
+        if (&**connection).write_all(&whole).is_err() || answer.cut_short {
             return;
         }
     }

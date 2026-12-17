@@ -9,9 +9,10 @@
 use super::a_device_change_is_read_back::{APP, Host};
 use super::a_scope_is_taken_in_turn::text;
 use super::an_opt_in_taken_back_between_two_flows::recorded;
+use super::plain_runner::stand_in::serving;
 use serde_json::Value;
-use std::net::TcpListener;
 use std::process::Output;
+use std::sync::mpsc;
 
 const ANDROID: &str = "FAKEPHONE01";
 const IPHONE: &str = "00000000-0000000000C12BFD";
@@ -51,22 +52,23 @@ fn host(tag: &str, phone: &str, kind: &str) -> Host {
 
 /// A runner that is asked once, tears the registry, and hangs up; it
 /// answers how many calls each stand-in had been given by then.
-fn a_runner_that_tears_it(host: &Host) -> (u16, std::thread::JoinHandle<(usize, usize)>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+fn a_runner_that_tears_it(host: &Host) -> (u16, mpsc::Receiver<(usize, usize)>) {
     let book = book(host);
     let logs = [
         host.dir.path().join("adb.log"),
         host.dir.path().join("xcrun.log"),
     ];
-    let asked = std::thread::spawn(move || {
-        let (asking, _) = listener.accept().expect("the first flow asks");
+    let (tell, asked) = mpsc::channel();
+    let port = serving(move |mut incoming| {
+        let Some(asking) = incoming.next() else {
+            return;
+        };
         tear(&book);
         let count =
             |log: &std::path::Path| std::fs::read_to_string(log).map_or(0, |l| l.lines().count());
-        let before = (count(&logs[0]), count(&logs[1]));
+        tell.send((count(&logs[0]), count(&logs[1])))
+            .expect("the test reads it");
         drop(asking);
-        before
     });
     (port, asked)
 }
@@ -106,7 +108,7 @@ fn two_flows(host: &Host, phone: &str, steps: &str) -> (Value, Vec<String>) {
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
-    let (adb, xcrun) = asked.join().expect("the runner was asked once");
+    let (adb, xcrun) = asked.try_recv().expect("the runner was asked once");
     let said = answers(&out);
     assert_eq!(said.len(), 2, "{}", text(&out));
     let sent: Vec<String> = host.asked()[adb..]

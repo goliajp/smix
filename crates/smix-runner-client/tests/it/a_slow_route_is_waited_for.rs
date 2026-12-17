@@ -7,21 +7,19 @@
 //! answer" while the runner was still dismissing — then passed on a retry.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::HttpRunnerClient;
 
 /// A runner that reads one request, keeps its body, and answers
 /// `{"ok":true}` after `delay`.
 fn answers_after(delay: Duration) -> (u16, Arc<Mutex<String>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let seen = Arc::new(Mutex::new(String::new()));
     let keep = Arc::clone(&seen);
-    std::thread::spawn(move || {
-        let Ok((mut s, _)) = listener.accept() else {
+    let port = serving(move |mut incoming| {
+        let Some(mut s) = incoming.next() else {
             return;
         };
         let mut buf = Vec::new();
@@ -47,7 +45,9 @@ fn answers_after(delay: Duration) -> (u16, Arc<Mutex<String>>) {
                 }
             }
         }
-        std::thread::sleep(delay);
+        if s.test_ends_within(delay) {
+            return;
+        }
         let body = r#"{"ok":true}"#;
         let _ = write!(
             s,

@@ -16,15 +16,16 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::exit_6_is_read_from_the_error_s_type::{HEALTH, asked_for, run_on};
 use super::nobody_listens::{NobodyListens, nobody_listens};
+use super::plain_runner::stand_in::{Connection, serving_on};
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::Shutdown;
 use std::os::fd::AsRawFd;
 use std::process::Output;
 
 /// Answers `/health` on `stream` and closes its side only after the
 /// client closed its own, so the close is never a reset.
-fn answer_health(mut stream: TcpStream) {
+fn answer_health(mut stream: Connection) {
     stream.write_all(HEALTH.as_bytes()).expect("the answer");
     stream
         .shutdown(Shutdown::Write)
@@ -33,7 +34,7 @@ fn answer_health(mut stream: TcpStream) {
 }
 
 /// Resets `stream`: with a linger of zero the close sends RST, not FIN.
-fn reset(stream: TcpStream) {
+fn reset(stream: Connection) {
     let linger = libc::linger {
         l_onoff: 1,
         l_linger: 0,
@@ -58,11 +59,12 @@ fn reset(stream: TcpStream) {
 /// held until the value is dropped.
 fn answers_health_once_and_stops_listening() -> NobodyListens {
     let port = nobody_listens();
-    let listener = port.listener();
-    std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("a connection");
+    serving_on(port.listener(), |mut incoming| {
+        let Some(stream) = incoming.next() else {
+            return;
+        };
         assert_eq!(asked_for(&stream), "/health");
-        drop(listener);
+        drop(incoming);
         answer_health(stream);
     });
     port
@@ -72,19 +74,15 @@ fn answers_health_once_and_stops_listening() -> NobodyListens {
 /// every other request once it has read it.
 fn answers_health_and_resets_the_rest() -> NobodyListens {
     let port = nobody_listens();
-    let listener = port.listener();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            // one thread each: an answered connection is held until the
-            // client closes it
-            std::thread::spawn(move || {
-                if asked_for(&stream) == "/health" {
-                    answer_health(stream);
-                } else {
-                    reset(stream);
-                }
-            });
-        }
+    serving_on(port.listener(), |incoming| {
+        // at once: an answered connection is held until the client closes it
+        incoming.each_at_once(|stream| {
+            if asked_for(&stream) == "/health" {
+                answer_health(stream);
+            } else {
+                reset(stream);
+            }
+        });
     });
     port
 }
@@ -94,16 +92,18 @@ fn answers_health_and_resets_the_rest() -> NobodyListens {
 /// that never read `/health` itself meets only resets.
 fn answers_health_once_and_resets_the_rest() -> NobodyListens {
     let port = nobody_listens();
-    let listener = port.listener();
-    std::thread::spawn(move || {
-        let mut incoming = listener.incoming().flatten();
-        let first = incoming.next().expect("a connection");
+    serving_on(port.listener(), |mut incoming| {
+        let Some(first) = incoming.next() else {
+            return;
+        };
         assert_eq!(asked_for(&first), "/health");
-        std::thread::spawn(move || answer_health(first));
-        for stream in incoming {
-            let _ = asked_for(&stream);
-            reset(stream);
-        }
+        std::thread::scope(|threads| {
+            threads.spawn(|| answer_health(first));
+            for stream in incoming {
+                let _ = asked_for(&stream);
+                reset(stream);
+            }
+        });
     });
     port
 }
@@ -112,15 +112,12 @@ fn answers_health_once_and_resets_the_rest() -> NobodyListens {
 /// every other request once it has read it, with no answer.
 fn answers_health_and_hangs_up_on_the_rest() -> NobodyListens {
     let port = nobody_listens();
-    let listener = port.listener();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                if asked_for(&stream) == "/health" {
-                    answer_health(stream);
-                }
-            });
-        }
+    serving_on(port.listener(), |incoming| {
+        incoming.each_at_once(|stream| {
+            if asked_for(&stream) == "/health" {
+                answer_health(stream);
+            }
+        });
     });
     port
 }
@@ -156,7 +153,7 @@ fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_6_and_t
 }
 
 /// Writes `body` as a JSON answer on `stream`, closing after it.
-fn answer(mut stream: TcpStream, body: &str) {
+fn answer(mut stream: Connection, body: &str) {
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\
          Content-Length: {}\r\n\r\n",
@@ -175,15 +172,13 @@ fn answer(mut stream: TcpStream, body: &str) {
 /// the flow's steps is refused and `/health` with them.
 fn opens_a_session_and_stops_listening() -> NobodyListens {
     let port = nobody_listens();
-    let listener = port.listener();
-    std::thread::spawn(move || {
-        loop {
-            let (stream, _) = listener.accept().expect("a connection");
+    serving_on(port.listener(), |mut incoming| {
+        while let Some(stream) = incoming.next() {
             match asked_for(&stream).as_str() {
                 "/health" => answer_health(stream),
                 "/session/open" => answer(stream, r#"{"sessionId":"S1","activatedOnce":true}"#),
                 "/foreground" => {
-                    drop(listener);
+                    drop(incoming);
                     answer(stream, r#"{"ok":true}"#);
                     return;
                 }

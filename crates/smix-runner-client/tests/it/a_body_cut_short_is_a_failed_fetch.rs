@@ -3,8 +3,8 @@
 //! fetch, and none reports the status with an empty body.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError, TapMode};
 use smix_selector::{Modifiers, Pattern, Selector};
 
@@ -13,12 +13,9 @@ const NOT_FOUND: &str = r#"{"ok":false,"error":"not_found"}"#;
 /// A runner that reads each request whole, answers `status` declaring all
 /// of `body`, sends half of it and closes.
 fn cutting(status: &'static str, body: &'static str) -> HttpRunnerClient {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { return };
-            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+    let port = serving(move |incoming| {
+        for mut stream in incoming {
+            let mut reader = BufReader::new(&*stream);
             let mut length = 0usize;
             let mut line = String::new();
             while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {

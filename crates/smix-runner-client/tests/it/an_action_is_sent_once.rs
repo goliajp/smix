@@ -12,10 +12,10 @@
 //! the request certainly arrived, and nothing came back.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError};
 
 /// A runner that reads each request whole and closes without answering.
@@ -27,16 +27,10 @@ fn hangs_up_after_reading() -> (u16, Arc<AtomicUsize>) {
 /// The same runner; with `answers_health` it answers `/health` and hangs
 /// up on everything else, and counts only what it hung up on.
 fn hangs_up(answers_health: bool) -> (u16, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-    let port = listener
-        .local_addr()
-        .expect("a bound listener has an address")
-        .port();
     let seen = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&seen);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { continue };
+    let port = serving(move |incoming| {
+        for mut s in incoming {
             let mut buf = Vec::new();
             let mut chunk = [0u8; 4096];
             // Headers, then the body `content-length` promises.

@@ -8,17 +8,13 @@
 //! so the only place that can be decided is here.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 
 /// A server that is up and refuses to describe the screen — the shape of
 /// a runner whose session is gone, which is what a failed tap looks like
 /// from this side.
 fn healthy_but_blind() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-    let port = listener.local_addr().expect("local addr").port();
-    std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(mut sock) = conn else { return };
+    super::plain_runner::stand_in::serving(|incoming| {
+        for mut sock in incoming {
             let mut scratch = [0u8; 2048];
             let n = sock.read(&mut scratch).unwrap_or(0);
             let line = String::from_utf8_lossy(&scratch[..n])
@@ -41,8 +37,7 @@ fn healthy_but_blind() -> u16 {
                 body.len()
             );
         }
-    });
-    port
+    })
 }
 
 #[test]

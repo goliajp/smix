@@ -137,7 +137,7 @@ fn a_process_that_on_sigint(disposition: &str) -> (Arc<Mutex<Child>>, ProcIdenti
     };
     let child = Arc::new(Mutex::new(child));
     let reaped = Arc::clone(&child);
-    std::thread::spawn(move || {
+    super::plain_runner::stand_in::beside(move |ending| {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(120) {
             if reaped
@@ -149,7 +149,9 @@ fn a_process_that_on_sigint(disposition: &str) -> (Arc<Mutex<Child>>, ProcIdenti
             {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(20));
+            if ending.comes_within(Duration::from_millis(20)) {
+                return;
+            }
         }
     });
     (child, identity)

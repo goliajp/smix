@@ -229,12 +229,8 @@ fn a_launch_on_android_is_unverified_with_the_same_sentence() {
 fn a_read_whose_runner_answered_an_error_prints_one_failure() {
     use std::io::{Read, Write};
     let (host, _) = a_simulator("refusing-accessibility");
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("an address").port();
-    recorded_on(&host, SIMULATOR, "runner", port);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.expect("a connection");
+    let port = super::plain_runner::stand_in::serving(|incoming| {
+        for mut stream in incoming {
             let mut asked = [0u8; 2048];
             let _ = stream.read(&mut asked);
             let body = r#"{"error":"no_app","message":"nothing to ask"}"#;
@@ -246,6 +242,7 @@ fn a_read_whose_runner_answered_an_error_prints_one_failure() {
             );
         }
     });
+    recorded_on(&host, SIMULATOR, "runner", port);
     let mut line = ACCESSIBILITY.to_vec();
     line.push("--json");
     let out = run(&host, &line);

@@ -8,11 +8,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 /// A runner that answers every request with `answer`.
 fn runner_answering(answer: String) -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-    let port = listener.local_addr().expect("local addr").port();
-    std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(sock) = conn else { return };
+    crate::plain_runner::stand_in::serving(move |incoming| {
+        for sock in incoming {
             let mut reader = BufReader::new(sock);
             let mut length = 0usize;
             loop {
@@ -34,8 +31,7 @@ fn runner_answering(answer: String) -> u16 {
                 answer.len()
             );
         }
-    });
-    port
+    })
 }
 
 fn app_on(port: u16) -> App {

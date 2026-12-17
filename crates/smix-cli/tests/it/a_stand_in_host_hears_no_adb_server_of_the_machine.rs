@@ -7,26 +7,22 @@
 //! stand-in server proves the variable is what steers the question.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::a_device_change_is_read_back::Host;
 use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::EMULATOR;
+use super::plain_runner::stand_in::serving;
 
 /// An adb server that lists one ready emulator, `serial`, for
 /// `host:devices` and refuses every other question; how many it answered.
 fn a_server_listing(serial: &str) -> (u16, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let answered = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&answered);
     let rows = format!("{serial}\tdevice\n");
-    // detached: it ends with the test binary, and nothing else dials it
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.expect("accept");
+    let port = serving(move |incoming| {
+        for mut stream in incoming {
             let mut len = [0u8; 4];
             stream.read_exact(&mut len).expect("length");
             let len = usize::from_str_radix(std::str::from_utf8(&len).unwrap(), 16).unwrap();

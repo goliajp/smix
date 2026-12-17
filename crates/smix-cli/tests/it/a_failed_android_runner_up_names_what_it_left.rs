@@ -10,6 +10,7 @@
 
 use super::a_scope_is_taken_in_turn::{smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
+use super::plain_runner::stand_in::{Incoming, serving};
 use serde_json::{Value, json};
 use smix_lease::Resource;
 use smix_lease::store::{self, LeaseDir};
@@ -18,10 +19,9 @@ use std::path::{Path, PathBuf};
 
 /// A 200 on `/health`, one focused system dialog on `/windows`, from the
 /// moment the stand-in `am instrument` has started.
-fn answer_as_a_runner_seeing_no_app(listener: std::net::TcpListener, started: PathBuf) {
+fn answer_as_a_runner_seeing_no_app(incoming: Incoming, started: PathBuf) {
     let windows = r#"{"ok":true,"windows":[{"package":"com.example.dialog","type":2,"rootReadable":true,"focused":true}]}"#;
-    for conn in listener.incoming() {
-        let Ok(mut sock) = conn else { return };
+    for mut sock in incoming {
         let mut scratch = [0u8; 2048];
         let n = sock.read(&mut scratch).unwrap_or(0);
         let asked = String::from_utf8_lossy(&scratch[..n]);
@@ -86,11 +86,9 @@ pub(super) fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) 
         "a made-up emulator behind a stand-in adb",
     )
     .expect("claim it");
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let pids = tools.join("adb.pids");
     let started = pids.clone();
-    std::thread::spawn(move || answer_as_a_runner_seeing_no_app(listener, started));
+    let port = serving(move |incoming| answer_as_a_runner_seeing_no_app(incoming, started));
 
     let port_arg = port.to_string();
     let out = smix(

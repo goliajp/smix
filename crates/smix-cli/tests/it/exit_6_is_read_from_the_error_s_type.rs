@@ -15,9 +15,10 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::an_act_is_read_back::{android_runner, android_screen};
 use super::plain_runner::Answer;
+use super::plain_runner::stand_in::serving;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::process::Output;
 
 pub(super) const HEALTH: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\
@@ -50,10 +51,8 @@ pub(super) fn asked_for(stream: &TcpStream) -> String {
 /// with no runner on it, a connection from a client that connected and sent
 /// nothing was closed by the forward 0 to 1 ms later, in each of ten reads.
 fn takes_the_connection_and_never_answers() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
+    let port = serving(|incoming| {
+        for stream in incoming {
             let _ = asked_for(&stream);
         }
     });

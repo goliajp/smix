@@ -56,13 +56,9 @@ fn a_port_that_takes_the_connection_and_says_nothing_is_not_reported_closed() {
 
 #[test]
 fn a_port_that_still_answers_health_fails_the_stop_and_the_result_says_what_was_read() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    // answers every request the way a runner's /health does, until the
-    // listener is closed by the end of the test's process
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
+    // answers every request the way a runner's /health does
+    let port = super::plain_runner::stand_in::serving(|incoming| {
+        for mut stream in incoming {
             let mut request = [0u8; 512];
             let _ = stream.read(&mut request);
             let _ = stream.write_all(

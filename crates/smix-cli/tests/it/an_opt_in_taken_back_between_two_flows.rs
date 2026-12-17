@@ -5,21 +5,24 @@
 use super::a_device_change_is_read_back::{APP, Host};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
+use super::plain_runner::stand_in::serving;
 use smix_simctl::registry::SimRegistry;
-use std::net::TcpListener;
+use std::sync::mpsc;
 
 const PHONE: &str = "FAKEPHONE01";
 
 /// Answers for a runner that is asked once, takes the opt-in back in the
 /// registry at `book`, and hangs up.
-fn a_runner_that_takes_it_back(book: std::path::PathBuf) -> (u16, std::thread::JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = listener.local_addr().expect("its address").port();
-    let asked = std::thread::spawn(move || {
-        let (asking, _) = listener.accept().expect("the first flow asks");
+fn a_runner_that_takes_it_back(book: std::path::PathBuf) -> (u16, mpsc::Receiver<()>) {
+    let (tell, asked) = mpsc::channel();
+    let port = serving(move |mut incoming| {
+        let Some(asking) = incoming.next() else {
+            return;
+        };
         let revoked = SimRegistry::revoke_destructive(&book, PHONE).expect("taken back");
         assert!(revoked.was_allowed, "{revoked:?}");
         assert_eq!(revoked.taken_from, ["made-up"]);
+        tell.send(()).expect("the test reads it");
         drop(asking);
     });
     (port, asked)
@@ -89,7 +92,7 @@ fn the_next_flow_is_refused_and_recorded_as_a_refusal_of_the_opt_in() {
         "--json",
     ];
     let out = host.command(&line).output().expect("smix runs");
-    asked.join().expect("the runner was asked once");
+    asked.try_recv().expect("the runner was asked once");
 
     let said: Vec<serde_json::Value> = serde_json::Deserializer::from_slice(&out.stdout)
         .into_iter()

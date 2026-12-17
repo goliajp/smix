@@ -15,11 +15,8 @@ use super::a_scope_is_taken_in_turn::text;
 #[test]
 fn a_runner_that_did_not_stop_says_whose_failure_it_is() {
     use std::io::Read;
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
+    let port = super::plain_runner::stand_in::serving(|incoming| {
+        for mut stream in incoming {
             let mut request = [0u8; 512];
             let _ = stream.read(&mut request);
             let _ = stream.write_all(

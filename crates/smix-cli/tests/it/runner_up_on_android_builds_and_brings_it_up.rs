@@ -13,6 +13,7 @@
 
 use super::a_scope_is_taken_in_turn::{smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
+use super::plain_runner::stand_in::{Incoming, serving};
 use smix_lease::Resource;
 use smix_lease::store::{self, LeaseDir};
 use std::io::{Read, Write};
@@ -23,10 +24,9 @@ const APK: &str =
 
 /// A 200 on `/health` and one readable application window on
 /// `/windows`, from the moment the stand-in `am instrument` has started.
-fn answer_as_a_runner_seeing_an_app(listener: std::net::TcpListener, started: PathBuf) {
+fn answer_as_a_runner_seeing_an_app(incoming: Incoming, started: PathBuf) {
     let windows = r#"{"ok":true,"windows":[{"package":"com.example.app","type":1,"rootReadable":true,"focused":true}]}"#;
-    for conn in listener.incoming() {
-        let Ok(mut sock) = conn else { return };
+    for mut sock in incoming {
         let mut scratch = [0u8; 2048];
         let n = sock.read(&mut scratch).unwrap_or(0);
         let asked = String::from_utf8_lossy(&scratch[..n]);
@@ -103,11 +103,9 @@ fn runner_up_on_android_builds_the_apk_and_brings_the_runner_up() {
         "a made-up emulator behind a stand-in adb",
     )
     .expect("claim it");
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let pids = tools.join("adb.pids");
     let started = pids.clone();
-    std::thread::spawn(move || answer_as_a_runner_seeing_an_app(listener, started));
+    let port = serving(move |incoming| answer_as_a_runner_seeing_an_app(incoming, started));
 
     let port_arg = port.to_string();
     let line = [

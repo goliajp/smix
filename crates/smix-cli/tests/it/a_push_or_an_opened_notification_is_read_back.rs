@@ -182,14 +182,16 @@ pub(super) fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) 
 /// [`once_touched`] for any request, as `GET /tree`.
 pub(super) fn once_asked(asked: &Asked, what: &'static str, then: impl FnOnce() + Send + 'static) {
     let asked = std::sync::Arc::clone(asked);
-    std::thread::spawn(move || {
+    super::plain_runner::stand_in::beside(move |ending| {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(60) {
             if asked.methods().iter().any(|m| m == what) {
                 then();
                 return;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            if ending.comes_within(Duration::from_millis(10)) {
+                return;
+            }
         }
     });
 }

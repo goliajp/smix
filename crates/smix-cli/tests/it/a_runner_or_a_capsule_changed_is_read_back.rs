@@ -16,11 +16,11 @@ use super::every_command_answers_in_json::EMULATOR;
 use super::host_state_is_read_back::{
     a_process_that_has_ended, a_workspace, result_with, verified,
 };
+use super::plain_runner::stand_in::serving;
 use serde_json::json;
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const CYCLED: &str = "0E0E0E0E-1111-2222-3333-444444444444";
@@ -30,15 +30,12 @@ const RUNNER_PACKAGE: &str = "dev.smix.runner.test";
 /// connection, as the one on a simulator does: the cycle reads its answer
 /// to the end. Returns its port and the request lines it was sent.
 pub(super) fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-    let port = listener.local_addr().expect("addr").port();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&asked);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.expect("a connection");
+    let port = serving(move |incoming| {
+        for mut stream in incoming {
             let mut line = String::new();
-            BufReader::new(&stream)
+            BufReader::new(&*stream)
                 .read_line(&mut line)
                 .expect("a request line");
             let request = line.trim_end().trim_end_matches(" HTTP/1.1").to_string();

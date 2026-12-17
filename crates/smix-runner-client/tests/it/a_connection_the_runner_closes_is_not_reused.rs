@@ -15,14 +15,14 @@
 //! connection, answered, then closed a moment later without reading on.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::HttpRunnerClient;
 
-pub(super) fn read_one_request(s: &mut std::net::TcpStream) -> bool {
+pub(super) fn read_one_request(mut s: impl Read) -> bool {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -55,33 +55,24 @@ pub(super) fn read_one_request(s: &mut std::net::TcpStream) -> bool {
 /// requests reached it — counted on arrival: counted after the answer is
 /// written, the client can hold the answer before the count moves.
 fn one_request_per_connection(linger: Duration) -> (u16, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-    let port = listener
-        .local_addr()
-        .expect("a bound listener has an address")
-        .port();
     let reached = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&reached);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { continue };
-            let count = Arc::clone(&count);
-            std::thread::spawn(move || {
-                if !read_one_request(&mut s) {
-                    return;
-                }
-                count.fetch_add(1, Ordering::SeqCst);
-                let body = r#"{"ok":true}"#;
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
-                    body.len()
-                );
-                if s.write_all(head.as_bytes()).is_err() || s.write_all(body.as_bytes()).is_err() {
-                    return;
-                }
-                std::thread::sleep(linger);
-            });
-        }
+    let port = serving(move |incoming| {
+        incoming.each_at_once(|mut s| {
+            if !read_one_request(&mut s) {
+                return;
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+            let body = r#"{"ok":true}"#;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+                body.len()
+            );
+            if s.write_all(head.as_bytes()).is_err() || s.write_all(body.as_bytes()).is_err() {
+                return;
+            }
+            s.test_ends_within(linger);
+        });
     });
     (port, reached)
 }
