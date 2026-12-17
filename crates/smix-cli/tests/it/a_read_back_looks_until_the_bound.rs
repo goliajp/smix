@@ -13,6 +13,7 @@ use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok, result_of};
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
+use super::side_by_side::side_by_side;
 use std::time::{Duration, Instant};
 
 /// A shell line that runs `first` on its first `looks` calls and `then`
@@ -194,11 +195,20 @@ fn a_process_still_listed_at_the_first_look_is_looked_for_again() {
 
 #[test]
 fn a_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
+    side_by_side(
+        &[never_leaves_an_emulator as fn(), never_leaves_a_simulator],
+        |stop| stop(),
+    );
+}
+
+fn never_leaves_an_emulator() {
     let (host, said, took) = emulator_stopping("running-on", u32::MAX);
     read_back(&said, Err("is still running"));
     took_the_bound(&said, took);
     assert!(count(&host.asked(), "pidof") > 1, "{:?}", host.asked());
+}
 
+fn never_leaves_a_simulator() {
     let (host, said, took) = simulator_stopping("sim-running-on", u32::MAX);
     read_back(&said, Err("is still running"));
     took_the_bound(&said, took);

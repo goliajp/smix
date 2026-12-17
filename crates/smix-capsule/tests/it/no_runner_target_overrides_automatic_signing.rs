@@ -6,6 +6,7 @@
 //! says, and xcodebuild stops with `"SmixRunnerUITests" requires a
 //! provisioning profile`.
 
+use super::standins::{CASE, RECORDS_AND_LISTS, bring_up_in, executable, listing, xcrun_calls};
 use smix_capsule::runner::{RunnerTarget, xcodebuild_argv_for};
 use std::path::Path;
 
@@ -145,8 +146,30 @@ fn the_project_description_overrides_no_signing_either() {
     assert_eq!(refused, Vec::<String>::new());
 }
 
+const SIMULATOR: &str = "0F0F0F0F-1111-2222-3333-5555AAAA0C11";
+
+/// The command line of a build for a simulator takes its scheme from the
+/// machine's simulator listing, so it is made in a process whose `xcrun`
+/// is a stand-in: the first listing of a host that just came up can take
+/// the whole minute smix waits for it.
 #[test]
 fn only_a_build_for_a_phone_says_how_its_targets_are_signed() {
+    if std::env::var_os(CASE).is_some() {
+        return the_signing_of_each_target();
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    executable(&root.join("xcrun"), RECORDS_AND_LISTS);
+    std::fs::write(root.join("xcrun.lists"), listing(SIMULATOR)).expect("what the listing says");
+    let name = "no_runner_target_overrides_automatic_signing::\
+                only_a_build_for_a_phone_says_how_its_targets_are_signed";
+    let said = bring_up_in(root, name, "signing", &[]);
+    assert!(said.contains("1 passed"), "{said}");
+    // one listing, for the simulator: a phone is not looked for in it
+    assert_eq!(xcrun_calls(root), ["simctl list devices -j"], "{said}");
+}
+
+fn the_signing_of_each_target() {
     let project = Path::new("SmixRunner.xcodeproj");
     let phone = RunnerTarget::Physical {
         team: "ZZTEAM0002",
@@ -168,7 +191,7 @@ fn only_a_build_for_a_phone_says_how_its_targets_are_signed() {
     assert_eq!(
         signing(xcodebuild_argv_for(
             project,
-            "0F0F0F0F-1111-2222-3333-5555AAAA0C11",
+            SIMULATOR,
             RunnerTarget::Simulator
         )),
         Vec::<String>::new()

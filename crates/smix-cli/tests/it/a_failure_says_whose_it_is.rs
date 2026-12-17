@@ -15,6 +15,8 @@ use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_refused_prints_the_failure_shape::{FAILURE_KEYS, dispatched_by, line_for};
 use super::runner_command_lines::{Paths, Placed, placed};
+use super::side_by_side::side_by_side;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Output;
 
@@ -85,14 +87,14 @@ pub(super) fn lines_that_ask_a_runner() -> Vec<&'static [&'static str]> {
 
 /// Every such command, sent to the port `at` gives, exits 6 with the one
 /// failure of a runner that never answered. Returns how many were sent.
-pub(super) fn each_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(m: &Path, at: impl Fn() -> P) -> usize {
-    let mut walked = 0;
-    for args in lines_that_ask_a_runner() {
+pub(super) fn each_is_exit_6_at<P: AsRef<OsStr>>(tag: &str, at: impl Fn() -> P + Sync) -> usize {
+    let each = side_by_side(&lines_that_ask_a_runner(), |args| {
+        let m = machine(tag);
         let port = at();
         let port = port.as_ref().to_str().expect("a port is digits");
         let mut line = args.to_vec();
         line.extend(["--runner-port", port, "--json"]);
-        let out = smix(m, &line)
+        let out = smix(&m, &line)
             .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
@@ -114,17 +116,14 @@ pub(super) fn each_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(m: &Path, at: impl Fn
             "`{what}`: {}",
             text(&out)
         );
-        walked += 1;
-    }
-    walked
+    });
+    each.len()
 }
 
 #[test]
 fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
-    let m = machine("no-runner");
-    let walked = each_is_exit_6_at(&m, super::nobody_listens::nobody_listens);
+    let walked = each_is_exit_6_at("no-runner", super::nobody_listens::nobody_listens);
     assert_eq!(walked, 18);
-    std::fs::remove_dir_all(&m).unwrap();
 }
 
 /// A runner that answers and refuses is not a runner that did not answer.

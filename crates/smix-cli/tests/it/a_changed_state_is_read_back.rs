@@ -10,6 +10,7 @@
 use super::one_name_per_meaning::{has_long, leaves};
 use super::source_tree;
 use std::path::Path;
+use std::sync::OnceLock;
 
 #[allow(
     dead_code,
@@ -105,18 +106,24 @@ fn the_table_names_every_command_that_changes_state_once() {
 
 /// The rows no command prints through yet, [`HANDS_THROUGH`] aside.
 fn not_printing() -> Vec<&'static Row> {
+    static READ: OnceLock<Vec<&'static Row>> = OnceLock::new();
+    READ.get_or_init(read_not_printing).clone()
+}
+
+fn read_not_printing() -> Vec<&'static Row> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&root, "rs");
     assert!(src.len() > 100, "only {} files read under src/", src.len());
-    let call_sites = |src, name| result_call_sites::in_tree(&root, src, name);
+    let code = result_call_sites::command_code(&root, &src);
+    let call_sites = |name| result_call_sites::printed_from(&code, name);
     assert_eq!(
-        call_sites(&src, "SIM_EXEC"),
+        call_sites("SIM_EXEC"),
         0,
         "`smix {HANDS_THROUGH}` takes no --json and has no result to print"
     );
     ALL.iter()
         .filter(|row| row.verb != HANDS_THROUGH)
-        .filter(|row| call_sites(&src, row.name) == 0)
+        .filter(|row| call_sites(row.name) == 0)
         .collect()
 }
 

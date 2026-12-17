@@ -8,6 +8,7 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::host_state_is_read_back::a_process_that_has_ended;
+use super::side_by_side::side_by_side;
 use smix_lease::Resource;
 use smix_lease::store::{self, LeaseDir};
 use std::process::{Child, Command};
@@ -255,8 +256,7 @@ fn a_record_command_that_fails_says_whose_failure_it_is() {
     let mut driven = 0;
     // every row is driven before any is judged: one run reads them all
     let mut wrong = Vec::new();
-    for row in &ROWS {
-        let (failure, says) = failed(row);
+    for (row, (failure, says)) in ROWS.iter().zip(side_by_side(&ROWS, failed)) {
         if failure["ok"] != false
             || failure["message"] != says.as_str()
             || failure["cause"] != row.cause

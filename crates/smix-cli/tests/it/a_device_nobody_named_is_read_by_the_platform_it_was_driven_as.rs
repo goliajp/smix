@@ -8,6 +8,7 @@ use super::a_read_back_looks_until_the_bound::{looked_ms, popups};
 use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::an_act_is_read_back::{ok, result_of, window};
 use super::plain_runner::{Answer, runner};
+use super::side_by_side::side_by_side;
 use serde_json::Value;
 use smix_sdk::looked::{Platform, ReadOnceAt, ReadRule};
 use std::time::Duration;
@@ -50,10 +51,11 @@ fn popup_back(tag: &str, platform: Option<&str>) -> Value {
 
 #[test]
 fn a_popup_listed_again_is_not_verified_unless_it_is_known_to_be_on_ios() {
-    for (tag, platform) in [
+    let rows = [
         ("bare-back-android", Some("android")),
         ("bare-back-unsaid", None),
-    ] {
+    ];
+    side_by_side(&rows, |&(tag, platform)| {
         let said = popup_back(tag, platform);
         assert_eq!(said["verified"], false, "{platform:?}: {said}");
         assert!(said.get("readOnce").is_none(), "{platform:?}: {said}");
@@ -62,7 +64,7 @@ fn a_popup_listed_again_is_not_verified_unless_it_is_known_to_be_on_ios() {
             why.contains("did not stay so for 0.5 s") && why.ends_with("it is listed again"),
             "{platform:?}: {why}"
         );
-    }
+    });
 }
 
 #[test]

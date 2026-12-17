@@ -13,6 +13,7 @@ use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok};
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, Asked, runner};
+use super::side_by_side::side_by_side;
 use serde_json::{Value, json as object};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -244,15 +245,14 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
          adb -s {EMULATOR} shell dumpsys activity activities exited 1 (…ms): error: device \
          offline\n"
     );
-    let mut read = 0;
-    for (front, want, front_read) in cases {
+    let read = side_by_side(&cases, |(front, want, front_read)| {
         // the one case whose read of the front fails is the one with nothing read
         let looked = match front_read {
             Some(_) => Looked::ByVerb,
             None => Looked::FailedRead(&offline),
         };
         let (_host, said, asked) =
-            super::a_later_look_reads_the_change::tapped_on_android_as(&front, looked);
+            super::a_later_look_reads_the_change::tapped_on_android_as(front, looked);
         assert_eq!(said["verb"], "sim notification tap", "{said}");
         assert_eq!(
             said["device"],
@@ -265,15 +265,14 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
         assert_eq!(said["lookedMs"].is_u64(), front_read.is_some(), "{said}");
         let mut after = object!({ "opened": TITLE });
         if let Some(front) = front_read {
-            after["front"] = front;
+            after["front"] = front.clone();
         }
         if want.is_ok() {
             after["readThrough"] = "adb dumpsys activity".into();
         }
         assert_eq!(said["after"], after, "{said}");
-        read += 1;
-    }
-    assert_eq!(read, 4);
+    });
+    assert_eq!(read.len(), 4);
 }
 
 pub(super) fn copy_tree(from: &Path, to: &Path) {

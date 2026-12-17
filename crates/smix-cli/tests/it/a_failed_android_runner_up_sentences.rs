@@ -12,6 +12,7 @@ use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::{EMULATOR, executable};
+use super::side_by_side::side_by_side;
 
 /// Drive every row: exit 1, one JSON object that is not ok, the row's
 /// cause, and in `why` the whole sentence the row expects, the same as on
@@ -20,8 +21,8 @@ use super::every_command_answers_in_json::{EMULATOR, executable};
 pub(super) fn driven(rows: &[Row]) -> usize {
     let mut driven = 0;
     let mut wrong = Vec::new();
-    for row in rows {
-        let Said { out, says } = (row.drive)();
+    let each = side_by_side(rows, |row| (row.drive)());
+    for (row, Said { out, says }) in rows.iter().zip(each) {
         let what = row.origin;
         assert_eq!(out.status.code(), Some(1), "{what}: {}", text(&out));
         let said = object(&out, what);

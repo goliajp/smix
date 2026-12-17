@@ -11,6 +11,7 @@ use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::nobody_listens::{NobodyListens, nobody_listens};
+use super::side_by_side::side_by_side;
 use smix_adb::AVD_NAME_BOUND;
 use smix_adb::listing::SHELL_READ_BOUND;
 use std::process::Output;
@@ -145,6 +146,10 @@ impl Two {
 
 #[test]
 fn sim_list_lists_the_stalled_emulator_as_unread_and_the_other_as_usual() {
+    side_by_side(&[listed_in_json as fn(), listed_in_text], |look| look());
+}
+
+fn listed_in_json() {
     let two = Two::new("console-list");
     two.ledger();
     let out = two.run(&["sim", "list", "--json"]);
@@ -176,7 +181,11 @@ fn sim_list_lists_the_stalled_emulator_as_unread_and_the_other_as_usual() {
         "{}",
         text(&out)
     );
+}
 
+fn listed_in_text() {
+    let two = Two::new("console-list-text");
+    two.ledger();
     let out = two.run(&["sim", "list"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -199,6 +208,11 @@ fn sim_list_lists_the_stalled_emulator_as_unread_and_the_other_as_usual() {
 
 #[test]
 fn sim_resolve_names_the_serial_whose_name_could_not_be_read() {
+    let resolved = [the_answering_one_resolves as fn(), the_stalled_one_is_named];
+    side_by_side(&resolved, |look| look());
+}
+
+fn the_answering_one_resolves() {
     let two = Two::new("console-resolve");
     let out = two.run(&["sim", "resolve", "--device", &two.answering_alias, "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
@@ -206,7 +220,10 @@ fn sim_resolve_names_the_serial_whose_name_could_not_be_read() {
         object(&out, "sim resolve --json")["id"],
         two.answering.as_str()
     );
+}
 
+fn the_stalled_one_is_named() {
+    let two = Two::new("console-resolve-stalled");
     let out = two.run(&["sim", "resolve", "--device", &two.stalled_alias]);
     assert_ne!(out.status.code(), Some(0), "{}", text(&out));
     let said = format!(

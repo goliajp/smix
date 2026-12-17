@@ -58,7 +58,7 @@ fn body_of(code: &[u8], mut i: usize) -> Option<usize> {
 /// module, or a method call from the file that declares it. A caller that
 /// hands the value back in turn is followed, three functions deep.
 pub(super) fn printed_by_a_caller(
-    command: &[(&Path, &[u8])],
+    command: &[(&Path, Vec<u8>)],
     file: &Path,
     function: &str,
     depth: usize,

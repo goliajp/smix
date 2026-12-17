@@ -15,6 +15,9 @@
 //! "unexpected argument" — a flags-only check waves it through, which
 //! is why this also counts positionals.
 
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
 /// The guides that show commands a reader is meant to type.
 const GUIDES: &[(&str, &str)] = &[
     (
@@ -38,7 +41,23 @@ const GUIDES: &[(&str, &str)] = &[
 /// `smix <path...> --help`, or None when that path is not a command.
 /// The binary's own help IS the surface a reader is copying from, so
 /// asking it is asking the same source they would.
+///
+/// Each path is asked once: one build prints one help, and the walks over
+/// the whole surface ask for every path again.
 pub(super) fn help_for(path: &[&str]) -> Option<String> {
+    static READ: Mutex<BTreeMap<String, Option<String>>> = Mutex::new(BTreeMap::new());
+    let key = path.join(" ");
+    if let Some(help) = READ.lock().expect("the helps read").get(&key) {
+        return help.clone();
+    }
+    let help = read_help(path);
+    READ.lock()
+        .expect("the helps read")
+        .insert(key, help.clone());
+    help
+}
+
+fn read_help(path: &[&str]) -> Option<String> {
     let out = super::the_smix_binary::smix()
         .args(path)
         .arg("--help")

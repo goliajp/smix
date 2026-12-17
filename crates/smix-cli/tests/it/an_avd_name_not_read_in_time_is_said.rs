@@ -11,6 +11,7 @@ use super::a_boot_is_said_last::boots_then;
 use super::a_device_change_is_read_back::{Host, result};
 use super::a_scope_is_taken_in_turn::text;
 use super::nobody_listens::{NobodyListens, nobody_listens};
+use super::side_by_side::side_by_side;
 use smix_adb::AVD_NAME_BOUND;
 use std::process::Output;
 use std::time::{Duration, Instant};
@@ -125,17 +126,24 @@ fn sim_register_refused_at_the_bound_says_the_emulator_may_be_fine() {
 // on stderr
 #[test]
 fn sim_boot_of_an_emulator_whose_name_is_not_read_says_so() {
+    // a host of its own each: the first boot's ledger row would have the
+    // departure check ask the console once more
+    side_by_side(&[booted_in_json as fn(), booted_in_text], |boot| boot());
+}
+
+fn warned(silent: &Silent) -> String {
+    format!(
+        "warning: which AVD {0} runs was not read ({1}), so the device ledger records this \
+         boot without the AVD's name and cannot tell it from another AVD started later on \
+         {0}'s port",
+        silent.serial,
+        silent.timed_out()
+    )
+}
+
+fn booted_in_json() {
     let silent = Silent::new("boot-silent", true);
     let serial = silent.serial.clone();
-    let warned = |silent: &Silent| {
-        format!(
-            "warning: which AVD {0} runs was not read ({1}), so the device ledger records \
-             this boot without the AVD's name and cannot tell it from another AVD started \
-             later on {0}'s port",
-            silent.serial,
-            silent.timed_out()
-        )
-    };
     let out = silent.run(&["sim", "boot", "--device", &serial, "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let said = result(&out, "smix sim boot --json");
@@ -152,9 +160,9 @@ fn sim_boot_of_an_emulator_whose_name_is_not_read_says_so() {
         "{}",
         text(&out)
     );
+}
 
-    // a host of its own: the first boot's ledger row would have the
-    // departure check ask the console once more
+fn booted_in_text() {
     let silent = Silent::new("boot-silent-text", true);
     let serial = silent.serial.clone();
     let out = silent.run(&["sim", "boot", "--device", &serial]);

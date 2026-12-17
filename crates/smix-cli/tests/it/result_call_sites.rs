@@ -9,7 +9,13 @@ use std::path::{Path, PathBuf};
 /// result counts when the statement that builds it prints it or names it
 /// for a later statement that does, or when it is the value of a function
 /// whose caller prints it.
-pub fn in_tree(root: &Path, src: &[(PathBuf, String)], name: &str) -> usize {
+fn in_tree(root: &Path, src: &[(PathBuf, String)], name: &str) -> usize {
+    printed_from(&command_code(root, src), name)
+}
+
+/// The code of the files under `root` a command is in, with its comments,
+/// literals and tests turned to spaces.
+pub fn command_code<'a>(root: &Path, src: &'a [(PathBuf, String)]) -> Vec<(&'a Path, Vec<u8>)> {
     let files: Vec<(&Path, Vec<u8>, Vec<String>)> = src
         .iter()
         .filter_map(|(path, text)| {
@@ -30,18 +36,22 @@ pub fn in_tree(root: &Path, src: &[(PathBuf, String)], name: &str) -> usize {
             .iter()
             .any(|t| path.starts_with(t) || path == t.with_extension("rs"))
     };
-    let command: Vec<(&Path, &[u8])> = files
-        .iter()
+    files
+        .into_iter()
         .filter(|(path, ..)| !is_test(path))
-        .map(|(path, code, _)| (*path, code.as_slice()))
-        .collect();
+        .map(|(path, code, _)| (path, code))
+        .collect()
+}
+
+/// [`in_tree`] of code read once for many names.
+pub fn printed_from(command: &[(&Path, Vec<u8>)], name: &str) -> usize {
     command
         .iter()
         .map(|(path, code)| {
             let (printed, handed_back) = in_code(code, name);
             let by_callers = handed_back
                 .iter()
-                .filter(|function| returned::printed_by_a_caller(&command, path, function, 0))
+                .filter(|function| returned::printed_by_a_caller(command, path, function, 0))
                 .count();
             printed + by_callers
         })

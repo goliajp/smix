@@ -3,6 +3,7 @@ use crate::a_scope_is_taken_in_turn::text;
 use crate::an_act_is_read_back::{android_runner, android_screen, delivered_to, json, ok};
 use crate::an_act_is_read_from_the_tree::{field, tap_lands_on_email};
 use crate::plain_runner::runner;
+use crate::side_by_side::side_by_side;
 use serde_json::Value;
 use std::process::Output;
 
@@ -56,7 +57,7 @@ fn focus_word(out: &Output, result: &Value, word: &str) {
 
 #[test]
 fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
-    for (selector, runner_word, word, starts) in [
+    let rows = [
         (
             "text:Email",
             Some("noFocusSeen"),
@@ -75,7 +76,8 @@ fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
             "tappedNotSent",
             "matched an element with no identifier, no label and no words of its own to find it",
         ),
-    ] {
+    ];
+    side_by_side(&rows, |&(selector, runner_word, word, starts)| {
         let with_focus = |mut body: Value| {
             if let Some(w) = runner_word {
                 body["focusJudged"] = w.into();
@@ -118,7 +120,7 @@ fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
                 .ends_with(&format!(" [{note}]")),
             "{result}"
         );
-    }
+    });
 }
 
 #[test]

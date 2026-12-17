@@ -138,21 +138,12 @@ fn a_process_that_on_sigint(disposition: &str) -> (Arc<Mutex<Child>>, ProcIdenti
     let child = Arc::new(Mutex::new(child));
     let reaped = Arc::clone(&child);
     super::plain_runner::stand_in::beside(move |ending| {
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(120) {
-            if reaped
-                .lock()
-                .expect("the recorder")
-                .try_wait()
-                .expect("poll")
-                .is_some()
-            {
-                return;
-            }
-            if ending.comes_within(Duration::from_millis(20)) {
-                return;
-            }
-        }
+        let until = Instant::now() + Duration::from_secs(120);
+        let runs = || {
+            let left = reaped.lock().expect("the recorder").try_wait();
+            left.expect("poll").is_none()
+        };
+        while runs() && Instant::now() < until && !ending.comes_within(Duration::from_millis(20)) {}
     });
     (child, identity)
 }

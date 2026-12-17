@@ -127,11 +127,12 @@ fn the_no_runner_words_typed_in_a_selector_do_not_make_a_timeout_exit_6() {
 
 #[test]
 fn a_port_that_takes_the_connection_and_never_answers_is_exit_6_from_every_command() {
-    let m = machine("open-port-no-runner");
-    let walked = each_is_exit_6_at(&m, takes_the_connection_and_never_answers);
+    let walked = each_is_exit_6_at(
+        "open-port-no-runner",
+        takes_the_connection_and_never_answers,
+    );
     // the commands that send their first request without asking `/health`
     assert_eq!(walked, 18);
-    std::fs::remove_dir_all(&m).unwrap();
 }
 
 /// The calls that ask `/health` before a command's first request, in the
