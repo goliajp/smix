@@ -238,18 +238,31 @@ clear; it is held to at most 2000.
 
 Responses, status 200:
 
-- `clear-text-ok`: `{ ok: true, status: "ok", method, deletes: int, held: 0, masked: bool, beforeLength?: int, clears: int, readOnce: true }`
-- `field_not_empty`: `{ ok: false, status: "field_not_empty", error: "field_not_empty", method, deletes, held: int, masked, beforeLength?: int, clears, remainsLength: int, remainsText?: string, saw }`
+- `clear-text-ok`: `{ ok: true, status: "ok", method, deletes: int, held: 0, masked: bool, beforeLength?: int, clears: int, readOnce: true, focusJudged? }`
+- `field_not_empty`: `{ ok: false, status: "field_not_empty", error: "field_not_empty", method, deletes, held: int, masked, beforeLength?: int, clears, remainsLength: int, remainsText?: string, focusJudged?, saw }`
   — `remainsText` only for a field that does not mask, with no `secret`;
   `saw` gives lengths only
-- `{ ok: false, status: "no_focused_field", …, held: -1 }` when no focused field could be found to ask
+- `focus_left`: `{ ok: false, status: "focus_left", method, deletes, masked, beforeLength, clears, focusJudged?, saw }`
+  — the field lost the focus before a set or a batch of delete keys, and
+  nothing more was sent
+- `field_left`: `{ ok: false, status: "field_left", method, deletes, masked, beforeLength, clears, focusJudged?, saw }`
+  — after the clear the field could not be read back with the focus in it
+- `{ ok: false, status: "no_focused_field", deletes: 0, clears: 0, held: -1, saw }` when no field that takes text held the focus for `focusBoundMs`: nothing was sent
 - `focus_not_in_target`, as for `/input-text`
+- `route_limit_spent`: `{ ok: false, status: "route_limit_spent", method, deletes: int, saw }`
+  — the route's own limit ran out before it could read the field back;
+  `saw` says which stage it stopped before and what each one
+  took. `method` is `"none"` and `deletes` 0 when the limit ran out
+  before the focus was looked for, and nothing was sent
 
 `beforeLength` is present when the runner reads a focused field before the clear.
 
-`method` is `"set-text" | "key-events" | "already-empty"`. `held` is the
+`method` is `"set-text" | "key-events" | "already-empty"`, or `"none"` in a
+`focus_left` answer whose field had lost the focus before anything was
+sent, and in a `route_limit_spent` answer that came before the focus was
+looked for. `held` is the
 count of characters the field still holds, as it has always been, and -1
-when no focused field could be found to ask — `no_focused_field`, which
+when no focused field was found — `no_focused_field`, which
 is not the same answer as a field with something left in it.
 
 The field is read again every 100 ms after the first clear. When it
@@ -261,11 +274,11 @@ text when `clearBoundMs` has passed since the first clear returned is
 
 `method` is not decoration. `set-text` empties the field through the
 focused node's `ACTION_SET_TEXT` and is exact at any length.
-`key-events` is the fallback for a field the accessibility tree cannot
-address: it sends a bounded number of deletes, so a longer field
-survives it partly filled, and a caller that cannot tell the two apart
-cannot know which answer it got. One run of delete keys stops after
-2.5 s.
+`key-events` is for a focused field that refuses `ACTION_SET_TEXT`: it
+sends at most 64 deletes, in batches of 16, each only while the field
+still holds the focus, so a longer field survives it partly filled, and
+a caller that cannot tell the two apart cannot know which answer it got.
+One run of delete keys stops after 2.5 s.
 
 `tapped: { identifier?, label?, text? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in
@@ -276,10 +289,13 @@ and a key inside it the runner does not know is ignored. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
-With tapped, the runner clears a focused field when it is the element named,
-inside it or drawn inside it. When it finds no focused field, the delete keys are
-sent all the same, unchecked. focusRect is used only when no element on screen carries what tapped names, and
-for a caller that sends no tapped.
+With `tapped`, the runner clears a focused field only when it is the element
+named, inside it or drawn inside it, or, when no element on screen carries
+what `tapped` names, when it overlaps `focusRect`. Otherwise nothing is
+sent: no field that takes text holding the focus is `no_focused_field`, and
+any other focused field is `focus_not_in_target`. Without `tapped`, the
+focused field is cleared unless another field that takes text lies under
+`focusRect`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -288,14 +304,17 @@ request without the key waits 6000. A value outside that range, or
 `{ error: "bad_request", message }` with a message that names
 `focusBoundMs`.
 
-When the focus is seen outside what was tapped for the whole bound,
+When the focused field is not one these rules take for the whole bound,
 nothing is cleared and the answer is 200:
 
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
+
+`tappedSeen: false` says that no element on screen carries what `tapped`
+names; the key is absent otherwise.
 
 `frame` is in pixels: the node's screen bounds as
 `[left, top, right - left, bottom - top]`.
@@ -307,8 +326,12 @@ to a judgment about a focused field:
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
-| `tappedNotSeen` | no element on screen carries what `tapped` names and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 | `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
+
+A runner older than this one answered `tappedNotSeen` when no element on
+screen carried what `tapped` named and nothing that takes text lay under
+`focusRect`, and went on with the focused field; this runner refuses
+there, and the host reads such an answer as not verified.
 
 This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
@@ -346,7 +369,7 @@ Responses:
 - `differs`, 200, after the last chunk: `{ ok: false, status: "text_did_not_land", error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength, heldLength, heldText?, saw }`
 - `differs`, 500, a chunk that did not land or a set that did not land: `{ error: "text_did_not_land", message, readOutcome: "differs", … }` with the keys above
 - `stopped`, 500, a chunk that did not land on a field still changing when the read bound passed: as the 500 `differs` with `readOutcome: "unread", unreadBecause: "still_changing"`. Both 500s stay failures: not all the text was sent
-- `left-part-way`, 500: `{ error: "field_left" | "focus_left", message }`
+- `left-part-way`, 500: `{ error: "field_left" | "focus_left", message, readOutcome: "unread", unreadBecause: "field_left" | "focus_left", masked, identifiedBy, typedLength, beforeLength, chunksSent, focusJudged?, saw }`, `chunksSent` counting the chunks that went out
 - `focus_not_in_target`, 200, below
 
 `heldText` is sent only for a field that does not mask and a request with
@@ -383,9 +406,14 @@ and a key inside it the runner does not know is ignored. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
-With tapped, the runner types only when the focused field is the element named,
-inside it or drawn inside it; focusRect is used only when no element on screen carries what tapped names, and
-for a caller that sends no tapped.
+With `tapped`, the runner types only into a focused field that is the
+element named, inside it or drawn inside it, or, when no element on screen
+carries what `tapped` names, one that overlaps `focusRect`. Otherwise
+nothing is typed: no field that takes text holding the focus is answered
+500 `{ error: "no_focused_field", message, windows }`, and any other
+focused field `focus_not_in_target`. Without `tapped`, the focused field
+is typed into unless another field that takes text lies under
+`focusRect`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -394,14 +422,17 @@ request without the key waits 6000. A value outside that range, or
 `{ error: "bad_request", message }` with a message that names
 `focusBoundMs`.
 
-When the focus is seen outside what was tapped for the whole bound,
+When the focused field is not one these rules take for the whole bound,
 nothing is cleared or typed and the answer is 200:
 
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
+
+`tappedSeen: false` says that no element on screen carries what `tapped`
+names; the key is absent otherwise.
 
 `frame` is in pixels: the node's screen bounds as
 `[left, top, right - left, bottom - top]`.
@@ -413,8 +444,12 @@ to a judgment about a focused field:
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
-| `tappedNotSeen` | no element on screen carries what `tapped` names and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 | `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
+
+A runner older than this one answered `tappedNotSeen` when no element on
+screen carried what `tapped` named and nothing that takes text lay under
+`focusRect`, and went on with the focused field; this runner refuses
+there, and the host reads such an answer as not verified.
 
 Types into the focused field (the one inside `focusRect` when given) and
 reads it back. With `Input-Dispatch-Mode: key-events` the characters go
@@ -460,8 +495,8 @@ this body changed from 26.16.0:
 | `status:"text_did_not_land"` with no `error` (200) | the same `status`, plus `error:"text_did_not_land"` and `readOutcome:"differs"` |
 
 When it happens with text still to send, the runner types nothing more
-and answers `{ error: "field_left" }`. A field that is still there and
-has lost the focus stops the typing with `{ error: "focus_left" }` at
+and answers the 500 `{ error: "field_left", … }`. A field that is still there and
+has lost the focus stops the typing with the 500 `{ error: "focus_left", … }` at
 the read after a chunk that finds the field without focus. The missing
 part of a chunk that came up short is not typed again, and the message
 says the chunk was short. After a chunk that landed whole, and with
