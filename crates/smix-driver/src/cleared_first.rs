@@ -114,8 +114,8 @@ impl ClearedFirst {
     /// `e`, any other failure of the typing that followed this clear. A
     /// reading that differs says what the field holds now, and stands as it is.
     pub(crate) fn told_beside(&self, mut e: ExpectationFailure) -> ExpectationFailure {
-        let read = e.typed.as_ref().map(TypedRead::read_outcome);
-        if read != Some(ReadOutcome::Differs) {
+        let differs = |typed: &TypedRead| typed.read_outcome() == ReadOutcome::Differs;
+        if !e.typed.as_ref().is_some_and(differs) {
             e.message = self.told_after(e.message);
         }
         e
