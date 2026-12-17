@@ -263,13 +263,15 @@ fn typing_stopped_for_a_lost_field_says_what_the_runner_saw_and_never_a_secret()
         ..TypedAsk::default()
     };
     let mut walked = 0;
-    for (word, ours) in [
+    for (word, ours, all_sent) in [
         (
             "focus_left",
+            "the keyboard focus left the field before all the text was sent",
             "the keyboard focus left the field before all the text was sent",
         ),
         (
             "field_left",
+            "the field left the screen before all the text was sent",
             "the field left the screen once the text was sent",
         ),
     ] {
@@ -303,7 +305,7 @@ fn typing_stopped_for_a_lost_field_says_what_the_runner_saw_and_never_a_secret()
         let stands = json!({"ok": true, "status": word, "readOutcome": "unread",
             "unreadBecause": word, "saw": saw});
         let typed = of(stands, &TypedAsk::default()).expect("stands");
-        assert_eq!(typed.why(), Some(ours));
+        assert_eq!(typed.why(), Some(all_sent));
         walked += 1;
     }
     assert_eq!(walked, 2);

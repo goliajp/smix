@@ -177,9 +177,17 @@ fn lost(word: &str) -> Value {
 #[tokio::test]
 async fn a_clear_that_lost_its_field_is_unread_and_stops_the_fill() {
     let view = screen(vec![field(None)]);
-    for (word, went) in [
-        ("focus_left", "before the focus left it"),
-        ("field_left", "before it could be read back"),
+    for (word, went, own) in [
+        (
+            "focus_left",
+            "before the focus left it",
+            "the keyboard focus left the field while it was being cleared",
+        ),
+        (
+            "field_left",
+            "before it could be read back",
+            "the field could not be read back with the focus in it",
+        ),
     ] {
         let r = android(&view, lost(word), ok(matched()));
         let cleared = driver(Platform::Android, &r)
@@ -195,6 +203,20 @@ async fn a_clear_that_lost_its_field_is_unread_and_stops_the_fill() {
             (reason.as_str(), why.as_str()),
             (word, "it held hunt when last read")
         );
+
+        let r = android(&view, lost(word), ok(matched()));
+        let secret = TypedAsk {
+            secret: true,
+            ..TypedAsk::default()
+        };
+        let cleared = driver(Platform::Android, &r)
+            .clear(&id("email"), &secret, None, LOOK)
+            .await
+            .expect("the clear was sent");
+        let ClearRead::Unread { why, .. } = cleared.after else {
+            panic!("nothing was read empty");
+        };
+        assert_eq!(why, own);
 
         for (selector, secret) in [
             (id("email"), false),

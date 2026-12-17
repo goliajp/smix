@@ -270,6 +270,9 @@ fn reason_of(because: &str, answer: &TypedAnswer) -> String {
     match because {
         "no_value" => "the field has no value the runner can read".into(),
         FOCUS_LEFT => "the keyboard focus left the field before all the text was sent".into(),
+        FIELD_LEFT if answer.error.is_some() => {
+            "the field left the screen before all the text was sent".into()
+        }
         FIELD_LEFT => "the field left the screen once the text was sent".into(),
         FOCUS_MOVED => "the focus moved to another element after the keys".into(),
         "same_as_placeholder" => format!(
