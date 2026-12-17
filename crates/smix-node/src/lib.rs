@@ -20,6 +20,14 @@ use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
 use touch::{swiped, tap};
 
+fn asking(reads: Option<String>, secret: Option<bool>) -> TypedAsk {
+    TypedAsk {
+        reads,
+        secret: secret.unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
 /// A runner on this machine. A call that fails rejects with an `Error`
 /// whose `message` is the failure's own words, beside which `code` is the
 /// failure code the CLI gives the same error (`DRIVER_ERROR`,
@@ -104,8 +112,41 @@ impl SmixNodeDriver {
         )
     }
 
-    /// Type `text` into the focused element and return what the runner could verify.
-    /// Pass the id the caller tapped to ask the runner to judge focus.
+    /// Empty the field the caller tapped, type `text` into it, and return
+    /// what the field read. `tappedId` is the identifier of that field; an
+    /// empty one is refused before any request. Nothing is typed when the
+    /// runner still saw text in the field after clearing it, or still saw the
+    /// keyboard focus outside it. Unless `focusJudged` is `in` or `inBox`, the
+    /// text may have gone to another field, and the reading is not `matched`.
+    #[napi(ts_return_type = "Promise<TypedRead>")]
+    pub fn fill<'env>(
+        &self,
+        env: &'env Env,
+        text: String,
+        tapped_id: String,
+        reads: Option<String>,
+        secret: Option<bool>,
+    ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
+        let client = Arc::clone(&self.client);
+        let ask = asking(reads, secret);
+        settle(
+            env,
+            async move {
+                client
+                    .fill(&tapped_id, &text, &ask)
+                    .await
+                    .map_err(Rejection::from)
+            },
+            |read| Ok(TypedRead::from(read)),
+        )
+    }
+
+    /// Type `text` where the keyboard focus is, after what is there, and
+    /// return what the field read. Pass the id the caller tapped for this
+    /// text and nothing is typed when the runner still saw the keyboard focus
+    /// outside it; unless `focusJudged` is then `in` or `inBox`, the text may
+    /// have gone to another field, and the reading is not `matched`. An empty
+    /// one is refused before any request.
     #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn input_text<'env>(
         &self,
@@ -116,11 +157,7 @@ impl SmixNodeDriver {
         tapped_id: Option<String>,
     ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
         let client = Arc::clone(&self.client);
-        let ask = TypedAsk {
-            reads,
-            secret: secret.unwrap_or_default(),
-            ..Default::default()
-        };
+        let ask = asking(reads, secret);
         settle(
             env,
             async move {

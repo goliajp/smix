@@ -7,15 +7,15 @@ pub struct TypedReadFfi {
     pub read_outcome: String,
     /// Why the runner could not judge the reading, when unread.
     pub why: Option<String>,
-    /// How many characters the field held before typing, in the runner's unit.
+    /// How many characters the field held before the call, in the runner's unit.
     pub before_chars: Option<u32>,
-    /// How many characters the field held after typing, in the runner's unit.
+    /// How many characters the field held after the call, in the runner's unit.
     pub after_chars: Option<u32>,
     /// Whether the field masks its contents, if the runner read the field.
     pub masked: Option<bool>,
     /// A warning when the runner was older or could not judge focus.
     pub warning: Option<String>,
-    /// The runner's focus judgment, or `tappedNotSent` for an unnamed tap.
+    /// The runner's focus judgment.
     pub focus_judged: Option<String>,
 }
 

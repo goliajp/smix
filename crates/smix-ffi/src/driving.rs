@@ -34,6 +34,14 @@ const CALLER: SwipeEntry = if cfg!(target_os = "android") {
     SwipeEntry::Swift
 };
 
+fn asking(reads: Option<String>, secret: bool) -> TypedAsk {
+    TypedAsk {
+        reads,
+        secret,
+        ..Default::default()
+    }
+}
+
 /// Cancels a call that is still in flight.
 ///
 /// Explicit, because a foreign `Task.cancel()` does not reach Rust: uniffi
@@ -192,10 +200,37 @@ impl SmixSession {
         .await
     }
 
-    /// Type into the focused element and return what the runner could verify.
+    /// Empty the field the caller tapped, type `text` into it, and return
+    /// what the field read.
     ///
-    /// `tapped_id` names the element the caller tapped for this text. `None`
-    /// types into whatever holds the focus without asking the runner to judge it.
+    /// `tapped_id` is the identifier of that field; an empty one is refused
+    /// before any request. Nothing is typed when the runner still saw text in
+    /// the field after clearing it, or still saw the keyboard focus outside
+    /// it. Unless the reading's focus judgment is `in` or `inBox`, the text
+    /// may have gone to another field, and the reading is not `matched`. A
+    /// cancelled call may already have emptied the field or typed into it.
+    pub async fn fill(
+        &self,
+        text: String,
+        tapped_id: String,
+        reads: Option<String>,
+        secret: bool,
+        cancel: Option<Arc<CancelToken>>,
+    ) -> Result<TypedReadFfi, DriveError> {
+        let ask = asking(reads, secret);
+        let call = self.session.driver().fill(&tapped_id, &text, &ask);
+        until_cancelled(cancel, call).await.map(TypedReadFfi::from)
+    }
+
+    /// Type where the keyboard focus is, after what is there, and return
+    /// what the field read.
+    ///
+    /// `tapped_id` names the element the caller tapped for this text: nothing
+    /// is typed when the runner still saw the keyboard focus outside it.
+    /// Unless the reading's focus judgment is then `in` or `inBox`, the text
+    /// may have gone to another field, and the reading is not `matched`. An
+    /// empty one is refused before any request. `None` types into whatever
+    /// holds the focus without asking the runner to judge it.
     pub async fn input_text(
         &self,
         text: String,
@@ -204,11 +239,7 @@ impl SmixSession {
         tapped_id: Option<String>,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<TypedReadFfi, DriveError> {
-        let ask = TypedAsk {
-            reads,
-            secret,
-            ..Default::default()
-        };
+        let ask = asking(reads, secret);
         let call = self
             .session
             .driver()

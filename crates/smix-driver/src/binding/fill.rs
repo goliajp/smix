@@ -98,8 +98,10 @@ impl BindingDriver {
     /// it read back.
     ///
     /// `tapped_id` names that field; with an empty one nothing is sent.
-    /// Nothing is typed into a field that could not be emptied, or when the
-    /// keyboard focus was not seen in it.
+    /// Nothing is typed when the runner still saw text in the field after
+    /// clearing it, or still saw the keyboard focus outside it. Unless the
+    /// reading's focus judgment is `in` or `inBox`, the text may have gone to
+    /// another field, and the reading is not `matched`.
     pub async fn fill(
         &self,
         tapped_id: &str,

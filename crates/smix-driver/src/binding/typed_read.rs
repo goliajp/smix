@@ -6,9 +6,9 @@ pub struct BindingTypedRead {
     pub read_outcome: String,
     /// Why no judgeable reading was made.
     pub why: Option<String>,
-    /// The runner's character count before typing, when read.
+    /// The runner's character count before the call, when read.
     pub before_chars: Option<u32>,
-    /// The runner's character count after typing, when read.
+    /// The runner's character count after the call, when read.
     pub after_chars: Option<u32>,
     /// Whether the field masks what it holds, when read.
     pub masked: Option<bool>,

@@ -96,12 +96,100 @@ test('inputText rejects a different read and sends the tapped id for a focus ref
   }
 })
 
-test('the generated inputText declaration returns a TypedRead', async () => {
+// An Android runner, which clears and types in two requests.
+async function filling(typed, act) {
+  const asked = []
+  const answers = {
+    '/health': { ok: true, runner: 'smix-android-runner', runnerVersion: '27.0.0' },
+    '/clear-text': {
+      ok: true,
+      status: 'ok',
+      held: 0,
+      heldLength: 0,
+      beforeLength: 7,
+      focusJudged: 'in',
+    },
+    '/input-text': typed,
+  }
+  const server = routing(
+    Object.fromEntries(
+      Object.entries(answers).map(([path, answer]) => [
+        path,
+        (body) => (asked.push([path, body]), answer),
+      ]),
+    ),
+  )
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  try {
+    const { SmixNodeDriver } = await import('../index.js')
+    await act(new SmixNodeDriver(server.address().port), asked)
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+}
+
+test('fill empties the named field, types, and returns the reading', async () => {
+  const typed = {
+    ok: true,
+    readOutcome: 'matched',
+    typedLength: 5,
+    beforeLength: 0,
+    heldLength: 5,
+    focusJudged: 'in',
+  }
+  await filling(typed, async (d, asked) => {
+    const read = await d.fill('hello', 'email', 'HELLO', true)
+    assert.strictEqual(read.readOutcome, 'matched')
+    assert.strictEqual(read.beforeChars, 7)
+    assert.strictEqual(read.afterChars, 5)
+    assert.deepStrictEqual(
+      asked.map(([path]) => path),
+      ['/health', '/clear-text', '/input-text'],
+    )
+    for (const [, body] of asked.slice(1)) {
+      assert.deepStrictEqual(body.tapped, { identifier: 'email' })
+      assert.strictEqual(body.secret, true)
+    }
+    const [, sent] = asked[2]
+    assert.strictEqual(sent.text, 'hello')
+    assert.strictEqual(sent.reads, 'HELLO')
+
+    await d.fill('hello', 'email')
+    assert.strictEqual(asked.at(-1)[1].secret, undefined)
+    assert.strictEqual(asked.at(-1)[1].reads, undefined)
+  })
+})
+
+test('a refused fill rejects with its code and a hint, and an empty id sends nothing', async () => {
+  const refused = {
+    ok: false,
+    error: 'focus_not_in_target',
+    tappedTakesText: false,
+    focused: { identifier: 'other-field', type: 'textField', frame: [10, 20, 100, 50] },
+    waitedMs: 6000,
+  }
+  await filling(refused, async (d, asked) => {
+    await assert.rejects(d.fill('hello', ''), {
+      code: 'ELEMENT_NOT_FOUND',
+      message: /has no identifier/,
+    })
+    assert.strictEqual(asked.length, 0)
+    await assert.rejects(d.fill('hello', 'email'), {
+      code: 'ELEMENT_NOT_FOUND',
+      hint: /tap it and call inputText/,
+    })
+  })
+})
+
+test('the generated declarations of fill and inputText return a TypedRead', async () => {
   const types = await readFile(new URL('../index.d.ts', import.meta.url), 'utf8')
-  const signature =
-    'inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>'
   const lines = types.split('\n').map((line) => line.trim())
-  assert.strictEqual(lines.filter((line) => line === signature).length, 1)
+  for (const signature of [
+    'fill(text: string, tappedId: string, reads?: string | undefined | null, secret?: boolean | undefined | null): Promise<TypedRead>',
+    'inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>',
+  ]) {
+    assert.strictEqual(lines.filter((line) => line === signature).length, 1, signature)
+  }
   assert.strictEqual(lines.filter((line) => line === 'export interface TypedRead {').length, 1)
 })
 

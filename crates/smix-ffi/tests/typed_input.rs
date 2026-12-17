@@ -13,13 +13,26 @@ async fn session_on(reading: Value) -> (Arc<SmixSession>, Asked) {
 }
 
 async fn session_on_screen(reading: Value, children: Value) -> (Arc<SmixSession>, Asked) {
+    session_answering("/input-text", reading, children).await
+}
+
+/// A session on an iOS runner that answers `route` with `reading`.
+async fn session_answering(
+    route: &str,
+    reading: Value,
+    children: Value,
+) -> (Arc<SmixSession>, Asked) {
     let (port, asked) = plain_runner::runner(
         &[
             (
                 "/session/open",
                 Answer::new("200 OK", r#"{"sessionId":"s-1","ok":true}"#),
             ),
-            ("/input-text", Answer::new("200 OK", reading.to_string())),
+            (
+                "/health",
+                Answer::new("200 OK", r#"{"ok":true,"runnerVersion":"27.0.0"}"#),
+            ),
+            (route, Answer::new("200 OK", reading.to_string())),
             (
                 "/tree",
                 Answer::new(
@@ -251,5 +264,85 @@ async fn an_unasked_focus_is_not_reported_and_a_tap_with_no_identifier_types_not
     assert!(detail.contains("has no identifier"), "{detail}");
     assert!(detail.contains("use inputText"), "{detail}");
     assert_eq!(hint, None);
+    assert_eq!(asked.methods(), opened);
+}
+
+#[tokio::test]
+async fn a_fill_names_its_field_passes_what_was_asked_and_returns_the_reading() {
+    let mut reading = matched();
+    reading["beforeLength"] = json!(7);
+    reading["focusJudged"] = json!("in");
+    for secret in [false, true] {
+        let (session, asked) = session_answering("/fill", reading.clone(), json!([])).await;
+        let read = session
+            .fill(
+                "hello".into(),
+                "email".into(),
+                Some("HELLO".into()),
+                secret,
+                None,
+            )
+            .await
+            .expect("filled");
+        assert_eq!(read.read_outcome, "matched");
+        assert_eq!((read.before_chars, read.after_chars), (Some(7), Some(5)));
+        assert_eq!(read.focus_judged.as_deref(), Some("in"));
+        let log = asked.lock().expect("request log");
+        let (path, sent) = log.last().expect("a request");
+        assert_eq!(path, "/fill");
+        assert_eq!(sent["text"], "hello");
+        assert_eq!(sent["tapped"], json!({"identifier": "email"}));
+        assert_eq!(sent["reads"], "HELLO");
+        assert_eq!(sent["clearFirst"], true);
+        assert_eq!(
+            sent.get("secret").and_then(Value::as_bool),
+            secret.then_some(true)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_refused_fill_keeps_its_code_and_hint_and_shows_no_secret() {
+    const TYPED: &str = "request-text-marker";
+    const READS: &str = "request-reads-marker";
+    let refused = json!({
+        "ok": false, "error": "focus_not_in_target", "tappedTakesText": false,
+        "focused": {"identifier": "other-field", "type": "textField", "frame": [10, 20, 100, 50]},
+        "waitedMs": 6000,
+    });
+    let fields = json!([{
+        "rawType": "textField", "identifier": "saved", "value": format!("{TYPED} {READS}"),
+        "bounds": {"x": 10, "y": 50, "w": 200, "h": 50},
+        "enabled": true, "selected": false, "hasFocus": false, "visible": true, "children": [],
+    }]);
+    for (secret, occurrences) in [(false, 1), (true, 0)] {
+        let (session, _) = session_answering("/fill", refused.clone(), fields.clone()).await;
+        let err = session
+            .fill(
+                TYPED.into(),
+                "email".into(),
+                Some(READS.into()),
+                secret,
+                None,
+            )
+            .await
+            .expect_err("the runner refused to type");
+        let (detail, hint) = failure(err, "ELEMENT_NOT_FOUND", "flow");
+        assert!(detail.contains("email"), "{detail}");
+        let hint = hint.expect("the focus refusal offers a hint");
+        assert!(hint.contains("tap it and call inputText"), "{hint}");
+        // what a fill types is masked on the listed screen, secret or not
+        assert_eq!(detail.matches(TYPED).count(), 0, "{detail}");
+        assert_eq!(detail.matches(READS).count(), occurrences, "{detail}");
+    }
+
+    let (session, asked) = session_answering("/fill", matched(), json!([])).await;
+    let opened = asked.methods();
+    let err = session
+        .fill("hello".into(), String::new(), None, false, None)
+        .await
+        .expect_err("nothing names the field");
+    let (detail, _) = failure(err, "ELEMENT_NOT_FOUND", "flow");
+    assert!(detail.contains("has no identifier"), "{detail}");
     assert_eq!(asked.methods(), opened);
 }
