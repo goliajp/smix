@@ -131,6 +131,7 @@ fn a_clear_that_lost_its_field_is_handed_on_only_with_its_keys_counted() {
     for kept in [
         // the delete keys went to whatever held the focus
         of("no_focused_field", Some(64), Some(1)),
+        of("no_focused_field", Some(64), Some(0)),
         // the field was emptied by a set, and then not found again
         of("no_focused_field", Some(0), Some(1)),
         of("no_focused_field", None, None),
@@ -146,5 +147,5 @@ fn a_clear_that_lost_its_field_is_handed_on_only_with_its_keys_counted() {
         assert_eq!(saw, "method=set-text held=-1");
         refused += 1;
     }
-    assert_eq!(refused, 5);
+    assert_eq!(refused, 6);
 }
