@@ -226,4 +226,42 @@ final class FillSequenceTests: XCTestCase {
     XCTAssertEqual(noValue.log, ["read", "deletes(4)"])
     XCTAssertEqual(b.kind, .unread("no_value"))
   }
+
+  func testAnAnswerWhoseFocusMovedSaysNothingOfTheOtherField() async {
+    // the field typed into, and the one that holds the focus after the keys
+    for (masked, other, type) in [(false, "pin", 50), (true, "email", 49)] as [(Bool, String, UInt)] {
+      let s = FillStandIn("")
+      s.identifier = masked ? "pin" : "email"
+      s.masked = masked
+      s.readOverride = { $0 == 0 ? nil : s.read("xyz", identifier: other, type: type) }
+      let a = await FillSequence.fill(.init(text: "abc"), s.steps)
+      XCTAssertEqual(s.textSends, 1, other)
+      XCTAssertEqual(a.kind, .unread("focus_moved"), other)
+      XCTAssertEqual(a.masked, masked, other)
+      XCTAssertEqual(a.identifiedBy, .identifier, other)
+      XCTAssertNil(a.heldLength, other)
+      let body = FillSequence.body(a, route: .fill, stages: nil) ?? ""
+      XCTAssertTrue(body.contains(#""masked":\#(masked)"#), body)
+      XCTAssertTrue(body.contains(#""beforeLength":0"#), body)
+      XCTAssertFalse(body.contains("heldLength"), body)
+    }
+    // no field was read before the keys: the first one read after them is the field
+    let late = FillStandIn("")
+    let reads = [
+      .absent, late.read("•••", identifier: "pin", type: 50), late.read("xyz", identifier: "email"),
+    ]
+    late.readOverride = { reads[$0] }
+    let l = await FillSequence.fill(.init(text: "abc"), late.steps)
+    XCTAssertEqual(late.reads, 3)
+    XCTAssertEqual(l.kind, .unread("focus_moved"))
+    XCTAssertTrue(l.masked)
+    XCTAssertEqual(l.identifiedBy, .identifier)
+    XCTAssertNil(l.heldLength)
+    let stays = FillStandIn("")
+    stays.masked = true
+    let a = await FillSequence.fill(.init(text: "abc"), stays.steps)
+    XCTAssertEqual(a.kind, .matched)
+    XCTAssertTrue(a.masked)
+    XCTAssertEqual(a.heldLength, 3)
+  }
 }

@@ -43,14 +43,22 @@ extension FillSequence {
       wantIsReads = ask.reads != nil
     }
 
-    /// The last two reads after the keys, as the body reports them.
+    /// The last two reads after the keys, as the body reports them. A last
+    /// read of another field says nothing of this one: `masked` and the
+    /// identity are of the read it was compared with, and no length is said.
     mutating func record(
       reads: [TextLanded.Read], first: TextLanded.Read, before: String, want: String
     ) {
       guard let r = reads.last, r.present else { return }
-      masked = r.masked
       let ref = first.present ? first : (reads.first { $0.present } ?? r)
-      identifiedBy = TextLanded.same(ref, r).1
+      let (same, by) = TextLanded.same(ref, r)
+      guard same else {
+        masked = ref.masked
+        identifiedBy = ref.identifier.isEmpty ? .typeAndFrame : .identifier
+        return
+      }
+      masked = r.masked
+      identifiedBy = by
       heldText = TextLanded.held(r, before: before, want: want)
       heldLength = heldText?.count
       if reads.count >= 2 {
