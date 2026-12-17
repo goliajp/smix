@@ -17,6 +17,8 @@ pub async fn fill(
     let bound = look.bound();
     let start = Instant::now();
     app.fill_with(sel, text, ask, bound).await.map_err(|e| {
+        // before anything is masked: the hint is made anew in this tool's words
+        let e = smix_sdk::key_events_hint(e, Platform::Ios, "set forceKeyEvents");
         let e = e.without_typed(text);
         let e = if ask.secret {
             let e = e.without_secret(text);
@@ -27,7 +29,6 @@ pub async fn fill(
         } else {
             e
         };
-        let e = smix_sdk::key_events_hint(e, Platform::Ios, "set forceKeyEvents");
         match (error_data(&e), e.typed.is_some()) {
             (Some(data), true) => Failed {
                 code: rmcp::model::ErrorCode::INTERNAL_ERROR,

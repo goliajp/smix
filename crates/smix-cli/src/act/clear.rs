@@ -1,6 +1,6 @@
 //! `smix clear`, and the field a typing command names.
 
-use super::commands::fill_failure;
+use super::commands::{fill_failure, in_this_surface_s_words};
 use super::*;
 use crate::outcome::fields;
 use smix_driver::ClearRead;
@@ -44,7 +44,7 @@ pub async fn cmd_clear(
     let cleared = d
         .clear(&selector, &ask, None, TargetLook::usual())
         .await
-        .map_err(|e| fill_failure(e, platform))?;
+        .map_err(|e| fill_failure(in_this_surface_s_words(e, platform)))?;
     println!("cleared {selector_str}");
     let verified = match &cleared.after {
         read @ ClearRead::Matched => Verified::read_as_asked(read),

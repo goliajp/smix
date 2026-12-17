@@ -274,8 +274,8 @@ async fn a7_a_field_that_took_no_focus_names_the_run_s_flag_on_ios_only() {
     for (platform, hint) in [
         (
             smix_driver::Platform::Ios,
-            "Look again. If the tree cannot report this field's focus, run with --force-key-events: \
-             the keys are then sent even where the focus is not seen in the field, so they can go \
+            "Look again. If the accessibility tree cannot report this field's focus (a React Native \
+             hidden input is the usual case), run with --force-key-events: the keys are then sent even where the focus is not seen in the field, so they can go \
              to another field and old text may remain.",
         ),
         (smix_driver::Platform::Android, "Look again."),
@@ -285,11 +285,7 @@ async fn a7_a_field_that_took_no_focus_names_the_run_s_flag_on_ios_only() {
             message: "id: f was tapped and did not take keyboard focus".into(),
             ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         });
-        refused.hint = Some(
-            "Look again. If the tree cannot report this field's focus, pass --force-key-events, \
-             which types into whatever holds focus without asking."
-                .into(),
-        );
+        refused.hint_key_events("Look again.", "use `with_force_key_events(true)`");
         let app = answers([Err(refused)]).with_platform(platform);
         let mut adapter = Adapter::new(&app, fixtures_dir());
         let RunError::Sdk(failure) = adapter.run(&flow(TARGETED)).await.unwrap_err() else {
@@ -299,4 +295,36 @@ async fn a7_a_field_that_took_no_focus_names_the_run_s_flag_on_ios_only() {
         walked += 1;
     }
     assert_eq!(walked, 2);
+}
+
+/// The SDK masks a declared secret before a flow sees the failure; the
+/// hint is still the run's own, with the secret masked in it.
+#[tokio::test]
+async fn a8_the_run_s_flag_is_named_whatever_secret_was_typed() {
+    let mut walked = 0;
+    for (secret, named) in [
+        ("hello", "run with --force-key-events: "),
+        ("with", "run *** --force-key-events: "),
+        ("force", "run with --***-key-events: "),
+        ("events", "run with --force-key-***: "),
+    ] {
+        let mut refused = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "id: f was tapped and did not take keyboard focus".into(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        });
+        refused.hint_key_events("Look again.", "use `with_force_key_events(true)`");
+        let app = answers([Err(refused.without_secret(secret))]);
+        let mut adapter =
+            Adapter::new(&app, fixtures_dir()).with_env([("P".into(), secret.to_string())].into());
+        let step = "- inputText: { id: f, secret: P }\n";
+        let RunError::Sdk(failure) = adapter.run(&flow(step)).await.unwrap_err() else {
+            panic!("expected the SDK failure");
+        };
+        let hint = failure.hint.expect("a hint");
+        assert_eq!(hint.matches(named).count(), 1, "{secret}: {hint}");
+        assert_eq!(hint.matches("(true)").count(), 0, "{hint}");
+        walked += 1;
+    }
+    assert_eq!(walked, 4);
 }

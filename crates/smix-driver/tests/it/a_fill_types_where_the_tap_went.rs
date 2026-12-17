@@ -180,9 +180,9 @@ async fn a_focus_refusal_stops_a_fill_or_clear_and_reads_the_screen_once() {
                         e.hint
                             .as_deref()
                             .unwrap()
-                            .matches("--force-key-events")
+                            .matches("use `with_force_key_events(true)`: ")
                             .count(),
-                        1
+                        usize::from(platform == Platform::Ios)
                     );
                     format!(
                         "{said} was tapped and did not take keyboard focus, so nothing was {done}: {saw}"
@@ -192,7 +192,7 @@ async fn a_focus_refusal_stops_a_fill_or_clear_and_reads_the_screen_once() {
                     assert_eq!(
                         e.hint.as_deref(),
                         Some(
-                            "name the field itself (role: textField with the same words, or its id), or focus it first and type with no selector"
+                            "name the field itself (role: textField with the same words, or its id)"
                         )
                     );
                     format!(

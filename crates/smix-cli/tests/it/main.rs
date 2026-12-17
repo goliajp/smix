@@ -46,6 +46,7 @@ mod a_failed_result_says_whose_failure_it_is;
 mod a_failure_says_whose_it_is;
 mod a_fill_that_reads_other_text_fails;
 mod a_flow_that_was_not_run_says_so;
+mod a_hint_is_worded_before_it_is_masked;
 mod a_host_change_is_read_where_it_was_made;
 mod a_host_without_xcrun_still_answers;
 mod a_json_answer_is_one_object;

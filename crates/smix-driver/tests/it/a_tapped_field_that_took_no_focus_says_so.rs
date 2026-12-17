@@ -157,7 +157,11 @@ async fn the_failure_names_the_field_and_what_the_runner_saw() {
     );
     assert_eq!(f.selector, Some(field()));
     let hint = f.hint.as_deref().unwrap_or_default();
-    assert!(hint.contains("--force-key-events"), "{hint}");
+    assert!(
+        hint.contains("use `with_force_key_events(true)`: "),
+        "{hint}"
+    );
+    assert_eq!(hint.matches("--").count(), 0, "{hint}");
     // what was on screen when it was given up on, read after the refusal
     let seen: Vec<_> = f
         .visible_elements

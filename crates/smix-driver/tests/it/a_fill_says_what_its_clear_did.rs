@@ -139,7 +139,8 @@ async fn a_clear_that_sent_nothing_is_about_the_field_tapped_and_about_nothing_t
         )
     );
     assert_eq!(e.code, FailureCode::ElementNotFound);
-    assert!(!e.hint.unwrap().contains("--force-key-events"));
+    let hint = e.hint.unwrap();
+    assert!(hint.ends_with("still loading."), "{hint}");
     assert!(e.typed.is_none());
 
     let r = android(&view, no_field(0, 0), ok(matched()));

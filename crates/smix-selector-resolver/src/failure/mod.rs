@@ -1,4 +1,5 @@
 //! Structured automation failures built from selectors and the observed screen.
+mod key_events;
 mod redact;
 mod render;
 mod suggest;
@@ -110,6 +111,11 @@ pub struct ExpectationFailure {
     /// sent its clear before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<smix_runner_wire::typed::FocusRefusal>,
+    /// What `hint` says beside its sentence on the key-events option, when
+    /// it has one ([`ExpectationFailure::hint_key_events`]): smix's own
+    /// words, which hold nothing a caller typed or a screen showed.
+    #[serde(skip)]
+    pub advice_beside_key_events: Option<&'static str>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -239,6 +245,7 @@ impl ExpectationFailure {
             typed: None,
             typed_verb: None,
             focus: None,
+            advice_beside_key_events: None,
         }
     }
 }

@@ -37,16 +37,16 @@ pub(crate) fn failure(
     done: &str,
 ) -> ExpectationFailure {
     let mut e = not_taken(selector, saw, now, done);
-    e.hint = Some(format!("{LOOK_AT_THE_FIELD} {TYPE_WITHOUT_ASKING}"));
+    e.hint_key_events(LOOK_AT_THE_FIELD, KEY_EVENTS);
     e
 }
 
 const LOOK_AT_THE_FIELD: &str = "the tap was delivered and the field did not become the one being \
      typed into while the runner looked. Check in the elements listed here whether something covers \
      the field or it is not editable yet, and run the step again if the screen was still loading.";
-const TYPE_WITHOUT_ASKING: &str = "If the accessibility tree cannot report this field's focus (a \
-     React Native hidden input is the usual case), pass --force-key-events, which types into \
-     whatever holds focus without asking.";
+/// The option as a caller of the Rust SDK asks for it; the other surfaces
+/// name their own.
+const KEY_EVENTS: &str = "use `with_force_key_events(true)`";
 
 /// The same failure, with the advice that holds on both platforms only.
 fn not_taken(
@@ -88,7 +88,12 @@ pub(crate) async fn check(
         _ => return Ok(answer),
     };
     let now = driver.tree(field.include).await.ok();
-    Err(refuse(verb, field.asked, &answer, now.as_ref()))
+    let mut e = refuse(verb, field.asked, &answer, now.as_ref());
+    if driver.platform() == Platform::Android {
+        // the option does not change whether the focus is checked there
+        e.say_key_events_as(None);
+    }
+    Err(e)
 }
 
 /// Android's `/clear-text` found no focused field that takes text and sent nothing.
@@ -144,7 +149,7 @@ fn refused_sentence(
     let (why, hint, cause) = if tapped_seen {
         (
             format!("did not put the keyboard focus inside what it matched: {saw}"),
-            "name the field itself (role: textField with the same words, or its id), or focus it first and type with no selector",
+            "name the field itself (role: textField with the same words, or its id)",
             FailureCode::ElementNotFound.usual_cause(),
         )
     } else {

@@ -86,3 +86,32 @@ fn a_refusal_for_the_focus_says_where_it_was_and_names_the_option_of_this_tool()
     }
     assert_eq!(walked, 3);
 }
+
+/// What is masked in the hint is this tool's own sentence, so a text that
+/// stands in it cannot bring back the words of another surface.
+#[test]
+fn the_option_is_named_whatever_was_typed() {
+    let mut walked = 0;
+    for (typed, plainly, as_a_secret) in [
+        ("hello", "set forceKeyEvents: ", "set forceKeyEvents: "),
+        ("pass", "set forceKeyEvents: ", "set forceKeyEvents: "),
+        ("force", "set ***KeyEvents: ", "set ***KeyEvents: "),
+        // only a declared secret is masked in any case
+        ("events", "set forceKeyEvents: ", "set forceKey***: "),
+    ] {
+        for (secret, named) in [(false, plainly), (true, as_a_secret)] {
+            let refusal = json!({"ok":false,"error":"focus_not_seen","waitedMs":6000});
+            let (mut server, _, _machine) = serving(vec![answer(refusal)], true);
+            let arguments = json!({"target":{"id":"phone"},"text":typed,"secret":secret});
+            let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
+            let said = message(error(&reply));
+            assert_eq!(said.matches(named).count(), 1, "{typed} {secret}: {said}");
+            assert!(said.contains("old text may remain"), "{said}");
+            for of_another_surface in ["key-", "with_force", "with_***", "(true)"] {
+                assert_eq!(wire.matches(of_another_surface).count(), 0, "{wire}");
+            }
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 8);
+}

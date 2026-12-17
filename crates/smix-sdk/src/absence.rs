@@ -85,6 +85,7 @@ pub fn focused_fill_refusal(f: ExpectationFailure) -> ExpectationFailure {
         return f;
     }
     let mut out = f;
+    out.advice_beside_key_events = None;
     out.message = format!(
         "{} — nothing has keyboard focus and no keyboard is up, so there \
          is nothing here to type into",

@@ -1,4 +1,4 @@
-//! The driver's hint names `--force-key-events`; `key_events_hint` has each
+//! The driver's hint names `with_force_key_events(true)`; `key_events_hint` has each
 //! surface name its own way to ask, and none on Android, where the option
 //! does not change whether the focus is checked. `clear_with` carries the
 //! ask to the one request it is for.
@@ -43,11 +43,13 @@ async fn each_refusal_for_the_focus_names_the_surface_s_own_option_on_ios_only()
             .await
             .expect_err("no focus, so nothing typed");
         let drivers = failure.hint.clone().expect("the driver's hint");
-        assert!(drivers.contains("--force-key-events"), "{drivers}");
+        let own = drivers.matches("use `with_force_key_events(true)`: ");
+        assert_eq!(own.count(), 1, "{drivers}");
+        assert_eq!(drivers.matches("--force-key-events").count(), 0);
 
         let ios = key_events_hint(failure.clone(), Platform::Ios, "set forceKeyEvents");
         let hint = ios.hint.expect("a hint");
-        assert_eq!(hint.matches("--force-key-events").count(), 0, "{hint}");
+        assert_eq!(hint.matches("with_force").count(), 0, "{hint}");
         assert_eq!(hint.matches(" set forceKeyEvents: ").count(), 1, "{hint}");
         assert!(hint.ends_with("old text may remain."), "{hint}");
 

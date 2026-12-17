@@ -208,6 +208,7 @@ pub async fn cmd_fill(
         } else {
             smix_sdk::focused_fill_refusal(e)
         };
+        let e = in_this_surface_s_words(e, platform);
         // smix never quotes the input itself; only a differing read from a
         // plain field may be shown, and either environment flag hides it
         let mut e = e.without_typed(&text);
@@ -217,7 +218,7 @@ pub async fn cmd_fill(
                 e = e.without_secret(reads);
             }
         }
-        fill_failure(e, platform)
+        fill_failure(e)
     })?;
     let how = if set {
         ", set without the keyboard"
@@ -266,8 +267,16 @@ fn print_fill(read: &TypedRead) {
     result.after_read(read.after()).print();
 }
 
-pub(super) fn fill_failure(failure: ExpectationFailure, platform: Platform) -> ActError {
-    let failure = smix_sdk::key_events_hint(failure, platform, "pass --force-key-events");
+/// `failure` with the hint naming the flag of this surface; made before
+/// anything is masked in it.
+pub(super) fn in_this_surface_s_words(
+    failure: ExpectationFailure,
+    platform: Platform,
+) -> ExpectationFailure {
+    smix_sdk::key_events_hint(failure, platform, "pass --force-key-events")
+}
+
+pub(super) fn fill_failure(failure: ExpectationFailure) -> ActError {
     let Some(read) = failure.typed.as_ref() else {
         return ActError::line(failure);
     };
