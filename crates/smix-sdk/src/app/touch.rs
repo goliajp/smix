@@ -331,14 +331,12 @@ impl App {
     }
 }
 
-/// Whether a named fill's keys went out: not when its field was not found,
-/// and not when the clear before them left the field full.
+/// Whether a named fill's keys went out, the clear's deletes among them: a
+/// failure that carries a reading was made after some, and one without says
+/// by its code whether the field was there to type into.
 fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
     match out {
         Ok(_) => true,
-        Err(e) => match &e.typed {
-            Some(typed) => typed.clears().is_none(),
-            None => !e.code.ends_a_look(),
-        },
+        Err(e) => e.typed.is_some() || !e.code.ends_a_look(),
     }
 }

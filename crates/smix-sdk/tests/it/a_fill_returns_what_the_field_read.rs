@@ -1,6 +1,6 @@
 //! `App::fill` returns what the field read back. A field that reads other
-//! text fails and the keys are recorded as sent; a field the clear left
-//! full had nothing typed, so nothing is recorded.
+//! text fails and the keys are recorded as sent, and so are the deletes
+//! of a clear that left the field full.
 
 use crate::plain_runner::{Answer, Asked};
 use crate::tap_then_capture::node;
@@ -114,7 +114,7 @@ async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     app.fill(&email(), "abc", LOOK)
         .await
         .expect_err("left full");
-    assert_eq!(fills_in_ledger(&app), 0, "{:?}", app.issued_actions());
+    assert_eq!(fills_in_ledger(&app), 1, "{:?}", app.issued_actions());
 }
 
 #[tokio::test]
