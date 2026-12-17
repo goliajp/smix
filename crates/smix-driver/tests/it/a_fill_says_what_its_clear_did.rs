@@ -457,7 +457,7 @@ async fn a_refusal_says_whether_any_focus_was_seen_and_whether_the_target_was() 
 }
 
 #[tokio::test]
-async fn key_events_for_one_call_names_no_ios_target_and_turning_the_mode_off_ends_it() {
+async fn key_events_for_one_call_names_the_target_and_turning_the_mode_off_ends_it() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
     for platform in BOTH {
@@ -492,10 +492,6 @@ async fn key_events_for_one_call_names_no_ios_target_and_turning_the_mode_off_en
         assert_eq!(modes[at[0]].as_deref(), Some("key-events"), "{platform:?}");
         assert_eq!(modes[at[1]], None, "{platform:?}");
         let named = |i: usize| requests[i].1.get("tapped").is_some();
-        assert_eq!(
-            (named(at[0]), named(at[1])),
-            (platform == Platform::Android, true),
-            "{platform:?}"
-        );
+        assert_eq!((named(at[0]), named(at[1])), (true, true), "{platform:?}");
     }
 }

@@ -70,7 +70,7 @@ impl AndroidDriver {
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(&field, text, how).await;
         }
-        let at = self.tap_text_field(verb, &field, how.ask, look_for).await?;
+        let at = self.tap_text_field(verb, &field, look_for).await?;
         let first = self.clear_first(verb, &field, Some(&at), &how).await?;
         let failed = |e, nothing_typed| match &first {
             Some(first) if nothing_typed => first.told_in(verb, e, how.ask.secret),
@@ -194,7 +194,7 @@ impl AndroidDriver {
         let at = if matches!(selector, Selector::Focused { .. }) {
             None
         } else {
-            Some(self.tap_text_field("clear", &field, ask, look_for).await?)
+            Some(self.tap_text_field("clear", &field, look_for).await?)
         };
         self.clear_focused_field("clear", &field, at.as_ref(), ask)
             .await

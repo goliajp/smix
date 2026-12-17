@@ -139,10 +139,9 @@ async fn a_focus_refused_fill_leaves_no_record_on_either_platform() {
         assert_record(&ios, result, refused);
         let bodies = fill_bodies(&asked);
         assert_eq!(bodies.len(), 1);
-        assert_eq!(
-            bodies[0]["tapped"],
-            serde_json::json!({"identifier": "email"})
-        );
+        assert_eq!(bodies[0]["tapped"]["identifier"], "email");
+        // beside the name, the place of the tap
+        assert!(bodies[0]["tapped"]["point"].is_array(), "{}", bodies[0]);
 
         let android_clear = if refused {
             refusal.clone()

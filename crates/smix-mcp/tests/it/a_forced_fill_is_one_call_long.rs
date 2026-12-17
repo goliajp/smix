@@ -39,13 +39,42 @@ fn a_call_without_the_option_sends_no_mode_after_one_that_gave_it() {
             .filter(|((path, _), _)| path == "/fill")
             .map(|((_, body), mode)| (mode.as_deref(), body.get("tapped").is_some()))
             .collect();
-        // the iOS runner refuses a target it does not see the focus in, so
-        // the request with the option names none
-        assert_eq!(fills, [(Some("key-events"), false), (None, true)]);
+        // the request with the option names its target too: the runner then
+        // goes on whatever it sees, and says so
+        assert_eq!(fills, [(Some("key-events"), true), (None, true)]);
         assert_eq!(modes.iter().flatten().count(), 1, "{modes:?}");
         walked += 1;
     }
     assert_eq!(walked, 2);
+}
+
+#[test]
+fn a_forced_call_whose_focus_was_not_seen_in_the_field_is_unread_with_the_warning() {
+    let mut walked = 0;
+    for word in ["elsewhere", "tappedNotSeen", "noFocusSeen"] {
+        for runner_s in [true, false] {
+            let mut body = if runner_s {
+                json!({"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged",
+                    "saw":"typed","typedLength":3})
+            } else {
+                matched()
+            };
+            body["focusJudged"] = json!(word);
+            let (mut server, _, _machine) = serving(vec![answer(body)], true);
+            let (reply, _) = tool(&mut server, 3, "smix_fill", forced());
+            let fields = result(&reply);
+            assert_eq!(fields["verified"], false, "{reply}");
+            assert_eq!(fields["readOutcome"], "unread", "{reply}");
+            assert_eq!(fields["focusJudged"], word, "{reply}");
+            let warning = fields["warning"].as_str().expect("a warning");
+            assert!(
+                warning.ends_with("old text may remain in the field"),
+                "{reply}"
+            );
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 6);
 }
 
 #[test]

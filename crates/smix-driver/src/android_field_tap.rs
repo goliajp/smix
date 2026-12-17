@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use smix_runner_wire::typed::{TappedSaid, TypedAsk};
+use smix_runner_wire::typed::TappedSaid;
 use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::android::AndroidDriver;
@@ -25,7 +25,6 @@ impl AndroidDriver {
         &self,
         verb: &str,
         field: &FieldSelection<'_>,
-        ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<AndroidFieldTap, ExpectationFailure> {
         let aim = resolve_rect_with_implicit_wait(self, field.target(), field.include, look_for)
@@ -41,8 +40,7 @@ impl AndroidDriver {
         };
         let found = now.is_some();
         let (rect, identity) = now.unwrap_or((aim.rect, None));
-        let mut tapped =
-            TappedField::after_tap(crate::Platform::Android, self.runner(), identity, ask).await;
+        let mut tapped = TappedField::after_tap(crate::Platform::Android, identity).await;
         if !found {
             tapped.said = TappedSaid::NotFoundAgain;
         }

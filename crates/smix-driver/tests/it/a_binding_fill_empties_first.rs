@@ -134,6 +134,23 @@ async fn an_ios_focus_refusal_names_the_field_and_what_a_binding_can_do() {
         .await
         .expect_err("the focus is elsewhere");
     assert!(e.hint.unwrap().contains("name the field itself"));
+
+    // and is refused, not read, where no element held the focus
+    let none = json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000,
+        "saw": "no element held the keyboard focus for 6.0 s"});
+    let (d, _) = on(apple_health(OURS), &[("/input-text", ok(none))]);
+    let e = d
+        .input_text("abcdef", &TypedAsk::default(), Some("email"))
+        .await
+        .expect_err("no element held the focus");
+    assert_eq!(e.code, FailureCode::ElementNotFound);
+    assert!(
+        e.message
+            .contains("was tapped and did not take keyboard focus, so nothing was typed"),
+        "{}",
+        e.message
+    );
+    assert!(!e.hint.unwrap().contains("--force-key-events"));
 }
 
 #[tokio::test]

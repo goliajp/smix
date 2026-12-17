@@ -3,8 +3,11 @@ use crate::focus_moved::{self, BeforeKeys};
 use crate::looked::TYPED;
 use crate::tapped_field::TappedField;
 use crate::*;
+use smix_host_coord_resolver::resolve_to_norm_coord;
+use smix_runner_client::InputDispatchMode;
 use smix_runner_client::typed_answer::TypedAnswer;
-use smix_runner_wire::typed::Tapped;
+use smix_runner_wire::typed::{Tapped, TappedSaid};
+use smix_selector_resolver::resolve_selector;
 
 impl IosDriver {
     /// Fill the named or focused field with the usual target lookup bound.
@@ -44,8 +47,9 @@ impl IosDriver {
     /// through the `focused` form. A field the screen does not hold fails
     /// as not found, before anything is sent that could type. Only the
     /// form that names no field types where focus already is without
-    /// looking; the key-events mode changes how the runner sends the
-    /// characters, never where.
+    /// looking. The host taps and names the same field with or without the
+    /// key-events mode; with it, iOS types even when the focus was not seen
+    /// in that field.
     pub async fn fill_for(
         &self,
         selector: &Selector,
@@ -58,8 +62,9 @@ impl IosDriver {
         let focused = Selector::Focused {
             focused: True(true),
         };
+        let ask = &self.in_client_mode(ask);
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, ask, look_for).await?;
+        let tapped = self.tap_before_typing(&field, look_for).await?;
         let sent = self
             .paced_fill_sent(
                 &focused,
@@ -93,7 +98,30 @@ impl IosDriver {
             let now = self.tree(field.include).await.ok();
             return focus_not_taken::failure(field.asked, &saw, now.as_ref(), "typed");
         }
-        self.failed(e).await
+        self.typing_refused("fill", field, e).await
+    }
+
+    /// The failure `e` is for a request that typed or cleared `field`.
+    async fn typing_refused(
+        &self,
+        verb: &str,
+        field: &FieldSelection<'_>,
+        e: RunnerTransportError,
+    ) -> ExpectationFailure {
+        match focus_not_taken::older_than_a_place(verb, field.asked, e) {
+            Ok(older) => older,
+            Err(e) => self.failed(e).await,
+        }
+    }
+
+    /// `ask`, sent in key-events mode when the client is in that mode, so
+    /// that its reading is judged as the request was sent.
+    fn in_client_mode(&self, ask: &TypedAsk) -> TypedAsk {
+        let mode = self.runner.input_dispatch_mode() == Some(InputDispatchMode::KeyEvents);
+        TypedAsk {
+            key_events: ask.key_events || mode,
+            ..ask.clone()
+        }
     }
 
     /// Post the whole text in one request, typed at [`FILL_PACE`]
@@ -146,37 +174,72 @@ impl IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<Cleared, ExpectationFailure> {
+        let ask = &self.in_client_mode(ask);
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, ask, look_for).await?;
+        let tapped = self.tap_before_typing(&field, look_for).await?;
         let focused = Selector::Focused {
             focused: True(true),
         };
-        let answer = self
-            .told(
-                self.runner
-                    .clear(&focused, ask, &TYPED, include, tapped.identity.as_ref())
-                    .await,
-            )
-            .await?;
+        let sent = self
+            .runner
+            .clear(&focused, ask, &TYPED, include, tapped.identity.as_ref())
+            .await;
+        let answer = match sent {
+            Ok(answer) => answer,
+            Err(e) => return Err(self.typing_refused("clear", &field, e).await),
+        };
         let answer = focus_not_taken::check(self, "clear", &field, answer).await?;
         crate::typed::cleared_of("clear", "/clear", Some(selector), answer, ask, tapped.said)
     }
 
+    /// Tap the field for focus and say what the request names as its
+    /// target: what names the element, and where the touch went. An
+    /// element with no name is judged by its place alone, and it can move
+    /// when the keyboard comes up, so its place is read once more after the
+    /// tap; when that reading does not find it, the place of the tap is sent
+    /// and said to be that.
     async fn tap_before_typing(
         &self,
         field: &FieldSelection<'_>,
-        ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<TappedField, ExpectationFailure> {
         if matches!(field.asked, Selector::Focused { .. }) {
             return Ok(TappedField::NOT_ASKED);
         }
-        let outcome = self.tap_the_field(field, look_for).await?;
-        let identity = outcome
+        let (outcome, point) = self.tap_the_field(field, look_for).await?;
+        let named = outcome
             .target
             .as_ref()
             .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
-        Ok(TappedField::after_tap(Platform::Ios, &self.runner, identity, ask).await)
+        let tapped_here = named.is_none();
+        let mut tapped = TappedField::after_tap(Platform::Ios, named).await;
+        if !tapped_here {
+            tapped.identity = tapped.identity.map(|named| named.with_point(point));
+            return Ok(tapped);
+        }
+        match self.place_now(field).await {
+            Some(now) => tapped.identity = Some(now),
+            None => {
+                tapped.identity = Some(placed(point));
+                tapped.said = TappedSaid::NotFoundAgain;
+            }
+        }
+        Ok(tapped)
+    }
+
+    /// Where the field is in one more reading of the tree, and what names it
+    /// now. `None` when that reading could not be made or does not place it.
+    async fn place_now(&self, field: &FieldSelection<'_>) -> Option<Tapped> {
+        let tree = self.perceived_with_retry(field.include).await.ok()?.root;
+        let (nx, ny) = resolve_to_norm_coord(&tree, field.target()).ok()?;
+        let node = resolve_selector(&tree, field.target())?;
+        let name = |s: &Option<String>| s.clone().unwrap_or_default();
+        Some(
+            match Tapped::of(&name(&node.identifier), &name(&node.label), None) {
+                Some(named) => named.with_point([nx, ny]),
+                None => placed([nx, ny]),
+            },
+        )
     }
 
     /// Tap the field `selector` names for focus, a match that takes text
@@ -185,9 +248,19 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         look_for: Duration,
-    ) -> Result<ActOutcome, ExpectationFailure> {
-        self.tap_for(field.target(), field.include, look_for)
+    ) -> Result<(ActOutcome, [f64; 2]), ExpectationFailure> {
+        self.tap_at_aim(field.target(), field.include, look_for)
             .await
             .map_err(|e| field.say_failure(e))
+    }
+}
+
+/// A target named by its place alone.
+fn placed(point: [f64; 2]) -> Tapped {
+    Tapped {
+        identifier: None,
+        label: None,
+        text: None,
+        point: Some(point),
     }
 }

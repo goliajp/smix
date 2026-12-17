@@ -18,8 +18,21 @@ fn only_body<'a>(requests: &'a [(String, Value)], route: &str) -> &'a Value {
     &requests.iter().find(|(p, _)| p == route).unwrap().1
 }
 
+/// `identity` is what names the target; an iOS request, which has no box,
+/// carries where the tap went beside it.
 fn has_tap_identity(body: &Value, identity: Value) {
-    assert_eq!(body["tapped"], identity, "{body:?}");
+    let mut tapped = body["tapped"].clone();
+    let point = tapped.as_object_mut().and_then(|t| t.remove("point"));
+    assert_eq!(tapped, identity, "{body:?}");
+    match point {
+        Some(point) => {
+            assert!(body.get("focusRect").is_none(), "{body:?}");
+            let place: Vec<f64> = serde_json::from_value(point).expect("two numbers");
+            assert_eq!(place.len(), 2, "{body:?}");
+            assert!(place.iter().all(|n| *n > 0.0 && *n < 1.0), "{body:?}");
+        }
+        None => assert!(body.get("focusRect").is_some(), "{body:?}"),
+    }
     assert_eq!(
         body["focusBoundMs"],
         FOCUS_AFTER_TAP.as_millis() as u64,
@@ -300,7 +313,7 @@ async fn android_set_keeps_the_identity_on_clear_and_on_an_input_refusal() {
 }
 
 #[tokio::test]
-async fn focused_names_no_target_and_key_events_name_one_on_android_only() {
+async fn focused_names_no_target_and_key_events_name_one_on_both_platforms() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
     for platform in BOTH {
@@ -328,7 +341,7 @@ async fn focused_names_no_target_and_key_events_name_one_on_android_only() {
                 .fill_for(&selector, "abcdef", &TypedAsk::default(), None, false, LOOK)
                 .await
                 .unwrap();
-            let names_it = uses_key_events && platform == Platform::Android;
+            let names_it = uses_key_events;
             let judged = names_it.then_some(FocusJudged::In);
             assert_eq!(clear.focus_judged, judged);
             assert_eq!(fill.focus_judged(), judged);

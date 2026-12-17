@@ -7,7 +7,7 @@ use crate::{
 use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
-use smix_runner_client::typed_answer::FOCUS_NOT_IN_TARGET;
+use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN};
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
 use smix_runner_wire::typed::TappedSaid;
 use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
@@ -207,10 +207,11 @@ impl BindingDriver {
     /// the field read back.
     ///
     /// `tapped_id` names the element the caller tapped for focus: nothing is
-    /// typed when the runner still saw the keyboard focus outside it, and with
-    /// an empty id nothing is sent. Unless the reading's focus judgment is then
-    /// `in` or `inBox`, the text may have gone to another field, and the
-    /// reading is not `matched`. `None` asks nothing about focus.
+    /// typed when the runner saw the keyboard focus outside it or in no
+    /// element, and with an empty id nothing is sent. Unless the reading's
+    /// focus judgment is then `in` or `inBox`, the text may have gone to
+    /// another field, and the reading is not `matched`. `None` asks nothing
+    /// about focus.
     pub async fn input_text(
         &self,
         text: &str,
@@ -230,8 +231,10 @@ impl BindingDriver {
                     .await,
             )
             .await?;
-        if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET)
-            && let Some(asked) = &asked
+        if matches!(
+            answer.error.as_deref(),
+            Some(FOCUS_NOT_IN_TARGET | FOCUS_NOT_SEEN)
+        ) && let Some(asked) = &asked
         {
             let screen = self.screen(ask).await;
             let mut e = crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref());

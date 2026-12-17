@@ -22,6 +22,17 @@ impl IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<ActOutcome, ExpectationFailure> {
+        let (outcome, _) = self.tap_at_aim(selector, include, look_for).await?;
+        Ok(outcome)
+    }
+
+    /// [`Self::tap_for`], with the normalised point the touch was sent to.
+    pub(crate) async fn tap_at_aim(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<(ActOutcome, [f64; 2]), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
@@ -42,7 +53,9 @@ impl IosDriver {
             |e| self.failed(e),
         )
         .await?;
-        self.landed(selector, aimed, &landed).await
+        let point = [aimed.0, aimed.1];
+        let outcome = self.landed(selector, aimed, &landed).await?;
+        Ok((outcome, point))
     }
 
     /// Where a touch aimed at `selector` goes, and the node it is aimed

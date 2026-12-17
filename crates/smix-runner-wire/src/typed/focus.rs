@@ -138,7 +138,7 @@ pub enum ClearRead {
 /// What the driver did about `tapped` for this fill, given to `read_of`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TappedSaid {
-    /// `focused`, key-events mode, or a driver that sends no `tapped`.
+    /// `focused`, or a driver that sends no `tapped`.
     NotAsked,
     /// The request named what was tapped, or where it is.
     Sent,

@@ -28,6 +28,35 @@ pub(crate) fn runner_saw(e: &RunnerTransportError) -> Option<String> {
     Some(saw.unwrap_or_default())
 }
 
+/// What an older iOS runner answers a target named by its place alone.
+const NO_NAME_REFUSED: &str = "tapped names no identifier and no label";
+
+/// The failure an older iOS runner's refusal of a place is: it sent nothing,
+/// and it cannot judge a field with no name. Any other error is given back.
+pub(crate) fn older_than_a_place(
+    verb: &str,
+    selector: &Selector,
+    e: RunnerTransportError,
+) -> Result<ExpectationFailure, RunnerTransportError> {
+    let refused = matches!(
+        &e,
+        RunnerTransportError::NonSuccessStatus { status: 400, body, .. }
+            if body.contains(NO_NAME_REFUSED)
+    );
+    if !refused {
+        return Err(e);
+    }
+    let mut failure = transport_to_failure(e);
+    failure.message = format!(
+        "{verb}: the runner is older than this smix and cannot judge a field with no name, so \
+         nothing was {}: {} has no identifier and no label",
+        done_by(verb),
+        describe_selector(selector)
+    );
+    failure.hint = Some(crate::typed::OLDER_RUNNER_HINT.to_string());
+    Ok(failure)
+}
+
 /// The failure for `selector`, tapped and holding no focus; `now` is the
 /// screen read after the runner gave up, when it could be read.
 pub(crate) fn failure(

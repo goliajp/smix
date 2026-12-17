@@ -13,7 +13,6 @@ const NO_WORD: &str = "the runner did not say that the keyboard focus was in { t
 const MAY: &str = "the keys may have been sent";
 const OLDER: &str =
     "the runner on this port is older than this smix: bring it up again with smix runner up";
-const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
 
 fn unread(reason: &str) -> Value {
     json!({"ok": true, "readOutcome": "unread", "unreadBecause": reason})
@@ -52,11 +51,9 @@ async fn no_reading_of_a_field_whose_focus_was_not_judged_stands_as_the_fields()
             NOT_SEEN,
         ),
     ] {
-        // this tree's Android runner refuses where no node carries what was tapped
-        let older = match platform {
-            Platform::Android => format!("; {OLDER}"),
-            _ => String::new(),
-        };
+        // this tree's runners refuse where no node carries what was tapped,
+        // and where no element holds the focus
+        let older = format!("; {OLDER}");
         for mut body in [matched(), unread("read_failed"), differs()] {
             let outcome = body["readOutcome"].as_str().unwrap().to_string();
             body["focusJudged"] = word.into();
@@ -130,14 +127,20 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
         (
             Platform::Ios,
             None,
-            FocusJudged::TappedNotSent,
-            Some(FocusNotJudged::NothingToNameIt),
+            None,
+            Some(FocusNotJudged::NoPositiveWord),
         ),
-        (Platform::Android, Some("inBox"), FocusJudged::InBox, None),
+        (Platform::Ios, Some("inBox"), Some(FocusJudged::InBox), None),
+        (
+            Platform::Android,
+            Some("inBox"),
+            Some(FocusJudged::InBox),
+            None,
+        ),
         (
             Platform::Android,
             Some("boxHoldsNoField"),
-            FocusJudged::BoxHoldsNoField,
+            Some(FocusJudged::BoxHoldsNoField),
             Some(FocusNotJudged::NoPositiveWord),
         ),
     ] {
@@ -165,17 +168,24 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
                     .await
                     .unwrap()
                     .focus_judged,
-                Some(judged)
+                judged
             );
             let read = d
                 .fill_for(&selector, "abcdef", &TypedAsk::default(), None, false, LOOK)
                 .await
                 .unwrap();
-            assert_eq!(read.focus_judged(), Some(judged));
+            assert_eq!(read.focus_judged(), judged);
             assert_eq!(read.focus_not_judged(), note);
-            // a box was sent on Android, so nothing read without a judgement stands
+            // a place was sent, so nothing read without a judgement stands
             let unjudged = note == Some(FocusNotJudged::NoPositiveWord);
-            let sentence = if unjudged { NO_WORD } else { NAMELESS };
+            let sentence = NO_WORD;
+            // an answer with no word is put down to an older runner, and so
+            // is a box with no field under it, which a runner of this smix refuses
+            let older = if word.is_none() || word == Some("boxHoldsNoField") {
+                format!("; {OLDER}")
+            } else {
+                String::new()
+            };
             if reads_back {
                 let outcome = if unjudged {
                     ReadOutcome::Unread
@@ -183,20 +193,9 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
                     ReadOutcome::Matched
                 };
                 assert_eq!(read.read_outcome(), outcome);
-                // a runner of this smix refuses a box with no field under it
-                let older = if word == Some("boxHoldsNoField") {
-                    format!("; {OLDER}")
-                } else {
-                    String::new()
-                };
                 let why = unjudged.then(|| format!("{sentence}; {MAY}{older}"));
                 assert_eq!(read.why(), why.as_deref());
-                let warning = if unjudged {
-                    why.as_deref()
-                } else {
-                    note.map(|_| NAMELESS)
-                };
-                assert_eq!(read.warning(), warning);
+                assert_eq!(read.warning(), why.as_deref());
             } else {
                 let reason = "the field has no value the runner can read";
                 let want =
@@ -216,12 +215,22 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
                     .1
                     .as_object()
                     .unwrap();
-                assert!(
-                    !req.contains_key("tapped") && !req.contains_key("focusBoundMs"),
-                    "{req:?}"
-                );
+                let bounds = field.bounds;
+                if platform == Platform::Ios {
+                    // where the field is after the tap, its centre: the one place there is
+                    let centre = json!({"point": [
+                        (bounds.x + bounds.w / 2.0) / 400.0,
+                        (bounds.y + bounds.h / 2.0) / 800.0
+                    ]});
+                    assert_eq!(req["tapped"], centre, "{req:?}");
+                    assert!(req.contains_key("focusBoundMs"), "{req:?}");
+                } else {
+                    assert!(
+                        !req.contains_key("tapped") && !req.contains_key("focusBoundMs"),
+                        "{req:?}"
+                    );
+                }
                 if platform == Platform::Android {
-                    let bounds = field.bounds;
                     assert_eq!(
                         req["focusRect"],
                         json!([
@@ -250,7 +259,7 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
         let requests = asked(&r);
         assert_eq!(count(&requests, p), 1, "{requests:?}");
         let body = &requests.iter().find(|(route, _)| route == p).unwrap().1;
-        assert_eq!(body["tapped"], json!({"label": "Email"}));
+        assert_eq!(body["tapped"]["label"], "Email");
     }
 }
 

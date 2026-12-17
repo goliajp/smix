@@ -31,7 +31,7 @@ pub(crate) fn cleared_of(
         let message = typed.sentence(verb);
         return Err(unread_failure(verb, selector, typed, message));
     }
-    let focus = Focus::of(&answer, selector, tapped).on(route, &answer);
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask);
     if let Some(word) = answer.clear_lost_its_field() {
         let why = lost_why(word, &answer, ask);
         let typed = focus.noted(TypedRead::unread_for(facts(&answer, ask), word, why));
@@ -50,8 +50,9 @@ pub(crate) fn cleared_of(
         after: None,
         ..facts(&answer, ask)
     };
-    if answer.held_length == Some(0) || answer.held == Some(0) {
-        return Ok(if focus.unjudged {
+    let forced = answer.unread_because.as_deref() == Some(FOCUS_NOT_JUDGED);
+    if answer.held_length == Some(0) || answer.held == Some(0) || forced {
+        return Ok(if focus.unjudged || forced {
             cleared_from(&focus.unread(held))
         } else {
             Cleared {

@@ -36,6 +36,7 @@ mod a_television_refuses_a_swipe;
 mod an_android_tap_is_judged_by_where_it_landed;
 mod an_android_wait_ends_when_the_app_is_gone;
 mod an_app_that_is_gone_is_not_a_driver_error;
+mod an_ios_target_is_where_the_field_is_after_the_tap;
 mod an_older_clear_that_left_text_is_the_apps;
 mod driver;
 mod driver_method_count;

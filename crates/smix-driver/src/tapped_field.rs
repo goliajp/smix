@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use smix_runner_client::{HttpRunnerClient, InputDispatchMode};
-use smix_runner_wire::typed::{Tapped, TappedSaid, TypedAsk};
+use smix_runner_wire::typed::{Tapped, TappedSaid};
 
 use crate::Platform;
 
@@ -17,32 +16,18 @@ impl TappedField {
         said: TappedSaid::NotAsked,
     };
 
-    /// Android names its target by a box as well, so one is always sent.
-    /// An iOS request names none for an element with no name, and none in
-    /// key-events mode, where today's runner would refuse it.
-    pub(crate) async fn after_tap(
-        platform: Platform,
-        runner: &HttpRunnerClient,
-        identity: Option<Tapped>,
-        ask: &TypedAsk,
-    ) -> Self {
-        if platform == Platform::Android {
-            return Self {
-                identity,
-                said: TappedSaid::Sent,
-            };
+    /// A target is always sent, in key-events mode too: Android names it by
+    /// a box as well, iOS by a point as well. An element with no name is
+    /// judged by that place alone.
+    pub(crate) async fn after_tap(platform: Platform, identity: Option<Tapped>) -> Self {
+        if platform == Platform::Ios {
+            // focus can still be leaving the previous field when the tap answers
+            tokio::time::sleep(Duration::from_millis(300)).await;
         }
-        // focus can still be leaving the previous field when the tap answers
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        if ask.key_events || runner.input_dispatch_mode() == Some(InputDispatchMode::KeyEvents) {
-            return Self::NOT_ASKED;
+        Self {
+            identity,
+            said: TappedSaid::Sent,
         }
-        let said = if identity.is_some() {
-            TappedSaid::Sent
-        } else {
-            TappedSaid::NothingToNameIt
-        };
-        Self { identity, said }
     }
 }
 
@@ -53,15 +38,13 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn ios_gives_focus_time_to_move_after_the_tap_and_android_does_not_wait() {
-        let runner = HttpRunnerClient::new(9);
         let identity = Tapped::of("email", "", None);
         for (platform, delay) in [
             (Platform::Ios, Duration::from_millis(300)),
             (Platform::Android, Duration::ZERO),
         ] {
             let began = Instant::now();
-            let ask = TypedAsk::default();
-            let tapped = TappedField::after_tap(platform, &runner, identity.clone(), &ask).await;
+            let tapped = TappedField::after_tap(platform, identity.clone()).await;
             assert_eq!(began.elapsed(), delay, "{platform:?}");
             assert_eq!(tapped.identity, identity);
             assert_eq!(tapped.said, TappedSaid::Sent);
@@ -69,34 +52,22 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn android_always_sends_a_target_and_ios_only_a_named_one_without_the_mode() {
-        use TappedSaid::{NotAsked, NothingToNameIt, Sent};
-
-        let plain = HttpRunnerClient::new(9);
-        let mut moded = HttpRunnerClient::new(9);
-        moded.set_input_dispatch_mode(InputDispatchMode::KeyEvents);
-        let named = Tapped::of("email", "", None);
+    async fn both_platforms_send_the_target_named_or_placed() {
+        let named = Tapped::of("email", "", None).map(|t| t.with_point([0.5, 0.25]));
+        let placed = Some(Tapped {
+            identifier: None,
+            label: None,
+            text: None,
+            point: Some([0.5, 0.25]),
+        });
         let mut walked = 0;
-        for (runner, key_events, identity, ios) in [
-            (&plain, false, &named, Sent),
-            (&plain, false, &None, NothingToNameIt),
-            (&plain, true, &named, NotAsked),
-            (&moded, false, &named, NotAsked),
-            (&moded, false, &None, NotAsked),
-        ] {
-            let ask = TypedAsk {
-                key_events,
-                ..TypedAsk::default()
-            };
-            let on = |platform| TappedField::after_tap(platform, runner, identity.clone(), &ask);
-            let android = on(Platform::Android).await;
-            assert_eq!((android.said, &android.identity), (Sent, identity));
-            let got = on(Platform::Ios).await;
-            assert_eq!(got.said, ios);
-            let sent = if ios == Sent { identity.clone() } else { None };
-            assert_eq!(got.identity, sent);
-            walked += 1;
+        for identity in [&named, &placed, &None] {
+            for platform in [Platform::Ios, Platform::Android] {
+                let got = TappedField::after_tap(platform, identity.clone()).await;
+                assert_eq!((got.said, &got.identity), (TappedSaid::Sent, identity));
+                walked += 1;
+            }
         }
-        assert_eq!(walked, 5);
+        assert_eq!(walked, 6);
     }
 }
