@@ -1,18 +1,22 @@
 //! Driver operations shared by the Node and UniFFI language bindings.
 use crate::ios_driver::keys::{HostKeys, KeyFailure, KeyPath, not_pressed};
 use crate::key_route::KeyAsked;
-use crate::{ScreenAtTouch, absent_route, point_tap, settle::Settle, transport_to_failure};
+use crate::{
+    Platform, ScreenAtTouch, absent_route, point_tap, settle::Settle, transport_to_failure,
+};
 use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
 use smix_runner_client::typed_answer::FOCUS_NOT_IN_TARGET;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
-use smix_runner_wire::typed::{Tapped, TappedSaid};
+use smix_runner_wire::typed::TappedSaid;
 use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
-use smix_selector::Selector;
+use smix_screen::A11yNode;
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::sync::Arc;
+use tokio::sync::OnceCell;
 
+mod fill;
 mod session;
 mod typed_read;
 pub use session::BindingSession;
@@ -70,6 +74,7 @@ impl BindingFailure {
 pub struct BindingDriver {
     runner: HttpRunnerClient,
     keys: KeyPath,
+    platform: OnceCell<Platform>,
 }
 
 impl BindingDriver {
@@ -78,6 +83,7 @@ impl BindingDriver {
         Self {
             runner: HttpRunnerClient::new(port),
             keys: KeyPath::new(),
+            platform: OnceCell::new(),
         }
     }
 
@@ -142,6 +148,7 @@ impl BindingDriver {
             driver: Self {
                 runner,
                 keys: KeyPath::with(Arc::clone(&self.keys.host), Arc::clone(&self.keys.record)),
+                platform: OnceCell::new(),
             },
             id: reply.session_id,
         })
@@ -188,26 +195,31 @@ impl BindingDriver {
         self.runner.tap_by_id(id).await
     }
 
-    /// Type into the focused element, and say what it read back.
+    /// The screen a refusal shows. It can expose a stored secret in an
+    /// unmasked field, so a secret's refusal shows none.
+    async fn screen(&self, ask: &crate::TypedAsk) -> Option<A11yNode> {
+        let now = self.tree().await.ok();
+        now.map(|tree| tree.root).filter(|_| !ask.secret)
+    }
+
+    /// Type where the keyboard focus is, after what is there, and say what
+    /// the field read back.
     ///
-    /// `tapped_id` names the element the caller tapped for focus. `None` asks
-    /// nothing about focus, and an empty id reports that the tap could not be named.
+    /// `tapped_id` names the element the caller tapped for focus: text goes
+    /// only into that one, and with an empty id nothing is sent. `None` asks
+    /// nothing about focus.
     pub async fn input_text(
         &self,
         text: &str,
         ask: &crate::TypedAsk,
         tapped_id: Option<&str>,
     ) -> Result<crate::TypedRead, BindingFailure> {
-        let tapped = tapped_id.and_then(|id| Tapped::of(id, "", None));
-        let said = match (&tapped, tapped_id) {
-            (Some(_), _) => TappedSaid::Sent,
-            (None, Some(_)) => TappedSaid::NothingToNameIt,
-            (None, None) => TappedSaid::NotAsked,
+        let tapped = tapped_id.map(fill::named).transpose()?;
+        let said = match &tapped {
+            Some(_) => TappedSaid::Sent,
+            None => TappedSaid::NotAsked,
         };
-        let asked = tapped_id.map(|id| Selector::Id {
-            id: id.to_string(),
-            modifiers: Default::default(),
-        });
+        let asked = tapped_id.map(fill::by_id);
         let answer = self
             .told(
                 self.runner
@@ -218,10 +230,10 @@ impl BindingDriver {
         if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET)
             && let Some(asked) = &asked
         {
-            let now = self.tree().await.ok();
-            // the screen can expose a stored secret in an unmasked field
-            let screen = now.as_ref().map(|tree| &tree.root).filter(|_| !ask.secret);
-            return Err(crate::focus_not_taken::refused("fill", asked, &answer, screen).into());
+            let screen = self.screen(ask).await;
+            return Err(
+                crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref()).into(),
+            );
         }
         crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
             .map_err(BindingFailure::from)

@@ -212,7 +212,7 @@ impl AndroidDriver {
                     .await
             }
             // nothing was tapped, so no field is said to have refused the focus
-            None => match self.runner().clear_text(ask, &TYPED).await {
+            None => match self.runner().clear_text(ask, &TYPED, None).await {
                 Ok(answer) if answer.no_field_to_clear() => Err(answer.clear_refusal()),
                 done => done,
             },

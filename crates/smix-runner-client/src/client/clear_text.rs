@@ -139,7 +139,8 @@ impl HttpRunnerClient {
             .await
     }
 
-    /// `POST /clear-text` — empty the focused field, Android only.
+    /// `POST /clear-text` — empty the focused field, Android only; with
+    /// `tapped`, only where the focus is in the element it names.
     ///
     /// The answer says how the runner did it (`method`): `set-text` is
     /// exact, `key-events` deleted a bounded number of characters.
@@ -152,10 +153,11 @@ impl HttpRunnerClient {
         &self,
         ask: &TypedAsk,
         bounds: &ReadBounds,
+        tapped: Option<&Tapped>,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Field {}
-        self.post_clear_text(Field {}, bounds, AskKeys::of(ask, None, bounds.focus))
+        self.post_clear_text(Field {}, bounds, AskKeys::of(ask, tapped, bounds.focus))
             .await
     }
 }

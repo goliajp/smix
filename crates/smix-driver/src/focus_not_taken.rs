@@ -92,7 +92,7 @@ pub(crate) async fn check(
 }
 
 /// Android's `/clear-text` found no focused field that takes text and sent nothing.
-fn no_field_to_clear(
+pub(crate) fn no_field_to_clear(
     verb: &str,
     asked: &Selector,
     answer: &TypedAnswer,

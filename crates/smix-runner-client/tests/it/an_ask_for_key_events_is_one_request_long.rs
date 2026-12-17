@@ -23,7 +23,7 @@ async fn send(client: &HttpRunnerClient, route: &str, ask: &TypedAsk) {
         }
         "/clear" => client.clear(&focused, ask, bounds, None, None).await,
         "/input-text" => client.input_text("abc", ask, bounds, None).await,
-        "/clear-text" => client.clear_text(ask, bounds).await,
+        "/clear-text" => client.clear_text(ask, bounds, None).await,
         _ => unreachable!("{route}"),
     }
     .unwrap_or_else(|e| panic!("{route}: {e}"));

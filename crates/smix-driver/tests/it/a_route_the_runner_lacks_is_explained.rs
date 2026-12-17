@@ -35,7 +35,7 @@ pub(crate) fn apple_health(version: &str) -> Answer {
     )
 }
 
-fn android_health(version: &str) -> Answer {
+pub(crate) fn android_health(version: &str) -> Answer {
     Answer::new(
         "200 OK",
         format!(

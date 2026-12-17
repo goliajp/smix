@@ -48,7 +48,7 @@ async fn input_error(client: &HttpRunnerClient, route: &str, secret: bool) -> Ru
                 .input_text("plain input for the fixture", &ask, bounds, None)
                 .await
         }
-        "/clear-text" => client.clear_text(&ask, bounds).await,
+        "/clear-text" => client.clear_text(&ask, bounds, None).await,
         _ => unreachable!(),
     };
     result.expect_err("the fixture sends a runner error")

@@ -229,28 +229,27 @@ fn assert_one_tree_after_input(asked: &Asked) {
 }
 
 #[tokio::test]
-async fn unasked_and_nameless_taps_send_no_identity_and_report_different_focus_facts() {
-    for (id, judged) in [(None, None), (Some(""), Some("tappedNotSent"))] {
-        let (session, asked) = session_on(matched()).await;
-        let read = session
-            .input_text("hello".into(), None, false, id.map(str::to_owned), None)
-            .await
-            .expect("typed into the focused field");
-        let sent = sent_input(&asked);
-        assert_eq!(sent.get("tapped"), None);
-        assert_eq!(sent.get("focusBoundMs"), None);
-        assert_eq!(read.focus_judged.as_deref(), judged);
-        if id.is_some() {
-            let warning = read
-                .warning
-                .expect("a nameless tap explains the unchecked focus");
-            assert!(warning.contains(r#"id="""#), "{warning}");
-            assert!(
-                warning.contains("no identifier, no label and no words"),
-                "{warning}"
-            );
-        } else {
-            assert_eq!(read.warning, None);
-        }
-    }
+async fn an_unasked_focus_is_not_reported_and_a_tap_with_no_identifier_types_nothing() {
+    let (session, asked) = session_on(matched()).await;
+    let read = session
+        .input_text("hello".into(), None, false, None, None)
+        .await
+        .expect("typed into the focused field");
+    let sent = sent_input(&asked);
+    assert_eq!(sent.get("tapped"), None);
+    assert_eq!(sent.get("focusBoundMs"), None);
+    assert_eq!(read.focus_judged, None);
+    assert_eq!(read.warning, None);
+
+    let (session, asked) = session_on(matched()).await;
+    let opened = asked.methods();
+    let err = session
+        .input_text("hello".into(), None, false, Some(String::new()), None)
+        .await
+        .expect_err("nothing names the field");
+    let (detail, hint) = failure(err, "ELEMENT_NOT_FOUND", "flow");
+    assert!(detail.contains("has no identifier"), "{detail}");
+    assert!(detail.contains("use inputText"), "{detail}");
+    assert_eq!(hint, None);
+    assert_eq!(asked.methods(), opened);
 }
