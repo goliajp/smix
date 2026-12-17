@@ -7,7 +7,7 @@ use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::an_act_is_read_back::{android_runner, android_screen, delivered_to, json, ok};
 use super::an_act_is_read_from_the_tree::{field, tap_lands_on_email};
 use super::an_act_refused_prints_the_failure_shape::FAILURE_KEYS;
-use super::plain_runner::{Asked, runner};
+use super::plain_runner::{Answer, Asked, runner};
 use serde_json::{Value, json as value};
 use std::process::Output;
 
@@ -39,6 +39,17 @@ fn route(verb: &str, platform: &str) -> &'static str {
 
 /// `smix <verb> text:Email`, whose runner answers `body` on the judged route.
 fn ran(verb: &str, platform: &str, forced: bool, json_flag: bool, body: &Value) -> (Output, Asked) {
+    ran_answered(verb, platform, forced, json_flag, json(body.clone()))
+}
+
+/// [`ran`], with the judged route answering `answer` as it is.
+fn ran_answered(
+    verb: &str,
+    platform: &str,
+    forced: bool,
+    json_flag: bool,
+    answer: Answer,
+) -> (Output, Asked) {
     let judged = route(verb, platform);
     let (port, asked) = if platform == "android" {
         let screen = android_screen(value!([{
@@ -51,7 +62,7 @@ fn ran(verb: &str, platform: &str, forced: bool, json_flag: bool, body: &Value) 
         let mut paths = vec![
             ("/tree", screen),
             ("/tap-at-norm-coord", delivered_to("email", None)),
-            (judged, json(body.clone())),
+            (judged, answer.clone()),
         ];
         if verb == "fill" {
             paths.push(("/clear-text", json(emptied)));
@@ -61,7 +72,7 @@ fn ran(verb: &str, platform: &str, forced: bool, json_flag: bool, body: &Value) 
         let paths = [
             ("/tree", field(value!({}))),
             tap_lands_on_email(),
-            (judged, json(body.clone())),
+            (judged, answer.clone()),
         ];
         runner(&paths, ok())
     };
@@ -248,6 +259,27 @@ fn a_field_that_did_not_take_the_focus_fails_and_names_the_flag_on_ios_only() {
             assert_eq!(hint.matches(FLAG).count(), 0, "{hint}");
             assert!(hint.ends_with("still loading."), "{hint}");
         }
+    }
+}
+
+#[test]
+fn an_android_fill_the_runner_found_no_focused_field_for_says_the_field_took_no_focus() {
+    let saw = "no editable field had focus after 6000ms.";
+    let no_field = value!({"error": "no_focused_field", "message": saw, "windows": []});
+    for forced in [false, true] {
+        let refused = Answer::new("500 Internal Server Error", no_field.to_string());
+        let (out, _) = ran_answered("fill", "android", forced, true, refused);
+        let failure = said(&out, "fill", 1);
+        assert_eq!(failure["code"], "ELEMENT_NOT_FOUND", "{failure}");
+        let message = failure["message"].as_str().expect("a message");
+        assert!(
+            message.contains(&format!(
+                "was tapped and did not take keyboard focus, so nothing was typed: {saw}"
+            )),
+            "{message}"
+        );
+        let hint = failure["hint"].as_str().expect("a hint");
+        assert_eq!(hint.matches(FLAG).count(), 0, "{hint}");
     }
 }
 
