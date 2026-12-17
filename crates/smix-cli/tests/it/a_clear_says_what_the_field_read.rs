@@ -134,8 +134,12 @@ fn a_field_read_as_asked_is_verified_and_says_what_it_held_before() {
                 assert_eq!(result["before"], held, "{at}");
             }
             assert!(result.get("warning").is_none(), "{at}");
-            if !(forced && platform == "ios") {
-                assert_eq!(result["verified"], true, "{at}");
+            assert_eq!(result["verified"], true, "{at}");
+            // the iOS request with the flag names no target to judge, so a
+            // reading of whichever field holds the focus passes
+            if forced && platform == "ios" {
+                assert!(result.get("focusJudged").is_none(), "{at}");
+            } else {
                 assert_eq!(result["focusJudged"], "in", "{at}");
                 assert!(result["why"].is_null(), "{at}");
             }

@@ -18,10 +18,12 @@ use crate::looked::TYPED;
 use crate::{Platform, focus_not_taken, typed};
 
 const VERB: &str = "fill";
-const NOT_FOCUSED_HINT: &str = "check that nothing covers the field and that it is editable. To type \
-                                into a field whose focus the accessibility tree does not report, tap \
-                                it and call inputText; that types after what the field holds. The \
-                                bindings have no --force-key-events.";
+/// Android types only into a focused field, so inputText is no way round it.
+const ANDROID_NOT_FOCUSED: &str = "check that nothing covers the field and that it is editable";
+const IOS_NOT_FOCUSED: &str = "check that nothing covers the field and that it is editable. To type \
+                               into a field whose focus the accessibility tree does not report, tap \
+                               it and call inputText; that types after what the field holds. The \
+                               bindings have no --force-key-events.";
 
 /// What a binding names its field by; an empty identifier names nothing, and
 /// nothing is sent for it.
@@ -88,8 +90,12 @@ impl Fill<'_> {
 }
 
 /// A focus refusal with the advice a binding's caller can follow.
-fn not_focused(mut e: ExpectationFailure) -> ExpectationFailure {
-    e.hint = Some(NOT_FOCUSED_HINT.to_string());
+fn not_focused(mut e: ExpectationFailure, on: Platform) -> ExpectationFailure {
+    let advice = match on {
+        Platform::Ios => IOS_NOT_FOCUSED,
+        Platform::Android => ANDROID_NOT_FOCUSED,
+    };
+    e.hint = Some(advice.to_string());
     e
 }
 
@@ -161,10 +167,10 @@ impl BindingDriver {
         {
             let now = self.screen(fill.ask).await;
             let e = focus_not_taken::failure(&fill.field, &saw, now.as_ref(), "typed");
-            return Err(fill.failed(not_focused(e)));
+            return Err(fill.failed(not_focused(e, Platform::Ios)));
         }
         let answer = self.told(sent).await.map_err(|f| fill.runner_failed(f))?;
-        if let Some(e) = self.focus_refused(fill, &answer).await {
+        if let Some(e) = self.focus_refused(fill, &answer, Platform::Ios).await {
             return Err(fill.failed(e));
         }
         self.read(fill, "/fill", answer).map_err(|e| fill.failed(e))
@@ -188,13 +194,13 @@ impl BindingDriver {
         {
             let now = self.screen(fill.ask).await;
             let e = focus_not_taken::failure(&fill.field, saw, now.as_ref(), "typed");
-            return Err(refused(not_focused(e)));
+            return Err(refused(not_focused(e, Platform::Android)));
         }
         let answer = self.told(sent).await.map_err(|f| {
             let message = first.told_after(f.message);
             fill.runner_failed(BindingFailure { message, ..f })
         })?;
-        if let Some(e) = self.focus_refused(fill, &answer).await {
+        if let Some(e) = self.focus_refused(fill, &answer, Platform::Android).await {
             return Err(refused(e));
         }
         self.read(fill, "/input-text", first.carried_into(answer))
@@ -209,13 +215,13 @@ impl BindingDriver {
             .clear_text(fill.ask, &TYPED, Some(&fill.tapped))
             .await;
         let answer = self.told(sent).await.map_err(|f| fill.runner_failed(f))?;
-        if let Some(e) = self.focus_refused(fill, &answer).await {
+        if let Some(e) = self.focus_refused(fill, &answer, Platform::Android).await {
             return Err(fill.failed(e));
         }
         if answer.no_field_to_clear() {
             let now = self.screen(fill.ask).await;
             let e = focus_not_taken::no_field_to_clear("clear", &fill.field, &answer, now.as_ref());
-            return Err(fill.failed(not_focused(e)));
+            return Err(fill.failed(not_focused(e, Platform::Android)));
         }
         let masked = answer.masked == Some(true);
         let (route, said) = ("/clear-text", TappedSaid::Sent);
@@ -231,6 +237,7 @@ impl BindingDriver {
         &self,
         fill: &Fill<'_>,
         answer: &TypedAnswer,
+        on: Platform,
     ) -> Option<ExpectationFailure> {
         if !matches!(
             answer.error.as_deref(),
@@ -240,7 +247,7 @@ impl BindingDriver {
         }
         let now = self.screen(fill.ask).await;
         let e = focus_not_taken::refused(VERB, &fill.field, answer, now.as_ref());
-        Some(not_focused(e))
+        Some(not_focused(e, on))
     }
 
     fn read(

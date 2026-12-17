@@ -51,6 +51,15 @@ pub(crate) fn sent(asked: &Asked) -> (usize, usize, usize) {
     (n("/clear-text"), n("/input-text"), n("/fill"))
 }
 
+/// Android types nothing while no field holds the focus, whoever asks.
+fn advises_on_android(e: &BindingFailure) {
+    let hint = e.hint.as_deref().expect("a focus refusal says what to do");
+    assert_eq!(
+        hint,
+        "check that nothing covers the field and that it is editable"
+    );
+}
+
 fn advises_a_binding(e: &BindingFailure) {
     let hint = e.hint.as_deref().expect("a focus refusal says what to do");
     assert!(hint.contains("tap it and call inputText"), "{hint}");
@@ -204,7 +213,7 @@ async fn an_android_clear_that_stopped_types_nothing() {
         assert_eq!(e.code, code, "{clear}: {}", e.message);
         assert!(e.message.contains(says), "{clear}: {}", e.message);
         if code == FailureCode::ElementNotFound {
-            advises_a_binding(&e);
+            advises_on_android(&e);
         }
         assert_eq!(sent(&asked), (1, 0, 0), "{clear}");
     }
@@ -261,7 +270,7 @@ async fn typing_refused_after_an_android_clear_says_the_field_was_emptied() {
         assert!(e.message.contains(emptied), "{}", e.message);
         // the hint sends the reader to the elements on the screen
         assert!(e.message.contains("stored-value-marker"), "{}", e.message);
-        advises_a_binding(&e);
+        advises_on_android(&e);
         assert_eq!(sent(&asked), (1, 1, 0));
     }
 }

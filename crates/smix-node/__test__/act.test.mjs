@@ -176,7 +176,7 @@ test('a refused fill rejects with its code and a hint, and an empty id sends not
     assert.strictEqual(asked.length, 0)
     await assert.rejects(d.fill('hello', 'email'), {
       code: 'ELEMENT_NOT_FOUND',
-      hint: /tap it and call inputText/,
+      hint: 'check that nothing covers the field and that it is editable',
     })
   })
 })
