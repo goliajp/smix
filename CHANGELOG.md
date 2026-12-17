@@ -1125,14 +1125,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `ok`, `verified` and `why` in the structured result. A tap is verified by
   the check of where it landed (in a fallback chain, on the layer that
   answered), a fill by the field's value read from the tree (`why` gives
-  character counts, never the text; a field that reads back its placeholder
-  is an empty one), a scroll by the look that found the element wholly in
-  view, a launch and a stop by the simulator's list of running apps,
-  `smix_use` by the runner's port answering `/health`, and `smix_release`
-  by that port refusing a connection — a read that timed out or answered
-  another status verifies neither, and a release with nothing bound is
-  `verified: false`. `smix_swipe` and `smix_drag` are always
-  `verified: false`, with the reason `smix swipe` and `smix drag` give;
+  character counts, never the text; a value equal to the placeholder cannot
+  be told from the placeholder, so that fill is not verified), a scroll by
+  the look that found the element wholly in view, a launch and a stop by
+  the simulator's list of running apps, `smix_use` by the runner's port
+  answering `/health`, and `smix_release` by that port refusing a
+  connection — a read that timed out or answered another status verifies
+  neither, and a release with nothing bound is `verified: false`.
+  `smix_swipe` and `smix_drag` are always `verified: false`, with
+  the reason `smix swipe` and `smix drag` give;
   `smix_press_key` is verified by the focused element being another one
   after the key where the runner reports the keyboard state, and gives
   `smix press-key`'s reason otherwise; `smix_long_press` is always
@@ -2120,12 +2121,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **Fills read the field before clearing and typing.** On iOS,
   clear-first could type on top of text the delete keys left, and a
   clear could report success without reading the field. A fill no
-  longer mistakes text already there for a rewrite. On Android, a
-  failed final check now keeps what the field read.
+  longer mistakes text already there for a rewrite. On iOS 27.0 a field
+  emptied by the delete keys gives no value, and two such reads in a row
+  are taken as empty. On Android, a failed final check now keeps what the
+  field read.
 - **A named fill or clear checks where the tap put focus.** A selector
   that matched only an element that takes no text could type into
   whichever field had focus. Android clear could tap a heading with
-  the field's words and clear whatever held focus.
+  the field's words and clear whatever held focus. When the runner sees
+  no focus to judge, an iOS fill with a keyboard up and a clear on either
+  platform still send their keys, to whichever field holds the focus.
 
 - **Android `runner up --app` (`--bundle` in 26) did not start an app whose
   applicationId differs from its namespace.** The launcher class of such an app lies

@@ -2602,7 +2602,11 @@ already have: `tapOn` it, then the scalar form.
 - A named fill waits when the runner sees keyboard focus outside the
   tapped element, its descendants and its bounds. After 6 s it fails
   with `ELEMENT_NOT_FOUND` before any key and says where the focus was.
-  If the runner could not judge the focus, the result says so.
+  When the runner cannot judge the focus, or with
+  `--force-key-events`, keys may be sent unchecked and go to whichever
+  field holds the focus. Without `--force-key-events`, a result that
+  gives a reading says in `focusJudged` when the text was typed without
+  that check.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -3500,17 +3504,21 @@ value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
 message shows what a plain field read or the length of a masking field.
 On Android, supplying the expected reading disables the per-chunk
 checks. Keys dropped by a keyboard that has just started after a clear
-are never sent again and can leave a field that fails this check.
+are never sent again, and the fill then fails this check: on API 36,
+into a field that held text and with a keyboard that had just started,
+5 of 5 fills with `--reads` lost their first characters and failed, and
+5 of 5 without it landed.
 
 For `fill`, `verified: false` means there was no judgeable reading. The
 field may supply no value, leave the screen or lose focus. If it is
 still changing after 3 s, the result gives the last two readings. An
-older runner gives a warning and leaves the readings unknown. An empty
-iOS field reads its placeholder, so text equal to the placeholder
-cannot be told from nothing typed. Type other text or read the field
-yourself. On iOS, a field without an accessibility identifier is
-identified by type and frame, marked `identifiedBy: "typeAndFrame"`
-with low confidence. Android reads the editable node and reports
+older runner gives a warning and leaves the readings unknown. On iOS the
+runner cannot tell a value equal to the placeholder from the
+placeholder, so text equal to it cannot be told from nothing typed. Type
+other text or read the field yourself. On iOS, a field without an
+accessibility identifier is identified by type and frame, marked
+`identifiedBy: "typeAndFrame"` with low confidence; while the field is
+cleared, by type alone. Android reads the editable node and reports
 `identifiedBy: "node"`.
 
 A named fill tells the runner what it tapped. The runner accepts
@@ -7069,8 +7077,10 @@ it was looked for.
 A named fill or clear also fails with this code if the runner found
 and tapped the target but saw keyboard focus outside it for 6 s. It
 sends no typing or delete keys. Check the focus named in the error
-and select the input field itself. The runner also refuses when there
-is no editable focus for the operation.
+and select the input field itself. The check needs a focus the
+runner can judge, and is not made with `--force-key-events`. Where it
+is not made, a fill or a clear may still send its keys, and they go to
+whichever field holds the focus when they arrive.
 
 **Common causes**:
 1. Typo in the testid/text
@@ -9449,14 +9459,16 @@ Header: `Input-Dispatch-Mode`
 Response, one of these bodies, all `200`:
 
 - `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength?, heldLength, focusJudged?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart; `beforeLength` when the field had a value before the keys
-- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text, which an empty field reads too)
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
 - `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; `beforeLength` when the field had a value before the keys
-- `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`, the field held a value before the clear and gave none after it; nothing was typed
+- `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`: the field held text before the clear, and the last read, `clearBoundMs` after the first clear ended, was of another element, of none, or of a field that gave no value and was not read so twice in a row as a text input; nothing was typed. A field whose identifier changes when it empties ends here
 - `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, waitedMs, saw }`: nothing was cleared or typed
+
+After a clear, the same field is the one with the first read's identifier; without an identifier it is any focused element without one and of the same type, so two such fields are not told apart. On iOS 27.0 an emptied field gives no value; two such reads in a row of a text input are taken as empty. If the field kept text it did not give: a fill answers `matched` though nothing was typed when the kept text equals the text wanted, and a secure fill answers `matched` when only the lengths agree, so its content can be wrong.
 
 `readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000. `readIntervalMs` is a whole number from 1 to 1000 on `/fill`, `/clear` and `/input-text`; anything else is answered `400 { ok: false, error: "bad_request", reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000" }`.
 
-`tapped` names the element the caller tapped: the runner types only when the keyboard focus is in it, under it or drawn inside it, and answers `focus_not_in_target`, before any key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` says what was judged: `in` (the focus was in what was tapped), `noFocusSeen` (no element held the keyboard focus), `tappedNotSeen` (what was tapped was not in the runner's view of the screen); it is absent when the request carried no `tapped`. `tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`. A `tapped` that names neither key is answered with the reason `tapped names no identifier and no label`, and one with an empty `identifier` or `label` with `tapped.identifier is empty` or `tapped.label is empty`.
+`tapped` names the element the caller tapped: the runner looks for the keyboard focus before any key. It types when the focus is in that element, under it or drawn inside it, and answers `focus_not_in_target`, before any key, when it saw the focus elsewhere for `focusBoundMs`. When it could not judge the focus (`noFocusSeen`, `tappedNotSeen`) it sends the keys unchecked, and they go to whichever field holds the focus when they arrive; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` says what was judged: `in` (the focus was in what was tapped), `noFocusSeen` (no element held the keyboard focus), `tappedNotSeen` (what was tapped was not in the runner's view of the screen); it is absent when the request carried no `tapped`. `tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`. A `tapped` that names neither key is answered with the reason `tapped names no identifier and no label`, and one with an empty `identifier` or `label` with `tapped.identifier is empty` or `tapped.label is empty`.
 
 POST /input-text on iOS types into the focused element without clearing and answers with the same bodies (no `stages`); it takes the same `reads`, `secret`, `readIntervalMs`, `readBoundMs`, `tapped` and `focusBoundMs`.
 
@@ -9504,12 +9516,12 @@ it) and type with no selector, the scalar `inputText: "…"`.
 Body: `{ selector: Selector | "_focused_", include?: IncludeScope, secret?: bool, readIntervalMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
 Response, one of these bodies, all `200`:
 
-- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy, beforeLength, heldLength: 0, clears, focusJudged?, stages }`: the field was read empty (`clears` 0 when it already was)
-- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause: "no_value" | "field_left" | "read_failed", saw, clears, beforeLength?, focusJudged? }`: the delete keys were sent and the field gives no value to read
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy, beforeLength, heldLength: 0, clears, focusJudged?, stages }`: the field was read empty; `clears` is the number of delete runs sent, 0 when it already read `""`. Empty is `""`, the placeholder's text, or, on a text input that gave text before the deletes, no value at two reads in a row. The last form rests on those two reads alone: a field that gives no value while it still holds text is reported cleared
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause: "no_value" | "field_left" | "read_failed", saw, masked?, clears, beforeLength?, focusJudged? }`: the field was not read empty. `no_value`: it gave no value before the keys and 4 deletes were sent. `field_left`: no element held the focus. `read_failed`: when the bound passed the read was of another element, or of a field that gave no value and was not read so twice in a row as a text input. `masked` and `beforeLength` are present when the field gave a value before the clear
 - `field_not_empty` — as for `/fill`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`)
 - `focus_not_in_target` — as for `/fill`: nothing was deleted
 
-`tapped` and `focusBoundMs` are what they are for `/fill`: the runner deletes only when the keyboard focus is in what was tapped, under it or drawn inside it, and answers `focus_not_in_target`, before any delete key, when it saw the focus elsewhere for `focusBoundMs`; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` is written as for `/fill`.
+`tapped` and `focusBoundMs` are what they are for `/fill`: the runner deletes when the keyboard focus is in what was tapped, under it or drawn inside it, and answers `focus_not_in_target`, before any delete key, when it saw the focus elsewhere for `focusBoundMs`. When it could not judge the focus it sends the delete keys unchecked, to whichever field holds the focus when they arrive; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` is written as for `/fill`.
 
 A selector that names a field clears the typable element it matches;
 when nothing typable matches, the runner answers `404 { ok: false,
@@ -9589,8 +9601,9 @@ and a key inside it the runner does not know is ignored. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
-With tapped, the runner clears only when the focused field is the element named,
-inside it or drawn inside it; focusRect is used only when no element on screen carries what tapped names, and
+With tapped, the runner clears a focused field when it is the element named,
+inside it or drawn inside it. When it finds no focused field, the delete keys are
+sent all the same, unchecked. focusRect is used only when no element on screen carries what tapped names, and
 for a caller that sends no tapped.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen

@@ -334,17 +334,21 @@ value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
 message shows what a plain field read or the length of a masking field.
 On Android, supplying the expected reading disables the per-chunk
 checks. Keys dropped by a keyboard that has just started after a clear
-are never sent again and can leave a field that fails this check.
+are never sent again, and the fill then fails this check: on API 36,
+into a field that held text and with a keyboard that had just started,
+5 of 5 fills with `--reads` lost their first characters and failed, and
+5 of 5 without it landed.
 
 For `fill`, `verified: false` means there was no judgeable reading. The
 field may supply no value, leave the screen or lose focus. If it is
 still changing after 3 s, the result gives the last two readings. An
-older runner gives a warning and leaves the readings unknown. An empty
-iOS field reads its placeholder, so text equal to the placeholder
-cannot be told from nothing typed. Type other text or read the field
-yourself. On iOS, a field without an accessibility identifier is
-identified by type and frame, marked `identifiedBy: "typeAndFrame"`
-with low confidence. Android reads the editable node and reports
+older runner gives a warning and leaves the readings unknown. On iOS the
+runner cannot tell a value equal to the placeholder from the
+placeholder, so text equal to it cannot be told from nothing typed. Type
+other text or read the field yourself. On iOS, a field without an
+accessibility identifier is identified by type and frame, marked
+`identifiedBy: "typeAndFrame"` with low confidence; while the field is
+cleared, by type alone. Android reads the editable node and reports
 `identifiedBy: "node"`.
 
 A named fill tells the runner what it tapped. The runner accepts

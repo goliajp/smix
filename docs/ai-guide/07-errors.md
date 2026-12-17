@@ -135,8 +135,10 @@ it was looked for.
 A named fill or clear also fails with this code if the runner found
 and tapped the target but saw keyboard focus outside it for 6 s. It
 sends no typing or delete keys. Check the focus named in the error
-and select the input field itself. The runner also refuses when there
-is no editable focus for the operation.
+and select the input field itself. The check needs a focus the
+runner can judge, and is not made with `--force-key-events`. Where it
+is not made, a fill or a clear may still send its keys, and they go to
+whichever field holds the focus when they arrive.
 
 **Common causes**:
 1. Typo in the testid/text

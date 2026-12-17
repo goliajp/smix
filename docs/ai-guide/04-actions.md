@@ -350,7 +350,11 @@ already have: `tapOn` it, then the scalar form.
 - A named fill waits when the runner sees keyboard focus outside the
   tapped element, its descendants and its bounds. After 6 s it fails
   with `ELEMENT_NOT_FOUND` before any key and says where the focus was.
-  If the runner could not judge the focus, the result says so.
+  When the runner cannot judge the focus, or with
+  `--force-key-events`, keys may be sent unchecked and go to whichever
+  field holds the focus. Without `--force-key-events`, a result that
+  gives a reading says in `focusJudged` when the text was typed without
+  that check.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
