@@ -22,6 +22,7 @@
 NO_HEALTH_LINES=(
   'tap id:fixture_submit --device @AVD@'
   'fill id:fixture_input --text typed --device @AVD@'
+  'clear id:fixture_input --device @AVD@'
   'press-key enter --device @AVD@'
   'scroll id:fixture_submit --direction down --device @AVD@'
   'pinch point:50%,50% --from 1 --to 2 --device @AVD@'
@@ -88,14 +89,14 @@ PY
 # an emulator does not go to the runner first: `sim screenshot` takes the
 # picture with the device's own screencap and never asks the runner, and
 # `sim orientation` turns the emulator itself before it sends the runner its
-# turn. They stay in the 26, read apart (these measurement files name no raw
+# turn. They stay in the 27, read apart (these measurement files name no raw
 # bridge call, not even in a comment: a text check counts the word)
 route_of() {
   case "$1" in "sim screenshot "* | "sim orientation "*) printf ' route=not-runner' ;; esac
 }
 
 # measure_m1_a_b: a real port forward to the runner's device port with no
-# runner behind it; ten bare connections, then the 26 command lines
+# runner behind it; ten bare connections, then the 27 command lines
 measure_m1_a_b() {
   local port i line n=0 r c
   port="$(free_port)"

@@ -44,7 +44,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Fails when the field, read after typing, holds other text than was typed at two reads in a row: the error says what a plain field reads, and only the length for a field that masks or when secret is true. reads names what a field that rewrites its input will hold. verified: false means the field could not be read, not that it is wrong. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Fails when the field, read after typing, holds other text than was typed at two reads in a row: the error says what a plain field reads, and only the length for a field that masks or when secret is true. reads names what a field that rewrites its input will hold. verified: false means the field could not be read, not that it is wrong. forceKeyEvents sends the keys even when the focus is not seen in the field; they can then go to another field, and the old text may remain. Needs smix_use, then the session smix_launch_app opens.")
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -81,7 +81,7 @@ impl SmixMcpService {
         let ask = smix_sdk::TypedAsk {
             reads: params.reads,
             secret: params.secret.unwrap_or_default(),
-            ..Default::default()
+            key_events: params.force_key_events,
         };
         let read = bounded::fill(&app, &sel, &params.text, &ask, look)
             .await

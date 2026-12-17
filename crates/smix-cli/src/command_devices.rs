@@ -113,6 +113,7 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::Find(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::WaitFor(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Fill(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Clear(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::PressKey(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Scroll(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Tree(a) => runner_on(a.device.as_ref(), a.port, a.platform),
@@ -438,7 +439,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 78, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 79, "leaf commands that take a device");
     }
 
     #[test]

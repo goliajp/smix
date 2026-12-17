@@ -123,7 +123,7 @@ pub(super) fn each_is_exit_6_at<P: AsRef<OsStr>>(tag: &str, at: impl Fn() -> P +
 #[test]
 fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
     let walked = each_is_exit_6_at("no-runner", super::nobody_listens::nobody_listens);
-    assert_eq!(walked, 18);
+    assert_eq!(walked, 19);
 }
 
 /// A runner that answers and refuses is not a runner that did not answer.

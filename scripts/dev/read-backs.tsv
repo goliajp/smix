@@ -13,6 +13,7 @@ crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(sta
 crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	A device button or back pressed as a key has no read-back, with or without a keyboard state.
 crates/smix-cli/src/act/commands.rs	unread	R	-	-	Verified::from(Unverified::still_changing(why, older, newer))	The field kept changing until the bound and both readings are reported.
 crates/smix-cli/src/act/commands.rs	unread	R	-	-	None => Verified::unread(why),	The runner did not obtain a judgeable field reading and explains why.
+crates/smix-cli/src/act/clear.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Verified::unread(why),	The runner did not obtain a judgeable reading of the emptied field and explains why.
 crates/smix-cli/src/act/popups.rs	differs	D	device	ReadValue::flag(true)	verified = Verified::differs(smix_error::Cause::Device, ReadValue::flag(true), why);	The popup was read gone after the press and was listed again within 0.5 s.
 crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	The landing check found a missed target, accepted under the explicit warning switch.
 crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	The landing check could not establish where the touch landed.

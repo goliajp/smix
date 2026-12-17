@@ -28,8 +28,11 @@ use std::time::Duration;
 
 use crate::runner_target::runner_client;
 
+mod clear;
 mod commands;
 mod error;
+pub use clear::cmd_clear;
+use clear::field_named;
 pub use commands::*;
 pub use error::ActError;
 mod keyboard_left;

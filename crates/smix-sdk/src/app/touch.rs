@@ -1,6 +1,6 @@
 use crate::set_text::without_typed_secret;
 use crate::*;
-use smix_driver::{Cleared, TypedAsk, TypedRead};
+use smix_driver::{TypedAsk, TypedRead};
 
 mod ocr;
 mod swipe_from;
@@ -140,19 +140,6 @@ impl App {
             (Err(e), false) => Err(focused_fill_refusal(e)),
             (other, _) => other,
         }
-    }
-
-    /// Clear the field `selector` names, looked for for `look_for` (zero is
-    /// one look), or the focused one, which is not looked for: what it held
-    /// before, and whether it read empty after.
-    pub async fn clear(
-        &self,
-        selector: &Selector,
-        look_for: Duration,
-    ) -> Result<Cleared, ExpectationFailure> {
-        self.driving()?
-            .clear(selector, &TypedAsk::default(), None, look_for)
-            .await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

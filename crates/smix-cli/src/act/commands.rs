@@ -189,30 +189,7 @@ pub async fn cmd_fill(
     platform: Platform,
     set: bool,
 ) -> Result<(), ActError> {
-    let selector = if selector_str == "focused" {
-        Selector::Focused {
-            focused: smix_selector::True(true),
-        }
-    } else {
-        parse_selector(&selector_str)
-            .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?
-    };
-    if ocr_needle(&selector).is_some() {
-        return Err(ActError::BadSelector(
-            selector_str.clone(),
-            "an OCR hit is a text frame on the screen, not a field with a value — find it with `smix find ocrText:…` or tap it, then act on \
-             what the tap put on screen"
-                .into(),
-        ));
-    }
-    if matches!(selector, Selector::Point { .. }) {
-        return Err(ActError::BadSelector(
-            selector_str.clone(),
-            "a point names a place, not an element, so there is nothing here to \
-             fill. Only `smix tap` takes one"
-                .into(),
-        ));
-    }
+    let selector = field_named(&selector_str, "fill")?;
     let d = driver_for(platform, port);
     // Same rule as the SDK: a named field is replaced, the focused one
     // is typed into. See `App::fill`.
@@ -240,7 +217,7 @@ pub async fn cmd_fill(
                 e = e.without_secret(reads);
             }
         }
-        fill_failure(e)
+        fill_failure(e, platform)
     })?;
     let how = if set {
         ", set without the keyboard"
@@ -289,7 +266,8 @@ fn print_fill(read: &TypedRead) {
     result.after_read(read.after()).print();
 }
 
-fn fill_failure(failure: ExpectationFailure) -> ActError {
+pub(super) fn fill_failure(failure: ExpectationFailure, platform: Platform) -> ActError {
+    let failure = smix_sdk::key_events_hint(failure, platform, "pass --force-key-events");
     let Some(read) = failure.typed.as_ref() else {
         return ActError::line(failure);
     };

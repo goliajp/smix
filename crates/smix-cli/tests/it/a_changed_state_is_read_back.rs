@@ -28,7 +28,8 @@ use changes::{ALL, Readback, Row};
 
 /// The commands of the act family: the ones that touch, type and gesture
 /// through a runner.
-const ACT: [&str; 13] = [
+const ACT: [&str; 14] = [
+    "clear",
     "drag",
     "fill",
     "hide-keyboard",
@@ -50,9 +51,9 @@ const HANDS_THROUGH: &str = "sim exec";
 
 #[test]
 fn the_table_names_every_command_that_changes_state_once() {
-    assert_eq!(ALL.len(), 72, "commands that change state");
+    assert_eq!(ALL.len(), 73, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 44, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 45, "read back");
     assert_eq!(
         count(|r| matches!(r, Readback::ReadAt(_))),
         6,
@@ -144,7 +145,7 @@ fn said_missing(rows: &[&Row]) -> String {
 fn every_command_that_changes_state_prints_through_the_one_result_type() {
     let missing = not_printing();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
-    assert_eq!(ALL.len() - missing.len(), 72);
+    assert_eq!(ALL.len() - missing.len(), 73);
 }
 
 #[test]
@@ -153,7 +154,7 @@ fn the_act_family_prints_through_the_one_result_type() {
         .iter()
         .filter(|verb| ALL.iter().any(|row| row.verb == **verb))
         .count();
-    assert_eq!(listed, 13, "act commands in the table");
+    assert_eq!(listed, 14, "act commands in the table");
     let missing: Vec<&Row> = not_printing()
         .into_iter()
         .filter(|row| ACT.contains(&row.verb))

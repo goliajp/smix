@@ -94,6 +94,7 @@ pub(super) fn line_for(dispatched: &str) -> Option<&'static [&'static str]> {
             "--platform",
             "android",
         ],
+        "clear" => &["clear", "id:name", "--platform", "android"],
         "press_key" => &["press-key", "enter", "--platform", "android"],
         "scroll" => &[
             "scroll",
@@ -152,7 +153,7 @@ pub(super) fn dispatched_by(family: &str) -> Vec<String> {
 #[test]
 fn every_act_command_a_runner_refuses_says_code_message_and_cause() {
     let names = dispatched();
-    assert_eq!(names.len(), 14, "{names:?}");
+    assert_eq!(names.len(), 15, "{names:?}");
     let mut lines: Vec<&[&str]> = names.iter().filter_map(|n| line_for(n)).collect();
     // dispatched with the commands that read the screen, and it presses
     lines.push(&["system-popup-action", "popup-1", "button-1"]);
@@ -165,7 +166,7 @@ fn every_act_command_a_runner_refuses_says_code_message_and_cause() {
             "{args:?} failed before it asked its runner anything: {said}"
         );
     });
-    assert_eq!(walked.len(), 13);
+    assert_eq!(walked.len(), 14);
 }
 
 fn tree_with_keyboard() -> Answer {

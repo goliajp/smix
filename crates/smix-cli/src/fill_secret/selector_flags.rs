@@ -7,7 +7,15 @@
 //! selector grammar: each becomes the `kind:value` it stands for.
 
 /// The verbs that take one selector, and the flags that name one.
-const VERBS: &[&str] = &["tap", "find", "wait-for", "fill", "scroll", "long-press"];
+const VERBS: &[&str] = &[
+    "tap",
+    "find",
+    "wait-for",
+    "fill",
+    "clear",
+    "scroll",
+    "long-press",
+];
 const FLAGS: &[(&str, &str)] = &[
     ("--id", "id"),
     ("--text", "text"),
@@ -128,6 +136,10 @@ mod tests {
         assert_eq!(
             rewrite(argv("smix wait-for --role button --timeout-ms 5000")).unwrap(),
             argv("smix wait-for role:button --timeout-ms 5000")
+        );
+        assert_eq!(
+            rewrite(argv("smix clear --text OK")).unwrap(),
+            argv("smix clear text:OK")
         );
     }
 

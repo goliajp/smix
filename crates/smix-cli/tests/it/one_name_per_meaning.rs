@@ -147,7 +147,7 @@ fn the_binary_offers_exactly_the_leaf_commands_27_has() {
     // 26 had 107: nine of them are gone, and the two `authoring` ones in
     // the list above came back under new names
     assert_eq!(GONE.len(), 11);
-    assert_eq!(leaves.len(), 99, "leaf commands: {names:?}");
+    assert_eq!(leaves.len(), 100, "leaf commands: {names:?}");
     for there in ["authoring capture-taps", "authoring sample-tree"] {
         assert!(
             names.iter().any(|n| n == there),
@@ -213,7 +213,7 @@ fn every_runner_port_reads_the_same_variable() {
             }
         }
     }
-    assert_eq!(seen, 37, "commands with --runner-port");
+    assert_eq!(seen, 38, "commands with --runner-port");
     assert!(
         unbound.is_empty(),
         "--runner-port and SMIX_RUNNER_PORT disagree on: {unbound:?}"

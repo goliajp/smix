@@ -47,7 +47,7 @@ fn named(names: &[&str]) -> Vec<String> {
 /// it, and how many times the file resolves one.
 fn placed(file: &str) -> (Vec<String>, Runner, usize) {
     match file {
-        "cmd/act.rs" => (typed("act"), Runner::Through, 14),
+        "cmd/act.rs" => (typed("act"), Runner::Through, 15),
         // `tree` resolves in three places, the other three in one they share
         "cmd/screen.rs" => (typed("screen"), Runner::Through, 5),
         "cmd/authoring.rs" => (
@@ -227,9 +227,9 @@ fn every_command_that_resolves_a_runner_port_is_in_one_of_four_counted_lists() {
             .collect()
     };
     // the act family and the screen family, read from their dispatch files
-    assert_eq!(typed("act").len(), 14);
+    assert_eq!(typed("act").len(), 15);
     assert_eq!(typed("screen").len(), 4);
-    assert_eq!(of(Runner::Through).len(), 27, "{:?}", of(Runner::Through));
+    assert_eq!(of(Runner::Through).len(), 28, "{:?}", of(Runner::Through));
     // seven that resolve a port, and `runner up`, `runner down`, `runner forward`
     assert_eq!(of(Runner::Runs).len(), 10, "{:?}", of(Runner::Runs));
     assert_eq!(
@@ -259,6 +259,6 @@ fn every_command_that_resolves_a_runner_port_is_in_one_of_four_counted_lists() {
         );
         exist += 1;
     }
-    assert_eq!(exist, 43);
+    assert_eq!(exist, 44);
     std::fs::remove_dir_all(&m).unwrap();
 }

@@ -133,9 +133,9 @@ mod error;
 mod sim_guard;
 
 pub(crate) use args::{
-    AuthoringAction, CapsuleAction, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs, PressKeyArgs,
-    RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs, WaitForArgs,
-    parse_kv_pair, parse_on_off,
+    AuthoringAction, CapsuleAction, ClearArgs, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs,
+    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs,
+    WaitForArgs, parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
 use cmd::yaml::cmd_annotate;
@@ -251,6 +251,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::Find(args) => return cmd::act::find(args).await,
         Cmd::WaitFor(args) => return cmd::act::wait_for(args).await,
         Cmd::Fill(args) => return cmd::act::fill(args).await,
+        Cmd::Clear(args) => return cmd::act::clear(args).await,
         Cmd::PressKey(args) => return cmd::act::press_key(args).await,
         Cmd::Scroll(args) => return cmd::act::scroll(args).await,
         Cmd::Pinch(args) => return cmd::act::pinch(args).await,

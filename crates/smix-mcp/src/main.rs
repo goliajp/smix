@@ -107,6 +107,10 @@ struct FillParams {
     reads: Option<String>,
     /// The text is a secret: results and errors give lengths only, never what the field reads.
     secret: Option<bool>,
+    /// Send the keys even when the keyboard focus is not seen in the field: they can then go to
+    /// another field, and old text may remain. For this call only.
+    #[serde(default)]
+    force_key_events: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

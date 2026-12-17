@@ -2,6 +2,7 @@
 
 use super::{Failed, Look};
 use serde_json::{Map, Value, json};
+use smix_driver::Platform;
 use smix_sdk::{App, ExpectationFailure, Selector, TypedAsk, TypedRead};
 use std::time::Instant;
 
@@ -26,26 +27,37 @@ pub async fn fill(
         } else {
             e
         };
-        match error_data(&e) {
-            Some(data) => Failed {
+        let e = smix_sdk::key_events_hint(e, Platform::Ios, "set forceKeyEvents");
+        match (error_data(&e), e.typed.is_some()) {
+            (Some(data), true) => Failed {
                 code: rmcp::model::ErrorCode::INTERNAL_ERROR,
                 said: e.message,
                 looked: None,
                 chain: None,
                 typed: Some(data),
             },
-            None => Failed::not_there(e, bound, start.elapsed()),
+            (data, _) => Failed {
+                typed: data,
+                ..Failed::not_there(e, bound, start.elapsed())
+            },
         }
     })
 }
 
+/// What a failed fill says beside its message: what the field read, or
+/// where the focus was when the runner refused to type.
 fn error_data(e: &ExpectationFailure) -> Option<Map<String, Value>> {
-    let read = e.typed.as_ref()?;
     let mut data = Map::from_iter([
         ("ok".into(), json!(false)),
         ("verb".into(), json!("smix_fill")),
         ("cause".into(), json!(e.cause)),
         ("code".into(), json!(e.code)),
+    ]);
+    let Some(read) = e.typed.as_ref() else {
+        data.insert("focus".into(), json!(e.focus.as_ref()?));
+        return Some(data);
+    };
+    data.extend([
         ("readOutcome".into(), json!(read.read_outcome())),
         ("before".into(), json!(read.before())),
         ("after".into(), json!(read.remains().or(read.after()))),

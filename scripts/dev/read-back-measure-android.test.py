@@ -153,8 +153,8 @@ def stops_answering() -> None:
     a = len(re.findall(r"^MEASURE M1-a round=", out, re.M))
     b = len(re.findall(r"^MEASURE M1-b line=\d+ exit=1 .* said=no-object", out, re.M))
     got = [l for l in out.splitlines() if l.startswith("MEASURE-TALLY ") or l.startswith("tally-rc=")]
-    assert (a, b) == (10, 26) and got == [
-        "MEASURE-TALLY kind=k started=36 counted=10 not_counted=26 unjudged=0", "tally-rc=0"], (a, b, got, out[-1500:])
+    assert (a, b) == (10, 27) and got == [
+        "MEASURE-TALLY kind=k started=37 counted=10 not_counted=27 unjudged=0", "tally-rc=0"], (a, b, got, out[-1500:])
     # dies: the tap goes silent after the two controls; every offset is not counted, and none counted is 77
     out, _, _ = drive(f'export MUTE=tap\n{MUTE_AFTER_CONTROL}measure_m1_c' + tally, "relaunching")
     n = len(re.findall(r"^MEASURE M1-c offset=\d+ms exit=1 ", out, re.M))
@@ -241,7 +241,7 @@ def main() -> int:
 
     out, calls, _ = drive("measure_m1_a_b", "relaunching")
     lines = re.findall(r"^MEASURE M1-b line=\d+ exit=\S+( route=not-runner)? command=\"([^\"]*)\"", out, re.M)
-    assert len(lines) == 26 and "MEASURE M1-b lines=26" in out, out
+    assert len(lines) == 27 and "MEASURE M1-b lines=27" in out, out
     apart = sorted(cmd.split(" --")[0] for tag, cmd in lines if tag)
     assert apart == ["sim orientation landscape", "sim screenshot"], apart
     assert len(re.findall(r"^MEASURE M1-a round=\d+ ", out, re.M)) == 10, out

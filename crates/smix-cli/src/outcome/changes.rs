@@ -186,6 +186,7 @@ changes! {
     CAPSULE_DOWN = Read("capsule down");
     CAPSULE_UP = Read("capsule up");
     CLEANUP = Read("cleanup");
+    CLEAR = Read("clear");
     DOWN = Read("down");
     DRAG = Unread("drag", smix_input::unread::DRAG);
     FILL = Read("fill");

@@ -1,5 +1,6 @@
 //! The act family: touch, type and gesture on the device through its runner.
 
+use crate::ClearArgs;
 use crate::CliError;
 use crate::FillArgs;
 use crate::FindArgs;
@@ -94,6 +95,7 @@ pub(crate) async fn fill(
         reads,
         reads_env,
         set_text,
+        force_key_events,
         port,
         device,
         platform,
@@ -111,9 +113,29 @@ pub(crate) async fn fill(
     let ask = smix_sdk::TypedAsk {
         reads,
         secret,
-        ..Default::default()
+        key_events: force_key_events,
     };
     act::cmd_fill(selector, text, ask, p, plat, set_text)
+        .await
+        .map_err(CliError::from)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn clear(
+    ClearArgs {
+        selector,
+        force_key_events,
+        port,
+        device,
+        platform,
+    }: ClearArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    let ask = smix_sdk::TypedAsk {
+        key_events: force_key_events,
+        ..Default::default()
+    };
+    act::cmd_clear(selector, ask, p, plat)
         .await
         .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)

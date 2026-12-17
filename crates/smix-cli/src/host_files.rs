@@ -94,6 +94,7 @@ pub(crate) fn of(cmd: &Cmd) -> Vec<File<'_>> {
         | Cmd::Find { .. }
         | Cmd::WaitFor { .. }
         | Cmd::Fill { .. }
+        | Cmd::Clear { .. }
         | Cmd::PressKey { .. }
         | Cmd::Swipe(_)
         | Cmd::Pinch(_)

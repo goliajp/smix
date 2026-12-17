@@ -132,7 +132,7 @@ fn a_port_that_takes_the_connection_and_never_answers_is_exit_6_from_every_comma
         takes_the_connection_and_never_answers,
     );
     // the commands that send their first request without asking `/health`
-    assert_eq!(walked, 18);
+    assert_eq!(walked, 19);
 }
 
 /// The calls that ask `/health` before a command's first request, in the
@@ -173,7 +173,7 @@ fn the_other_commands_are_exit_6_too_on_a_port_that_takes_the_connection_and_nev
         (walked.sent, walked.by_name, walked.asks_nothing),
         (9, 2, 5)
     );
-    // with the 18 walked by name above, 26 command lines send their first
+    // with the 19 walked by name above, 27 command lines send their first
     // request without asking `/health`; the ninth here is `smix run`
     assert_eq!(walked.not_asking_health_first, 8);
 }
@@ -237,7 +237,7 @@ fn measured_lines() -> Vec<String> {
 }
 
 #[test]
-fn the_device_measurement_walks_the_same_26_lines() {
+fn the_device_measurement_walks_the_same_27_lines() {
     use super::a_failure_says_whose_it_is::{
         asks_health_first, files_that_resolve_a_runner_port, lines_that_ask_a_runner,
     };
@@ -246,7 +246,7 @@ fn the_device_measurement_walks_the_same_26_lines() {
         .iter()
         .map(|l| command_name(l))
         .collect();
-    assert_eq!(by_name.len(), 18, "{by_name:?}");
+    assert_eq!(by_name.len(), 19, "{by_name:?}");
     let paths = Paths {
         out: "/out.json",
         baseline: "/baseline.json",
@@ -265,7 +265,7 @@ fn the_device_measurement_walks_the_same_26_lines() {
     }
     assert_eq!(others.len(), 8, "{others:?}");
     let want: std::collections::BTreeSet<String> = by_name.into_iter().chain(others).collect();
-    assert_eq!(want.len(), 26, "two command lines share a name: {want:?}");
+    assert_eq!(want.len(), 27, "two command lines share a name: {want:?}");
 
     let lines = measured_lines();
     let said: Vec<String> = lines
@@ -274,7 +274,7 @@ fn the_device_measurement_walks_the_same_26_lines() {
         .collect();
     assert_eq!(
         said.len(),
-        26,
+        27,
         "the measurement sends {} lines: {said:?}",
         said.len()
     );

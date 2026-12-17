@@ -113,6 +113,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     ) -> Result<RunStepReport, RunError> {
         self.keep_if_masked([text, ask.reads.as_deref()]).await;
         let read = done.map_err(|e| {
+            let e =
+                smix_sdk::key_events_hint(e, self.app.platform(), "run with --force-key-events");
             let e = match text {
                 Some(text) => e.without_typed(text),
                 None => e,

@@ -7,6 +7,7 @@ mod machine;
 mod run;
 mod runner;
 mod sim;
+mod typing;
 mod values;
 pub(crate) use act::*;
 pub(crate) use authoring::*;
@@ -15,6 +16,7 @@ pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
 pub(crate) use sim::*;
+pub(crate) use typing::*;
 pub(crate) use values::{parse_kv_pair, parse_on_off, parse_runner_port};
 
 use crate::crown_cmd;
@@ -237,6 +239,9 @@ pub(crate) enum Cmd {
     /// Type text into the matched field. Equivalent to the flow yaml
     /// `inputText:` verb. Selector shorthand same as `smix tap`.
     Fill(FillArgs),
+    /// Empty the matched field, or the focused one, and read it back.
+    /// Selector shorthand same as `smix fill`.
+    Clear(ClearArgs),
     /// Press a key by name: `return`, `delete`, `back`, `home`,
     /// `volume up`, maestro's `Enter` / `Backspace`, the arrows and the
     /// rest. Case, spaces, `_` and `-` do not matter; an unknown name is

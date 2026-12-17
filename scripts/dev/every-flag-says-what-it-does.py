@@ -55,7 +55,9 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 376 -> 377: `sim revoke-destructive --device`, which device loses the consent
 # 377 -> 379: `fill --reads` and `fill --reads-env` name the expected reading
 # directly or through an environment variable.
-EXPECTED_FIELDS = (379, 4)
+# 379 -> 385: `fill --force-key-events`, and `clear` with its selector, that flag,
+# `--port`, `--device` and `--platform`.
+EXPECTED_FIELDS = (385, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

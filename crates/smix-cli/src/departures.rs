@@ -103,6 +103,7 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
         | Cmd::Find(..)
         | Cmd::WaitFor(..)
         | Cmd::Fill(..)
+        | Cmd::Clear(..)
         | Cmd::PressKey(..)
         | Cmd::Swipe(..)
         | Cmd::Pinch(..)
