@@ -946,7 +946,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 37650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 59557) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 20059) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
@@ -1763,7 +1763,8 @@ public interface SmixDriverInterface {
     suspend fun `openSession`(`bundleId`: kotlin.String, `cancel`: CancelToken?): SmixSession
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -1963,7 +1964,8 @@ open class SmixDriver: Disposable, AutoCloseable, SmixDriverInterface
 
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.

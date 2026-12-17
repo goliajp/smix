@@ -771,7 +771,8 @@ public protocol SmixDriverProtocol: AnyObject, Sendable {
     func openSession(bundleId: String, cancel: CancelToken?) async throws  -> SmixSession
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -903,7 +904,8 @@ open func openSession(bundleId: String, cancel: CancelToken?)async throws  -> Sm
 }
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -1958,7 +1960,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixdriver_open_session() != 37650) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 59557) {
+    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 20059) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_close() != 50364) {
