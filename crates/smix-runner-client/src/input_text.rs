@@ -55,14 +55,6 @@ struct InRect {
     focus_rect: [f64; 4],
 }
 
-#[derive(Serialize)]
-struct AtPoint {
-    #[serde(rename = "focusNx")]
-    focus_nx: f64,
-    #[serde(rename = "focusNy")]
-    focus_ny: f64,
-}
-
 /// Android uses status 500 for a missed chunk with a reading, and for
 /// no focused field before any typing. Keep these two answers distinct.
 fn failed_input(
@@ -192,12 +184,16 @@ impl HttpRunnerClient {
 
     /// `POST /input-text`, naming the field by the box it lies in.
     ///
-    /// The point form ([`Self::input_text_at`]) asks the runner for a
-    /// focused field containing that point, which is wrong whenever the
-    /// caller named the layout around a field rather than the field:
-    /// the wrapper's centre can sit on a label, and requiring the field
-    /// to contain it refused every fill in an app built that way. What
-    /// identifies the field is lying inside what was named.
+    /// [`Self::input_text`] types into whatever holds focus, which is
+    /// ambiguous straight after a focus tap: focus does not move
+    /// synchronously with the tap that moves it, so the runner could
+    /// still find the previously focused field and type there. Measured
+    /// on emulator-5554 — a fill naming one Compose field cleared and
+    /// filled another.
+    ///
+    /// A box and not a point: the caller can name the layout around a
+    /// field, whose centre can sit on a label, so what identifies the
+    /// field is lying inside what was named.
     pub async fn input_text_in(
         &self,
         text: &str,
@@ -215,41 +211,6 @@ impl HttpRunnerClient {
             field,
             bounds,
             AskKeys::of(ask, tapped, bounds.focus),
-            true,
-        )
-        .await
-    }
-
-    /// `POST /input-text`, naming the field by where it was tapped.
-    ///
-    /// [`Self::input_text`] types into whatever holds focus, which is
-    /// ambiguous straight after a focus tap: focus does not move
-    /// synchronously with the tap that moves it, so the runner could
-    /// still find the previously focused field and type there. Measured
-    /// on emulator-5554 — a fill naming one Compose field cleared and
-    /// filled another.
-    ///
-    /// Passing the tap point makes the request say which field it
-    /// means, and the runner waits for focus to reach the field
-    /// containing that point rather than for any field to have it.
-    pub async fn input_text_at(
-        &self,
-        text: &str,
-        nx: f64,
-        ny: f64,
-        ask: &TypedAsk,
-        bounds: &ReadBounds,
-    ) -> Result<TypedAnswer, RunnerTransportError> {
-        let field = AtPoint {
-            focus_nx: nx,
-            focus_ny: ny,
-        };
-        self.post_input_text(
-            text,
-            Method::Type,
-            field,
-            bounds,
-            AskKeys::of(ask, None, bounds.focus),
             true,
         )
         .await
@@ -325,15 +286,14 @@ mod tests {
             method: Method::Type,
             bounds: &ReadBounds::OF_THE_TABLE,
             ask: AskKeys::of(&TypedAsk::default(), None, ReadBounds::OF_THE_TABLE.focus),
-            field: AtPoint {
-                focus_nx: 0.5,
-                focus_ny: 0.25,
+            field: InRect {
+                focus_rect: [0.5, 0.25, 0.2, 0.1],
             },
         })
         .unwrap();
         assert_eq!(
             body,
-            serde_json::json!({"text": "ab", "budgetMs": 15_500, "method": "type", "focusNx": 0.5, "focusNy": 0.25,
+            serde_json::json!({"text": "ab", "budgetMs": 15_500, "method": "type", "focusRect": [0.5, 0.25, 0.2, 0.1],
                 "readIntervalMs": 100, "readBoundMs": 3000, "clearBoundMs": 2000})
         );
     }

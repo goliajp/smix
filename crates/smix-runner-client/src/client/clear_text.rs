@@ -116,6 +116,9 @@ impl HttpRunnerClient {
     }
 
     /// `POST /clear-text`, naming the field by the box it lies in.
+    ///
+    /// The clear that precedes a fill needs the same target as the
+    /// typing, or it empties whichever field happened to hold focus.
     /// See [`Self::input_text_in`].
     pub async fn clear_text_in(
         &self,
@@ -153,33 +156,6 @@ impl HttpRunnerClient {
         #[derive(Serialize)]
         struct Field {}
         self.post_clear_text(Field {}, bounds, AskKeys::of(ask, None, bounds.focus))
-            .await
-    }
-
-    /// `POST /clear-text`, naming the field by where it was tapped.
-    ///
-    /// The clear that precedes a fill needs the same target as the
-    /// typing, or it empties whichever field happened to hold focus.
-    /// See [`Self::input_text_at`].
-    pub async fn clear_text_at(
-        &self,
-        nx: f64,
-        ny: f64,
-        ask: &TypedAsk,
-        bounds: &ReadBounds,
-    ) -> Result<TypedAnswer, RunnerTransportError> {
-        #[derive(Serialize)]
-        struct Field {
-            #[serde(rename = "focusNx")]
-            focus_nx: f64,
-            #[serde(rename = "focusNy")]
-            focus_ny: f64,
-        }
-        let field = Field {
-            focus_nx: nx,
-            focus_ny: ny,
-        };
-        self.post_clear_text(field, bounds, AskKeys::of(ask, None, bounds.focus))
             .await
     }
 }
