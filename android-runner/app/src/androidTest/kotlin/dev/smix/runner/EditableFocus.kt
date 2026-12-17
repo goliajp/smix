@@ -156,8 +156,8 @@ private fun SmixHttpServer.anyFocusedTextNode(): AccessibilityNodeInfo? {
 /// The point only decides anything when there is one: if the caller
 /// aimed at a field and a *different* field has focus, the tap has
 /// not landed yet and typing now would go to the wrong place. If
-/// they aimed at something that is not itself typeable, the point
-/// has nothing to say and whatever took focus is the answer.
+/// nothing typeable lies under the point, the focus is refused, as
+/// for another field.
 private fun SmixHttpServer.editableUnder(focusPx: IntArray): AccessibilityNodeInfo? {
     for (window in instrumentation.automation.windows) {
         val root = window.root ?: continue
