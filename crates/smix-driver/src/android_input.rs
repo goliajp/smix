@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use smix_error::FailureCode;
 use smix_runner_client::typed_answer::{NO_FOCUSED_FIELD, TypedAnswer};
-use smix_runner_client::{IncludeScope, RunnerTransportError};
+use smix_runner_client::{IncludeScope, RunnerTransportError, input_text_fits};
 use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::android::AndroidDriver;
 use crate::android_field_tap::AndroidFieldTap;
-use crate::cleared_first::ClearedFirst;
+use crate::cleared_first::{ClearedFirst, carried};
 use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
 use crate::focus_not_taken;
@@ -61,28 +61,29 @@ impl AndroidDriver {
     ) -> Result<TypedRead, ExpectationFailure> {
         let verb = how.entry.verb();
         let field = FieldSelection::new(selector, include);
+        let typing = format!("{verb}: input_text failed");
+        if how.clear_first {
+            // once the clear is sent, what the field held is gone
+            self.told(&typing, input_text_fits(text, &TYPED, None))
+                .await?;
+        }
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(&field, text, how).await;
         }
         let at = self.tap_text_field(verb, &field, how.ask, look_for).await?;
         let first = self.clear_first(verb, &field, Some(&at), &how).await?;
-        let refused = |e| match &first {
-            Some(first) => first.told_in(verb, e, how.ask.secret),
+        let failed = |e, nothing_typed| match &first {
+            Some(first) if nothing_typed => first.told_in(verb, e, how.ask.secret),
+            Some(first) => first.told_beside(e),
             None => e,
         };
         let typed = self.post_text(text, Some(&at), &how).await;
         let nothing_typed = typed.as_ref().is_err_and(no_field_had_focus);
-        let answer = match self
-            .told(&format!("{verb}: input_text failed"), typed)
-            .await
-        {
-            Ok(answer) => answer,
-            Err(e) if nothing_typed => return Err(refused(e)),
-            Err(e) => return Err(e),
-        };
+        let answer = self.told(&typing, typed).await;
+        let answer = answer.map_err(|e| failed(e, nothing_typed))?;
         let answer = focus_not_taken::check(self, verb, &field, answer)
             .await
-            .map_err(refused)?;
+            .map_err(|e| failed(e, true))?;
         let before_keys = BeforeKeys::from(&answer);
         let read = typed::read_of(
             verb,
@@ -91,7 +92,8 @@ impl AndroidDriver {
             carried(first.as_ref(), answer),
             how.ask,
             at.tapped.said,
-        )?;
+        )
+        .map_err(|e| failed(e, false))?;
         Ok(focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await)
     }
 
@@ -152,15 +154,16 @@ impl AndroidDriver {
     ) -> Result<TypedRead, ExpectationFailure> {
         let verb = how.entry.verb();
         let first = self.clear_first(verb, field, None, &how).await?;
-        let refused = |e| match &first {
-            Some(first) => first.told_in(verb, e, how.ask.secret),
+        let failed = |e, nothing_typed| match &first {
+            Some(first) if nothing_typed => first.told_in(verb, e, how.ask.secret),
+            Some(first) => first.told_beside(e),
             None => e,
         };
         match self.post_text(text, None, &how).await {
             Ok(answer) => {
                 let answer = focus_not_taken::check(self, verb, field, answer)
                     .await
-                    .map_err(refused)?;
+                    .map_err(|e| failed(e, true))?;
                 let answer = carried(first.as_ref(), answer);
                 typed::read_of(
                     verb,
@@ -170,11 +173,12 @@ impl AndroidDriver {
                     how.ask,
                     TappedSaid::NotAsked,
                 )
+                .map_err(|e| failed(e, false))
             }
             Err(e) => {
                 let nothing_typed = no_field_had_focus(&e);
                 let e = self.failed_as(e, |e| focused_input_failure(&e)).await;
-                Err(if nothing_typed { refused(e) } else { e })
+                Err(failed(e, nothing_typed))
             }
         }
     }
@@ -231,14 +235,6 @@ impl AndroidDriver {
             said,
         )
         .map(|cleared| ClearedFirst::of(cleared, answer, said))
-    }
-}
-
-/// The answer of a fill that cleared first, with what the clear read.
-fn carried(first: Option<&ClearedFirst>, answer: TypedAnswer) -> TypedAnswer {
-    match first {
-        Some(first) => first.carried_into(answer),
-        None => answer,
     }
 }
 

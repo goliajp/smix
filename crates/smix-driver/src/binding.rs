@@ -40,8 +40,9 @@ pub struct BindingFailure {
 impl From<ExpectationFailure> for BindingFailure {
     fn from(failure: ExpectationFailure) -> Self {
         // a typed read already quotes the value in its sentence; the full
-        // prompt repeats it in the suggestion for a reads override
-        let message = if failure.typed.is_some() {
+        // prompt repeats it in the suggestion for a reads override. A refusal
+        // that lists the screen quotes no value, and its hint needs the list
+        let message = if failure.typed.is_some() && failure.visible_elements.is_empty() {
             failure.message
         } else {
             failure.to_string()

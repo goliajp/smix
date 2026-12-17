@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
+use smix_runner_wire::typed::{Tapped, TypedAsk};
+
 use crate::paced_fill::ReadBounds;
+use crate::typed_answer::AskKeys;
 use crate::{REQUEST_TIMEOUT, RunnerTransportError};
 
 /// What each character adds to the budget: about twice the slowest rate
@@ -47,6 +50,22 @@ pub(crate) fn timed(
     let budget = input_text_budget(text, bounds.read, focus_bound);
     let wait = crate::route_limits::wait_for_request("/input-text", budget, false)?;
     Ok(Timed { budget, wait })
+}
+
+/// Whether `text` fits in one `/input-text` request: the error that request
+/// is refused with before it is sent, for a caller that empties the field
+/// first and must know before the clear goes out.
+///
+/// `tapped` is what [`crate::HttpRunnerClient::input_text`] will be given;
+/// the calls that name a box, and the ones that set the text, wait no longer
+/// for a tapped field, so for those it is `None`.
+pub fn input_text_fits(
+    text: &str,
+    bounds: &ReadBounds,
+    tapped: Option<&Tapped>,
+) -> Result<(), RunnerTransportError> {
+    let focus = AskKeys::of(&TypedAsk::default(), tapped, bounds.focus).focus_bound();
+    timed(text, bounds, focus).map(drop)
 }
 
 #[cfg(test)]

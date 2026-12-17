@@ -17,7 +17,7 @@ use crate::text_tap_fixture::*;
 const LOOK: Duration = Duration::ZERO;
 const SAW: &str = "the windows on screen, top first: the app's own";
 
-fn android(view: &A11yNode, clear: Value, typed: Answer) -> Runner {
+pub(crate) fn android(view: &A11yNode, clear: Value, typed: Answer) -> Runner {
     let land = field(None);
     stand_in(
         view,
@@ -26,7 +26,7 @@ fn android(view: &A11yNode, clear: Value, typed: Answer) -> Runner {
     )
 }
 
-fn failed(body: Value) -> Answer {
+pub(crate) fn failed(body: Value) -> Answer {
     Answer::new("500 Internal Server Error", body.to_string())
 }
 
@@ -44,7 +44,7 @@ async fn fill(
         .await
 }
 
-fn sent(r: &Runner) -> (usize, usize) {
+pub(crate) fn sent(r: &Runner) -> (usize, usize) {
     let requests = asked(r);
     (
         count(&requests, "/clear-text"),
@@ -332,12 +332,6 @@ async fn a_fill_refused_after_its_clear_says_the_field_was_emptied() {
             assert!(e.typed.is_none(), "{:?}", e.typed);
         }
     }
-
-    // a runner that broke says nothing of whether the text went in
-    let r = android(&view, cleared(), failed(json!({"error": "boom"})));
-    let e = fill(&r, &id("email"), false).await.expect_err("broke");
-    assert!(!e.message.contains("emptied"), "{}", e.message);
-    assert!(e.typed.is_none());
 }
 
 fn nameless(y: f64) -> A11yNode {

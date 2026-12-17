@@ -31,7 +31,7 @@ fn ios(filled: Answer) -> (BindingDriver, Asked) {
     on(apple_health(OURS), &[("/fill", filled)])
 }
 
-fn android(clear: Value, typed: Answer) -> (BindingDriver, Asked) {
+pub(crate) fn android(clear: Value, typed: Answer) -> (BindingDriver, Asked) {
     let routes = [("/clear-text", ok(clear)), ("/input-text", typed)];
     on(android_health(OURS), &routes)
 }
@@ -40,12 +40,12 @@ async fn fill(d: &BindingDriver, text: &str) -> Result<TypedRead, BindingFailure
     d.fill("email", text, &TypedAsk::default()).await
 }
 
-async fn refusal(d: &BindingDriver) -> BindingFailure {
+pub(crate) async fn refusal(d: &BindingDriver) -> BindingFailure {
     fill(d, "abcdef").await.expect_err("nothing is typed")
 }
 
 /// `/clear-text` and `/input-text` requests, and `/fill` ones.
-fn sent(asked: &Asked) -> (usize, usize, usize) {
+pub(crate) fn sent(asked: &Asked) -> (usize, usize, usize) {
     let log = asked.lock().expect("log");
     let n = |path| count(&log, path);
     (n("/clear-text"), n("/input-text"), n("/fill"))
@@ -189,7 +189,7 @@ async fn an_android_clear_that_stopped_types_nothing() {
         (
             lost("field_left"),
             FailureCode::AssertionFailed,
-            "before it left the screen; nothing was typed",
+            "before it could be read back; nothing was typed",
         ),
         (refused(true), FailureCode::ElementNotFound, "other-field"),
         (
@@ -257,7 +257,9 @@ async fn typing_refused_after_an_android_clear_says_the_field_was_emptied() {
         let told = "so nothing was typed: ";
         assert!(e.message.contains(told), "{}", e.message);
         let emptied = "The field was emptied first: it held 7 characters";
-        assert!(e.message.ends_with(emptied), "{}", e.message);
+        assert!(e.message.contains(emptied), "{}", e.message);
+        // the hint sends the reader to the elements on the screen
+        assert!(e.message.contains("stored-value-marker"), "{}", e.message);
         advises_a_binding(&e);
         assert_eq!(sent(&asked), (1, 1, 0));
     }

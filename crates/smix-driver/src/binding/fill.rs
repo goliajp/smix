@@ -5,7 +5,7 @@ use smix_error::{Cause, FailureCode, mask_declared_secret, mask_secret};
 use smix_runner_client::typed_answer::{
     FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, NO_FOCUSED_FIELD, TypedAnswer,
 };
-use smix_runner_client::{FILL_PACE, RunnerTransportError};
+use smix_runner_client::{FILL_PACE, RunnerTransportError, input_text_fits};
 use smix_runner_wire::typed::{
     ClearRead, Cleared, Held, Tapped, TappedSaid, TypedAsk, TypedFacts, TypedRead,
 };
@@ -165,10 +165,13 @@ impl BindingDriver {
         if let Some(e) = self.focus_refused(fill, &answer).await {
             return Err(fill.failed(e));
         }
-        self.read(fill, "/fill", answer)
+        self.read(fill, "/fill", answer).map_err(|e| fill.failed(e))
     }
 
     async fn clear_then_type(&self, fill: &Fill<'_>) -> Result<TypedRead, BindingFailure> {
+        // once the clear is sent, what the field held is gone
+        self.told(input_text_fits(fill.text, &TYPED, Some(&fill.tapped)))
+            .await?;
         let (first, masked) = self.clear_first(fill).await?;
         if fill.reads_empty() {
             return Ok(emptied(&first.cleared, masked, fill.ask));
@@ -185,11 +188,15 @@ impl BindingDriver {
             let e = focus_not_taken::failure(&fill.field, saw, now.as_ref(), "typed");
             return Err(refused(not_focused(e)));
         }
-        let answer = self.told(sent).await.map_err(|f| fill.runner_failed(f))?;
+        let answer = self.told(sent).await.map_err(|f| {
+            let message = first.told_after(f.message);
+            fill.runner_failed(BindingFailure { message, ..f })
+        })?;
         if let Some(e) = self.focus_refused(fill, &answer).await {
             return Err(refused(e));
         }
         self.read(fill, "/input-text", first.carried_into(answer))
+            .map_err(|e| fill.failed(first.told_beside(e)))
     }
 
     /// The clear, read, and whether the field masks; a failure where nothing
@@ -239,10 +246,9 @@ impl BindingDriver {
         fill: &Fill<'_>,
         route: &str,
         answer: TypedAnswer,
-    ) -> Result<TypedRead, BindingFailure> {
+    ) -> Result<TypedRead, ExpectationFailure> {
         let field = Some(&fill.field);
         typed::read_of(VERB, route, field, answer, fill.ask, TappedSaid::Sent)
-            .map_err(|e| fill.failed(e))
     }
 }
 

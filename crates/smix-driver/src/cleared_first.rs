@@ -2,6 +2,7 @@
 //! whose judgement and counts the fill's result has to keep.
 
 use smix_runner_client::typed_answer::{FOCUS_LEFT, TypedAnswer};
+use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
@@ -98,10 +99,42 @@ impl ClearedFirst {
         if self.clears == 0 {
             return e;
         }
-        let before = self.cleared.before.clone();
-        let held = before
-            .as_ref()
-            .map(|h| format!(": it held {} characters", h.chars));
+        let now = self.what_it_did();
+        e.message = self.told_after(e.message);
+        e.typed = Some(TypedRead::refused_after_clear(
+            self.cleared.before.clone(),
+            self.clears,
+            secret,
+            format!("nothing was typed. {now}"),
+        ));
+        e.typed_verb = Some(verb.to_string());
+        e
+    }
+
+    /// `e`, any other failure of the typing that followed this clear. A
+    /// reading that differs says what the field holds now, and stands as it is.
+    pub(crate) fn told_beside(&self, mut e: ExpectationFailure) -> ExpectationFailure {
+        let read = e.typed.as_ref().map(TypedRead::read_outcome);
+        if read != Some(ReadOutcome::Differs) {
+            e.message = self.told_after(e.message);
+        }
+        e
+    }
+
+    /// `said`, the words of a typing request that failed after this clear,
+    /// with what the clear did. Nothing is said of the text: the runner may
+    /// have typed it before the request failed.
+    pub(crate) fn told_after(&self, said: String) -> String {
+        if self.clears == 0 {
+            return said;
+        }
+        let end = if said.ends_with('.') { "" } else { "." };
+        format!("{said}{end} {}", self.what_it_did())
+    }
+
+    fn what_it_did(&self) -> String {
+        let before = self.cleared.before.as_ref();
+        let held = before.map(|h| format!(": it held {} characters", h.chars));
         let done = match &self.cleared.after {
             ClearRead::Matched => "emptied first",
             ClearRead::Unread { reason, .. } if reason == FOCUS_NOT_JUDGED => {
@@ -110,16 +143,14 @@ impl ClearedFirst {
             }
             ClearRead::Unread { .. } => "cleared first and not seen empty",
         };
-        let end = if e.message.ends_with('.') { "" } else { "." };
-        let now = format!("The field was {done}{}", held.unwrap_or_default());
-        e.message = format!("{}{end} {now}", e.message);
-        e.typed = Some(TypedRead::refused_after_clear(
-            before,
-            self.clears,
-            secret,
-            format!("nothing was typed. {now}"),
-        ));
-        e.typed_verb = Some(verb.to_string());
-        e
+        format!("The field was {done}{}", held.unwrap_or_default())
+    }
+}
+
+/// The answer of a fill that cleared first, with what the clear read.
+pub(crate) fn carried(first: Option<&ClearedFirst>, answer: TypedAnswer) -> TypedAnswer {
+    match first {
+        Some(first) => first.carried_into(answer),
+        None => answer,
     }
 }

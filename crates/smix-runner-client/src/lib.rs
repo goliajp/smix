@@ -54,6 +54,7 @@ mod drag;
 mod hide_keyboard;
 mod hittable;
 mod input_text;
+pub use input_text::input_text_fits;
 mod keyboard_state;
 pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice, KeyboardState};
 mod mouse;

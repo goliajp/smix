@@ -18,6 +18,7 @@ use crate::typed_answer::{AskKeys, TypedAnswer, without_runner_text};
 use crate::{HttpRunnerClient, RunnerTransportError};
 
 mod timed;
+pub use timed::input_text_fits;
 pub(crate) use timed::{ANSWER_MARGIN, timed};
 
 /// Every `/input-text` body: the text, the budget, how it goes in, and
