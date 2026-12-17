@@ -1,12 +1,13 @@
 //! The MCP server reports the runner's reading through JSON-RPC.
 
 use super::bound_runner::{landed_on, node};
-use super::plain_runner::{Answer, runner};
+use super::plain_runner::{Answer, Asked, runner};
 use super::server::Server;
 use serde_json::{Value, json};
 use smix_runner_wire::typed::{FocusNotJudged, TypedRead};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use tempfile::TempDir;
 
 const UDID: &str = "00000000-0000-4000-8000-0000000005F5";
 const BUNDLE: &str = "com.example.fill";
@@ -36,7 +37,7 @@ fn fake_simulator(machine: &Path) {
         .expect("make the stand-in executable");
 }
 
-fn tool(server: &mut Server, id: u32, name: &str, arguments: Value) -> (Value, String) {
+pub(super) fn tool(server: &mut Server, id: u32, name: &str, arguments: Value) -> (Value, String) {
     let (reply, wire) = server.call_wire(json!({
         "jsonrpc": "2.0", "id": id, "method": "tools/call",
         "params": { "name": name, "arguments": arguments }
@@ -45,7 +46,7 @@ fn tool(server: &mut Server, id: u32, name: &str, arguments: Value) -> (Value, S
     (reply, wire)
 }
 
-fn answer(body: Value) -> Answer {
+pub(super) fn answer(body: Value) -> Answer {
     Answer::new("200 OK", body.to_string())
 }
 
@@ -61,26 +62,28 @@ fn key_count(wire: &str, key: &str) -> usize {
     wire.matches(&format!("\"{key}\"")).count()
 }
 
-fn filled(body: Value, mut arguments: Value, named: bool) -> (Value, Value, String, String) {
+/// A server bound to a simulator whose screen holds one text field, the
+/// session open, and the runner's log. The machine directory lives as long
+/// as the server needs it.
+pub(super) fn serving(fills: Vec<Answer>, named: bool) -> (Server, Asked, TempDir) {
     let field = node("textField", named.then_some("phone"), 100.0, vec![]);
     let tree = node("application", None, 0.0, vec![field]);
-    let (port, asked) = runner(
-        &[
-            (
-                "/health",
-                answer(json!({"ok":true,"runnerVersion":env!("CARGO_PKG_VERSION")})),
-            ),
-            (
-                "/session/open",
-                answer(json!({"sessionId":"S1","activatedOnce":true})),
-            ),
-            ("/tree", answer(serde_json::to_value(tree).expect("tree"))),
-            ("/tap-at-norm-coord", landed_on("phone")),
-            ("/find", answer(json!({"found":true}))),
-            ("/fill", answer(body)),
-        ],
-        Answer::new("404 Not Found", "unexpected route"),
-    );
+    let mut paths = vec![
+        (
+            "/health",
+            answer(json!({"ok":true,"runnerVersion":env!("CARGO_PKG_VERSION")})),
+        ),
+        (
+            "/session/open",
+            answer(json!({"sessionId":"S1","activatedOnce":true})),
+        ),
+        ("/tree", answer(serde_json::to_value(tree).expect("tree"))),
+        ("/tap-at-norm-coord", landed_on("phone")),
+        ("/find", answer(json!({"found":true}))),
+    ];
+    // the answers of one path are given in order
+    paths.extend(fills.into_iter().map(|fill| ("/fill", fill)));
+    let (port, asked) = runner(&paths, Answer::new("404 Not Found", "unexpected route"));
     let machine = tempfile::tempdir().expect("test machine directory");
     fake_simulator(machine.path());
     let stderr = machine.path().join("stderr");
@@ -108,18 +111,23 @@ fn filled(body: Value, mut arguments: Value, named: bool) -> (Value, Value, Stri
         launch["result"]["structuredContent"]["verified"], true,
         "{launch}"
     );
+    (server, asked, machine)
+}
+
+fn filled(body: Value, mut arguments: Value, named: bool) -> (Value, Value, String, String) {
+    let (mut server, asked, machine) = serving(vec![answer(body)], named);
     arguments["target"] = target(named);
     arguments["text"] = json!(INPUT);
     let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
     drop(server);
-    let stderr = std::fs::read_to_string(stderr).expect("read MCP stderr");
+    let stderr = std::fs::read_to_string(machine.path().join("stderr")).expect("read MCP stderr");
     let log = asked.lock().expect("runner requests");
     let requests: Vec<_> = log.iter().filter(|(path, _)| path == "/fill").collect();
     assert_eq!(requests.len(), 1, "{reply}; {log:?}");
     (reply, requests[0].1.clone(), wire, stderr)
 }
 
-fn result(reply: &Value) -> &Value {
+pub(super) fn result(reply: &Value) -> &Value {
     let result = &reply["result"]["structuredContent"];
     assert!(
         result.is_object() && reply.get("error").is_none(),
@@ -128,14 +136,14 @@ fn result(reply: &Value) -> &Value {
     result
 }
 
-fn error(reply: &Value) -> &Value {
+pub(super) fn error(reply: &Value) -> &Value {
     let error = &reply["error"];
     assert_eq!(error["code"], -32603, "{reply}");
     assert!(reply.get("result").is_none(), "{reply}");
     error
 }
 
-fn message(error: &Value) -> &str {
+pub(super) fn message(error: &Value) -> &str {
     error["message"].as_str().expect("JSON-RPC error message")
 }
 

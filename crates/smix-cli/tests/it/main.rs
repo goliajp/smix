@@ -10,6 +10,7 @@ mod a_chain_hit_is_said_the_same_everywhere;
 mod a_changed_state_is_read_back;
 mod a_check_that_does_not_hold_is_a_failure;
 mod a_checkout_s_opt_in_does_not_count;
+mod a_clear_says_what_the_field_read;
 mod a_close_cleanup_could_not_finish_says_whose_it_is;
 mod a_close_cleanup_owner_could_not_finish_says_whose_it_is;
 mod a_command_goes_through_a_runner_or_runs_one;

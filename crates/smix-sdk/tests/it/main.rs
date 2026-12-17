@@ -6,6 +6,7 @@ mod a_device_lease_is_held_and_given_back;
 mod a_fill_returns_what_the_field_read;
 mod a_focused_fill_says_what_to_do;
 mod a_gesture_is_given_its_bound;
+mod a_hint_names_the_option_of_its_surface;
 mod a_key_claims_no_read_it_did_not_make;
 mod a_minimized_keyboard_is_named;
 mod a_permission_simctl_has_no_service_for_is_not_sent;

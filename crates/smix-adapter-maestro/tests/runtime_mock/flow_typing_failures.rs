@@ -267,3 +267,36 @@ async fn a5_a_later_successful_read_redacts_earlier_secrets() {
         }
     }
 }
+
+#[tokio::test]
+async fn a7_a_field_that_took_no_focus_names_the_run_s_flag_on_ios_only() {
+    let mut walked = 0;
+    for (platform, hint) in [
+        (
+            smix_driver::Platform::Ios,
+            "Look again. If the tree cannot report this field's focus, run with --force-key-events: \
+             the keys are then sent even where the focus is not seen in the field, so they can go \
+             to another field and old text may remain.",
+        ),
+        (smix_driver::Platform::Android, "Look again."),
+    ] {
+        let mut refused = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "id: f was tapped and did not take keyboard focus".into(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        });
+        refused.hint = Some(
+            "Look again. If the tree cannot report this field's focus, pass --force-key-events, \
+             which types into whatever holds focus without asking."
+                .into(),
+        );
+        let app = answers([Err(refused)]).with_platform(platform);
+        let mut adapter = Adapter::new(&app, fixtures_dir());
+        let RunError::Sdk(failure) = adapter.run(&flow(TARGETED)).await.unwrap_err() else {
+            panic!("expected the SDK failure");
+        };
+        assert_eq!(failure.hint.as_deref(), Some(hint), "{platform:?}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}

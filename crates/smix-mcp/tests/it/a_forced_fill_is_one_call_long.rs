@@ -1,0 +1,88 @@
+//! `forceKeyEvents` is for the call that gives it, and a fill refused for
+//! the keyboard focus says where the focus was.
+
+use super::a_fill_that_reads_other_text_is_an_error::{
+    answer, error, message, result, serving, tool,
+};
+use serde_json::{Value, json};
+
+fn matched() -> Value {
+    json!({"ok":true,"readOutcome":"matched","beforeLength":0,"heldLength":3,"typedLength":3,
+        "masked":false,"identifiedBy":"identifier","focusJudged":"in"})
+}
+
+fn forced() -> Value {
+    json!({"target":{"id":"phone"},"text":"abc","forceKeyEvents":true})
+}
+
+fn plain() -> Value {
+    json!({"target":{"id":"phone"},"text":"abc"})
+}
+
+#[test]
+fn a_call_without_the_option_sends_no_mode_after_one_that_gave_it() {
+    let fails = json!({"ok":false,"error":"field_not_empty","beforeLength":3,"clears":2,
+        "remainsLength":3,"remainsText":"old","masked":false});
+    let mut walked = 0;
+    for (first, first_fails) in [(matched(), false), (fails, true)] {
+        let (mut server, asked, _machine) = serving(vec![answer(first), answer(matched())], true);
+        let (reply, _) = tool(&mut server, 3, "smix_fill", forced());
+        assert_eq!(reply.get("error").is_some(), first_fails, "{reply}");
+        let (reply, _) = tool(&mut server, 4, "smix_fill", plain());
+        assert_eq!(result(&reply)["verified"], true, "{reply}");
+
+        let modes = asked.modes();
+        let log = asked.lock().expect("the runner's log");
+        let fills: Vec<_> = log
+            .iter()
+            .zip(&modes)
+            .filter(|((path, _), _)| path == "/fill")
+            .map(|((_, body), mode)| (mode.as_deref(), body.get("tapped").is_some()))
+            .collect();
+        // the iOS runner refuses a target it does not see the focus in, so
+        // the request with the option names none
+        assert_eq!(fills, [(Some("key-events"), false), (None, true)]);
+        assert_eq!(modes.iter().flatten().count(), 1, "{modes:?}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}
+
+#[test]
+fn a_refusal_for_the_focus_says_where_it_was_and_names_the_option_of_this_tool() {
+    let elsewhere = json!({"ok":false,"error":"focus_not_in_target","tappedTakesText":true,
+        "waitedMs":6000,
+        "focused":{"identifier":"other","type":"textField","frame":[0.0,0.0,1.0,1.0]}});
+    let gone = json!({"ok":false,"error":"focus_not_in_target","tappedSeen":false,
+        "waitedMs":6000});
+    let not_seen = json!({"ok":false,"error":"focus_not_seen","waitedMs":6000,
+        "saw":"no element held the keyboard focus for 6.0 s"});
+    let mut walked = 0;
+    for (refusal, focus, names_the_option) in [
+        (
+            elsewhere,
+            json!({"tappedSeen":true,"waitedMs":6000,
+                "focused":{"identifier":"other","type":"textField","frame":[0.0,0.0,1.0,1.0]}}),
+            true,
+        ),
+        (gone, json!({"tappedSeen":false,"waitedMs":6000}), false),
+        (not_seen, json!({"tappedSeen":true,"waitedMs":6000}), true),
+    ] {
+        let (mut server, _, _machine) = serving(vec![answer(refusal)], true);
+        let (reply, wire) = tool(&mut server, 3, "smix_fill", plain());
+        let error = error(&reply);
+        let data = &error["data"];
+        assert_eq!(data["focus"], focus, "{reply}");
+        assert_eq!(data["ok"], false, "{reply}");
+        assert_eq!(data["verb"], "smix_fill", "{reply}");
+        assert_eq!(data["code"], "ELEMENT_NOT_FOUND", "{reply}");
+        for of_a_reading in ["focusJudged", "readOutcome", "before", "after"] {
+            assert!(data.get(of_a_reading).is_none(), "{of_a_reading}: {reply}");
+        }
+        assert_eq!(wire.matches("--force-key-events").count(), 0, "{wire}");
+        let named = message(error).matches("set forceKeyEvents: ").count();
+        assert_eq!(named, usize::from(names_the_option), "{reply}");
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
+}
