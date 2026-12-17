@@ -41,11 +41,15 @@ public enum FillSequence {
     public var tapped: FocusInTarget.Tapped?
     /// read only with `tapped`
     public var focusBound: TimeInterval
+    /// `Input-Dispatch-Mode: key-events`; read only with `tapped`: one look,
+    /// and the keys go even when it does not see the focus in the target
+    public var keyEvents: Bool
     public init(
       text: String, reads: String? = nil, secret: Bool = false, clearFirst: Bool = true,
       readInterval: TimeInterval = 0.1, readBound: TimeInterval = 3, clearBound: TimeInterval = 2,
-      tapped: FocusInTarget.Tapped? = nil, focusBound: TimeInterval = 0
+      tapped: FocusInTarget.Tapped? = nil, focusBound: TimeInterval = 0, keyEvents: Bool = false
     ) {
+      self.keyEvents = keyEvents
       self.text = text
       self.reads = reads
       self.secret = secret
@@ -78,7 +82,12 @@ public enum FillSequence {
 
   public static func fill(_ ask: Ask, _ s: Steps) async -> Answer {
     var a = Answer(ask)
-    guard let first = await begin(ask, s, &a) else { return a }
+    let first: TextLanded.Read
+    switch await begin(ask, s, &a) {
+    case .stop: return a
+    case .forced: return await forced(ask, s, deletes: ask.clearFirst, text: true, a)
+    case .go(let read): first = read
+    }
     var emptied = false
     if ask.clearFirst {
       guard let done = await clearStep(ask, s, first, &a, notReadEmpty: true) else { return a }
@@ -102,7 +111,12 @@ public enum FillSequence {
   public static func clear(_ ask: Ask, _ s: Steps) async -> Answer {
     var a = Answer(ask)
     a.typedLength = nil
-    guard let first = await begin(ask, s, &a) else { return a }
+    let first: TextLanded.Read
+    switch await begin(ask, s, &a) {
+    case .stop: return a
+    case .forced: return await forced(ask, s, deletes: true, text: false, a)
+    case .go(let read): first = read
+    }
     guard let emptied = await clearStep(ask, s, first, &a, notReadEmpty: false) else { return a }
     if emptied {
       a.kind = .cleared
@@ -113,32 +127,69 @@ public enum FillSequence {
     return a
   }
 
-  /// Steps 1 and 2: the read before the keys, and where the focus is. nil:
-  /// the answer is written into `a` and nothing is sent.
-  private static func begin(_ ask: Ask, _ s: Steps, _ a: inout Answer) async -> TextLanded.Read? {
-    guard let tapped = ask.tapped else { return took(await s.read(), &a) }
+  private enum Began {
+    /// the read before the keys
+    case go(TextLanded.Read)
+    /// the answer is written; nothing is sent
+    case stop
+    /// key events asked for and the one look did not see the focus in the target
+    case forced
+  }
+
+  /// Steps 1 and 2: the read before the keys, and where the focus is. With
+  /// `tapped`, keys go only at a look that says `in` or `inBox`; every other
+  /// look waits until `focusBound` and is then refused, unless key events
+  /// were asked for, which take one look and go on whatever it says.
+  private static func begin(_ ask: Ask, _ s: Steps, _ a: inout Answer) async -> Began {
+    guard let tapped = ask.tapped else { return .go(took(await s.read(), &a)) }
     let began = s.now()
     while true {
       let lookBegan = s.now()
       let l = await s.look(tapped)
+      a.focusJudged = l.seen.word
       switch l.seen {
-      case .inTarget, .tappedNotSeen:
-        a.focusJudged = l.seen.word
-        return took(l.read, &a)
-      case .noFocusSeen:
-        a.focusJudged = l.seen.word
-        // the look's snapshot can miss an element a query reaches; a look
-        // by query has just asked that query
-        return took(l.readByQuery ? l.read : await s.read(), &a)
-      case .elsewhere(let takes):
-        if lookBegan - began >= ask.focusBound {
-          a.kind = .focusNotInTarget(focused: l.read, tappedTakesText: takes)
-          a.waitedMs = Int(((s.now() - began) * 1000).rounded())
-          return nil
+      case .inTarget, .inBox: return .go(took(l.read, &a))
+      case .elsewhere, .tappedNotSeen, .noFocusSeen: break
+      }
+      if ask.keyEvents {
+        a.focused = l.seen == .noFocusSeen ? nil : l.read
+        return .forced
+      }
+      if lookBegan - began >= ask.focusBound {
+        a.waitedMs = Int(((s.now() - began) * 1000).rounded())
+        switch l.seen {
+        case .elsewhere(let takes):
+          a.kind = .focusNotInTarget(focused: l.read, tappedTakesText: takes, tappedSeen: true)
+        case .tappedNotSeen:
+          a.kind = .focusNotInTarget(focused: l.read, tappedTakesText: false, tappedSeen: false)
+        case .noFocusSeen, .inTarget, .inBox:
+          a.kind = .focusNotSeen(notMade: l.notMade)
         }
-        await s.sleep(ask.readInterval)
+        return .stop
+      }
+      await s.sleep(ask.readInterval)
+    }
+  }
+
+  /// The keys of a request whose focus was not judged: four deletes when it
+  /// clears (no field is read to size them), then the text. Nothing is read
+  /// after them.
+  private static func forced(_ ask: Ask, _ s: Steps, deletes: Bool, text: Bool, _ start: Answer)
+    async -> Answer
+  {
+    var a = start
+    if deletes {
+      guard await sent({ try await s.sendDeletes(4) }, &a) else { return a }
+      a.clears = 1
+    }
+    if text {
+      do { try await s.sendText(ask.text) } catch {
+        a.kind = .sendFailed
+        return a
       }
     }
+    a.kind = .unread("focus_not_judged")
+    return a
   }
 
   private static func took(_ first: TextLanded.Read, _ a: inout Answer) -> TextLanded.Read {

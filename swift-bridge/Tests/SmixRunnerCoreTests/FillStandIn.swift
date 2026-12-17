@@ -28,6 +28,9 @@ final class FillStandIn {
   /// the look by its index, from 0; nil: `in`, read from the field
   var lookScript: (Int) -> FocusInTarget.Look? = { _ in nil }
   var deleteSeconds: TimeInterval = 0
+  /// a second field; while it is set the keyboard focus is in it, so keys
+  /// and reads reach it and not this field
+  var other: String?
 
   var log: [String] = []
   var t: TimeInterval = 0
@@ -74,6 +77,12 @@ final class FillStandIn {
     return reads >= 199
   }
 
+  /// A read of the second field holding `value`.
+  static func otherRead(_ value: String) -> TextLanded.Read {
+    .of(.init(typeNumber: 49, identifier: "other", label: "", frame: [0, 400, 300, 40], value: value,
+              placeholder: nil))
+  }
+
   static let elsewhere = FocusInTarget.Look(
     seen: .elsewhere(tappedTakesText: true),
     read: .of(.init(typeNumber: 49, identifier: "other", label: "", frame: [0, 400, 300, 40],
@@ -86,7 +95,7 @@ final class FillStandIn {
         self.log.append("read")
         defer { self.reads += 1 }
         if self.runaway() { return .absent }
-        return self.readOverride(self.reads) ?? self.fieldRead
+        return self.readOverride(self.reads) ?? self.other.map(Self.otherRead) ?? self.fieldRead
       },
       look: { _ in
         self.log.append("look")
@@ -103,13 +112,17 @@ final class FillStandIn {
         if self.deletesFail { throw SendFailed() }
         self.deleteRuns += 1
         self.t += self.deleteSeconds
-        if self.deleteRuns >= self.deletesTakeFrom { self.value = self.deleteTakes(self.value, n) }
+        if let other = self.other {
+          self.other = String(other.dropLast(n))
+        } else if self.deleteRuns >= self.deletesTakeFrom {
+          self.value = self.deleteTakes(self.value, n)
+        }
       },
       sendText: { text in
         self.log.append("text")
         if self.textFails { throw SendFailed() }
         self.textSends += 1
-        self.value = self.rewrite(self.value + text)
+        if let other = self.other { self.other = other + text } else { self.value = self.rewrite(self.value + text) }
       },
       sleep: { s in
         self.sleeps += 1

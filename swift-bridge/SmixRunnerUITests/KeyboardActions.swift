@@ -319,30 +319,30 @@ let smixSnapshotReader = FocusInTarget.Reader(
   casts: { $0 is XCUIElementSnapshot },
   valueNotString: { smixNotAString(($0 as? XCUIElementSnapshot)?.value) })
 
-/// Where the keyboard focus is relative to what the host tapped: the
-/// focused element first, then a query for a carrier holding it, the app's
-/// snapshot only when neither says so. A look that could not be made says
-/// so on the runner's log.
+/// Where the keyboard focus is relative to what the host tapped, the app's
+/// snapshot read only when the focused element does not carry the name.
+/// Each look says on the runner's log what it took and saw, or that it was not made.
 func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) async
   -> FocusInTarget.Look
 {
   // a snapshot of an app in the background waits 30 s for its window
   let inFront = await SmixRunnerServer.onMain { app.state == .runningForeground }
   var look = FocusInTarget.notMade(.appNotInFront)
+  let t0 = DispatchTime.now()
   if inFront {
-    let p = FocusInTarget.carrierPredicate(tapped)
     let queries = FocusInTarget.Queries(
       focused: { smixFocusedRawField(app) },
-      carrierHoldsFocus: {
-        app.descendants(matching: .any).matching(NSPredicate(format: p.format, p.argument))
-          .containing(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
-      },
       root: { (try? app.snapshot()).map { $0 as AnyObject } })
     look = smixGuarded("fill-focus-look") {
-      FocusInTarget.lookByQuery(tapped: tapped, queries, smixSnapshotReader)
+      let at = tapped.point.flatMap { p -> [Double]? in
+        let f = smixAppFrame(app)
+        return FocusInTarget.place(p, in: [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init))
+      }
+      return FocusInTarget.lookByQuery(tapped: tapped, at: at, queries, smixSnapshotReader)
     } ?? FocusInTarget.notMade(.guardCaught)
   }
-  if let line = FocusInTarget.notMadeLine(look) {
+  let ms = SmixRunnerServer.msBetween(t0, DispatchTime.now())
+  for line in [FocusInTarget.madeLine(ms: ms, look), FocusInTarget.notMadeLine(look)].compactMap({ $0 }) {
     FileHandle.standardError.write(Data((line + "\n").utf8))
   }
   return look

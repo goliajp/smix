@@ -2,26 +2,34 @@ import Foundation
 
 /// Where the keyboard focus is, relative to the element the host tapped, read in one snapshot.
 public enum FocusInTarget {
-  /// What the host tapped. Never both nil.
+  /// What the host tapped: a name, a place, or both; never none of the three.
   public struct Tapped: Equatable, Sendable {
     public var identifier: String?
     public var label: String?
-    public init(identifier: String?, label: String?) {
+    /// where the touch went, `[nx, ny]` normalised to the app's frame as `/tap-at-norm-coord` takes it
+    public var point: [Double]?
+    public init(identifier: String?, label: String?, point: [Double]? = nil) {
       self.identifier = identifier
       self.label = label
+      self.point = point
     }
+
+    var named: Bool { identifier != nil || label != nil }
   }
 
   public enum Seen: Equatable, Sendable {
     /// wire word "in"
     case inTarget
+    /// the focused element's own frame holds the point that was tapped
+    case inBox
     case elsewhere(tappedTakesText: Bool)
     case noFocusSeen, tappedNotSeen
 
-    /// The `focusJudged` word a fill that went on at this look answers.
+    /// The `focusJudged` word of this look.
     public var word: String {
       switch self {
       case .inTarget: return "in"
+      case .inBox: return "inBox"
       case .elsewhere: return "elsewhere"
       case .noFocusSeen: return "noFocusSeen"
       case .tappedNotSeen: return "tappedNotSeen"
@@ -52,6 +60,8 @@ public enum FocusInTarget {
     case rootSnapshotFailed = "root snapshot failed"
     /// a node the walk reached is no XCUIElementSnapshot
     case nodeDidNotCast = "node did not cast"
+    /// the query read a focused element and the app's snapshot then held none
+    case snapshotLostFocus = "snapshot held no focus"
   }
 
   /// The look that ended before any node was read.
@@ -63,6 +73,15 @@ public enum FocusInTarget {
   public static func notMadeLine(_ look: Look) -> String? {
     guard let reason = look.notMade else { return nil }
     return "smix-runner: fill-focus-look not made (\(reason.rawValue)): answered \(look.seen.word)"
+  }
+
+  /// The runner-log line of a look that was made: its time, whether it read
+  /// by the query or the snapshot, and its word; nil for one that was not made
+  /// before any query was asked.
+  public static func madeLine(ms: UInt32, _ look: Look) -> String? {
+    if look.notMade == .appNotInFront || look.notMade == .guardCaught { return nil }
+    return "smix-runner: fill-focus-look ms=\(ms) by=\(look.readByQuery ? "query" : "snapshot") "
+      + "seen=\(look.seen.word)"
   }
 
   /// How a node of a snapshot is read. The UITests side supplies the real one.
@@ -112,8 +131,12 @@ public enum FocusInTarget {
     return label() == want
   }
 
-  /// One depth-first walk of `root`, a node before its children.
-  public static func look(in root: AnyObject, tapped: Tapped, _ r: Reader) -> Look {
+  /// One depth-first walk of `root`, a node before its children. `at` is the
+  /// tapped point in the app's points, compared only after a walk that found
+  /// no node carrying the name.
+  public static func look(in root: AnyObject, tapped: Tapped, at: [Double]? = nil, _ r: Reader)
+    -> Look
+  {
     var w = Walk(tapped: tapped, r: r)
     _ = w.visit(root, ancestorCarries: false)
     if w.didNotCast {
@@ -130,7 +153,10 @@ public enum FocusInTarget {
         frame: frame, value: r.value(focused), placeholder: r.placeholder(focused),
         valueNotString: r.valueNotString(focused)))
     if w.under { return Look(seen: .inTarget, read: read, readByQuery: false) }
-    if w.carriers.isEmpty { return Look(seen: .tappedNotSeen, read: read, readByQuery: false) }
+    if w.carriers.isEmpty {
+      let seen: Seen = at.map { holds(frame, $0) } == true ? .inBox : .tappedNotSeen
+      return Look(seen: seen, read: read, readByQuery: false)
+    }
     if w.carriers.contains(where: { drawnInside(frame, r.frame($0)) }) {
       return Look(seen: .inTarget, read: read, readByQuery: false)
     }
@@ -181,48 +207,58 @@ public enum FocusInTarget {
       && cy >= outer[1] - 1 && cy <= outer[1] + outer[3] + 1
   }
 
-  /// The three queries of the query form.
+  /// Whether `frame` (x, y, width, height) holds `point` (x, y), its edges included.
+  static func holds(_ frame: [Double], _ point: [Double]) -> Bool {
+    guard frame.count == 4, point.count == 2 else { return false }
+    return point[0] >= frame[0] && point[0] <= frame[0] + frame[2]
+      && point[1] >= frame[1] && point[1] <= frame[1] + frame[3]
+  }
+
+  /// A normalised point in the app's points, scaled by the app's frame as a
+  /// tap scales it; nil for a frame of no size.
+  public static func place(_ normalised: [Double], in appFrame: [Double]) -> [Double]? {
+    guard normalised.count == 2, appFrame.count == 4, appFrame[2] > 0, appFrame[3] > 0 else {
+      return nil
+    }
+    return [appFrame[0] + appFrame[2] * normalised[0], appFrame[1] + appFrame[3] * normalised[1]]
+  }
+
+  /// The two queries of the query form.
   public struct Queries {
     /// the element holding the keyboard focus, read once
     public var focused: () -> TextLanded.RawField?
-    /// a node that carries the identity has the focus under it
-    public var carrierHoldsFocus: () -> Bool
     /// one snapshot of the app; nil when it failed
     public var root: () -> AnyObject?
-    public init(
-      focused: @escaping () -> TextLanded.RawField?, carrierHoldsFocus: @escaping () -> Bool,
-      root: @escaping () -> AnyObject?
-    ) {
+    public init(focused: @escaping () -> TextLanded.RawField?, root: @escaping () -> AnyObject?) {
       self.focused = focused
-      self.carrierHoldsFocus = carrierHoldsFocus
       self.root = root
     }
   }
 
-  /// The look by query: the focused element first, a query for a carrier
-  /// holding it second, the app's snapshot only when neither says `in`.
-  public static func lookByQuery(tapped: Tapped, _ q: Queries, _ r: Reader) -> Look {
+  /// The look by query. The focused element is read once; when it carries
+  /// the name itself, or the host sent a place and no name, it is judged and
+  /// read from that one read. Otherwise the judgement and the read both come
+  /// from one snapshot of the app. `at`: the tapped point in the app's points.
+  public static func lookByQuery(tapped: Tapped, at: [Double]?, _ q: Queries, _ r: Reader) -> Look {
     guard let raw = q.focused() else {
       return Look(seen: .noFocusSeen, read: .absent, readByQuery: true)
     }
     let read = TextLanded.Read.of(raw)
-    if carries(identifier: raw.identifier, label: raw.label, tapped) || q.carrierHoldsFocus() {
+    if carries(identifier: raw.identifier, label: raw.label, tapped) {
       return Look(seen: .inTarget, read: read, readByQuery: true)
     }
+    if !tapped.named {
+      let seen: Seen = at.map { holds(raw.frame, $0) } == true
+        ? .inBox : .elsewhere(tappedTakesText: false)
+      return Look(seen: seen, read: read, readByQuery: true)
+    }
     guard let root = q.root() else {
-      return Look(seen: .tappedNotSeen, read: read, readByQuery: true, notMade: .rootSnapshotFailed)
+      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed)
     }
-    let l = look(in: root, tapped: tapped, r)
-    if l.notMade == .nodeDidNotCast {
-      return Look(seen: .tappedNotSeen, read: read, readByQuery: true, notMade: .nodeDidNotCast)
+    let l = look(in: root, tapped: tapped, at: at, r)
+    if l.seen == .noFocusSeen && l.notMade == nil {
+      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .snapshotLostFocus)
     }
-    let seen: Seen = l.seen == .noFocusSeen ? .tappedNotSeen : l.seen
-    return Look(seen: seen, read: read, readByQuery: true)
-  }
-
-  /// The predicate `carrierHoldsFocus` matches carriers with, as a format and its one argument.
-  public static func carrierPredicate(_ tapped: Tapped) -> (format: String, argument: String) {
-    if let id = tapped.identifier { return ("identifier == %@", id) }
-    return ("identifier == \"\" AND label == %@", tapped.label ?? "")
+    return l
   }
 }

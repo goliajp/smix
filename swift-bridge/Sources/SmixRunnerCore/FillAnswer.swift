@@ -10,7 +10,10 @@ extension FillSequence {
       /// the `unreadBecause` word
       case unread(String)
       case fieldNotEmpty(remains: String)
-      case focusNotInTarget(focused: TextLanded.Read, tappedTakesText: Bool)
+      /// `tappedSeen`: false when the host named what it tapped and no node carried the name
+      case focusNotInTarget(focused: TextLanded.Read, tappedTakesText: Bool, tappedSeen: Bool)
+      /// no element held the keyboard focus, or the look could not be made, until the bound
+      case focusNotSeen(notMade: FocusInTarget.LookNotMade?)
     }
     public var kind: Kind = .sendFailed
     public var secret: Bool
@@ -28,6 +31,8 @@ extension FillSequence {
     public var clearResult: ClearResult?
     public var clearReads: [ClearRead] = []
     public var focusJudged: String?
+    /// the element that held the focus when keys were sent without a judgement; its text is never written
+    public var focused: TextLanded.Read?
     public var waitedMs = 0
     public var readBound: TimeInterval
     public var clearBound: TimeInterval
@@ -85,6 +90,15 @@ extension FillSequence {
       if route != .clear { keys.append(("typedLength", n(a.typedLength))) }
       keys += [("beforeLength", n(a.beforeText?.count)), ("heldLength", n(a.heldLength))]
       if route == .clear { keys.append(("clears", n(a.clears))) }
+    case .unread("focus_not_judged"):
+      // the keys went with no field read: nothing of a field's text or masking is said
+      var forced = [("ok", "true"), ("readOutcome", q("unread")),
+        ("unreadBecause", q("focus_not_judged")), ("saw", q(forcedSaw(a))),
+        ("focusJudged", qn(a.focusJudged))]
+      if let f = a.focused { forced.append(("focused", focusedObject(f))) }
+      if route != .clear { forced.append(("typedLength", n(a.typedLength))) }
+      forced.append(("clears", n(a.clears)))
+      return object(forced.filter { $0.1 != "null" })
     case .unread(let why) where route == .clear:
       keys = [("ok", "true"), ("readOutcome", q("unread")), ("unreadBecause", q(why)),
         ("saw", q(unreadSaw(why, a)))]
@@ -117,13 +131,20 @@ extension FillSequence {
       keys = [("ok", "false"), ("error", q("field_not_empty")), ("unreadBecause", q("read_failed")),
         ("masked", "\(a.masked)"), ("beforeLength", n(a.beforeText?.count)), ("clears", n(a.clears)),
         ("saw", q("the field could not be read after it was cleared"))]
-    case .focusNotInTarget(let f, let takes):
-      let focused = #"{"identifier":\#(q(f.identifier)),"type":\#(q(f.type)),"frame":[\#(f.frame.map(num).joined(separator: ","))]}"#
+    case .focusNotInTarget(let f, let takes, let tappedSeen):
       let at = "(\(f.frame.map(num).joined(separator: ", ")))"
-      return object([("ok", "false"), ("error", q("focus_not_in_target")), ("focused", focused),
-        ("tappedTakesText", "\(takes)"), ("waitedMs", "\(a.waitedMs)"), ("saw", q(
-          "the keyboard focus is in \(f.type) \"\(f.identifier)\" at \(at) after "
-            + "\(secs(Double(a.waitedMs) / 1000)) s, not in what was tapped"))])
+      var away = [("ok", "false"), ("error", q("focus_not_in_target")), ("focused", focusedObject(f)),
+        ("tappedTakesText", "\(takes)")]
+      if !tappedSeen { away.append(("tappedSeen", "false")) }
+      return object(away + [("waitedMs", "\(a.waitedMs)"), ("saw", q(
+        "the keyboard focus is in \(f.type) \"\(f.identifier)\" at \(at) after "
+          + "\(secs(Double(a.waitedMs) / 1000)) s, not in what was tapped"))])
+    case .focusNotSeen(let notMade):
+      let waited = secs(Double(a.waitedMs) / 1000)
+      let saw = notMade.map { "the keyboard focus could not be looked for (\($0.rawValue)) for \(waited) s" }
+        ?? "no element held the keyboard focus for \(waited) s"
+      return object([("ok", "false"), ("error", q("focus_not_seen")), ("waitedMs", "\(a.waitedMs)"),
+        ("saw", q(saw))])
     }
     if let word = a.focusJudged { keys.append(("focusJudged", q(word))) }
     // /input-text never carried stages: it makes no focus tap to time
@@ -150,6 +171,16 @@ extension FillSequence {
         + "the runner cannot tell this value from the placeholder"
     default: return "the focused element gave no value to read"
     }
+  }
+
+  static func forcedSaw(_ a: Answer) -> String {
+    "the keys were sent without the keyboard focus seen in what was tapped: the look said "
+      + "\(a.focusJudged ?? "nothing")"
+  }
+
+  /// The focused element's identifier, type and frame; never its text.
+  private static func focusedObject(_ f: TextLanded.Read) -> String {
+    #"{"identifier":\#(q(f.identifier)),"type":\#(q(f.type)),"frame":[\#(f.frame.map(num).joined(separator: ","))]}"#
   }
 
   static func differsSaw(_ a: Answer) -> String {

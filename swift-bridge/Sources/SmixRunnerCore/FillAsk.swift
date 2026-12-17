@@ -10,9 +10,11 @@ extension FillSequence {
   /// read, the secret flag, the read bounds, and what the host tapped with
   /// the bound of the wait for the focus. Absent or null: none, or the
   /// defaults 100, 3000 and 2000 ms. The focus bound has no default: the
-  /// host owns it.
-  public static func ask(from root: [String: Any], text: String, clearFirst: Bool) throws -> Ask {
-    var ask = Ask(text: text, clearFirst: clearFirst)
+  /// host owns it. `keyEvents` is the route's `Input-Dispatch-Mode: key-events`.
+  public static func ask(
+    from root: [String: Any], text: String, clearFirst: Bool, keyEvents: Bool = false
+  ) throws -> Ask {
+    var ask = Ask(text: text, clearFirst: clearFirst, keyEvents: keyEvents)
     switch root["reads"] {
     case nil, is NSNull: break
     case let s as String: ask.reads = s
@@ -32,11 +34,12 @@ extension FillSequence {
     case let t as [String: Any]:
       let identifier = try optionalString(t, "identifier")
       let label = try optionalString(t, "label")
-      guard identifier != nil || label != nil else {
-        throw Refused(reason: "tapped names no identifier and no label")
+      let point = try normalisedPoint(t["point"])
+      guard identifier != nil || label != nil || point != nil else {
+        throw Refused(reason: "tapped names no identifier, no label and no point")
       }
       guard let focusBound else { throw Refused(reason: "focusBoundMs is required with tapped") }
-      ask.tapped = FocusInTarget.Tapped(identifier: identifier, label: label)
+      ask.tapped = FocusInTarget.Tapped(identifier: identifier, label: label, point: point)
       ask.focusBound = focusBound
     default: throw Refused(reason: "tapped not object")
     }
@@ -65,6 +68,21 @@ extension FillSequence {
     }
   }
 
+  /// `tapped.point`: two numbers from 0 to 1, or absent.
+  private static func normalisedPoint(_ v: Any?) throws -> [Double]? {
+    switch v {
+    case nil, is NSNull: return nil
+    case let pair as [Any] where pair.count == 2:
+      let xy = pair.compactMap { n -> Double? in
+        guard let n = n as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+        return (0...1).contains(n.doubleValue) ? n.doubleValue : nil
+      }
+      if xy.count == 2 { return xy }
+    default: break
+    }
+    throw Refused(reason: "tapped.point not two numbers from 0 to 1")
+  }
+
   // an empty name would be looked for as `identifier == ""`, which every
   // element without an identifier matches, the app's window among them
   private static func optionalString(_ obj: [String: Any], _ key: String) throws -> String? {
@@ -87,8 +105,12 @@ extension KeyboardRoute {
     }
   }
 
-  static func ask(_ root: [String: Any], text: String, clearFirst: Bool) throws -> FillSequence.Ask {
-    do { return try FillSequence.ask(from: root, text: text, clearFirst: clearFirst) }
+  static func ask(_ root: [String: Any], text: String, clearFirst: Bool, keyEvents: Bool = false)
+    throws -> FillSequence.Ask
+  {
+    do {
+      return try FillSequence.ask(from: root, text: text, clearFirst: clearFirst, keyEvents: keyEvents)
+    }
     catch let refused as FillSequence.Refused { throw DecodeError.wrongType(refused.reason) }
   }
 }
