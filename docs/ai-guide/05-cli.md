@@ -353,16 +353,20 @@ cleared, by type alone. Android reads the editable node and reports
 
 A named fill tells the runner what it tapped. The runner accepts
 keyboard focus in the tapped element, under it in the tree, or drawn
-inside its bounds. If the focus stays elsewhere for 6 s, it refuses
-with `ELEMENT_NOT_FOUND` before any key and says where the focus is.
+inside its bounds. If the focus stays elsewhere for 6 s, it refuses (on
+Android, for an element smix names to the runner by its identifier,
+label or words) with `ELEMENT_NOT_FOUND`, sends no key to that field and says where the
+focus is; on Android a fill refused after its clear says what that clear
+did to the field.
 The runner also refuses if there is no editable focus or other usable
 way to type. When it can type but cannot judge where the focus is, it
 describes that in `warning` on verification or at the start of `why`
 when it cannot verify. For example, the tapped element may have no
 identifier, label or text to look up. `focusJudged` is `in` or `inBox`
 when the focus is where the tap went. Its other values are
-`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`.
-The key is absent for `focused` or with `--force-key-events`. An older
+`noFocusSeen` and `tappedNotSeen`, with which only the iOS runner still
+types, `boxHoldsNoField` and `tappedNotSent`.
+The key is absent for `focused`, and on iOS with `--force-key-events`. An older
 runner can also leave it out. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 
@@ -3043,10 +3047,11 @@ characters the field held, and `masked`, whether it hides them; it is
 `fill`.
 
 `--force-key-events`, on `clear` and on `fill`, is for a field whose focus
-the accessibility tree cannot report. On iOS the keys are then sent even
-where the focus is not seen in the field: they can go to another field,
-and text the field already held may remain. On Android the flag changes
-how `fill` sends the characters and not whether the focus is checked.
+the accessibility tree cannot report. It holds for that one command. On
+iOS the keys are then sent even where the focus is not seen in the
+field: they can go to another field, which the result then reads, and
+text the field already held may remain. On Android the flag changes how
+`fill` sends the characters and not whether the focus is checked.
 
 ### What `bounds` is measured in, and why the two platforms differ
 

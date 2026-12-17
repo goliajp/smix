@@ -340,12 +340,19 @@ Read these keys. Do not take the value out of the message.
 
 `focusJudged` on the result is `in` or `inBox` when the focus was seen
 in the tapped element, under it, or drawn inside its bounds.
-`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` and `tappedNotSent`
-mean a named fill typed without that judgement. The key is absent for
+`noFocusSeen`, `tappedNotSeen` and `tappedNotSent` mean a named fill
+typed without that judgement; with `noFocusSeen` or `tappedNotSeen` the
+result is not `verified: true`. The key is absent for
 a fill of the existing focus or under forced key-event dispatch. An
 older runner can also leave it out.
 If the runner sees focus outside the tapped element for 6 s, it
 refuses with `ELEMENT_NOT_FOUND` before typing.
+
+`forceKeyEvents: true` sends that one call's keys as key events, for a
+field whose focus the accessibility tree cannot report. The runner then
+does not look for the focus: the keys can go to another field, which
+the result then reads, and text the field already held may remain. The
+result has no `focusJudged`.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.
