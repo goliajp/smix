@@ -156,11 +156,11 @@ fn a_fill_is_verified_by_the_runners_read_and_the_host_reads_no_tree() {
     let m = machine("fill");
     let cases = [
         (
-            value!({"ok": true, "readOutcome": "matched", "heldLength": 3}),
+            value!({"ok": true, "readOutcome": "matched", "heldLength": 3, "focusJudged": "in"}),
             true,
         ),
         (
-            value!({"ok": true, "readOutcome": "unread", "unreadBecause": "no_value"}),
+            value!({"ok": true, "readOutcome": "unread", "unreadBecause": "no_value", "focusJudged": "in"}),
             false,
         ),
     ];

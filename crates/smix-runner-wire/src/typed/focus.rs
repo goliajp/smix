@@ -41,6 +41,16 @@ pub enum FocusJudged {
     TappedNotSent,
 }
 
+impl TappedSaid {
+    /// The request carried a target, so its reading stands only when the runner judged the focus to be in it.
+    pub fn target_sent(self) -> bool {
+        match self {
+            TappedSaid::Sent | TappedSaid::NotFoundAgain => true,
+            TappedSaid::NotAsked | TappedSaid::NothingToNameIt => false,
+        }
+    }
+}
+
 impl FocusJudged {
     /// The runner's word. `None` for a word this host does not know, and for `tappedNotSent`,
     /// which no runner writes.
@@ -130,11 +140,11 @@ pub enum ClearRead {
 pub enum TappedSaid {
     /// `focused`, key-events mode, or a driver that sends no `tapped`.
     NotAsked,
-    /// `tapped` was sent.
+    /// The request named what was tapped, or where it is.
     Sent,
     /// The element had nothing to name it by.
     NothingToNameIt,
-    /// Android: the selector did not resolve in the tree read after the aim.
+    /// The selector was not found again after the tap: the place of the tap was sent.
     NotFoundAgain,
 }
 
@@ -182,36 +192,34 @@ pub fn focus_judged_of(
     tapped: TappedSaid,
     word: Option<&str>,
 ) -> (Option<FocusNotJudged>, Option<FocusJudged>) {
-    let judged = match word.map(FocusJudged::of_wire) {
-        None => None,
-        // a word this host does not know is no reading of the focus, and `elsewhere`
-        // is a word no runner writes
-        Some(None | Some(FocusJudged::Elsewhere)) => return (None, None),
-        Some(Some(j)) => Some(j),
-    };
-    let not_sent = |why: FocusNotJudged| match judged {
-        Some(j) if j.judged() => (None, Some(j)),
-        Some(j) => (Some(why), Some(j)),
-        None => (Some(why), Some(FocusJudged::TappedNotSent)),
-    };
+    let judged = word.and_then(FocusJudged::of_wire);
     match tapped {
         TappedSaid::NotAsked => (None, None),
-        TappedSaid::Sent => match judged {
-            Some(j @ (FocusJudged::In | FocusJudged::InBox)) => (None, Some(j)),
-            Some(FocusJudged::NoFocusSeen) => (
-                Some(FocusNotJudged::NoFocusSeen),
-                Some(FocusJudged::NoFocusSeen),
-            ),
-            Some(FocusJudged::TappedNotSeen) => (
-                Some(FocusNotJudged::TappedNotSeen),
-                Some(FocusJudged::TappedNotSeen),
-            ),
-            Some(
-                FocusJudged::BoxHoldsNoField | FocusJudged::Elsewhere | FocusJudged::TappedNotSent,
-            )
-            | None => (None, None),
+        TappedSaid::Sent | TappedSaid::NotFoundAgain => match judged {
+            Some(j) => (not_judged(j), Some(j)),
+            None => (Some(FocusNotJudged::NoPositiveWord), None),
         },
-        TappedSaid::NothingToNameIt => not_sent(FocusNotJudged::NothingToNameIt),
-        TappedSaid::NotFoundAgain => not_sent(FocusNotJudged::NotFoundAgain),
+        TappedSaid::NothingToNameIt => match judged {
+            Some(j) if j.judged() => (None, Some(j)),
+            Some(j) => (Some(FocusNotJudged::NothingToNameIt), Some(j)),
+            // a word this host does not know is no reading of the focus
+            None if word.is_some() => (None, None),
+            None => (
+                Some(FocusNotJudged::NothingToNameIt),
+                Some(FocusJudged::TappedNotSent),
+            ),
+        },
+    }
+}
+
+fn not_judged(word: FocusJudged) -> Option<FocusNotJudged> {
+    match word {
+        FocusJudged::In | FocusJudged::InBox => None,
+        FocusJudged::NoFocusSeen => Some(FocusNotJudged::NoFocusSeen),
+        FocusJudged::TappedNotSeen => Some(FocusNotJudged::TappedNotSeen),
+        FocusJudged::Elsewhere => Some(FocusNotJudged::Elsewhere),
+        FocusJudged::BoxHoldsNoField | FocusJudged::TappedNotSent => {
+            Some(FocusNotJudged::NoPositiveWord)
+        }
     }
 }

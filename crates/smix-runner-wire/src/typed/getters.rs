@@ -48,7 +48,7 @@ impl TypedRead {
     pub fn secret(&self) -> bool {
         self.secret
     }
-    /// How many times a clear ran, for a field it left full.
+    /// How many times a clear ran, for a field it left full or whose fill was refused after it.
     pub fn clears(&self) -> Option<u32> {
         self.clears
     }

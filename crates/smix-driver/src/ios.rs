@@ -54,6 +54,8 @@ impl Driver for IosDriver {
         if force {
             self.runner_mut()
                 .set_input_dispatch_mode(InputDispatchMode::KeyEvents);
+        } else {
+            self.runner_mut().clear_input_dispatch_mode();
         }
     }
 
@@ -255,10 +257,11 @@ impl Driver for IosDriver {
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<crate::Cleared, ExpectationFailure> {
-        IosDriver::clear(self, selector, include, look_for).await
+        IosDriver::clear(self, selector, ask, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

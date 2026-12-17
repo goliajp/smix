@@ -2,10 +2,11 @@
 //! a fill's reading is judged, on both platforms and the binding.
 
 use smix_runner_client::RunnerTransportError;
-use smix_runner_client::typed_answer::{LEFT_OUT, TypedAnswer};
+use smix_runner_client::typed_answer::{FIELD_LEFT, FOCUS_LEFT, LEFT_OUT, TypedAnswer};
+use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{
-    ClearRead, Cleared, Held, IdentifiedBy, TappedSaid, TypedAsk, TypedFacts, TypedRead,
-    focus_judged_of,
+    FOCUS_NOT_JUDGED, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TappedSaid, TypedAsk,
+    TypedFacts, TypedRead, focus_judged_of,
 };
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::ExpectationFailure;
@@ -13,6 +14,10 @@ use smix_selector_resolver::failure::ExpectationFailure;
 #[path = "typed_failure.rs"]
 mod failure;
 use failure::{differs_failure, unread_failure};
+
+#[path = "typed_clear.rs"]
+mod clear;
+pub(crate) use clear::cleared_of;
 
 const TEXT_DID_NOT_LAND: &str = "text_did_not_land";
 const FIELD_NOT_EMPTY: &str = "field_not_empty";
@@ -30,9 +35,69 @@ enum Judged {
     Refused(RunnerTransportError, Option<&'static str>),
 }
 
+/// What an answer says of the focus, put on every reading made of it.
+struct Focus {
+    note: Option<FocusNotJudged>,
+    word: Option<FocusJudged>,
+    /// a target was sent and the runner did not say the focus was in it
+    unjudged: bool,
+    /// the answer has no word for the focus, which the reading's hint puts
+    /// down to a runner older than this smix
+    older: bool,
+    said: String,
+}
+
+/// Whether a target was sent and the runner did not say the focus was in it.
+pub(crate) fn target_unjudged(answer: &TypedAnswer, tapped: TappedSaid) -> bool {
+    let word = answer.focus_judged.as_deref();
+    let judged = word.and_then(FocusJudged::of_wire);
+    tapped.target_sent() && !judged.is_some_and(FocusJudged::judged)
+}
+
+impl Focus {
+    fn of(answer: &TypedAnswer, selector: Option<&Selector>, tapped: TappedSaid) -> Self {
+        let (note, word) = focus_judged_of(tapped, answer.focus_judged.as_deref());
+        let unjudged = target_unjudged(answer, tapped);
+        Focus {
+            note,
+            word,
+            unjudged,
+            older: unjudged && answer.focus_judged.is_none(),
+            said: selector.map(describe_selector).unwrap_or_default(),
+        }
+    }
+
+    fn noted(&self, typed: TypedRead) -> TypedRead {
+        let typed = match self.note {
+            Some(why) => typed.with_focus_not_judged(why, &self.said),
+            None => typed,
+        };
+        match self.word {
+            Some(word) => typed.with_focus_judged(word),
+            None => typed,
+        }
+    }
+
+    /// The reading of a field nobody saw the focus in: what it reads now
+    /// can be another field's, so it is not said.
+    fn unread(&self, facts: TypedFacts) -> TypedRead {
+        let mut why = "the keys may have been sent".to_string();
+        if self.older {
+            why.push_str("; ");
+            why.push_str(OLDER_RUNNER_HINT);
+        }
+        let facts = TypedFacts {
+            after: None,
+            ..facts
+        };
+        self.noted(TypedRead::unread_for(facts, FOCUS_NOT_JUDGED, why))
+    }
+}
+
 /// What `answer` means for a fill: a reading that stands, or the failure
 /// it is. `route` is the one that answered; `tapped` is what the driver
-/// did about the element it tapped.
+/// did about the element it tapped. Where a target was sent, the value
+/// read is the field's only when the runner judged the focus to be in it.
 pub(crate) fn read_of(
     verb: &str,
     route: &str,
@@ -41,19 +106,14 @@ pub(crate) fn read_of(
     ask: &TypedAsk,
     tapped: TappedSaid,
 ) -> Result<TypedRead, ExpectationFailure> {
-    let (note, judged_word) = focus_judged_of(tapped, answer.focus_judged.as_deref());
-    let said = selector.map(describe_selector).unwrap_or_default();
-    let noted = |typed: TypedRead| {
-        let typed = match note {
-            Some(why) => typed.with_focus_not_judged(why, &said),
-            None => typed,
-        };
-        match judged_word {
-            Some(word) => typed.with_focus_judged(word),
-            None => typed,
-        }
-    };
+    let focus = Focus::of(&answer, selector, tapped);
+    let noted = |typed: TypedRead| focus.noted(typed);
+    let sent = facts(&answer, ask);
     match judge(route, answer, ask) {
+        Judged::Stands(typed) if focus.unjudged && typed.read_outcome() == ReadOutcome::Matched => {
+            Ok(focus.unread(sent))
+        }
+        Judged::Differs(_) if focus.unjudged => Ok(focus.unread(sent)),
         Judged::Stands(typed) => Ok(noted(typed)),
         Judged::Differs(typed) => Err(differs_failure(verb, selector, noted(typed), ask)),
         Judged::Stopped(typed) => {
@@ -79,72 +139,6 @@ pub(crate) fn read_of(
     }
 }
 
-/// What `answer` means for a clear: what the field held before and
-/// whether it was read empty after. A field read holding text, or left
-/// full, fails as a fill's clear does; only an empty reading is `Matched`.
-pub(crate) fn cleared_of(
-    verb: &str,
-    route: &str,
-    selector: Option<&Selector>,
-    answer: TypedAnswer,
-    ask: &TypedAsk,
-    tapped: TappedSaid,
-) -> Result<Cleared, ExpectationFailure> {
-    let empty = answer.held_length == Some(0) || answer.held == Some(0);
-    let left = answer.held_length.filter(|n| *n > 0).or_else(|| {
-        answer
-            .held
-            .filter(|n| *n > 0)
-            .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
-    });
-    // a field counted as still holding text fails before any other word is
-    // read: a runner before `error` says it with `held` alone
-    let not_empty = left.is_some();
-    if not_empty && answer.error.is_none() {
-        let h = hidden(&answer, ask);
-        let remains = left.map(|n| Held::shown(n, h.0, kept(answer.held_text.clone(), h)));
-        let typed = TypedRead::not_empty(facts(&answer, ask), remains, answer.clears.unwrap_or(1));
-        let message = typed.sentence(verb);
-        return Err(unread_failure(verb, selector, typed, message));
-    }
-    // a runner before `ok` said the same with `status`
-    let cleared = answer.ok.unwrap_or(answer.status.as_deref() == Some("ok"));
-    if !cleared || answer.error.is_some() {
-        let typed = read_of(verb, route, selector, answer, ask, tapped)?;
-        return Ok(Cleared {
-            before: None,
-            focus_judged: typed.focus_judged(),
-            after: ClearRead::Unread {
-                reason: "no_reading".to_string(),
-                why: typed.why().unwrap_or_default().to_string(),
-            },
-            warning: None,
-        });
-    }
-    let h = hidden(&answer, ask);
-    let before = answer.before_length.map(|n| Held::shown(n, h.0, None));
-    let focus_judged = focus_judged_of(tapped, answer.focus_judged.as_deref()).1;
-    let after = if empty {
-        ClearRead::Matched
-    } else {
-        let reason = answer
-            .unread_because
-            .clone()
-            .unwrap_or_else(|| "no_reading".to_string());
-        let why = match answer.unread_because.as_deref() {
-            Some(w) => reason_of(w, &answer),
-            None => "the runner said nothing of what the field held after the clear".to_string(),
-        };
-        ClearRead::Unread { reason, why }
-    };
-    Ok(Cleared {
-        before,
-        focus_judged,
-        after,
-        warning: None,
-    })
-}
-
 fn judge(route: &str, answer: TypedAnswer, ask: &TypedAsk) -> Judged {
     let error = answer.error.clone();
     let outcome = answer.read_outcome.clone();
@@ -152,7 +146,9 @@ fn judge(route: &str, answer: TypedAnswer, ask: &TypedAsk) -> Judged {
         (Some(TEXT_DID_NOT_LAND), Some("differs")) => {
             Judged::Differs(TypedRead::differs(facts(&answer, ask)))
         }
-        (Some(TEXT_DID_NOT_LAND), Some("unread")) => Judged::Stopped(unread_of(&answer, ask)),
+        (Some(TEXT_DID_NOT_LAND | FOCUS_LEFT | FIELD_LEFT), Some("unread")) => {
+            Judged::Stopped(unread_of(&answer, ask))
+        }
         (Some(FIELD_NOT_EMPTY), _) => {
             let masked = hidden(&answer, ask);
             let remains = answer
@@ -237,13 +233,23 @@ fn unread_of(answer: &TypedAnswer, ask: &TypedAsk) -> TypedRead {
         let previous = Held::shown(n, h.0, kept(answer.previous_text.clone(), h));
         return TypedRead::still_changing(facts(answer, ask), previous);
     }
-    TypedRead::unread_for(facts(answer, ask), because, reason_of(because, answer))
+    let why = stopped_saw(answer, ask).unwrap_or_else(|| reason_of(because, answer));
+    TypedRead::unread_for(facts(answer, ask), because, why)
+}
+
+/// The runner's own sentence for typing that stopped when its field was lost.
+fn stopped_saw(answer: &TypedAnswer, ask: &TypedAsk) -> Option<String> {
+    matches!(answer.error.as_deref(), Some(FOCUS_LEFT | FIELD_LEFT))
+        .then(|| answer.saw.clone())
+        .flatten()
+        .filter(|_| !ask.secret)
 }
 
 fn reason_of(because: &str, answer: &TypedAnswer) -> String {
     match because {
         "no_value" => "the field has no value the runner can read".into(),
-        "field_left" => "the field left the screen once the text was sent".into(),
+        FOCUS_LEFT => "the keyboard focus left the field before all the text was sent".into(),
+        FIELD_LEFT => "the field left the screen once the text was sent".into(),
         FOCUS_MOVED => "the focus moved to another element after the keys".into(),
         "same_as_placeholder" => format!(
             "the field reads its placeholder's own text ({} characters): the runner could \

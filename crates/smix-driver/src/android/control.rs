@@ -254,6 +254,8 @@ impl Driver for AndroidDriver {
         if force {
             self.runner
                 .set_input_dispatch_mode(smix_runner_client::InputDispatchMode::KeyEvents);
+        } else {
+            self.runner.clear_input_dispatch_mode();
         }
     }
 
@@ -296,10 +298,11 @@ impl Driver for AndroidDriver {
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<crate::Cleared, ExpectationFailure> {
-        self.clear_input(selector, include, look_for).await
+        self.clear_input(selector, ask, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

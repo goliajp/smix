@@ -199,7 +199,8 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
             )
         }
         RunnerTransportError::RefusedNaming { endpoint, kind, .. }
-            if endpoint == "/input-text" && kind == crate::android_input::NO_FOCUSED_FIELD =>
+            if endpoint == "/input-text"
+                && kind == smix_runner_client::typed_answer::NO_FOCUSED_FIELD =>
         {
             (FailureCode::ElementNotFound, None)
         }

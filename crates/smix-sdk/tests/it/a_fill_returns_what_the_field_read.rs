@@ -77,7 +77,7 @@ const LOOK: Duration = Duration::from_secs(1);
 #[tokio::test]
 async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     let (_, app) = app_answering(serde_json::json!({"ok": true, "readOutcome": "matched",
-        "masked": false, "typedLength": 3, "beforeLength": 0, "heldLength": 3}));
+        "masked": false, "typedLength": 3, "beforeLength": 0, "heldLength": 3, "focusJudged": "in"}));
     let read = app.fill(&email(), "abc", LOOK).await.expect("matched");
     assert!(matches!(
         read.read_outcome(),
@@ -85,7 +85,7 @@ async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     ));
 
     let (asked, app) = app_answering(serde_json::json!({"ok": true, "readOutcome": "matched",
-        "masked": false, "typedLength": 3, "beforeLength": 0, "heldLength": 3}));
+        "masked": false, "typedLength": 3, "beforeLength": 0, "heldLength": 3, "focusJudged": "in"}));
     let ask = TypedAsk {
         reads: Some("ABC".into()),
         secret: true,
@@ -104,13 +104,13 @@ async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     let (_, app) = app_answering(
         serde_json::json!({"ok": false, "error": "text_did_not_land",
         "readOutcome": "differs", "masked": false, "typedLength": 3, "beforeLength": 0,
-        "heldLength": 3, "heldText": "abd"}),
+        "heldLength": 3, "heldText": "abd", "focusJudged": "in"}),
     );
     app.fill(&email(), "abc", LOOK).await.expect_err("differs");
     assert_eq!(fills_in_ledger(&app), 1, "{:?}", app.issued_actions());
 
     let (_, app) = app_answering(serde_json::json!({"ok": false, "error": "field_not_empty",
-        "masked": false, "beforeLength": 3, "remainsLength": 1, "remainsText": "x", "clears": 2}));
+        "masked": false, "beforeLength": 3, "remainsLength": 1, "remainsText": "x", "clears": 2, "focusJudged": "in"}));
     app.fill(&email(), "abc", LOOK)
         .await
         .expect_err("left full");
@@ -269,5 +269,38 @@ async fn a_secret_fill_that_fails_without_a_reading_says_nothing_a_runner_quoted
     for said in &all {
         assert!(!said.to_lowercase().contains("hunter"), "{said}");
         assert!(said.contains("under a dialog"), "{said}");
+    }
+}
+
+/// The pair of the older body above: this runner's own 500 for a field
+/// lost part-way carries a reading, and so does the failure.
+#[tokio::test]
+async fn typing_stopped_by_a_lost_focus_carries_its_reading_and_no_part_of_a_secret() {
+    let saw = r#"it held "hunt" after 1 of 2 chunks"#;
+    let body = serde_json::json!({"error": "focus_left", "readOutcome": "unread",
+        "unreadBecause": "focus_left", "chunksSent": 1, "beforeLength": 0, "saw": saw})
+    .to_string();
+    for secret in [false, true] {
+        let failed = Answer::new("500 Internal Server Error", body.clone());
+        let (port, _) = crate::plain_runner::runner(
+            &[("/input-text", failed)],
+            Answer::new("404 Not Found", ""),
+        );
+        let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+        let (device, _) = crate::switch_injection::RecordingDevice::new();
+        let app = App::new_with(Box::new(AndroidDriver::new(client)), Box::new(device))
+            .with_udid("UDID-TEST");
+        let ask = TypedAsk {
+            secret,
+            ..TypedAsk::default()
+        };
+        let e = app
+            .set_text_with(&smix_sdk::focused(), "hunter2", &ask, LOOK)
+            .await
+            .expect_err("typing stopped");
+        let said = serde_json::to_string(&e).expect("json");
+        assert_eq!(said.contains("hunt"), !secret, "{said}");
+        let typed = e.typed.expect("the reading");
+        assert_eq!(typed.unread_because(), Some("focus_left"));
     }
 }

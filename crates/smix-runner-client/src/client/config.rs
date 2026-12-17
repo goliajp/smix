@@ -156,6 +156,11 @@ impl HttpRunnerClient {
         self.input_dispatch_mode = Some(mode);
     }
 
+    /// Back to sending no `Input-Dispatch-Mode`.
+    pub fn clear_input_dispatch_mode(&mut self) {
+        self.input_dispatch_mode = None;
+    }
+
     /// The input dispatch mode set on this client; `None` sends no header.
     #[must_use]
     pub fn input_dispatch_mode(&self) -> Option<InputDispatchMode> {

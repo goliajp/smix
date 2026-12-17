@@ -76,7 +76,9 @@ impl TypedRead {
 
     /// The reading's own reason, without the focus sentence.
     pub(super) fn own_reason(&self) -> String {
-        if let Some(clears) = self.clears {
+        if let Some(clears) = self.clears
+            && self.reason.is_none()
+        {
             return match self.remains.as_ref() {
                 Some(remains) => format!(
                     "the field still held {} 2 s after it was cleared {clears} times; nothing was typed",

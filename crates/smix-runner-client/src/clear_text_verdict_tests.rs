@@ -57,15 +57,6 @@ fn a_field_left_full_or_a_focus_elsewhere_is_handed_to_the_driver() {
         answer.focused.unwrap().frame,
         Some([10.0, 20.0, 100.0, 50.0])
     );
-    let none_focused =
-        HttpRunnerClient::clear_text_verdict(res(Some(false), Some("no_focused_field")));
-    assert!(
-        matches!(
-            none_focused,
-            Err(RunnerTransportError::RefusedNaming { .. })
-        ),
-        "{none_focused:?}"
-    );
     let bare = HttpRunnerClient::clear_text_verdict(res(Some(false), None));
     assert!(
         matches!(bare, Err(RunnerTransportError::Refused { .. })),
@@ -117,4 +108,43 @@ fn an_answer_to_neither_is_not_a_success() {
     // runner that did not answer, and the three call sites used to
     // read that as "status is not ok" only by accident.
     assert!(HttpRunnerClient::clear_text_verdict(res(None, None)).is_err());
+}
+
+#[test]
+fn a_clear_that_lost_its_field_is_handed_on_only_with_its_keys_counted() {
+    let of = |status: &str, deletes, clears| TypedAnswer {
+        deletes,
+        clears,
+        held: Some(-1),
+        ..res(Some(false), Some(status))
+    };
+    for handed in [
+        of("no_focused_field", Some(0), Some(0)),
+        of("focus_left", Some(16), Some(1)),
+        of("field_left", Some(0), Some(1)),
+    ] {
+        let status = handed.status.clone();
+        let answer = HttpRunnerClient::clear_text_verdict(handed).expect("handed on");
+        assert_eq!(answer.status, status);
+    }
+    let mut refused = 0;
+    for kept in [
+        // the delete keys went to whatever held the focus
+        of("no_focused_field", Some(64), Some(1)),
+        // the field was emptied by a set, and then not found again
+        of("no_focused_field", Some(0), Some(1)),
+        of("no_focused_field", None, None),
+        of("focus_left", None, None),
+        of("field_left", None, None),
+    ] {
+        let status = kept.status.clone();
+        let e = HttpRunnerClient::clear_text_verdict(kept).expect_err("refused as before");
+        let RunnerTransportError::RefusedNaming { kind, saw, .. } = e else {
+            panic!("{status:?}");
+        };
+        assert_eq!(Some(kind), status);
+        assert_eq!(saw, "method=set-text held=-1");
+        refused += 1;
+    }
+    assert_eq!(refused, 5);
 }

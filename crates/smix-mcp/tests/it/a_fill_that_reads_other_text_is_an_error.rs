@@ -142,7 +142,7 @@ fn message(error: &Value) -> &str {
 fn matched() -> Value {
     json!({
         "ok":true,"readOutcome":"matched","beforeLength":0,"heldLength":7,
-        "typedLength":7,"masked":false,"identifiedBy":"identifier"
+        "typedLength":7,"masked":false,"identifiedBy":"identifier","focusJudged":"in"
     })
 }
 
@@ -150,7 +150,7 @@ fn differs(held: &str, masked: bool) -> Value {
     json!({
         "ok":false,"error":"text_did_not_land","readOutcome":"differs","beforeLength":0,
         "heldLength":held.len(),"heldText":held,"typedLength":7,"masked":masked,
-        "identifiedBy":"identifier"
+        "identifiedBy":"identifier","focusJudged":"in"
     })
 }
 
@@ -272,12 +272,22 @@ fn the_missing_focus_judgment_is_reported_with_each_read_outcome() {
             .expect("focus sentence");
         for mut body in [no_value(), matched(), differs(HELD, false)] {
             let outcome = body["readOutcome"].clone();
-            if let Some(wire) = wire {
-                body["focusJudged"] = json!(wire);
+            match wire {
+                Some(wire) => body["focusJudged"] = json!(wire),
+                None => drop(body.as_object_mut().expect("a body").remove("focusJudged")),
             }
             let (reply, request, transcript, _) = filled(body, json!({}), named);
             assert_eq!(request.get("tapped").is_some(), named, "{request}");
-            let fields = if outcome == "differs" {
+            let fields = if named && outcome != "unread" {
+                // nothing the field reads is the target's without a judgement
+                let fields = result(&reply);
+                let why = format!("{note}; the keys may have been sent");
+                assert_eq!(fields["readOutcome"], "unread", "{reply}");
+                assert_eq!(fields["verified"], false, "{reply}");
+                assert_eq!(fields["why"], why, "{reply}");
+                assert_eq!(fields["warning"], why, "{reply}");
+                fields
+            } else if outcome == "differs" {
                 let error = error(&reply);
                 assert!(message(error).ends_with(&format!(" [{note}]")), "{reply}");
                 &error["data"]

@@ -3,19 +3,19 @@
 use std::time::Duration;
 
 use smix_error::FailureCode;
-use smix_runner_client::typed_answer::TypedAnswer;
+use smix_runner_client::typed_answer::{NO_FOCUSED_FIELD, TypedAnswer};
 use smix_runner_client::{IncludeScope, RunnerTransportError};
 use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::android::AndroidDriver;
-use crate::android_aim::{FocusRect, resolve_rect_with_implicit_wait};
+use crate::android_field_tap::AndroidFieldTap;
+use crate::cleared_first::ClearedFirst;
 use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
 use crate::focus_not_taken;
 use crate::looked::TYPED;
-use crate::tapped_field::TappedField;
 use crate::typed;
 
 /// How the text goes into the field: typed through the keyboard, or set
@@ -35,20 +35,12 @@ impl Entry {
     }
 }
 
-/// What the runner calls the refusal when no editable field holds focus.
-pub(crate) const NO_FOCUSED_FIELD: &str = "no_focused_field";
-
 /// How a fill puts its text in: what the caller asked, whether the field
 /// is emptied first, and through which entry.
 pub(crate) struct How<'a> {
     pub(crate) ask: &'a TypedAsk,
     pub(crate) clear_first: bool,
     pub(crate) entry: Entry,
-}
-
-struct AndroidFieldTap {
-    rect: FocusRect,
-    tapped: TappedField,
 }
 
 impl AndroidDriver {
@@ -72,49 +64,52 @@ impl AndroidDriver {
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(&field, text, how).await;
         }
-        let at = self.tap_text_field(verb, &field, look_for).await?;
-        let before = match how.clear_first {
-            true => Some(
-                self.clear_focused_field(verb, &field, Some(&at), how.ask)
-                    .await?,
-            ),
-            false => None,
+        let at = self.tap_text_field(verb, &field, how.ask, look_for).await?;
+        let first = self.clear_first(verb, &field, Some(&at), &how).await?;
+        let refused = |e| match &first {
+            Some(first) => first.told_in(verb, e, how.ask.secret),
+            None => e,
         };
         let typed = self.post_text(text, Some(&at), &how).await;
-        let answer = self
+        let nothing_typed = typed.as_ref().is_err_and(no_field_had_focus);
+        let answer = match self
             .told(&format!("{verb}: input_text failed"), typed)
-            .await?;
-        let answer = focus_not_taken::check(self, verb, &field, answer).await?;
+            .await
+        {
+            Ok(answer) => answer,
+            Err(e) if nothing_typed => return Err(refused(e)),
+            Err(e) => return Err(e),
+        };
+        let answer = focus_not_taken::check(self, verb, &field, answer)
+            .await
+            .map_err(refused)?;
         let before_keys = BeforeKeys::from(&answer);
         let read = typed::read_of(
             verb,
             "/input-text",
             Some(selector),
-            cleared_before(answer, before),
+            carried(first.as_ref(), answer),
             how.ask,
             at.tapped.said,
         )?;
         Ok(focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await)
     }
 
-    async fn tap_text_field(
+    /// The clear a fill asked for, made before anything is typed.
+    async fn clear_first(
         &self,
         verb: &str,
         field: &FieldSelection<'_>,
-        look_for: Duration,
-    ) -> Result<AndroidFieldTap, ExpectationFailure> {
-        let aim = resolve_rect_with_implicit_wait(self, field.target(), field.include, look_for)
-            .await
-            .map_err(|e| field.say_failure(e))?;
-        let (nx, ny) = aim.point;
-        let sent = self.runner().tap_at_norm_coord(nx, ny).await;
-        self.told(&format!("{verb}: focus tap failed"), sent)
-            .await?;
-        Ok(AndroidFieldTap {
-            rect: aim.rect,
-            tapped: TappedField::after_tap(crate::Platform::Android, self.runner(), aim.identity)
-                .await,
-        })
+        at: Option<&AndroidFieldTap>,
+        how: &How<'_>,
+    ) -> Result<Option<ClearedFirst>, ExpectationFailure> {
+        if !how.clear_first {
+            return Ok(None);
+        }
+        self.clear_focused_field(verb, field, at, how.ask)
+            .await?
+            .typing_goes_on(verb, field.asked)
+            .map(Some)
     }
 
     async fn post_text(
@@ -156,14 +151,17 @@ impl AndroidDriver {
         how: How<'_>,
     ) -> Result<TypedRead, ExpectationFailure> {
         let verb = how.entry.verb();
-        let before = match how.clear_first {
-            true => Some(self.clear_focused_field(verb, field, None, how.ask).await?),
-            false => None,
+        let first = self.clear_first(verb, field, None, &how).await?;
+        let refused = |e| match &first {
+            Some(first) => first.told_in(verb, e, how.ask.secret),
+            None => e,
         };
         match self.post_text(text, None, &how).await {
             Ok(answer) => {
-                let answer = focus_not_taken::check(self, verb, field, answer).await?;
-                let answer = cleared_before(answer, before);
+                let answer = focus_not_taken::check(self, verb, field, answer)
+                    .await
+                    .map_err(refused)?;
+                let answer = carried(first.as_ref(), answer);
                 typed::read_of(
                     verb,
                     "/input-text",
@@ -173,13 +171,18 @@ impl AndroidDriver {
                     TappedSaid::NotAsked,
                 )
             }
-            Err(e) => Err(self.failed_as(e, |e| focused_input_failure(&e)).await),
+            Err(e) => {
+                let nothing_typed = no_field_had_focus(&e);
+                let e = self.failed_as(e, |e| focused_input_failure(&e)).await;
+                Err(if nothing_typed { refused(e) } else { e })
+            }
         }
     }
 
     pub(crate) async fn clear_input(
         &self,
         selector: &Selector,
+        ask: &TypedAsk,
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<Cleared, ExpectationFailure> {
@@ -187,10 +190,11 @@ impl AndroidDriver {
         let at = if matches!(selector, Selector::Focused { .. }) {
             None
         } else {
-            Some(self.tap_text_field("clear", &field, look_for).await?)
+            Some(self.tap_text_field("clear", &field, ask, look_for).await?)
         };
-        self.clear_focused_field("clear", &field, at.as_ref(), &TypedAsk::default())
+        self.clear_focused_field("clear", &field, at.as_ref(), ask)
             .await
+            .map(|first| first.cleared)
     }
 
     /// Clear once through the runner, using the same tap as any input that follows.
@@ -200,47 +204,57 @@ impl AndroidDriver {
         field: &FieldSelection<'_>,
         at: Option<&AndroidFieldTap>,
         ask: &TypedAsk,
-    ) -> Result<Cleared, ExpectationFailure> {
+    ) -> Result<ClearedFirst, ExpectationFailure> {
         let done = match at {
             Some(at) => {
                 self.runner()
                     .clear_text_in(at.rect, ask, &TYPED, at.tapped.identity.as_ref())
                     .await
             }
-            None => self.runner().clear_text(ask, &TYPED).await,
+            // nothing was tapped, so no field is said to have refused the focus
+            None => match self.runner().clear_text(ask, &TYPED).await {
+                Ok(answer) if answer.no_field_to_clear() => Err(answer.clear_refusal()),
+                done => done,
+            },
         };
         let answer = self
             .told(&format!("{stage}: clear-first failed"), done)
             .await?;
         let answer = focus_not_taken::check(self, stage, field, answer).await?;
+        let said = at.map_or(TappedSaid::NotAsked, |at| at.tapped.said);
         typed::cleared_of(
             stage,
             "/clear-text",
-            None,
-            answer,
+            Some(field.asked),
+            answer.clone(),
             ask,
-            at.map_or(TappedSaid::NotAsked, |at| at.tapped.said),
+            said,
         )
+        .map(|cleared| ClearedFirst::of(cleared, answer, ask, said))
     }
 }
 
-/// A fill that cleared first: what the field held before is what the
-/// clear found in it.
-fn cleared_before(mut answer: TypedAnswer, before: Option<Cleared>) -> TypedAnswer {
-    if let Some(held) = before.and_then(|c| c.before) {
-        answer.before_length = Some(held.chars);
+/// The answer of a fill that cleared first, with what the clear read.
+fn carried(first: Option<&ClearedFirst>, answer: TypedAnswer) -> TypedAnswer {
+    match first {
+        Some(first) => first.carried_into(answer),
+        None => answer,
     }
-    answer
+}
+
+/// The runner's refusal before any key, for want of a field to type into.
+fn no_field_had_focus(e: &RunnerTransportError) -> bool {
+    matches!(
+        e,
+        RunnerTransportError::RefusedNaming { kind, .. } if kind == NO_FOCUSED_FIELD
+    )
 }
 
 /// A focused-field refusal reads as "nothing to type into", which is
 /// what the caller's advice is written for; anything else stays a
 /// driver error.
 fn focused_input_failure(e: &RunnerTransportError) -> ExpectationFailure {
-    let nothing_focused = matches!(
-        e,
-        RunnerTransportError::RefusedNaming { kind, .. } if kind == NO_FOCUSED_FIELD
-    );
+    let nothing_focused = no_field_had_focus(e);
     ExpectationFailure::new(FailureInit {
         code: Some(if nothing_focused {
             FailureCode::ElementNotFound

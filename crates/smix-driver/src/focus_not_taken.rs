@@ -10,7 +10,8 @@
 use crate::field_first::FieldSelection;
 use crate::*;
 use smix_runner_client::RunnerTransportError;
-use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, TypedAnswer};
+use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, TypedAnswer};
+use smix_runner_wire::typed::FocusRefusal;
 
 /// What the runner saw, when `e` is its not-found answer; an empty
 /// string from a runner that says only that it found nothing.
@@ -35,6 +36,25 @@ pub(crate) fn failure(
     now: Option<&A11yNode>,
     done: &str,
 ) -> ExpectationFailure {
+    let mut e = not_taken(selector, saw, now, done);
+    e.hint = Some(format!("{LOOK_AT_THE_FIELD} {TYPE_WITHOUT_ASKING}"));
+    e
+}
+
+const LOOK_AT_THE_FIELD: &str = "the tap was delivered and the field did not become the one being \
+     typed into while the runner looked. Check in the elements listed here whether something covers \
+     the field or it is not editable yet, and run the step again if the screen was still loading.";
+const TYPE_WITHOUT_ASKING: &str = "If the accessibility tree cannot report this field's focus (a \
+     React Native hidden input is the usual case), pass --force-key-events, which types into \
+     whatever holds focus without asking.";
+
+/// The same failure, with the advice that holds on both platforms only.
+fn not_taken(
+    selector: &Selector,
+    saw: &str,
+    now: Option<&A11yNode>,
+    done: &str,
+) -> ExpectationFailure {
     let saw = if saw.is_empty() {
         "the runner found no element holding focus and no keyboard"
     } else {
@@ -47,15 +67,7 @@ pub(crate) fn failure(
             describe_selector(selector)
         ),
         selector: Some(selector.clone()),
-        hint: Some(
-            "the tap was delivered and the field did not become the one being typed into \
-             while the runner looked. Check in the elements listed here whether something \
-             covers the field or it is not editable yet, and run the step again if the \
-             screen was still loading. If the accessibility tree cannot report this field's \
-             focus (a React Native hidden input is the usual case), pass \
-             --force-key-events, which types into whatever holds focus without asking."
-                .into(),
-        ),
+        hint: Some(LOOK_AT_THE_FIELD.into()),
         // covered, not editable yet, or a focus the tree cannot report: the tap
         // was delivered and nothing read here tells which
         ..FailureInit::caused_by(smix_error::Cause::Unknown)
@@ -70,11 +82,31 @@ pub(crate) async fn check(
     field: &FieldSelection<'_>,
     answer: TypedAnswer,
 ) -> Result<TypedAnswer, ExpectationFailure> {
-    if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET) {
-        let now = driver.tree(field.include).await.ok();
-        return Err(refused(verb, field.asked, &answer, now.as_ref()));
-    }
-    Ok(answer)
+    let refuse = match answer.error.as_deref() {
+        Some(FOCUS_NOT_IN_TARGET | FOCUS_NOT_SEEN) => refused,
+        _ if answer.no_field_to_clear() => no_field_to_clear,
+        _ => return Ok(answer),
+    };
+    let now = driver.tree(field.include).await.ok();
+    Err(refuse(verb, field.asked, &answer, now.as_ref()))
+}
+
+/// Android's `/clear-text` found no focused field that takes text and sent nothing.
+fn no_field_to_clear(
+    verb: &str,
+    asked: &Selector,
+    answer: &TypedAnswer,
+    now: Option<&A11yNode>,
+) -> ExpectationFailure {
+    let saw = answer
+        .saw
+        .as_deref()
+        .unwrap_or("no field that takes text held the focus");
+    not_taken(asked, saw, now, done_by(verb))
+}
+
+fn done_by(verb: &str) -> &'static str {
+    if verb == "clear" { "cleared" } else { "typed" }
 }
 
 pub(crate) fn refused(
@@ -83,24 +115,54 @@ pub(crate) fn refused(
     answer: &TypedAnswer,
     now: Option<&A11yNode>,
 ) -> ExpectationFailure {
-    let done = if verb == "clear" { "cleared" } else { "typed" };
+    let mut e = refused_sentence(verb, asked, answer, now);
+    e.focus = Some(FocusRefusal {
+        tapped_seen: answer.tapped_seen != Some(false),
+        focused: answer.focused.clone(),
+        waited_ms: answer.waited_ms,
+    });
+    e
+}
+
+fn refused_sentence(
+    verb: &str,
+    asked: &Selector,
+    answer: &TypedAnswer,
+    now: Option<&A11yNode>,
+) -> ExpectationFailure {
+    let done = done_by(verb);
+    if answer.error.as_deref() == Some(FOCUS_NOT_SEEN) {
+        return failure(asked, answer.saw.as_deref().unwrap_or_default(), now, done);
+    }
     let saw = focus_description(answer)
         .unwrap_or_else(|| "the runner did not say where the keyboard focus was".into());
-    if answer.tapped_takes_text == Some(true) {
+    let tapped_seen = answer.tapped_seen != Some(false);
+    if tapped_seen && answer.tapped_takes_text == Some(true) {
         return failure(asked, &saw, now, done);
     }
+    let said = describe_selector(asked);
+    let (why, hint, cause) = if tapped_seen {
+        (
+            format!("did not put the keyboard focus inside what it matched: {saw}"),
+            "name the field itself (role: textField with the same words, or its id), or focus it first and type with no selector",
+            FailureCode::ElementNotFound.usual_cause(),
+        )
+    } else {
+        (
+            format!(
+                "did not put the keyboard focus in it: what was tapped is not in the runner's view of the screen, and {saw}"
+            ),
+            "what was tapped went away after the tap, or the runner cannot see it: look in the elements listed here for the field that is on the screen now, and name that one",
+            // nothing read here tells which of the two it is
+            smix_error::Cause::Unknown,
+        )
+    };
     let init = FailureInit {
         code: Some(FailureCode::ElementNotFound),
-        message: format!(
-            "{verb}: tapping {} did not put the keyboard focus inside what it matched: {saw}. Nothing was {done}",
-            describe_selector(asked)
-        ),
+        message: format!("{verb}: tapping {said} {why}. Nothing was {done}"),
         selector: Some(asked.clone()),
-        hint: Some(
-            "name the field itself (role: textField with the same words, or its id), or focus it first and type with no selector"
-                .into(),
-        ),
-        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        hint: Some(hint.into()),
+        ..FailureInit::caused_by(cause)
     };
     with_screen(init, now)
 }

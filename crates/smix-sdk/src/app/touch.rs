@@ -150,7 +150,9 @@ impl App {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<Cleared, ExpectationFailure> {
-        self.driving()?.clear(selector, None, look_for).await
+        self.driving()?
+            .clear(selector, &TypedAsk::default(), None, look_for)
+            .await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {

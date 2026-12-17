@@ -112,7 +112,12 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
 async fn a_clear_of_words_a_heading_and_a_field_share_taps_the_field() {
     let server = runner();
     ios(&server)
-        .clear(&text("Email"), None, smix_driver::TargetLook::usual())
+        .clear(
+            &text("Email"),
+            &smix_driver::TypedAsk::default(),
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await
         .expect("the field is on screen");
     let ny = tapped_at(&server);
@@ -160,7 +165,10 @@ async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() 
                 ReadOutcome::Matched
             ),
             "clear" => assert_eq!(
-                d.clear(&selector, None, look).await.unwrap().after,
+                d.clear(&selector, &smix_driver::TypedAsk::default(), None, look)
+                    .await
+                    .unwrap()
+                    .after,
                 smix_driver::ClearRead::Matched
             ),
             _ => unreachable!(),

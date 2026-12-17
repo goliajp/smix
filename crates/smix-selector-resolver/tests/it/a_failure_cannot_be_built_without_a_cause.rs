@@ -319,9 +319,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // 172: a fill's reading that differs, and one that is unread, each
     // fail with the cause of an assertion that failed
     // 173: a focus refusal for a tap on something that does not take text
+    // 174: a fill whose own clear lost the field, so nothing was typed
     assert_eq!(
         (named, spread),
-        (1, 173),
+        (1, 174),
         "literals that name the cause, and that spread it"
     );
     assert!(

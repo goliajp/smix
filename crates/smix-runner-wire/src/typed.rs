@@ -163,6 +163,23 @@ impl TypedRead {
         .settled()
     }
 
+    /// Unread; nothing was typed, and the clear before the refusal had already run.
+    pub fn refused_after_clear(
+        before: Option<Held>,
+        clears: u32,
+        secret: bool,
+        why: String,
+    ) -> Self {
+        TypedRead {
+            before,
+            secret,
+            clears: Some(clears),
+            reason: Some(why),
+            ..Self::blank(ReadOutcome::Unread)
+        }
+        .settled()
+    }
+
     /// Unread, with a warning that the runner predates the read.
     pub fn older_runner() -> Self {
         TypedRead {

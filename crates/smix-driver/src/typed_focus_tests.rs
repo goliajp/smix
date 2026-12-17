@@ -7,7 +7,11 @@ const NO_VALUE: &str = "the field has no value the runner can read";
 const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
-const GONE: &str = "{ text=\"Email\" } was not found again in the tree read after it was aimed at, so it was not checked that the keyboard focus was in it";
+const ELSEWHERE: &str = "another element held the keyboard focus when the runner looked after the tap, so the focus was not seen in { text=\"Email\" }";
+const NO_WORD: &str = "the runner did not say that the keyboard focus was in { text=\"Email\" }, so it was not checked";
+const MAY: &str = "the keys may have been sent";
+const BRING_UP: &str =
+    "the runner on this port is older than this smix: bring it up again with smix runner up";
 
 fn body(reading: &str) -> Value {
     match reading {
@@ -48,45 +52,67 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
         (
             Sent,
             Some("noFocusSeen"),
-            "noFocusSeen",
+            Some("noFocusSeen"),
             FocusNotJudged::NoFocusSeen,
             NO_FOCUS,
         ),
         (
             Sent,
             Some("tappedNotSeen"),
-            "tappedNotSeen",
+            Some("tappedNotSeen"),
             FocusNotJudged::TappedNotSeen,
             NOT_SEEN,
         ),
         (
             NothingToNameIt,
             Some("boxHoldsNoField"),
-            "boxHoldsNoField",
+            Some("boxHoldsNoField"),
             FocusNotJudged::NothingToNameIt,
             NAMELESS,
         ),
         (
             NothingToNameIt,
             None,
-            "tappedNotSent",
+            Some("tappedNotSent"),
             FocusNotJudged::NothingToNameIt,
             NAMELESS,
         ),
         (
             NotFoundAgain,
             Some("boxHoldsNoField"),
-            "boxHoldsNoField",
-            FocusNotJudged::NotFoundAgain,
-            GONE,
+            Some("boxHoldsNoField"),
+            FocusNotJudged::NoPositiveWord,
+            NO_WORD,
         ),
         (
             NotFoundAgain,
             None,
-            "tappedNotSent",
-            FocusNotJudged::NotFoundAgain,
-            GONE,
+            None,
+            FocusNotJudged::NoPositiveWord,
+            NO_WORD,
         ),
+        (
+            Sent,
+            Some("boxHoldsNoField"),
+            Some("boxHoldsNoField"),
+            FocusNotJudged::NoPositiveWord,
+            NO_WORD,
+        ),
+        (
+            Sent,
+            Some("elsewhere"),
+            Some("elsewhere"),
+            FocusNotJudged::Elsewhere,
+            ELSEWHERE,
+        ),
+        (
+            Sent,
+            Some("sideways"),
+            None,
+            FocusNotJudged::NoPositiveWord,
+            NO_WORD,
+        ),
+        (Sent, None, None, FocusNotJudged::NoPositiveWord, NO_WORD),
     ];
     let mut seen = 0;
     for (tapped, wire, word, reason, sentence) in rows {
@@ -99,8 +125,23 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
             let (read, failure) = judged(body, tapped);
             assert_eq!(read.focus_not_judged(), Some(reason));
             let mut expected = serde_json::to_value(&baseline).unwrap();
-            expected["focusJudged"] = word.into();
+            if let Some(word) = word {
+                expected["focusJudged"] = word.into();
+            }
             match outcome {
+                "matched" | "differs" if tapped.target_sent() => {
+                    let mut why = format!("{sentence}; {MAY}");
+                    // a runner of this tree writes a word for every target
+                    if wire.is_none() {
+                        why.push_str(&format!("; {BRING_UP}"));
+                    }
+                    expected["readOutcome"] = "unread".into();
+                    expected["unreadBecause"] = "focus_not_judged".into();
+                    expected["after"] = Value::Null;
+                    expected["why"] = why.clone().into();
+                    expected["warning"] = why.into();
+                    assert_eq!(failure, None);
+                }
                 "unread" => {
                     expected["why"] = format!("{sentence}; {NO_VALUE}").into();
                     assert_eq!(failure, None);
@@ -125,7 +166,7 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 18);
+    assert_eq!(seen, 30);
 }
 
 #[test]
@@ -141,7 +182,6 @@ fn a_judged_box_and_a_request_that_asked_nothing_have_no_focus_sentence() {
         (TappedSaid::NotAsked, "inBox", None),
         (TappedSaid::NotAsked, "in", None),
         (TappedSaid::NotAsked, "boxHoldsNoField", None),
-        (TappedSaid::Sent, "sideways", None),
     ] {
         let mut body = body("unread");
         let (baseline, _) = judged(body.clone(), TappedSaid::NotAsked);

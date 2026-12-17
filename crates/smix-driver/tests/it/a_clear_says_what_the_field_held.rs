@@ -31,7 +31,14 @@ async fn cleared(platform: &str, body: &serde_json::Value) -> Result<Cleared, Ex
     let focused = Selector::Focused {
         focused: True(true),
     };
-    driver.clear(&focused, None, TargetLook::usual()).await
+    driver
+        .clear(
+            &focused,
+            &smix_driver::TypedAsk::default(),
+            None,
+            TargetLook::usual(),
+        )
+        .await
 }
 
 #[tokio::test]

@@ -57,7 +57,7 @@ async fn a_flow_sends_its_reading_expectation_and_reports_the_drivers_failure() 
                     "/fill",
                     json_answer(json!({
                         "ok": false, "error": "text_did_not_land", "readOutcome": "differs",
-                        "masked": false, "identifiedBy": "identifier", "focusJudged": "noFocusSeen",
+                        "masked": false, "identifiedBy": "identifier", "focusJudged": "in",
                         "typedLength": text.len(), "beforeLength": 0, "heldLength": read.len(), "heldText": read,
                     })),
                 ),
@@ -93,7 +93,7 @@ async fn a_flow_sends_its_reading_expectation_and_reports_the_drivers_failure() 
         assert_eq!(report["failure"]["code"], "ASSERTION_FAILED");
         let typed = &report["failure"]["typed"];
         assert_eq!(typed["readOutcome"], "differs");
-        assert_eq!(typed["focusJudged"], "noFocusSeen");
+        assert_eq!(typed["focusJudged"], "in");
         assert_eq!(
             typed["after"],
             json!({"chars": read.len(), "masked": false})

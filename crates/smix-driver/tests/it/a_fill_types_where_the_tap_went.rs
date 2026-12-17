@@ -124,7 +124,7 @@ async fn a_focus_refusal_stops_a_fill_or_clear_and_reads_the_screen_once() {
                 let d = driver(platform, &r);
                 let include = Some(IncludeScope::AllWindows);
                 let e = if clear {
-                    d.clear(&selector, include, LOOK)
+                    d.clear(&selector, &smix_driver::TypedAsk::default(), include, LOOK)
                         .await
                         .expect_err("outside the target")
                 } else {
@@ -214,7 +214,10 @@ async fn a_focus_refusal_stops_a_fill_or_clear_and_reads_the_screen_once() {
             );
             let d = driver(platform, &r);
             if clear {
-                let read = d.clear(&selector, None, LOOK).await.expect("clear");
+                let read = d
+                    .clear(&selector, &smix_driver::TypedAsk::default(), None, LOOK)
+                    .await
+                    .expect("clear");
                 assert_eq!(read.before.unwrap().chars, 7);
                 assert_eq!(read.after, ClearRead::Matched);
                 assert_eq!(read.focus_judged, Some(FocusJudged::In));
@@ -274,7 +277,13 @@ async fn android_set_keeps_the_identity_on_clear_and_on_an_input_refusal() {
             assert_eq!(e.cause, FailureCode::ElementNotFound.usual_cause());
             assert_eq!(
                 e.message,
-                r#"set_text: tapping { id="email" } did not put the keyboard focus inside what it matched: the keyboard focus is in other-type "other-field" at (10, 20, 100, 50) after 6.0 s. Nothing was typed"#
+                r#"set_text: tapping { id="email" } did not put the keyboard focus inside what it matched: the keyboard focus is in other-type "other-field" at (10, 20, 100, 50) after 6.0 s. Nothing was typed. The field was emptied first: it held 7 characters"#
+            );
+            let typed = e.typed.expect("what the clear did");
+            assert_eq!(typed.read_outcome(), ReadOutcome::Unread);
+            assert_eq!(
+                (typed.before().unwrap().chars, typed.clears()),
+                (7, Some(1))
             );
             let after = &requests[write + 1..];
             assert_eq!(count(after, "/tree"), 1, "{requests:?}");
@@ -291,7 +300,7 @@ async fn android_set_keeps_the_identity_on_clear_and_on_an_input_refusal() {
 }
 
 #[tokio::test]
-async fn focused_and_key_events_write_without_asking_where_the_tap_went() {
+async fn focused_names_no_target_and_key_events_name_one_on_android_only() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
     for platform in BOTH {
@@ -311,18 +320,30 @@ async fn focused_and_key_events_write_without_asking_where_the_tap_went() {
             } else {
                 focused()
             };
-            let clear = d.clear(&selector, None, LOOK).await.unwrap();
+            let clear = d
+                .clear(&selector, &smix_driver::TypedAsk::default(), None, LOOK)
+                .await
+                .unwrap();
             let fill = d
                 .fill_for(&selector, "abcdef", &TypedAsk::default(), None, false, LOOK)
                 .await
                 .unwrap();
-            assert_eq!(clear.focus_judged, None);
-            assert_eq!(fill.focus_judged(), None);
+            let names_it = uses_key_events && platform == Platform::Android;
+            let judged = names_it.then_some(FocusJudged::In);
+            assert_eq!(clear.focus_judged, judged);
+            assert_eq!(fill.focus_judged(), judged);
             assert_eq!(fill.focus_not_judged(), None);
+            assert_eq!(fill.read_outcome(), ReadOutcome::Matched);
             let requests = asked(&r);
             assert_eq!(count(&requests, TAP), if uses_key_events { 2 } else { 0 });
-            no_tap_identity(only_body(&requests, route(platform, false)));
-            no_tap_identity(only_body(&requests, route(platform, true)));
+            for clear in [false, true] {
+                let body = only_body(&requests, route(platform, clear));
+                if names_it {
+                    has_tap_identity(body, json!({"identifier": "email", "label": "Email"}));
+                } else {
+                    no_tap_identity(body);
+                }
+            }
         }
     }
 }

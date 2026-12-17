@@ -272,22 +272,62 @@ fn the_focus_words_are_read_and_judged() {
         (None, None)
     );
     assert_eq!(
-        focus_judged_of(TappedSaid::Sent, Some("sideways")),
-        (None, None)
-    );
-    assert_eq!(
         FocusJudged::of_wire("elsewhere"),
         Some(FocusJudged::Elsewhere)
     );
-    for tapped in [
-        TappedSaid::NotAsked,
-        TappedSaid::Sent,
-        TappedSaid::NothingToNameIt,
-        TappedSaid::NotFoundAgain,
-    ] {
-        let judged = focus_judged_of(tapped, Some("elsewhere"));
-        assert_eq!(judged, (None, None), "{tapped:?}");
+}
+
+#[test]
+fn a_target_sent_is_judged_by_the_runners_word_alone() {
+    use FocusJudged as J;
+    use FocusNotJudged as N;
+    let rows = [
+        (Some("in"), (None, Some(J::In))),
+        (Some("inBox"), (None, Some(J::InBox))),
+        (
+            Some("noFocusSeen"),
+            (Some(N::NoFocusSeen), Some(J::NoFocusSeen)),
+        ),
+        (
+            Some("tappedNotSeen"),
+            (Some(N::TappedNotSeen), Some(J::TappedNotSeen)),
+        ),
+        (Some("elsewhere"), (Some(N::Elsewhere), Some(J::Elsewhere))),
+        (
+            Some("boxHoldsNoField"),
+            (Some(N::NoPositiveWord), Some(J::BoxHoldsNoField)),
+        ),
+        (Some("sideways"), (Some(N::NoPositiveWord), None)),
+        (None, (Some(N::NoPositiveWord), None)),
+    ];
+    for tapped in [TappedSaid::Sent, TappedSaid::NotFoundAgain] {
+        assert!(tapped.target_sent(), "{tapped:?}");
+        for (word, want) in rows {
+            assert_eq!(focus_judged_of(tapped, word), want, "{tapped:?} {word:?}");
+        }
     }
+    for tapped in [TappedSaid::NotAsked, TappedSaid::NothingToNameIt] {
+        assert!(!tapped.target_sent(), "{tapped:?}");
+    }
+    assert_eq!(
+        focus_judged_of(TappedSaid::NotAsked, Some("elsewhere")),
+        (None, None)
+    );
+    assert_eq!(
+        focus_judged_of(TappedSaid::NothingToNameIt, Some("elsewhere")),
+        (Some(N::NothingToNameIt), Some(J::Elsewhere))
+    );
+}
+
+#[test]
+fn a_fill_refused_after_its_clear_keeps_what_the_field_held_and_why() {
+    let before = Some(Held::shown(7, false, None));
+    let read = TypedRead::refused_after_clear(before, 1, true, "emptied first".into());
+    assert_eq!(read.read_outcome(), ReadOutcome::Unread);
+    assert_eq!(read.before().unwrap().chars, 7);
+    assert_eq!((read.clears(), read.secret()), (Some(1), true));
+    assert_eq!(read.why(), Some("emptied first"));
+    assert_eq!(read.read_value(), None);
 }
 
 #[test]

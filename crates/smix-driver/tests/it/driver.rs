@@ -296,9 +296,14 @@ async fn clear_with_id_selector_focus_taps_then_clears_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.clear(&id_sel("login-btn"), None, TargetLook::usual())
-        .await
-        .unwrap();
+    d.clear(
+        &id_sel("login-btn"),
+        &smix_driver::TypedAsk::default(),
+        None,
+        TargetLook::usual(),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

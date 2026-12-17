@@ -1,6 +1,6 @@
 use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_wire::ReadOutcome;
-use smix_runner_wire::typed::{Held, IdentifiedBy, TypedAsk, TypedFacts, TypedRead};
+use smix_runner_wire::typed::{FocusJudged, Held, IdentifiedBy, TypedAsk, TypedFacts, TypedRead};
 use smix_screen::Role;
 use smix_selector::{Selector, describe_selector};
 
@@ -46,14 +46,15 @@ fn promoted(
     second: &Reread,
     want: &str,
 ) -> Result<String, Refused> {
-    let either = |is: fn(&Reread) -> bool| first.is_some_and(is) || is(second);
-    if either(|r| r.value.is_some() && r.value == r.placeholder) {
+    let shows_placeholder = |r: &Reread| r.value.is_some() && r.value == r.placeholder;
+    let same = first.is_some_and(|r| r.value == second.value);
+    // a placeholder the second reread no longer shows was filled in between
+    if shows_placeholder(second) || (same && first.is_some_and(shows_placeholder)) {
         return Err(Refused::Placeholder);
     }
-    if either(|r| r.secure) {
+    if first.is_some_and(|r| r.secure) || second.secure {
         return Err(Refused::Secure);
     }
-    let same = first.is_some_and(|r| r.value == second.value);
     match &second.value {
         Some(v) if before.chars == Some(0) && same && crate::landed("", v, want, false) => {
             Ok(v.clone())
@@ -73,6 +74,7 @@ pub(crate) async fn read_field(
     if matches!(field.asked, Selector::Focused { .. })
         || read.read_outcome() != ReadOutcome::Unread
         || read.unread_because() != Some(FOCUS_MOVED)
+        || !read.focus_judged().is_some_and(FocusJudged::judged)
     {
         return read;
     }
@@ -133,10 +135,6 @@ fn still_unread(
     };
     let why = format!("the focus moved to another element after the keys; {found}");
     let reread = TypedRead::unread_for(facts, FOCUS_MOVED, why);
-    let reread = match read.focus_not_judged() {
-        Some(note) => reread.with_focus_not_judged(note, &selector_said),
-        None => reread,
-    };
     match read.focus_judged() {
         Some(judged) => reread.with_focus_judged(judged),
         None => reread,

@@ -362,6 +362,7 @@ pub trait Driver: Send + Sync {
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<crate::Cleared, ExpectationFailure>;

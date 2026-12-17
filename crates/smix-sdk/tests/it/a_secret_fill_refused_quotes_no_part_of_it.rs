@@ -105,3 +105,26 @@ async fn a_clear_before_a_secret_that_fails_quotes_no_part_of_it() {
     a_secret_is_not_quoted_by("/clear-text").await;
     other_text_is_told_as_the_runner_told_it_by("/clear-text").await;
 }
+
+/// The pair: a clear that began and lost its field, counting its keys, is
+/// the driver's to tell, and tells no part of the secret either.
+#[tokio::test]
+async fn a_clear_that_lost_its_field_before_a_secret_quotes_no_part_of_it() {
+    let body = serde_json::json!({"ok": false, "status": WORD, "deletes": 16, "clears": 1,
+        "beforeLength": 4, "focusJudged": "in", "saw": SAW});
+    let lost = || Answer::new("200 OK", body.to_string());
+    let secret = TypedAsk {
+        secret: true,
+        ..TypedAsk::default()
+    };
+    let quoted = said("/clear-text", lost(), &secret).await;
+    assert!(!quoted.to_lowercase().contains("hunt"), "{quoted}");
+    let plain = said("/clear-text", lost(), &TypedAsk::default()).await;
+    assert!(plain.contains(HELD), "{plain}");
+    for said in [quoted, plain] {
+        assert!(
+            said.contains("the field held 4 characters and was cleared 1 time(s)"),
+            "{said}"
+        );
+    }
+}

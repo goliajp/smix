@@ -59,7 +59,7 @@ impl IosDriver {
             focused: True(true),
         };
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, look_for).await?;
+        let tapped = self.tap_before_typing(&field, ask, look_for).await?;
         let sent = self
             .paced_fill_sent(
                 &focused,
@@ -142,29 +142,30 @@ impl IosDriver {
     pub async fn clear(
         &self,
         selector: &Selector,
+        ask: &TypedAsk,
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<Cleared, ExpectationFailure> {
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, look_for).await?;
+        let tapped = self.tap_before_typing(&field, ask, look_for).await?;
         let focused = Selector::Focused {
             focused: True(true),
         };
-        let ask = TypedAsk::default();
         let answer = self
             .told(
                 self.runner
-                    .clear(&focused, &ask, &TYPED, include, tapped.identity.as_ref())
+                    .clear(&focused, ask, &TYPED, include, tapped.identity.as_ref())
                     .await,
             )
             .await?;
         let answer = focus_not_taken::check(self, "clear", &field, answer).await?;
-        crate::typed::cleared_of("clear", "/clear", Some(selector), answer, &ask, tapped.said)
+        crate::typed::cleared_of("clear", "/clear", Some(selector), answer, ask, tapped.said)
     }
 
     async fn tap_before_typing(
         &self,
         field: &FieldSelection<'_>,
+        ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<TappedField, ExpectationFailure> {
         if matches!(field.asked, Selector::Focused { .. }) {
@@ -175,7 +176,7 @@ impl IosDriver {
             .target
             .as_ref()
             .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
-        Ok(TappedField::after_tap(Platform::Ios, &self.runner, identity).await)
+        Ok(TappedField::after_tap(Platform::Ios, &self.runner, identity, ask).await)
     }
 
     /// Tap the field `selector` names for focus, a match that takes text

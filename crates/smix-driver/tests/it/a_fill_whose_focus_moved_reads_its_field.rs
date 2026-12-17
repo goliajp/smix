@@ -2,8 +2,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use smix_driver::{
-    FocusJudged, FocusNotJudged, IdentifiedBy, IncludeScope, Platform, ReadOutcome, TypedAsk,
-    TypedRead,
+    FocusJudged, IdentifiedBy, IncludeScope, Platform, ReadOutcome, TypedAsk, TypedRead,
 };
 use smix_selector::Selector;
 
@@ -11,8 +10,6 @@ use crate::a_fill_whose_field_is_absent_types_nothing::{asked, count, text};
 use crate::text_tap_fixture::*;
 
 const INPUT: &str = "abcdef";
-const NOTE: &str = "what the tap matched was not in the runner's view of the screen after the tap, so it was not checked that the focus was in { text=\"Email\" }";
-
 const PLAIN: (&str, Option<&str>) = ("textField", None);
 const SECURE: (&str, Option<&str>) = ("secureTextField", None);
 
@@ -20,7 +17,6 @@ struct Reread<'a> {
     values: [Option<&'a str>; 2],
     /// the raw type and the placeholder of the field at each reread
     nodes: [(&'a str, Option<&'a str>); 2],
-    focus_judged: FocusJudged,
     before_keys: Option<usize>,
     masked: bool,
     ask: TypedAsk,
@@ -30,7 +26,7 @@ struct Reread<'a> {
 fn moved() -> Value {
     json!({"ok": true, "readOutcome": "unread", "unreadBecause": "focus_moved",
         "beforeLength": 0, "typedLength": 6, "identifiedBy": "node",
-        "focusJudged": "tappedNotSeen"})
+        "focusJudged": "in"})
 }
 
 async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
@@ -40,9 +36,6 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         let mut body = moved();
         body["masked"] = case.masked.into();
         body["beforeLength"] = json!(case.before_keys);
-        if case.focus_judged == FocusJudged::In {
-            body["focusJudged"] = "in".into();
-        }
         body
     };
     let typed = route(platform, false);
@@ -87,10 +80,8 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         trees.iter().all(|p| p.contains("include=all-windows")),
         "{trees:?}"
     );
-    assert_eq!(read.focus_judged(), Some(case.focus_judged));
-    let not_judged =
-        (case.focus_judged == FocusJudged::TappedNotSeen).then_some(FocusNotJudged::TappedNotSeen);
-    assert_eq!(read.focus_not_judged(), not_judged);
+    assert_eq!(read.focus_judged(), Some(FocusJudged::In));
+    assert_eq!(read.focus_not_judged(), None);
     read
 }
 
@@ -98,7 +89,6 @@ fn reading(values: [Option<&str>; 2]) -> Reread<'_> {
     Reread {
         values,
         nodes: [PLAIN; 2],
-        focus_judged: FocusJudged::TappedNotSeen,
         before_keys: Some(0),
         masked: false,
         ask: TypedAsk::default(),
@@ -115,7 +105,7 @@ async fn the_named_field_is_read_twice_and_matches_only_an_equal_value_with_know
         assert_eq!(read.after().unwrap().chars, 6);
         assert_eq!(read.after().unwrap().text.as_deref(), Some(INPUT));
         assert_eq!(read.why(), None);
-        assert_eq!(read.warning(), Some(NOTE));
+        assert_eq!(read.warning(), None);
 
         for (first, second, before, count) in [
             (Some("a"), Some("a"), Some(0), Some(1)),
@@ -136,7 +126,7 @@ async fn the_named_field_is_read_twice_and_matches_only_an_equal_value_with_know
             assert_eq!(read.before().map(|held| held.chars), before);
             assert_eq!(read.after(), None);
             assert_eq!(read.warning(), None);
-            let mut why = format!("{NOTE}; the focus moved to another element after the keys");
+            let mut why = "the focus moved to another element after the keys".to_string();
             if let Some(n) = count {
                 why.push_str(&format!("; {{ text=\"Email\" }} reads {n} characters"));
             }
@@ -226,7 +216,6 @@ async fn a_field_is_matched_by_its_own_text_and_never_by_a_length() {
             let case = Reread {
                 nodes,
                 masked,
-                focus_judged: FocusJudged::In,
                 ..reading([Some(value); 2])
             };
             let read = named_read(platform, case).await;
@@ -319,4 +308,41 @@ async fn focused_and_other_unread_reasons_do_not_read_the_field_afterward() {
         reads_after_answer(Platform::Android, id("email"), "field_left").await,
         0
     );
+}
+
+#[tokio::test]
+async fn a_field_whose_focus_was_never_judged_is_not_read_again() {
+    let field = field(Some(INPUT));
+    let view = screen(vec![field.clone()]);
+    let mut walked = 0;
+    for platform in BOTH {
+        for word in [
+            None,
+            Some("tappedNotSeen"),
+            Some("noFocusSeen"),
+            Some("sideways"),
+        ] {
+            let mut answer = moved();
+            match word {
+                Some(word) => answer["focusJudged"] = word.into(),
+                None => drop(answer.as_object_mut().unwrap().remove("focusJudged")),
+            }
+            let typed = route(platform, false);
+            let r = stand_in(&view, &field, &[(typed, ok(answer))]);
+            let ask = TypedAsk::default();
+            let read = driver(platform, &r)
+                .fill_for(&id("email"), INPUT, &ask, None, false, Duration::ZERO)
+                .await
+                .unwrap();
+            assert_eq!(read.read_outcome(), ReadOutcome::Unread, "{word:?}");
+            assert_eq!(read.unread_because(), Some("focus_moved"), "{word:?}");
+            assert!(read.focus_not_judged().is_some(), "{word:?}");
+            let requests = asked(&r);
+            assert_eq!(count(&requests, typed), 1, "{requests:?}");
+            let writing = requests.iter().position(|(p, _)| p == typed).unwrap();
+            assert_eq!(count(&requests[writing + 1..], "/tree"), 0, "{requests:?}");
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 8);
 }

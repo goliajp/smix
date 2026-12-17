@@ -123,7 +123,11 @@ fn a_runner_that_says_nothing_of_the_field_is_unread_or_refused_as_older() {
         TappedSaid::Sent,
     )
     .unwrap();
-    assert_eq!((sent.focus_not_judged(), sent.focus_judged()), (None, None));
+    assert_eq!(
+        (sent.focus_not_judged(), sent.focus_judged()),
+        (Some(FocusNotJudged::NoPositiveWord), None)
+    );
+    assert!(matches!(sent.read_outcome(), ReadOutcome::Unread));
     let refused = of(
         json!({"ok": false, "status": "text_did_not_land", "text": "abc", "before": "", "held": "ab"}),
         &TypedAsk::default(),
@@ -249,4 +253,58 @@ fn a_refusal_names_the_route_that_gave_it_and_says_what_it_saw() {
         cleared.contains("runner /clear answered ok:false — "),
         "{cleared}"
     );
+}
+
+#[test]
+fn typing_stopped_for_a_lost_field_says_what_the_runner_saw_and_never_a_secret() {
+    let saw = "the focus left after 2 of 5 chunks, it held hunt";
+    let secret = TypedAsk {
+        secret: true,
+        ..TypedAsk::default()
+    };
+    let mut walked = 0;
+    for (word, ours) in [
+        (
+            "focus_left",
+            "the keyboard focus left the field before all the text was sent",
+        ),
+        (
+            "field_left",
+            "the field left the screen once the text was sent",
+        ),
+    ] {
+        let mut body = json!({"error": word, "readOutcome": "unread", "unreadBecause": word,
+            "focusJudged": "in", "beforeLength": 0, "chunksSent": 2, "saw": saw});
+        let stopped = |body: &serde_json::Value, ask: &TypedAsk| {
+            let e = read_of(
+                "fill",
+                "/input-text",
+                Some(&email()),
+                answer(body.clone()),
+                ask,
+                TappedSaid::Sent,
+            )
+            .expect_err("typing stopped");
+            assert_eq!(e.code, FailureCode::AssertionFailed, "{word}");
+            let typed = e.typed.expect("the reading");
+            assert_eq!(typed.unread_because(), Some(word));
+            assert!(
+                e.message.contains("typing stopped before all the text"),
+                "{}",
+                e.message
+            );
+            e.message
+        };
+        assert!(stopped(&body, &TypedAsk::default()).ends_with(saw));
+        assert!(stopped(&body, &secret).ends_with(ours));
+        body.as_object_mut().unwrap().remove("saw");
+        assert!(stopped(&body, &TypedAsk::default()).ends_with(ours));
+        // the keys all went out and the field left: today's reading, in our words
+        let stands = json!({"ok": true, "status": word, "readOutcome": "unread",
+            "unreadBecause": word, "saw": saw});
+        let typed = of(stands, &TypedAsk::default()).expect("stands");
+        assert_eq!(typed.why(), Some(ours));
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
 }

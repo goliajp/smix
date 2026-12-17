@@ -123,7 +123,7 @@ async fn every_typing_request_after_a_tap_names_it_with_its_bound_and_none_witho
 }
 
 #[tokio::test]
-async fn clear_text_in_keeps_field_answers_and_refuses_the_other_two() {
+async fn clear_text_in_keeps_field_answers_and_refuses_what_counts_no_keys() {
     use serde_json::json;
 
     let bodies = [
@@ -133,6 +133,7 @@ async fn clear_text_in_keeps_field_answers_and_refuses_the_other_two() {
             "focused": {"identifier": "other", "type": "textField", "frame": [10, 20, 100, 50]}}),
         json!({"ok": false, "status": "no_focused_field"}),
         json!({"ok": false}),
+        json!({"ok": false, "status": "no_focused_field", "deletes": 0, "clears": 0, "held": -1}),
     ];
     let routes: Vec<_> = bodies
         .into_iter()
@@ -154,8 +155,8 @@ async fn clear_text_in_keeps_field_answers_and_refuses_the_other_two() {
                 .await,
         );
     }
-    let [clear, full, outside, missing, refused] = results.as_slice() else {
-        panic!("expected five answers: {results:?}");
+    let [clear, full, outside, missing, refused, unfocused] = results.as_slice() else {
+        panic!("expected six answers: {results:?}");
     };
     assert_eq!(clear.as_ref().unwrap().held, Some(0));
     assert_eq!(
@@ -176,8 +177,9 @@ async fn clear_text_in_keeps_field_answers_and_refuses_the_other_two() {
         matches!(refused, Err(RunnerTransportError::Refused { .. })),
         "{refused:?}"
     );
+    assert_eq!(unfocused.as_ref().unwrap().deletes, Some(0));
     let requests = asked.lock().unwrap();
-    assert_eq!(requests.len(), 5);
+    assert_eq!(requests.len(), 6);
     for (p, body) in requests.iter() {
         assert_eq!(p, "/clear-text");
         assert_eq!(body["tapped"], json!({"text":"Email"}));

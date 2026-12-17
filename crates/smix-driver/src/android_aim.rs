@@ -28,6 +28,30 @@ struct FieldGeometry {
     identity: Option<Tapped>,
 }
 
+impl FieldGeometry {
+    fn rect(&self) -> FocusRect {
+        let (frame, bounds) = (&self.screen, &self.bounds);
+        (
+            (bounds.x - frame.x) / frame.w,
+            (bounds.y - frame.y) / frame.h,
+            bounds.w / frame.w,
+            bounds.h / frame.h,
+        )
+    }
+}
+
+/// Where the element is in one more reading of the tree, and what names it
+/// now. `None` when that reading could not be made or does not place it.
+pub(super) async fn place_now(
+    driver: &AndroidDriver,
+    selector: &Selector,
+    include: Option<IncludeScope>,
+) -> Option<(FocusRect, Option<Tapped>)> {
+    let tree = driver.perceive(include).await.ok()?.root;
+    let (_, geometry) = aimed_with(&tree, selector, fill_geometry).ok()??;
+    Some((geometry.rect(), geometry.identity))
+}
+
 /// The element's own box, viewport-normalized, alongside its centre, once
 /// the element is there: looked for for `look_for`, zero being one look.
 ///
@@ -45,18 +69,13 @@ pub(super) async fn resolve_rect_with_implicit_wait(
 ) -> Result<FieldAim, ExpectationFailure> {
     let ((nx, ny, _), geometry, _) =
         resolve_with(driver, selector, include, look_for, fill_geometry).await?;
+    let rect = geometry.rect();
     let FieldGeometry {
         screen: frame,
-        bounds,
         child,
         identity,
+        ..
     } = geometry;
-    let rect = (
-        (bounds.x - frame.x) / frame.w,
-        (bounds.y - frame.y) / frame.h,
-        bounds.w / frame.w,
-        bounds.h / frame.h,
-    );
     let point = child.map_or((nx, ny), |field| {
         (
             (field.x + field.w / 2.0 - frame.x) / frame.w,

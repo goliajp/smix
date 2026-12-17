@@ -83,6 +83,12 @@ pub const FIELD_NOT_EMPTY: &str = "field_not_empty";
 pub const FOCUS_NOT_IN_TARGET: &str = "focus_not_in_target";
 /// No element was seen holding the focus, or the look could not be made.
 pub const FOCUS_NOT_SEEN: &str = "focus_not_seen";
+/// No field that takes text held the focus.
+pub const NO_FOCUSED_FIELD: &str = "no_focused_field";
+/// The focus left the field once something had been sent.
+pub const FOCUS_LEFT: &str = "focus_left";
+/// The field went away once something had been sent.
+pub const FIELD_LEFT: &str = "field_left";
 
 impl TypedAnswer {
     /// The answer of a runner that read the field: `readOutcome` is there.

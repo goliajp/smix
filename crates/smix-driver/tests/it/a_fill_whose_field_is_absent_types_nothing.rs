@@ -208,7 +208,12 @@ async fn an_ios_clear_of_an_absent_field_fails_and_sends_nothing_to_clear() {
     let server = runner();
     let began = tokio::time::Instant::now();
     let f = ios(&server)
-        .clear(&text("Email"), None, smix_driver::TargetLook::usual())
+        .clear(
+            &text("Email"),
+            &smix_driver::TypedAsk::default(),
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await
         .expect_err("the field is not on screen");
     assert_a_miss(&f, began);
@@ -254,7 +259,12 @@ async fn an_ios_fill_of_a_field_on_screen_taps_it_then_types_where_focus_is() {
 async fn an_ios_clear_of_a_field_on_screen_taps_it_then_clears_where_focus_is() {
     let server = runner();
     ios(&server)
-        .clear(&text("Password"), None, smix_driver::TargetLook::usual())
+        .clear(
+            &text("Password"),
+            &smix_driver::TypedAsk::default(),
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await
         .expect("the field is on screen");
     let asked = asked(&server);

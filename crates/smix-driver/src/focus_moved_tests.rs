@@ -73,6 +73,18 @@ fn only_equal_text_of_a_plain_field_that_was_empty_is_promoted() {
         let got = promoted(&BeforeKeys { chars }, first.as_ref(), &second, WANT);
         assert_eq!(got, want, "row {i}");
     }
+    // a secure field that was still empty at the first reread and holds bullets at the second
+    let filling = |value| Reread {
+        secure: true,
+        ..with_placeholder(value, "PIN")
+    };
+    let got = promoted(
+        &BeforeKeys { chars: Some(0) },
+        Some(&filling("PIN")),
+        &filling("•••"),
+        "xyz",
+    );
+    assert_eq!(got, Err(Secure), "a secure field filled between the two");
     let empty = || Reread {
         secure: true,
         ..with_placeholder("PIN", "PIN")

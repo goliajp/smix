@@ -1,0 +1,129 @@
+//! The clear an Android fill makes before it types: a request of its own,
+//! whose judgement and counts the fill's result has to keep.
+
+use smix_runner_client::typed_answer::{FOCUS_LEFT, TypedAnswer};
+use smix_runner_wire::typed::{
+    ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, TypedAsk, TypedRead,
+};
+use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+
+use crate::typed::target_unjudged;
+
+/// A clear that was made, and what its runner said of it.
+pub(crate) struct ClearedFirst {
+    pub(crate) cleared: Cleared,
+    /// a target was sent and the runner did not say the focus was in it
+    unjudged: bool,
+    /// the runner's word for the focus, known to this host or not
+    word: Option<String>,
+    clears: u32,
+    lost: Option<Lost>,
+}
+
+struct Lost {
+    word: String,
+    saw: Option<String>,
+}
+
+impl ClearedFirst {
+    /// `cleared` is what `answer` was read as.
+    pub(crate) fn of(
+        cleared: Cleared,
+        answer: TypedAnswer,
+        ask: &TypedAsk,
+        tapped: TappedSaid,
+    ) -> Self {
+        ClearedFirst {
+            cleared,
+            unjudged: target_unjudged(&answer, tapped),
+            clears: answer.clears.unwrap_or(1),
+            lost: answer.clear_lost_its_field().map(|word| Lost {
+                word: word.to_string(),
+                saw: answer.saw.clone().filter(|_| !ask.secret),
+            }),
+            word: answer.focus_judged,
+        }
+    }
+
+    /// Typing goes on after this clear, unless it lost the field.
+    pub(crate) fn typing_goes_on(
+        self,
+        verb: &str,
+        selector: &Selector,
+    ) -> Result<Self, ExpectationFailure> {
+        let Some(lost) = &self.lost else {
+            return Ok(self);
+        };
+        let held = match &self.cleared.before {
+            Some(held) => format!("the field held {} characters and was", held.chars),
+            None => "the field was".to_string(),
+        };
+        let went = if lost.word == FOCUS_LEFT {
+            "before the focus left it"
+        } else {
+            "before it left the screen"
+        };
+        let saw = lost.saw.as_ref().map(|s| format!(": {s}"));
+        Err(ExpectationFailure::new(FailureInit {
+            code: Some(smix_error::FailureCode::AssertionFailed),
+            message: format!(
+                "{verb}: {held} cleared {} time(s) {went}; nothing was typed{}",
+                self.clears,
+                saw.unwrap_or_default()
+            ),
+            selector: Some(selector.clone()),
+            ..FailureInit::caused_by(smix_error::FailureCode::AssertionFailed.usual_cause())
+        }))
+    }
+
+    /// The typing answer with what the clear read: what the field held
+    /// first, and the clear's word where the runner judged no focus for it,
+    /// since what was typed after it is then not known to be in the field.
+    pub(crate) fn carried_into(&self, mut answer: TypedAnswer) -> TypedAnswer {
+        if let Some(held) = &self.cleared.before {
+            answer.before_length = Some(held.chars);
+        }
+        if self.unjudged {
+            answer.focus_judged.clone_from(&self.word);
+        }
+        answer
+    }
+
+    /// `e`, a refusal to type that followed this clear: nothing was typed,
+    /// and the field is not what it was. A field already empty had nothing
+    /// sent to it, and then `e` is the whole of it.
+    pub(crate) fn told_in(
+        &self,
+        verb: &str,
+        mut e: ExpectationFailure,
+        secret: bool,
+    ) -> ExpectationFailure {
+        if self.clears == 0 {
+            return e;
+        }
+        let before = self.cleared.before.clone();
+        let held = before
+            .as_ref()
+            .map(|h| format!(": it held {} characters", h.chars));
+        let done = match &self.cleared.after {
+            ClearRead::Matched => "emptied first",
+            ClearRead::Unread { reason, .. } if reason == FOCUS_NOT_JUDGED => {
+                "cleared first and read empty, but the runner did not say the keyboard focus \
+                 was in the target"
+            }
+            ClearRead::Unread { .. } => "cleared first and not seen empty",
+        };
+        let end = if e.message.ends_with('.') { "" } else { "." };
+        let now = format!("The field was {done}{}", held.unwrap_or_default());
+        e.message = format!("{}{end} {now}", e.message);
+        e.typed = Some(TypedRead::refused_after_clear(
+            before,
+            self.clears,
+            secret,
+            format!("nothing was typed. {now}"),
+        ));
+        e.typed_verb = Some(verb.to_string());
+        e
+    }
+}

@@ -21,7 +21,9 @@ fn named(platform: &str, selector: &str, body: Value) -> Output {
             ("/tap-at-norm-coord", delivered_to("email", None)),
             (
                 "/clear-text",
-                json(value!({"ok": true, "heldLength": 0, "readOutcome": "matched"})),
+                json(
+                    value!({"ok": true, "heldLength": 0, "readOutcome": "matched", "focusJudged": "in"}),
+                ),
             ),
             ("/input-text", json(body)),
         ])
@@ -95,6 +97,21 @@ fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
         assert_eq!(reading, NO_VALUE);
         assert_eq!(warnings(&out), 0);
 
+        if runner_word.is_some() {
+            for body in [matched(5), differs(5, "HELLO", false)] {
+                let out = named("ios", selector, with_focus(body));
+                let result = said(&out, 0);
+                focus_word(&out, &result, word);
+                let why = format!("{note}; the keys may have been sent");
+                assert_eq!(result["verified"], false, "{result}");
+                assert_eq!(result["readOutcome"], "unread", "{result}");
+                assert_eq!(result["why"], why, "{result}");
+                assert_eq!(result["warning"], why, "{result}");
+                assert_eq!(warnings(&out), 1, "{}", text(&out));
+                assert_eq!(text(&out).matches("HELLO").count(), 0, "{result}");
+            }
+            return;
+        }
         let out = named("ios", selector, with_focus(matched(5)));
         let result = said(&out, 0);
         focus_word(&out, &result, word);
