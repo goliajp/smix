@@ -234,9 +234,10 @@ impl BindingDriver {
             && let Some(asked) = &asked
         {
             let screen = self.screen(ask).await;
-            return Err(
-                crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref()).into(),
-            );
+            let mut e = crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref());
+            // a binding has no such option
+            e.say_key_events_as(None);
+            return Err(e.into());
         }
         crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
             .map_err(BindingFailure::from)

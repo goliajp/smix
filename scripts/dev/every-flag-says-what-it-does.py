@@ -56,7 +56,7 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 377 -> 379: `fill --reads` and `fill --reads-env` name the expected reading
 # directly or through an environment variable.
 # 379 -> 385: `fill --force-key-events`, and `clear` with its selector, that flag,
-# `--port`, `--device` and `--platform`.
+# `--runner-port`, `--device` and `--platform`.
 EXPECTED_FIELDS = (385, 4)
 EXPECTED_HIDDEN = 17
 

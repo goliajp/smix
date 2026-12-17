@@ -1,6 +1,7 @@
 //! The deletes of a fill's clear are keys smix sent: a named fill refused
 //! after them is in the ledger, or the focus change its tap made reads as
-//! somebody else's. One refused before any key is not.
+//! somebody else's. One refused before any key is not, unless the failure is
+//! a driver error: its tap went out.
 
 use crate::a_fill_returns_what_the_field_read::{email, email_on_screen};
 use crate::plain_runner::{Answer, runner};
@@ -14,6 +15,14 @@ const LOOK: Duration = Duration::from_secs(1);
 
 fn ok(body: &Value) -> Answer {
     Answer::new("200 OK", body.to_string())
+}
+
+/// The runner answers a typing request that found no field with a 500.
+fn answered(body: &Value) -> Answer {
+    match body["error"].as_str() {
+        Some("no_focused_field") => Answer::new("500 Internal Server Error", body.to_string()),
+        _ => ok(body),
+    }
 }
 
 fn elsewhere() -> Value {
@@ -49,7 +58,11 @@ async fn holds(row: &Row) {
     let [tree, tap] = email_on_screen();
     let display = json!({"width": 390, "height": 844, "pixelsPerPoint": 1.0});
     let mut paths = vec![tree, tap, ("/display", ok(&display))];
-    paths.extend(row.answers.iter().map(|(path, body)| (*path, ok(body))));
+    paths.extend(
+        row.answers
+            .iter()
+            .map(|(path, body)| (*path, answered(body))),
+    );
     let (port, asked) = runner(&paths, Answer::new("404 Not Found", ""));
     let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.set_session_id("test-session");
@@ -99,6 +112,7 @@ async fn a_refused_fill_is_recorded_when_its_clear_sent_keys() {
     let full = json!({"ok": false, "error": "field_not_empty", "masked": false, "clears": 2,
         "beforeLength": 3, "remainsLength": 1, "remainsText": "x", "focusJudged": "in"});
     let not_seen = json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000});
+    let no_field = json!({"error": "no_focused_field", "message": "no field holds the focus"});
     let cleared_then = |clears| {
         vec![
             ("/clear-text", emptied(clears)),
@@ -135,6 +149,14 @@ async fn a_refused_fill_is_recorded_when_its_clear_sent_keys() {
             0,
         ),
         row(
+            // no key went out, but the tap did, and that is what the entry covers
+            "Android, found empty, then no field to type into",
+            vec![("/clear-text", emptied(0)), ("/input-text", no_field)],
+            FailureCode::DriverError,
+            false,
+            1,
+        ),
+        row(
             "Android, refused before its clear",
             vec![("/clear-text", elsewhere())],
             not_found,
@@ -161,5 +183,5 @@ async fn a_refused_fill_is_recorded_when_its_clear_sent_keys() {
         holds(row).await;
         walked += 1;
     }
-    assert_eq!(walked, 7);
+    assert_eq!(walked, 8);
 }

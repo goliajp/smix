@@ -56,6 +56,7 @@ fn advises_a_binding(e: &BindingFailure) {
     assert!(hint.contains("tap it and call inputText"), "{hint}");
     assert!(hint.ends_with(NO_FLAG), "{hint}");
     assert!(!hint.contains("pass --force-key-events"), "{hint}");
+    assert!(!hint.contains("with_force_key_events"), "{hint}");
 }
 
 #[tokio::test]

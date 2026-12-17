@@ -223,6 +223,14 @@ async fn focus_outside_the_tap_is_a_structured_failure_and_never_retries_typing(
             }),
             "{hint}"
         );
+        for option in ["force-key-events", "force_key_events"] {
+            for said in [&hint, &detail] {
+                assert!(
+                    !said.contains(option),
+                    "a binding has no such option: {said}"
+                );
+            }
+        }
         for text in [STORED, TYPED, READS] {
             assert_eq!(detail.matches(text).count(), occurrences, "{detail}");
             assert_eq!(hint.matches(text).count(), 0, "{hint}");
