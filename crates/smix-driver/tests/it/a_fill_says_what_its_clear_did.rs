@@ -221,6 +221,31 @@ async fn a_clear_that_lost_its_field_is_unread_and_stops_the_fill() {
 }
 
 #[tokio::test]
+async fn a_clear_that_lost_its_field_quotes_nothing_of_a_secret_on_either_platform() {
+    let field = field(None);
+    let view = screen(vec![field.clone()]);
+    for platform in BOTH {
+        for secret in [false, true] {
+            let r = stand_in(
+                &view,
+                &field,
+                &[(route(platform, true), ok(lost("focus_left")))],
+            );
+            let ask = TypedAsk {
+                secret,
+                ..TypedAsk::default()
+            };
+            let cleared = driver(platform, &r)
+                .clear(&id("email"), &ask, None, LOOK)
+                .await
+                .expect("the clear was sent");
+            let said = format!("{cleared:?}");
+            assert_eq!(said.contains("hunt"), !secret, "{platform:?} {said}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_fill_refused_after_its_clear_says_the_field_was_emptied() {
     let view = screen(vec![field(None)]);
     let no_focus = json!({"error": "no_focused_field", "message": SAW});
@@ -274,12 +299,16 @@ async fn a_fill_refused_after_its_clear_says_the_field_was_emptied() {
     // a field that was empty already had nothing sent to it
     let empty = json!({"ok": true, "status": "ok", "method": "already-empty", "deletes": 0,
         "clears": 0, "held": 0, "beforeLength": 0, "focusJudged": "in"});
-    for selector in [id("email"), focused()] {
-        let r = android(&view, empty.clone(), failed(no_focus.clone()));
-        let e = fill(&r, &selector, false).await.expect_err("refused");
-        assert_eq!(sent(&r), (1, 1));
-        assert!(e.message.ends_with(SAW), "{}", e.message);
-        assert!(e.typed.is_none(), "{:?}", e.typed);
+    // and a runner from before the clears were counted
+    let older = json!({"ok": true, "method": "already-empty", "deletes": 0, "held": 0});
+    for empty in [empty, older] {
+        for selector in [id("email"), focused()] {
+            let r = android(&view, empty.clone(), failed(no_focus.clone()));
+            let e = fill(&r, &selector, false).await.expect_err("refused");
+            assert_eq!(sent(&r), (1, 1));
+            assert!(e.message.ends_with(SAW), "{}", e.message);
+            assert!(e.typed.is_none(), "{:?}", e.typed);
+        }
     }
 
     // a runner that broke says nothing of whether the text went in

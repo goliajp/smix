@@ -131,7 +131,7 @@ fn every_focus_note_is_applied_once_to_the_reading_and_to_its_wire_result() {
             match outcome {
                 "matched" | "differs" if tapped.target_sent() => {
                     let mut why = format!("{sentence}; {MAY}");
-                    // a runner of this tree writes a word for every target
+                    // an answer with no word is put down to an older runner
                     if wire.is_none() {
                         why.push_str(&format!("; {BRING_UP}"));
                     }

@@ -2,9 +2,7 @@
 //! whose judgement and counts the fill's result has to keep.
 
 use smix_runner_client::typed_answer::{FOCUS_LEFT, TypedAnswer};
-use smix_runner_wire::typed::{
-    ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, TypedAsk, TypedRead,
-};
+use smix_runner_wire::typed::{ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
@@ -23,24 +21,22 @@ pub(crate) struct ClearedFirst {
 
 struct Lost {
     word: String,
+    // the client leaves it out of a secret's answer
     saw: Option<String>,
 }
 
 impl ClearedFirst {
     /// `cleared` is what `answer` was read as.
-    pub(crate) fn of(
-        cleared: Cleared,
-        answer: TypedAnswer,
-        ask: &TypedAsk,
-        tapped: TappedSaid,
-    ) -> Self {
+    pub(crate) fn of(cleared: Cleared, answer: TypedAnswer, tapped: TappedSaid) -> Self {
+        // what a runner that does not count its clears says of one it did not need
+        let made = u32::from(answer.method.as_deref() != Some("already-empty"));
         ClearedFirst {
             cleared,
             unjudged: target_unjudged(&answer, tapped),
-            clears: answer.clears.unwrap_or(1),
+            clears: answer.clears.unwrap_or(made),
             lost: answer.clear_lost_its_field().map(|word| Lost {
                 word: word.to_string(),
-                saw: answer.saw.clone().filter(|_| !ask.secret),
+                saw: answer.saw.clone(),
             }),
             word: answer.focus_judged,
         }

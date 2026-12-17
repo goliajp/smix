@@ -230,7 +230,7 @@ impl AndroidDriver {
             ask,
             said,
         )
-        .map(|cleared| ClearedFirst::of(cleared, answer, ask, said))
+        .map(|cleared| ClearedFirst::of(cleared, answer, said))
     }
 }
 
