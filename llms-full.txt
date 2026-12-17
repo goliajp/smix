@@ -2599,14 +2599,26 @@ already have: `tapOn` it, then the scalar form.
   first field after a cold launch), so when it sees neither it looks
   again every 0.1 s for up to 2 s before the step fails as nothing to
   type into. Focus already there costs one look.
-- A named fill waits when the runner sees keyboard focus outside the
-  tapped element, its descendants and its bounds. After 6 s it fails
-  with `ELEMENT_NOT_FOUND` before any key and says where the focus was.
-  When the runner cannot judge the focus, or with
-  `--force-key-events`, keys may be sent unchecked and go to whichever
-  field holds the focus. Without `--force-key-events`, a result that
-  gives a reading says in `focusJudged` when the text was typed without
-  that check.
+- A named fill or clear waits when the runner sees keyboard focus outside
+  the tapped element, its descendants and its bounds (on Android, for an
+  element the host names, as the next point says). After 6 s it fails
+  with `ELEMENT_NOT_FOUND` and says where the focus was; no key went to
+  that field. On Android a fill whose clear went out before the refusal
+  says what that clear did to the field.
+- Android: for a tapped element the host names to it by the element's
+  identifier, label or words, the runner types or deletes only when it
+  sees the focus in that element, or, when no element on the screen
+  carries those any more, in a field inside the bounds it was tapped at.
+  A focus seen in another field fails the step, and nothing is sent to
+  that field. With no field holding the focus the step fails too, and
+  nothing more is sent; a fill whose clear went out first says what that
+  clear did to the field. Both hold with `--force-key-events` too.
+- iOS: when the runner sees no focused element while a keyboard is up,
+  or cannot find the tapped element after the tap, it still sends the
+  keys, and they go to whichever field holds the focus. The result is
+  then not `verified: true`, and `focusJudged` says why (`noFocusSeen`, `tappedNotSeen`). With
+  `--force-key-events` the runner does not look for the focus at all, and
+  the result has no `focusJudged`.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -2686,7 +2698,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 The Rust SDK's `App::clear` clears a named field or the existing focus
 and returns what it read in `Cleared`. After tapping a named field it
 refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner keeps
-seeing focus elsewhere for 6 s. If the field still holds text after the
+seeing focus elsewhere for 6 s (on Android, for an element the host names
+by its identifier, label or words). If the field still holds text after the
 clear's 2 s read bound, the clear fails.
 
 ### Hide keyboard
@@ -7105,11 +7118,21 @@ A flow's fallback chain reports `chainHit` and its pass count in the
 it was looked for.
 
 A named fill or clear also fails with this code if the runner found
-and tapped the target but saw keyboard focus outside it for 6 s. It
-sends no typing or delete keys. Check the focus named in the error
-and select the input field itself. The check needs a focus the
+and tapped the target but saw keyboard focus outside it for 6 s (on
+Android, for a target the host names by its identifier, label or
+words). No typing or delete key goes to the field the focus is in; on
+Android a fill refused after its clear says what that clear did to the
+field. Check the focus named in the error and select the input field
+itself. On Android a named fill or clear also stops when no field holds
+the focus, with or without `--force-key-events`, and nothing more is
+sent. A clear refused for that fails with this code: `smix clear`, the
+Rust SDK's `clear`, and the clear a named fill sends first. So does the
+Swift, Kotlin and TypeScript `fill`. When the clear went through and the
+typing after it is refused for that, `smix fill`, flow `inputText` and
+`setText`, and the Rust SDK's `fill` fail with `DRIVER_ERROR`, and say
+what the clear did to the field. On iOS the check needs a focus the
 runner can judge, and is not made with `--force-key-events`. Where it
-is not made, a fill or a clear may still send its keys, and they go to
+is not made, a fill or a clear still sends its keys, and they go to
 whichever field holds the focus when they arrive.
 
 **Common causes**:
@@ -7706,20 +7729,25 @@ thing until you do, so the first occurrence is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
-iOS. `inputText` into a field named by `id`, `label` or `role` taps the
+On iOS, `inputText` into a field named by `id`, `label` or `role` taps the
 field and types into whatever then holds focus. The tap was delivered,
 and for the 2 s the runner looked no element held keyboard focus and no
 keyboard came up, so nothing was typed. The message ends with what the
 runner saw (`nothing took keyboard focus and no keyboard came up in 14
 looks over 2.1 s`) and the failure lists the elements on screen at that
-moment.
+moment. On either platform the same message ends with where the focus
+was when the tapped element takes text and the runner saw the focus in
+another field for 6 s, and on Android with what the runner saw when a
+clear found no field that takes text holding the focus for 6 s; nothing
+was cleared or typed there.
 
 **Fix**: look in that list for something over the field, or a field that
 is not editable yet; a screen still loading is worth one more run. A
 field whose focus the accessibility tree cannot report (a React Native
-hidden input) is typed into by the same named step with
+hidden input) is typed into on iOS by the same named step with
 `--force-key-events`: the field is looked for and tapped as without the
-flag, and the characters then go as key events. A field the tree cannot
+flag, and the characters then go as key events. On Android the flag does
+not change whether the focus is checked. A field the tree cannot
 address at all is tapped first and typed into with no selector on the
 typing step, `inputText: "…"`.
 
@@ -10292,9 +10320,9 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner refuses before typing if it sees focus outside the tapped element for 6 s. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first |
+| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner refuses before typing if it sees focus outside the tapped element for 6 s (on Android, an element smix names to the runner by its identifier, label or words); on Android it also refuses when no field holds the focus, with `--force-key-events` too. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first |
 | `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. iOS refuses it because XCUITest enters text by typing |
-| `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android empties the focused node exactly (`ACTION_SET_TEXT`), falling back to bounded deletes for a field the tree cannot address |
+| `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android empties the focused node exactly (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
 | `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |
