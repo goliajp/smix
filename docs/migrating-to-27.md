@@ -1000,16 +1000,29 @@ enters nothing, where it set such text on the field; drop the flag for such
 text.
 
 On both platforms a fill that names a field is refused with
-`ELEMENT_NOT_FOUND` before any key when the runner sees the keyboard
-focus outside the tapped element for 6 s. On Android, `fill`,
-`fill --set-text`, flow `inputText` and `setText`, and `clear` now
-prefer an input field among the selector matches. In 26 a heading or
+`ELEMENT_NOT_FOUND` when the runner sees the keyboard focus outside the
+tapped element for 6 s, and no key goes to the field the focus is in.
+On Android that holds for an element smix names to the runner by its
+identifier, label or words. On iOS that is before any key. An Android
+fill sends its clear as a request of its own first; when the refusal
+comes at the typing, after that clear, the failure says what the clear
+did to the field. On Android a named fill or clear is also refused when
+no field holds the focus, with `--force-key-events` too, and nothing
+more is sent; a fill whose clear went out first says what that clear
+did. The clear's refusal is `ELEMENT_NOT_FOUND`; a refusal at the
+typing, after the clear, is `DRIVER_ERROR` from `smix fill`, flow
+`inputText` and `setText`, and the Rust SDK's `fill`, and
+`ELEMENT_NOT_FOUND` from the Swift, Kotlin and TypeScript `fill`.
+On Android, `fill`, `fill --set-text`, flow `inputText` and `setText`,
+and `clear` now prefer an input field among the selector matches. In 26 a heading or
 label that shared the field's words could be tapped first.
 
 `App::clear(selector)` returned `Ok(())` in 26 after emptying whichever
 field held keyboard focus. In 27 it returns `Err` with code
 `ELEMENT_NOT_FOUND` and deletes nothing when the runner sees focus
-outside the matched element for 6 s. Name the field itself. On iOS,
+outside the matched element for 6 s (on Android, an element smix names
+to the runner by its identifier, label or words). Name the field
+itself. On iOS,
 clear also fails when the field still holds text after its 2 s read
 bound.
 
