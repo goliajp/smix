@@ -257,6 +257,15 @@ impl HttpRunnerClient {
         &self,
         builder: reqwest::RequestBuilder,
     ) -> reqwest::RequestBuilder {
+        self.apply_context_in(self.input_dispatch_mode, builder)
+    }
+
+    /// [`Self::apply_context`] with the dispatch mode of this one request.
+    pub(crate) fn apply_context_in(
+        &self,
+        mode: Option<InputDispatchMode>,
+        builder: reqwest::RequestBuilder,
+    ) -> reqwest::RequestBuilder {
         let mut b = builder;
         if let Some(bundle) = &self.target_bundle_id {
             b = b.header("App-Bundle-Id", bundle);
@@ -264,7 +273,7 @@ impl HttpRunnerClient {
         if self.auto_activate {
             b = b.header("App-Activate", "true");
         }
-        if let Some(mode) = self.input_dispatch_mode {
+        if let Some(mode) = mode {
             b = b.header("Input-Dispatch-Mode", mode.header_value());
         }
         if let Some(sid) = &self.session_id {

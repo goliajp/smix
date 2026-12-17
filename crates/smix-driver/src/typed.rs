@@ -118,6 +118,7 @@ pub(crate) fn cleared_of(
                 reason: "no_reading".to_string(),
                 why: typed.why().unwrap_or_default().to_string(),
             },
+            warning: None,
         });
     }
     let h = hidden(&answer, ask);
@@ -140,6 +141,7 @@ pub(crate) fn cleared_of(
         before,
         focus_judged,
         after,
+        warning: None,
     })
 }
 

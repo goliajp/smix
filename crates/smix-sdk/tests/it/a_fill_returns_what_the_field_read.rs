@@ -89,6 +89,7 @@ async fn a_fill_returns_the_reading_and_records_only_keys_that_went_out() {
     let ask = TypedAsk {
         reads: Some("ABC".into()),
         secret: true,
+        ..TypedAsk::default()
     };
     app.fill_with(&email(), "abc", &ask, LOOK)
         .await
@@ -246,6 +247,7 @@ async fn a_secret_fill_that_fails_without_a_reading_says_nothing_a_runner_quoted
     let secret = TypedAsk {
         reads: Some("Hunter-2".into()),
         secret: true,
+        ..TypedAsk::default()
     };
     // a runner older than `secret` quotes the text and what the field held
     let stopped = r#"input-text: pin lost focus, typing "hunter2"; it held "hunt" when last read"#;

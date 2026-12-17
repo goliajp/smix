@@ -8421,7 +8421,7 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
 let mut session = app.open_session("com.example.app", true).await?;
 // Every call below carries `Session-Id` — no activation storm.
 session.app_mut().tap(&text("Sign In"), TargetLook::usual()).await?;
-let ask = TypedAsk { reads: Some("555-1234".into()), secret: false };
+let ask = TypedAsk { reads: Some("555-1234".into()), ..TypedAsk::default() };
 let _reading = session.app_mut().fill_with(&id("phone"), "5551234", &ask, TargetLook::usual()).await?;
 session.app_mut().assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 

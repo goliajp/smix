@@ -167,8 +167,16 @@ fn a_judged_box_and_a_request_that_asked_nothing_have_no_focus_sentence() {
         (FocusJudged::NoFocusSeen, false),
         (FocusJudged::TappedNotSeen, false),
         (FocusJudged::BoxHoldsNoField, false),
+        (FocusJudged::Elsewhere, false),
         (FocusJudged::TappedNotSent, false),
     ] {
         assert_eq!(judged.judged(), expected);
     }
+}
+
+#[test]
+fn a_focus_in_another_element_reaches_the_bindings_in_its_wire_word() {
+    let read = TypedRead::unread(NO_VALUE).with_focus_judged(FocusJudged::Elsewhere);
+    let bound = crate::binding::BindingTypedRead::from(read);
+    assert_eq!(bound.focus_judged.as_deref(), Some("elsewhere"));
 }

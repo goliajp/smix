@@ -1,5 +1,14 @@
 use crate::*;
 
+/// What one request asks for beyond the client's own state.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PerRequest {
+    /// Keep the runner's reply out of the liveness history.
+    pub(crate) secret: bool,
+    /// Send `Input-Dispatch-Mode: key-events`, whatever mode the client has.
+    pub(crate) key_events: bool,
+}
+
 impl HttpRunnerClient {
     pub(crate) async fn json_post<B: Serialize, T: for<'de> Deserialize<'de>>(
         &self,
@@ -20,7 +29,7 @@ impl HttpRunnerClient {
         include: Option<IncludeScope>,
         timeout: Duration,
     ) -> Result<T, RunnerTransportError> {
-        self.json_post_within_recorded(endpoint, body, include, timeout, false)
+        self.json_post_within_recorded(endpoint, body, include, timeout, PerRequest::default())
             .await
     }
 
@@ -32,19 +41,24 @@ impl HttpRunnerClient {
         body: &B,
         include: Option<IncludeScope>,
         timeout: Duration,
-        secret: bool,
+        per: PerRequest,
     ) -> Result<T, RunnerTransportError> {
         let url = self.url(endpoint, include);
+        let mode = if per.key_events {
+            Some(InputDispatchMode::KeyEvents)
+        } else {
+            self.input_dispatch_mode
+        };
         let res = self
             .send_with_retry(endpoint, Replay::ActsOnDevice, |c| {
-                self.apply_context(c.post(&url).json(body).timeout(timeout))
+                self.apply_context_in(mode, c.post(&url).json(body).timeout(timeout))
             })
             .await?;
         let status = res.status();
         if !status.is_success() {
             let body = self.body_of(endpoint, res).await?;
             let err = classify_error_body(endpoint, status.as_u16(), &body);
-            let recorded = if secret {
+            let recorded = if per.secret {
                 format!(
                     "HTTP {}: {}",
                     status.as_u16(),

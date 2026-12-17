@@ -81,6 +81,7 @@ impl SmixMcpService {
         let ask = smix_sdk::TypedAsk {
             reads: params.reads,
             secret: params.secret.unwrap_or_default(),
+            ..Default::default()
         };
         let read = bounded::fill(&app, &sel, &params.text, &ask, look)
             .await

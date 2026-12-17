@@ -10,8 +10,8 @@ mod held;
 mod sentence;
 
 pub use focus::{
-    ClearRead, Cleared, FocusJudged, FocusNotJudged, IdentifiedBy, TappedSaid, TypedAsk,
-    focus_judged_of,
+    ClearRead, Cleared, FocusJudged, FocusNotJudged, FocusRefusal, FocusedSaid, IdentifiedBy,
+    TappedSaid, TypedAsk, focus_judged_of,
 };
 pub use held::{CUT_BACK_OFF, Held, READ_TEXT_SHOWN, Tapped, cut_for_showing, words_of};
 
@@ -71,6 +71,8 @@ pub struct TypedFacts {
 }
 
 const STILL_CHANGING: &str = "still_changing";
+/// Why a reading is unread when the keys went out and the focus was not seen in what was tapped.
+pub const FOCUS_NOT_JUDGED: &str = "focus_not_judged";
 const OLDER_WHY: &str = "the runner did not say what the field read: it is older than this smix";
 const OLDER_WARNING: &str = "the runner on this port is older than this smix and reads no field back: \
                              bring it up again with smix runner up";
@@ -201,10 +203,14 @@ impl TypedRead {
         };
         self.warning = if self.older_runner {
             Some(OLDER_WARNING.to_string())
-        } else if self.read_outcome == ReadOutcome::Matched {
-            focus
         } else {
-            None
+            match self.read_outcome {
+                ReadOutcome::Matched => focus,
+                ReadOutcome::Unread if self.unread_because.as_deref() == Some(FOCUS_NOT_JUDGED) => {
+                    self.why.clone()
+                }
+                ReadOutcome::Unread | ReadOutcome::Differs => None,
+            }
         };
         self
     }

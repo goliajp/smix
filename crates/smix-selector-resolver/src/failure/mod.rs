@@ -105,6 +105,11 @@ pub struct ExpectationFailure {
     /// The verb `typed`'s sentence was built for, so it can be built again.
     #[serde(skip)]
     pub typed_verb: Option<String>,
+    /// What the runner said of the keyboard focus, when it answered
+    /// `focus_not_in_target` or `focus_not_seen`. A fill may already have
+    /// sent its clear before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<smix_runner_wire::typed::FocusRefusal>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -233,6 +238,7 @@ impl ExpectationFailure {
             runner_hung_up: init.runner_hung_up,
             typed: None,
             typed_verb: None,
+            focus: None,
         }
     }
 }

@@ -252,6 +252,7 @@ fn the_focus_words_are_read_and_judged() {
         FocusJudged::NoFocusSeen,
         FocusJudged::TappedNotSeen,
         FocusJudged::BoxHoldsNoField,
+        FocusJudged::Elsewhere,
         FocusJudged::TappedNotSent,
     ];
     assert_eq!(all.iter().filter(|j| j.judged()).count(), 2);
@@ -274,6 +275,47 @@ fn the_focus_words_are_read_and_judged() {
         focus_judged_of(TappedSaid::Sent, Some("sideways")),
         (None, None)
     );
+    assert_eq!(
+        FocusJudged::of_wire("elsewhere"),
+        Some(FocusJudged::Elsewhere)
+    );
+    for tapped in [
+        TappedSaid::NotAsked,
+        TappedSaid::Sent,
+        TappedSaid::NothingToNameIt,
+        TappedSaid::NotFoundAgain,
+    ] {
+        let judged = focus_judged_of(tapped, Some("elsewhere"));
+        assert_eq!(judged, (None, None), "{tapped:?}");
+    }
+}
+
+#[test]
+fn a_reading_whose_focus_was_not_judged_warns_with_its_own_reason() {
+    let because =
+        |word: &str| TypedRead::unread_for(facts(None, false), word, "old text may remain".into());
+    let unjudged = because(FOCUS_NOT_JUDGED);
+    assert_eq!(unjudged.why(), Some("old text may remain"));
+    assert_eq!(unjudged.warning(), unjudged.why());
+    assert_eq!(because("no_value").warning(), None);
+    let said = "id: \"email\"";
+    let mut sentences = Vec::new();
+    for not in [FocusNotJudged::Elsewhere, FocusNotJudged::NoPositiveWord] {
+        let read = because(FOCUS_NOT_JUDGED).with_focus_not_judged(not, said);
+        let focus = read.focus_sentence().unwrap();
+        assert_eq!(read.why().unwrap(), format!("{focus}; old text may remain"));
+        assert_eq!(read.warning(), read.why());
+        sentences.push(focus);
+    }
+    assert_eq!(
+        sentences,
+        [
+            "another element held the keyboard focus when the runner looked after the tap, so the \
+             focus was not seen in id: \"email\"",
+            "the runner did not say that the keyboard focus was in id: \"email\", so it was not \
+             checked",
+        ]
+    );
 }
 
 #[test]
@@ -283,6 +325,15 @@ fn tapped_names_only_what_it_has_and_words_skip_fields() {
     assert_eq!(
         serde_json::to_value(&words).unwrap(),
         json!({"text": "Email"})
+    );
+    let named = Tapped::of("email", "Email", None).unwrap();
+    assert_eq!(
+        serde_json::to_string(&named).unwrap(),
+        r#"{"identifier":"email","label":"Email"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&named.with_point([0.5, 0.25])).unwrap(),
+        r#"{"identifier":"email","label":"Email","point":[0.5,0.25]}"#
     );
     let mut none = Vec::new();
     for role in smix_screen::Role::ALL {

@@ -58,7 +58,7 @@ const ROWS: [Row; 7] = [
                  Some(\"install the claude CLI, or point claude_bin at it (currently `claude`)\"), \
                  smix_version: \"{version}\", screenshot: None, device_log: [], visible_total: \
                  None, windows: [], unreadable_windows: None, no_runner_answered: false, \
-                 runner_hung_up: false, typed: None, typed_verb: None }})"
+                 runner_hung_up: false, typed: None, typed_verb: None, focus: None }})"
             )
         },
     },

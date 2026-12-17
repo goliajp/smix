@@ -71,7 +71,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             .into_iter()
             .flatten()
             .any(|value| self.secrets.iter().any(|s| s == value));
-        TypedAsk { reads, secret }
+        TypedAsk {
+            reads,
+            secret,
+            ..Default::default()
+        }
     }
 
     pub(crate) fn expand_typing_text(

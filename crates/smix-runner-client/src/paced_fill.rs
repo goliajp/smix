@@ -149,6 +149,7 @@ impl HttpRunnerClient {
     ) -> Result<TypedAnswer, RunnerTransportError> {
         let ask = AskKeys::of(ask, tapped, bounds.focus);
         let secret = ask.secret();
+        let per = ask.per_request();
         let wait = crate::route_limits::wait_for_request(
             "/fill",
             paced_fill_budget(
@@ -173,7 +174,7 @@ impl HttpRunnerClient {
             },
             include,
             wait,
-            secret,
+            per,
         )
         .await
         .map_err(|e| without_runner_text(e, secret))

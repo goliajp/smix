@@ -212,6 +212,7 @@ async fn a4_each_typing_form_passes_its_expanded_expected_read() {
     let ask = |reads: &str, secret| TypedAsk {
         reads: Some(reads.into()),
         secret,
+        ..TypedAsk::default()
     };
     assert_eq!(
         *app.typing_asks.lock().unwrap(),

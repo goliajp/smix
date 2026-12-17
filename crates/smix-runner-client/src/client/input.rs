@@ -120,6 +120,7 @@ impl HttpRunnerClient {
         }
         let ask = AskKeys::of(ask, tapped, bounds.focus);
         let secret = ask.secret();
+        let per = ask.per_request();
         let wait = crate::route_limits::wait_for_request(
             "/clear",
             crate::clear_budget(bounds.clear, ask.focus_bound()),
@@ -134,7 +135,7 @@ impl HttpRunnerClient {
             },
             include,
             wait,
-            secret,
+            per,
         )
         .await
         .map_err(|e| without_runner_text(e, secret))

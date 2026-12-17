@@ -1027,7 +1027,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tapped id and returns `TypedRead`. UniFFI `input_text` and Node
   `inputText` take `reads`, `secret` and the tapped id and return the
   reading. `ExpectationFailure` has new public `typed` and
-  `typed_verb` fields for typing failures.
+  `typed_verb` fields for typing failures, and a new public `focus`
+  field, set when the runner answers `focus_not_in_target` or
+  `focus_not_seen`: whether it said that what was tapped was missing
+  from its view, what held the keyboard focus, and how long it waited.
 - **`HttpRunnerClient` typing and clearing methods return
   `TypedAnswer`.** The methods are `fill`, `fill_paced`, `clear`,
   `clear_text`, `clear_text_at`, `clear_text_in`, `input_text`,

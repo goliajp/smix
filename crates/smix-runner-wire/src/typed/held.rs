@@ -108,7 +108,7 @@ pub fn cut_for_showing(text: &str) -> (String, Option<usize>) {
 }
 
 /// What a fill tapped, as the runner is told it: sent as the request key `tapped`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tapped {
     /// The element's identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,6 +119,9 @@ pub struct Tapped {
     /// The words of an element that is no field (a heading): see `words_of`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Where the element is, normalised 0..1 as a tap on a coordinate takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point: Option<[f64; 2]>,
 }
 
 impl Tapped {
@@ -130,9 +133,19 @@ impl Tapped {
             identifier: some(identifier),
             label: some(label),
             text: words.and_then(some),
+            point: None,
         };
         (tapped.identifier.is_some() || tapped.label.is_some() || tapped.text.is_some())
             .then_some(tapped)
+    }
+
+    /// The same element, with where it is.
+    #[must_use]
+    pub fn with_point(self, point: [f64; 2]) -> Self {
+        Tapped {
+            point: Some(point),
+            ..self
+        }
     }
 }
 

@@ -3,18 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::RunnerTransportError;
+pub use smix_runner_wire::typed::FocusedSaid;
 
-/// Where the runner saw the keyboard focus when it was not in what was tapped.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-pub struct FocusedSaid {
-    #[serde(default)]
-    pub identifier: Option<String>,
-    #[serde(default, rename = "type")]
-    pub r#type: Option<String>,
-    #[serde(default)]
-    pub frame: Option<[f64; 4]>,
-}
+use crate::RunnerTransportError;
+use crate::client::PerRequest;
 
 /// One answer of iOS `/fill`, `/clear`, either runner's `/input-text`, or
 /// Android `/clear-text`.
@@ -72,6 +64,15 @@ pub struct TypedAnswer {
     pub focused: Option<FocusedSaid>,
     #[serde(default)]
     pub tapped_takes_text: Option<bool>,
+    /// `false` when no node of the runner's view carried what was tapped.
+    #[serde(default)]
+    pub tapped_seen: Option<bool>,
+    /// How many chunks of the text had gone out when typing stopped.
+    #[serde(default)]
+    pub chunks_sent: Option<u32>,
+    /// How many delete keys `/clear-text` sent.
+    #[serde(default)]
+    pub deletes: Option<u32>,
     #[serde(default)]
     pub waited_ms: Option<u64>,
 }
@@ -80,6 +81,8 @@ pub struct TypedAnswer {
 pub const FIELD_NOT_EMPTY: &str = "field_not_empty";
 /// A focus seen outside what was tapped.
 pub const FOCUS_NOT_IN_TARGET: &str = "focus_not_in_target";
+/// No element was seen holding the focus, or the look could not be made.
+pub const FOCUS_NOT_SEEN: &str = "focus_not_seen";
 
 impl TypedAnswer {
     /// The answer of a runner that read the field: `readOutcome` is there.
@@ -101,6 +104,9 @@ pub(crate) struct AskKeys<'a> {
     tapped: Option<&'a smix_runner_wire::typed::Tapped>,
     #[serde(rename = "focusBoundMs", skip_serializing_if = "Option::is_none")]
     focus_bound_ms: Option<u64>,
+    /// a header, not a key of the body
+    #[serde(skip)]
+    key_events: bool,
 }
 
 impl<'a> AskKeys<'a> {
@@ -114,12 +120,21 @@ impl<'a> AskKeys<'a> {
             secret: ask.secret,
             tapped,
             focus_bound_ms: tapped.map(|_| crate::paced_fill::whole_ms(focus)),
+            key_events: ask.key_events,
         }
     }
 
     /// Whether the caller said the text is a secret.
     pub(crate) fn secret(&self) -> bool {
         self.secret
+    }
+
+    /// What this ask changes about how its request is sent.
+    pub(crate) fn per_request(&self) -> PerRequest {
+        PerRequest {
+            secret: self.secret,
+            key_events: self.key_events,
+        }
     }
 
     /// What the caller says a rewriting field will hold.

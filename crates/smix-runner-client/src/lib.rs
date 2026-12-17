@@ -83,6 +83,7 @@ mod client {
     mod config;
     mod input;
     mod post;
+    pub(crate) use post::PerRequest;
     mod record;
     pub(crate) mod scroll;
     mod session;

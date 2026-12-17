@@ -32,6 +32,7 @@ impl From<TypedRead> for BindingTypedRead {
                 FocusJudged::NoFocusSeen => "noFocusSeen",
                 FocusJudged::TappedNotSeen => "tappedNotSeen",
                 FocusJudged::BoxHoldsNoField => "boxHoldsNoField",
+                FocusJudged::Elsewhere => "elsewhere",
                 FocusJudged::TappedNotSent => "tappedNotSent",
             }
             .to_string()

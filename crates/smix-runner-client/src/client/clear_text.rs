@@ -62,6 +62,7 @@ impl HttpRunnerClient {
             field: F,
         }
         let secret = ask.secret();
+        let per = ask.per_request();
         // the focus bound sent is the wait the route has always made for
         // the focus, which the table's wait already holds
         let mut body: TypedAnswer = self
@@ -74,7 +75,7 @@ impl HttpRunnerClient {
                 },
                 None,
                 REQUEST_TIMEOUT,
-                secret,
+                per,
             )
             .await
             .map_err(|e| without_runner_text(e, secret))?;

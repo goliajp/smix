@@ -239,6 +239,7 @@ async fn what_the_caller_asks_reaches_every_typing_request() {
     let asked_for = TypedAsk {
         reads: Some("ABC".into()),
         secret: true,
+        ..TypedAsk::default()
     };
     let (ios_r, _) = ios_fill(ok(matched("abc")), "abc", &asked_for).await;
     let (android_r, _) = android_fill(
@@ -295,6 +296,7 @@ async fn a_runner_told_the_text_is_secret_that_sends_it_back_is_not_believed() {
     let secret = TypedAsk {
         reads: None,
         secret: true,
+        ..TypedAsk::default()
     };
     let (_, got) = ios_fill(ok(differs(7, "HUNTER2", false)), "hunter2", &secret).await;
     let e = got.expect_err("differs");

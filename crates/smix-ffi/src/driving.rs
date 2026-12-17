@@ -204,7 +204,11 @@ impl SmixSession {
         tapped_id: Option<String>,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<TypedReadFfi, DriveError> {
-        let ask = TypedAsk { reads, secret };
+        let ask = TypedAsk {
+            reads,
+            secret,
+            ..Default::default()
+        };
         let call = self
             .session
             .driver()

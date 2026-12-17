@@ -93,6 +93,7 @@ fn a_secret_is_dropped_by_the_host_whatever_the_runner_sent() {
     let secret = TypedAsk {
         reads: None,
         secret: true,
+        ..TypedAsk::default()
     };
     let e = of(body.clone(), &secret).unwrap_err();
     let all = format!("{} {}", e.message, serde_json::to_string(&e).unwrap()).to_lowercase();
@@ -227,6 +228,7 @@ fn a_refusal_names_the_route_that_gave_it_and_says_what_it_saw() {
     let secret = TypedAsk {
         reads: None,
         secret: true,
+        ..TypedAsk::default()
     };
     let said = refused(saw, &secret);
     assert!(

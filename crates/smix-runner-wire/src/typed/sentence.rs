@@ -121,6 +121,13 @@ impl TypedRead {
                 "{said} was not found again in the tree read after it was aimed at, so it was not checked \
                  that the keyboard focus was in it"
             ),
+            FocusNotJudged::Elsewhere => format!(
+                "another element held the keyboard focus when the runner looked after the tap, so the \
+                 focus was not seen in {said}"
+            ),
+            FocusNotJudged::NoPositiveWord => format!(
+                "the runner did not say that the keyboard focus was in {said}, so it was not checked"
+            ),
         })
     }
 }

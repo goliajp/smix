@@ -108,7 +108,11 @@ pub(crate) async fn fill(
         .transpose()
         .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?
         .or(reads);
-    let ask = smix_sdk::TypedAsk { reads, secret };
+    let ask = smix_sdk::TypedAsk {
+        reads,
+        secret,
+        ..Default::default()
+    };
     act::cmd_fill(selector, text, ask, p, plat, set_text)
         .await
         .map_err(CliError::from)?;

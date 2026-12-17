@@ -1,6 +1,7 @@
 //! Unit tests for smix-error.
 
 use smix_error::{FailureCode, edit_distance, similarity};
+use smix_runner_wire::typed::{FocusRefusal, FocusedSaid};
 use smix_screen::{ElementSummary, Rect, Role};
 use smix_selector::{Modifiers, Pattern, Selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
@@ -120,6 +121,39 @@ fn expectation_failure_skip_empty_optionals() {
     assert!(!json.contains("\"selector\""));
     assert!(!json.contains("\"screenshot\""));
     assert!(!json.contains("\"deviceLog\""));
+}
+
+#[test]
+fn what_held_the_focus_travels_in_the_json_and_stays_out_when_there_is_none() {
+    let mut f = ExpectationFailure::new(FailureInit::caused_by(
+        FailureCode::ElementNotFound.usual_cause(),
+    ));
+    let without = serde_json::to_value(&f).expect("serialize");
+    assert!(
+        !without
+            .as_object()
+            .expect("an object")
+            .contains_key("focus")
+    );
+    let back: ExpectationFailure = serde_json::from_value(without).expect("reads back");
+    assert_eq!(back.focus, None);
+    f.focus = Some(FocusRefusal {
+        tapped_seen: false,
+        focused: Some(FocusedSaid {
+            identifier: Some("other".into()),
+            r#type: Some("textField".into()),
+            frame: Some([10.0, 20.0, 100.0, 50.0]),
+        }),
+        waited_ms: Some(6000),
+    });
+    let with = serde_json::to_value(&f).expect("serialize");
+    assert_eq!(
+        with["focus"],
+        serde_json::json!({"tappedSeen": false, "waitedMs": 6000,
+            "focused": {"identifier": "other", "type": "textField", "frame": [10.0, 20.0, 100.0, 50.0]}})
+    );
+    let back: ExpectationFailure = serde_json::from_value(with).expect("reads back");
+    assert_eq!(back.focus, f.focus);
 }
 
 // ---- to_prompt rendering ------------------------------------------------

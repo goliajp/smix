@@ -13,10 +13,15 @@ pub enum FocusNotJudged {
     NothingToNameIt,
     /// The selector was not found again after the aim.
     NotFoundAgain,
+    /// The keyboard focus was in another element.
+    Elsewhere,
+    /// The runner's answer did not say the focus was in what was tapped.
+    NoPositiveWord,
 }
 
-/// Where the keyboard focus was judged to be, as a result says it (`focusJudged`): the runner's five words,
-/// and `TappedNotSent`, the host's, for a fill or a clear that sent no `tapped` and got no word back.
+/// Where the keyboard focus was judged to be, as a result says it (`focusJudged`): the words
+/// a runner may write, and `TappedNotSent`, the host's, for a fill or a clear that sent no
+/// `tapped` and got no word back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FocusJudged {
@@ -30,6 +35,8 @@ pub enum FocusJudged {
     TappedNotSeen,
     /// Nothing that takes text lies in the box.
     BoxHoldsNoField,
+    /// Another element held the focus.
+    Elsewhere,
     /// The host sent no `tapped` and the runner said nothing.
     TappedNotSent,
 }
@@ -44,6 +51,7 @@ impl FocusJudged {
             "noFocusSeen" => Some(FocusJudged::NoFocusSeen),
             "tappedNotSeen" => Some(FocusJudged::TappedNotSeen),
             "boxHoldsNoField" => Some(FocusJudged::BoxHoldsNoField),
+            "elsewhere" => Some(FocusJudged::Elsewhere),
             _ => None,
         }
     }
@@ -55,9 +63,39 @@ impl FocusJudged {
             FocusJudged::NoFocusSeen
             | FocusJudged::TappedNotSeen
             | FocusJudged::BoxHoldsNoField
+            | FocusJudged::Elsewhere
             | FocusJudged::TappedNotSent => false,
         }
     }
+}
+
+/// An element that held the keyboard focus, as a runner names it: never its text.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct FocusedSaid {
+    /// Its identifier.
+    #[serde(default)]
+    pub identifier: Option<String>,
+    /// Its type, in the runner's own word.
+    #[serde(default, rename = "type")]
+    pub r#type: Option<String>,
+    /// Its frame: x, y, width, height.
+    #[serde(default)]
+    pub frame: Option<[f64; 4]>,
+}
+
+/// What a runner said of the focus when it answered `focus_not_in_target` or `focus_not_seen`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusRefusal {
+    /// `false` when the runner said no node of its view carried what was tapped; `true`
+    /// otherwise, also when it did not look for one.
+    pub tapped_seen: bool,
+    /// The element that held the focus, when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused: Option<FocusedSaid>,
+    /// How long the runner waited for the focus, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waited_ms: Option<u64>,
 }
 
 /// What a clear did: what the field held before it, and where the focus was judged to be.
@@ -69,6 +107,8 @@ pub struct Cleared {
     pub focus_judged: Option<FocusJudged>,
     /// What the field read after the clear.
     pub after: ClearRead,
+    /// A warning accompanying the clear.
+    pub warning: Option<String>,
 }
 
 /// What the field read after a clear.
@@ -132,6 +172,8 @@ pub struct TypedAsk {
     pub reads: Option<String>,
     /// The text is a secret: lengths only.
     pub secret: bool,
+    /// Send this request in key-events mode, whatever the client's own mode is.
+    pub key_events: bool,
 }
 
 /// `typed::focus_judged_of`: what a reading notes about the focus, by what the
@@ -142,8 +184,9 @@ pub fn focus_judged_of(
 ) -> (Option<FocusNotJudged>, Option<FocusJudged>) {
     let judged = match word.map(FocusJudged::of_wire) {
         None => None,
-        // a word this host does not know is no reading of the focus
-        Some(None) => return (None, None),
+        // a word this host does not know is no reading of the focus, and `elsewhere`
+        // is a word no runner writes
+        Some(None | Some(FocusJudged::Elsewhere)) => return (None, None),
         Some(Some(j)) => Some(j),
     };
     let not_sent = |why: FocusNotJudged| match judged {
@@ -163,7 +206,10 @@ pub fn focus_judged_of(
                 Some(FocusNotJudged::TappedNotSeen),
                 Some(FocusJudged::TappedNotSeen),
             ),
-            Some(FocusJudged::BoxHoldsNoField | FocusJudged::TappedNotSent) | None => (None, None),
+            Some(
+                FocusJudged::BoxHoldsNoField | FocusJudged::Elsewhere | FocusJudged::TappedNotSent,
+            )
+            | None => (None, None),
         },
         TappedSaid::NothingToNameIt => not_sent(FocusNotJudged::NothingToNameIt),
         TappedSaid::NotFoundAgain => not_sent(FocusNotJudged::NotFoundAgain),

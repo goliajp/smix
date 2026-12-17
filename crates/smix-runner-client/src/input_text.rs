@@ -131,6 +131,7 @@ impl HttpRunnerClient {
         focus_waited: bool,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         let secret = ask.secret();
+        let per = ask.per_request();
         let secrets = secret.then_some((text, ask.expected()));
         let focus = if focus_waited {
             Duration::ZERO
@@ -152,7 +153,7 @@ impl HttpRunnerClient {
                 },
                 None,
                 timed.wait,
-                secret,
+                per,
             )
             .await;
         let answer = match sent {

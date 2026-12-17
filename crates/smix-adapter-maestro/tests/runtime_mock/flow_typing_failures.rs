@@ -132,21 +132,24 @@ async fn a4_a_masked_field_makes_both_texts_secret_for_later_steps() {
         asks[0],
         TypedAsk {
             reads: Some("PASSWORD".into()),
-            secret: false
+            secret: false,
+            ..TypedAsk::default()
         }
     );
     assert_eq!(
         asks[1],
         TypedAsk {
             reads: Some("password".into()),
-            secret: true
+            secret: true,
+            ..TypedAsk::default()
         }
     );
     assert_eq!(
         asks[2],
         TypedAsk {
             reads: None,
-            secret: true
+            secret: true,
+            ..TypedAsk::default()
         }
     );
 }

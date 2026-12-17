@@ -36,6 +36,7 @@ async fn input_without_a_focused_field_is_an_element_failure_without_secret_text
         let ask = TypedAsk {
             secret,
             reads: Some(EXPECTED_READ.to_lowercase()),
+            ..TypedAsk::default()
         };
         let failed = driver
             .input_text(&PRIVATE_DIAGNOSTIC.to_lowercase(), &ask, Some("email"))

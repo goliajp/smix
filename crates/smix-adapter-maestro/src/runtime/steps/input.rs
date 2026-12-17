@@ -97,6 +97,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let ask = smix_sdk::TypedAsk {
                     reads,
                     secret: true,
+                    ..Default::default()
                 };
                 self.input_text(&text, into.as_ref(), "inputSecret", args.set, ask, warnings)
                     .await

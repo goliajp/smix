@@ -153,6 +153,7 @@ async fn rereading_uses_reads_and_withholds_secret_text() {
                 ask: TypedAsk {
                     reads: Some("ABCDEF".into()),
                     secret,
+                    ..TypedAsk::default()
                 },
                 ..reading([Some("ABCDEF"); 2])
             };
@@ -171,6 +172,7 @@ async fn rereading_uses_reads_and_withholds_secret_text() {
                 ask: TypedAsk {
                     reads: Some("ABCDEF".into()),
                     secret: false,
+                    ..TypedAsk::default()
                 },
                 ..reading([Some("••••••"); 2])
             },
@@ -184,6 +186,7 @@ async fn rereading_uses_reads_and_withholds_secret_text() {
                 ask: TypedAsk {
                     reads: Some("EXPECTED".into()),
                     secret: true,
+                    ..TypedAsk::default()
                 },
                 ..reading([Some(INPUT); 2])
             },

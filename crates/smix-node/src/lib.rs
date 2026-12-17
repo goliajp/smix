@@ -119,6 +119,7 @@ impl SmixNodeDriver {
         let ask = TypedAsk {
             reads,
             secret: secret.unwrap_or_default(),
+            ..Default::default()
         };
         settle(
             env,

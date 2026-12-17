@@ -73,6 +73,7 @@ async fn a_secret_is_not_quoted_by(route: &str) {
     let secret = TypedAsk {
         reads: None,
         secret: true,
+        ..TypedAsk::default()
     };
     for (how, answer) in refusals() {
         let said = said(route, answer, &secret).await;
