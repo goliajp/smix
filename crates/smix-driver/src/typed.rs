@@ -92,6 +92,27 @@ impl Focus {
         };
         self.noted(TypedRead::unread_for(facts, FOCUS_NOT_JUDGED, why))
     }
+
+    /// The same, for an answer of `route`: a word this tree's runner no
+    /// longer goes on with is an older runner's too.
+    fn on(mut self, route: &str, answer: &TypedAnswer) -> Self {
+        self.older |= self.unjudged && went_on_unseen(route, answer);
+        self
+    }
+}
+
+/// Whether an Android runner went on though no node carried what was
+/// tapped: this tree's refuses there. iOS's goes on, and where it has
+/// `/input-text` too, it identifies the field by something else than a node.
+fn went_on_unseen(route: &str, answer: &TypedAnswer) -> bool {
+    let word = answer.focus_judged.as_deref();
+    let by = answer.identified_by.as_deref();
+    matches!(route, "/input-text" | "/clear-text")
+        && matches!(
+            by.and_then(IdentifiedBy::of_wire),
+            None | Some(IdentifiedBy::Node)
+        )
+        && word.and_then(FocusJudged::of_wire) == Some(FocusJudged::TappedNotSeen)
 }
 
 /// What `answer` means for a fill: a reading that stands, or the failure
@@ -106,7 +127,7 @@ pub(crate) fn read_of(
     ask: &TypedAsk,
     tapped: TappedSaid,
 ) -> Result<TypedRead, ExpectationFailure> {
-    let focus = Focus::of(&answer, selector, tapped);
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer);
     let noted = |typed: TypedRead| focus.noted(typed);
     let sent = facts(&answer, ask);
     match judge(route, answer, ask) {

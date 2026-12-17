@@ -220,3 +220,49 @@ fn a_focus_in_another_element_reaches_the_bindings_in_its_wire_word() {
     let bound = crate::binding::BindingTypedRead::from(read);
     assert_eq!(bound.focus_judged.as_deref(), Some("elsewhere"));
 }
+
+#[test]
+fn only_an_android_runner_that_went_on_unseen_is_called_older() {
+    let selector: Selector = serde_json::from_value(json!({"text":"Email"})).unwrap();
+    let rows = [
+        ("/input-text", "tappedNotSeen", Some("node"), true),
+        ("/input-text", "tappedNotSeen", None, true),
+        // the same route of an iOS runner, which still goes on
+        ("/input-text", "tappedNotSeen", Some("identifier"), false),
+        ("/input-text", "tappedNotSeen", Some("typeAndFrame"), false),
+        ("/fill", "tappedNotSeen", Some("identifier"), false),
+        // this tree's Android runner still goes on and says so
+        ("/input-text", "boxHoldsNoField", Some("node"), false),
+        ("/input-text", "sideways", Some("node"), false),
+    ];
+    let mut hinted = 0;
+    for (route, word, by, older) in rows {
+        let mut body = body("matched");
+        body["focusJudged"] = word.into();
+        if let Some(by) = by {
+            body["identifiedBy"] = by.into();
+        }
+        let answer = serde_json::from_value(body).unwrap();
+        let ask = TypedAsk::default();
+        let sent = TappedSaid::Sent;
+        let read = read_of("fill", route, Some(&selector), answer, &ask, sent).unwrap();
+        let why = read.why().unwrap();
+        assert_eq!(
+            why.contains(BRING_UP),
+            older,
+            "{route} {word} {by:?}: {why}"
+        );
+        hinted += usize::from(older);
+    }
+    assert_eq!(hinted, 2);
+    for (word, older) in [("tappedNotSeen", true), ("boxHoldsNoField", false)] {
+        let body = json!({"ok": true, "status": "ok", "held": 0, "deletes": 0, "clears": 1,
+            "focusJudged": word});
+        let answer = serde_json::from_value(body).unwrap();
+        let ask = TypedAsk::default();
+        let sent = TappedSaid::Sent;
+        let cleared =
+            cleared_of("clear", "/clear-text", Some(&selector), answer, &ask, sent).unwrap();
+        assert_eq!(cleared.warning.unwrap().contains(BRING_UP), older, "{word}");
+    }
+}

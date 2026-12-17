@@ -11,6 +11,8 @@ const NOT_SEEN: &str = "what the tap matched was not in the runner's view of the
 const NO_FOCUS: &str = "no element held the keyboard focus when the runner looked after the tap, so it was not checked that the focus was in { text=\"Email\" }";
 const NO_WORD: &str = "the runner did not say that the keyboard focus was in { text=\"Email\" }, so it was not checked";
 const MAY: &str = "the keys may have been sent";
+const OLDER: &str =
+    "the runner on this port is older than this smix: bring it up again with smix runner up";
 const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier, no label and no words of its own to find it by, so it was not checked that the keyboard focus was in it";
 
 fn unread(reason: &str) -> Value {
@@ -50,6 +52,11 @@ async fn no_reading_of_a_field_whose_focus_was_not_judged_stands_as_the_fields()
             NOT_SEEN,
         ),
     ] {
+        // this tree's Android runner refuses where no node carries what was tapped
+        let older = match platform {
+            Platform::Android => format!("; {OLDER}"),
+            _ => String::new(),
+        };
         for mut body in [matched(), unread("read_failed"), differs()] {
             let outcome = body["readOutcome"].as_str().unwrap().to_string();
             body["focusJudged"] = word.into();
@@ -65,7 +72,7 @@ async fn no_reading_of_a_field_whose_focus_was_not_judged_stands_as_the_fields()
                     assert_eq!(typed.read_outcome(), ReadOutcome::Unread);
                     assert_eq!(typed.unread_because(), Some("focus_not_judged"));
                     assert_eq!(typed.after(), None);
-                    let why = format!("{sentence}; {MAY}");
+                    let why = format!("{sentence}; {MAY}{older}");
                     assert_eq!(typed.why(), Some(why.as_str()));
                     assert_eq!(typed.warning(), typed.why());
                     typed
@@ -96,7 +103,7 @@ async fn no_reading_of_a_field_whose_focus_was_not_judged_stands_as_the_fields()
             .await
             .unwrap();
         assert_eq!(clear.focus_judged, Some(judged));
-        let why = format!("{sentence}; {MAY}");
+        let why = format!("{sentence}; {MAY}{older}");
         assert_eq!(
             clear.after,
             ClearRead::Unread {
