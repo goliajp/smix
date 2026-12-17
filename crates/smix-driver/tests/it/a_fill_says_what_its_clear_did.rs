@@ -68,7 +68,7 @@ async fn a_clear_nobody_judged_leaves_the_fill_unread_whatever_the_typing_said()
             Some("boxHoldsNoField"),
             Some(FocusJudged::BoxHoldsNoField),
             FocusNotJudged::NoPositiveWord,
-            false,
+            true,
         ),
         (
             Some("sideways"),

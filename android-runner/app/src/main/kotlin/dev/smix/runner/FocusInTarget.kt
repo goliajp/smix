@@ -96,15 +96,11 @@ object FocusInTarget {
     enum class Box { NoBox, InBox, NoFieldInBox, OtherFieldInBox }
 
     /** The `focusJudged` word of an answer that goes on; null writes no key. */
-    fun judgedWord(seen: Seen?, box: Box): String? = when (seen) {
-        Seen.In -> "in"
-        Seen.TappedNotSeen -> if (box == Box.InBox) "inBox" else null
-        is Seen.Elsewhere -> null
-        null -> when (box) {
-            Box.InBox -> "inBox"
-            Box.NoFieldInBox -> "boxHoldsNoField"
-            Box.NoBox, Box.OtherFieldInBox -> null
-        }
+    fun judgedWord(seen: Seen?, box: Box): String? = when {
+        seen == Seen.In -> "in"
+        seen is Seen.Elsewhere -> null
+        box == Box.InBox -> "inBox"
+        else -> null
     }
 
     /** The request's `tapped`; one with none of its three names is a bad request. Unknown keys are ignored. */
@@ -168,14 +164,14 @@ object FocusInTarget {
     /**
      * One look at [focused], which is [at]: kept with its word, or where the
      * focus is instead. [seen] is null for a request that named nothing it
-     * tapped; [box] is asked only when no node carries what was tapped. With
-     * nothing named and nothing that takes text under the box the focused
-     * field is kept: a container was tapped and its field is drawn elsewhere.
+     * tapped; [box] is asked only when no node carries what was tapped. A
+     * request that named nothing and sent no box keeps the focused field;
+     * one with a box keeps it only when it lies in the box.
      */
     fun <T> lookAt(focused: T, at: Node, seen: Seen?, box: () -> Box): Look<T> {
         if (seen is Seen.Elsewhere) return Look(null, null, elsewhereOf(at, seen.tappedTakesText))
         val where = if (seen == Seen.In) Box.NoBox else box()
-        val kept = seen == Seen.In || where == Box.InBox || (seen == null && where != Box.OtherFieldInBox)
+        val kept = seen == Seen.In || where == Box.InBox || (seen == null && where == Box.NoBox)
         if (kept) return Look(focused, judgedWord(seen, where), null)
         return Look(null, null, elsewhereOf(at, where == Box.OtherFieldInBox, tappedSeen = seen == null))
     }

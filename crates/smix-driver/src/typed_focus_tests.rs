@@ -231,8 +231,9 @@ fn only_an_android_runner_that_went_on_unseen_is_called_older() {
         ("/input-text", "tappedNotSeen", Some("identifier"), false),
         ("/input-text", "tappedNotSeen", Some("typeAndFrame"), false),
         ("/fill", "tappedNotSeen", Some("identifier"), false),
-        // this tree's Android runner still goes on and says so
-        ("/input-text", "boxHoldsNoField", Some("node"), false),
+        // nothing under the box: this tree's Android runner refuses there too
+        ("/input-text", "boxHoldsNoField", Some("node"), true),
+        ("/input-text", "boxHoldsNoField", None, true),
         ("/input-text", "sideways", Some("node"), false),
     ];
     let mut hinted = 0;
@@ -254,8 +255,8 @@ fn only_an_android_runner_that_went_on_unseen_is_called_older() {
         );
         hinted += usize::from(older);
     }
-    assert_eq!(hinted, 2);
-    for (word, older) in [("tappedNotSeen", true), ("boxHoldsNoField", false)] {
+    assert_eq!(hinted, 4);
+    for (word, older) in [("tappedNotSeen", true), ("boxHoldsNoField", true)] {
         let body = json!({"ok": true, "status": "ok", "held": 0, "deletes": 0, "clears": 1,
             "focusJudged": word});
         let answer = serde_json::from_value(body).unwrap();

@@ -183,7 +183,13 @@ async fn a_field_with_no_identity_relies_on_the_focus_read_without_sending_its_o
                     ReadOutcome::Matched
                 };
                 assert_eq!(read.read_outcome(), outcome);
-                let why = unjudged.then(|| format!("{sentence}; {MAY}"));
+                // a runner of this smix refuses a box with no field under it
+                let older = if word == Some("boxHoldsNoField") {
+                    format!("; {OLDER}")
+                } else {
+                    String::new()
+                };
+                let why = unjudged.then(|| format!("{sentence}; {MAY}{older}"));
                 assert_eq!(read.why(), why.as_deref());
                 let warning = if unjudged {
                     why.as_deref()

@@ -102,7 +102,8 @@ impl Focus {
 }
 
 /// Whether an Android runner went on though no node carried what was
-/// tapped: this tree's refuses there. iOS's goes on, and where it has
+/// tapped, or though nothing that takes text lay under the box it was
+/// sent: this tree's refuses there. iOS's goes on, and where it has
 /// `/input-text` too, it identifies the field by something else than a node.
 fn went_on_unseen(route: &str, answer: &TypedAnswer) -> bool {
     let word = answer.focus_judged.as_deref();
@@ -112,7 +113,10 @@ fn went_on_unseen(route: &str, answer: &TypedAnswer) -> bool {
             by.and_then(IdentifiedBy::of_wire),
             None | Some(IdentifiedBy::Node)
         )
-        && word.and_then(FocusJudged::of_wire) == Some(FocusJudged::TappedNotSeen)
+        && matches!(
+            word.and_then(FocusJudged::of_wire),
+            Some(FocusJudged::TappedNotSeen | FocusJudged::BoxHoldsNoField)
+        )
 }
 
 /// What `answer` means for a fill: a reading that stands, or the failure

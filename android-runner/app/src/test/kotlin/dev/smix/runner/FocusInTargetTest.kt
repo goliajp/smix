@@ -100,7 +100,7 @@ class FocusInTargetTest {
             null to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoFieldInBox),
             null to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoBox),
             "inBox" to FocusInTarget.judgedWord(null, Box.InBox),
-            "boxHoldsNoField" to FocusInTarget.judgedWord(null, Box.NoFieldInBox),
+            null to FocusInTarget.judgedWord(null, Box.NoFieldInBox),
             null to FocusInTarget.judgedWord(null, Box.NoBox),
         )
         assertEquals(7, cells.size)
