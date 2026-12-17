@@ -25,7 +25,7 @@ import org.junit.Test
 private val READ = TypedWire.Read(masked = false, secret = false, typedLength = 3, before = "", judged = null)
 
 private fun clearText(method: String, deletes: Int, last: String?): String =
-    SessionWire.clearTextBody(method, deletes, "abc", last, 1, masked = false, secret = false, judged = null)
+    SessionWire.clearTextBody(method, deletes, "abc", last, 1, masked = false, secret = false, judged = null, focusLeft = false)
 
 private val NO_CHAIN = HitChain.Reading.Read(HitChain.Reader.ACCESSIBILITY, emptyList(), emptyList())
 
@@ -186,15 +186,17 @@ class RunnerWireEncodeTest {
 
     @Test
     fun clearTextSaysHowManyCharactersItFound() {
-        // -1 is "I could not find the field to ask", which is not the
-        // same answer as "the field is empty".
+        // a field that could not be read back has no count, which is not
+        // the same answer as "the field is empty"
         val unknown = JSONObject(clearText("set-text", 0, null))
-        assertEquals(-1, unknown.getInt("held"))
+        assertFalse(unknown.has("held"))
         assertEquals(false, unknown.getBoolean("ok"))
         assertFalse(unknown.has("readOnce"))
-        // And the status says so. It said `field_not_empty`, which is a
-        // claim about a field this route did not find.
-        assertEquals("no_focused_field", unknown.getString("status"))
+        // nor is it the answer of a route that found no field and sent nothing
+        assertEquals("field_left", unknown.getString("status"))
+        val none = JSONObject(SessionWire.noFieldToClearBody("s"))
+        assertEquals("no_focused_field", none.getString("status"))
+        assertEquals(listOf(-1, 0, 0), listOf("held", "deletes", "clears").map(none::getInt))
         val residue = JSONObject(clearText("key-events", 64, "abc"))
         assertEquals("field_not_empty", residue.getString("status"))
         assertFalse(residue.has("readOnce"))

@@ -31,8 +31,8 @@ class TypedBodiesTest {
             "differs-500" to TypedWire.failureBody("text_did_not_land", "m", r, Decision.Differs(held(masked, "xab"))),
             "stopped" to TypedWire.failureBody("text_did_not_land", "m", r, Decision.Unread("still_changing", held(masked, "xab"), held(masked, "xa"))),
             "unread-field-left" to TypedWire.leftWithEverythingBody(r, held(masked, "xab"), 2),
-            "field-not-empty" to SessionWire.clearTextBody("set-text", 0, held(masked, "xabc"), held(masked, "xa"), 2, masked, false, null),
-            "clear-text-ok" to SessionWire.clearTextBody("set-text", 0, held(masked, "xabc"), "", 1, masked, false, null),
+            "field-not-empty" to SessionWire.clearTextBody("set-text", 0, held(masked, "xabc"), held(masked, "xa"), 2, masked, false, null, false),
+            "clear-text-ok" to SessionWire.clearTextBody("set-text", 0, held(masked, "xabc"), "", 1, masked, false, null, false),
         )
     }
 
@@ -67,6 +67,49 @@ class TypedBodiesTest {
                 assertEquals("$name has held", false, obj.has("held"))
             }
         }
+    }
+
+    /** A clear that began with its field judged `in` and lost it, verbatim. */
+    @Test
+    fun a_clear_that_lost_its_field_says_what_it_had_sent() {
+        fun lost(method: String, deletes: Int, last: String?, clears: Int, masked: Boolean, focusLeft: Boolean) =
+            SessionWire.clearTextBody(method, deletes, "abcde", last, clears, masked, false, "in", focusLeft)
+        val rows = listOf(
+            lost("none", 0, null, 0, false, true) to
+                """{"ok":false,"status":"focus_left","method":"none","deletes":0,"clears":0,"masked":false,"beforeLength":5,"focusJudged":"in","saw":"the field no longer held the focus after 0 clear(s) and 0 delete key(s), and nothing more was sent"}""",
+            lost("key-events", 16, "abc", 2, true, true) to
+                """{"ok":false,"status":"focus_left","method":"key-events","deletes":16,"clears":2,"masked":true,"beforeLength":5,"focusJudged":"in","saw":"the field no longer held the focus after 2 clear(s) and 16 delete key(s), and nothing more was sent"}""",
+            lost("set-text", 0, null, 1, false, false) to
+                """{"ok":false,"status":"field_left","method":"set-text","deletes":0,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","saw":"the field could not be read back with the focus in it after 1 clear(s) and 0 delete key(s)"}""",
+        )
+        assertEquals(3, rows.size)
+        for ((got, want) in rows) assertTrue("\n  got  $got\n  want $want", sameJson(want, got))
+    }
+
+    @Test
+    fun typing_that_stopped_part_way_is_a_500_with_a_reading() {
+        val r = TypedWire.Read(false, false, 8, "x", "in")
+        val left = ChunkedInput.ChunkedResult.FieldLeft("abcd", 0, 3, false)
+        val lost = ChunkedInput.ChunkedResult.FocusLeft("abcd", 1, 3, short = true)
+        val over = ChunkedInput.focusNow("com.app", "com.kb")
+        val cases = listOf(
+            Triple("field_left", 1, TypedWire.stopped(left, "abcdefgh", "email", r, "")),
+            Triple("focus_left", 2, TypedWire.stopped(lost, "abcdefgh", "email", r, over)),
+        )
+        assertEquals(2, cases.size)
+        for ((kind, sent, answer) in cases) {
+            assertEquals(500, answer.status)
+            val b = JSONObject(answer.body)
+            assertEquals(listOf(kind, kind, "unread", "in"), listOf("error", "unreadBecause", "readOutcome", "focusJudged").map(b::getString))
+            assertEquals(listOf(sent, 8, 1), listOf("chunksSent", "typedLength", "beforeLength").map(b::getInt))
+            // the message quotes the text of a plain field; `saw` gives lengths
+            assertTrue(b.getString("message"), b.getString("message").contains("\"abcd\""))
+            assertTrue(b.getString("saw"), b.getString("saw").contains("it held 4 character(s) when last read"))
+            assertEquals(false, b.getString("saw").contains("abcd"))
+        }
+        assertTrue(JSONObject(cases[1].third.body).getString("saw").endsWith(over))
+        val secret = TypedWire.stopped(lost, "abcdefgh", "email", r.copy(secret = true), "").body
+        assertEquals(false, secret.contains("abcd"))
     }
 
     @Test

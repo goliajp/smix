@@ -45,21 +45,6 @@ internal fun SmixHttpServer.serveHideKeyboard(): Response {
     return newFixedLengthResponse(Response.Status.OK, "application/json", body.toString())
 }
 
-/// What the focused field holds, or null when no focused editable node
-/// can be found to ask.
-///
-/// Null is not empty: "the field is empty" and "I could not find the
-/// field" are different answers, and only one of them means a clear
-/// worked.
-internal fun SmixHttpServer.focusedText(focusPx: IntArray?, tapped: FocusInTarget.Tapped?, budgetMs: Long): String? {
-    val node = awaitEditableFocus(budgetMs, focusPx, tapped).last.node ?: return null
-    return try {
-        FieldText.held(node.text, node.isShowingHintText)
-    } finally {
-        node.recycle()
-    }
-}
-
 /// Is an input-method window on screen?
 ///
 /// `TYPE_INPUT_METHOD` is what the IME's own window reports, so this

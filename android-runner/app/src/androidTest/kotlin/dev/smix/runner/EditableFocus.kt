@@ -6,7 +6,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /// The focused editable node, waited for rather than sampled.
 ///
 /// The last look has no node when none appears in time, and says where
-/// the focus was when it was outside what was tapped. The caller recycles.
+/// the focus was when a field outside what was tapped held it. The caller
+/// recycles.
 ///
 /// `refresh()` before reading `isEditable`, for the reason
 /// `nodeToJson` already gives: a node handed out by the framework
@@ -63,40 +64,17 @@ private fun SmixHttpServer.focusedTextNode(
     tapped: FocusInTarget.Tapped?,
 ): FocusInTarget.Look<AccessibilityNodeInfo> {
     val focused = anyFocusedTextNode() ?: return FocusInTarget.Look(null, null, null)
-    if (tapped == null) return boxed(focused, focusPx, null)
-    val chain = chainOf(focused, tapped)
-    return when (val seen = FocusInTarget.decide(chain, { carriersOf(tapped) }, tapped)) {
-        FocusInTarget.Seen.In -> FocusInTarget.Look(focused, "in", null)
-        is FocusInTarget.Seen.Elsewhere -> {
-            focused.recycle()
-            FocusInTarget.Look(null, null, FocusInTarget.elsewhereOf(chain.first(), seen.tappedTakesText))
-        }
-        FocusInTarget.Seen.TappedNotSeen -> boxed(focused, focusPx, seen)
-    }
+    val seen = tapped?.let { FocusInTarget.decide(chainOf(focused, it), { carriersOf(it) }, it) }
+    val look = FocusInTarget.lookAt(focused, focused.asNode(), seen) { boxOf(focused, focusPx) }
+    if (look.node == null) focused.recycle()
+    return look
 }
 
-/// The box rule: the focused field is kept when it overlaps the box, or
-/// when nothing that takes text lies under the box — the ordinary case of
-/// naming a container: a consumer's fields carry only a
-/// contentDescription on the wrapping layout, so the point is the
-/// layout's centre and the field that takes focus sits somewhere inside
-/// it. Refusing there broke every fill in that app. Another field under
-/// the box means the tap has not landed yet.
-private fun SmixHttpServer.boxed(
-    focused: AccessibilityNodeInfo,
-    focusPx: IntArray?,
-    seen: FocusInTarget.Seen?,
-): FocusInTarget.Look<AccessibilityNodeInfo> {
-    val (keep, box) = FocusInTarget.boxRule(
+private fun SmixHttpServer.boxOf(focused: AccessibilityNodeInfo, focusPx: IntArray?): FocusInTarget.Box =
+    FocusInTarget.boxRule(
         focusPx != null,
         focusPx != null && holdsFocusPoint(focused, focusPx),
     ) { editableUnder(focusPx!!)?.also { it.recycle() } != null }
-    if (!keep) {
-        focused.recycle()
-        return FocusInTarget.Look(null, null, null)
-    }
-    return FocusInTarget.Look(focused, FocusInTarget.judgedWord(seen, box), null)
-}
 
 private fun AccessibilityNodeInfo.asNode(): FocusInTarget.Node {
     val r = Rect()
@@ -251,5 +229,5 @@ private fun SmixHttpServer.searchFocusedTextNode(
 /// optional is the action: a node that will take `ACTION_SET_TEXT`
 /// is a node characters can be put into, and that is the thing
 /// being asked about.
-private fun AccessibilityNodeInfo.canTakeText(): Boolean =
+internal fun AccessibilityNodeInfo.canTakeText(): Boolean =
     actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }

@@ -8,8 +8,8 @@ class SmixHttpServer(
     internal val device: UiDevice,
     internal val instrumentation: android.app.Instrumentation,
 ) : NanoHTTPD(port) {
-    // How many deletes the fallback clear sends when no focused
-    // editable node answers. A bound, not a guarantee: a longer field
+    // How many deletes the fallback clear sends to a focused field that
+    // refuses the set. A bound, not a guarantee: a longer field
     // survives it, which is why `/clear-text` reports which path ran.
     internal val FALLBACK_DELETE_COUNT = 64
 

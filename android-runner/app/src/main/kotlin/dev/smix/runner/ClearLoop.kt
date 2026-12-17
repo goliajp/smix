@@ -6,7 +6,8 @@
 // field that still holds text half a second after the first clear is
 // cleared once more. The bound is counted from when the first clear
 // returned: a clear that itself took longer than the bound must still be
-// looked at once.
+// looked at once. Each set and each batch of delete keys goes out only
+// while the field still holds the focus: the keys go to whatever does.
 
 package dev.smix.runner
 
@@ -23,8 +24,8 @@ object ClearLoop {
     const val CLEAR_AGAIN_AFTER_MS = 500L
 
     /**
-     * [lastLength] is what the field held at the last look, -1 for no
-     * focused field; [sinceFirstMs] is counted from the end of the first
+     * [lastLength] is what the field held at the last look, -1 for a field
+     * not read back; [sinceFirstMs] is counted from the end of the first
      * clear. The first branch that holds wins.
      */
     fun decide(lastLength: Int, clearsSent: Int, sinceFirstMs: Long, boundMs: Long): Step = when {
@@ -36,13 +37,53 @@ object ClearLoop {
         else -> Step.LookAgain
     }
 
-    /** What the loop ended on: the last text read (null: no field) and how many clears were sent. */
-    data class Ended(val last: String?, val clears: Int)
+    /** What one clear sent: by which [method], how many delete keys, and whether it stopped because the field had lost the focus. */
+    data class Once(val method: String, val deletes: Int, val focusLeft: Boolean) {
+        /** A clear stopped before anything went out is none. */
+        val counts: Int get() = if (focusLeft && deletes == 0) 0 else 1
+    }
+
+    /**
+     * One clear: [set] on the field, else up to [total] delete keys in
+     * batches of [batch], while [inTime]. [holdsFocus] reads the field
+     * again and is asked before the set and before every batch; [delete]
+     * answers false when the route's limit stopped it.
+     */
+    fun clearOnce(
+        total: Int,
+        batch: Int,
+        holdsFocus: () -> Boolean,
+        set: () -> Boolean,
+        delete: (Int) -> Boolean,
+        inTime: () -> Boolean,
+    ): Once {
+        if (!holdsFocus()) return Once("none", 0, focusLeft = true)
+        if (set()) return Once("set-text", 0, focusLeft = false)
+        var deletes = 0
+        while (deletes < total && inTime()) {
+            if (!holdsFocus()) return Once("key-events", deletes, focusLeft = true)
+            val n = minOf(batch, total - deletes)
+            if (!delete(n)) break
+            deletes += n
+        }
+        return Once("key-events", deletes, focusLeft = false)
+    }
+
+    /** The text of the field that was cleared: null when the focus is in no field, or in [found], another one. */
+    fun <N> readBack(cleared: N, found: N?, text: (N) -> String): String? =
+        if (found == null || found != cleared) null else text(found)
+
+    /**
+     * What the loop ended on: the last text read (null: the field was not
+     * read back), how many clears were sent, and whether one stopped
+     * because the field had lost the focus.
+     */
+    data class Ended(val last: String?, val clears: Int, val focusLeft: Boolean = false)
 
     /**
      * Look, decide, and clear again or pause, until a decision ends it.
      * [clear] is the clear action; [look] reads the field's text, null
-     * when no focused field answers. The first clear has already run and
+     * when it cannot be read back. The first clear has already run and
      * returned when this is called, unless [clearsSent] is 0: a field read
      * empty before any clear is only looked at.
      */
@@ -51,13 +92,14 @@ object ClearLoop {
         boundMs: Long,
         pauseMs: Long,
         look: () -> String?,
-        clear: () -> Unit,
+        clear: () -> Once,
         nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         pause: (Long) -> Unit = { Thread.sleep(it) },
     ): Ended {
         var clears = clearsSent
         val firstEnded = nowMs()
         var ended = false
+        var focusLeft = false
         val last = Poll.until(
             boundMs,
             pauseMs,
@@ -66,8 +108,10 @@ object ClearLoop {
                 when (decide(text?.length ?: -1, clears, nowMs() - firstEnded, boundMs)) {
                     Step.Empty, Step.NoField, Step.Residue -> ended = true
                     Step.ClearAgain -> {
-                        clear()
-                        clears++
+                        val again = clear()
+                        clears += again.counts
+                        focusLeft = again.focusLeft
+                        ended = focusLeft
                     }
                     Step.LookAgain -> {}
                 }
@@ -77,23 +121,28 @@ object ClearLoop {
             nowMs,
             pause,
         )
-        return Ended(last, clears)
+        return Ended(last, clears, focusLeft)
     }
 
     /**
      * The whole clear: none for a field read empty before it, else [clear]
-     * once and then [watchClear], whose bound starts when that clear returned.
+     * once and then [watchClear], whose bound starts when that clear
+     * returned. A clear that lost the focus ends it: nothing more is sent
+     * and the field is not looked at.
      */
     fun clearSequence(
         alreadyEmpty: Boolean,
         boundMs: Long,
         pauseMs: Long,
         look: () -> String?,
-        clear: () -> Unit,
+        clear: () -> Once,
         nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         pause: (Long) -> Unit = { Thread.sleep(it) },
     ): Ended {
-        if (!alreadyEmpty) clear()
+        if (!alreadyEmpty) {
+            val first = clear()
+            if (first.focusLeft) return Ended(null, first.counts, focusLeft = true)
+        }
         return watchClear(if (alreadyEmpty) 0 else 1, boundMs, pauseMs, look, clear, nowMs, pause)
     }
 }

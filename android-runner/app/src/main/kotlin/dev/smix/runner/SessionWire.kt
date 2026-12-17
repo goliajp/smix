@@ -19,48 +19,57 @@ internal object SessionWire {
     // not whether the clear was attempted. The two used to be the same
     // answer here, and the fallback path attempts fifty deletes with
     // nothing checking what they did.
-    // `held` stays the count it has always been: -1 for no field found.
     // What the field still holds is `remainsText`, sent only for a field
-    // that does not mask and a caller that declared no secret.
+    // that does not mask and a caller that declared no secret. A clear
+    // that lost its field has no `held`: `focus_left` when it stopped for
+    // a focus that left, `field_left` when the field could not be read back.
     fun clearTextBody(
         method: String,
         deletes: Int,
-        before: String?,
+        before: String,
         last: String?,
         clears: Int,
         masked: Boolean,
         secret: Boolean,
         judged: String?,
+        focusLeft: Boolean,
     ): String {
         val held = last?.length ?: -1
         val ok = held == 0
         val obj = JSONObject()
             .put("ok", ok)
-            .put(
-                "status",
-                when {
-                    ok -> "ok"
-                    // No focused field was found to ask: that is not a field
-                    // with something left in it.
-                    held < 0 -> "no_focused_field"
-                    else -> "field_not_empty"
-                },
-            )
             .put("method", method)
             .put("deletes", deletes)
-            .put("held", held)
             .put("masked", masked)
-            .putOpt("beforeLength", before?.length)
+            .put("beforeLength", before.length)
             .put("clears", clears)
             .putOpt("focusJudged", judged)
-        if (ok) obj.put("readOnce", true)
-        if (held > 0) {
-            obj.put("error", "field_not_empty").put("remainsLength", held)
-            if (!masked && !secret) obj.put("remainsText", last)
-            obj.put("saw", "the field held ${before?.length ?: 0} character(s) and still held $held after $clears clear(s)")
+        val sent = "after $clears clear(s) and $deletes delete key(s)"
+        when {
+            focusLeft -> obj.put("status", "focus_left")
+                .put("saw", "the field no longer held the focus $sent, and nothing more was sent")
+            ok -> obj.put("status", "ok").put("held", held).put("readOnce", true)
+            held < 0 -> obj.put("status", "field_left")
+                .put("saw", "the field could not be read back with the focus in it $sent")
+            else -> {
+                obj.put("status", "field_not_empty").put("error", "field_not_empty").put("held", held).put("remainsLength", held)
+                if (!masked && !secret) obj.put("remainsText", last)
+                obj.put("saw", "the field held ${before.length} character(s) and still held $held after $clears clear(s)")
+            }
         }
         return obj.toString()
     }
+
+    // No field was found to clear, so nothing was sent: `held` is -1, a
+    // count of a field that was not there.
+    fun noFieldToClearBody(saw: String): String = JSONObject()
+        .put("ok", false)
+        .put("status", "no_focused_field")
+        .put("deletes", 0)
+        .put("clears", 0)
+        .put("held", -1)
+        .put("saw", saw)
+        .toString()
 
     /// The route's own limit ran out before it could read the field back.
     /// Not a field with text left in it and not a field it could not find:

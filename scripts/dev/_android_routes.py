@@ -170,7 +170,8 @@ def check_input_response(entry, handler, builders):
 
 
 def check_clear_response(entry, handler):
-    if not re.search(r"\breturn\s+AfterFocus\.clear\(next,\s*::focusNotInTarget\)\s*"
+    if not re.search(r"\breturn\s+AfterFocus\.clear\(\s*next,\s*::focusNotInTarget,\s*"
+                     r"\{\s*answered\([^{}]*\)\s*\},\s*\{\s*answered\([^{}]*\)\s*\},?\s*\)\s*"
                      r"\{\s*clearField\(req,\s*it,\s*focusPx,\s*clock\)\s*\}$", entry):
         raise ValueError("the clear route does not return the result of clearField")
     clear_field = response_block(handler, "clearField")

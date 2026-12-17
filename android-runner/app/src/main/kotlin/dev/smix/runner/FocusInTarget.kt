@@ -4,8 +4,8 @@
 // the short resource id, the content description, or, for an element that
 // takes no text, its text. The focused node is in the target when it, or
 // one of its ancestors, carries those words, or when it is drawn inside a
-// node that does. When no node on screen carries them the tap point's box
-// decides, as it did before the host said what it tapped.
+// node that does. When no node on screen carries them the box decides, and
+// only a focused field that overlaps it is the one asked for.
 
 package dev.smix.runner
 
@@ -98,10 +98,7 @@ object FocusInTarget {
     /** The `focusJudged` word of an answer that goes on; null writes no key. */
     fun judgedWord(seen: Seen?, box: Box): String? = when (seen) {
         Seen.In -> "in"
-        Seen.TappedNotSeen -> when (box) {
-            Box.InBox -> "inBox"
-            Box.NoFieldInBox, Box.NoBox, Box.OtherFieldInBox -> "tappedNotSeen"
-        }
+        Seen.TappedNotSeen -> if (box == Box.InBox) "inBox" else null
         is Seen.Elsewhere -> null
         null -> when (box) {
             Box.InBox -> "inBox"
@@ -141,22 +138,46 @@ object FocusInTarget {
         return ms
     }
 
-    /** Where the focus is when it is not in what was tapped: from its [Node], never its text. */
-    data class FocusElsewhere(val identifier: String, val className: String, val frame: List<Int>, val tappedTakesText: Boolean)
+    /**
+     * Where the focus is when it is not in what was tapped: from its [Node],
+     * never its text. [tappedSeen] is false when the request named what was
+     * tapped and no node carries it.
+     */
+    data class FocusElsewhere(
+        val identifier: String,
+        val className: String,
+        val frame: List<Int>,
+        val tappedTakesText: Boolean,
+        val tappedSeen: Boolean = true,
+    )
 
-    fun elsewhereOf(n: Node, tappedTakesText: Boolean): FocusElsewhere =
-        FocusElsewhere(n.identifier ?: "", n.type, frameOf(n), tappedTakesText)
+    fun elsewhereOf(n: Node, tappedTakesText: Boolean, tappedSeen: Boolean = true): FocusElsewhere =
+        FocusElsewhere(n.identifier ?: "", n.type, frameOf(n), tappedTakesText, tappedSeen)
 
     /**
-     * The box rule of a request without a node that carries what was
-     * tapped: whether the focused node is kept, and which branch said so.
-     * [editableUnder] is asked only when the focused node misses the box.
+     * Where the focused node is against the request's box. [editableUnder]
+     * is asked only when the focused node misses the box.
      */
-    fun boxRule(hasBox: Boolean, holdsPoint: Boolean, editableUnder: () -> Boolean): Pair<Boolean, Box> = when {
-        !hasBox -> true to Box.NoBox
-        holdsPoint -> true to Box.InBox
-        !editableUnder() -> true to Box.NoFieldInBox
-        else -> false to Box.OtherFieldInBox
+    fun boxRule(hasBox: Boolean, holdsPoint: Boolean, editableUnder: () -> Boolean): Box = when {
+        !hasBox -> Box.NoBox
+        holdsPoint -> Box.InBox
+        !editableUnder() -> Box.NoFieldInBox
+        else -> Box.OtherFieldInBox
+    }
+
+    /**
+     * One look at [focused], which is [at]: kept with its word, or where the
+     * focus is instead. [seen] is null for a request that named nothing it
+     * tapped; [box] is asked only when no node carries what was tapped. With
+     * nothing named and nothing that takes text under the box the focused
+     * field is kept: a container was tapped and its field is drawn elsewhere.
+     */
+    fun <T> lookAt(focused: T, at: Node, seen: Seen?, box: () -> Box): Look<T> {
+        if (seen is Seen.Elsewhere) return Look(null, null, elsewhereOf(at, seen.tappedTakesText))
+        val where = if (seen == Seen.In) Box.NoBox else box()
+        val kept = seen == Seen.In || where == Box.InBox || (seen == null && where != Box.OtherFieldInBox)
+        if (kept) return Look(focused, judgedWord(seen, where), null)
+        return Look(null, null, elsewhereOf(at, where == Box.OtherFieldInBox, tappedSeen = seen == null))
     }
 
     /** One look for the focus: the node to type into, the `focusJudged` word, or where the focus is instead. */

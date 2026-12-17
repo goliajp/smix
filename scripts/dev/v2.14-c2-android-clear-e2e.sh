@@ -11,9 +11,11 @@
 # So `/clear-text` does it device-side. Two paths, and the difference
 # matters enough that the response says which ran:
 #   - `set-text`: the focused node's ACTION_SET_TEXT, exact at any length
-#   - `key-events`: the fallback when no focused editable node answers,
+#   - `key-events`: the fallback for a focused field that refuses the set,
 #     which deletes a bounded number of characters and can leave a
 #     longer field partly filled
+# With no focused field neither runs: the keys would go to whatever holds
+# the focus.
 #
 # The length case is the one worth a device: it is what the old path got
 # wrong, and no unit test can tell you whether a real EditText emptied.
@@ -107,21 +109,18 @@ step "1. runner up"
 started=1
 log "runner answering on $PORT"
 
-step "2. no focused field — the fallback path, and it says so"
+step "2. no focused field — nothing is sent, and it says so"
 adb -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1
 sleep 1
 # The runner's own bound here is FOCUS_SETTLE_MS (6 s, the wait for a
-# field that may be about to take focus) + the deletes + TEXT_LAND_MS
-# (2 s): about 8.2 s measured on 2026-09-25. This gave it 10, set before
-# the settle grew from 2 s to 6; with the settle nested inside the second
-# wait it took 12, and curl ended the script without a word (exit 28).
+# field that may be about to take focus) and one look past it.
 # The answer is read either way: `|| true` so a timeout reaches `fail`.
 OUT="$(curl -s --max-time 20 -X POST -H 'content-type: application/json' -d '{}' "$R/clear-text" || true)"
-echo "$OUT" | grep -q '"method":"key-events"' \
-  || fail "with nothing focused this must fall back and name the path: $OUT"
+echo "$OUT" | grep -q '"deletes":0' \
+  || fail "with nothing focused no delete key may be sent: $OUT"
 echo "$OUT" | grep -q '"status":"no_focused_field"' \
   || fail "with nothing focused the answer must say no field was found, not that one held text: $OUT"
-log "key-events, named"
+log "nothing sent"
 
 step "3. a focused field, longer than the old fifty-delete bound"
 adb -s "$SERIAL" shell am force-stop dev.smix.fixture >/dev/null 2>&1 || true

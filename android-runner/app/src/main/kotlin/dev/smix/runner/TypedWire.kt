@@ -90,6 +90,24 @@ object TypedWire {
         SessionWire.errorBody(kind, message, verdictKeys(r, d))
 
     /**
+     * The 500 of typing that stopped when its field left or lost the focus
+     * with text still to send. The error is also the reason no reading
+     * stands, and `chunksSent` counts what had gone out. [over] is what
+     * [ChunkedInput.focusNow] says.
+     */
+    fun stopped(result: ChunkedInput.ChunkedResult, text: String, whichField: String, r: Read, over: String): Answer {
+        val (kind, chunk) = when (result) {
+            is ChunkedInput.ChunkedResult.FieldLeft -> "field_left" to result.chunk
+            is ChunkedInput.ChunkedResult.FocusLeft -> "focus_left" to result.chunk
+            else -> error("stopped is for a field that left or lost focus, not $result")
+        }
+        fun said(secret: Boolean) = ChunkedInput.stoppedMessage(result, text, whichField, r.masked, secret) + over
+        val keys = base(r).put("readOutcome", "unread").put("unreadBecause", kind)
+            .put("saw", said(secret = true)).put("chunksSent", chunk + 1)
+        return Answer(500, SessionWire.errorBody(kind, said(r.secret), keys))
+    }
+
+    /**
      * The answer for a field that left the screen once everything had been
      * sent: the app took it and moved on, so there is nothing to read it
      * back from. Said as that, `readBack: unread`, rather than as a field
@@ -107,18 +125,24 @@ object TypedWire {
         .put("lastReadLength", lastHeld.length)
         .toString()
 
-    /** Where the focus is, when it is not in what was tapped: never any text the node holds. */
-    fun focusNotInTargetBody(identifier: String, type: String, frame: List<Int>, tappedTakesText: Boolean, waitedMs: Long): String =
-        JSONObject()
+    /**
+     * Where the focus is, when it is not in what was tapped: never any text
+     * the node holds. `tappedSeen` is written only as false.
+     */
+    fun focusNotInTargetBody(e: FocusInTarget.FocusElsewhere, waitedMs: Long): String {
+        val not = if (e.tappedSeen) "not in what was tapped" else "and no element on the screen carries what was tapped"
+        return JSONObject()
             .put("ok", false)
             .put("error", "focus_not_in_target")
-            .put("focused", JSONObject().put("identifier", identifier).put("type", type).put("frame", JSONArray(frame)))
-            .put("tappedTakesText", tappedTakesText)
+            .put("focused", JSONObject().put("identifier", e.identifier).put("type", e.className).put("frame", JSONArray(e.frame)))
+            .put("tappedTakesText", e.tappedTakesText)
+            .putOpt("tappedSeen", if (e.tappedSeen) null else false)
             .put("waitedMs", waitedMs)
             .put(
                 "saw",
-                "the focus is in $type" + (if (identifier.isEmpty()) "" else " $identifier") +
-                    " at $frame, not in what was tapped, after ${waitedMs}ms",
+                "the focus is in ${e.className}" + (if (e.identifier.isEmpty()) "" else " ${e.identifier}") +
+                    " at ${e.frame}, $not, after ${waitedMs}ms",
             )
             .toString()
+    }
 }

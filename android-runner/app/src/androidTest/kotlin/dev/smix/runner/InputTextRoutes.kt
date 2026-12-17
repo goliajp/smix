@@ -152,17 +152,12 @@ private fun SmixHttpServer.typeInto(
             return if (result.allSent) {
                 okJson(TypedWire.leftWithEverythingBody(read, result.held, result.of))
             } else {
-                errorJson(Response.Status.INTERNAL_ERROR, "field_left", ChunkedInput.stoppedMessage(result, text, whichField, masked, req.secret))
+                answered(TypedWire.stopped(result, text, whichField, read, ""))
             }
         }
         is ChunkedInput.ChunkedResult.FocusLeft -> {
             focused.recycle()
-            return errorJson(
-                Response.Status.INTERNAL_ERROR,
-                "focus_left",
-                ChunkedInput.stoppedMessage(result, text, whichField, masked, req.secret) +
-                    ChunkedInput.focusNow(fieldPackage, focusedWindowPackage()),
-            )
+            return answered(TypedWire.stopped(result, text, whichField, read, ChunkedInput.focusNow(fieldPackage, focusedWindowPackage())))
         }
         is ChunkedInput.ChunkedResult.Done -> result
     }
@@ -174,13 +169,15 @@ private fun SmixHttpServer.typeInto(
 
 private fun okJson(body: String): Response = newFixedLengthResponse(Response.Status.OK, "application/json", body)
 
+/// An answer whose status was decided with its body.
+internal fun answered(a: TypedWire.Answer): Response =
+    newFixedLengthResponse(Response.Status.lookup(a.status), "application/json", a.body)
+
 private fun failure(kind: String, message: String, read: TypedWire.Read, d: TypedVerdict.Decision): Response =
     newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json", TypedWire.failureBody(kind, message, read, d))
 
-/// The focus was seen outside what was tapped: nothing was typed.
-internal fun focusNotInTarget(r: FocusInTarget.Next.Refuse): Response = okJson(
-    TypedWire.focusNotInTargetBody(r.elsewhere.identifier, r.elsewhere.className, r.elsewhere.frame, r.elsewhere.tappedTakesText, r.waitedMs),
-)
+/// The focus was seen outside what was tapped: nothing was cleared or typed.
+internal fun focusNotInTarget(r: FocusInTarget.Next.Refuse): Response = answered(AfterFocus.refusal(r))
 
 /// No field took the focus. Who is over the app, in the failure that it caused.
 ///

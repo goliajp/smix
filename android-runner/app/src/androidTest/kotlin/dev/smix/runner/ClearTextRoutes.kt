@@ -15,11 +15,10 @@ import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
 /// remainder and the caller was told it had replaced the value.
 ///
 /// `ACTION_SET_TEXT` is exact and length-independent, and it is
-/// what `UiObject2.clear()` uses underneath. When no focused
-/// editable node answers — a field the accessibility tree cannot
-/// address is exactly the case the key-event path exists for —
-/// fall back to delete keys, still in one shell exec, and say
-/// which path ran so the caller knows whether the answer is exact.
+/// what `UiObject2.clear()` uses underneath. A field that refuses it
+/// is cleared by delete keys, and the answer says which path ran so the
+/// caller knows whether it is exact. Delete keys go to whatever holds
+/// the focus, so with no focused field nothing is sent.
 internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     // OK MEANS: outcome — the field is empty afterwards, and
     // `method` says by which of the two routes it was emptied.
@@ -38,22 +37,26 @@ internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     val next = clock.stage("focus") {
         FocusInTarget.next(awaitEditableFocus(clock.budget(focusBound), focusPx, req.tapped))
     }
-    // Nothing is cleared, not even by delete keys, in a field the focus
-    // was seen to be outside what was tapped.
-    return AfterFocus.clear(next, ::focusNotInTarget) { clearField(req, it, focusPx, clock) }
+    // Nothing is sent, not even delete keys, unless the focus was judged to
+    // be in the field, or a focused field was found for a caller that named none.
+    return AfterFocus.clear(
+        next,
+        ::focusNotInTarget,
+        { answered(AfterFocus.nothingToClear(focusBound, readWindowRows(), appUnderTest(session))) },
+        { answered(TypedWire.Answer(200, RunnerWire.clearTextSpentBody(false, "none", 0, clock.saw()))) },
+    ) { clearField(req, it, focusPx, clock) }
 }
 
-/// Empty [field], or with none the focused field by delete keys, and read what is left.
+/// Empty the field the focus was judged to be in, and read what is left.
 private fun SmixHttpServer.clearField(
     req: TypedRequest.ClearText,
-    field: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>?,
+    field: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>,
     focusPx: IntArray?,
     clock: RouteClock,
 ): Response {
-    val focused = field?.node
-    val judged = field?.judged
-    val before = focused?.let { FieldText.held(it.text, it.isShowingHintText) }
-    val masked = focused?.isPassword ?: false
+    val focused = field.node
+    val before = FieldText.held(focused.text, focused.isShowingHintText)
+    val masked = focused.isPassword
     // Nothing to clear, and clearing anyway costs the text that
     // follows: setting a field's text makes the keyboard restart
     // its input session, and while a keyboard that has just started
@@ -61,7 +64,7 @@ private fun SmixHttpServer.clearField(
     // key events typed after it are lost — `cold1-first` arrived as
     // `old1-first` in 2 of 5 fills that cleared first, 0 of 5 that
     // did not.
-    val alreadyEmpty = focused != null && focused.isEditable && before.isNullOrEmpty()
+    val alreadyEmpty = focused.isEditable && before.isEmpty()
     var method = "already-empty"
     var deletes = 0
     var firstEnded: Long? = null
@@ -71,43 +74,62 @@ private fun SmixHttpServer.clearField(
         TypedVerdict.READ_INTERVAL_MS,
         {
             val since = android.os.SystemClock.elapsedRealtime() - (firstEnded ?: android.os.SystemClock.elapsedRealtime())
-            clock.stage("readback") { focusedText(focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
+            clock.stage("readback") { clearedText(focused, focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
         },
         {
-            val (m, d) = clearOnce(focused, clock)
-            method = m
-            deletes += d
-            if (firstEnded == null) firstEnded = android.os.SystemClock.elapsedRealtime()
+            clearOnce(focused, clock).also {
+                if (it.counts > 0 || firstEnded == null) method = it.method
+                deletes += it.deletes
+                if (firstEnded == null) firstEnded = android.os.SystemClock.elapsedRealtime()
+            }
         },
     )
-    focused?.recycle()
+    focused.recycle()
     val body = if (clock.spent) {
         RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())
     } else {
-        SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, judged)
+        SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, field.judged, ended.focusLeft)
     }
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 
-/// One clear: `ACTION_SET_TEXT` on an editable node, else delete keys.
+/// One clear: `ACTION_SET_TEXT`, or delete keys for a field that refuses it.
 /// The keys go in batches, each only while the route's limit lasts — one
 /// shell command of sixty-four keys has no bound on a loaded emulator,
 /// and it was the one stage this route could not stop — and a run of
 /// them stops once it has taken DELETE_KEYS_MS.
-private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo?, clock: RouteClock): Pair<String, Int> {
-    if (focused != null && focused.isEditable) {
-        focused.refresh()
-        val args = android.os.Bundle()
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
-        val ok = clock.stage("set-text") { focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) } == true
-        if (ok) return "set-text" to 0
+private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: RouteClock): ClearLoop.Once {
+    val args = android.os.Bundle()
+    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+    val run by lazy { RouteClock(RouteLimits.DELETE_KEYS_MS) }
+    return ClearLoop.clearOnce(
+        FALLBACK_DELETE_COUNT,
+        DELETE_BATCH,
+        holdsFocus = { focused.refresh() && focused.isFocused },
+        set = {
+            (focused.isEditable || focused.canTakeText()) &&
+                clock.stage("set-text") { focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) } == true
+        },
+        delete = { n -> clock.stage("delete-keys") { runShellCommand(RunnerWire.deleteKeysCommand(n)) } != null },
+        inTime = { run.leftMs() > 0 },
+    )
+}
+
+/// What [cleared] holds, or null when the focus is not in it.
+///
+/// Null is not empty: "the field is empty" and "I could not find the
+/// field" are different answers, and only one of them means a clear
+/// worked.
+private fun SmixHttpServer.clearedText(
+    cleared: AccessibilityNodeInfo,
+    focusPx: IntArray?,
+    tapped: FocusInTarget.Tapped?,
+    budgetMs: Long,
+): String? {
+    val found = awaitEditableFocus(budgetMs, focusPx, tapped).last.node
+    return try {
+        ClearLoop.readBack(cleared, found) { FieldText.held(it.text, it.isShowingHintText) }
+    } finally {
+        found?.recycle()
     }
-    val run = RouteClock(RouteLimits.DELETE_KEYS_MS)
-    var deletes = 0
-    while (deletes < FALLBACK_DELETE_COUNT && run.leftMs() > 0) {
-        val batch = minOf(DELETE_BATCH, FALLBACK_DELETE_COUNT - deletes)
-        clock.stage("delete-keys") { runShellCommand(RunnerWire.deleteKeysCommand(batch)) } ?: break
-        deletes += batch
-    }
-    return "key-events" to deletes
 }

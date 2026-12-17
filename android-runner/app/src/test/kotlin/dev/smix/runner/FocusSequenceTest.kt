@@ -7,6 +7,7 @@ package dev.smix.runner
 import dev.smix.runner.FocusInTarget.Box
 import dev.smix.runner.FocusInTarget.Look
 import dev.smix.runner.FocusInTarget.Next
+import dev.smix.runner.FocusInTarget.Seen
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -30,8 +31,10 @@ class FocusSequenceTest {
         val (w, _) = wait(6_000, listOf(elsewhere))
         val refused = FocusInTarget.next(w)
         assertTrue("$refused", refused is Next.Refuse)
-        val body = JSONObject(TypedWire.focusNotInTargetBody("email", "android.widget.EditText", listOf(10, 20, 100, 50), true, (refused as Next.Refuse).waitedMs))
-        assertEquals("focus_not_in_target", body.getString("error"))
+        val answer = AfterFocus.refusal(refused as Next.Refuse)
+        // a 500 with no reading is an error whose body the host does not read
+        assertEquals(200, answer.status)
+        assertEquals("focus_not_in_target", JSONObject(answer.body).getString("error"))
         val (on, looks) = wait(6_000, listOf(elsewhere, elsewhere, Look("field", "in", null)))
         assertEquals(Next.GoOn("field", "in"), FocusInTarget.next(on))
         assertEquals(3, looks)
@@ -48,15 +51,54 @@ class FocusSequenceTest {
     @Test
     fun the_box_rule_says_its_branch() {
         fun word(tapped: Boolean, holdsPoint: Boolean, fieldUnder: Boolean): String? {
-            val (keep, box) = FocusInTarget.boxRule(true, holdsPoint) { fieldUnder }
-            assertTrue(keep)
-            return FocusInTarget.judgedWord(if (tapped) FocusInTarget.Seen.TappedNotSeen else null, box)
+            val box = FocusInTarget.boxRule(true, holdsPoint) { fieldUnder }
+            return FocusInTarget.lookAt("field", email, if (tapped) Seen.TappedNotSeen else null) { box }.judged
         }
         val words = listOf(word(true, true, false), word(true, false, false), word(false, true, false), word(false, false, false))
-        assertEquals(listOf("inBox", "tappedNotSeen", "inBox", "boxHoldsNoField"), words)
-        // another field under the box: no node at any look
-        assertEquals(false to Box.OtherFieldInBox, FocusInTarget.boxRule(true, false) { true })
-        assertEquals(true to Box.NoBox, FocusInTarget.boxRule(false, false) { error("asked with no box") })
+        assertEquals(listOf("inBox", null, "inBox", "boxHoldsNoField"), words)
+        assertEquals(Box.OtherFieldInBox, FocusInTarget.boxRule(true, false) { true })
+        assertEquals(Box.NoBox, FocusInTarget.boxRule(false, false) { error("asked with no box") })
+    }
+
+    @Test
+    fun what_each_pair_of_seen_and_box_does_next() {
+        fun goesOn(word: String?) = Next.GoOn("field", word)
+        fun refuses(takesText: Boolean, tappedSeen: Boolean) =
+            Next.Refuse(FocusInTarget.FocusElsewhere("email", "android.widget.EditText", listOf(10, 20, 100, 50), takesText, tappedSeen), 300)
+        val unseen = Seen.TappedNotSeen
+        val rows = listOf(
+            Triple(Seen.In, Box.NoBox, goesOn("in")),
+            Triple(Seen.In, Box.InBox, goesOn("in")),
+            Triple(Seen.In, Box.NoFieldInBox, goesOn("in")),
+            Triple(Seen.In, Box.OtherFieldInBox, goesOn("in")),
+            Triple(Seen.Elsewhere(false), Box.NoBox, refuses(false, true)),
+            Triple(Seen.Elsewhere(true), Box.InBox, refuses(true, true)),
+            Triple(Seen.Elsewhere(false), Box.NoFieldInBox, refuses(false, true)),
+            Triple(Seen.Elsewhere(true), Box.OtherFieldInBox, refuses(true, true)),
+            Triple(unseen, Box.NoBox, refuses(false, false)),
+            Triple(unseen, Box.InBox, goesOn("inBox")),
+            Triple(unseen, Box.NoFieldInBox, refuses(false, false)),
+            Triple(unseen, Box.OtherFieldInBox, refuses(true, false)),
+            Triple(null, Box.NoBox, goesOn(null)),
+            Triple(null, Box.InBox, goesOn("inBox")),
+            Triple(null, Box.NoFieldInBox, goesOn("boxHoldsNoField")),
+            Triple(null, Box.OtherFieldInBox, refuses(true, true)),
+        )
+        assertEquals(16, rows.size)
+        var typed = 0
+        for ((seen, box, want) in rows) {
+            val look = FocusInTarget.lookAt("field", email, seen) { box }
+            val next = FocusInTarget.next(wait(300, listOf(look)).first)
+            assertEquals("$seen $box", want, next)
+            val acts = Acts()
+            input(next, acts)
+            clear(next, acts)
+            assertEquals("$seen $box", if (want is Next.GoOn<*>) listOf(2, 0, 1) else listOf(0, 0, 0), acts.counts)
+            if (want is Next.GoOn<*>) typed++
+        }
+        assertEquals(8, typed)
+        // the box is walked for only when nothing carries what was tapped
+        listOf(Seen.In, Seen.Elsewhere(true)).forEach { FocusInTarget.lookAt("field", email, it) { error("asked for the box") } }
     }
 
     @Test
@@ -111,20 +153,25 @@ class FocusSequenceTest {
     @Test
     fun the_refusal_and_the_judged_word_on_the_wire() {
         val e = FocusInTarget.elsewhereOf(email, true)
-        val body = TypedWire.focusNotInTargetBody(e.identifier, e.className, e.frame, e.tappedTakesText, 300)
+        val body = TypedWire.focusNotInTargetBody(e, 300)
         val want = (
             """{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"email","type":"android.widget.EditText","frame":[10,20,100,50]},"tappedTakesText":true,"waitedMs":300,"saw":"the focus is in android.widget.EditText email at [10, 20, 100, 50], not in what was tapped, after 300ms"}"""
         )
         assertTrue(body, sameJson(want, body))
         assertEquals(0, body.windowed(6).count { it == "MARKER" })
-        val words = listOf("in", "inBox", "tappedNotSeen", "boxHoldsNoField").map { w ->
+        val unseen = TypedWire.focusNotInTargetBody(FocusInTarget.elsewhereOf(email, false, tappedSeen = false), 300)
+        val wantUnseen = (
+            """{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"email","type":"android.widget.EditText","frame":[10,20,100,50]},"tappedTakesText":false,"tappedSeen":false,"waitedMs":300,"saw":"the focus is in android.widget.EditText email at [10, 20, 100, 50], and no element on the screen carries what was tapped, after 300ms"}"""
+        )
+        assertTrue(unseen, sameJson(wantUnseen, unseen))
+        val words = listOf("in", "inBox", "boxHoldsNoField").map { w ->
             JSONObject(TypedWire.inputTextBody(TypedWire.Read(false, false, 1, "", w), TypedVerdict.Decision.Matched("a"), 1, 0, "type")).getString("focusJudged")
         }
-        assertEquals(listOf("in", "inBox", "tappedNotSeen", "boxHoldsNoField"), words)
+        assertEquals(listOf("in", "inBox", "boxHoldsNoField"), words)
         val none = JSONObject(TypedWire.inputTextBody(TypedWire.Read(false, false, 1, "", null), TypedVerdict.Decision.Matched("a"), 1, 0, "type"))
         assertEquals(false, none.has("focusJudged"))
         assertEquals(true, none.has("readOutcome"))
-        val cleared = JSONObject(SessionWire.clearTextBody("set-text", 0, "a", "", 1, false, false, "inBox"))
+        val cleared = JSONObject(SessionWire.clearTextBody("set-text", 0, "a", "", 1, false, false, "inBox", false))
         assertEquals("inBox", cleared.getString("focusJudged"))
     }
 
@@ -140,9 +187,9 @@ class FocusSequenceTest {
     private fun input(next: Next<String>, acts: Acts): String =
         AfterFocus.input(next, { "refused" }, { "noField" }) { acts.setText++; acts.sent++; "typed" }
 
-    /** /clear-text's step after the wait: a set on a field, delete keys with none. */
+    /** /clear-text's step after the wait: a set on a field, an answer otherwise. */
     private fun clear(next: Next<String>?, acts: Acts): String =
-        AfterFocus.clear(next, { "refused" }) { field -> if (field != null) acts.setText++ else acts.deleteBatches++; "cleared" }
+        AfterFocus.clear(next, { "refused" }, { "noField" }, { "spent" }) { acts.setText++; "cleared" }
 
     @Test
     fun a_refusal_sets_deletes_and_sends_nothing_on_either_route() {
@@ -162,13 +209,28 @@ class FocusSequenceTest {
         assertEquals("cleared", clear(field, cleared))
         assertEquals(listOf(1, 0, 1), typed.counts)
         assertEquals(listOf(1, 0, 0), cleared.counts)
-        // no focused field: /input-text answers, /clear-text falls back to delete keys
+        // no focused field, or none looked for in time: both answer and send nothing
         val none = Acts()
         assertEquals("noField", input(Next.NoFocusedField, none))
         assertEquals(listOf(0, 0, 0), none.counts)
-        assertEquals("cleared", clear(Next.NoFocusedField, none))
-        assertEquals("cleared", clear(null, none))
-        assertEquals(listOf(0, 2, 0), none.counts)
+        assertEquals("noField", clear(Next.NoFocusedField, none))
+        assertEquals("spent", clear(null, none))
+        assertEquals(listOf(0, 0, 0), none.counts)
+    }
+
+    @Test
+    fun a_clear_with_no_focused_field_says_nothing_was_sent_and_who_is_over_the_app() {
+        val rows = listOf(WindowRules.Row(WindowRules.TYPE_APPLICATION, "com.app", 1), WindowRules.Row(WindowRules.TYPE_INPUT_METHOD, "com.kb", 2, true))
+        val cases = listOf(
+            AfterFocus.nothingToClear(6_000, rows, "com.app") to " Above com.app, and holding the focus: com.kb (an input method).",
+            AfterFocus.nothingToClear(6_000, rows.take(1), "com.app") to "",
+        )
+        assertEquals(2, cases.size)
+        for ((answer, over) in cases) {
+            assertEquals(200, answer.status)
+            val want = """{"ok":false,"status":"no_focused_field","deletes":0,"clears":0,"held":-1,"saw":"no field that takes text had the focus after 6000ms.$over"}"""
+            assertTrue(answer.body, sameJson(want, answer.body))
+        }
     }
 
     @Test

@@ -97,8 +97,8 @@ class FocusInTargetTest {
         val cells = listOf(
             "in" to FocusInTarget.judgedWord(Seen.In, Box.NoBox),
             "inBox" to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.InBox),
-            "tappedNotSeen" to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoFieldInBox),
-            "tappedNotSeen" to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoBox),
+            null to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoFieldInBox),
+            null to FocusInTarget.judgedWord(Seen.TappedNotSeen, Box.NoBox),
             "inBox" to FocusInTarget.judgedWord(null, Box.InBox),
             "boxHoldsNoField" to FocusInTarget.judgedWord(null, Box.NoFieldInBox),
             null to FocusInTarget.judgedWord(null, Box.NoBox),
