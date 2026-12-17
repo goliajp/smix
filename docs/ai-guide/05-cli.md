@@ -3034,8 +3034,13 @@ judged is `verified: false`, with `ok: true`, `why` and exit 0. One that
 still holds text, and one that did not take the keyboard focus, fail with
 exit 1. The other exit codes are those of `fill`.
 
-With `--json` the result has `before`, the length the field held, or
-`null` when it was not read, and `focusJudged` and `warning` as for `fill`.
+A clear that leaves text in a field that does not mask prints that text,
+so a secret typed into a plain field can show in the failure.
+
+With `--json` the result has `before`, an object with `chars`, how many
+characters the field held, and `masked`, whether it hides them; it is
+`null` when the field was not read. `focusJudged` and `warning` are as for
+`fill`.
 
 `--force-key-events`, on `clear` and on `fill`, is for a field whose focus
 the accessibility tree cannot report. On iOS the keys are then sent even
