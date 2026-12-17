@@ -1,4 +1,5 @@
 use super::*;
+use smix_runner_client::typed_answer::NO_FOCUSED_FIELD;
 
 fn refused(kind: &str) -> RunnerTransportError {
     RunnerTransportError::RefusedNaming {

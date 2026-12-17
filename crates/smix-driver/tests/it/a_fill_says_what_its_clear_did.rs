@@ -272,13 +272,10 @@ async fn a_clear_that_lost_its_field_quotes_nothing_of_a_secret_on_either_platfo
 async fn a_fill_refused_after_its_clear_says_the_field_was_emptied() {
     let view = screen(vec![field(None)]);
     let no_focus = json!({"error": "no_focused_field", "message": SAW});
-    for (selector, code) in [
-        (id("email"), FailureCode::DriverError),
-        (focused(), FailureCode::ElementNotFound),
-    ] {
+    for selector in [id("email"), focused()] {
         let r = android(&view, cleared(), failed(no_focus.clone()));
         let e = fill(&r, &selector, false).await.expect_err("refused");
-        assert_eq!(e.code, code);
+        assert_eq!(e.code, FailureCode::ElementNotFound);
         assert!(
             e.message.ends_with(&format!(
                 "{SAW}. The field was emptied first: it held 7 characters"
