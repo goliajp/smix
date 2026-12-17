@@ -185,9 +185,6 @@ class App internal constructor(
 
     suspend fun tree(): A11yNode = decodeTree(driver.tree())
 
-    /** Internal helper used by [Locator] — snapshot + decode the tree. */
-    internal suspend fun runtimeSnapshot(): A11yNode = decodeTree(driver.tree())
-
     /** Collect system popup windows (permission prompts / system alerts). */
     suspend fun systemPopups(): List<SystemPopup> {
         val json = session.systemPopups()

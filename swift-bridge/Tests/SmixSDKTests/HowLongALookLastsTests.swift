@@ -35,13 +35,7 @@ private final class ScriptedDriver: SmixDriver, @unchecked Sendable {
         let read = script[min(reads, script.count) - 1]
         try await Task.sleep(for: read.takes)
         if let text { return text }
-        let bounds = Rect(x: 0, y: 0, w: 10, h: 10)
-        let late = A11yNode(
-            rawType: "button", identifier: "late", bounds: bounds, enabled: true, visible: true)
-        let root = A11yNode(
-            rawType: "other", bounds: bounds, enabled: true, visible: true,
-            children: read.shows ? [late] : [])
-        return String(decoding: try JSONEncoder().encode(root), as: UTF8.self)
+        return read.shows ? try LibraryAnswer.tree.json() : try LibraryAnswer.emptyTree()
     }
 }
 
@@ -68,21 +62,21 @@ final class HowLongALookLastsTests: XCTestCase {
 
     func testTapLooksAgainAfterALookThatOutlastedTheTimeout() async throws {
         let driver = ScriptedDriver([slow, Read(shows: true)])
-        try await app(driver).tap(.id("late"), timeout: timeout)
+        try await app(driver).tap(.id("email_field"), timeout: timeout)
         XCTAssertEqual(driver.reads, 2)
-        XCTAssertEqual(session.taps, ["late"])
+        XCTAssertEqual(session.taps, ["email_field"])
     }
 
     // a locator reads the screen once before its first look
     func testToBeVisibleLooksAgainAfterALookThatOutlastedTheTimeout() async throws {
         let driver = ScriptedDriver([Read(), slow, Read(shows: true)])
-        try await app(driver).find(.id("late")).toBeVisible(timeout: timeout)
+        try await app(driver).find(.id("email_field")).toBeVisible(timeout: timeout)
         XCTAssertEqual(driver.reads, 3)
     }
 
     func testToHaveCountLooksAgainAfterALookThatOutlastedTheTimeout() async throws {
         let driver = ScriptedDriver([Read(), slow, Read(shows: true)])
-        try await app(driver).find(.id("late")).toHaveCount(1, timeout: timeout)
+        try await app(driver).find(.id("email_field")).toHaveCount(1, timeout: timeout)
         XCTAssertEqual(driver.reads, 4)
     }
 
@@ -91,7 +85,7 @@ final class HowLongALookLastsTests: XCTestCase {
         let app = app(driver)
         let began = ContinuousClock.now
         do {
-            try await app.tap(.id("late"), timeout: timeout)
+            try await app.tap(.id("email_field"), timeout: timeout)
             XCTFail("a target that is not there is a failure")
         } catch {
             XCTAssertEqual((error as? ExpectationFailure)?.code, .elementNotFound, "\(error)")
@@ -106,7 +100,7 @@ final class HowLongALookLastsTests: XCTestCase {
         let driver = ScriptedDriver([Read()], text: "not a tree")
         let app = app(driver)
         do {
-            try await app.tap(.id("late"), timeout: .seconds(2))
+            try await app.tap(.id("email_field"), timeout: .seconds(2))
             XCTFail("a tree the resolver refuses is a failure")
         } catch {
             XCTAssertEqual((error as? ExpectationFailure)?.code, .driverError, "\(error)")

@@ -95,10 +95,11 @@ class Locator internal constructor(
         var lastTree: A11yNode? = null
         while (true) {
             val last = deadline.hasPassedNow()
-            val tree = app.runtimeSnapshot()
+            val treeJson = app.driver.tree()
+            val tree = app.decodeTree(treeJson)
             lastTree = tree
             val labels = try {
-                app.labelsResolver.resolve(encodeTreeJson(tree), encodeSelectorJson(selector))
+                app.labelsResolver.resolve(treeJson, encodeSelectorJson(selector))
             } catch (e: Exception) {
                 throw ExpectationFailure(
                     code = FailureCode.DRIVER_ERROR,
@@ -146,11 +147,12 @@ class Locator internal constructor(
 
         while (true) {
             val last = deadline.hasPassedNow()
-            val tree = app.runtimeSnapshot()
+            val treeJson = app.driver.tree()
+            val tree = app.decodeTree(treeJson)
             lastTree = tree
             val selectorJson = encodeSelectorJson(selector)
             val matches: List<String> = try {
-                app.resolver.resolve(encodeTreeJson(tree), selectorJson)
+                app.resolver.resolve(treeJson, selectorJson)
             } catch (e: Exception) {
                 throw ExpectationFailure(
                     code = FailureCode.DRIVER_ERROR,

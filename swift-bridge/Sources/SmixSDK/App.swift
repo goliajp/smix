@@ -145,30 +145,6 @@ public actor App {
         return selStr
     }
 
-    /// Internal helper — encode tree + selector to JSON strings for the
-    /// FFI boundary (used by the Locator poll loop, which already holds a
-    /// decoded tree).
-    internal func encodeForFfi(tree: A11yNode, selector: Selector) throws -> (String, String) {
-        let treeData: Data
-        do {
-            treeData = try JSONEncoder().encode(tree)
-        } catch {
-            throw ExpectationFailure(
-                code: .driverError,
-                message: "JSON encode failed before FFI dispatch: \(error)",
-                selector: selector
-            )
-        }
-        guard let treeStr = String(data: treeData, encoding: .utf8) else {
-            throw ExpectationFailure(
-                code: .driverError,
-                message: "JSON bytes not UTF-8 — SDK bug",
-                selector: selector
-            )
-        }
-        return (treeStr, try encodeSelector(selector))
-    }
-
     /// Internal helper — decode the driver's tree JSON string into an
     /// `A11yNode`. Throws ExpectationFailure(.driverError) on decode failure
     /// (a wire / SDK bug at the FFI boundary).
@@ -236,10 +212,12 @@ public actor App {
         try decodeTree(try await driver.tree(cancel: nil))
     }
 
-    /// Internal helper used by Locator extension — same as `tree()`
-    /// but accessible without `scope` parameter contention.
-    internal func runtimeSnapshot() async throws -> A11yNode {
-        try decodeTree(try await driver.tree(cancel: nil))
+    /// The tree as the library answered it, and decoded. Used by the Locator
+    /// extension, which resolves in `json`: `tree` does not carry every
+    /// field a selector can ask for.
+    internal func runtimeSnapshot() async throws -> (json: String, tree: A11yNode) {
+        let json = try await driver.tree(cancel: nil)
+        return (json, try decodeTree(json))
     }
 
     /// Collect system popup windows (permission prompts / system alerts).

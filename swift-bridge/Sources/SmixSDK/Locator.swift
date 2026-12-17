@@ -61,7 +61,7 @@ public actor Locator {
     /// Expect the resolver to find exactly `n` matches within `timeout`.
     public func toHaveCount(_ n: Int, timeout: Duration = TargetLook.usual) async throws {
         let budget = PollBudget(limit: timeout.seconds)
-        var lastTree = try await app.snapshotForLocator()
+        var lastTree = try await app.snapshotForLocator().tree
         var lastCount = 0
         while true {
             let began = budget.look()
@@ -72,7 +72,7 @@ public actor Locator {
             }
             if budget.spent(by: began) { break }
             try await Task.sleep(for: Self.pollTick)
-            lastTree = try await app.snapshotForLocator()
+            lastTree = try await app.snapshotForLocator().tree
         }
         throw ExpectationFailure(
             code: .assertionFailed,
@@ -107,12 +107,13 @@ public actor Locator {
         predicate: (A11yNode, String?) -> Bool
     ) async throws {
         let budget = PollBudget(limit: timeout.seconds)
-        var lastTree = try await app.snapshotForLocator()
+        var lastTree = try await app.snapshotForLocator().tree
 
         while true {
             let began = budget.look()
-            lastTree = try await app.snapshotForLocator()
-            let firstMatch = try await app.firstMatchId(for: selector, tree: lastTree)
+            let snapshot = try await app.snapshotForLocator()
+            lastTree = snapshot.tree
+            let firstMatch = try await app.firstMatchId(for: selector, treeJson: snapshot.json)
             if predicate(lastTree, firstMatch) {
                 return
             }
@@ -149,14 +150,14 @@ extension Duration {
 
 extension App {
     /// Capture snapshot — used by Locator poll loops.
-    internal func snapshotForLocator() async throws -> A11yNode {
+    internal func snapshotForLocator() async throws -> (json: String, tree: A11yNode) {
         try await runtimeSnapshot()
     }
 
     /// FFI resolve to find the first match id (or nil) — used by
     /// Locator poll loops.
-    internal func firstMatchId(for selector: Selector, tree: A11yNode) async throws -> String? {
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+    internal func firstMatchId(for selector: Selector, treeJson: String) throws -> String? {
+        let selectorJson = try encodeSelector(selector)
         let matches: [String]
         do {
             matches = try resolveSelector(treeJson: treeJson, selectorJson: selectorJson)
@@ -177,8 +178,8 @@ extension App {
     /// modifiers are skipped, per Playwright "match all" semantics —
     /// same behaviour as the Kotlin and TS SDKs.
     internal func matchCount(for selector: Selector) async throws -> Int {
-        let tree = try await runtimeSnapshot()
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+        let treeJson = try await runtimeSnapshot().json
+        let selectorJson = try encodeSelector(selector)
         let count: UInt32
         do {
             count = try resolveSelectorCount(treeJson: treeJson, selectorJson: selectorJson)
@@ -198,8 +199,8 @@ extension App {
     /// exposed for consumer test authors who want per-match label access
     /// without round-tripping ids.
     internal func matchLabels(for selector: Selector) async throws -> [String] {
-        let tree = try await runtimeSnapshot()
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+        let treeJson = try await runtimeSnapshot().json
+        let selectorJson = try encodeSelector(selector)
         do {
             return try resolveSelectorLabels(treeJson: treeJson, selectorJson: selectorJson)
         } catch {

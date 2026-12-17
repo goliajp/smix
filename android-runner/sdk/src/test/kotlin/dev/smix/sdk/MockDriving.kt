@@ -9,17 +9,29 @@ package dev.smix.sdk
 import kotlinx.serialization.json.Json
 import uniffi.smix.TypedReadFfi
 
-/** In-memory [Driver]: returns a canned tree as JSON, records nothing else. */
+/**
+ * The JSON the Rust library answers, as its own tests record it: `tree`,
+ * `sessions` or `popups`.
+ */
+fun libraryAnswer(name: String): String =
+    checkNotNull(MockDriver::class.java.getResource("/ffi/$name.json")) {
+        "the recorded $name answer is missing from the test resources"
+    }.readText()
+
+/**
+ * In-memory [Driver]: answers [treeResult], or the screen the library
+ * recorded when a test names none.
+ */
 class MockDriver(
-    var treeResult: A11yNode = emptyTree(),
+    var treeResult: A11yNode? = null,
 ) : Driver {
-    var listSessionsJson: String = """{"sessions":[]}"""
+    var listSessionsJson: String = libraryAnswer("sessions")
     var treeCallCount: Int = 0
         private set
 
     override suspend fun tree(): String {
         treeCallCount++
-        return Json.encodeToString(A11yNode.serializer(), treeResult)
+        return treeResult?.let { Json.encodeToString(A11yNode.serializer(), it) } ?: libraryAnswer("tree")
     }
 
     override suspend fun openSession(bundleId: String): Session =
@@ -108,7 +120,7 @@ class MockSession(
  * which constructs the UniFFI-backed FfiDriver and would crash on host.
  */
 fun mockApp(
-    tree: A11yNode = MockDriver.emptyTree(),
+    tree: A11yNode? = null,
     driver: MockDriver = MockDriver(treeResult = tree),
     session: MockSession = MockSession(),
     resolver: SelectorResolver = MockSelectorResolver(),

@@ -70,7 +70,8 @@ async fn a_call_reaches_the_runner_and_comes_back() {
 
     let driver = SmixDriver::new(port_of(&server));
     let tree = driver.tree(None).await.expect("the round trip returns");
-    assert!(tree.contains("root"), "got: {tree}");
+    let root: serde_json::Value = serde_json::from_str(&tree).expect("json");
+    assert_eq!(root["identifier"], "root", "got: {tree}");
 }
 
 /// The one that catches a cancel that does not cancel.

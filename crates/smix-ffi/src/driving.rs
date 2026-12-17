@@ -86,7 +86,8 @@ impl SmixDriver {
         })
     }
 
-    /// The accessibility tree, as JSON.
+    /// The accessibility tree, as JSON: its root node, in the form
+    /// `resolve_selector` takes. Which reader it came from is not said.
     ///
     /// JSON rather than a typed tree: `A11yNode` is recursive, and the
     /// selector core on this same boundary already takes the tree as JSON.
@@ -94,7 +95,7 @@ impl SmixDriver {
         let client = &self.client;
         let tree =
             until_cancelled(cancel, async { client.told(client.tree().await).await }).await?;
-        serde_json::to_string(&tree)
+        serde_json::to_string(&tree.root)
             .map_err(|e| unencoded(format!("could not encode the tree: {e}")))
     }
 

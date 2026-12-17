@@ -20,14 +20,7 @@ private final class LateDriver: SmixDriver, @unchecked Sendable {
 
     override func tree(cancel: CancelToken?) async throws -> String {
         reads += 1
-        let bounds = Rect(x: 0, y: 0, w: 10, h: 10)
-        let late = A11yNode(
-            rawType: "textField", identifier: "late", label: "Email",
-            bounds: bounds, enabled: true, visible: true)
-        let root = A11yNode(
-            rawType: "other", bounds: bounds, enabled: true, visible: true,
-            children: reads < firstVisibleRead ? [] : [late])
-        return String(decoding: try JSONEncoder().encode(root), as: UTF8.self)
+        return reads < firstVisibleRead ? try LibraryAnswer.emptyTree() : try LibraryAnswer.tree.json()
     }
 }
 
@@ -83,29 +76,29 @@ final class AppLooksAsLongAsItIsToldTests: XCTestCase {
 
     func testTapWithZeroLooksOnceAndTapsNothing() async {
         let app = app
-        await assertNotFound { try await app.tap(.id("late"), timeout: .zero) }
+        await assertNotFound { try await app.tap(.id("email_field"), timeout: .zero) }
         XCTAssertEqual(driver.reads, 1)
         XCTAssertEqual(session.taps, [])
     }
 
     func testTapWaitsForATargetThatComesLate() async throws {
-        try await app.tap(.id("late"), timeout: .seconds(2))
+        try await app.tap(.id("email_field"), timeout: .seconds(2))
         XCTAssertEqual(driver.reads, 3)
-        XCTAssertEqual(session.taps, ["late"])
+        XCTAssertEqual(session.taps, ["email_field"])
     }
 
     func testFillWithZeroLooksOnceAndTypesNothing() async {
         let app = app
-        await assertNotFound { try await app.fill(.id("late"), "hello", timeout: .zero) }
+        await assertNotFound { try await app.fill(.id("email_field"), "hello", timeout: .zero) }
         XCTAssertEqual(driver.reads, 1)
         XCTAssertEqual(session.taps, [])
         XCTAssertTrue(session.inputs.isEmpty)
     }
 
     func testFillWaitsForAFieldThatComesLate() async throws {
-        try await app.fill(.id("late"), "hello", timeout: .seconds(2))
+        try await app.fill(.id("email_field"), "hello", timeout: .seconds(2))
         XCTAssertEqual(driver.reads, 3)
-        XCTAssertEqual(session.taps, ["late"])
+        XCTAssertEqual(session.taps, ["email_field"])
         XCTAssertEqual(session.inputs.map(\.text), ["hello"])
     }
 }
@@ -154,7 +147,7 @@ final class AppFillTests: XCTestCase {
     func testFillForwardsTheNonemptyIdItTapped() async throws {
         let session = CountingSession()
         try await app(using: session).fill(.label("Email"), "hello", timeout: .zero)
-        XCTAssertEqual(session.taps, ["late"])
+        XCTAssertEqual(session.taps, ["email_field"])
         XCTAssertEqual(session.inputs.map(\.tappedId), session.taps.map { Optional($0) })
     }
 
