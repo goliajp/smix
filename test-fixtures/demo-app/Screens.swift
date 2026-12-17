@@ -28,6 +28,8 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-sheet-over-form", { UIHostingController(rootView: SheetOverFormView()) }),
     ("-sheet-same-ids", { SheetSameIdsController() }),
     ("-rewriting", { RewritingFieldsController() }),
+    ("-no-focus-fields", { NoFocusFieldsController() }),
+    ("-moving-form", { MovingFormController() }),
   ]
   return screens.first { arguments.contains($0.0) }.map { $0.1() }
 }

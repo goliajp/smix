@@ -37,6 +37,10 @@
             android:name=".RewritingActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing" />
+        <activity
+            android:name=".MovingFormActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".StickyService"
             android:exported="false" />

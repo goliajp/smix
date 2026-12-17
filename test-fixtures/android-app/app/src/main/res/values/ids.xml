@@ -77,6 +77,19 @@
     <item name="fixture_rw_refocus" type="id" />
     <item name="fixture_rw_covered" type="id" />
     <item name="fixture_rw_covered_taps" type="id" />
+    <item name="fixture_rw_canvas" type="id" />
+    <item name="fixture_rw_canvas_mirror" type="id" />
+    <item name="fixture_rw_canvas_deletes" type="id" />
+    <item name="fixture_rw_canvas_open" type="id" />
+    <item name="fixture_rw_swap" type="id" />
+    <item name="fixture_rw_swapped" type="id" />
+    <item name="fixture_rw_vanish" type="id" />
+    <item name="fixture_rw_reset" type="id" />
+    <item name="fixture_rw_open_press" type="id" />
+    <item name="fixture_rw_open_moving" type="id" />
+    <item name="fixture_mv_mirror" type="id" />
+    <item name="fixture_mv_above" type="id" />
+    <item name="fixture_mv_below" type="id" />
     <item name="fixture_open_rewriting" type="id" />
     <item name="fixture_ask_camera_again" type="id" />
     <item name="fixture_hand_over_next_launch" type="id" />

@@ -1,6 +1,7 @@
 package dev.smix.fixture
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,8 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /// Fields that do not keep what was typed the way it was typed, a field
-/// that takes the focus back as soon as it loses it, and a button the
-/// keyboard covers.
+/// that takes the focus back as soon as it loses it, the rows of
+/// [NoFocusRows], and a button the keyboard covers.
 ///
 /// `fixture_rw_upper` turns its text into capitals on every change.
 /// `fixture_rw_delayed` applies each change `d` ms late; `fixture_rw_delay_next`
@@ -106,6 +107,14 @@ class RewritingActivity : Activity() {
             )
             addView(refocus)
             addView(covered)
+            NoFocusRows(this@RewritingActivity, other = delayed) { setNow(delayed, "zq-held") }.addTo(this)
+            addView(
+                LinearLayout(this@RewritingActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(opens(R.id.fixture_rw_open_press, "press", PressActivity::class.java))
+                    addView(opens(R.id.fixture_rw_open_moving, "moving form", MovingFormActivity::class.java))
+                },
+            )
             // takes the room between, so the button is at the bottom edge
             addView(LinearLayout(this@RewritingActivity), LinearLayout.LayoutParams(0, 0, 1f))
             addView(coveredButton, LinearLayout.LayoutParams(
@@ -125,6 +134,9 @@ class RewritingActivity : Activity() {
         text = words
         setOnClickListener { action() }
     }
+
+    private fun opens(id: Int, words: String, screen: Class<out Activity>) =
+        button(id, words) { startActivity(Intent(this, screen)) }
 
     private fun showDelay(label: TextView) {
         label.text = "delay $delayMs ms"
