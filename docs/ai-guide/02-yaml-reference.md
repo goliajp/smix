@@ -376,9 +376,9 @@ result `lastReads` is at the top level and appears only when the field
 is still changing, with the older reading first. Read these keys. Do
 not take the value out of the message. In the typed reading,
 `focusJudged` is `in` or `inBox` when focus is where the tap went, or
-`noFocusSeen`, `tappedNotSeen`, `boxHoldsNoField` or `tappedNotSent`
-when a named fill typed without that judgement. It is absent for a
-focused fill or with `--force-key-events`. An older runner can also
+`noFocusSeen`, `tappedNotSeen` (both only on iOS), `boxHoldsNoField` or
+`tappedNotSent` when a named fill typed without that judgement. It is
+absent for a focused fill, and on iOS with `--force-key-events`. An older runner can also
 leave the key out.
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).

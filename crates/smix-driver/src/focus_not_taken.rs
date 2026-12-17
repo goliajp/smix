@@ -10,7 +10,9 @@
 use crate::field_first::FieldSelection;
 use crate::*;
 use smix_runner_client::RunnerTransportError;
-use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, TypedAnswer};
+use smix_runner_client::typed_answer::{
+    FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, NO_FOCUSED_FIELD, TypedAnswer,
+};
 use smix_runner_wire::typed::FocusRefusal;
 
 /// What the runner saw, when `e` is its not-found answer; an empty
@@ -123,6 +125,38 @@ pub(crate) async fn check(
         e.say_key_events_as(None);
     }
     Err(e)
+}
+
+/// The runner's words, when `e` is Android's refusal to type for want of a
+/// focused field: an answer it gives before any key.
+pub(crate) fn no_focused_field(e: &RunnerTransportError) -> Option<&str> {
+    match e {
+        RunnerTransportError::RefusedNaming { kind, saw, .. } if kind == NO_FOCUSED_FIELD => {
+            Some(saw)
+        }
+        _ => None,
+    }
+}
+
+/// [`no_focused_field`] for a request that named the field it tapped: that
+/// field did not take the focus. A secret's failure shows no screen, which
+/// can show the secret in a field that does not mask it.
+pub(crate) async fn typing_refused(
+    driver: &impl Driver,
+    verb: &str,
+    field: &FieldSelection<'_>,
+    saw: &str,
+    secret: bool,
+) -> ExpectationFailure {
+    let now = if secret {
+        None
+    } else {
+        driver.tree(field.include).await.ok()
+    };
+    let mut e = failure(field.asked, saw, now.as_ref(), done_by(verb));
+    // the option does not change whether the focus is checked on android
+    e.say_key_events_as(None);
+    e
 }
 
 /// Android's `/clear-text` found no focused field that takes text and sent nothing.

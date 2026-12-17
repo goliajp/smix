@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use smix_error::FailureCode;
-use smix_runner_client::typed_answer::{NO_FOCUSED_FIELD, TypedAnswer};
+use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_client::{IncludeScope, RunnerTransportError, input_text_fits};
 use smix_runner_wire::typed::{Cleared, TappedSaid, TypedAsk, TypedRead};
 use smix_selector::Selector;
@@ -78,9 +78,14 @@ impl AndroidDriver {
             None => e,
         };
         let typed = self.post_text(text, Some(&at), &how).await;
-        let nothing_typed = typed.as_ref().is_err_and(no_field_had_focus);
+        if let Err(e) = &typed
+            && let Some(saw) = focus_not_taken::no_focused_field(e)
+        {
+            let e = focus_not_taken::typing_refused(self, verb, &field, saw, how.ask.secret).await;
+            return Err(failed(e, true));
+        }
         let answer = self.told(&typing, typed).await;
-        let answer = answer.map_err(|e| failed(e, nothing_typed))?;
+        let answer = answer.map_err(|e| failed(e, false))?;
         let answer = focus_not_taken::check(self, verb, &field, answer)
             .await
             .map_err(|e| failed(e, true))?;
@@ -240,10 +245,7 @@ impl AndroidDriver {
 
 /// The runner's refusal before any key, for want of a field to type into.
 fn no_field_had_focus(e: &RunnerTransportError) -> bool {
-    matches!(
-        e,
-        RunnerTransportError::RefusedNaming { kind, .. } if kind == NO_FOCUSED_FIELD
-    )
+    focus_not_taken::no_focused_field(e).is_some()
 }
 
 /// A focused-field refusal reads as "nothing to type into", which is

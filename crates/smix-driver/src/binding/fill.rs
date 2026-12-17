@@ -2,10 +2,8 @@
 //! platforms: the field is emptied, the text typed, the reading returned.
 
 use smix_error::{Cause, FailureCode, mask_declared_secret, mask_secret};
-use smix_runner_client::typed_answer::{
-    FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, NO_FOCUSED_FIELD, TypedAnswer,
-};
-use smix_runner_client::{FILL_PACE, RunnerTransportError, input_text_fits};
+use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, TypedAnswer};
+use smix_runner_client::{FILL_PACE, input_text_fits};
 use smix_runner_wire::typed::{
     ClearRead, Cleared, Held, Tapped, TappedSaid, TypedAsk, TypedFacts, TypedRead,
 };
@@ -189,8 +187,8 @@ impl BindingDriver {
             .runner
             .input_text(fill.text, fill.ask, &TYPED, Some(&fill.tapped))
             .await;
-        if let Err(RunnerTransportError::RefusedNaming { kind, saw, .. }) = &sent
-            && kind == NO_FOCUSED_FIELD
+        if let Err(e) = &sent
+            && let Some(saw) = focus_not_taken::no_focused_field(e)
         {
             let now = self.screen(fill.ask).await;
             let e = focus_not_taken::failure(&fill.field, saw, now.as_ref(), "typed");
