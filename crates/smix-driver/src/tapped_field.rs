@@ -10,9 +10,27 @@ use crate::Platform;
 pub enum PlaceTap {
     /// The fill taps the place first.
     Make,
-    /// The caller tapped the place, and the fill only sends: a second tap
-    /// on a focused field moves its caret, or selects a word.
+    /// The caller tapped the place and waited as [`PlaceTap::made`] does,
+    /// and the fill only sends: a second tap on a focused field moves its
+    /// caret, or selects a word.
     Made,
+}
+
+impl PlaceTap {
+    /// For a caller whose own tap was just answered: gives the focus its time
+    /// to move, then says the tap is made. A look at the screen after it sees
+    /// what the tap moved.
+    pub async fn made(platform: Platform) -> Self {
+        focus_moves(platform).await;
+        Self::Made
+    }
+}
+
+async fn focus_moves(platform: Platform) {
+    if platform == Platform::Ios {
+        // focus can still be leaving the previous field when the tap answers
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
 }
 
 /// The identity carried by the request and how the driver chose it.
@@ -31,10 +49,12 @@ impl TappedField {
     /// a box as well, iOS by a point as well. An element with no name is
     /// judged by that place alone.
     pub(crate) async fn after_tap(platform: Platform, identity: Option<Tapped>) -> Self {
-        if platform == Platform::Ios {
-            // focus can still be leaving the previous field when the tap answers
-            tokio::time::sleep(Duration::from_millis(300)).await;
-        }
+        focus_moves(platform).await;
+        Self::sent(identity)
+    }
+
+    /// The target of a tap whose wait is over.
+    pub(crate) fn sent(identity: Option<Tapped>) -> Self {
         Self {
             identity,
             said: TappedSaid::Sent,
@@ -59,6 +79,9 @@ mod tests {
             assert_eq!(began.elapsed(), delay, "{platform:?}");
             assert_eq!(tapped.identity, identity);
             assert_eq!(tapped.said, TappedSaid::Sent);
+            let began = Instant::now();
+            assert_eq!(PlaceTap::made(platform).await, PlaceTap::Made);
+            assert_eq!(began.elapsed(), delay, "{platform:?}, the caller's tap");
         }
     }
 

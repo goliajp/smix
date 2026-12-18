@@ -146,3 +146,28 @@ async fn a_second_look_that_fails_sends_the_place_of_the_tap() {
     assert_eq!(taps(&app), [MockCall::TapAtCoord(0.6, 0.7)]);
     assert_eq!(typed_at(&app), [MockCall::FillAt((0.6, 0.7), "abc".into())]);
 }
+
+/// On iOS the keyboard a tap brings up can move the form after the tap has
+/// answered: the words are read again once that has had its time.
+#[tokio::test(start_paused = true)]
+async fn on_ios_the_second_look_waits_for_what_the_tap_moves() {
+    use std::time::Duration;
+    let mut walked = 0;
+    for (platform, moves_for, sent) in [
+        (smix_driver::Platform::Ios, 300, (0.625, 0.8125)),
+        // android is read again at once
+        (smix_driver::Platform::Android, 300, (0.125, 0.0625)),
+        (smix_driver::Platform::Android, 0, (0.625, 0.8125)),
+    ] {
+        let app = MockApp::new()
+            .with_platform(platform)
+            .with_ocr_result(Some(frame(0.0, 0.0)));
+        *app.ocr_after_tap.lock().unwrap() = Some(Some(frame(0.5, 0.75)));
+        *app.ocr_moves_for.lock().unwrap() = Duration::from_millis(moves_for);
+        run(&app, "inputText: { ocrText: \"Email\", text: abc }").await;
+        let want = MockCall::FillAt(sent, "abc".into());
+        assert_eq!(typed_at(&app), [want], "{platform:?} {moves_for}");
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
+}

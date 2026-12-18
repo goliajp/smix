@@ -194,6 +194,9 @@ struct MockApp {
     /// When set, what `find_by_text_ocr` answers once a place was tapped:
     /// words that moved, or are no longer read, after the tap.
     ocr_after_tap: Mutex<Option<Option<smix_sdk::OcrFrame>>>,
+    /// How long after a tap at a place `ocr_after_tap` is on the screen.
+    ocr_moves_for: Mutex<std::time::Duration>,
+    tapped_at: Mutex<Option<tokio::time::Instant>>,
     /// Canned return for `webview_eval`. Defaults to JSON
     /// `null`; tests set via `with_webview_result(serde_json::json!(...))`.
     webview_result: Mutex<serde_json::Value>,
@@ -280,6 +283,8 @@ impl MockApp {
             ocr_result: Mutex::new(None),
             ocr_misses: Mutex::new(0),
             ocr_after_tap: Mutex::new(None),
+            ocr_moves_for: Mutex::new(std::time::Duration::ZERO),
+            tapped_at: Mutex::new(None),
             webview_result: Mutex::new(serde_json::Value::Null),
             screenshot_frames: Mutex::new(Vec::new()),
             screenshot_calls: Mutex::new(0),
@@ -572,12 +577,9 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(code.usual_cause())
             }));
         }
-        let tapped = self
-            .calls()
-            .iter()
-            .any(|c| matches!(c, MockCall::TapAtCoord(..)));
+        let tapped = *self.tapped_at.lock().unwrap();
         if let Some(after) = *self.ocr_after_tap.lock().unwrap()
-            && tapped
+            && tapped.is_some_and(|at| at.elapsed() >= *self.ocr_moves_for.lock().unwrap())
         {
             return Ok(after);
         }
@@ -604,6 +606,7 @@ impl AppLike for MockApp {
             .lock()
             .unwrap()
             .push(MockCall::TapAtCoord(nx, ny));
+        *self.tapped_at.lock().unwrap() = Some(tokio::time::Instant::now());
         if *self.input_moves_when_tapped.lock().unwrap() {
             *self.input_shift.lock().unwrap() += *self.move_by.lock().unwrap();
         }

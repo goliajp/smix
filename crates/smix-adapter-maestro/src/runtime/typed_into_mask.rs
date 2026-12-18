@@ -78,12 +78,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             })));
         };
         self.app.tap_at_coord(nx, ny).await?;
+        // the keyboard can still be moving the field when the tap answers
+        let tap = PlaceTap::made(self.app.platform()).await;
         let now = self
             .point_for_unreadable(named, std::time::Duration::ZERO)
             .await
             .ok()
             .flatten();
-        Ok(TypedInto::Place(now.unwrap_or((nx, ny)), PlaceTap::Made))
+        Ok(TypedInto::Place(now.unwrap_or((nx, ny)), tap))
     }
 
     pub(crate) fn typed_ask(&self, text: Option<&str>, reads: Option<String>) -> TypedAsk {
