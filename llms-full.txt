@@ -561,10 +561,8 @@ named fill types only then, and otherwise fails the step. On iOS with
 `--force-key-events` it types anyway: the reading is then unread,
 `focusJudged` is what the runner's one look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), and text the field already held may
-remain. A runner older than this smix can answer `noFocusSeen`,
-`tappedNotSeen` or `boxHoldsNoField` after typing without that
-judgement, or leave the key out; the reading is then unread. The key is
-absent for a focused fill.
+remain. The answer of a 26.16 runner leaves the key out, and the reading
+is then unread. The key is also absent for a focused fill.
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 
@@ -2597,9 +2595,7 @@ already have: `tapOn` it, then the scalar form.
   as long as `tapOn` looks, on both platforms. When it is not on screen
   the step fails as `ELEMENT_NOT_FOUND` with the elements on screen and
   nothing is typed anywhere. `smix fill`, MCP `smix_fill` and the SDK's
-  `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
-  selector that matched no field typed into the first text field on
-  screen instead.
+  `fill` / `clear` with a selector do the same.
 - `inputText: { secret: NAME }` with an `ocrText:` target uses the same
   lookup and focus path as plain `inputText`. If the look before the tap
   does not find the OCR or anchored target, both forms fail before typing,
@@ -3566,10 +3562,9 @@ went. On iOS `--force-key-events` sends the keys when the runner did not
 see the focus there: the result is then `verified: false`, `focusJudged`
 is what its one look saw (`elsewhere`, `noFocusSeen` or
 `tappedNotSeen`), nothing is read after the keys, and `warning` says
-that text the field already held may remain. A runner older than this
-smix can answer `noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField`
-after typing without that judgement, or leave the key out; the result
-is then `verified: false` and `why` says to bring the runner up again.
+that text the field already held may remain. The answer of a 26.16 runner
+leaves `focusJudged` out; the result is then `verified: false` and `why`
+says to bring the runner up again.
 The key is absent for `focused`. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 
@@ -9153,13 +9148,14 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
-`smix_fill`, `smix_stop_app` and `smix_press_key` (tab, return and
-shift+tab) read again until they have an answer (the rows below say when),
-and their structured result also carries `lookedMs`:
+`smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
+again until they have an answer (the rows below say when), and their
+structured result also carries `lookedMs`:
 how long that took in whole milliseconds, from the start of the first read
 to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
-The other tools read once and have no `lookedMs` here.
+The result of `smix_fill`, whose field the runner reads, and of the other
+tools has no `lookedMs`.
 
 `smix_launch_app` and `smix_stop_app` answer at the first read that finds
 the app listed or gone, and nothing after it is read: a `verified: true`
@@ -9208,10 +9204,9 @@ in the tapped element, under it, or drawn inside its bounds. If the
 runner does not see the focus there, it refuses with
 `ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
 for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
-to appear, and stops there when neither does. A runner older than this
-smix can answer `noFocusSeen` or `tappedNotSeen` after typing without
-that judgement, or leave the key out; the result is then not
-`verified: true`. The key is absent for a fill of the existing focus.
+to appear, and stops there when neither does. The answer of a 26.16
+runner leaves the key out, and the result is then not `verified: true`.
+The key is also absent for a fill of the existing focus.
 
 `forceKeyEvents: true` sends that one call's keys as key events, for a
 field whose focus the accessibility tree cannot report. On iOS the keys
@@ -9627,9 +9622,7 @@ a named field is looked for first in both modes, and one the screen does
 not hold fails as not found with nothing typed. With `_focused_` and no
 `tapped` the runner then types without asking the tree for evidence of a
 focus; with a target it looks once, as above, and the keys go to whatever
-holds the focus when it is not seen there. Until 27 the mode made the host
-skip the look for the named field, on Android for every selector and on
-iOS for a plain `text:` one, so the text could go into another field. On iOS a
+holds the focus when it is not seen there. On iOS a
 field that shows no focus can also be tapped (or what sits over it) and,
 while a keyboard is up, typed into with no selector, the scalar
 `inputText: "…"`: this types after what the field holds and clears
@@ -9781,12 +9774,8 @@ to a judgment about a focused field:
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
 
-A runner older than this one could answer `tappedNotSeen` when no element on
-screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
-that takes text lay under `focusRect`, and go on with the focused field
-in both cases; this runner refuses there with `focus_not_in_target`, and
-the host reads such an answer as not verified.
+The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
+not verified.
 
 This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
@@ -9900,12 +9889,8 @@ to a judgment about a focused field:
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
 
-A runner older than this one could answer `tappedNotSeen` when no element on
-screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
-that takes text lay under `focusRect`, and go on with the focused field
-in both cases; this runner refuses there with `focus_not_in_target`, and
-the host reads such an answer as not verified.
+The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
+not verified.
 
 Types into the focused field (the one inside `focusRect` when given) and
 reads it back. With `Input-Dispatch-Mode: key-events` the characters go

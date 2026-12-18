@@ -334,9 +334,7 @@ already have: `tapOn` it, then the scalar form.
   as long as `tapOn` looks, on both platforms. When it is not on screen
   the step fails as `ELEMENT_NOT_FOUND` with the elements on screen and
   nothing is typed anywhere. `smix fill`, MCP `smix_fill` and the SDK's
-  `fill` / `clear` with a selector do the same. Before 27.0 an iOS `text:`
-  selector that matched no field typed into the first text field on
-  screen instead.
+  `fill` / `clear` with a selector do the same.
 - `inputText: { secret: NAME }` with an `ocrText:` target uses the same
   lookup and focus path as plain `inputText`. If the look before the tap
   does not find the OCR or anchored target, both forms fail before typing,

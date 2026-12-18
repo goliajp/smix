@@ -288,13 +288,14 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
-`smix_fill`, `smix_stop_app` and `smix_press_key` (tab, return and
-shift+tab) read again until they have an answer (the rows below say when),
-and their structured result also carries `lookedMs`:
+`smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
+again until they have an answer (the rows below say when), and their
+structured result also carries `lookedMs`:
 how long that took in whole milliseconds, from the start of the first read
 to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
-The other tools read once and have no `lookedMs` here.
+The result of `smix_fill`, whose field the runner reads, and of the other
+tools has no `lookedMs`.
 
 `smix_launch_app` and `smix_stop_app` answer at the first read that finds
 the app listed or gone, and nothing after it is read: a `verified: true`
@@ -343,10 +344,9 @@ in the tapped element, under it, or drawn inside its bounds. If the
 runner does not see the focus there, it refuses with
 `ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
 for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
-to appear, and stops there when neither does. A runner older than this
-smix can answer `noFocusSeen` or `tappedNotSeen` after typing without
-that judgement, or leave the key out; the result is then not
-`verified: true`. The key is absent for a fill of the existing focus.
+to appear, and stops there when neither does. The answer of a 26.16
+runner leaves the key out, and the result is then not `verified: true`.
+The key is also absent for a fill of the existing focus.
 
 `forceKeyEvents: true` sends that one call's keys as key events, for a
 field whose focus the accessibility tree cannot report. On iOS the keys

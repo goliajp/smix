@@ -3,17 +3,12 @@ import Foundation
 /// A fill or a clear that names a field: is it looked for, and what
 /// happens when it is not there?
 ///
-/// The runner used to look for a typable element with the named text
-/// once, and when none matched it focused the first typable element on
-/// screen and typed there. A caller who named one field had the text go
-/// into another, and was told it succeeded. A named field that is not
-/// on screen is now not found, and nothing is focused or typed.
+/// A named field that is not on screen is not found, and nothing is
+/// focused or typed, in key-events mode too.
 ///
-/// Typing where focus already is stays what it was, and stays separate:
-/// only the form that names no field (`_focused_`, or no text at all)
-/// looks for nothing. The key-events mode used to look for nothing too,
-/// and typed a named field's text into whatever held focus. Whether there is anything focused to type
-/// into is `FillFocusPolicy`'s question, not this one's.
+/// Only the form that names no field (`_focused_`, or no text at all)
+/// looks for nothing. Whether there is anything focused to type into is
+/// `FillFocusPolicy`'s question, not this one's.
 ///
 /// A named field that was found is the target of the request: keys go only
 /// once the keyboard focus is seen in it (`FillSequence`), as for a field

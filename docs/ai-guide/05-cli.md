@@ -365,10 +365,9 @@ went. On iOS `--force-key-events` sends the keys when the runner did not
 see the focus there: the result is then `verified: false`, `focusJudged`
 is what its one look saw (`elsewhere`, `noFocusSeen` or
 `tappedNotSeen`), nothing is read after the keys, and `warning` says
-that text the field already held may remain. A runner older than this
-smix can answer `noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField`
-after typing without that judgement, or leave the key out; the result
-is then `verified: false` and `why` says to bring the runner up again.
+that text the field already held may remain. The answer of a 26.16 runner
+leaves `focusJudged` out; the result is then `verified: false` and `why`
+says to bring the runner up again.
 The key is absent for `focused`. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 

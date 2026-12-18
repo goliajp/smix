@@ -387,10 +387,8 @@ named fill types only then, and otherwise fails the step. On iOS with
 `--force-key-events` it types anyway: the reading is then unread,
 `focusJudged` is what the runner's one look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), and text the field already held may
-remain. A runner older than this smix can answer `noFocusSeen`,
-`tappedNotSeen` or `boxHoldsNoField` after typing without that
-judgement, or leave the key out; the reading is then unread. The key is
-absent for a focused fill.
+remain. The answer of a 26.16 runner leaves the key out, and the reading
+is then unread. The key is also absent for a focused fill.
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 

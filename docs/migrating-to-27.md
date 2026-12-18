@@ -442,10 +442,10 @@ fields. Three things a 26 script has to change:
     and `long-press`, `hide-keyboard`, `system-popup-action`,
     `scroll` and `press-key back` print `  not verified: <why>` when what
     was read does not confirm the change. Their exit codes are as in 26.
-  - In 26.16.0, `fill` exited 0 on iOS regardless of what the field
-    held. On Android it failed when the text did not land. In 27 both
-    fail with exit 1 when the field reads other text on two consecutive
-    reads. Use `--reads` to accept the expected reformatted value.
+  - In 26 a fill could succeed without its final text having been read. In
+    27 `fill` fails with exit 1 when the field reads other text on two
+    consecutive reads, on both platforms. Use `--reads` to accept the
+    expected reformatted value.
 
   The `sim` commands that change a device and the commands that change
   what this machine holds print the same result; several of them exited
@@ -980,26 +980,21 @@ a multi-line field is shown. Pick the field with `id:` or `index:`.
 
 ### A fill names the field it types into
 
-On iOS, `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` with a
-`text:` selector, and `inputText` with `localizedText:`, typed into the
-first text field on screen when no text field matched. In 27 they fail as
-`ELEMENT_NOT_FOUND`, on Android as well: name the field that is there,
-or tap it and type with the scalar `inputText: "…"`.
-`smix run --force-key-events` no longer skips the look: a named field that
-is not on screen fails as `ELEMENT_NOT_FOUND` with nothing typed, on Android
-for any selector and on iOS for a plain `text:` one, where the text could
-go into another field. On iOS, tap the hidden field and, while a keyboard is
-up, type with the scalar `inputText: "…"` instead; on Android the scalar
-form still needs a focused field that takes text. Send
-`Input-Dispatch-Mode` as `a11y` or `key-events` only
-(`InputDispatchMode::Auto` is gone, and both runners answer an unknown value
-`400`).
+In 26 a fill or clear could act on another field and still report success.
+In 27 `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` and
+`inputText` with a target fail as `ELEMENT_NOT_FOUND`, on both platforms,
+when no element on screen matches the field they name, and nothing is
+typed or cleared: name the field that is there, or tap it and type with
+the scalar `inputText: "…"`. `--force-key-events` does not change which
+field is looked for. On iOS, tap a hidden field and, while a keyboard is
+up, type with the scalar `inputText: "…"`; on Android the scalar form
+needs a focused field that takes text. Send `Input-Dispatch-Mode` as
+`a11y` or `key-events` only (`InputDispatchMode::Auto` is gone, and both
+runners answer an unknown value `400`).
 On Android, the tap point and the bounds used to check focus come from
-the same tree read that found the field. `--force-key-events` now
-refuses an `inputText` step with
-`method: setText`, and any text that is not plain ASCII, with `400` and
-enters nothing, where it set such text on the field; drop the flag for such
-text.
+the same tree read that found the field, and `--force-key-events` refuses
+an `inputText` step with `method: setText`, and any text that is not plain
+ASCII, with `400` and enters nothing; drop the flag for such text.
 
 On both platforms a fill that names a field is refused with
 `ELEMENT_NOT_FOUND` when the runner does not see the keyboard focus in
@@ -1009,11 +1004,10 @@ fill sends its clear as a request of its own first; when the refusal
 comes at the typing, after that clear, the failure says what the clear
 did to the field.
 On Android, `fill`, `fill --set-text`, flow `inputText` and `setText`,
-and `clear` now prefer an input field among the selector matches. In 26 a heading or
-label that shared the field's words could be tapped first.
+and `clear` now prefer an input field among the selector matches to a
+heading or label with the same words.
 
-In 26 `App::clear(selector)` could empty another field and return
-`Ok(())`. In 27 it returns `Err` with code
+`App::clear(selector)` now returns `Err` with code
 `ELEMENT_NOT_FOUND` and deletes nothing when the runner does not see
 the focus in the matched element for 6 s. Name the field
 itself. On iOS,
@@ -1022,22 +1016,18 @@ bound.
 
 Swift, Kotlin and TypeScript `fill` now throw `ELEMENT_NOT_FOUND` and
 type nothing when the runner does not see the focus in the element they
-tapped. In 26 the text could go into another field.
+tapped.
 All three take optional `reads` and `secret`.
 
-### Fills that typed without a focus
+### A fill or clear needs the focus in its field
 
-In 26 smix did not always check that the field it tapped had taken the
-keyboard focus. The text could go into another field, a clear could empty
-another field, and on iOS some fills passed while nothing held the focus
-and nothing was typed. In 27 the runner sends keys only once it has seen
-the focus in the field it tapped; when the focus is elsewhere, or no element holds it, the fill or
-clear fails with `ELEMENT_NOT_FOUND` and no keys are sent in that
+The runner sends keys only once it has seen the keyboard focus in the
+field it tapped. When the focus is elsewhere, or no element holds it, the
+fill or clear fails with `ELEMENT_NOT_FOUND` and no keys are sent in that
 request. The runner looks for the focus in the tapped field for up to
 6 s. An iOS fill first allows 2 s for any focus or keyboard to appear, and
 stops there when neither does. The message says where the focus was, or that no element
-held it. A step that passed in 26 because the keys reached the right
-field without the focus being seen there can fail here.
+held it. A step that passed in 26 can fail here.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose
@@ -1054,8 +1044,7 @@ nothing. On Android, typing with no selector needs a focused field that
 takes text too.
 
 `inputText` into words found by OCR (`ocrText:`) or into an anchored place
-(`anchored:`) is checked in the same way. In 26 the text could go into a field
-elsewhere. In 27 smix taps it once and looks for it
+(`anchored:`) is checked in the same way. smix taps it once and looks for it
 once more; when that second look fails or finds nothing, the point that was
 tapped is the one checked. The text is typed only when the focused field's
 frame holds that place, on Android a focused field that takes text.
@@ -1078,7 +1067,6 @@ and cause `smix`. Use `reads:` for expected rewrites and
 A typing step takes no `optional:` key. In 27 a mismatch in a
 `runFlow` or `repeat` with `optional: true` skips that block on
 both platforms and the block's result records what the field read.
-On Android the old `DRIVER_ERROR` would fail even an optional block.
 
 ### Rust and binding calls return readings
 
@@ -1094,11 +1082,10 @@ return the typed reading.
 
 Swift, Kotlin and TypeScript `fill` empty the field first and return the
 reading. `fill` no longer accepts the focused selector and fails for an
-element without an identifier, where the text could go into another field.
-`tap` and `fill` throw `ELEMENT_NOT_FOUND` when the
-element has no identifier or the runner did not tap it; in 26 the call
-could return without an error. To type where the focus is, or after what a field holds, tap
-and call the new `inputText`:
+element without an identifier.
+`tap` and `fill` now throw `ELEMENT_NOT_FOUND` when the
+element has no identifier or the runner did not tap it. To type where the
+focus is, or after what a field holds, tap and call the new `inputText`:
 
 | SDK | type after what the field holds |
 |---|---|
@@ -1119,8 +1106,8 @@ and call the new `inputText`:
 
 | Version pairing | What the host reports |
 |---|---|
-| 27 host and an older runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. The old runner ignores the tapped identity and continues to use its existing focus checks |
-| 27 host and an older Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint to bring the runner up again. The host does not use the old text keys |
+| 27 host and a 26.16 runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. Bring the runner up again with `smix runner up` |
+| 27 host and a 26.16 Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint to bring the runner up again. The host does not use the old text keys |
 | Older host and a 27 runner | The host sends no tapped identity. It reports success when the runner verifies the fill or cannot judge it. A mismatch or a clear that leaves text fails with `DRIVER_ERROR` and cause `smix` |
 
 ### A tap under the keyboard touches nothing

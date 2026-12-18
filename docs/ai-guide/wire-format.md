@@ -193,9 +193,7 @@ a named field is looked for first in both modes, and one the screen does
 not hold fails as not found with nothing typed. With `_focused_` and no
 `tapped` the runner then types without asking the tree for evidence of a
 focus; with a target it looks once, as above, and the keys go to whatever
-holds the focus when it is not seen there. Until 27 the mode made the host
-skip the look for the named field, on Android for every selector and on
-iOS for a plain `text:` one, so the text could go into another field. On iOS a
+holds the focus when it is not seen there. On iOS a
 field that shows no focus can also be tapped (or what sits over it) and,
 while a keyboard is up, typed into with no selector, the scalar
 `inputText: "…"`: this types after what the field holds and clears
@@ -347,12 +345,8 @@ to a judgment about a focused field:
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
 
-A runner older than this one could answer `tappedNotSeen` when no element on
-screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
-that takes text lay under `focusRect`, and go on with the focused field
-in both cases; this runner refuses there with `focus_not_in_target`, and
-the host reads such an answer as not verified.
+The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
+not verified.
 
 This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
@@ -466,12 +460,8 @@ to a judgment about a focused field:
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
 
-A runner older than this one could answer `tappedNotSeen` when no element on
-screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
-that takes text lay under `focusRect`, and go on with the focused field
-in both cases; this runner refuses there with `focus_not_in_target`, and
-the host reads such an answer as not verified.
+The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
+not verified.
 
 Types into the focused field (the one inside `focusRect` when given) and
 reads it back. With `Input-Dispatch-Mode: key-events` the characters go
