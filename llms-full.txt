@@ -2619,14 +2619,15 @@ already have: `tapOn` it, then the scalar form.
   runner saw the keyboard focus in the field it tapped: in the element,
   inside it or drawn inside it, or, when the runner finds no element with
   the element's identifier, label or (Android) words, in a field at the
-  place that was tapped. Give each field its own identifier; when fields
-  share a name smix goes by the place of the tap, and text can still reach
-  another row if the app moves the rows between the tap and the typing.
+  place that was tapped.
   Otherwise it looks again for up to 6 s and then
   fails with `ELEMENT_NOT_FOUND`, saying where the focus was or that no
   element held it; nothing was sent in that request. On Android a field
   needs a focused node that takes text, and a fill whose clear went out
-  before the refusal says what that clear did to the field.
+  before the refusal says what that clear did to the field. Give each field
+  its own identifier; when fields share a name smix goes by the place of the
+  tap, and text can still reach another row if the app moves the rows between
+  the tap and the typing.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not
@@ -2644,8 +2645,10 @@ already have: `tapOn` it, then the scalar form.
   step fails as nothing to type into. `tapOn` the field first.
 - Android, with a named field: the tree read that finds the field also
   supplies the tap point and the bounds used to check focus; a field with
-  no identifier or label, or whose name another element shares, is looked
-  for once more after the tap, for its bounds. Key-events dispatch changes how the characters
+  no identifier or label is looked for once more after the tap, for its
+  bounds; so is a target whose name two or more fields carry or lie under,
+  and one that is no field and holds none when another element has its name.
+  Key-events dispatch changes how the characters
   are sent after that lookup.
 - On both platforms, two consecutive reads of the expected value verify
   the fill. The runner uses length for a masking field. A fill
@@ -7161,7 +7164,8 @@ was sent in that request. Check the focus named in the error and select
 the input field itself. Give each field its own identifier; when fields
 share a name smix goes by the place of the tap, and text can still reach
 another row if the app moves the rows between the tap and the typing. A
-fill refused for that says `that name does not identify a single target`. On Android a fill fails with this code whether
+fill refused because the focused field does not hold that place, or the
+request sent none, says `that name does not identify a single target`. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
 through, the failure says what it did to the field. On iOS
 `--force-key-events` sends the keys anyway: the result is then not
@@ -9725,7 +9729,9 @@ over, as shares of the screen like `focusRect`: emptying a field can move
 it. It is in each of the answers given after the runner went to the field
 (`clear-text-ok`, `field_not_empty`, `focus_left`, `field_left` and
 `route_limit_spent`), and left out when the field has left the screen.
-When another element shares the field's name, the host sends this frame as the
+When two or more fields carry the name that was tapped or lie under an element
+that does, or the tapped element is no field, holds none and has its name in
+common with another element, the host sends this frame as the
 `focusRect` of the `/input-text` that follows, and its middle as
 `tapped.point` when the frame no longer holds the point that was tapped.
 An older host ignores the key.
@@ -9759,7 +9765,8 @@ the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
-`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+`[nx, ny]`, where the host touched, or for a shared name where it found
+the field after the tap, as shares of the screen; a `point`
 that is not two numbers is a 400 `bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -9891,7 +9898,8 @@ the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
-`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+`[nx, ny]`, where the host touched, or for a shared name where it found
+the field after the tap, as shares of the screen; a `point`
 that is not two numbers is a 400 `bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.

@@ -217,7 +217,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   types after what the field holds and clears nothing. On Android the
   scalar form needs a focused field that takes text. There the tap point and
   field bounds come from the tree read that found the field; a field with no identifier
-  or label, or whose name another element shares, is looked for once more after the tap, for its bounds. The Android runner now reads
+  or label is looked for once more after the tap, for its bounds; so is a
+  target whose name two or more fields carry or lie under, and one that is no
+  field and holds none when another element has its name. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
@@ -1130,8 +1132,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `App::clear` is refused with `ELEMENT_NOT_FOUND` and deletes nothing
   when the runner does not see the focus in the element it tapped.
   A fill of a field with an identifier or a label whose focus is already
-  where the tap went adds no request or wait to judge focus, unless another
-  element has the same name: the tree is then read once more after the tap.
+  where the tap went adds no request or wait to judge focus, unless two or
+  more fields carry its name or lie under an element that does: the tree is
+  then read once more after the tap. So it is when the selector names an
+  element that is no field and holds none, such as a frame beside its input,
+  and another element has that name.
 - **A clear that leaves text repeats once.** The Android `/clear-text`
   route can take 21 s, up from 19 s.
 

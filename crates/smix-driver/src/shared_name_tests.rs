@@ -87,6 +87,11 @@ fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_n
             true,
         ),
         (
+            "a field and a caption with its name",
+            vec![field("", "A"), el("staticText", "", "A", vec![])],
+            false,
+        ),
+        (
             "a frame beside its input, with the identifier of another row's input",
             vec![el("cell", "a", "", vec![]), field("", ""), field("a", "")],
             true,

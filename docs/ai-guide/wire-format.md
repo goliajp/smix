@@ -280,7 +280,9 @@ over, as shares of the screen like `focusRect`: emptying a field can move
 it. It is in each of the answers given after the runner went to the field
 (`clear-text-ok`, `field_not_empty`, `focus_left`, `field_left` and
 `route_limit_spent`), and left out when the field has left the screen.
-When another element shares the field's name, the host sends this frame as the
+When two or more fields carry the name that was tapped or lie under an element
+that does, or the tapped element is no field, holds none and has its name in
+common with another element, the host sends this frame as the
 `focusRect` of the `/input-text` that follows, and its middle as
 `tapped.point` when the frame no longer holds the point that was tapped.
 An older host ignores the key.
@@ -314,7 +316,8 @@ the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
-`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+`[nx, ny]`, where the host touched, or for a shared name where it found
+the field after the tap, as shares of the screen; a `point`
 that is not two numbers is a 400 `bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -446,7 +449,8 @@ the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
-`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+`[nx, ny]`, where the host touched, or for a shared name where it found
+the field after the tap, as shares of the screen; a `point`
 that is not two numbers is a 400 `bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.

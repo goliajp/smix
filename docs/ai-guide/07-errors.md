@@ -141,7 +141,8 @@ was sent in that request. Check the focus named in the error and select
 the input field itself. Give each field its own identifier; when fields
 share a name smix goes by the place of the tap, and text can still reach
 another row if the app moves the rows between the tap and the typing. A
-fill refused for that says `that name does not identify a single target`. On Android a fill fails with this code whether
+fill refused because the focused field does not hold that place, or the
+request sent none, says `that name does not identify a single target`. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
 through, the failure says what it did to the field. On iOS
 `--force-key-events` sends the keys anyway: the result is then not
