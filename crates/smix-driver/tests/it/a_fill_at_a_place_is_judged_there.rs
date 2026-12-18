@@ -168,6 +168,41 @@ async fn a_match_without_a_judgement_of_the_place_is_unread() {
 }
 
 #[tokio::test]
+async fn android_sets_text_at_a_place_by_the_set_form_with_the_place_as_its_target() {
+    let view = screen(vec![field(None)]);
+    let mut walked = 0;
+    for (entry, method) in [(Entry::Set, "setText"), (Entry::Type, "type")] {
+        let answer = ok(with_word(Some("inBox")));
+        let r = stand_in(&view, &field(None), &[("/input-text", answer)]);
+        let read = driver(Platform::Android, &r)
+            .fill_at(
+                AT,
+                "abcdef",
+                &TypedAsk::default(),
+                false,
+                entry,
+                PlaceTap::Make,
+            )
+            .await
+            .unwrap();
+        assert_eq!(read.read_outcome(), ReadOutcome::Matched, "{entry:?}");
+        let requests = asked(&r);
+        assert_eq!(count(&requests, TAP), 1, "{requests:?}");
+        assert_eq!(count(&requests, "/input-text"), 1, "{requests:?}");
+        let (_, body) = requests.iter().find(|(p, _)| p == "/input-text").unwrap();
+        assert_eq!(body["method"], method, "{body}");
+        assert_eq!(body["text"], "abcdef", "{body}");
+        assert_eq!(
+            target(Platform::Android, body),
+            sent_as(Platform::Android),
+            "{entry:?}"
+        );
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}
+
+#[tokio::test]
 async fn ios_refuses_to_set_text_at_a_place_before_it_taps() {
     let view = screen(vec![field(None)]);
     let r = stand_in(&view, &field(None), &[]);
