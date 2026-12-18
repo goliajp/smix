@@ -1477,8 +1477,9 @@ with `TargetLook::usual()`. `double_tap`, `tap_burst`, `tap_with_mode`,
 `set_text` and `clear` take `look_for: Duration` as their last argument,
 and a caller passes `TargetLook::usual()` for the bound they used before.
 `Driver` implementors must add `fill_at`. `AppLike` implementors must add
-`fill_at` and `set_text_at`. `PlaceTap::Make` asks for the tap,
-`PlaceTap::Made` says it was made. `Driver::fill_at` takes `clear_first`;
+`fill_at` and `set_text_at`. `PlaceTap::Make` asks for the tap; a
+caller that tapped the place itself passes
+`PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`;
 the place forms of a flow and of `App` always pass `false`.
 
 Use

@@ -1054,8 +1054,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   only, as it is at a field.
 - **Rust: `Driver` and `AppLike` have new required methods.** `Driver`
   implementors must add `fill_at`. `AppLike` implementors must add `fill_at`
-  and `set_text_at`. `PlaceTap::Make` asks for the tap, `PlaceTap::Made`
-  says it was made. `Driver::fill_at` takes `clear_first`; the place forms
+  and `set_text_at`. `PlaceTap::Make` asks for the tap; a caller that tapped
+  the place itself passes `PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`; the place forms
   of a flow and of `App` always pass `false`.
 - **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
   key when the focus is not seen in the target.** `tapped` takes a

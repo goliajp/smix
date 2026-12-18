@@ -10550,7 +10550,7 @@ other in silence.
   `css`, and `tapOn`'s `retryTapIfNoChange` / `waitToSettleTimeoutMs`. The
   full list, with every key each verb reads, is
   [02 — YAML reference](02-yaml-reference.md#every-key-a-flow-file-takes).
-- `fillAtCoord` — typing is never aimed by coordinates; a flow gives
+- `fillAtCoord` — a flow never aims typing by coordinates; it gives
   coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read
   on its own terms. Outside a flow, `smix sim log` reads the logcat of an Android
