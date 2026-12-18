@@ -19,15 +19,18 @@ use crate::looked::TYPED;
 use crate::typed;
 
 /// How the text goes into the field: typed through the keyboard, or set
-/// on the field with `ACTION_SET_TEXT`, which no keyboard sees.
+/// on the field as a whole (`ACTION_SET_TEXT` on Android), which no
+/// keyboard sees. iOS has only the first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Entry {
+pub enum Entry {
+    /// Typed through the keyboard.
     Type,
+    /// Set on the field without the keyboard.
     Set,
 }
 
 impl Entry {
-    fn verb(self) -> &'static str {
+    pub(crate) fn verb(self) -> &'static str {
         match self {
             Entry::Type => "fill",
             Entry::Set => "set_text",
@@ -41,6 +44,16 @@ pub(crate) struct How<'a> {
     pub(crate) ask: &'a TypedAsk,
     pub(crate) clear_first: bool,
     pub(crate) entry: Entry,
+}
+
+impl<'a> How<'a> {
+    pub(crate) fn new(ask: &'a TypedAsk, clear_first: bool, entry: Entry) -> Self {
+        Self {
+            ask,
+            clear_first,
+            entry,
+        }
+    }
 }
 
 impl AndroidDriver {
@@ -71,35 +84,51 @@ impl AndroidDriver {
             return self.fill_focused(&field, text, how).await;
         }
         let at = self.tap_text_field(verb, &field, look_for).await?;
-        let first = self.clear_first(verb, &field, Some(&at), &how).await?;
+        let (read, before_keys) = self.enter_after_tap(&field, text, &at, &how).await?;
+        Ok(focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await)
+    }
+
+    /// The clear `how` asks for and the text, sent with the target `at`
+    /// names, and the runner's reading of them.
+    pub(crate) async fn enter_after_tap(
+        &self,
+        field: &FieldSelection<'_>,
+        text: &str,
+        at: &AndroidFieldTap,
+        how: &How<'_>,
+    ) -> Result<(TypedRead, BeforeKeys), ExpectationFailure> {
+        let verb = how.entry.verb();
+        let first = self.clear_first(verb, field, Some(at), how).await?;
         let failed = |e, nothing_typed| match &first {
             Some(first) if nothing_typed => first.told_in(verb, e, how.ask.secret),
             Some(first) => first.told_beside(e),
             None => e,
         };
-        let typed = self.post_text(text, Some(&at), &how).await;
+        let typed = self.post_text(text, Some(at), how).await;
         if let Err(e) = &typed
             && let Some(saw) = focus_not_taken::no_focused_field(e)
         {
-            let e = focus_not_taken::typing_refused(self, verb, &field, saw, how.ask.secret).await;
+            let e = focus_not_taken::typing_refused(self, verb, field, saw, how.ask.secret).await;
             return Err(failed(e, true));
         }
-        let answer = self.told(&typing, typed).await;
+        let answer = self
+            .told(&format!("{verb}: input_text failed"), typed)
+            .await;
         let answer = answer.map_err(|e| failed(e, false))?;
-        let answer = focus_not_taken::check(self, verb, &field, answer)
+        let answer = focus_not_taken::check(self, verb, field, answer)
             .await
             .map_err(|e| failed(e, true))?;
         let before_keys = BeforeKeys::from(&answer);
         let read = typed::read_of(
             verb,
             "/input-text",
-            Some(selector),
+            Some(field.asked),
             carried(first.as_ref(), answer),
             how.ask,
             at.tapped.said,
         )
         .map_err(|e| failed(e, false))?;
-        Ok(focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await)
+        Ok((read, before_keys))
     }
 
     /// The clear a fill asked for, made before anything is typed.

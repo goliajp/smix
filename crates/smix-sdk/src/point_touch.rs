@@ -1,8 +1,10 @@
 //! Touches aimed at a place rather than an element.
 
-use smix_driver::ScreenAtTouch;
+use smix_driver::{PlaceTap, ScreenAtTouch, TypedAsk, TypedRead};
+use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
+use crate::set_text::{keys_went_out, without_typed_secret};
 use crate::{App, now_ms};
 
 impl App {
@@ -12,8 +14,8 @@ impl App {
     ///
     /// **Escape hatch**: the Selector surface still forbids xpath/coord
     /// — this method is NOT a Selector, it is the direct
-    /// Apple-native-event-chain wire entry. Only `tap` is exposed;
-    /// `fill_at_coord` / `anchor_at_coord` are intentionally NOT
+    /// Apple-native-event-chain wire entry. Typing at a place is
+    /// [`Self::fill_at`]; `anchor_at_coord` is intentionally NOT
     /// provided.
     ///
     /// Prefer `tap(&selector)` for any path with a11y semantic. Use this
@@ -56,5 +58,42 @@ impl App {
         self.driving()?
             .long_press_at_norm_coord(nx, ny, duration_ms)
             .await
+    }
+
+    /// Tap the viewport-normalized `point` and type `text` into the field
+    /// that took the focus there, after what it holds: a place names no
+    /// field to replace. The runner types only when the focused field's
+    /// frame holds the point, and the reading is matched only when it said
+    /// so. [`PlaceTap::Made`] says the caller has tapped the place already,
+    /// and nothing taps it again.
+    pub async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &TypedAsk,
+        tap: PlaceTap,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.enter_at(point, text, ask, smix_driver::Entry::Type, tap)
+            .await
+    }
+
+    pub(crate) async fn enter_at(
+        &self,
+        (nx, ny): (f64, f64),
+        text: &str,
+        ask: &TypedAsk,
+        entry: smix_driver::Entry,
+        tap: PlaceTap,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let at = now_ms();
+        let out = match self.driving() {
+            Ok(driver) => driver.fill_at((nx, ny), text, ask, false, entry, tap).await,
+            Err(failure) => Err(failure),
+        };
+        if keys_went_out(&out) {
+            let place = Selector::Point { nx, ny };
+            self.ledger.record_fill(at, Some(format!("{place:?}")));
+        }
+        out.map_err(|e| without_typed_secret(e, text, ask))
     }
 }

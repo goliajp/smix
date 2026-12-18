@@ -4,6 +4,17 @@ use smix_runner_wire::typed::{Tapped, TappedSaid};
 
 use crate::Platform;
 
+/// Whether a fill at a place makes the tap that gives the field the focus,
+/// or the caller already made it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceTap {
+    /// The fill taps the place first.
+    Make,
+    /// The caller tapped the place, and the fill only sends: a second tap
+    /// on a focused field moves its caret, or selects a word.
+    Made,
+}
+
 /// The identity carried by the request and how the driver chose it.
 pub(crate) struct TappedField {
     pub(crate) identity: Option<Tapped>,

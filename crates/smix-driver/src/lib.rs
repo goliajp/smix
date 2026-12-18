@@ -170,9 +170,11 @@ pub use smix_runner_wire::typed::{
 };
 
 pub use android::AndroidDriver;
+pub use android_input::Entry;
 pub use scroll_until::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil, scroll_until};
 /// What a scroll-until-visible asks of its target; part of [`ScrollUntil`].
 pub use smix_host_coord_resolver::Reach;
+pub use tapped_field::PlaceTap;
 pub use traits::{Driver, Platform, crown_turn_check};
 mod act_outcome;
 mod press_timing;

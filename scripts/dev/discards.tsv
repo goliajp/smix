@@ -20,6 +20,7 @@ crates/smix-adapter-maestro/src/runtime/steps/app.rs	let _ = std::fs::remove_fil
 crates/smix-adapter-maestro/src/runtime/adapter.rs	let tree = self.app.tree().await.ok()?;	best-effort	an unreadable tree counts as the target having moved, which only stops the action from being repeated; the effect check still decides the verdict
 crates/smix-adapter-maestro/src/runtime.rs	std::env::var(&key).ok().filter(|s| !s.is_empty())	optional	SMIX_APP_PATH_<BUNDLE> is set only by consumers who want the clear-state wipe; unset means the plain launch path
 crates/smix-adapter-maestro/src/runtime/stays.rs	broke = Some((r.said, app.tree().await.ok()));	best-effort	the tree is only a diagnostic attached to a failure that is already being reported
+crates/smix-adapter-maestro/src/runtime/typed_into_mask.rs	.ok()	optional	the tap is already made, so a second look that fails leaves the place of the tap as the target; the runner still judges the focus at that place
 crates/smix-adapter-maestro/src/window_size.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None becomes the ParseError on the next line naming the side, so no error is lost
 crates/smix-adb/src/binary.rs	ADB.get_or_init(|| resolve_adb(&|k| std::env::var(k).ok(), &|p| p.is_file()))	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; resolution then falls through to the default SDK path and PATH
 crates/smix-adb/src/binary.rs	let _ = child.kill();	reaped	kills an adb that did not start in time; the returned did_not_start error already carries the verdict

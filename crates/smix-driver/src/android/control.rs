@@ -268,13 +268,25 @@ impl Driver for AndroidDriver {
         clear_first: bool,
         look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure> {
-        let how = crate::android_input::How {
-            ask,
-            clear_first,
-            entry: Entry::Type,
-        };
+        let how = crate::android_input::How::new(ask, clear_first, Entry::Type);
         self.enter_text(selector, text, include, how, look_for)
             .await
+    }
+
+    /// [`crate::Driver::fill_at`]: tap the viewport-normalized `point` unless
+    /// `tap` says it was tapped, and put `text` through `entry` in the field
+    /// whose box holds it; matched only when the runner judged the focus there.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How::new(ask, clear_first, entry);
+        self.enter_text_at(point, text, how, tap).await
     }
 
     async fn set_text(
@@ -286,11 +298,7 @@ impl Driver for AndroidDriver {
         clear_first: bool,
         look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure> {
-        let how = crate::android_input::How {
-            ask,
-            clear_first,
-            entry: Entry::Set,
-        };
+        let how = crate::android_input::How::new(ask, clear_first, Entry::Set);
         self.enter_text(selector, text, include, how, look_for)
             .await
     }

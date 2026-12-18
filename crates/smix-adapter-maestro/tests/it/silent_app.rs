@@ -108,6 +108,24 @@ impl AppLike for SilentMockApp {
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
+    async fn fill_at(
+        &self,
+        _: (f64, f64),
+        _: &str,
+        _: &smix_sdk::TypedAsk,
+        _: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
+    async fn set_text_at(
+        &self,
+        _: (f64, f64),
+        _: &str,
+        _: &smix_sdk::TypedAsk,
+        _: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
     async fn press_key(&self, _: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
     }

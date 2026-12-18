@@ -25,6 +25,17 @@ pub(crate) fn without_typed_secret(
     }
 }
 
+/// Whether the keys of a fill into a named field or a place went out, the
+/// clear's deletes among them: a failure that carries a reading was made
+/// after some, and one without says by its code whether the field was there
+/// to type into.
+pub(crate) fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
+    match out {
+        Ok(_) => true,
+        Err(e) => e.typed.is_some() || !e.code.ends_a_look(),
+    }
+}
+
 impl App {
     /// [`Self::fill`] without the keyboard: the field is given its new
     /// content as a whole (`ACTION_SET_TEXT` on Android), so an input
@@ -63,5 +74,18 @@ impl App {
             (Err(e), false) => Err(focused_fill_refusal(e)),
             (other, _) => other,
         }
+    }
+
+    /// [`Self::fill_at`] without the keyboard: the text is set on the field
+    /// that took the focus at `point`, after what it holds. iOS refuses.
+    pub async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &TypedAsk,
+        tap: smix_driver::PlaceTap,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.enter_at(point, text, ask, smix_driver::Entry::Set, tap)
+            .await
     }
 }

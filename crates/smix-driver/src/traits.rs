@@ -342,6 +342,16 @@ pub trait Driver: Send + Sync {
         look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure>;
 
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: crate::Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
+
     /// Put `text` in a focused / matched input without the keyboard:
     /// the field is given its new content as a whole, so an input method
     /// that composes keys into another script cannot change it. The field

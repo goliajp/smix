@@ -27,6 +27,8 @@ use std::time::Duration;
 
 #[path = "runtime_mock/flow_typing.rs"]
 mod flow_typing;
+#[path = "runtime_mock/flow_typing_place.rs"]
+mod flow_typing_place;
 
 // --------------------------------------------------------------------
 // MockApp — hand-rolled AppLike capturing call sequence.
@@ -51,6 +53,10 @@ enum MockCall {
     TapAtCoord(f64, f64),
     Fill(Selector, String),
     SetText(Selector, String),
+    /// `App::fill_at(point, text)`: typed at a place.
+    FillAt((f64, f64), String),
+    /// `App::set_text_at(point, text)`.
+    SetTextAt((f64, f64), String),
     PressKey(KeyName),
     Scroll(Selector, SwipeDirection, smix_driver::ScrollUntil),
     WaitFor(Selector, Duration),
@@ -185,6 +191,9 @@ struct MockApp {
     ocr_result: Mutex<Option<smix_sdk::OcrFrame>>,
     /// How many `find_by_text_ocr` calls read nothing before `ocr_result`.
     ocr_misses: Mutex<usize>,
+    /// When set, what `find_by_text_ocr` answers once a place was tapped:
+    /// words that moved, or are no longer read, after the tap.
+    ocr_after_tap: Mutex<Option<Option<smix_sdk::OcrFrame>>>,
     /// Canned return for `webview_eval`. Defaults to JSON
     /// `null`; tests set via `with_webview_result(serde_json::json!(...))`.
     webview_result: Mutex<serde_json::Value>,
@@ -212,8 +221,8 @@ struct MockApp {
     /// where it starts. A tap on `move-it` adds `move_by` to it.
     input_shift: Mutex<f64>,
     move_by: Mutex<f64>,
-    /// A tap on `fixture-input` itself moves it by `move_by`: a tap that
-    /// landed and started a transition.
+    /// A tap on `fixture-input` itself, by its id or at a place, moves it by
+    /// `move_by`: a tap that landed and started a transition.
     input_moves_when_tapped: Mutex<bool>,
     /// `fab`, a 100-wide button wholly on the 1000-wide screen until this
     /// long after the mock was made, then docked with 40 of it past the
@@ -270,6 +279,7 @@ impl MockApp {
             clipboard: Mutex::new(String::new()),
             ocr_result: Mutex::new(None),
             ocr_misses: Mutex::new(0),
+            ocr_after_tap: Mutex::new(None),
             webview_result: Mutex::new(serde_json::Value::Null),
             screenshot_frames: Mutex::new(Vec::new()),
             screenshot_calls: Mutex::new(0),
@@ -305,6 +315,18 @@ impl MockApp {
             .unwrap()
             .pop_front()
             .unwrap_or_else(|| Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing")))
+    }
+
+    /// The tap a fill at a place makes itself, recorded as the flow's are.
+    async fn tap_the_place(
+        &self,
+        (nx, ny): (f64, f64),
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<(), ExpectationFailure> {
+        if tap == smix_sdk::PlaceTap::Make {
+            AppLike::tap_at_coord(self, nx, ny).await?;
+        }
+        Ok(())
     }
 
     fn with_scroll_failure(self, code: FailureCode) -> Self {
@@ -550,6 +572,15 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(code.usual_cause())
             }));
         }
+        let tapped = self
+            .calls()
+            .iter()
+            .any(|c| matches!(c, MockCall::TapAtCoord(..)));
+        if let Some(after) = *self.ocr_after_tap.lock().unwrap()
+            && tapped
+        {
+            return Ok(after);
+        }
         let mut misses = self.ocr_misses.lock().unwrap();
         if *misses > 0 {
             *misses -= 1;
@@ -573,6 +604,9 @@ impl AppLike for MockApp {
             .lock()
             .unwrap()
             .push(MockCall::TapAtCoord(nx, ny));
+        if *self.input_moves_when_tapped.lock().unwrap() {
+            *self.input_shift.lock().unwrap() += *self.move_by.lock().unwrap();
+        }
         if let Some(code) = *self.tap_at_coord_failure.lock().unwrap() {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(code),
@@ -634,6 +668,34 @@ impl AppLike for MockApp {
             .lock()
             .unwrap()
             .push(MockCall::SetText(selector.clone(), text.to_string()));
+        self.typing_answer(ask)
+    }
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.tap_the_place(point, tap).await?;
+        self.calls
+            .lock()
+            .unwrap()
+            .push(MockCall::FillAt(point, text.to_string()));
+        self.typing_answer(ask)
+    }
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.tap_the_place(point, tap).await?;
+        self.calls
+            .lock()
+            .unwrap()
+            .push(MockCall::SetTextAt(point, text.to_string()));
         self.typing_answer(ask)
     }
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -5267,6 +5329,9 @@ fn typed_and_touched(app: &MockApp) -> (Vec<Selector>, usize) {
         .iter()
         .filter_map(|c| match c {
             MockCall::Fill(into, _) | MockCall::SetText(into, _) => Some(into.clone()),
+            MockCall::FillAt((nx, ny), _) | MockCall::SetTextAt((nx, ny), _) => {
+                Some(Selector::Point { nx: *nx, ny: *ny })
+            }
             _ => None,
         })
         .collect();
@@ -5282,7 +5347,8 @@ fn with_password() -> std::collections::BTreeMap<String, String> {
 }
 
 /// A secret typed into words the tree cannot read: the words are touched,
-/// then the value goes where the focus went, as `inputText` does it.
+/// then the value goes to the place they are read at, the target the
+/// runner judges the focus by.
 #[tokio::test]
 async fn a_secret_into_words_read_by_ocr_is_typed_where_the_touch_put_the_focus() {
     let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
@@ -5302,7 +5368,7 @@ async fn a_secret_into_words_read_by_ocr_is_typed_where_the_touch_put_the_focus(
         .expect("run ok");
     let (typed, touched) = typed_and_touched(&app);
     assert_eq!(touched, 1);
-    assert_eq!(typed, [smix_sdk::focused()]);
+    assert_eq!(typed, [Selector::Point { nx: 0.25, ny: 0.25 }]);
 }
 
 /// A named place that is not there by the bound ends the step: nothing is

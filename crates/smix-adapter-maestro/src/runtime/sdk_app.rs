@@ -47,6 +47,24 @@ impl AppLike for App {
     async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed {
         App::set_text_with(self, selector, text, ask, TargetLook::usual()).await
     }
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed {
+        App::fill_at(self, point, text, ask, tap).await
+    }
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed {
+        App::set_text_at(self, point, text, ask, tap).await
+    }
     async fn press_key(&self, key: KeyName) -> Done {
         App::press_key(self, key).await
     }

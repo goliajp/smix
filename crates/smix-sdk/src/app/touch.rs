@@ -1,4 +1,4 @@
-use crate::set_text::without_typed_secret;
+use crate::set_text::{keys_went_out, without_typed_secret};
 use crate::*;
 use smix_driver::{TypedAsk, TypedRead};
 
@@ -228,9 +228,9 @@ impl App {
     ///
     /// **Escape hatch**: companion to [`Self::tap_at_coord`]. The
     /// Selector surface still forbids xpath/coord — this method is NOT
-    /// a Selector, it is the direct wire entry. Only the `tap` and
-    /// `swipe` coord forms exist; `fill_at_coord` / `anchor_at_coord` /
-    /// `hover_at_coord` are intentionally NOT provided.
+    /// a Selector, it is the direct wire entry. Only the touch, `swipe`
+    /// and typing ([`Self::fill_at`]) coord forms exist; `anchor_at_coord`
+    /// / `hover_at_coord` are intentionally NOT provided.
     pub async fn swipe_at_coord(
         &self,
         from: (f64, f64),
@@ -328,15 +328,5 @@ impl App {
         self.ledger
             .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
         self.driving()?.scroll_screen(&scroll).await
-    }
-}
-
-/// Whether a named fill's keys went out, the clear's deletes among them: a
-/// failure that carries a reading was made after some, and one without says
-/// by its code whether the field was there to type into.
-fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
-    match out {
-        Ok(_) => true,
-        Err(e) => e.typed.is_some() || !e.code.ends_a_look(),
     }
 }

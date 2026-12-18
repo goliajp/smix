@@ -27,6 +27,8 @@ const ROSTER: &[&str] = &[
     // screen or launcher needs before an item comes loose.
     "drag",
     "fill",
+    // a fill whose target is a place: the flow's point, OCR and anchor forms
+    "fill_at",
     // `fill` and `long_press` with how long to look for the target said by
     // the caller, as `tap_for` is for `tap`.
     "fill_for",

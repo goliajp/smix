@@ -60,6 +60,23 @@ pub trait AppLike: Send + Sync {
     /// Put text in the matched field without the keyboard. Mirrors
     /// [`App::set_text`].
     async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
+    /// Type into the field that took the focus at a place, tapping it first
+    /// unless `tap` says it was tapped. Mirrors [`App::fill_at`].
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
+    /// [`AppLike::fill_at`] without the keyboard. Mirrors [`App::set_text_at`].
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
     /// Press a hardware / IME key. Mirrors [`App::press_key`].
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;
     /// Press a key with modifiers held. Mirrors [`App::press_key_combo`].

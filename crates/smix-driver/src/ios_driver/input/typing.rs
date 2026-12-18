@@ -59,32 +59,52 @@ impl IosDriver {
         clear_first: bool,
         look_for: Duration,
     ) -> Result<TypedRead, ExpectationFailure> {
-        let focused = Selector::Focused {
-            focused: True(true),
-        };
         let ask = &self.in_client_mode(ask);
         let field = FieldSelection::new(selector, include);
         let tapped = self.tap_before_typing(&field, look_for).await?;
+        let Some(answer) = self
+            .fill_judged(&field, text, ask, clear_first, &tapped)
+            .await?
+        else {
+            return Ok(TypedRead::unread("nothing was typed"));
+        };
+        let before_keys = BeforeKeys::from(&answer);
+        let read =
+            crate::typed::read_of("fill", "/fill", Some(selector), answer, ask, tapped.said)?;
+        Ok(focus_moved::read_field(self, &field, read, ask, text, before_keys).await)
+    }
+
+    /// Send the fill into the focus with `tapped` as its target, and turn a
+    /// refusal into a failure; `None` when there was nothing to send.
+    pub(super) async fn fill_judged(
+        &self,
+        field: &FieldSelection<'_>,
+        text: &str,
+        ask: &TypedAsk,
+        clear_first: bool,
+        tapped: &TappedField,
+    ) -> Result<Option<TypedAnswer>, ExpectationFailure> {
+        let focused = Selector::Focused {
+            focused: True(true),
+        };
         let sent = self
             .paced_fill_sent(
                 &focused,
                 text,
                 ask,
-                include,
+                field.include,
                 clear_first,
                 tapped.identity.as_ref(),
             )
             .await;
         let answer = match sent {
             Ok(Some(answer)) => answer,
-            Ok(None) => return Ok(TypedRead::unread("nothing was typed")),
-            Err(e) => return Err(self.fill_send_failure(&field, e).await),
+            Ok(None) => return Ok(None),
+            Err(e) => return Err(self.fill_send_failure(field, e).await),
         };
-        let answer = focus_not_taken::check(self, "fill", &field, answer).await?;
-        let before_keys = BeforeKeys::from(&answer);
-        let read =
-            crate::typed::read_of("fill", "/fill", Some(selector), answer, ask, tapped.said)?;
-        Ok(focus_moved::read_field(self, &field, read, ask, text, before_keys).await)
+        focus_not_taken::check(self, "fill", field, answer)
+            .await
+            .map(Some)
     }
 
     async fn fill_send_failure(
@@ -116,7 +136,7 @@ impl IosDriver {
 
     /// `ask`, sent in key-events mode when the client is in that mode, so
     /// that its reading is judged as the request was sent.
-    fn in_client_mode(&self, ask: &TypedAsk) -> TypedAsk {
+    pub(super) fn in_client_mode(&self, ask: &TypedAsk) -> TypedAsk {
         let mode = self.runner.input_dispatch_mode() == Some(InputDispatchMode::KeyEvents);
         TypedAsk {
             key_events: ask.key_events || mode,
@@ -256,7 +276,7 @@ impl IosDriver {
 }
 
 /// A target named by its place alone.
-fn placed(point: [f64; 2]) -> Tapped {
+pub(super) fn placed(point: [f64; 2]) -> Tapped {
     Tapped {
         identifier: None,
         label: None,

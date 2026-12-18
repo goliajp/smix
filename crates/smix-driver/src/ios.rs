@@ -242,6 +242,19 @@ impl Driver for IosDriver {
         IosDriver::fill_for(self, selector, text, ask, include, clear_first, look_for).await
     }
 
+    /// [`crate::Driver::fill_at`], as [`IosDriver::fill_at`] makes it.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: crate::Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        IosDriver::fill_at(self, point, text, ask, clear_first, entry, tap).await
+    }
+
     async fn set_text(
         &self,
         _selector: &Selector,

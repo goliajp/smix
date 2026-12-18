@@ -220,6 +220,24 @@ impl AppLike for MockApp {
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
+    async fn fill_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
+    async fn set_text_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
     async fn press_key(&self, _key: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
     }
