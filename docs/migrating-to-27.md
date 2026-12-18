@@ -1052,6 +1052,18 @@ a keyboard is up: this types after what the field holds and clears
 nothing. On Android, typing with no selector needs a focused field that
 takes text too.
 
+`inputText` into words found by OCR (`ocrText:`) or into an anchored place
+(`anchored:`) is checked in the same way. In 26 it tapped the place and typed
+into whichever field held the focus. In 27 smix taps it once and looks for it
+once more; when that second look fails or finds nothing, the point that was
+tapped is the one checked. The text is typed only when the focused field's
+frame holds that place, on Android a focused field that takes text.
+Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing. Aim such
+a step at the field itself, not at a label beside it. On iOS
+`--force-key-events` sends the text even then, and the result is not
+verified. Such a step clears nothing first. `method: setText` at a place is
+Android only, as it is at a field.
+
 ### Typing steps fail when the field reads other text
 
 On iOS in 27, `inputText` (including `inputText: { secret: NAME }`)
@@ -1464,6 +1476,11 @@ Implement `long_press_for(selector, duration, include, look_for)` and
 with `TargetLook::usual()`. `double_tap`, `tap_burst`, `tap_with_mode`,
 `set_text` and `clear` take `look_for: Duration` as their last argument,
 and a caller passes `TargetLook::usual()` for the bound they used before.
+`Driver` implementors must add `fill_at`. `AppLike` implementors must add
+`fill_at` and `set_text_at`. `PlaceTap::Make` asks for the tap,
+`PlaceTap::Made` says it was made. `Driver::fill_at` takes `clear_first`;
+the place forms of a flow and of `App` always pass `false`.
+
 Use
 `smix_driver::locate_for(places, target, look_for)` in place of
 `smix_driver::locate`. For drag, both ends share one lookup, and the

@@ -1042,6 +1042,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   smix that answers `noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField`
   and goes on, or says nothing of the focus, is read as not verified,
   and the reason says to bring it up again.
+- **`inputText` into words found by OCR or into an anchored place can fail
+  where it typed before.** smix taps the place once and looks for it once
+  more; when that second look fails or finds nothing, the point that was
+  tapped is the one checked. The text is typed only when the focused field's
+  frame holds that place, on Android a focused field that takes text.
+  Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing;
+  before, the text went to whichever field held the focus. On iOS
+  `--force-key-events` sends it even then, and the result is not verified.
+  Such a step clears nothing first. `method: setText` at a place is Android
+  only, as it is at a field.
+- **Rust: `Driver` and `AppLike` have new required methods.** `Driver`
+  implementors must add `fill_at`. `AppLike` implementors must add `fill_at`
+  and `set_text_at`. `PlaceTap::Make` asks for the tap, `PlaceTap::Made`
+  says it was made. `Driver::fill_at` takes `clear_first`; the place forms
+  of a flow and of `App` always pass `false`.
 - **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
   key when the focus is not seen in the target.** `tapped` takes a
   `point`; the refusals are `focus_not_in_target`, which can carry
@@ -2023,6 +2038,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   works on a device's operating system or is refused by name there. It has
   one row, `swipe_at_norm_coord`, refused on tvOS; nothing reads it at run
   time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
+- Rust API: `smix_sdk::App::fill_at` types into the field that took the
+  focus at a normalized point, and `App::set_text_at` sets the text there
+  without the keyboard, on Android only. Both take a `smix_sdk::PlaceTap`.
+  Under them, `smix_driver::Driver::fill_at` takes `clear_first` and a
+  `smix_driver::Entry`, `Type` or `Set`.
 - Rust API: `smix_driver::settle::Aim` and `smix_driver::Aimed` carry a
   `HitElement` directly, and `smix_driver::settle::with_runner_check` no
   longer takes an aim. A tap by selector is always aimed at an element.

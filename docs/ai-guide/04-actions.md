@@ -338,10 +338,19 @@ already have: `tapOn` it, then the scalar form.
   selector that matched no field typed into the first text field on
   screen instead.
 - `inputText: { secret: NAME }` with an `ocrText:` target uses the same
-  lookup and focus path as plain `inputText`. If the OCR or anchored
-  target is absent, both forms fail before typing, including with
-  `method: setText`. `copyTextFrom` waits up to 5 s
+  lookup and focus path as plain `inputText`. If the look before the tap
+  does not find the OCR or anchored target, both forms fail before typing,
+  including with `method: setText`. `copyTextFrom` waits up to 5 s
   for the source element.
+- `inputText` into words found by OCR or into an anchored place: smix taps
+  the place once and looks for it once more. When that second look fails or
+  finds nothing, the point that was tapped is the one checked. The text is
+  typed only when the focused field's frame holds that place, on Android a
+  focused field that takes text. Otherwise the step fails with
+  `ELEMENT_NOT_FOUND` and types nothing. On iOS `--force-key-events` sends
+  the text even then, and the result is not verified. The step clears
+  nothing first, though it names a target. With `method: setText` the same
+  holds, on Android only.
 - iOS, typing into the existing focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks

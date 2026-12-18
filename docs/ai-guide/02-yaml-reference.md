@@ -348,9 +348,16 @@ point is used directly.
 
 `copyTextFrom` waits up to 5 s for its source to appear. A secret
 with an `ocrText:` target uses the same lookup and focus path as plain
-`inputText`. If an OCR or anchored target is missing, `inputText`
-fails as not found and sends no text. This includes
+`inputText`. If the look before the tap does not find an OCR or anchored
+target, `inputText` fails as not found and sends no text. This includes
 `inputText: { secret: NAME }` and `inputText` with `method: setText`.
+Once the target is found, smix taps it once and looks for it once more;
+when that second look fails or finds nothing, the point that was tapped is
+the one checked. The text is typed only when the focused field's frame
+holds that place, on Android a focused field that takes text; otherwise the
+step fails and types nothing. On iOS `--force-key-events` sends the text
+even then, and the result is not verified. A step aimed at such a place
+clears nothing first.
 
 A typing step fails with `ASSERTION_FAILED` and cause `app` when the
 field settles on other text. With `inputText` or Android `setText`, set

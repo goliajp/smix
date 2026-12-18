@@ -62,11 +62,12 @@ impl App {
 
     /// Tap the viewport-normalized `point` and type `text` into the field
     /// that took the focus there, after what it holds: a place names no
-    /// field to replace. The runner types only when the focused field's
-    /// frame holds the point, and the reading is matched only when it said
-    /// so. A caller that has tapped the place itself passes what
-    /// [`PlaceTap::made`] gives once its wait is over, and nothing taps it
-    /// again.
+    /// field to replace. By default the focused field's frame must contain
+    /// the point, or nothing is typed, and the reading is matched only when
+    /// the runner said it does. On iOS, forced key events can go to another
+    /// field, and the result is then unread. A caller that has tapped the
+    /// place itself passes what [`PlaceTap::made`] gives once its wait is
+    /// over, and nothing taps it again.
     pub async fn fill_at(
         &self,
         point: (f64, f64),
