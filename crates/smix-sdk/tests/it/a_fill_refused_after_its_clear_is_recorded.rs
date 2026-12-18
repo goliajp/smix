@@ -1,7 +1,6 @@
 //! The deletes of a fill's clear are keys smix sent: a named fill refused
 //! after them is in the ledger, or the focus change its tap made reads as
-//! somebody else's. One refused before any key is not, unless the failure is
-//! a driver error: its tap went out.
+//! somebody else's. One refused before any key is not.
 
 use crate::a_fill_returns_what_the_field_read::{email, email_on_screen};
 use crate::plain_runner::{Answer, runner};
@@ -149,12 +148,11 @@ async fn a_refused_fill_is_recorded_when_its_clear_sent_keys() {
             0,
         ),
         row(
-            // no key went out, but the tap did, and that is what the entry covers
             "Android, found empty, then no field to type into",
             vec![("/clear-text", emptied(0)), ("/input-text", no_field)],
-            FailureCode::DriverError,
+            not_found,
             false,
-            1,
+            0,
         ),
         row(
             "Android, refused before its clear",
