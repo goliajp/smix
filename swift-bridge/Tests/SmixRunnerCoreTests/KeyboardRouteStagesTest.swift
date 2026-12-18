@@ -101,7 +101,31 @@ final class KeyboardRouteStagesTest: XCTestCase {
       ("focus-not-in-target /fill", .fill, away, awayBody),
       ("focus-not-in-target /input-text", .inputText, away, awayBody),
       ("focus-not-in-target /clear", .clear, away, awayBody),
-    ] + refusedAndForced()
+    ] + sharedNames() + refusedAndForced()
+  }
+
+  /// The bodies of a refusal for a name that did not decide.
+  private func sharedNames() -> [(String, FillSequence.Route, A, String)] {
+    func shared(_ count: Int, fields: Bool, place: Bool) -> A {
+      var a = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: fields, tappedSeen: true))
+      a.shared = .init(count: count, areFields: fields, hasPlace: place)
+      return a
+    }
+    func body(_ takes: Bool, _ clause: String) -> String {
+      #"{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"other","type":"textField","frame":[0,400,300,40]},"tappedTakesText":\#(takes),"sharedName":true,"waitedMs":6000,"saw":"the keyboard focus is in textField \"other\" at (0, 400, 300, 40) after 6 s, not in what was tapped; \#(clause)"}"#
+    }
+    let decides = "so the place of the tap decides and the focused field does not hold it"
+    let nothing = "and the request sent no place, so nothing tells them apart"
+    return [
+      ("shared by fields, a place", .fill, shared(2, fields: true, place: true),
+       body(true, "2 fields carry the name that was tapped, \(decides)")),
+      ("shared by fields, no place", .clear, shared(3, fields: true, place: false),
+       body(true, "3 fields carry the name that was tapped, \(nothing)")),
+      ("shared by elements, a place", .inputText, shared(2, fields: false, place: true),
+       body(false, "2 elements carry the name that was tapped, \(decides)")),
+      ("shared by elements, no place", .fill, shared(2, fields: false, place: false),
+       body(false, "2 elements carry the name that was tapped, \(nothing)")),
+    ]
   }
 
   /// The bodies of a refusal for the focus, and of keys sent without a judgement.
@@ -148,8 +172,8 @@ final class KeyboardRouteStagesTest: XCTestCase {
 
   func testEveryBodyByName() {
     let all = bodies(masked: false) + bodies(masked: true)
-    XCTAssertEqual(all.count, 28)
-    XCTAssertEqual(Set(all.map(\.0)).count, 22)
+    XCTAssertEqual(all.count, 32)
+    XCTAssertEqual(Set(all.map(\.0)).count, 26)
     for (name, route, a, want) in all {
       XCTAssertEqual(FillSequence.body(a, route: route, stages: (4, 5)), want, name)
     }

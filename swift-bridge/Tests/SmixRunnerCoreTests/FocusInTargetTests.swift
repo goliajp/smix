@@ -53,7 +53,7 @@ final class FocusInTargetTests: XCTestCase {
       ("7", { self.seen(N([heading, N(label: "Email", type: 49, frame: self.low, focused: true)]), label: "Email") == .inTarget }),
       ("8", {
         self.seen(N([N(id: "x", type: 49, frame: self.top), N(id: "x", type: 49, frame: self.low, focused: true)]),
-                  id: "x") == .inTarget
+                  id: "x") == .elsewhere(tappedTakesText: true)
       }),
       ("8", {
         self.seen(N([N(id: "x", type: 49, frame: self.top), N(id: "x", type: 49, frame: [0, 200, 300, 40]),
@@ -99,7 +99,7 @@ final class FocusInTargetTests: XCTestCase {
     return l.seen
   }
 
-  func testTheUsualLookReadsNoNodeAfterTheFocusedOne() {
+  func testTheLookReadsEachNodeOnce() {
     let nodes = (1...39).map { i in
       N(id: "n\(i)", type: i == 9 ? 49 : 1, frame: top, value: i == 9 ? "a" : nil, focused: i == 9)
     }
@@ -107,9 +107,10 @@ final class FocusInTargetTests: XCTestCase {
     let asked = N.Asked()
     XCTAssertEqual(look(root, id: "n9", asked).seen, .inTarget)
     XCTAssertEqual(asked.count["hasKeyboardFocus"], 10)
-    XCTAssertEqual(asked.count["identifier"], 10)
+    XCTAssertEqual(asked.count["identifier"], 40)
+    XCTAssertEqual(asked.count["children"], 40)
     XCTAssertEqual(asked.count["frame"], 1)
-    XCTAssertEqual(asked.nodes.count, 10)
+    XCTAssertEqual(asked.nodes.count, 40)
     XCTAssertEqual(nodes.count + 1, 40)
   }
 
@@ -142,40 +143,47 @@ final class FocusInTargetTests: XCTestCase {
         XCTAssertEqual(c.root, roots, name)
       }
       row("1 query read B, snapshot focus A under the carrier: in, with A's read",
-          .init(seen: .inTarget, read: .of(a.raw), readByQuery: false), 1) {
+          .init(seen: .inTarget, read: .of(a.raw), readByQuery: false, counted: .full), 1) {
         self.byQuery(b.raw, root: underW, id: "w", $0) }
       row("1 no focused element", .init(seen: .noFocusSeen, read: .absent, readByQuery: true), 0) {
         self.byQuery(nil, root: underW, id: "w", $0) }
-      row("2 the focused element carries the name", .init(seen: .inTarget, read: .of(a.raw), readByQuery: true), 0) {
+      row("2 the focused element carries the name and the snapshot failed",
+          .init(seen: .inTarget, read: .of(a.raw), readByQuery: true, counted: .partial(.failed)), 1) {
         self.byQuery(a.raw, root: nil, id: "inner", $0) }
+      row("2 the focused element carries the name and no other does",
+          .init(seen: .inTarget, read: .of(a.raw), readByQuery: false, counted: .full), 1) {
+        self.byQuery(a.raw, root: underW, id: "inner", $0) }
       row("3 a point and no name, the frame holds it", .init(seen: .inBox, read: .of(a.raw), readByQuery: true), 0) {
         self.byQuery(a.raw, root: underW, point: p, at: inTop, $0) }
       row("3 a point and no name, the frame misses it",
           .init(seen: .elsewhere(tappedTakesText: false), read: .of(b.raw), readByQuery: true), 0) {
         self.byQuery(b.raw, root: underW, point: p, at: inTop, $0) }
-      row("4 snapshot failed", .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed), 1) {
+      row("4 snapshot failed", .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed,
+                                        counted: .partial(.failed)), 1) {
         self.byQuery(b.raw, root: nil, id: "w", $0) }
       row("4 a node did not cast",
-          .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast), 1) {
+          .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast,
+                counted: .partial(.early)), 1) {
         self.byQuery(b.raw, root: N([N(id: "x", casts: false), N(id: "w")]), id: "w", $0) }
       row("4 the snapshot holds no focus",
-          .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .snapshotLostFocus), 1) {
+          .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .snapshotLostFocus,
+                counted: .partial(.noFocus)), 1) {
         self.byQuery(b.raw, root: N([N(id: "w")]), id: "w", $0) }
       row("5 carriers, the focus in none: the point is not compared",
-          .init(seen: .elsewhere(tappedTakesText: false), read: .of(other.raw), readByQuery: false), 1) {
+          .init(seen: .elsewhere(tappedTakesText: false), read: .of(other.raw), readByQuery: false, counted: .full), 1) {
         self.byQuery(b.raw, root: N([N(label: "Name", type: 48, frame: self.top), other]), label: "Name",
                      point: p, at: [150, 420], $0) }
       row("5 no carrier, the focused frame holds the point",
-          .init(seen: .inBox, read: .of(other.raw), readByQuery: false), 1) {
+          .init(seen: .inBox, read: .of(other.raw), readByQuery: false, counted: .full), 1) {
         self.byQuery(b.raw, root: N([other]), id: "gone", point: p, at: [150, 420], $0) }
       row("5 no carrier, the focused frame misses the point",
-          .init(seen: .tappedNotSeen, read: .of(other.raw), readByQuery: false), 1) {
+          .init(seen: .tappedNotSeen, read: .of(other.raw), readByQuery: false, counted: .full), 1) {
         self.byQuery(b.raw, root: N([other]), id: "gone", point: p, at: inTop, $0) }
       return r
     }()
-    XCTAssertEqual(rows.count, 11)
+    XCTAssertEqual(rows.count, 12)
     for (name, got, want, _) in rows { XCTAssertEqual(got, want, name) }
-    XCTAssertEqual(rows.map(\.3).reduce(0, +), 7)
+    XCTAssertEqual(rows.map(\.3).reduce(0, +), 9)
   }
 
   func testAPointIsPlacedInTheAppsFrameAsATapPlacesIt() {
@@ -220,7 +228,8 @@ final class FocusInTargetTests: XCTestCase {
     }
     let asked = N.Asked()
     let ended = look(five(castsThird: false), id: "f", asked)
-    XCTAssertEqual(ended, .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast))
+    XCTAssertEqual(ended, .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast,
+                                counted: .partial(.early)))
     XCTAssertEqual(asked.count["casts"], 3)
     XCTAssertEqual(asked.count["hasKeyboardFocus"], 2)
     let all = N.Asked()
@@ -230,14 +239,16 @@ final class FocusInTargetTests: XCTestCase {
     XCTAssertEqual(all.count["casts"], 5)
     // (e) the line of every look that was made, in the shape the device measurement reads
     let lines2: [(FocusInTarget.Look, String?)] = [
-      (.init(seen: .inBox, read: .of(raw), readByQuery: true), "smix-runner: fill-focus-look ms=12 by=query seen=inBox"),
-      (.init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed),
-       "smix-runner: fill-focus-look ms=12 by=snapshot seen=noFocusSeen"),
+      (.init(seen: .inBox, read: .of(raw), readByQuery: true, counted: .full),
+       "smix-runner: fill-focus-look ms=12 by=query seen=inBox snapMs=7 count=full why=-"),
+      (.init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed,
+             counted: .partial(.failed)),
+       "smix-runner: fill-focus-look ms=12 by=snapshot seen=noFocusSeen snapMs=7 count=partial why=failed"),
       (FocusInTarget.notMade(.appNotInFront), nil), (FocusInTarget.notMade(.guardCaught), nil),
       (FocusInTarget.notMade(.snapshotFailed), nil),
     ]
     XCTAssertEqual(lines2.count, 5)
-    for (l, want) in lines2 { XCTAssertEqual(FocusInTarget.madeLine(ms: 12, l), want) }
+    for (l, want) in lines2 { XCTAssertEqual(FocusInTarget.madeLine(ms: 12, snapMs: 7, l), want) }
     // (d) the query form: a look whose snapshot held no focus says so
     let lost = byQuery(raw, root: N([N(id: "w")]), id: "w", Calls())
     XCTAssertEqual(FocusInTarget.notMadeLine(lost), "\(p) (snapshot held no focus): answered noFocusSeen")

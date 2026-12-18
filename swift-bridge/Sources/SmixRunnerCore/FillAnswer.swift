@@ -33,6 +33,8 @@ extension FillSequence {
     public var focusJudged: String?
     /// why the last look could not be made; nil when it was
     public var lookNotMade: FocusInTarget.LookNotMade?
+    /// why the name did not decide, when the refusal rests on that
+    public var shared: FocusInTarget.Shared?
     /// the element that held the focus when keys were sent without a judgement; its text is never written
     public var focused: TextLanded.Read?
     public var waitedMs = 0
@@ -138,9 +140,10 @@ extension FillSequence {
       var away = [("ok", "false"), ("error", q("focus_not_in_target")), ("focused", focusedObject(f)),
         ("tappedTakesText", "\(takes)")]
       if !tappedSeen { away.append(("tappedSeen", "false")) }
+      if a.shared != nil { away.append(("sharedName", "true")) }
       return object(away + [("waitedMs", "\(a.waitedMs)"), ("saw", q(
         "the keyboard focus is in \(f.type) \"\(f.identifier)\" at \(at) after "
-          + "\(secs(Double(a.waitedMs) / 1000)) s, not in what was tapped"))])
+          + "\(secs(Double(a.waitedMs) / 1000)) s, not in what was tapped" + (a.shared.map(sharedSaw) ?? "")))])
     case .focusNotSeen(let notMade):
       let waited = secs(Double(a.waitedMs) / 1000)
       let saw = notMade.map { "the keyboard focus could not be looked for (\($0.rawValue)) for \(waited) s" }
@@ -179,6 +182,13 @@ extension FillSequence {
     "the keys were sent without the keyboard focus seen in what was tapped: "
       + (a.lookNotMade.map { "it could not be looked for (\($0.rawValue))" }
         ?? "the look said \(a.focusJudged ?? "nothing")")
+  }
+
+  static func sharedSaw(_ s: FocusInTarget.Shared) -> String {
+    "; \(s.count) \(s.areFields ? "fields" : "elements") carry the name that was tapped, "
+      + (s.hasPlace
+        ? "so the place of the tap decides and the focused field does not hold it"
+        : "and the request sent no place, so nothing tells them apart")
   }
 
   /// The focused element's identifier, type and frame; never its text.

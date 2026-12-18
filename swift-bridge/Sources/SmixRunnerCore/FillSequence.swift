@@ -160,6 +160,7 @@ public enum FillSequence {
         a.waitedMs = Int(((s.now() - began) * 1000).rounded())
         switch l.seen {
         case .elsewhere(let takes):
+          a.shared = l.shared
           a.kind = .focusNotInTarget(focused: l.read, tappedTakesText: takes, tappedSeen: true)
         case .tappedNotSeen:
           a.kind = .focusNotInTarget(focused: l.read, tappedTakesText: false, tappedSeen: false)

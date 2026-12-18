@@ -37,6 +37,34 @@ public enum FocusInTarget {
     }
   }
 
+  /// How much of the app's snapshot the count of who has the name is over.
+  public enum Counted: Equatable, Sendable {
+    /// every node was read and one held the focus
+    case full
+    case partial(Why)
+
+    public enum Why: String, Sendable {
+      /// a node did not cast and the rest was not read
+      case early
+      case noFocus
+      case failed
+    }
+  }
+
+  /// A name that more than one element has, which nothing told apart.
+  public struct Shared: Equatable, Sendable {
+    public var count: Int
+    /// `count` is of text-taking elements; false: of elements that carry the name
+    public var areFields: Bool
+    /// the request said where the tap went
+    public var hasPlace: Bool
+    public init(count: Int, areFields: Bool, hasPlace: Bool) {
+      self.count = count
+      self.areFields = areFields
+      self.hasPlace = hasPlace
+    }
+  }
+
   /// `readByQuery`: `read` came from the query for the focused element, not
   /// from the app's snapshot. `read.present` is false for `noFocusSeen`.
   public struct Look: Equatable, Sendable {
@@ -44,11 +72,20 @@ public enum FocusInTarget {
     public var read: TextLanded.Read
     public var readByQuery: Bool
     public var notMade: LookNotMade? = nil
-    public init(seen: Seen, read: TextLanded.Read, readByQuery: Bool, notMade: LookNotMade? = nil) {
+    /// nil: the look took no snapshot of the app
+    public var counted: Counted?
+    /// set when the focus is `elsewhere` because the name did not decide
+    public var shared: Shared?
+    public init(
+      seen: Seen, read: TextLanded.Read, readByQuery: Bool, notMade: LookNotMade? = nil,
+      counted: Counted? = nil, shared: Shared? = nil
+    ) {
       self.seen = seen
       self.read = read
       self.readByQuery = readByQuery
       self.notMade = notMade
+      self.counted = counted
+      self.shared = shared
     }
   }
 
@@ -77,15 +114,24 @@ public enum FocusInTarget {
   }
 
   /// The runner-log line of a look that was made: its time, whether it read
-  /// by the query or the snapshot, and its word; nil for one that ended
-  /// before any element was read.
-  public static func madeLine(ms: UInt32, _ look: Look) -> String? {
+  /// by the query or the snapshot, its word, and of the app's snapshot its
+  /// time with its walk (part of `ms`) and how much of it was counted; nil for
+  /// a look that ended before any element was read.
+  public static func madeLine(ms: UInt32, snapMs: UInt32?, _ look: Look) -> String? {
     switch look.notMade {
     case .appNotInFront, .guardCaught, .snapshotFailed: return nil
     case .rootSnapshotFailed, .nodeDidNotCast, .snapshotLostFocus, nil: break
     }
     return "smix-runner: fill-focus-look ms=\(ms) by=\(look.readByQuery ? "query" : "snapshot") "
-      + "seen=\(look.seen.word)"
+      + "seen=\(look.seen.word) snapMs=\(snapMs.map(String.init) ?? "-") \(countWords(look.counted))"
+  }
+
+  private static func countWords(_ counted: Counted?) -> String {
+    switch counted {
+    case nil: return "count=- why=-"
+    case .full: return "count=full why=-"
+    case .partial(let why): return "count=partial why=\(why.rawValue)"
+    }
   }
 
   /// How a node of a snapshot is read. The UITests side supplies the real one.
@@ -135,37 +181,58 @@ public enum FocusInTarget {
     return label() == want
   }
 
-  /// One depth-first walk of `root`, a node before its children. `at` is the
-  /// tapped point in the app's points, compared only after a walk that found
-  /// no node carrying the name.
+  /// One depth-first walk of the whole of `root`. `at` is the tapped point in
+  /// the app's points, compared when no node carries the name and when more
+  /// than one does, since a name that two share decides nothing.
   public static func look(in root: AnyObject, tapped: Tapped, at: [Double]? = nil, _ r: Reader)
     -> Look
   {
-    var w = Walk(tapped: tapped, r: r)
-    _ = w.visit(root, ancestorCarries: false)
-    if w.didNotCast {
-      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast)
+    judged(Walk(of: root, tapped, r), at: at, r)
+  }
+
+  private static func judged(_ w: Walk, at: [Double]?, _ r: Reader) -> Look {
+    let counted = w.counted
+    // a focus found under the name before the walk stopped stands
+    if w.didNotCast && !w.under {
+      return Look(
+        seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .nodeDidNotCast,
+        counted: counted)
     }
-    guard let focused = w.focused else {
-      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false)
+    guard let (frame, read) = w.focusedRead() else {
+      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, counted: counted)
     }
-    let frame = r.frame(focused)
-    // the read keeps no label, so the focused node's label is not asked for it
-    let read = TextLanded.Read.of(
-      TextLanded.RawField(
-        typeNumber: r.typeNumber(focused), identifier: w.focusedIdentifier, label: "",
-        frame: frame, value: r.value(focused), placeholder: r.placeholder(focused),
-        valueNotString: r.valueNotString(focused)))
-    if w.under { return Look(seen: .inTarget, read: read, readByQuery: false) }
-    if w.carriers.isEmpty {
-      let seen: Seen = at.map { holds(frame, $0) } == true ? .inBox : .tappedNotSeen
-      return Look(seen: seen, read: read, readByQuery: false)
+    if w.fields >= 2 { return byPlace(w, frame: frame, read, readByQuery: false, at: at) }
+    let seen: Seen
+    if w.under {
+      seen = .inTarget
+    } else if w.carriers.isEmpty {
+      seen = at.map { holds(frame, $0) } == true ? .inBox : .tappedNotSeen
+    } else if w.carriers.count >= 2 {
+      return byPlace(w, frame: frame, read, readByQuery: false, at: at)
+    } else if drawnInside(frame, r.frame(w.carriers[0])) {
+      seen = .inTarget
+    } else {
+      let type = TreeRoute.elementTypeName(r.typeNumber(w.carriers[0]))
+      seen = .elsewhere(tappedTakesText: takesText.contains(type))
     }
-    if w.carriers.contains(where: { drawnInside(frame, r.frame($0)) }) {
-      return Look(seen: .inTarget, read: read, readByQuery: false)
+    return Look(seen: seen, read: read, readByQuery: false, counted: counted)
+  }
+
+  /// The look where more than one element has the name: the focused element's
+  /// own frame holds the point that was tapped, or the focus is elsewhere.
+  private static func byPlace(
+    _ w: Walk, frame: [Double], _ read: TextLanded.Read, readByQuery: Bool, at: [Double]?
+  ) -> Look {
+    if at.map({ holds(frame, $0) }) == true {
+      return Look(seen: .inBox, read: read, readByQuery: readByQuery, counted: w.counted)
     }
-    let takes = w.carriers.contains { takesText.contains(TreeRoute.elementTypeName(r.typeNumber($0))) }
-    return Look(seen: .elsewhere(tappedTakesText: takes), read: read, readByQuery: false)
+    let areFields = w.fields >= 2
+    return Look(
+      seen: .elsewhere(tappedTakesText: w.fields > 0), read: read, readByQuery: readByQuery,
+      counted: w.counted,
+      shared: Shared(
+        count: areFields ? w.fields : w.carriers.count, areFields: areFields,
+        hasPlace: w.tapped.point != nil))
   }
 
   private struct Walk {
@@ -173,32 +240,68 @@ public enum FocusInTarget {
     let r: Reader
     var focused: AnyObject?
     var focusedIdentifier = ""
+    /// the focused node carries the name or lies under a node that does
     var under = false
     var carriers: [AnyObject] = []
+    /// the text-taking nodes that carry the name or lie under a node that
+    /// does, each with no text-taking node below it
+    var fields = 0
+    /// the walk ended at a node that does not cast, and the rest was not read
     var didNotCast = false
 
-    /// Returns true when the walk is over.
-    mutating func visit(_ node: AnyObject, ancestorCarries: Bool) -> Bool {
+    init(of root: AnyObject, _ tapped: Tapped, _ r: Reader) {
+      self.tapped = tapped
+      self.r = r
+      _ = visit(root, ancestorCarries: false)
+    }
+
+    var counted: Counted {
+      if didNotCast { return .partial(.early) }
+      return focused == nil ? .partial(.noFocus) : .full
+    }
+
+    /// The focused node's frame and its read; nil when the walk found none.
+    func focusedRead() -> (frame: [Double], read: TextLanded.Read)? {
+      guard let focused else { return nil }
+      let frame = r.frame(focused)
+      // the read keeps no label, so the focused node's label is not asked for it
+      return (
+        frame,
+        TextLanded.Read.of(
+          TextLanded.RawField(
+            typeNumber: r.typeNumber(focused), identifier: focusedIdentifier, label: "",
+            frame: frame, value: r.value(focused), placeholder: r.placeholder(focused),
+            valueNotString: r.valueNotString(focused)))
+      )
+    }
+
+    /// Whether the part of this subtree that lies under the name holds a node
+    /// that takes text: a type is read only there.
+    private mutating func visit(_ node: AnyObject, ancestorCarries: Bool) -> Bool {
       guard r.casts(node) else {
         didNotCast = true
-        return true
+        return false
       }
       let isFocused = focused == nil && r.hasKeyboardFocus(node)
       let id = r.identifier(node)
       let carriesIt = FocusInTarget.carries(identifier: id, label: r.label(node), tapped)
       if carriesIt { carriers.append(node) }
+      let named = carriesIt || ancestorCarries
       if isFocused {
         focused = node
         focusedIdentifier = id
-        if carriesIt || ancestorCarries {
-          under = true
-          return true
-        }
+        under = named
       }
+      var holdsText = false
       for kid in r.children(node) {
-        if visit(kid, ancestorCarries: ancestorCarries || carriesIt) { return true }
+        if visit(kid, ancestorCarries: named) { holdsText = true }
+        if didNotCast { break }
       }
-      return false
+      if named, !holdsText, takesText.contains(TreeRoute.elementTypeName(r.typeNumber(node))) {
+        fields += 1
+        holdsText = true
+      }
+      return holdsText
     }
   }
 
@@ -257,10 +360,12 @@ public enum FocusInTarget {
     }
   }
 
-  /// The look by query. The focused element is read once; when it carries
-  /// the name itself, or the host sent a place and no name, it is judged and
-  /// read from that one read. Otherwise the judgement and the read both come
-  /// from one snapshot of the app. `at`: the tapped point in the app's points.
+  /// The look by query. The focused element is read once; when the host sent
+  /// a place and no name it is judged and read from that one read. A name is
+  /// judged in one snapshot of the app. Where the focused element carries the
+  /// name itself, the snapshot only counts who else does and says whether the
+  /// focus has moved: one that could not be read leaves the query's answer.
+  /// `at`: the tapped point in the app's points.
   public static func lookByQuery(tapped: Tapped, at: [Double]?, _ q: Queries, _ r: Reader) -> Look {
     let raw: TextLanded.RawField
     switch q.focused() {
@@ -269,21 +374,38 @@ public enum FocusInTarget {
     case .read(let field): raw = field
     }
     let read = TextLanded.Read.of(raw)
-    if carries(identifier: raw.identifier, label: raw.label, tapped) {
-      return Look(seen: .inTarget, read: read, readByQuery: true)
-    }
     if !tapped.named {
       let seen: Seen = at.map { holds(raw.frame, $0) } == true
         ? .inBox : .elsewhere(tappedTakesText: false)
       return Look(seen: seen, read: read, readByQuery: true)
     }
-    guard let root = q.root() else {
-      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed)
+    let w = q.root().map { Walk(of: $0, tapped, r) }
+    if carries(identifier: raw.identifier, label: raw.label, tapped) {
+      return carried(w, at: at, raw, read, r)
     }
-    let l = look(in: root, tapped: tapped, at: at, r)
-    if l.seen == .noFocusSeen && l.notMade == nil {
-      return Look(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .snapshotLostFocus)
+    guard let w else {
+      return Look(
+        seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed,
+        counted: .partial(.failed))
     }
+    var l = judged(w, at: at, r)
+    if l.seen == .noFocusSeen && l.notMade == nil { l.notMade = .snapshotLostFocus }
     return l
+  }
+
+  /// The look whose focused element carries the name by the query's read
+  /// `raw`; `w` is nil when the app's snapshot failed.
+  private static func carried(
+    _ w: Walk?, at: [Double]?, _ raw: TextLanded.RawField, _ read: TextLanded.Read, _ r: Reader
+  ) -> Look {
+    if let w, w.fields >= 2 {
+      if let (frame, seen) = w.focusedRead() {
+        return byPlace(w, frame: frame, seen, readByQuery: false, at: at)
+      }
+      return byPlace(w, frame: raw.frame, read, readByQuery: true, at: at)
+    }
+    if let w, w.counted == .full { return judged(w, at: at, r) }
+    return Look(
+      seen: .inTarget, read: read, readByQuery: true, counted: w?.counted ?? .partial(.failed))
   }
 }

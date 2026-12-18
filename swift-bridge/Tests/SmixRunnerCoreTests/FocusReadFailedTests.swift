@@ -73,7 +73,7 @@ final class FocusReadFailedTests: XCTestCase {
 
   func testTheLogSaysOnceThatTheLookWasNotMade() {
     func lines(_ l: FocusInTarget.Look) -> [String] {
-      [FocusInTarget.madeLine(ms: 12, l), FocusInTarget.notMadeLine(l)].compactMap { $0 }
+      [FocusInTarget.madeLine(ms: 12, snapMs: nil, l), FocusInTarget.notMadeLine(l)].compactMap { $0 }
     }
     var roots = 0
     let failed = look(.readFailed) { roots += 1 }
@@ -81,7 +81,8 @@ final class FocusReadFailedTests: XCTestCase {
     XCTAssertEqual(
       lines(failed), ["smix-runner: fill-focus-look not made (snapshot failed): answered noFocusSeen"])
     XCTAssertEqual(
-      lines(look(.notFound) { roots += 1 }), ["smix-runner: fill-focus-look ms=12 by=query seen=noFocusSeen"])
+      lines(look(.notFound) { roots += 1 }),
+      ["smix-runner: fill-focus-look ms=12 by=query seen=noFocusSeen snapMs=- count=- why=-"])
     XCTAssertEqual(roots, 0)
   }
 }

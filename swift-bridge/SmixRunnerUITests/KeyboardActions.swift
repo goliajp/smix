@@ -333,8 +333,8 @@ let smixSnapshotReader = FocusInTarget.Reader(
   casts: { $0 is XCUIElementSnapshot },
   valueNotString: { smixNotAString(($0 as? XCUIElementSnapshot)?.value) })
 
-/// Where the keyboard focus is relative to what the host tapped, the app's
-/// snapshot read only when the focused element does not carry the name.
+/// Where the keyboard focus is relative to what the host tapped. The app's
+/// snapshot is read when the host sent a name and an element holds the focus.
 /// Each look says on the runner's log what it took and saw, or that it was not made.
 func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) async
   -> FocusInTarget.Look
@@ -343,10 +343,15 @@ func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) as
   let inFront = await SmixRunnerServer.onMain { app.state == .runningForeground }
   var look = FocusInTarget.notMade(.appNotInFront)
   let t0 = DispatchTime.now()
+  var snapMs: UInt32?
   if inFront {
+    var snapBegan: DispatchTime?
     let queries = FocusInTarget.Queries(
       focused: { smixFocusedRawField(app) },
-      root: { (try? app.snapshot()).map { $0 as AnyObject } })
+      root: {
+        snapBegan = DispatchTime.now()
+        return (try? app.snapshot()).map { $0 as AnyObject }
+      })
     look = smixGuarded("fill-focus-look") {
       let at = tapped.point.flatMap { p -> [Double]? in
         let f = smixAppFrame(app)
@@ -354,9 +359,11 @@ func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) as
       }
       return FocusInTarget.lookByQuery(tapped: tapped, at: at, queries, smixSnapshotReader)
     } ?? FocusInTarget.notMade(.guardCaught)
+    // the walk of the snapshot is the last thing a look does
+    snapMs = snapBegan.map { SmixRunnerServer.msBetween($0, DispatchTime.now()) }
   }
   let ms = SmixRunnerServer.msBetween(t0, DispatchTime.now())
-  for line in [FocusInTarget.madeLine(ms: ms, look), FocusInTarget.notMadeLine(look)].compactMap({ $0 }) {
+  for line in [FocusInTarget.madeLine(ms: ms, snapMs: snapMs, look), FocusInTarget.notMadeLine(look)].compactMap({ $0 }) {
     FileHandle.standardError.write(Data((line + "\n").utf8))
   }
   return look
