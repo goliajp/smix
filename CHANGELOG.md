@@ -220,7 +220,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
-  ASCII; drop the flag in either case.
+  ASCII; drop the flag in either case. A fill that names a field may
+  already have emptied it then, and the failure says so.
   `InputDispatchMode::Auto` is removed, and both runners answer an unknown
   `Input-Dispatch-Mode` value `400` naming `a11y` and `key-events`.
 
@@ -1045,9 +1046,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the place itself passes `PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`; the place forms
   of a flow and of `App` always pass `false`.
 - **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
-  key when the focus is not seen in the target.** `tapped` takes a
-  `point`; the refusals are `focus_not_in_target`, which can carry
-  `tappedSeen: false`, and the new `focus_not_seen`. A selector that
+  key when the focus is not seen in the target.** `tapped` names the
+  target by `identifier`, `label` or `point`; the refusals are
+  `focus_not_in_target`, which can carry `tappedSeen: false`, and
+  `focus_not_seen`. A selector that
   names a field is taken as the target of the request. A named field that
   matched and could not be read answers `field_not_read`. The three
   routes read `Input-Dispatch-Mode` on each request; with `key-events`
@@ -1123,8 +1125,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tapped; on Android the field may already have been emptied.
   `App::clear` is refused with `ELEMENT_NOT_FOUND` and deletes nothing
   when the runner does not see the focus in the element it tapped.
-  A fill whose focus is already where the tap went adds no request or
-  wait to judge focus.
+  A fill of a field with an identifier or a label whose focus is already
+  where the tap went adds no request or wait to judge focus.
 - **A clear that leaves text repeats once.** The Android `/clear-text`
   route can take 21 s, up from 19 s.
 

@@ -367,8 +367,9 @@ already have: `tapOn` it, then the scalar form.
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not
   verified, `focusJudged` says what the look saw, and a warning says that
-  text the field already held may remain. On Android the flag changes how
-  the characters are sent and nothing else.
+  text the field already held may remain. On Android the characters are
+  then sent only as key events: text past plain ASCII and `method:
+  setText` are refused, and whether the focus is checked does not change.
 - iOS: a field that shows no focus can also be tapped and then typed into
   by `inputText` with no selector, while a keyboard is up. This types after
   what the field holds and clears nothing. On Android there is no such way:

@@ -171,7 +171,8 @@ pub(crate) struct RunArgs {
     /// text may remain, and the result is then not verified. A hidden
     /// `<TextInput>` the a11y tree cannot see: on iOS tap it, then type
     /// with no selector. On Android the flag changes only how the
-    /// characters are sent.
+    /// characters are sent: text past plain ASCII and `method: setText`
+    /// are refused.
     #[arg(long = "force-key-events", default_value_t = false)]
     pub(crate) force_key_events: bool,
     /// Longest a tap, double tap or long press waits for its target

@@ -996,7 +996,9 @@ runners answer an unknown value `400`).
 On Android, the tap point and the bounds used to check focus come from
 the same tree read that found the field, and `--force-key-events` refuses
 an `inputText` step with `method: setText`, and any text that is not plain
-ASCII, with `400` and enters nothing; drop the flag in either case.
+ASCII, with `400` and enters nothing; drop the flag in either case. A fill
+that names a field may already have emptied it then, and the failure says
+so.
 
 On both platforms a fill that names a field is refused with
 `ELEMENT_NOT_FOUND` when the runner does not see the keyboard focus in
