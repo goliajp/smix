@@ -988,8 +988,10 @@ or tap it and type with the scalar `inputText: "…"`.
 `smix run --force-key-events` no longer skips the look: a named field that
 is not on screen fails as `ELEMENT_NOT_FOUND` with nothing typed, on Android
 for any selector and on iOS for a plain `text:` one, where the text went to
-whatever held focus; tap the hidden field and type with `inputText: "…"`
-instead, and send `Input-Dispatch-Mode` as `a11y` or `key-events` only
+whatever held focus. On iOS, tap the hidden field and, while a keyboard is
+up, type with the scalar `inputText: "…"` instead; on Android the scalar
+form still needs a focused field that takes text. Send
+`Input-Dispatch-Mode` as `a11y` or `key-events` only
 (`InputDispatchMode::Auto` is gone, and both runners answer an unknown value
 `400`).
 On Android, the tap point and the bounds used to check focus come from
@@ -1000,33 +1002,55 @@ enters nothing, where it set such text on the field; drop the flag for such
 text.
 
 On both platforms a fill that names a field is refused with
-`ELEMENT_NOT_FOUND` when the runner sees the keyboard focus outside the
-tapped element for 6 s, and no key goes to the field the focus is in.
-On Android that holds for an element smix names to the runner by its
-identifier, label or words. On iOS that is before any key. An Android
+`ELEMENT_NOT_FOUND` when the runner does not see the keyboard focus in
+the tapped element; it looks for up to 6 s (see the next section). On iOS that is
+before any key. An Android
 fill sends its clear as a request of its own first; when the refusal
 comes at the typing, after that clear, the failure says what the clear
-did to the field. On Android a named fill or clear is also refused when
-no field holds the focus, with `--force-key-events` too, and nothing
-more is sent; a fill whose clear went out first says what that clear
-did. Either refusal is `ELEMENT_NOT_FOUND`.
+did to the field.
 On Android, `fill`, `fill --set-text`, flow `inputText` and `setText`,
 and `clear` now prefer an input field among the selector matches. In 26 a heading or
 label that shared the field's words could be tapped first.
 
 `App::clear(selector)` returned `Ok(())` in 26 after emptying whichever
 field held keyboard focus. In 27 it returns `Err` with code
-`ELEMENT_NOT_FOUND` and deletes nothing when the runner sees focus
-outside the matched element for 6 s (on Android, an element smix names
-to the runner by its identifier, label or words). Name the field
+`ELEMENT_NOT_FOUND` and deletes nothing when the runner does not see
+the focus in the matched element for 6 s. Name the field
 itself. On iOS,
 clear also fails when the field still holds text after its 2 s read
 bound.
 
 Swift, Kotlin and TypeScript `fill` now throw `ELEMENT_NOT_FOUND` and
-type nothing when the runner sees focus outside the element they tapped
-for 6 s. In 26 they typed into whichever field held keyboard focus.
+type nothing when the runner does not see the focus in the element they
+tapped. In 26 they typed into whichever field held keyboard focus.
 All three take optional `reads` and `secret`.
+
+### Fills that typed without a focus
+
+In 26 a named fill or clear tapped the field and sent its keys to
+whichever field then held the keyboard focus, or to none. In 27 the
+runner sends them only once it has seen the focus in the field it
+tapped; when the focus is elsewhere, or no element holds it, the fill or
+clear fails with `ELEMENT_NOT_FOUND` and no keys are sent in that
+request. The runner looks for the focus in the tapped field for up to
+6 s. An iOS fill first allows 2 s for any focus or keyboard to appear, and
+stops there when neither does. The message says where the focus was, or that no element
+held it. A step that passed in 26 because the keys reached the right
+field without the focus being seen there can fail here.
+
+Fix the step the way the message says: name the input field itself, or
+wait for the screen to settle before the fill. On iOS, a field whose
+focus the accessibility tree cannot report can be filled with
+`--force-key-events` (`forceKeyEvents` in `smix_fill`,
+`with_force_key_events(true)` in Rust). The runner then looks once and,
+when it does not see the focus in the field, sends 4 delete keys and the
+text anyway. The result is not verified, and text the field already held
+may remain: 4 delete keys do not empty a longer field. On Android the
+flag does not change this. On iOS, a field that shows no focus can also
+be tapped and then typed into by `inputText: "…"` with no selector, while
+a keyboard is up: this types after what the field holds and clears
+nothing. On Android, typing with no selector needs a focused field that
+takes text too.
 
 ### Typing steps fail when the field reads other text
 

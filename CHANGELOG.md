@@ -207,14 +207,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the deadline without a touch. The banner disappearing no longer counts
   as success. Use the YAML `tapOn` step to tap a visible banner by title.
 
-- **`--force-key-events` changes how the characters are sent, never which
-  field they go to.** A named field is looked for and tapped first in both
+- **`--force-key-events` never changes which field is looked for and
+  tapped.** A named field is looked for and tapped first in both
   modes, and one the screen does not hold fails as `ELEMENT_NOT_FOUND`
   with nothing typed; the flag made Android skip that look for every
   selector, and iOS for a plain `text:` one, and type into whatever held
-  focus. To type into a field the tree cannot address, tap it and use the
-  scalar `inputText: "…"`. On Android, the tap point and field bounds
-  come from the tree read that found the field. The Android runner now reads
+  focus. On iOS the flag still sends the keys when the runner does not
+  see the focus in the tapped field, and the result is then not verified
+  (below). On iOS a field that shows no focus can also be tapped and,
+  while a keyboard is up, typed into by the scalar `inputText: "…"`: this
+  types after what the field holds and clears nothing. On Android the
+  scalar form needs a focused field that takes text, and the tap point and
+  field bounds come from the tree read that found the field. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
@@ -1006,27 +1010,50 @@ All notable changes to the `smix` workspace are documented here. The format foll
   field holds, tap and call the new `inputText`. A `NodeDriver` of your own
   needs the new method `fill`.
 
-- **On Android a named fill or clear sends nothing to a field that holds
-  the focus outside what was tapped, when smix can name the tapped
-  element to the runner.** smix names it by its identifier, label or
-  words. The runner then clears and types only in a focused field that
-  is that element, under it or drawn inside it, or, when no element on
-  the screen carries those any more, in a focused field inside the
-  bounds it was tapped at. With the focus in another field, `fill`,
-  `clear`, flow `inputText` and `setText`, the Rust SDK's `fill` and
-  `clear`, and Swift, Kotlin and TypeScript `fill` fail with
-  `ELEMENT_NOT_FOUND` and send nothing to that field. With no field
-  holding the focus, a named fill or clear stops and nothing more is
-  sent: it fails with `ELEMENT_NOT_FOUND`, whether the clear or the
-  typing after it was refused, and a fill whose clear went through says
-  what the clear did to the field. `--force-key-events` does not change
-  either refusal. Before, `/clear-text` sent 64
-  delete keys when it found no focused field, and typing went on when no
-  element on the screen carried what was tapped. Each set and each batch
-  of delete keys goes out only while the field still holds the focus,
-  and a clear that lost it answers `focus_left` and sends nothing more.
-  A runner older than this smix that answers `tappedNotSeen` and goes on
-  is read as not verified, and the reason says to bring it up again.
+- **A named fill or clear types or deletes only when the runner saw the
+  keyboard focus in the field it tapped, on both platforms.** smix tells
+  the runner what it tapped: its identifier and label, with the point it
+  touched on iOS and the element's words and bounds on Android. The
+  runner clears and types only in a focused field that is that element,
+  under it or drawn inside it, or, when no element carries those any
+  more, at the place it was tapped: on iOS a focused element whose frame
+  holds the point, on Android a focused field inside the bounds. Every
+  other look is made again for up to 6 s, and then `fill`, `clear`, flow
+  `inputText` and `setText`, the Rust SDK's `fill` and `clear`, and
+  Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with
+  nothing sent in that request. An iOS fill first allows 2 s for any
+  focus or keyboard to appear, and stops there when neither does. On
+  Android a field needs a focused node
+  that takes text; a fill fails with `ELEMENT_NOT_FOUND` whether the clear
+  or the typing after it was refused, and one whose clear went through
+  says what the clear did to the field. Before, an iOS fill or clear that
+  saw no focused element, or did not find the tapped element after the
+  tap, sent its keys to whichever field held the focus, and one of an
+  element with no name sent them without looking; Android's
+  `/clear-text` sent 64 delete keys when it found no focused field, and
+  Android typing went on when no element on the screen carried what was
+  tapped, or when smix sent only bounds and nothing that takes text lay
+  inside them. Each Android set and each batch of delete keys goes out
+  only while the field still holds the focus, and a clear that lost it
+  answers `focus_left` and sends nothing more. On iOS
+  `--force-key-events` sends the keys anyway after one look: the result
+  is then not verified, and text the field already held may remain. On
+  Android the flag does not change the refusal. A runner older than this
+  smix that answers `noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField`
+  and goes on, or says nothing of the focus, is read as not verified,
+  and the reason says to bring it up again.
+- **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
+  key when the focus is not seen in the target.** `tapped` takes a
+  `point`; the refusals are `focus_not_in_target`, which can carry
+  `tappedSeen: false`, and the new `focus_not_seen`. A selector that
+  names a field is taken as the target of the request. A named field that
+  matched and could not be read answers `field_not_read`. The three
+  routes read `Input-Dispatch-Mode` on each request; with `key-events`
+  and a look that does not see the focus in the target, the answer is
+  `unread` with `unreadBecause: "focus_not_judged"` and the look's
+  `focusJudged`, which can be the new `elsewhere`. The Android runner no
+  longer answers `boxHoldsNoField`. No answer carries
+  `focusJudged: "tappedNotSent"` any more.
 - **For the library crates: `HttpRunnerClient::input_text_at` and
   `clear_text_at` are gone.** They named a field by a point that no
   runner reads. Use `input_text_in` and `clear_text_in`, which name it by
@@ -1087,17 +1114,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   matches**, as on iOS. A heading with the field's words could be
   tapped before. On both platforms, `fill`, `fill --set-text`,
   `inputText` and `setText` fail with `ELEMENT_NOT_FOUND` if the runner
-  sees focus outside what they tapped for 6 s, and no key goes to the
-  field the focus is in; on Android that holds for an element smix names
-  to the runner by its identifier, label or words. On iOS that is before any key; an Android fill
-  sends its clear first, and one refused after it says what the clear
+  does not see the focus in what they tapped after looking for up to 6 s,
+  and nothing is sent in that request. On iOS that is before any key; an
+  Android fill sends its clear first, and one refused after it says what the clear
   did to the field.
   Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`
-  and type nothing when the runner still saw focus outside what they
+  and type nothing when the runner did not see the focus in what they
   tapped; on Android the field may already have been emptied.
   `App::clear` is refused with `ELEMENT_NOT_FOUND` and deletes nothing
-  when focus stays outside the element it tapped (on Android, an element
-  smix names to the runner). Before, it emptied whichever field held
+  when the runner does not see the focus in the element it tapped.
+  Before, it emptied whichever field held
   focus. A fill whose focus is already where the tap went adds no
   request or wait to judge focus.
 - **A clear that leaves text repeats once.** The Android `/clear-text`
@@ -1797,11 +1823,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **Key events can be asked for one fill or clear.** `smix fill
   --force-key-events` and `smix clear --force-key-events`, `forceKeyEvents`
   in `smix_fill`, `App::clear_with` and the new `TypedAsk::key_events` in
-  Rust send that one request in key-events mode. On iOS the keys are then
-  sent without the runner looking for the focus: they can go to another
-  field, and text the field already held may remain. On Android the flag
-  changes how the characters are sent and not whether the focus is
-  checked.
+  Rust send that one request in key-events mode. On iOS the runner then
+  looks for the focus once and, when it does not see it in the field,
+  sends the keys anyway: 4 delete keys when it clears, then the text, to
+  whichever element holds the focus. The result is then not verified
+  (`focus_not_judged`, with `focusJudged` saying what the look saw) and
+  its warning says that text the field already held may remain. On
+  Android the flag changes how the characters are sent and not whether
+  the focus is checked.
 - **A fill can specify the value the field should read.** Use
   `--reads` or `--reads-env` in the CLI, `reads` or `readsSecret`
   in a flow, and `reads` and `secret` in `smix_fill` and the SDKs.
@@ -2212,10 +2241,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that matched only an element that takes no text could type into
   whichever field had focus. Android clear could tap a heading with
   the field's words and clear whatever held focus. When the runner sees
-  no focus to judge, an iOS fill with a keyboard up and an iOS clear still
-  send their keys, to whichever field holds the focus, and the result is
-  not `verified: true`. On Android nothing more is sent then; a fill
-  whose clear went out first says what that clear did.
+  no focus in the tapped field, a fill or clear sends nothing more on
+  either platform; an Android fill whose clear went out first says what
+  that clear did.
 - **Long Android typing stops once the field has lost the focus.** Text
   longer than one chunk of 32 characters is typed chunk by chunk, and a
   field read without the focus after a chunk stops the typing with

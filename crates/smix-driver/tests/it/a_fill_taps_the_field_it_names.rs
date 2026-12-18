@@ -1,7 +1,7 @@
 //! Which element an iOS fill taps for focus before it types.
 //!
-//! The key-events mode taps the field the same way: it changes how the
-//! runner sends the characters, never which field they go to. Plain
+//! The key-events mode looks for and taps the same field; its keys can
+//! still go to another one, when the focus was not seen there. Plain
 //! `text:` under that mode once typed where focus was without looking.
 //!
 //! A heading and a field can carry the same words. The tap's resolver

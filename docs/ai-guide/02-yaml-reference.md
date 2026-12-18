@@ -375,11 +375,15 @@ A run's `failure.typed.read` gives the text on a mismatch, or
 result `lastReads` is at the top level and appears only when the field
 is still changing, with the older reading first. Read these keys. Do
 not take the value out of the message. In the typed reading,
-`focusJudged` is `in` or `inBox` when focus is where the tap went, or
-`noFocusSeen`, `tappedNotSeen` (both only on iOS), `boxHoldsNoField` or
-`tappedNotSent` when a named fill typed without that judgement. It is
-absent for a focused fill, and on iOS with `--force-key-events`. An older runner can also
-leave the key out.
+`focusJudged` is `in` or `inBox` when focus is where the tap went. A
+named fill types only then, and otherwise fails the step. On iOS with
+`--force-key-events` it types anyway: the reading is then unread,
+`focusJudged` is what the runner's one look saw (`elsewhere`,
+`noFocusSeen` or `tappedNotSeen`), and text the field already held may
+remain. A runner older than this smix can answer `noFocusSeen`,
+`tappedNotSeen` or `boxHoldsNoField` after typing without that
+judgement, or leave the key out; the reading is then unread. The key is
+absent for a focused fill.
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 

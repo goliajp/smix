@@ -29,7 +29,7 @@ Every route accepts these OPTIONAL headers; absent = default behavior
 |---|---|
 | `App-Bundle-Id: <bundle>` | Per-request `XCUIApplication` rebind target. smix also uses it to ask a question: `GET /tree` with this header answers 200 when that app can be snapshotted and 500 `snapshot_unavailable` when it cannot, which is how `runner up` tells "the runner is answering" from "the app it was asked about is drivable". |
 | `App-Activate: true` | Runner calls `.activate()` on the resolved target before the operation (main-actor hop) |
-| `Input-Dispatch-Mode: a11y \| key-events` | How the characters are sent, never which field they go to (iOS `/fill`, Android `/input-text`). `a11y` (default); `key-events` sends them only as key events, for a field the tree cannot see. A value the runner does not know is answered `400 bad_request` naming the two; `auto` is gone. |
+| `Input-Dispatch-Mode: a11y \| key-events` | Read on each request by iOS `/fill`, `/clear` and `/input-text` and Android `/input-text`. `a11y` (default); `key-events` sends the characters only as key events, for a field the tree cannot see, and never changes which field is looked for. On iOS a request with a target (`tapped`, or a selector that names a field) then sends its keys even when the focus was not seen there, to whatever holds it; the answer is then `unread` with `unreadBecause: "focus_not_judged"` (see `/fill`). On Android it changes how the characters are sent and nothing else. A value the runner does not know is answered `400 bad_request` naming the two; `auto` is gone. |
 
 
 ## Routes
@@ -129,7 +129,7 @@ read it from a response, and do not OR-merge the two — a response has
 
 ### `POST /fill`
 
-Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
+Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typingFrequency?: 1..200, include?: IncludeScope, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string, point?: [nx, ny]}, focusBoundMs?: int (required with tapped) }`
 Header: `Input-Dispatch-Mode`
 Response, one of these bodies, all `200`:
 
@@ -137,15 +137,22 @@ Response, one of these bodies, all `200`:
 - `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
 - `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; `beforeLength` when the field had a value before the keys
 - `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`: the field held text before the clear, and the last read, `clearBoundMs` after the first clear ended, was of another element, of none, or of a field that gave no value and was not read so twice in a row as a text input; nothing was typed. A field whose identifier changes when it empties ends here
-- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, waitedMs, saw }`: nothing was cleared or typed
+- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, tappedSeen?: false, waitedMs, saw }`: an element held the keyboard focus outside the target for `focusBoundMs`; nothing was cleared or typed. `tappedSeen: false` says the runner found no element carrying what `tapped` names; the key is absent otherwise
+- `focus_not_seen` — `{ ok: false, error: "focus_not_seen", waitedMs, saw }`: no element held the keyboard focus, or the look for it could not be made, for `focusBoundMs`; `saw` says which. Nothing was cleared or typed
+- `unread` with `unreadBecause: "focus_not_judged"` — `{ ok: true, readOutcome: "unread", unreadBecause: "focus_not_judged", saw, focusJudged, focused?, typedLength, clears? }`: only with `Input-Dispatch-Mode: key-events`, below
+- `field_not_read` — `{ ok: false, error: "field_not_read", selector, saw }`: a selector that names a field matched one whose snapshot could not be taken, so it was not focused and nothing was sent
 
 After a clear, the same field is the one with the first read's identifier; without an identifier it is any focused element without one and of the same type, so two such fields are not told apart. On iOS 27.0 an emptied field gives no value; two such reads in a row of a text input are taken as empty. If the field kept text it did not give: a fill answers `matched` though nothing was typed when the kept text equals the text wanted, and a secure fill answers `matched` when only the lengths agree, so its content can be wrong.
 
 `readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000. `readIntervalMs` is a whole number from 1 to 1000 on `/fill`, `/clear` and `/input-text`; anything else is answered `400 { ok: false, error: "bad_request", reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000" }`.
 
-`tapped` names the element the caller tapped: the runner looks for the keyboard focus before any key. It types when the focus is in that element, under it or drawn inside it, and answers `focus_not_in_target`, before any key, when it saw the focus elsewhere for `focusBoundMs`. When it could not judge the focus (`noFocusSeen`, `tappedNotSeen`) it sends the keys unchecked, and they go to whichever field holds the focus when they arrive; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` says what was judged: `in` (the focus was in what was tapped), `noFocusSeen` (no element held the keyboard focus), `tappedNotSeen` (what was tapped was not in the runner's view of the screen); it is absent when the request carried no `tapped`. `tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`. A `tapped` that names neither key is answered with the reason `tapped names no identifier and no label`, and one with an empty `identifier` or `label` with `tapped.identifier is empty` or `tapped.label is empty`.
+`tapped` names the element the caller tapped, by its `identifier`, its `label`, the `point` the touch went to, or more than one of them: the runner looks for the keyboard focus before any key. It types only when a look says the focus is in that element, under it or drawn inside it (`in`), or, when no element carries the names sent or none were sent, in an element whose own frame holds `point` (`inBox`). Every other look is made again every `readIntervalMs` until `focusBoundMs` has passed, and the request is then refused before any key: `focus_not_in_target` when an element held the focus, `focus_not_seen` when none did or the look could not be made. With an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `point` is `[nx, ny]`, shares of the app's frame as `/tap-at-norm-coord` takes them. `focusJudged` says what the last look judged: `in`, `inBox`, `elsewhere` (another element held the focus), `noFocusSeen` (no element held it, or the look could not be made), `tappedNotSeen` (the original identifier or label was not found and the focused element's frame does not hold `point`). For `/fill` and `/clear`, a selector that names a field supplies the target when `tapped` is omitted. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
 
-POST /input-text on iOS types into the focused element without clearing and answers with the same bodies (no `stages`); it takes the same `reads`, `secret`, `readIntervalMs`, `readBoundMs`, `tapped` and `focusBoundMs`.
+With `Input-Dispatch-Mode: key-events` and a target, the runner looks once. `in` or `inBox`: everything is as without the header. Any other look: it sends the keys without reading a field (4 delete keys when it clears first, then the text), reads nothing after them, and answers `unread` with `unreadBecause: "focus_not_judged"`, `focusJudged` the look's word, `saw`, `clears: 1` when the delete keys went, and `focused` (identifier, type and frame; never its text) when an element held the focus. 4 delete keys are not the field's length: text the field already held may remain.
+
+`tapped` without `focusBoundMs` is answered `400 { ok: false, error: "bad_request", reason: "focusBoundMs is required with tapped" }`, and a `focusBoundMs` that is not a whole number 0 or more with the reason `focusBoundMs not a whole number of milliseconds, 0 or more`. A `tapped` that names none of its keys is answered with the reason `tapped names no identifier, no label and no point`, one with an empty `identifier` or `label` with `tapped.identifier is empty` or `tapped.label is empty`, and a `point` that is not two numbers from 0 to 1 with `tapped.point not two numbers from 0 to 1`.
+
+POST /input-text on iOS types into the focused element without clearing and answers with the same bodies (no `stages`); it takes the same `reads`, `secret`, `readIntervalMs`, `readBoundMs`, `tapped`, `focusBoundMs` and header, and with `tapped` types only as `/fill` does.
 
 `clearFirst` empties the field before typing, and is **true when
 absent** — typing appends, so a route named `fill` that did not clear
@@ -166,39 +173,52 @@ the question). Seeing neither, it looks again every 0.1 s until a look
 begun 2 s in still sees neither, then answers `404 { ok: false, error:
 "not_found", selector, saw }`, `saw` being what the looks found: `nothing
 took keyboard focus and no keyboard came up in 14 looks over 2.1 s`.
+With `tapped` this wait comes first, and the check of the target then
+has the whole of `focusBoundMs` to itself.
 
 A selector that names a field focuses the typable element it matches
-and types there. When nothing typable matches, the runner answers
-`404 { ok: false, error: "not_found", selector }` and types nothing; it
-does not focus some other field in its place. The host looks for a named
+and takes it as the target, as if it had been sent as `tapped`: its
+identifier, its label and the centre of its frame, with a `focusBoundMs`
+of 2000 when the request sent no `tapped`. When nothing typable matches,
+the runner answers `404 { ok: false, error: "not_found", selector }` and
+types nothing; it does not focus some other field in its place. The host looks for a named
 field in the tree and taps it before it sends `/fill` (when the words
 match a field and something else, such as a heading, the field), so the
-body it sends is `{ "selector": { "focused": true }, … }`, which the
-runner reads as `_focused_`, and a missing field fails on the host first.
+body it sends is `{ "selector": { "focused": true }, … }` with `tapped`
+naming what it tapped and where, and a missing field fails on the host first.
 
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
-a11y-focus lookup, and changes how the characters are sent, never where:
-a named field is looked for and tapped first in both modes, and one the
-screen does not hold fails as not found with nothing typed. On iOS the
-runner then types into the focus without asking the tree for evidence of
-it. Until 27 the mode made the host skip that look, on Android for every
-selector and on iOS for a plain `text:` one, and typed into whatever held
-focus; to reach a field the tree cannot address, tap it (or what sits over
-it) and type with no selector, the scalar `inputText: "…"`.
+a11y-focus lookup. It never changes which field is looked for and tapped:
+a named field is looked for first in both modes, and one the screen does
+not hold fails as not found with nothing typed. With `_focused_` and no
+`tapped` the runner then types without asking the tree for evidence of a
+focus; with a target it looks once, as above, and the keys go to whatever
+holds the focus when it is not seen there. Until 27 the mode made the host
+skip the look for the named field, on Android for every selector and on
+iOS for a plain `text:` one, and typed into whatever held focus. On iOS a
+field that shows no focus can also be tapped (or what sits over it) and,
+while a keyboard is up, typed into with no selector, the scalar
+`inputText: "…"`: this types after what the field holds and clears
+nothing. On Android, typing with no selector needs a focused field that
+takes text too.
 
 ### `POST /clear`
 
-Body: `{ selector: Selector | "_focused_", include?: IncludeScope, secret?: bool, readIntervalMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string}, focusBoundMs?: int (required with tapped) }`
+Body: `{ selector: Selector | "_focused_", include?: IncludeScope, secret?: bool, readIntervalMs?: int, clearBoundMs?: int, tapped?: {identifier?: string, label?: string, point?: [nx, ny]}, focusBoundMs?: int (required with tapped) }`
+Header: `Input-Dispatch-Mode`
 Response, one of these bodies, all `200`:
 
 - `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy, beforeLength, heldLength: 0, clears, focusJudged?, stages }`: the field was read empty; `clears` is the number of delete runs sent, 0 when it already read `""`. Empty is `""`, the placeholder's text, or, on a text input that gave text before the deletes, no value at two reads in a row. The last form rests on those two reads alone: a field that gives no value while it still holds text is reported cleared
 - `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause: "no_value" | "field_left" | "read_failed", saw, masked?, clears, beforeLength?, focusJudged? }`: the field was not read empty. `no_value`: it gave no value before the keys and 4 deletes were sent. `field_left`: no element held the focus. `read_failed`: when the bound passed the read was of another element, or of a field that gave no value and was not read so twice in a row as a text input. `masked` and `beforeLength` are present when the field gave a value before the clear
 - `field_not_empty` — as for `/fill`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`)
-- `focus_not_in_target` — as for `/fill`: nothing was deleted
+- `focus_not_in_target`, `focus_not_seen` — as for `/fill`: nothing was deleted
+- `unread` with `unreadBecause: "focus_not_judged"` — as for `/fill`, without `typedLength`
+- `field_not_read` — as for `/fill`
 
-`tapped` and `focusBoundMs` are what they are for `/fill`: the runner deletes when the keyboard focus is in what was tapped, under it or drawn inside it, and answers `focus_not_in_target`, before any delete key, when it saw the focus elsewhere for `focusBoundMs`. When it could not judge the focus it sends the delete keys unchecked, to whichever field holds the focus when they arrive; with an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `focusJudged` is written as for `/fill`.
+`tapped`, `focusBoundMs` and the header are what they are for `/fill`: the runner deletes only when a look says the keyboard focus is `in` or `inBox`, and otherwise answers `focus_not_in_target` or `focus_not_seen` at `focusBoundMs`, before any delete key. With `key-events` and a look that says neither, it sends 4 delete keys and answers `unread` / `focus_not_judged`. A selector that names a field supplies the target when `tapped` is omitted. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
 
-A selector that names a field clears the typable element it matches;
+A selector that names a field clears the typable element it matches,
+taken as the target as `/fill` takes it;
 when nothing typable matches, the runner answers `404 { ok: false,
 error: "not_found", selector }` and clears nothing. `_focused_` clears
 the field that holds focus.
@@ -294,8 +314,8 @@ named, inside it or drawn inside it, or, when no element on screen carries
 what `tapped` names, when it overlaps `focusRect`. Otherwise nothing is
 sent: no field that takes text holding the focus is `no_focused_field`, and
 any other focused field is `focus_not_in_target`. Without `tapped`, the
-focused field is cleared unless another field that takes text lies under
-`focusRect`.
+focused field is cleared only when it overlaps `focusRect`, or when no
+`focusRect` was sent; otherwise the answer is `focus_not_in_target`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -326,12 +346,13 @@ to a judgment about a focused field:
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
-| `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 
 A runner older than this one answered `tappedNotSeen` when no element on
 screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and went on with the focused field; this runner refuses
-there, and the host reads such an answer as not verified.
+`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
+that takes text lay under `focusRect`, and went on with the focused field
+in both cases; this runner refuses there with `focus_not_in_target`, and
+the host reads such an answer as not verified.
 
 This replaced fifty `/press-key delete` posts from the host — fifty
 sequential round trips over the adb forward, on every fill once fill
@@ -412,8 +433,8 @@ carries what `tapped` names, one that overlaps `focusRect`. Otherwise
 nothing is typed: no field that takes text holding the focus is answered
 500 `{ error: "no_focused_field", message, windows }`, and any other
 focused field `focus_not_in_target`. Without `tapped`, the focused field
-is typed into unless another field that takes text lies under
-`focusRect`.
+is typed into only when it overlaps `focusRect`, or when no `focusRect`
+was sent; otherwise the answer is `focus_not_in_target`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -444,12 +465,13 @@ to a judgment about a focused field:
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
-| `boxHoldsNoField` | no `tapped` was sent and nothing that takes text lies under `focusRect`: the focused field was taken as it is, unchecked |
 
 A runner older than this one answered `tappedNotSeen` when no element on
 screen carried what `tapped` named and nothing that takes text lay under
-`focusRect`, and went on with the focused field; this runner refuses
-there, and the host reads such an answer as not verified.
+`focusRect`, and `boxHoldsNoField` when no `tapped` was sent and nothing
+that takes text lay under `focusRect`, and went on with the focused field
+in both cases; this runner refuses there with `focus_not_in_target`, and
+the host reads such an answer as not verified.
 
 Types into the focused field (the one inside `focusRect` when given) and
 reads it back. With `Input-Dispatch-Mode: key-events` the characters go

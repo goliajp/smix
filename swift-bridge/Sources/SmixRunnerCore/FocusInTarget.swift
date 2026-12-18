@@ -52,7 +52,7 @@ public enum FocusInTarget {
     }
   }
 
-  /// Why a look could not be made. The fill never reads it: the runner's log line is built from it.
+  /// Why a look could not be made: the runner's log line and the `saw` of `focus_not_seen` name it.
   public enum LookNotMade: String, CaseIterable, Sendable {
     case appNotInFront = "app not in front"
     case snapshotFailed = "snapshot failed"

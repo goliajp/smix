@@ -74,8 +74,8 @@ public enum FillTargetPolicy {
   }
 
   /// The form of a request by its selector text. The dispatch mode is not
-  /// asked: it changes how the characters are sent, never where, so a named
-  /// field is looked for in every mode.
+  /// asked: it never changes which field is looked for, so a named field is
+  /// looked for in every mode.
   public static func form(_ selectorText: String) -> Form {
     namesAField(selectorText) ? .named : .focused
   }

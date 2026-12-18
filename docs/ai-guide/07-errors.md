@@ -132,20 +132,19 @@ A flow's fallback chain reports `chainHit` and its pass count in the
 [run report](05-cli.md#output-formats). A chain miss also says how long
 it was looked for.
 
-A named fill or clear also fails with this code if the runner found
-and tapped the target but saw keyboard focus outside it for 6 s (on
-Android, for a target the host names by its identifier, label or
-words). No typing or delete key goes to the field the focus is in; on
-Android a fill refused after its clear says what that clear did to the
-field. Check the focus named in the error and select the input field
-itself. On Android a named fill or clear also stops when no field holds
-the focus, with or without `--force-key-events`, and nothing more is
-sent. It fails with this code whether the clear or the typing after it
-was refused; when the clear went through, the failure says what it did
-to the field. On iOS the check needs a focus the
-runner can judge, and is not made with `--force-key-events`. Where it
-is not made, a fill or a clear still sends its keys, and they go to
-whichever field holds the focus when they arrive.
+A named fill or clear also fails with this code if the runner found and
+tapped the target and did not see the keyboard focus in it: the focus
+was in another field, or no element held it. The runner looks for the
+focus in the target for up to 6 s. An iOS fill first allows 2 s for any
+focus or keyboard to appear, and stops there when neither does. Nothing
+was sent in that request. Check the focus named in the error and select
+the input field itself. On Android a fill fails with this code whether
+the clear or the typing after it was refused; when the clear went
+through, the failure says what it did to the field. On iOS
+`--force-key-events` sends the keys anyway: the result is then not
+verified, and text the field already held may remain. On Android the
+flag does not change the check, and a field needs a focused node that
+takes text.
 
 **Common causes**:
 1. Typo in the testid/text
@@ -741,27 +740,32 @@ thing until you do, so the first occurrence is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
-On iOS, `inputText` into a field named by `id`, `label` or `role` taps the
-field and types into whatever then holds focus. The tap was delivered,
-and for the 2 s the runner looked no element held keyboard focus and no
-keyboard came up, so nothing was typed. The message ends with what the
-runner saw (`nothing took keyboard focus and no keyboard came up in 14
-looks over 2.1 s`) and the failure lists the elements on screen at that
-moment. On either platform the same message ends with where the focus
-was when the tapped element takes text and the runner saw the focus in
-another field for 6 s, and on Android with what the runner saw when a
-clear found no field that takes text holding the focus for 6 s; nothing
-was cleared or typed there.
+A fill or clear of a named field taps the field and then waits to see
+the keyboard focus in it. The tap was delivered and the focus did not
+follow. No keys were sent in the refused request. On Android, a fill may
+already have emptied the field in a separate clear request. The failure
+says what that clear did. The message ends with what the runner saw: on
+iOS, `nothing took keyboard focus and no keyboard came up in 14 looks
+over 2.1 s` when a fill saw neither for 2 s, and `no element held the
+keyboard focus for 6.0 s` when no element held the focus for the whole
+wait (`the keyboard focus could not be looked for (…)` when the look
+itself failed); on either platform, where the focus was when the tapped
+element takes text and the focus was in another field for 6 s; on
+Android, what the runner saw when no field that takes text held the
+focus for 6 s. The failure lists the elements on screen at that moment.
 
 **Fix**: look in that list for something over the field, or a field that
-is not editable yet; a screen still loading is worth one more run. A
-field whose focus the accessibility tree cannot report (a React Native
-hidden input) is typed into on iOS by the same named step with
+is not editable yet; a screen still loading is worth one more run. On
+iOS, a field whose focus the accessibility tree cannot report (a React
+Native hidden input) can be filled by the same named step with
 `--force-key-events`: the field is looked for and tapped as without the
-flag, and the characters then go as key events. On Android the flag does
-not change whether the focus is checked. A field the tree cannot
-address at all is tapped first and typed into with no selector on the
-typing step, `inputText: "…"`.
+flag, and when the runner does not see the focus in it the keys are sent
+anyway. The result is then not verified, and text the field already
+held may remain. On Android the flag does not change whether the focus
+is checked. On iOS such a field can also be tapped and, while a keyboard
+is up, typed into with no selector on the typing step, `inputText: "…"`:
+this types after what the field holds and clears nothing. On Android,
+typing with no selector needs a focused field that takes text too.
 
 ### "runner … refused: keyboard_did_not_close"
 

@@ -339,20 +339,25 @@ when the field is still changing and gives the two reads, older first.
 Read these keys. Do not take the value out of the message.
 
 `focusJudged` on the result is `in` or `inBox` when the focus was seen
-in the tapped element, under it, or drawn inside its bounds.
-`noFocusSeen`, `tappedNotSeen` and `tappedNotSent` mean a named fill
-typed without that judgement; with `noFocusSeen` or `tappedNotSeen` the
-result is not `verified: true`. The key is absent for
-a fill of the existing focus or under forced key-event dispatch. An
-older runner can also leave it out.
-If the runner sees focus outside the tapped element for 6 s, it
-refuses with `ELEMENT_NOT_FOUND` before typing.
+in the tapped element, under it, or drawn inside its bounds. If the
+runner does not see the focus there, it refuses with
+`ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
+for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
+to appear, and stops there when neither does. On Android a field needs a
+focused node that takes text. A runner older than this smix can answer
+`noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField` after typing without
+that judgement, or leave the key out; the result is then not
+`verified: true`. The key is absent for a fill of the existing focus.
 
 `forceKeyEvents: true` sends that one call's keys as key events, for a
-field whose focus the accessibility tree cannot report. The runner then
-does not look for the focus: the keys can go to another field, which
-the result then reads, and text the field already held may remain. The
-result has no `focusJudged`.
+field whose focus the accessibility tree cannot report. On iOS the keys
+are then sent even when the runner's one look does not see the focus in
+the field: 4 delete keys, then the text, to whichever element holds the
+focus, which can be another field. The result is then not
+`verified: true`, `focusJudged` is what the look saw (`elsewhere`,
+`noFocusSeen` or `tappedNotSeen`), nothing is read after the keys, and
+text the field already held may remain. On Android it changes how the
+characters are sent and nothing else.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

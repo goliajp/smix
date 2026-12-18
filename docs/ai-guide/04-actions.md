@@ -347,26 +347,25 @@ already have: `tapOn` it, then the scalar form.
   first field after a cold launch), so when it sees neither it looks
   again every 0.1 s for up to 2 s before the step fails as nothing to
   type into. Focus already there costs one look.
-- A named fill or clear waits when the runner sees keyboard focus outside
-  the tapped element, its descendants and its bounds (on Android, for an
-  element the host names, as the next point says). After 6 s it fails
-  with `ELEMENT_NOT_FOUND` and says where the focus was; no key went to
-  that field. On Android a fill whose clear went out before the refusal
-  says what that clear did to the field.
-- Android: for a tapped element the host names to it by the element's
-  identifier, label or words, the runner types or deletes only when it
-  sees the focus in that element, or, when no element on the screen
-  carries those any more, in a field inside the bounds it was tapped at.
-  A focus seen in another field fails the step, and nothing is sent to
-  that field. With no field holding the focus the step fails too, and
-  nothing more is sent; a fill whose clear went out first says what that
-  clear did to the field. Both hold with `--force-key-events` too.
-- iOS: when the runner sees no focused element while a keyboard is up,
-  or cannot find the tapped element after the tap, it still sends the
-  keys, and they go to whichever field holds the focus. The result is
-  then not `verified: true`, and `focusJudged` says why (`noFocusSeen`, `tappedNotSeen`). With
-  `--force-key-events` the runner does not look for the focus at all, and
-  the result has no `focusJudged`.
+- A fill or clear that names a field types or deletes only when the
+  runner saw the keyboard focus in the field it tapped: in the element,
+  inside it or drawn inside it, or, when the runner finds no element with
+  the element's identifier, label or (Android) words, in a field at the
+  place that was tapped. Otherwise it looks again for up to 6 s and then
+  fails with `ELEMENT_NOT_FOUND`, saying where the focus was or that no
+  element held it; nothing was sent in that request. On Android a field
+  needs a focused node that takes text, and a fill whose clear went out
+  before the refusal says what that clear did to the field.
+- iOS, `--force-key-events`: the runner looks for the focus once and, when
+  it does not see it in the field, sends the keys anyway: 4 delete keys
+  when the step clears first, then the text. The result is then not
+  verified, `focusJudged` says what the look saw, and a warning says that
+  text the field already held may remain. On Android the flag changes how
+  the characters are sent and nothing else.
+- iOS: a field that shows no focus can also be tapped and then typed into
+  by `inputText` with no selector, while a keyboard is up. This types after
+  what the field holds and clears nothing. On Android there is no such way:
+  `inputText` with no selector needs a focused field that takes text too.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -445,9 +444,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 The Rust SDK's `App::clear` clears a named field or the existing focus
 and returns what it read in `Cleared`. After tapping a named field it
-refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner keeps
-seeing focus elsewhere for 6 s (on Android, for an element the host names
-by its identifier, label or words). If the field still holds text after the
+refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner does
+not see the keyboard focus in it for 6 s. If the field still holds text after the
 clear's 2 s read bound, the clear fails.
 
 ### Hide keyboard

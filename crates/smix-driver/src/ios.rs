@@ -48,8 +48,9 @@ impl Driver for IosDriver {
     }
 
     /// Sends `Input-Dispatch-Mode: key-events` on every request: the
-    /// runner's `/fill` then types into the focus without asking the
-    /// tree for evidence of it.
+    /// runner's `/fill`, `/clear` and `/input-text` then look for the focus
+    /// in the target once and send the keys even when it is not there,
+    /// and the reading is unread.
     fn set_force_key_events(&mut self, force: bool) {
         if force {
             self.runner_mut()

@@ -71,9 +71,10 @@ pub trait Driver: Send + Sync {
     fn set_auto_activate(&mut self, _activate: bool) {}
 
     /// Send text input as key events. Wires as the
-    /// `Input-Dispatch-Mode: key-events` header, which changes how a
-    /// runner sends the characters and never which field they go to: a
-    /// named field is still looked for and tapped first. Default no-op.
+    /// `Input-Dispatch-Mode: key-events` header, which never changes which
+    /// field is looked for and tapped. On iOS the keys are then sent even
+    /// when the focus was not seen in that field, to whatever holds it, and
+    /// the reading is unread. Default no-op.
     fn set_force_key_events(&mut self, _force: bool) {}
 
     /// How a tap, double tap or long press waits for its target to stop
