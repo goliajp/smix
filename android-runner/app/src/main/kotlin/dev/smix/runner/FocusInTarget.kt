@@ -120,7 +120,8 @@ object FocusInTarget {
     fun decide(focusedAndAncestors: List<Node>, carriers: () -> Carriers, t: Tapped): Seen {
         val chainCarries = focusedAndAncestors.any { byIdentifier(it, t) || (t.identifier == null && byLabelOrWords(it, t)) }
         val all = carriers()
-        val fields = all.fields(t)
+        // a chain that carries the identifier goes by it, also when the walk could not fetch its window
+        val fields = if (focusedAndAncestors.any { byIdentifier(it, t) }) all.identifierFields else all.fields(t)
         if (fields >= 2) return Seen.Several(fields, Sharing.FIELDS)
         if (chainCarries) return Seen.In
         val cs = all.which(t)

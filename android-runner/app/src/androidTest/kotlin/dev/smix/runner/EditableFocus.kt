@@ -137,7 +137,9 @@ private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped): FocusInTarget.Ca
         tally.leave()
         node.recycle()
     }
-    for (window in instrumentation.automation.windows) walk(window.root)
+    val windows = instrumentation.automation.windows
+    if (windows.isEmpty()) tally.missed()
+    for (window in windows) walk(window.root)
     return tally.carriers()
 }
 

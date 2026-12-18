@@ -18,7 +18,11 @@ private const val WIDTH = 400
 private const val HEIGHT = 800
 
 class SharedNameTest {
-    private class El(val node: FocusInTarget.Node, vararg val kids: El)
+    /** Equal when the node is, as two reads of one accessibility node are. */
+    private class El(val node: FocusInTarget.Node, vararg val kids: El) {
+        override fun equals(other: Any?) = other is El && other.node == node
+        override fun hashCode() = node.hashCode()
+    }
 
     private fun field(res: String?, desc: String?, top: Int, bottom: Int, vararg kids: El) =
         El(FocusInTarget.nodeOf(res, desc, "typed so far", "android.widget.EditText", 0, top, 100, bottom, true), *kids)
@@ -31,9 +35,9 @@ class SharedNameTest {
         return at.kids.firstNotNullOfOrNull { pathTo(it, want) }?.let { it + at }
     }
 
-    /** What the route reads, over [windows]; null stands for a window that could not be fetched. */
     private class Asked(var walks: Int = 0, var boxes: Int = 0, var walked: FocusInTarget.Carriers? = null)
 
+    /** What the route reads, over [windows]; null stands for a window that could not be fetched. */
     private fun walk(t: Tapped, windows: List<El?>): FocusInTarget.Carriers {
         val tally = FocusTally(t)
         fun visit(e: El?) {
@@ -250,9 +254,22 @@ class SharedNameTest {
             assertEquals("inBox", look.judged)
             assertEquals(0 to 0, again.walks to again.boxes)
         }
+        // each look is handed another object for the same node
+        val reread = Asked()
+        assertEquals("inBox", look(windows, field("com.app:id/qty", null, 100, 150), t.copy(point = at(700)), accepted = accepted, asked = reread).judged)
+        assertEquals(0, reread.walks)
         val other = Asked()
         assertEquals(null, look(windows, b, t, accepted = accepted, asked = other).node)
         assertEquals(1, other.walks)
+    }
+
+    @Test
+    fun a_field_that_carries_the_identifier_is_not_counted_by_label_when_its_window_is_not_fetched() {
+        val t = Tapped("qty", "Quantity", null)
+        val focused = field("com.app:id/qty", null, 100, 150)
+        val others = root(field(null, "Quantity", 200, 250), field(null, "Quantity", 300, 350))
+        val chain = listOf(focused.node)
+        assertEquals(Seen.In, FocusInTarget.decide(chain, { walk(t, listOf(null, others)) }, t))
     }
 
     @Test
