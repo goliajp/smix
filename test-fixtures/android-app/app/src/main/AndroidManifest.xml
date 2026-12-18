@@ -41,6 +41,10 @@
             android:name=".MovingFormActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TwinFieldsActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".StickyService"
             android:exported="false" />
