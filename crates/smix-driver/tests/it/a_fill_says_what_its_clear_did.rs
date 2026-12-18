@@ -404,7 +404,7 @@ async fn a_place_kept_from_the_tap_is_a_target_like_any_other() {
 async fn a_refusal_says_whether_any_focus_was_seen_and_whether_the_target_was() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
-    let nothing = "no element held the keyboard focus for 6.0 s";
+    let nothing = "no element held the keyboard focus for 6 s";
     let not_seen =
         json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000, "saw": nothing});
     let mut gone = refused(true);

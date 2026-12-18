@@ -2262,8 +2262,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   whichever field had focus. Android clear could tap a heading with
   the field's words and clear whatever held focus. When the runner sees
   no focus in the tapped field, a fill or clear sends nothing more on
-  either platform; an Android fill whose clear went out first says what
-  that clear did.
+  either platform, unless iOS is given `--force-key-events`; an Android
+  fill whose clear went out first says what that clear did.
 - **Long Android typing stops once the field has lost the focus.** Text
   longer than one chunk of 32 characters is typed chunk by chunk, and a
   field read without the focus after a chunk stops the typing with

@@ -136,8 +136,8 @@ impl HttpRunnerClient {
     /// that type read it (`/fill`, `/clear` and `/input-text` on iOS,
     /// `/input-text` on Android):
     /// - `a11y` (default) — iOS types only once it saw the focus in the
-    ///   target, or, with no target, once the tree says something holds
-    ///   focus; Android types with `input text`, or sets text `input text`
+    ///   target; with no target, `/fill` first needs a focused element or a
+    ///   keyboard; Android types with `input text`, or sets text `input text`
     ///   cannot type on the field
     /// - `key-events` — the characters go only as key events: iOS looks for
     ///   the focus in a target once and sends the keys even when it is not

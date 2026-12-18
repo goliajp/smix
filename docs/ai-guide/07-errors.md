@@ -747,7 +747,7 @@ already have emptied the field in a separate clear request. The failure
 says what that clear did. The message ends with what the runner saw: on
 iOS, `nothing took keyboard focus and no keyboard came up in 14 looks
 over 2.1 s` when a fill saw neither for 2 s, and `no element held the
-keyboard focus for 6.0 s` when no element held the focus for the whole
+keyboard focus for 6 s` when no element held the focus for the whole
 wait (`the keyboard focus could not be looked for (…)` when the look
 itself failed); on either platform, where the focus was when the tapped
 element takes text and the focus was in another field for 6 s; on

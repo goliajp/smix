@@ -30,7 +30,7 @@ fn json(body: &serde_json::Value) -> Answer {
 #[tokio::test]
 async fn each_refusal_for_the_focus_names_the_surface_s_own_option_on_ios_only() {
     let not_seen = json(&serde_json::json!({"ok": false, "error": "focus_not_seen",
-        "waitedMs": 6000, "saw": "no element held the keyboard focus for 6.0 s"}));
+        "waitedMs": 6000, "saw": "no element held the keyboard focus for 6 s"}));
     let not_found = Answer::new(
         "404 Not Found",
         r#"{"ok":false,"error":"not_found","saw":"nothing had the focus"}"#,

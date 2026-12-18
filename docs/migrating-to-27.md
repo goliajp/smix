@@ -1027,9 +1027,12 @@ All three take optional `reads` and `secret`.
 
 ### Fills that typed without a focus
 
-In 26 a named fill or clear tapped the field and sent its keys to
-whichever field then held the keyboard focus, or to none. In 27 the
-runner sends them only once it has seen the focus in the field it
+In 26 an iOS fill or clear of a named field tapped it and sent its keys
+to whichever field held the keyboard focus; a fill was refused only when
+nothing held it and no keyboard was up. On Android the clear could send
+delete keys to another field, and typing went to another field only when
+no field that takes text lay under the element that was tapped. In 27 the
+runner sends keys only once it has seen the focus in the field it
 tapped; when the focus is elsewhere, or no element holds it, the fill or
 clear fails with `ELEMENT_NOT_FOUND` and no keys are sent in that
 request. The runner looks for the focus in the tapped field for up to

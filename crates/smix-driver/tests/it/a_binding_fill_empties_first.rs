@@ -137,7 +137,7 @@ async fn an_ios_focus_refusal_names_the_field_and_what_a_binding_can_do() {
 
     // and is refused, not read, where no element held the focus
     let none = json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000,
-        "saw": "no element held the keyboard focus for 6.0 s"});
+        "saw": "no element held the keyboard focus for 6 s"});
     let (d, _) = on(apple_health(OURS), &[("/input-text", ok(none))]);
     let e = d
         .input_text("abcdef", &TypedAsk::default(), Some("email"))

@@ -228,7 +228,7 @@ fn a_field_that_did_not_take_the_focus_fails_and_names_the_flag_on_ios_only() {
     });
     let not_seen = value!({
         "ok": false, "error": "focus_not_seen", "waitedMs": 6000,
-        "saw": "no element held the keyboard focus for 6.0 s",
+        "saw": "no element held the keyboard focus for 6 s",
     });
     let no_field = value!({
         "ok": false, "status": "no_focused_field", "deletes": 0, "clears": 0, "held": -1,

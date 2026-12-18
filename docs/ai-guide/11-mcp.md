@@ -343,9 +343,8 @@ in the tapped element, under it, or drawn inside its bounds. If the
 runner does not see the focus there, it refuses with
 `ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
 for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
-to appear, and stops there when neither does. On Android a field needs a
-focused node that takes text. A runner older than this smix can answer
-`noFocusSeen`, `tappedNotSeen` or `boxHoldsNoField` after typing without
+to appear, and stops there when neither does. A runner older than this
+smix can answer `noFocusSeen` or `tappedNotSeen` after typing without
 that judgement, or leave the key out; the result is then not
 `verified: true`. The key is absent for a fill of the existing focus.
 
@@ -356,8 +355,7 @@ the field: 4 delete keys, then the text, to whichever element holds the
 focus, which can be another field. The result is then not
 `verified: true`, `focusJudged` is what the look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), nothing is read after the keys, and
-text the field already held may remain. On Android it changes how the
-characters are sent and nothing else.
+text the field already held may remain.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

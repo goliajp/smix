@@ -85,7 +85,7 @@ fn a_refusal_for_the_focus_says_where_it_was_and_names_the_option_of_this_tool()
     let gone = json!({"ok":false,"error":"focus_not_in_target","tappedSeen":false,
         "waitedMs":6000});
     let not_seen = json!({"ok":false,"error":"focus_not_seen","waitedMs":6000,
-        "saw":"no element held the keyboard focus for 6.0 s"});
+        "saw":"no element held the keyboard focus for 6 s"});
     let mut walked = 0;
     for (refusal, focus, names_the_option) in [
         (
