@@ -74,7 +74,7 @@ private fun SmixHttpServer.clearField(
         TypedVerdict.READ_INTERVAL_MS,
         {
             val since = android.os.SystemClock.elapsedRealtime() - (firstEnded ?: android.os.SystemClock.elapsedRealtime())
-            clock.stage("readback") { clearedText(focused, focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
+            clock.stage("readback") { clearedText(field, focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
         },
         {
             clearOnce(focused, clock).also {
@@ -84,13 +84,27 @@ private fun SmixHttpServer.clearField(
             }
         },
     )
+    val rect = clearedRect(focused)
     focused.recycle()
     val body = if (clock.spent) {
-        RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())
+        RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw(), rect)
     } else {
-        SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, field.judged, ended.focusLeft)
+        SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, field.judged, ended.focusLeft, rect)
     }
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+}
+
+/// Where the field that was cleared is now, or null when it has left the screen.
+private fun SmixHttpServer.clearedRect(cleared: AccessibilityNodeInfo): List<Double>? {
+    val r = android.graphics.Rect()
+    val frame = if (cleared.refresh()) {
+        cleared.getBoundsInScreen(r)
+        listOf(r.left, r.top, r.right, r.bottom)
+    } else {
+        null
+    }
+    val (w, h) = displaySize()
+    return SessionWire.clearedRect(frame, w, h)
 }
 
 /// One clear: `ACTION_SET_TEXT`, or delete keys for a field that refuses it.
@@ -115,20 +129,22 @@ private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: Rout
     )
 }
 
-/// What [cleared] holds, or null when the focus is not in it.
+/// What the field of [cleared] holds, or null when the focus is not in it.
+/// That field was judged by the look that went on with it, so finding it
+/// again is enough: the clear may have moved it since.
 ///
 /// Null is not empty: "the field is empty" and "I could not find the
 /// field" are different answers, and only one of them means a clear
 /// worked.
 private fun SmixHttpServer.clearedText(
-    cleared: AccessibilityNodeInfo,
+    cleared: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>,
     focusPx: IntArray?,
     tapped: FocusInTarget.Tapped?,
     budgetMs: Long,
 ): String? {
-    val found = awaitEditableFocus(budgetMs, focusPx, tapped).last.node
+    val found = awaitEditableFocus(budgetMs, focusPx, tapped, cleared).last.node
     return try {
-        ClearLoop.readBack(cleared, found) { FieldText.held(it.text, it.isShowingHintText) }
+        ClearLoop.readBack(cleared.node, found) { FieldText.held(it.text, it.isShowingHintText) }
     } finally {
         found?.recycle()
     }

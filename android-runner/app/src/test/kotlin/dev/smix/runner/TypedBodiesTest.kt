@@ -167,4 +167,22 @@ class TypedBodiesTest {
         // the message is built only for the field that differs
         assertEquals(1, asked)
     }
+
+    @Test
+    fun the_answer_of_a_clear_says_where_the_field_is_now() {
+        assertEquals(listOf(0.25, 0.5, 0.5, 0.125), SessionWire.clearedRect(listOf(100, 400, 300, 500), 400, 800))
+        // not read: the refresh failed, or the node is gone
+        assertEquals(null, SessionWire.clearedRect(null, 400, 800))
+        assertEquals(null, SessionWire.clearedRect(listOf(0, 400, 0, 500), 400, 800))
+        assertEquals(null, SessionWire.clearedRect(listOf(0, 400, 100, 400), 400, 800))
+        fun cleared(rect: List<Double>?) =
+            listOf(
+                SessionWire.clearTextBody("set-text", 0, "a", "", 1, false, false, "inBox", false, rect),
+                SessionWire.clearTextSpentBody(false, "set-text", 0, "no stage ran", rect),
+            )
+        for (body in cleared(listOf(0.25, 0.5, 0.5, 0.125))) {
+            assertEquals(body, "[0.25,0.5,0.5,0.125]", JSONObject(body).getJSONArray("clearedRect").toString())
+        }
+        for (body in cleared(null)) assertEquals(body, false, JSONObject(body).has("clearedRect"))
+    }
 }

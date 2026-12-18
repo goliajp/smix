@@ -5,6 +5,7 @@ package dev.smix.runner
 
 import dev.smix.runner.FocusInTarget.Box
 import dev.smix.runner.FocusInTarget.Seen
+import dev.smix.runner.FocusInTarget.Sharing
 import dev.smix.runner.FocusInTarget.Tapped
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -19,15 +20,14 @@ class FocusInTargetTest {
 
     private var walks = 0
 
-    /** Decide with [screen] as every node of every window; counts the walks. */
+    /** Decide with [screen] as every node of every window, none under another; counts the walks. */
     private fun decide(chain: List<FocusInTarget.Node>, screen: List<FocusInTarget.Node>, t: Tapped): Seen {
         walks = 0
         return FocusInTarget.decide(chain, {
             walks++
-            FocusInTarget.Carriers(
-                screen.filter { FocusInTarget.byIdentifier(it, t) },
-                screen.filter { FocusInTarget.byLabelOrWords(it, t) },
-            )
+            val tally = FocusTally(t)
+            screen.forEach { tally.enter(it); tally.leave() }
+            tally.carriers()
         }, t)
     }
 
@@ -65,8 +65,8 @@ class FocusInTargetTest {
         val row1 = field("com.app:id/row_input", null, 0, 0, 100, 50)
         val row2 = field("com.app:id/row_input", null, 0, 60, 100, 110)
         val third = field("com.app:id/notes", null, 0, 300, 100, 350)
-        row(Seen.In, decide(listOf(row2, root), listOf(row1, row2, root), Tapped("row_input", null, null)))
-        row(Seen.Elsewhere(true), decide(listOf(third, root), listOf(row1, row2, third, root), Tapped("row_input", null, null)))
+        row(Seen.Several(2, Sharing.FIELDS), decide(listOf(row2, root), listOf(row1, row2, root), Tapped("row_input", null, null)))
+        row(Seen.Several(2, Sharing.FIELDS), decide(listOf(third, root), listOf(row1, row2, third, root), Tapped("row_input", null, null)))
         // (9) the focused field has no name at all
         val title = node(null, "Title", null, "android.widget.TextView", 0, 0, 100, 20, false)
         row(Seen.Elsewhere(false), decide(listOf(other, root), listOf(title, other, root), Tapped(null, "Title", null)))
@@ -89,7 +89,7 @@ class FocusInTargetTest {
 
         assertEquals(19, results.size)
         results.forEachIndexed { i, (want, got) -> assertEquals("result $i", want, got) }
-        assertEquals(listOf(0, 0, 1, 1, 1, 1), calls)
+        assertEquals(listOf(1, 1, 1, 1, 1, 1), calls)
     }
 
     @Test
@@ -126,5 +126,23 @@ class FocusInTargetTest {
         )
         assertEquals(9, cells.size)
         cells.forEachIndexed { i, (want, got) -> assertEquals("cell $i", want, got) }
+    }
+
+    @Test
+    fun the_tapped_point_is_two_numbers_or_absent() {
+        fun point(inner: String) =
+            RunnerWire.decodeClearText("""{"focusBoundMs":300,"tapped":{"identifier":"qty"$inner}}""").tapped!!.point
+        assertEquals(FocusInTarget.Point(0.5, 0.25), point(""","point":[0.5,0.25]"""))
+        assertEquals(FocusInTarget.Point(0.0, 1.0), point(""","point":[0,1]"""))
+        assertEquals(null, point(""))
+        assertEquals(null, point(""","point":null"""))
+        for (bad in listOf("[0.5]", "[0.5,0.5,0.5]", "\"0.5,0.5\"", "[\"0.5\",0.5]", "{}")) {
+            val e = assertThrows(bad, IllegalArgumentException::class.java) { point(""","point":$bad""") }
+            assertEquals("tapped.point must be two numbers", e.message)
+        }
+        // a place alone names nothing
+        assertThrows(IllegalArgumentException::class.java) {
+            RunnerWire.decodeClearText("""{"focusBoundMs":300,"tapped":{"point":[0.5,0.5]}}""")
+        }
     }
 }

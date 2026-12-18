@@ -23,6 +23,9 @@ internal object SessionWire {
     // that does not mask and a caller that declared no secret. A clear
     // that lost its field has no `held`: `focus_left` when it stopped for
     // a focus that left, `field_left` when the field could not be read back.
+    // `clearedRect` is where the field is once the clear is over, as
+    // `focusRect` says it, since emptying a field can move it; left out when
+    // that is not known.
     fun clearTextBody(
         method: String,
         deletes: Int,
@@ -33,6 +36,7 @@ internal object SessionWire {
         secret: Boolean,
         judged: String?,
         focusLeft: Boolean,
+        clearedRect: List<Double>? = null,
     ): String {
         val held = last?.length ?: -1
         val ok = held == 0
@@ -44,6 +48,7 @@ internal object SessionWire {
             .put("beforeLength", before.length)
             .put("clears", clears)
             .putOpt("focusJudged", judged)
+            .putOpt("clearedRect", clearedRect?.let(::JSONArray))
         val sent = "after $clears clear(s) and $deletes delete key(s)"
         when {
             focusLeft -> obj.put("status", "focus_left")
@@ -60,6 +65,14 @@ internal object SessionWire {
         return obj.toString()
     }
 
+    /// `[left, top, right, bottom]` in pixels as shares of the display,
+    /// `[x, y, w, h]`; null for a frame not read and one with no area.
+    fun clearedRect(frame: List<Int>?, width: Int, height: Int): List<Double>? {
+        val (l, t, r, b) = frame ?: return null
+        if (r <= l || b <= t) return null
+        return listOf(l.toDouble() / width, t.toDouble() / height, (r - l).toDouble() / width, (b - t).toDouble() / height)
+    }
+
     // No field was found to clear, so nothing was sent: `held` is -1, a
     // count of a field that was not there.
     fun noFieldToClearBody(saw: String): String = JSONObject()
@@ -74,9 +87,10 @@ internal object SessionWire {
     /// The route's own limit ran out before it could read the field back.
     /// Not a field with text left in it and not a field it could not find:
     /// `saw` says which stage it stopped before and what each one took.
-    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String = JSONObject()
+    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String, clearedRect: List<Double>? = null): String = JSONObject()
         .put("ok", ok)
         .put("status", "route_limit_spent")
+        .putOpt("clearedRect", clearedRect?.let(::JSONArray))
         .put("method", method)
         .put("deletes", deletes)
         .put("saw", saw)

@@ -5,13 +5,28 @@
 // takes no text, its text. The focused node is in the target when it, or
 // one of its ancestors, carries those words, or when it is drawn inside a
 // node that does. When no node on screen carries them the box decides, and
-// only a focused field that overlaps it is the one asked for.
+// only a focused field that overlaps it is the one asked for. When two or
+// more fields go by the name, it tells none of them apart: the focused one
+// is the target only when it holds the place of the tap.
 
 package dev.smix.runner
 
 object FocusInTarget {
-    /** What the host tapped; never all three null. */
-    data class Tapped(val identifier: String?, val label: String?, val text: String?)
+    /** A place as shares of the display's width and height, as `/tap-at-norm-coord` takes it. */
+    data class Point(val nx: Double, val ny: Double)
+
+    /** What the host tapped, its three names never all null, and where, from a host that says it. */
+    data class Tapped(val identifier: String?, val label: String?, val text: String?, val point: Point? = null)
+
+    /** The place of the tap, in screen pixels. */
+    data class Place(val x: Int, val y: Int)
+
+    /** The point the host tapped, or the centre of its box `[left, top, right, bottom]`; null with neither. */
+    fun placeOf(point: Point?, width: Int, height: Int, box: IntArray?): Place? = when {
+        point != null -> Place(RunnerWire.normToPixel(point.nx, width), RunnerWire.normToPixel(point.ny, height))
+        box != null -> Place((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+        else -> null
+    }
 
     data class Node(
         val identifier: String?,
@@ -60,37 +75,65 @@ object FocusInTarget {
         else -> false
     }
 
-    /** One walk of every window: the nodes that carry the identifier, and those that carry the label or words. */
-    class Carriers(val byIdentifier: List<Node>, val byLabelOrWords: List<Node>)
+    /**
+     * One walk of every window: the nodes that carry the identifier, those
+     * that carry the label or words, and how many fields go by each, as
+     * [FocusTally] counts them. [whole] is false when a window or a child
+     * could not be fetched and is in no count.
+     */
+    class Carriers(
+        val byIdentifier: List<Node>,
+        val byLabelOrWords: List<Node>,
+        val identifierFields: Int,
+        val labelOrWordsFields: Int,
+        val whole: Boolean,
+    )
+
+    private fun Carriers.usesIdentifier(t: Tapped): Boolean = t.identifier != null && byIdentifier.isNotEmpty()
 
     /** With an identifier sent and some node holding it, only those count. */
-    fun Carriers.which(t: Tapped): List<Node> =
-        if (t.identifier != null && byIdentifier.isNotEmpty()) byIdentifier else byLabelOrWords
+    fun Carriers.which(t: Tapped): List<Node> = if (usesIdentifier(t)) byIdentifier else byLabelOrWords
+
+    /** How many fields go by the name, by the rule [which] goes by. */
+    fun Carriers.fields(t: Tapped): Int = if (usesIdentifier(t)) identifierFields else labelOrWordsFields
 
     /** `[x, y, width, height]` in pixels. */
     fun frameOf(n: Node): List<Int> = listOf(n.left, n.top, n.right - n.left, n.bottom - n.top)
+
+    /** What [Seen.Several] counted: fields under the name, or elements that carry it over one field or none. */
+    enum class Sharing(val word: String) { FIELDS("fields"), ELEMENTS("elements") }
 
     sealed class Seen {
         object In : Seen()
         data class Elsewhere(val tappedTakesText: Boolean) : Seen()
         object TappedNotSeen : Seen()
+
+        /** [count] of them share the name, so it decides nothing and the place of the tap does. */
+        data class Several(val count: Int, val of: Sharing) : Seen()
     }
 
-    /** [focusedAndAncestors] starts with the focused node; [carriers] is walked at most once. */
+    /**
+     * [focusedAndAncestors] starts with the focused node; [carriers] is
+     * walked once. The count of fields only takes a yes away: a window the
+     * walk could not fetch leaves the answer the chain and the frame give.
+     */
     fun decide(focusedAndAncestors: List<Node>, carriers: () -> Carriers, t: Tapped): Seen {
-        if (focusedAndAncestors.any { byIdentifier(it, t) }) return Seen.In
-        if (t.identifier == null && focusedAndAncestors.any { byLabelOrWords(it, t) }) return Seen.In
+        val chainCarries = focusedAndAncestors.any { byIdentifier(it, t) || (t.identifier == null && byLabelOrWords(it, t)) }
         val all = carriers()
+        val fields = all.fields(t)
+        if (fields >= 2) return Seen.Several(fields, Sharing.FIELDS)
+        if (chainCarries) return Seen.In
         val cs = all.which(t)
         if (cs.isEmpty()) return Seen.TappedNotSeen
-        val usesIdentifier = t.identifier != null && all.byIdentifier.isNotEmpty()
-        val carries: (Node) -> Boolean = if (usesIdentifier) { n -> byIdentifier(n, t) } else { n -> byLabelOrWords(n, t) }
+        val carries: (Node) -> Boolean = if (all.usesIdentifier(t)) { n -> byIdentifier(n, t) } else { n -> byLabelOrWords(n, t) }
         if (focusedAndAncestors.any(carries)) return Seen.In
+        if (cs.size >= 2) return Seen.Several(cs.size, Sharing.ELEMENTS)
         val f = focusedAndAncestors.first()
         val cx = (f.left + f.right) / 2
         val cy = (f.top + f.bottom) / 2
-        if (cs.any { cx >= it.left - 1 && cx <= it.right + 1 && cy >= it.top - 1 && cy <= it.bottom + 1 }) return Seen.In
-        return Seen.Elsewhere(cs.any { it.takesText })
+        val only = cs.single()
+        val drawnInside = cx >= only.left - 1 && cx <= only.right + 1 && cy >= only.top - 1 && cy <= only.bottom + 1
+        return if (drawnInside) Seen.In else Seen.Elsewhere(only.takesText)
     }
 
     enum class Box { NoBox, InBox, NoFieldInBox, OtherFieldInBox }
@@ -107,11 +150,26 @@ object FocusInTarget {
     fun tappedOf(req: org.json.JSONObject): Tapped? {
         val o = req.optJSONObject("tapped") ?: return null
         fun name(k: String): String? = if (o.has(k) && !o.isNull(k)) o.getString(k) else null
-        val t = Tapped(name("identifier"), name("label"), name("text"))
+        val t = Tapped(name("identifier"), name("label"), name("text"), pointOf(o))
         if (t.identifier == null && t.label == null && t.text == null) {
             throw IllegalArgumentException("tapped names none of identifier, label and text")
         }
         return t
+    }
+
+    /**
+     * `tapped.point`, `[nx, ny]`, or null when absent. A place past an edge
+     * is taken to the edge by [placeOf], as the tap itself took it.
+     */
+    private fun pointOf(tapped: org.json.JSONObject): Point? {
+        if (!tapped.has("point") || tapped.isNull("point")) return null
+        val pair = tapped.optJSONArray("point")
+        val x = pair?.opt(0) as? Number
+        val y = pair?.opt(1) as? Number
+        if (pair == null || pair.length() != 2 || x == null || y == null) {
+            throw IllegalArgumentException("tapped.point must be two numbers")
+        }
+        return Point(x.toDouble(), y.toDouble())
     }
 
     /**
@@ -134,10 +192,14 @@ object FocusInTarget {
         return ms
     }
 
+    /** The name is shared by [count], and the focused field does not hold the place of the tap, or ([hasPlace] false) none was sent. */
+    data class Shared(val count: Int, val of: Sharing, val hasPlace: Boolean)
+
     /**
      * Where the focus is when it is not in what was tapped: from its [Node],
      * never its text. [tappedSeen] is false when the request named what was
-     * tapped and no node carries it.
+     * tapped and no node carries it; [shared] is set when the name was shared
+     * and the place decided.
      */
     data class FocusElsewhere(
         val identifier: String,
@@ -145,10 +207,11 @@ object FocusInTarget {
         val frame: List<Int>,
         val tappedTakesText: Boolean,
         val tappedSeen: Boolean = true,
+        val shared: Shared? = null,
     )
 
-    fun elsewhereOf(n: Node, tappedTakesText: Boolean, tappedSeen: Boolean = true): FocusElsewhere =
-        FocusElsewhere(n.identifier ?: "", n.type, frameOf(n), tappedTakesText, tappedSeen)
+    fun elsewhereOf(n: Node, tappedTakesText: Boolean, tappedSeen: Boolean = true, shared: Shared? = null): FocusElsewhere =
+        FocusElsewhere(n.identifier ?: "", n.type, frameOf(n), tappedTakesText, tappedSeen, shared)
 
     /**
      * Where the focused node is against the request's box. [editableUnder]
@@ -166,10 +229,16 @@ object FocusInTarget {
      * focus is instead. [seen] is null for a request that named nothing it
      * tapped; [box] is asked only when no node carries what was tapped. A
      * request that named nothing and sent no box keeps the focused field;
-     * one with a box keeps it only when it lies in the box.
+     * one with a box keeps it only when it lies in the box. For a shared
+     * name [place] alone decides: overlapping the box admits a neighbour.
      */
-    fun <T> lookAt(focused: T, at: Node, seen: Seen?, box: () -> Box): Look<T> {
+    fun <T> lookAt(focused: T, at: Node, seen: Seen?, place: Place?, box: () -> Box): Look<T> {
         if (seen is Seen.Elsewhere) return Look(null, null, elsewhereOf(at, seen.tappedTakesText))
+        if (seen is Seen.Several) {
+            val holds = place != null && RunnerWire.nodeHoldsPoint(at.left, at.top, at.right, at.bottom, place.x, place.y)
+            if (holds) return Look(focused, judgedWord(seen, Box.InBox), null)
+            return Look(null, null, elsewhereOf(at, true, shared = Shared(seen.count, seen.of, place != null)))
+        }
         val where = if (seen == Seen.In) Box.NoBox else box()
         val kept = seen == Seen.In || where == Box.InBox || (seen == null && where == Box.NoBox)
         if (kept) return Look(focused, judgedWord(seen, where), null)

@@ -127,7 +127,8 @@ object TypedWire {
 
     /**
      * Where the focus is, when it is not in what was tapped: never any text
-     * the node holds. `tappedSeen` is written only as false.
+     * the node holds. `tappedSeen` is written only as false, and
+     * `sharedName` only as true, for a name that more than one goes by.
      */
     fun focusNotInTargetBody(e: FocusInTarget.FocusElsewhere, waitedMs: Long): String {
         val not = if (e.tappedSeen) "not in what was tapped" else "and no element on the screen carries what was tapped"
@@ -137,12 +138,20 @@ object TypedWire {
             .put("focused", JSONObject().put("identifier", e.identifier).put("type", e.className).put("frame", JSONArray(e.frame)))
             .put("tappedTakesText", e.tappedTakesText)
             .putOpt("tappedSeen", if (e.tappedSeen) null else false)
+            .putOpt("sharedName", if (e.shared == null) null else true)
             .put("waitedMs", waitedMs)
             .put(
                 "saw",
                 "the focus is in ${e.className}" + (if (e.identifier.isEmpty()) "" else " ${e.identifier}") +
-                    " at ${e.frame}, $not, after ${waitedMs}ms",
+                    " at ${e.frame}, $not, after ${waitedMs}ms" + (e.shared?.let(::sharedSaw) ?: ""),
             )
             .toString()
     }
+
+    private fun sharedSaw(s: FocusInTarget.Shared): String =
+        "; ${s.count} ${s.of.word} carry the name that was tapped, " + if (s.hasPlace) {
+            "so the place of the tap decides and the focused field does not hold it"
+        } else {
+            "and the request sent no place, so nothing tells them apart"
+        }
 }

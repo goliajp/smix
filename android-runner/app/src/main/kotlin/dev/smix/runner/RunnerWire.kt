@@ -342,8 +342,8 @@ object RunnerWire {
     fun deleteKeysCommand(count: Int): String =
         SessionWire.deleteKeysCommand(count)
 
-    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String =
-        SessionWire.clearTextSpentBody(ok, method, deletes, saw)
+    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String, clearedRect: List<Double>? = null): String =
+        SessionWire.clearTextSpentBody(ok, method, deletes, saw, clearedRect)
 
     fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String =
         SessionWire.foregroundBody(ok, bundleId, saw, error)
