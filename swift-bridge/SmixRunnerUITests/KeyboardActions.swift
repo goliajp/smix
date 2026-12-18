@@ -350,7 +350,10 @@ func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) as
       focused: { smixFocusedRawField(app) },
       root: {
         snapBegan = DispatchTime.now()
-        return (try? app.snapshot()).map { $0 as AnyObject }
+        // a snapshot that raises is one that failed: the query's answer stands
+        var snapshot: AnyObject?
+        _ = SmixRunCatching({ snapshot = (try? app.snapshot()).map { $0 as AnyObject } }, nil)
+        return snapshot
       })
     look = smixGuarded("fill-focus-look") {
       let at = tapped.point.flatMap { p -> [Double]? in

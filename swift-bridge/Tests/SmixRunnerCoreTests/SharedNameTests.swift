@@ -188,9 +188,10 @@ final class SharedNameTests: XCTestCase {
     (.inputText, ["look", "text", "read", "read"]),
   ]
 
-  private func run(_ route: FillSequence.Route, _ s: FillStandIn, at: [Double]?) async -> FillSequence.Answer {
+  private func run(_ route: FillSequence.Route, _ s: FillStandIn, at: [Double]?, keyEvents: Bool = false) async -> FillSequence.Answer {
     let ask = FillSequence.Ask(
-      text: route == .clear ? "" : "ada", readInterval: 0.5, tapped: tapped("twin", nil, at), focusBound: 6)
+      text: route == .clear ? "" : "ada", readInterval: 0.5, tapped: tapped("twin", nil, at), focusBound: 6,
+      keyEvents: keyEvents)
     switch route {
     case .fill: return await FillSequence.fill(ask, s.steps)
     case .clear: return await FillSequence.clear(ask, s.steps)
@@ -238,6 +239,20 @@ final class SharedNameTests: XCTestCase {
       XCTAssertEqual(a.kind, route == .clear ? .cleared : .matched, "\(route)")
       XCTAssertEqual(a.focusJudged, "inBox", "\(route)")
       let body = FillSequence.body(a, route: route, stages: nil) ?? ""
+      XCTAssertFalse(body.contains("sharedName"), body)
+    }
+    XCTAssertEqual(verbs.count, 3)
+  }
+
+  func testKeysSentByTheFlagAreNotToldAsReadInTheField() async {
+    for (route, _) in verbs {
+      let s = FillStandIn("b-zq")
+      s.lookScript = { _ in self.byQuery(self.second(), N([self.first(), self.second()]), id: "twin", at: self.inTop).look }
+      let a = await run(route, s, at: inTop, keyEvents: true)
+      XCTAssertEqual(s.looks, 1, "\(route)")
+      XCTAssertGreaterThan(s.log.count, 1, "\(route)")
+      let body = FillSequence.body(a, route: route, stages: nil) ?? ""
+      XCTAssertTrue(body.contains(#""unreadBecause":"focus_not_judged""#), body)
       XCTAssertFalse(body.contains("sharedName"), body)
     }
     XCTAssertEqual(verbs.count, 3)
