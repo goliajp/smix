@@ -996,8 +996,8 @@ needs a focused field that takes text. Send `Input-Dispatch-Mode` as
 runners answer an unknown value `400`).
 On Android, for a field with an identifier or a label, the tap point and the
 bounds used to check focus come from the same tree read that found the field;
-a field with neither, even one that holds text, is looked for once more after
-the tap, for its bounds. `--force-key-events` refuses
+a field with neither, even one that holds text, or one whose name another
+element shares, is looked for once more after the tap, for its bounds. `--force-key-events` refuses
 an `inputText` step with `method: setText`, and any text that is not plain
 ASCII, with `400` and enters nothing; drop the flag in either case. A fill
 that names a field may already have emptied it then, and the failure says
@@ -1029,12 +1029,15 @@ All three take optional `reads` and `secret`.
 ### A fill or clear needs the focus in its field
 
 The runner sends keys only once it has seen the keyboard focus in the
-field it tapped. When the focus is elsewhere, or no element holds it, the
+field it tapped; when several fields share the name that was tapped, that
+is the one at the place of the tap. When the focus is elsewhere, or no element holds it, the
 fill or clear fails with `ELEMENT_NOT_FOUND` and no keys are sent in that
 request. The runner looks for the focus in the tapped field for up to
 6 s. An iOS fill first allows 2 s for any focus or keyboard to appear, and
 stops there when neither does. The message says where the focus was, or that no element
-held it. A step that passed in 26 can fail here.
+held it. A step that passed in 26 can fail here. When several fields share
+a name and the keyboard scrolls the screen, a fill chosen by `index` can be
+refused: give each field an identifier of its own.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose

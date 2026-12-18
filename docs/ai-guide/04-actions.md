@@ -358,7 +358,10 @@ already have: `tapOn` it, then the scalar form.
   runner saw the keyboard focus in the field it tapped: in the element,
   inside it or drawn inside it, or, when the runner finds no element with
   the element's identifier, label or (Android) words, in a field at the
-  place that was tapped. Otherwise it looks again for up to 6 s and then
+  place that was tapped. Give each field its own identifier; when fields
+  share a name smix goes by the place of the tap, and text can still reach
+  another row if the app moves the rows between the tap and the typing.
+  Otherwise it looks again for up to 6 s and then
   fails with `ELEMENT_NOT_FOUND`, saying where the focus was or that no
   element held it; nothing was sent in that request. On Android a field
   needs a focused node that takes text, and a fill whose clear went out
@@ -380,8 +383,8 @@ already have: `tapOn` it, then the scalar form.
   step fails as nothing to type into. `tapOn` the field first.
 - Android, with a named field: the tree read that finds the field also
   supplies the tap point and the bounds used to check focus; a field with
-  no identifier or label is looked for once more after the tap, for its
-  bounds. Key-events dispatch changes how the characters
+  no identifier or label, or whose name another element shares, is looked
+  for once more after the tap, for its bounds. Key-events dispatch changes how the characters
   are sent after that lookup.
 - On both platforms, two consecutive reads of the expected value verify
   the fill. The runner uses length for a masking field. A fill

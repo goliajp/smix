@@ -137,7 +137,7 @@ Response, one of these bodies, all `200`:
 - `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
 - `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; while it holds nothing of the expected text (`reads`, else `text`) yet, or only its beginning, the runner goes on reading until `readBoundMs` (3000 by default) has passed; `beforeLength` when the field had a value before the keys
 - `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`: the field held text before the clear, and the last read, `clearBoundMs` after the first clear ended, was of another element, of none, or of a field that gave no value and was not read so twice in a row as a text input; nothing was typed. A field whose identifier changes when it empties ends here
-- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, tappedSeen?: false, waitedMs, saw }`: an element held the keyboard focus outside the target for `focusBoundMs`; nothing was cleared or typed. `tappedSeen: false` says the runner found no element carrying what `tapped` names; the key is absent otherwise
+- `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, tappedSeen?: false, sharedName?: true, waitedMs, saw }`: an element held the keyboard focus outside the target for `focusBoundMs`; nothing was cleared or typed. `tappedSeen: false` says the runner found no element carrying what `tapped` names; the key is absent otherwise. `sharedName: true` says that more than one element goes by that name, so the place of the tap decided, and that the focused element does not hold that place or the request sent none; `saw` says how many; the key is absent otherwise, and an older host ignores it
 - `focus_not_seen` — `{ ok: false, error: "focus_not_seen", waitedMs, saw }`: no element held the keyboard focus, or the look for it could not be made, for `focusBoundMs`; `saw` says which. Nothing was cleared or typed
 - `unread` with `unreadBecause: "focus_not_judged"` — `{ ok: true, readOutcome: "unread", unreadBecause: "focus_not_judged", saw, focusJudged, focused?, typedLength, clears? }`: only with `Input-Dispatch-Mode: key-events`, below
 - `field_not_read` — `{ ok: false, error: "field_not_read", selector, saw }`: a selector that names a field matched one whose snapshot could not be taken, so it was not focused and nothing was sent
@@ -146,7 +146,7 @@ After a clear, the same field is the one with the first read's identifier; witho
 
 `readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000. `readIntervalMs` is a whole number from 1 to 1000 on `/fill`, `/clear` and `/input-text`; anything else is answered `400 { ok: false, error: "bad_request", reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000" }`.
 
-`tapped` names the element the caller tapped, by its `identifier`, its `label`, the `point` the touch went to, or more than one of them: the runner looks for the keyboard focus before any key. It types only when a look says the focus is in that element, under it or drawn inside it (`in`), or, when no element carries the names sent or none were sent, in an element whose own frame holds `point` (`inBox`). Every other look is made again every `readIntervalMs` until `focusBoundMs` has passed, and the request is then refused before any key: `focus_not_in_target` when an element held the focus, `focus_not_seen` when none did or the look could not be made. With an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. `point` is `[nx, ny]`, shares of the app's frame as `/tap-at-norm-coord` takes them. `focusJudged` says what the last look judged: `in`, `inBox`, `elsewhere` (another element held the focus), `noFocusSeen` (no element held it, or the look could not be made), `tappedNotSeen` (the original identifier or label was not found and the focused element's frame does not hold `point`). For `/fill` and `/clear`, a selector that names a field supplies the target when `tapped` is omitted. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
+`tapped` names the element the caller tapped, by its `identifier`, its `label`, the `point` the touch went to, or more than one of them: the runner looks for the keyboard focus before any key. It types only when a look says the focus is in that element, under it or drawn inside it (`in`), or, when no element carries the names sent or none were sent, in an element whose own frame holds `point` (`inBox`). Every other look is made again every `readIntervalMs` until `focusBoundMs` has passed, and the request is then refused before any key: `focus_not_in_target` when an element held the focus, `focus_not_seen` when none did or the look could not be made. With an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. A name that several elements share does not say which of them was tapped, so the place does: when two or more fields carry the name or lie in an element that does (a field around another counts once), or two or more elements carry it and the focus is under none of them, the focus is in the target only when the focused element's own frame holds `point` (`inBox`), and without a `point` it never is. `point` is `[nx, ny]`, shares of the app's frame as `/tap-at-norm-coord` takes them. `focusJudged` says what the last look judged: `in`, `inBox`, `elsewhere` (another element held the focus), `noFocusSeen` (no element held it, or the look could not be made), `tappedNotSeen` (the original identifier or label was not found and the focused element's frame does not hold `point`). For `/fill` and `/clear`, a selector that names a field supplies the target when `tapped` is omitted. Without `tapped`, an identifier that several fields on screen carry is judged by place, and is refused when the place does not agree. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
 
 With `Input-Dispatch-Mode: key-events` and a target, the runner looks once. `in` or `inBox`: everything is as without the header. Any other look: it sends the keys without reading a field (4 delete keys when it clears first, then the text), reads nothing after them, and answers `unread` with `unreadBecause: "focus_not_judged"`, `focusJudged` the look's word, `saw`, `clears: 1` when the delete keys went, and `focused` (identifier, type and frame; never its text) when an element held the focus. 4 delete keys are not the field's length: text the field already held may remain.
 
@@ -213,7 +213,7 @@ Response, one of these bodies, all `200`:
 - `unread` with `unreadBecause: "focus_not_judged"` — as for `/fill`, without `typedLength`
 - `field_not_read` — as for `/fill`
 
-`tapped`, `focusBoundMs` and the header are what they are for `/fill`: the runner deletes only when a look says the keyboard focus is `in` or `inBox`, and otherwise answers `focus_not_in_target` or `focus_not_seen` at `focusBoundMs`, before any delete key. With `key-events` and a look that says neither, it sends 4 delete keys and answers `unread` / `focus_not_judged`. A selector that names a field supplies the target when `tapped` is omitted. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
+`tapped`, `focusBoundMs` and the header are what they are for `/fill`: the runner deletes only when a look says the keyboard focus is `in` or `inBox`, and otherwise answers `focus_not_in_target` or `focus_not_seen` at `focusBoundMs`, before any delete key. With `key-events` and a look that says neither, it sends 4 delete keys and answers `unread` / `focus_not_judged`. A selector that names a field supplies the target when `tapped` is omitted. Without `tapped`, an identifier that several fields on screen carry is judged by place, and is refused when the place does not agree. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
 
 A selector that names a field clears the typable element it matches,
 taken as the target as `/fill` takes it;
@@ -275,6 +275,16 @@ Responses, status 200:
 
 `beforeLength` is present when the runner reads a focused field before the clear.
 
+`clearedRect: [nx, ny, nw, nh]` is where the field is once the clear is
+over, as shares of the screen like `focusRect`: emptying a field can move
+it. It is in each of the answers given after the runner went to the field
+(`clear-text-ok`, `field_not_empty`, `focus_left`, `field_left` and
+`route_limit_spent`), and left out when the field has left the screen.
+When another element shares the field's name, the host sends this frame as the
+`focusRect` of the `/input-text` that follows, and its middle as
+`tapped.point` when the frame no longer holds the point that was tapped.
+An older host ignores the key.
+
 `method` is `"set-text" | "key-events" | "already-empty"`, or `"none"` in a
 `focus_left` answer whose field had lost the focus before anything was
 sent, and in a `route_limit_spent` answer that came before the focus was
@@ -298,12 +308,15 @@ still holds the focus, so a longer field survives it partly filled, and
 a caller that cannot tell the two apart cannot know which answer it got.
 One run of delete keys stops after 2.5 s.
 
-`tapped: { identifier?, label?, text? }` names what the host tapped to
+`tapped: { identifier?, label?, text?, point? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in
 the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
-and a key inside it the runner does not know is ignored. With an
+and a key inside it the runner does not know is ignored. `point` is
+`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+that is not two numbers is a 400 `bad_request`, and a runner that does
+not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
@@ -314,6 +327,13 @@ sent: no field that takes text holding the focus is `no_focused_field`, and
 any other focused field is `focus_not_in_target`. Without `tapped`, the
 focused field is cleared only when it overlaps `focusRect`, or when no
 `focusRect` was sent; otherwise the answer is `focus_not_in_target`.
+
+A name that several elements share does not say which of them was tapped.
+When two or more fields carry it or lie in an element that does (a field
+around another counts once), or two or more elements carry it and the focus
+is under none of them, the focused field is the target only when its own
+bounds hold the place of the tap: `tapped.point`, or the centre of
+`focusRect` without one. With neither, the answer is `focus_not_in_target`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -328,11 +348,14 @@ nothing is cleared and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
-names; the key is absent otherwise.
+names; the key is absent otherwise. `sharedName: true` says that more than
+one element goes by that name, and that the focused field does not hold
+the place of the tap or the request sent no place; `saw` says how many. It is absent
+otherwise, and an older host ignores it.
 
 `frame` is in pixels: the node's screen bounds as
 `[left, top, right - left, bottom - top]`.
@@ -343,7 +366,7 @@ to a judgment about a focused field:
 | `focusJudged` | means |
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
-| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap |
 
 The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
 not verified.
@@ -417,12 +440,15 @@ way (`focus_moved`). The reads after a chunk that did not land report
 only `differs`, `still_changing` or `field_left`. All three keep to the
 same bound.
 
-`tapped: { identifier?, label?, text? }` names what the host tapped to
+`tapped: { identifier?, label?, text?, point? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in
 the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
-and a key inside it the runner does not know is ignored. With an
+and a key inside it the runner does not know is ignored. `point` is
+`[nx, ny]`, where the host touched, as shares of the screen; a `point`
+that is not two numbers is a 400 `bad_request`, and a runner that does
+not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
@@ -434,6 +460,13 @@ nothing is typed: no field that takes text holding the focus is answered
 focused field `focus_not_in_target`. Without `tapped`, the focused field
 is typed into only when it overlaps `focusRect`, or when no `focusRect`
 was sent; otherwise the answer is `focus_not_in_target`.
+
+A name that several elements share does not say which of them was tapped.
+When two or more fields carry it or lie in an element that does (a field
+around another counts once), or two or more elements carry it and the focus
+is under none of them, the focused field is the target only when its own
+bounds hold the place of the tap: `tapped.point`, or the centre of
+`focusRect` without one. With neither, the answer is `focus_not_in_target`.
 
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
@@ -448,11 +481,14 @@ nothing is cleared or typed and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
-names; the key is absent otherwise.
+names; the key is absent otherwise. `sharedName: true` says that more than
+one element goes by that name, and that the focused field does not hold
+the place of the tap or the request sent no place; `saw` says how many. It is absent
+otherwise, and an older host ignores it.
 
 `frame` is in pixels: the node's screen bounds as
 `[left, top, right - left, bottom - top]`.
@@ -463,7 +499,7 @@ to a judgment about a focused field:
 | `focusJudged` | means |
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
-| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect` |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap |
 
 The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
 not verified.
