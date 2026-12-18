@@ -62,7 +62,8 @@ public enum FillTargetPolicy {
     /// The named field is not on screen: nothing is focused or typed.
     case notFound
     /// The named field matched and could not be read, so it was not
-    /// focused and nothing is typed: what the runner saw.
+    /// focused and nothing is typed: what the runner saw, the snapshot's
+    /// error among it.
     case notRead(saw: String)
   }
 
@@ -89,9 +90,9 @@ public enum FillTargetPolicy {
   ) -> Begun {
     guard form(selectorText) == .named else { return .focused(ask) }
     let found = look(selectorText, scope)
-    if case .notRead = found {
-      return .notRead(saw: "a field named \"\(selectorText)\" was found and could not be read, "
-        + "so it was not focused and nothing was sent")
+    if case .notRead(let why) = found {
+      return .notRead(saw: "a field named \"\(selectorText)\" was found and could not be read "
+        + "(\(why)), so it was not focused and nothing was sent")
     }
     return self.ask(ask, found).map { .named($0) } ?? .notFound
   }

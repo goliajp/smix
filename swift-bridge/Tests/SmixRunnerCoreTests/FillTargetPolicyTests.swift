@@ -109,7 +109,7 @@ final class FillTargetPolicyTests: XCTestCase {
     look.result = .notRead("timed out")
     XCTAssertEqual(
       begin(.init(text: "ada"), "Email", nil, look),
-      .notRead(saw: "a field named \"Email\" was found and could not be read, "
+      .notRead(saw: "a field named \"Email\" was found and could not be read (timed out), "
         + "so it was not focused and nothing was sent"))
     XCTAssertNil(FillTargetPolicy.ask(.init(text: "ada"), .notRead("timed out")))
   }
