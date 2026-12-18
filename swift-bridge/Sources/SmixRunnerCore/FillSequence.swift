@@ -147,6 +147,7 @@ public enum FillSequence {
       let lookBegan = s.now()
       let l = await s.look(tapped)
       a.focusJudged = l.seen.word
+      a.lookNotMade = l.notMade
       switch l.seen {
       case .inTarget, .inBox: return .go(took(l.read, &a))
       case .elsewhere, .tappedNotSeen, .noFocusSeen: break

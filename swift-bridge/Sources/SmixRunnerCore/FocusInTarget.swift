@@ -55,6 +55,7 @@ public enum FocusInTarget {
   /// Why a look could not be made: the runner's log line and the `saw` of `focus_not_seen` name it.
   public enum LookNotMade: String, CaseIterable, Sendable {
     case appNotInFront = "app not in front"
+    /// an element held the focus and its own snapshot failed
     case snapshotFailed = "snapshot failed"
     case guardCaught = "guard caught"
     case rootSnapshotFailed = "root snapshot failed"
@@ -76,10 +77,13 @@ public enum FocusInTarget {
   }
 
   /// The runner-log line of a look that was made: its time, whether it read
-  /// by the query or the snapshot, and its word; nil for one that was not made
-  /// before any query was asked.
+  /// by the query or the snapshot, and its word; nil for one that ended
+  /// before any element was read.
   public static func madeLine(ms: UInt32, _ look: Look) -> String? {
-    if look.notMade == .appNotInFront || look.notMade == .guardCaught { return nil }
+    switch look.notMade {
+    case .appNotInFront, .guardCaught, .snapshotFailed: return nil
+    case .rootSnapshotFailed, .nodeDidNotCast, .snapshotLostFocus, nil: break
+    }
     return "smix-runner: fill-focus-look ms=\(ms) by=\(look.readByQuery ? "query" : "snapshot") "
       + "seen=\(look.seen.word)"
   }
@@ -232,13 +236,22 @@ public enum FocusInTarget {
     return [(point[0] - appFrame[0]) / appFrame[2], (point[1] - appFrame[1]) / appFrame[3]]
   }
 
+  /// What the query for the focused element gave.
+  public enum FocusedRead: Equatable, Sendable {
+    /// no element held the keyboard focus
+    case notFound
+    /// an element held it and could not be read
+    case readFailed
+    case read(TextLanded.RawField)
+  }
+
   /// The two queries of the query form.
   public struct Queries {
     /// the element holding the keyboard focus, read once
-    public var focused: () -> TextLanded.RawField?
+    public var focused: () -> FocusedRead
     /// one snapshot of the app; nil when it failed
     public var root: () -> AnyObject?
-    public init(focused: @escaping () -> TextLanded.RawField?, root: @escaping () -> AnyObject?) {
+    public init(focused: @escaping () -> FocusedRead, root: @escaping () -> AnyObject?) {
       self.focused = focused
       self.root = root
     }
@@ -249,8 +262,11 @@ public enum FocusInTarget {
   /// read from that one read. Otherwise the judgement and the read both come
   /// from one snapshot of the app. `at`: the tapped point in the app's points.
   public static func lookByQuery(tapped: Tapped, at: [Double]?, _ q: Queries, _ r: Reader) -> Look {
-    guard let raw = q.focused() else {
-      return Look(seen: .noFocusSeen, read: .absent, readByQuery: true)
+    let raw: TextLanded.RawField
+    switch q.focused() {
+    case .notFound: return Look(seen: .noFocusSeen, read: .absent, readByQuery: true)
+    case .readFailed: return notMade(.snapshotFailed)
+    case .read(let field): raw = field
     }
     let read = TextLanded.Read.of(raw)
     if carries(identifier: raw.identifier, label: raw.label, tapped) {

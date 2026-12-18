@@ -122,7 +122,7 @@ final class FocusInTargetTests: XCTestCase {
   ) -> FocusInTarget.Look {
     FocusInTarget.lookByQuery(
       tapped: .init(identifier: id, label: label, point: point), at: at,
-      .init(focused: { focused }, root: { calls.root += 1; return root }), N.reader())
+      .init(focused: { focused.map { .read($0) } ?? .notFound }, root: { calls.root += 1; return root }), N.reader())
   }
 
   func testTheLookByQueryJudgesAndReadsOneElement() {
@@ -234,8 +234,9 @@ final class FocusInTargetTests: XCTestCase {
       (.init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed),
        "smix-runner: fill-focus-look ms=12 by=snapshot seen=noFocusSeen"),
       (FocusInTarget.notMade(.appNotInFront), nil), (FocusInTarget.notMade(.guardCaught), nil),
+      (FocusInTarget.notMade(.snapshotFailed), nil),
     ]
-    XCTAssertEqual(lines2.count, 4)
+    XCTAssertEqual(lines2.count, 5)
     for (l, want) in lines2 { XCTAssertEqual(FocusInTarget.madeLine(ms: 12, l), want) }
     // (d) the query form: a look whose snapshot held no focus says so
     let lost = byQuery(raw, root: N([N(id: "w")]), id: "w", Calls())

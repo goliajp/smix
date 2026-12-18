@@ -31,6 +31,8 @@ extension FillSequence {
     public var clearResult: ClearResult?
     public var clearReads: [ClearRead] = []
     public var focusJudged: String?
+    /// why the last look could not be made; nil when it was
+    public var lookNotMade: FocusInTarget.LookNotMade?
     /// the element that held the focus when keys were sent without a judgement; its text is never written
     public var focused: TextLanded.Read?
     public var waitedMs = 0
@@ -174,8 +176,9 @@ extension FillSequence {
   }
 
   static func forcedSaw(_ a: Answer) -> String {
-    "the keys were sent without the keyboard focus seen in what was tapped: the look said "
-      + "\(a.focusJudged ?? "nothing")"
+    "the keys were sent without the keyboard focus seen in what was tapped: "
+      + (a.lookNotMade.map { "it could not be looked for (\($0.rawValue))" }
+        ?? "the look said \(a.focusJudged ?? "nothing")")
   }
 
   /// The focused element's identifier, type and frame; never its text.

@@ -298,18 +298,21 @@ func smixRawField(_ snap: XCUIElementSnapshot) -> TextLanded.RawField {
     valueNotString: smixNotAString(value))
 }
 
-/// The element holding the keyboard focus, read from its own snapshot; nil
-/// when none holds it or it could not be read.
-private func smixFocusedRawField(_ app: XCUIApplication) -> TextLanded.RawField? {
+/// The element holding the keyboard focus, read from its own snapshot.
+private func smixFocusedRawField(_ app: XCUIApplication) -> FocusInTarget.FocusedRead {
   let focused = app.descendants(matching: .any)
     .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-  guard focused.exists, let snap = try? focused.snapshot() else { return nil }
-  return smixRawField(snap)
+  guard focused.exists else { return .notFound }
+  guard let snap = try? focused.snapshot() else { return .readFailed }
+  return .read(smixRawField(snap))
 }
 
+/// Absent when no element holds the focus and when the one that does could not be read.
 func smixReadFocusedField(_ app: XCUIApplication) -> TextLanded.Read {
-  let raw = smixGuarded("fill-read") { smixFocusedRawField(app) } ?? nil
-  return raw.map(TextLanded.Read.of) ?? .absent
+  guard case .read(let raw)? = smixGuarded("fill-read", { smixFocusedRawField(app) }) else {
+    return .absent
+  }
+  return TextLanded.Read.of(raw)
 }
 
 /// How `FocusInTarget` reads a node of the app's snapshot: the attributes by
