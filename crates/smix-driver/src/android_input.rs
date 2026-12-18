@@ -104,6 +104,8 @@ impl AndroidDriver {
             Some(first) => first.told_beside(e),
             None => e,
         };
+        let after_clear = first.as_ref().and_then(|first| at.after_clear(first.rect));
+        let at = after_clear.as_ref().unwrap_or(at);
         let typed = self.post_text(text, Some(at), how).await;
         if let Err(e) = &typed
             && let Some(saw) = focus_not_taken::no_focused_field(e)

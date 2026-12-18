@@ -153,6 +153,7 @@ mod ios_point;
 mod refusal_hint;
 mod scroll_until;
 pub mod settle;
+mod shared_name;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
 mod tapped_field;

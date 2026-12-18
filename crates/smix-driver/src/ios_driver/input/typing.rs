@@ -1,6 +1,7 @@
 use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
 use crate::looked::TYPED;
+use crate::shared_name::sole_field_centre;
 use crate::tapped_field::TappedField;
 use crate::*;
 use smix_host_coord_resolver::resolve_to_norm_coord;
@@ -214,10 +215,10 @@ impl IosDriver {
 
     /// Tap the field for focus and say what the request names as its
     /// target: what names the element, and where the touch went. An
-    /// element with no name is judged by its place alone, and it can move
-    /// when the keyboard comes up, so its place is read once more after the
-    /// tap; when that reading does not find it, the place of the tap is sent
-    /// and said to be that.
+    /// element with no name, or whose name is another element's too, is
+    /// judged by its place, and it can move when the keyboard comes up, so
+    /// its place is read once more after the tap; when that reading does not
+    /// find it, the place of the tap is sent and said to be that.
     async fn tap_before_typing(
         &self,
         field: &FieldSelection<'_>,
@@ -226,40 +227,46 @@ impl IosDriver {
         if matches!(field.asked, Selector::Focused { .. }) {
             return Ok(TappedField::NOT_ASKED);
         }
-        let (outcome, point) = self.tap_the_field(field, look_for).await?;
+        let (outcome, point, shared) = self.tap_the_field(field, look_for).await?;
         let named = outcome
             .target
             .as_ref()
             .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
-        let tapped_here = named.is_none();
-        let mut tapped = TappedField::after_tap(Platform::Ios, named).await;
-        if !tapped_here {
-            tapped.identity = tapped.identity.map(|named| named.with_point(point));
+        let place_tells = shared || named.is_none();
+        let at = |point| match &named {
+            Some(named) => named.clone().with_point(point),
+            None => placed(point),
+        };
+        let mut tapped = TappedField::after_tap(Platform::Ios, Some(at(point))).await;
+        if !place_tells {
             return Ok(tapped);
         }
-        match self.place_now(field).await {
-            Some(now) => tapped.identity = Some(now),
-            None => {
-                tapped.identity = Some(placed(point));
-                tapped.said = TappedSaid::NotFoundAgain;
+        match self.place_now(field, shared).await {
+            Some((now, point)) if named.is_none() => {
+                tapped.identity = Some(now.unwrap_or_else(|| placed(point)).with_point(point));
             }
+            Some((_, point)) => tapped.identity = Some(at(point)),
+            None => tapped.said = TappedSaid::NotFoundAgain,
         }
         Ok(tapped)
     }
 
-    /// Where the field is in one more reading of the tree, and what names it
-    /// now. `None` when that reading could not be made or does not place it.
-    async fn place_now(&self, field: &FieldSelection<'_>) -> Option<Tapped> {
+    /// What names the field in one more reading of the tree, and where it is
+    /// now: with `shared`, in the one field a wrapper holds, since the runner
+    /// asks whether the focused field holds the place. `None` when that
+    /// reading could not be made or does not place it.
+    async fn place_now(
+        &self,
+        field: &FieldSelection<'_>,
+        shared: bool,
+    ) -> Option<(Option<Tapped>, [f64; 2])> {
         let tree = self.perceived_with_retry(field.include).await.ok()?.root;
         let (nx, ny) = resolve_to_norm_coord(&tree, field.target()).ok()?;
         let node = resolve_selector(&tree, field.target())?;
+        let inside = shared.then(|| sole_field_centre(&tree, node)).flatten();
         let name = |s: &Option<String>| s.clone().unwrap_or_default();
-        Some(
-            match Tapped::of(&name(&node.identifier), &name(&node.label), None) {
-                Some(named) => named.with_point([nx, ny]),
-                None => placed([nx, ny]),
-            },
-        )
+        let named = Tapped::of(&name(&node.identifier), &name(&node.label), None);
+        Some((named, inside.unwrap_or([nx, ny])))
     }
 
     /// Tap the field `selector` names for focus, a match that takes text
@@ -268,7 +275,7 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2]), ExpectationFailure> {
+    ) -> Result<(ActOutcome, [f64; 2], bool), ExpectationFailure> {
         self.tap_at_aim(field.target(), field.include, look_for)
             .await
             .map_err(|e| field.say_failure(e))

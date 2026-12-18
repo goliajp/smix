@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::shared_name::name_is_shared;
 use crate::*;
+use smix_runner_wire::typed::Tapped;
 
 impl IosDriver {
     /// Tap a selector, and report what the touch landed on.
@@ -22,21 +26,23 @@ impl IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<ActOutcome, ExpectationFailure> {
-        let (outcome, _) = self.tap_at_aim(selector, include, look_for).await?;
+        let (outcome, _, _) = self.tap_at_aim(selector, include, look_for).await?;
         Ok(outcome)
     }
 
-    /// [`Self::tap_for`], with the normalised point the touch was sent to.
+    /// [`Self::tap_for`], with the normalised point the touch was sent to
+    /// and whether what names the target names another element too.
     pub(crate) async fn tap_at_aim(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2]), ExpectationFailure> {
+    ) -> Result<(ActOutcome, [f64; 2], bool), ExpectationFailure> {
+        let shared = AtomicBool::new(false);
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
-            |left| self.resolve_aimed(selector, include, left),
+            |left| self.resolve_aimed(selector, include, left, Some(&shared)),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -54,19 +60,22 @@ impl IosDriver {
         )
         .await?;
         let point = [aimed.0, aimed.1];
+        let shared = shared.into_inner();
         let outcome = self.landed(selector, aimed, &landed).await?;
-        Ok((outcome, point))
+        Ok((outcome, point, shared))
     }
 
     /// Where a touch aimed at `selector` goes, and the node it is aimed
     /// at — the half of a tap that double-tap and long-press share, so
     /// all three are delivered by one route and judged by one
-    /// [`landing_outcome`].
+    /// [`landing_outcome`]. `shared`, when given, is set by the reading the
+    /// aim comes from: whether another element has the node's name.
     pub(super) async fn resolve_aimed(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
+        shared: Option<&AtomicBool>,
     ) -> Result<Aimed, ExpectationFailure> {
         let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
@@ -141,6 +150,7 @@ impl IosDriver {
                         sleep(poll::pause_after(began.elapsed())).await;
                         continue;
                     };
+                    note_shared(shared, &tree, selector);
                     phases::mark("find", began);
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
@@ -154,6 +164,7 @@ impl IosDriver {
                             || async {
                                 let t = self.perceived_with_retry(include).await?;
                                 *read_by.lock().expect("never poisoned") = t.source;
+                                note_shared(shared, &t.root, selector);
                                 settle_reading(&t.root, selector, RunnerFrame::Whole)
                             },
                             1.0,
@@ -176,50 +187,7 @@ impl IosDriver {
                     sleep(poll::pause_after(began.elapsed())).await;
                     continue;
                 }
-                Err(HostResolveError::EmptyMatchedFrame) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: format!(
-                            "matched node has empty/offscreen frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(
-                            "node bounds w*h == 0; element may be offscreen or hidden".into(),
-                        ),
-                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                    }));
-                }
-                Err(HostResolveError::UnknownAppFrame) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!(
-                            "tree bounds w/h ≤ 0 — unknown app frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(
-                            "runner returned a tree with empty app frame; app may not be foregrounded"
-                                .into(),
-                        ),
-                        ..FailureInit::caused_by(smix_error::Cause::Unknown)
-                    }));
-                }
-                Err(HostResolveError::CentroidOutOfFrame { nx, ny }) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: format!(
-                            "matched node centroid out of app frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(format!(
-                            "centroid (nx={:.3}, ny={:.3}) outside (0,1); element offscreen",
-                            nx, ny
-                        )),
-                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                    }));
-                }
+                Err(e) => return Err(unplaced(selector, &e)),
             }
         }
     }
@@ -248,7 +216,7 @@ impl IosDriver {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
-            |left| self.resolve_aimed(selector, include, left),
+            |left| self.resolve_aimed(selector, include, left, None),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -281,7 +249,9 @@ impl IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include, look_for).await?;
+        let aim = self
+            .resolve_aimed(selector, include, look_for, None)
+            .await?;
         let landed = phases::time(
             "touch",
             self.runner
@@ -291,4 +261,48 @@ impl IosDriver {
         let landed = self.told(landed).await?;
         self.landed(selector, aim, &landed).await.map(drop)
     }
+}
+
+fn note_shared(shared: Option<&AtomicBool>, tree: &A11yNode, selector: &Selector) {
+    let Some(shared) = shared else {
+        return;
+    };
+    let named = resolve_selector(tree, selector).is_some_and(|node| {
+        let name = |s: &Option<String>| s.clone().unwrap_or_default();
+        let name = Tapped::of(&name(&node.identifier), &name(&node.label), None);
+        name_is_shared(tree, node, name.as_ref())
+    });
+    shared.store(named, Ordering::Relaxed);
+}
+
+/// The failure for an element the tree holds at no place a touch can go.
+fn unplaced(selector: &Selector, e: &HostResolveError) -> ExpectationFailure {
+    let said = describe_selector(selector);
+    let (code, message, hint, cause) = match e {
+        HostResolveError::UnknownAppFrame => (
+            FailureCode::DriverError,
+            format!("tree bounds w/h ≤ 0 — unknown app frame: {said}"),
+            "runner returned a tree with empty app frame; app may not be foregrounded".to_string(),
+            smix_error::Cause::Unknown,
+        ),
+        HostResolveError::CentroidOutOfFrame { nx, ny } => (
+            FailureCode::ElementNotFound,
+            format!("matched node centroid out of app frame: {said}"),
+            format!("centroid (nx={nx:.3}, ny={ny:.3}) outside (0,1); element offscreen"),
+            FailureCode::ElementNotFound.usual_cause(),
+        ),
+        HostResolveError::EmptyMatchedFrame | HostResolveError::NotFound => (
+            FailureCode::ElementNotFound,
+            format!("matched node has empty/offscreen frame: {said}"),
+            "node bounds w*h == 0; element may be offscreen or hidden".to_string(),
+            FailureCode::ElementNotFound.usual_cause(),
+        ),
+    };
+    ExpectationFailure::new(FailureInit {
+        code: Some(code),
+        message,
+        selector: Some(selector.clone()),
+        hint: Some(hint),
+        ..FailureInit::caused_by(cause)
+    })
 }

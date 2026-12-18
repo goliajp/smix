@@ -18,21 +18,20 @@ fn only_body<'a>(requests: &'a [(String, Value)], route: &str) -> &'a Value {
     &requests.iter().find(|(p, _)| p == route).unwrap().1
 }
 
-/// `identity` is what names the target; an iOS request, which has no box,
-/// carries where the tap went beside it.
-fn has_tap_identity(body: &Value, identity: Value) {
+/// `identity` is what names the target; every request carries where the tap
+/// went beside it, and an Android one the element's box as well.
+fn has_tap_identity(platform: Platform, body: &Value, identity: Value) {
     let mut tapped = body["tapped"].clone();
     let point = tapped.as_object_mut().and_then(|t| t.remove("point"));
     assert_eq!(tapped, identity, "{body:?}");
-    match point {
-        Some(point) => {
-            assert!(body.get("focusRect").is_none(), "{body:?}");
-            let place: Vec<f64> = serde_json::from_value(point).expect("two numbers");
-            assert_eq!(place.len(), 2, "{body:?}");
-            assert!(place.iter().all(|n| *n > 0.0 && *n < 1.0), "{body:?}");
-        }
-        None => assert!(body.get("focusRect").is_some(), "{body:?}"),
-    }
+    assert_eq!(
+        body.get("focusRect").is_some(),
+        platform == Platform::Android,
+        "{body:?}"
+    );
+    let place: Vec<f64> = serde_json::from_value(point.expect("a point")).expect("two numbers");
+    assert_eq!(place.len(), 2, "{body:?}");
+    assert!(place.iter().all(|n| *n > 0.0 && *n < 1.0), "{body:?}");
     assert_eq!(
         body["focusBoundMs"],
         FOCUS_AFTER_TAP.as_millis() as u64,
@@ -92,10 +91,10 @@ async fn fill_names_the_wrapper_from_its_tap_and_waits_for_one_reply() {
             assert_eq!(count(&requests[tap + 1..], "/tree"), 0, "{requests:?}");
             let identity = json!({"identifier": "details", "label": "wrapper"});
             let typed = only_body(&requests, typing);
-            has_tap_identity(typed, identity.clone());
+            has_tap_identity(platform, typed, identity.clone());
             if platform == Platform::Android {
                 let clear = only_body(&requests, "/clear-text");
-                has_tap_identity(clear, identity);
+                has_tap_identity(platform, clear, identity);
                 let rect = json!([
                     bounds.x / 400.0,
                     bounds.y / 800.0,
@@ -157,7 +156,7 @@ async fn a_focus_refusal_stops_a_fill_or_clear_and_reads_the_screen_once() {
                     Platform::Ios => json!({"label": "Email"}),
                     Platform::Android => json!({"text": "Email"}),
                 };
-                has_tap_identity(only_body(&requests, first), identity);
+                has_tap_identity(platform, only_body(&requests, first), identity);
                 let refused_at = requests.iter().position(|(p, _)| p == first).unwrap();
                 let after = &requests[refused_at + 1..];
                 assert_eq!(count(after, "/tree"), 1, "{requests:?}");
@@ -278,7 +277,11 @@ async fn android_set_keeps_the_identity_on_clear_and_on_an_input_refusal() {
         let typed = only_body(&requests, "/input-text");
         assert_eq!(typed["method"], "setText");
         for body in [clear, typed] {
-            has_tap_identity(body, json!({"identifier": "email", "label": "Email"}));
+            has_tap_identity(
+                platform,
+                body,
+                json!({"identifier": "email", "label": "Email"}),
+            );
         }
         let write = requests
             .iter()
@@ -352,7 +355,11 @@ async fn focused_names_no_target_and_key_events_name_one_on_both_platforms() {
             for clear in [false, true] {
                 let body = only_body(&requests, route(platform, clear));
                 if names_it {
-                    has_tap_identity(body, json!({"identifier": "email", "label": "Email"}));
+                    has_tap_identity(
+                        platform,
+                        body,
+                        json!({"identifier": "email", "label": "Email"}),
+                    );
                 } else {
                     no_tap_identity(body);
                 }
@@ -418,7 +425,7 @@ async fn android_does_not_send_a_fields_text_as_its_tap_identity() {
                 if names_by_text {
                     identity["text"] = WORDS.into();
                 }
-                has_tap_identity(body, identity);
+                has_tap_identity(Platform::Android, body, identity);
             }
         }
     }

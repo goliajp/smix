@@ -1,0 +1,135 @@
+use super::*;
+use serde_json::{Value, json};
+
+/// An element named `identifier` and `label`, both empty for none.
+fn el(role: &str, identifier: &str, label: &str, children: Vec<Value>) -> Value {
+    json!({
+        "rawType": role, "elementTypeRaw": 1, "role": role, "identifier": identifier,
+        "label": label, "enabled": true, "selected": false, "hasFocus": false, "visible": true,
+        "bounds": {"x": 200.0, "y": 400.0, "w": 100.0, "h": 40.0}, "children": children
+    })
+}
+
+fn field(identifier: &str, label: &str) -> Value {
+    el("textField", identifier, label, vec![])
+}
+
+/// Whether the name of the first child is shared on a screen of `children`.
+fn first_is_shared(children: Vec<Value>) -> bool {
+    let mut tree: A11yNode = serde_json::from_value(el("cell", "", "", children)).unwrap();
+    tree.bounds.w = 400.0;
+    let first = &tree.children[0];
+    let name = Tapped::of(
+        first.identifier.as_deref().unwrap_or_default(),
+        first.label.as_deref().unwrap_or_default(),
+        words_of(first.text.as_deref(), first.role, None, None),
+    );
+    name_is_shared(&tree, first, name.as_ref())
+}
+
+#[test]
+fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_no_field() {
+    let worded = || {
+        let mut heading = el("staticText", "", "", vec![]);
+        heading["text"] = "Email".into();
+        heading
+    };
+    let rows = [
+        ("one field", vec![field("a", "A")], false),
+        ("two fields", vec![field("a", "A"), field("a", "B")], true),
+        (
+            "one label on two fields",
+            vec![field("", "A"), field("", "A")],
+            true,
+        ),
+        (
+            "a field with an identifier of its own is not compared by label",
+            vec![field("", "A"), field("b", "A")],
+            false,
+        ),
+        (
+            "one label, two identifiers",
+            vec![field("a", "A"), field("b", "A")],
+            false,
+        ),
+        (
+            "a name on what holds two fields",
+            vec![el("cell", "a", "", vec![field("", ""), field("", "")])],
+            true,
+        ),
+        (
+            "a name on what holds one field",
+            vec![el("cell", "a", "", vec![field("", "")])],
+            false,
+        ),
+        (
+            "what holds a field, and that field, with one name",
+            vec![el("cell", "a", "", vec![field("a", "")])],
+            false,
+        ),
+        (
+            "a search field holding its one input",
+            vec![el("searchField", "a", "", vec![field("a", "")])],
+            false,
+        ),
+        (
+            "an editable element over two inputs",
+            vec![el("textField", "a", "", vec![field("", ""), field("", "")])],
+            true,
+        ),
+        (
+            "a frame, the input beside it and a caption with its name",
+            vec![
+                el("cell", "", "A", vec![]),
+                field("", ""),
+                el("staticText", "", "A", vec![]),
+            ],
+            true,
+        ),
+        (
+            "a frame beside its input, with the identifier of another row's input",
+            vec![el("cell", "a", "", vec![]), field("", ""), field("a", "")],
+            true,
+        ),
+        (
+            "a frame beside its input, its name its own",
+            vec![el("cell", "a", "", vec![]), field("", "")],
+            false,
+        ),
+        ("words on two headings", vec![worded(), worded()], true),
+        ("no name", vec![field("", ""), field("", "")], false),
+    ];
+    for (what, children, shared) in rows {
+        assert_eq!(first_is_shared(children), shared, "{what}");
+    }
+}
+
+#[test]
+fn the_centre_sent_for_a_wrapper_is_of_its_one_innermost_field() {
+    let centre = |wrapper: Value| {
+        let mut tree: A11yNode = serde_json::from_value(el("cell", "", "", vec![wrapper])).unwrap();
+        (tree.bounds.w, tree.bounds.h) = (400.0, 800.0);
+        sole_field_centre(&tree, &tree.children[0])
+    };
+    let shown = Some([250.0 / 400.0, 420.0 / 800.0]);
+    assert_eq!(centre(el("cell", "a", "", vec![field("", "")])), shown);
+    let search = el("searchField", "", "", vec![field("", "")]);
+    assert_eq!(centre(el("cell", "a", "", vec![search])), shown);
+    // what its scrolling container shows of it
+    let mut cut = field("", "");
+    cut["visibleBounds"] = json!({"x": 200.0, "y": 400.0, "w": 60.0, "h": 40.0});
+    assert_eq!(
+        centre(el("cell", "a", "", vec![cut])),
+        Some([230.0 / 400.0, 420.0 / 800.0])
+    );
+    let mut off = field("", "");
+    off["bounds"]["y"] = json!(900.0);
+    for none in [
+        field("a", ""),
+        el("cell", "a", "", vec![]),
+        el("cell", "a", "", vec![field("", ""), field("", "")]),
+        el("cell", "a", "", vec![off]),
+    ] {
+        assert_eq!(centre(none), None);
+    }
+}

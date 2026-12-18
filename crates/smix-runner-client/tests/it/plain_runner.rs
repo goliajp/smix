@@ -129,19 +129,44 @@ impl Answer {
 /// `otherwise`. A path listed more than once gets its answers in that
 /// order, the last one from then on. Returns its port and what it was asked.
 pub fn runner(paths: &[(&str, Answer)], otherwise: Answer) -> (u16, Asked) {
-    let asked = Asked::default();
-    let log = Arc::clone(&asked);
     let paths: Vec<(String, Answer)> = paths
         .iter()
         .map(|(p, a)| (p.to_string(), a.clone()))
         .collect();
+    runner_that(move |path, _, earlier| {
+        let listed: Vec<&Answer> = paths
+            .iter()
+            .filter(|(p, _)| p == path)
+            .map(|(_, a)| a)
+            .collect();
+        listed
+            .get(earlier)
+            .or(listed.last())
+            .copied()
+            .unwrap_or(&otherwise)
+            .answer_now()
+            .clone()
+    })
+}
+
+/// A runner that answers each request with what `answer` makes of its path,
+/// its JSON body and how many requests for that path came before it.
+pub fn runner_that(
+    answer: impl Fn(&str, &serde_json::Value, usize) -> Answer + Send + Sync + 'static,
+) -> (u16, Asked) {
+    let asked = Asked::default();
+    let log = Arc::clone(&asked);
     let port = serving(move |incoming| {
-        incoming.each_at_once(|connection| serve(&connection, &log, &paths, &otherwise));
+        incoming.each_at_once(|connection| serve(&connection, &log, &answer));
     });
     (port, asked)
 }
 
-fn serve(connection: &Connection, log: &Asked, paths: &[(String, Answer)], otherwise: &Answer) {
+fn serve(
+    connection: &Connection,
+    log: &Asked,
+    answer: &(impl Fn(&str, &serde_json::Value, usize) -> Answer + Sync),
+) {
     let mut reader = BufReader::new(&**connection);
     loop {
         let mut request_line = String::new();
@@ -190,20 +215,10 @@ fn serve(connection: &Connection, log: &Asked, paths: &[(String, Answer)], other
         methods.push(format!("{method} {path}"));
         let mut requests = log.lock().expect("log");
         let earlier = requests.iter().filter(|(p, _)| p == path).count();
-        requests.push((path.to_string(), body));
+        requests.push((path.to_string(), body.clone()));
         drop(requests);
         drop(methods);
-        let listed: Vec<&Answer> = paths
-            .iter()
-            .filter(|(p, _)| p == path)
-            .map(|(_, a)| a)
-            .collect();
-        let answer = listed
-            .get(earlier)
-            .or(listed.last())
-            .copied()
-            .unwrap_or(otherwise)
-            .answer_now();
+        let answer = answer(path, &body, earlier);
         let sent = if answer.cut_short {
             &answer.body[..answer.body.len() / 2]
         } else {

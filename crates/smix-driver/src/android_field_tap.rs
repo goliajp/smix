@@ -18,13 +18,40 @@ use crate::tapped_field::TappedField;
 pub(crate) struct AndroidFieldTap {
     pub(crate) rect: FocusRect,
     pub(crate) tapped: TappedField,
+    /// what names the field names another element too, so the runner goes by
+    /// the place it is given
+    shared: bool,
+}
+
+impl AndroidFieldTap {
+    /// The target once a clear left the field at `cleared`: emptying it can
+    /// move it. The point that was tapped is kept while that frame holds it,
+    /// since the middle of the frame can be under another field.
+    pub(crate) fn after_clear(&self, cleared: Option<FocusRect>) -> Option<Self> {
+        let (x, y, w, h) = cleared.filter(|_| self.shared)?;
+        let TappedField { identity, said } = &self.tapped;
+        let holds = |[px, py]: [f64; 2]| (x..=x + w).contains(&px) && (y..=y + h).contains(&py);
+        let identity = identity.clone().map(|named| match named.point {
+            Some(point) if holds(point) => named,
+            _ => named.with_point([x + w / 2.0, y + h / 2.0]),
+        });
+        Some(Self {
+            rect: (x, y, w, h),
+            tapped: TappedField {
+                identity,
+                said: *said,
+            },
+            shared: true,
+        })
+    }
 }
 
 impl AndroidDriver {
-    /// Tap `field` for focus. An element with no name is judged by its
-    /// place alone, and it can move when the keyboard comes up, so its
-    /// place is read once more after the tap; when that reading does not
-    /// find it, the place it was tapped at is kept and said to be that.
+    /// Tap `field` for focus. An element with no name, or whose name is
+    /// another element's too, is judged by its place, and it can move when
+    /// the keyboard comes up, so its place is read once more after the tap;
+    /// when that reading does not find it, the place it was tapped at is kept
+    /// and said to be that.
     pub(crate) async fn tap_text_field(
         &self,
         verb: &str,
@@ -38,17 +65,31 @@ impl AndroidDriver {
         let sent = self.runner().tap_at_norm_coord(nx, ny).await;
         self.told(&format!("{verb}: focus tap failed"), sent)
             .await?;
-        let now = match aim.identity {
-            Some(named) => Some((aim.rect, Some(named))),
-            None => place_now(self, field.target(), field.include).await,
+        let shared = aim.shared;
+        let place_tells = shared || aim.identity.is_none();
+        let now = if place_tells {
+            place_now(self, field.target(), field.include).await
+        } else {
+            None
         };
         let found = now.is_some();
-        let (rect, identity) = now.unwrap_or((aim.rect, None));
+        let (point, rect, seen) = match now {
+            Some(now) => (now.point, now.rect, now.identity),
+            None => (aim.point, aim.rect, None),
+        };
+        let identity = aim
+            .identity
+            .or(seen)
+            .map(|named| named.with_point([point.0, point.1]));
         let mut tapped = TappedField::after_tap(crate::Platform::Android, identity).await;
-        if !found {
+        if place_tells && !found {
             tapped.said = TappedSaid::NotFoundAgain;
         }
-        Ok(AndroidFieldTap { rect, tapped })
+        Ok(AndroidFieldTap {
+            rect,
+            tapped,
+            shared,
+        })
     }
 
     /// Tap `point`, unless `tap` says the caller did, and put `text` in the
@@ -76,6 +117,7 @@ impl AndroidDriver {
         let at = AndroidFieldTap {
             rect: (nx, ny, 0.0, 0.0),
             tapped: TappedField::after_tap(crate::Platform::Android, None).await,
+            shared: false,
         };
         let (read, _) = self.enter_after_tap(&field, text, &at, &how).await?;
         Ok(read)

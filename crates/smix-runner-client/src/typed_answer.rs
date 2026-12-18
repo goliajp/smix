@@ -67,12 +67,20 @@ pub struct TypedAnswer {
     /// `false` when no node of the runner's view carried what was tapped.
     #[serde(default)]
     pub tapped_seen: Option<bool>,
+    /// `true` when more than one element carries the name that was tapped
+    /// and the place of the tap did not choose the focused one.
+    #[serde(default)]
+    pub shared_name: Option<bool>,
     /// How many chunks of the text had gone out when typing stopped.
     #[serde(default)]
     pub chunks_sent: Option<u32>,
     /// How many delete keys `/clear-text` sent.
     #[serde(default)]
     pub deletes: Option<u32>,
+    /// Where the field Android's `/clear-text` emptied is after it: x, y,
+    /// width, height, each a share of the screen.
+    #[serde(default)]
+    pub cleared_rect: Option<[f64; 4]>,
     #[serde(default)]
     pub waited_ms: Option<u64>,
 }

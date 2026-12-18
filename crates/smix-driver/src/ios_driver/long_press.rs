@@ -51,7 +51,9 @@ impl IosDriver {
         include: Option<IncludeScope>,
         look_for: Duration,
     ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include, look_for).await?;
+        let aim = self
+            .resolve_aimed(selector, include, look_for, None)
+            .await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();
         let landed = phases::time(

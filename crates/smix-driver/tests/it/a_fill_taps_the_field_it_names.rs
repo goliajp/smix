@@ -61,13 +61,18 @@ fn runner() -> Runner {
 
 /// The height, in the screen's normalised space, of the one tap sent.
 fn tapped_at(server: &Runner) -> f64 {
+    tapped_point(server)[1]
+}
+
+/// The place of the one tap sent.
+fn tapped_point(server: &Runner) -> [f64; 2] {
     let asked = asked(server);
     assert_eq!(count(&asked, "/tap-at-norm-coord"), 1, "{asked:?}");
     let (_, body) = asked
         .iter()
         .find(|(p, _)| p == "/tap-at-norm-coord")
         .expect("one tap");
-    body["ny"].as_f64().expect("a tap names its height")
+    ["nx", "ny"].map(|n| body[n].as_f64().expect("a tap names its place"))
 }
 
 fn inside(ny: f64, r: Rect) -> bool {
@@ -200,7 +205,8 @@ async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() 
         {
             assert_eq!(
                 body["tapped"],
-                serde_json::json!({"identifier": "email", "label": "Email"}),
+                serde_json::json!({"identifier": "email", "label": "Email",
+                    "point": tapped_point(&r)}),
                 "{verb} {route}"
             );
             if route == "/input-text" {

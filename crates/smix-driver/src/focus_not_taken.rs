@@ -205,6 +205,9 @@ fn refused_sentence(
     }
     let saw = focus_description(answer)
         .unwrap_or_else(|| "the runner did not say where the keyboard focus was".into());
+    if answer.shared_name == Some(true) {
+        return name_is_anothers_too(verb, asked, &saw, now);
+    }
     let tapped_seen = answer.tapped_seen != Some(false);
     if tapped_seen && answer.tapped_takes_text == Some(true) {
         return failure(asked, &saw, now, done);
@@ -232,6 +235,29 @@ fn refused_sentence(
         selector: Some(asked.clone()),
         hint: Some(hint.into()),
         ..FailureInit::caused_by(cause)
+    };
+    with_screen(init, now)
+}
+
+/// The focus is in no place the tap went to, and more than one element
+/// carries the name, so the name does not say which of them was meant.
+fn name_is_anothers_too(
+    verb: &str,
+    asked: &Selector,
+    saw: &str,
+    now: Option<&A11yNode>,
+) -> ExpectationFailure {
+    let init = FailureInit {
+        code: Some(FailureCode::ElementNotFound),
+        message: format!(
+            "{verb}: tapping {} did not put the keyboard focus in it: {saw}, and that name does \
+             not identify a single target. Nothing was {}",
+            describe_selector(asked),
+            done_by(verb)
+        ),
+        selector: Some(asked.clone()),
+        hint: Some("give each field its own identifier".into()),
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     };
     with_screen(init, now)
 }
