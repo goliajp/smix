@@ -1031,10 +1031,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tap, sent its keys to whichever field held the focus, and one of an
   element with no name sent them without looking; Android's
   `/clear-text` sent 64 delete keys when it found no focused field, and
-  Android typing went on when no element on the screen carried what was
-  tapped, or when smix sent only bounds and nothing that takes text lay
-  inside them. Each Android set and each batch of delete keys goes out
-  only while the field still holds the focus, and a clear that lost it
+  Android typing went on when nothing that takes text lay inside the
+  bounds smix sent, or when it sent none. Each Android set and each
+  batch of delete keys goes out only while the field still holds the focus, and a clear that lost it
   answers `focus_left` and sends nothing more. On iOS
   `--force-key-events` sends the keys anyway after one look: the result
   is then not verified, and text the field already held may remain. On
