@@ -9796,13 +9796,15 @@ Every answer about the field says, in `readOutcome`, what the reads
 after the keys found: `matched` (the field holds what it held before
 with the text put in once, at two reads in a row, one `readIntervalMs`
 apart (100 by default)),
-`differs` (two reads in a row agree on other text; while the field holds
-nothing of the expected text, `reads` or else `text`, yet, or only its
-beginning, the runner goes on reading until `readBoundMs`, 3000 by
-default, or what is left of the request's budget has passed), or `unread` (no
+`differs` (two reads in a row agree on other text), or `unread` (no
 judgeable reading; `unreadBecause` says why: `field_left`,
 `focus_moved`, `still_changing`). What was typed is in no key; counts end
-in `Length`. These keys changed from 26.16.0:
+in `Length`. In the reads after the last chunk and after a set, a field
+that holds nothing of the expected text (`reads`, else `text`) yet, or
+only its beginning, is read on until the read bound below has passed
+before two equal reads of it are `differs`. After a chunk that did not
+land, two equal reads are `differs` at once, also of a beginning. These
+keys changed from 26.16.0:
 
 | 26.16.0 key (Android `/input-text`) | 27 |
 |---|---|
