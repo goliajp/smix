@@ -956,13 +956,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 46460) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 39134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 36035) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 46387) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
@@ -2150,9 +2150,10 @@ public interface SmixSessionInterface {
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
     suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?): TypedReadFfi
@@ -2167,9 +2168,10 @@ public interface SmixSessionInterface {
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
@@ -2377,9 +2379,10 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
     @Throws(DriveException::class)
@@ -2429,9 +2432,10 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
