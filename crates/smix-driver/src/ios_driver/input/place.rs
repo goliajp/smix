@@ -26,14 +26,10 @@ impl IosDriver {
         let ask = &self.in_client_mode(ask);
         let place = Selector::Point { nx, ny };
         let field = FieldSelection::new(&place, None);
-        let target = Some(placed([nx, ny]));
-        let tapped = match tap {
-            PlaceTap::Make => {
-                Driver::tap_at_norm_coord(self, nx, ny).await?;
-                TappedField::after_tap(Platform::Ios, target).await
-            }
-            PlaceTap::Made => TappedField::sent(target),
-        };
+        if tap == PlaceTap::Make {
+            Driver::tap_at_norm_coord(self, nx, ny).await?;
+        }
+        let tapped = TappedField::at_place(Platform::Ios, tap, placed([nx, ny])).await;
         let Some(answer) = self
             .fill_judged(&field, text, ask, clear_first, &tapped)
             .await?

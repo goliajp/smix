@@ -64,8 +64,9 @@ impl App {
     /// that took the focus there, after what it holds: a place names no
     /// field to replace. The runner types only when the focused field's
     /// frame holds the point, and the reading is matched only when it said
-    /// so. [`PlaceTap::Made`] says the caller has tapped the place already,
-    /// and nothing taps it again.
+    /// so. A caller that has tapped the place itself passes what
+    /// [`PlaceTap::made`] gives once its wait is over, and nothing taps it
+    /// again.
     pub async fn fill_at(
         &self,
         point: (f64, f64),

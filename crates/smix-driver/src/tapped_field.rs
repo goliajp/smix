@@ -53,8 +53,16 @@ impl TappedField {
         Self::sent(identity)
     }
 
-    /// The target of a tap whose wait is over.
-    pub(crate) fn sent(identity: Option<Tapped>) -> Self {
+    /// [`Self::after_tap`] for a fill at a place: a tap the caller made has
+    /// had its wait.
+    pub(crate) async fn at_place(platform: Platform, tap: PlaceTap, place: Tapped) -> Self {
+        match tap {
+            PlaceTap::Make => Self::after_tap(platform, Some(place)).await,
+            PlaceTap::Made => Self::sent(Some(place)),
+        }
+    }
+
+    fn sent(identity: Option<Tapped>) -> Self {
         Self {
             identity,
             said: TappedSaid::Sent,
@@ -82,6 +90,13 @@ mod tests {
             let began = Instant::now();
             assert_eq!(PlaceTap::made(platform).await, PlaceTap::Made);
             assert_eq!(began.elapsed(), delay, "{platform:?}, the caller's tap");
+            let place = identity.clone().expect("named");
+            for (tap, waits) in [(PlaceTap::Make, delay), (PlaceTap::Made, Duration::ZERO)] {
+                let began = Instant::now();
+                let tapped = TappedField::at_place(platform, tap, place.clone()).await;
+                assert_eq!(began.elapsed(), waits, "{platform:?} {tap:?}");
+                assert_eq!(tapped.said, TappedSaid::Sent);
+            }
         }
     }
 
