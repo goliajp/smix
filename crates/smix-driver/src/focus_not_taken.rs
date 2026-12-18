@@ -31,12 +31,11 @@ pub(crate) fn runner_saw(e: &RunnerTransportError) -> Option<String> {
 }
 
 /// What an iOS runner built between releases can answer a target named by
-/// its place alone; no released runner says it.
+/// its place alone.
 const NO_NAME_REFUSED: &str = "tapped names no identifier and no label";
 
 /// The failure that refusal is: such a runner sent nothing, and it cannot
-/// judge a field with no name. A released older runner does not refuse, so
-/// its answer never comes here. Any other error is given back.
+/// judge a field with no name. Any other error is given back.
 pub(crate) fn older_than_a_place(
     verb: &str,
     selector: &Selector,

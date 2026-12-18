@@ -983,12 +983,12 @@ a multi-line field is shown. Pick the field with `id:` or `index:`.
 On iOS, `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` with a
 `text:` selector, and `inputText` with `localizedText:`, typed into the
 first text field on screen when no text field matched. In 27 they fail as
-`ELEMENT_NOT_FOUND`, as Android always did: name the field that is there,
+`ELEMENT_NOT_FOUND`, on Android as well: name the field that is there,
 or tap it and type with the scalar `inputText: "…"`.
 `smix run --force-key-events` no longer skips the look: a named field that
 is not on screen fails as `ELEMENT_NOT_FOUND` with nothing typed, on Android
-for any selector and on iOS for a plain `text:` one, where the text went to
-whatever held focus. On iOS, tap the hidden field and, while a keyboard is
+for any selector and on iOS for a plain `text:` one, where the text could
+go into another field. On iOS, tap the hidden field and, while a keyboard is
 up, type with the scalar `inputText: "…"` instead; on Android the scalar
 form still needs a focused field that takes text. Send
 `Input-Dispatch-Mode` as `a11y` or `key-events` only
@@ -1012,8 +1012,8 @@ On Android, `fill`, `fill --set-text`, flow `inputText` and `setText`,
 and `clear` now prefer an input field among the selector matches. In 26 a heading or
 label that shared the field's words could be tapped first.
 
-`App::clear(selector)` returned `Ok(())` in 26 after emptying whichever
-field held keyboard focus. In 27 it returns `Err` with code
+In 26 `App::clear(selector)` could empty another field and return
+`Ok(())`. In 27 it returns `Err` with code
 `ELEMENT_NOT_FOUND` and deletes nothing when the runner does not see
 the focus in the matched element for 6 s. Name the field
 itself. On iOS,
@@ -1022,7 +1022,7 @@ bound.
 
 Swift, Kotlin and TypeScript `fill` now throw `ELEMENT_NOT_FOUND` and
 type nothing when the runner does not see the focus in the element they
-tapped. In 26 they typed into whichever field held keyboard focus.
+tapped. In 26 the text could go into another field.
 All three take optional `reads` and `secret`.
 
 ### Fills that typed without a focus
@@ -1054,8 +1054,8 @@ nothing. On Android, typing with no selector needs a focused field that
 takes text too.
 
 `inputText` into words found by OCR (`ocrText:`) or into an anchored place
-(`anchored:`) is checked in the same way. In 26 it tapped the place and typed
-into whichever field held the focus. In 27 smix taps it once and looks for it
+(`anchored:`) is checked in the same way. In 26 the text could go into a field
+elsewhere. In 27 smix taps it once and looks for it
 once more; when that second look fails or finds nothing, the point that was
 tapped is the one checked. The text is typed only when the focused field's
 frame holds that place, on Android a focused field that takes text.
@@ -1094,10 +1094,10 @@ return the typed reading.
 
 Swift, Kotlin and TypeScript `fill` empty the field first and return the
 reading. `fill` no longer accepts the focused selector and fails for an
-element without an identifier: it never reached such an element, it typed
-where the focus was. `tap` and `fill` throw `ELEMENT_NOT_FOUND` when the
+element without an identifier, where the text could go into another field.
+`tap` and `fill` throw `ELEMENT_NOT_FOUND` when the
 element has no identifier or the runner did not tap it; in 26 the call
-returned. To type where the focus is, or after what a field holds, tap
+could return without an error. To type where the focus is, or after what a field holds, tap
 and call the new `inputText`:
 
 | SDK | type after what the field holds |
