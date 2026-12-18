@@ -211,8 +211,9 @@ impl BindingDriver {
     /// element, and with an empty id nothing is sent. A runner older than
     /// this library can type without seeing it there: unless the reading's
     /// focus judgment is `in` or `inBox`, the text may then have gone to
-    /// another field, and the reading is not `matched`. `None` asks nothing
-    /// about focus.
+    /// another field, and the reading is not `matched`. With `key_events`,
+    /// when its look does not see the focus there, iOS types anyway and the
+    /// reading is `unread`. `None` asks nothing about focus.
     pub async fn input_text(
         &self,
         text: &str,

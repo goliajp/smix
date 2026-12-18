@@ -14,6 +14,7 @@ mod a_fill_the_runner_found_no_focus_for_names_the_field_tapped;
 mod a_fill_types_where_the_tap_went;
 mod a_fill_whose_field_is_absent_types_nothing;
 mod a_fill_whose_focus_moved_reads_its_field;
+mod a_forced_ios_input_text_is_no_older_runner_s;
 mod a_hardware_key_needs_a_keyboard_set_through_smix;
 mod a_key_events_fill_types_into_the_field_it_names;
 mod a_key_goes_where_the_keyboard_state_says;

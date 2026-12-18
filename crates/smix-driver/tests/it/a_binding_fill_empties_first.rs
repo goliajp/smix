@@ -16,7 +16,7 @@ const OURS: &str = env!("CARGO_PKG_VERSION");
 const NO_FLAG: &str = "The bindings have no --force-key-events.";
 
 /// The binding on a stand-in runner whose `/health` is `health`.
-fn on(health: Answer, routes: &[(&str, Answer)]) -> (BindingDriver, Asked) {
+pub(crate) fn on(health: Answer, routes: &[(&str, Answer)]) -> (BindingDriver, Asked) {
     let mut stored = field(Some("stored-value-marker"));
     // with no label, a listed field is shown by its value
     stored.label = None;

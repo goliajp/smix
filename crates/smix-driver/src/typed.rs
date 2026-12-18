@@ -15,6 +15,10 @@ use smix_selector_resolver::failure::ExpectationFailure;
 mod failure;
 use failure::{differs_failure, unread_failure};
 
+#[path = "typed_forced.rs"]
+mod forced;
+use forced::{forced_why, went_on_unjudged};
+
 #[path = "typed_clear.rs"]
 mod clear;
 pub(crate) use clear::cleared_of;
@@ -106,7 +110,7 @@ impl Focus {
     /// the focus; only iOS in key-events mode goes on there, so such a word
     /// in any other answer is an older runner's.
     fn on(mut self, route: &str, answer: &TypedAnswer, ask: &TypedAsk) -> Self {
-        let forced = ask.key_events && matches!(route, "/fill" | "/clear");
+        let forced = went_on_unjudged(route, answer, ask);
         let word = answer.focus_judged.as_deref();
         let refused_here = matches!(
             word.and_then(FocusJudged::of_wire),
@@ -118,30 +122,10 @@ impl Focus {
         );
         self.older |= self.unjudged && refused_here && !forced;
         if forced && self.unjudged {
-            self.forced = Some(forced_why(&self.said, answer));
+            self.forced = Some(forced_why(route, &self.said, answer));
         }
         self
     }
-}
-
-/// Why a reading of iOS's key-events mode is unread: the keys went out
-/// without the focus seen in the field, after 4 delete keys at most.
-fn forced_why(said: &str, answer: &TypedAnswer) -> String {
-    let word = answer
-        .focus_judged
-        .as_deref()
-        .and_then(FocusJudged::of_wire);
-    let elsewhere = answer
-        .focused
-        .as_ref()
-        .filter(|_| word == Some(FocusJudged::Elsewhere))
-        .and_then(|f| Some((f.r#type.as_deref()?, f.identifier.as_deref()?)))
-        .map(|(kind, identifier)| format!("; it was in {kind} \"{identifier}\""))
-        .unwrap_or_default();
-    format!(
-        "typed with --force-key-events: the keyboard focus was not seen in {said}{elsewhere}; \
-         old text may remain in the field"
-    )
 }
 
 /// What `answer` means for a fill: a reading that stands, or the failure
