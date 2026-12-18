@@ -135,7 +135,7 @@ Response, one of these bodies, all `200`:
 
 - `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength?, heldLength, focusJudged?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart; `beforeLength` when the field had a value before the keys
 - `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
-- `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; `beforeLength` when the field had a value before the keys
+- `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; while it holds nothing of the expected text (`reads`, else `text`) yet, or only its beginning, the runner goes on reading until `readBoundMs` (3000 by default) has passed; `beforeLength` when the field had a value before the keys
 - `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or two clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`: the field held text before the clear, and the last read, `clearBoundMs` after the first clear ended, was of another element, of none, or of a field that gave no value and was not read so twice in a row as a text input; nothing was typed. A field whose identifier changes when it empties ends here
 - `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, tappedSeen?: false, waitedMs, saw }`: an element held the keyboard focus outside the target for `focusBoundMs`; nothing was cleared or typed. `tappedSeen: false` says the runner found no element carrying what `tapped` names; the key is absent otherwise
 - `focus_not_seen` — `{ ok: false, error: "focus_not_seen", waitedMs, saw }`: no element held the keyboard focus, or the look for it could not be made, for `focusBoundMs`; `saw` says which. Nothing was cleared or typed
@@ -362,7 +362,10 @@ Every answer about the field says, in `readOutcome`, what the reads
 after the keys found: `matched` (the field holds what it held before
 with the text put in once, at two reads in a row, one `readIntervalMs`
 apart (100 by default)),
-`differs` (two reads in a row agree on other text), or `unread` (no
+`differs` (two reads in a row agree on other text; while the field holds
+nothing of the expected text, `reads` or else `text`, yet, or only its
+beginning, the runner goes on reading until `readBoundMs`, 3000 by
+default, or what is left of the request's budget has passed), or `unread` (no
 judgeable reading; `unreadBecause` says why: `field_left`,
 `focus_moved`, `still_changing`). What was typed is in no key; counts end
 in `Length`. These keys changed from 26.16.0:

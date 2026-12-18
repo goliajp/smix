@@ -443,9 +443,11 @@ fields. Three things a 26 script has to change:
     `scroll` and `press-key back` print `  not verified: <why>` when what
     was read does not confirm the change. Their exit codes are as in 26.
   - In 26 a fill could succeed without its final text having been read. In
-    27 `fill` fails with exit 1 when the field reads other text on two
-    consecutive reads, on both platforms. Use `--reads` to accept the
-    expected reformatted value.
+    27, on both platforms, `fill` fails with exit 1 when two reads in a
+    row agree on other text. While the field shows nothing of the expected
+    text yet, or only its beginning, smix first keeps reading, for up to
+    3 s by default. Use `--reads` to accept the expected reformatted
+    value.
 
   The `sim` commands that change a device and the commands that change
   what this machine holds print the same result; several of them exited
@@ -994,7 +996,7 @@ runners answer an unknown value `400`).
 On Android, the tap point and the bounds used to check focus come from
 the same tree read that found the field, and `--force-key-events` refuses
 an `inputText` step with `method: setText`, and any text that is not plain
-ASCII, with `400` and enters nothing; drop the flag for such text.
+ASCII, with `400` and enters nothing; drop the flag in either case.
 
 On both platforms a fill that names a field is refused with
 `ELEMENT_NOT_FOUND` when the runner does not see the keyboard focus in

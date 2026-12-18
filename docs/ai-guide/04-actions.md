@@ -381,9 +381,11 @@ already have: `tapOn` it, then the scalar form.
   supplies the tap point and the bounds used to check focus. Key-events
   dispatch changes how the characters are sent after that lookup.
 - On both platforms, two consecutive reads of the expected value verify
-  the fill. The runner uses length for a masking field. Two consecutive
-  reads of the same other value fail with `ASSERTION_FAILED` and cause
-  `app`. Use `reads:` when the app formats the value and `readsSecret:`
+  the fill. The runner uses length for a masking field. A fill
+  fails with `ASSERTION_FAILED` and cause `app` when two reads in a row
+  agree on other text. While the field shows nothing of the expected text
+  yet, or only its beginning, smix first keeps reading, for up to 3 s by
+  default. Use `reads:` when the app formats the value and `readsSecret:`
   when the expected value is a secret. On Android, supplying the expected
   value turns off the per-chunk checks and repairs. Missing keys show up
   in the field's reading.

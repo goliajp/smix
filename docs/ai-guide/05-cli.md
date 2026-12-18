@@ -329,8 +329,11 @@ replacement. For `focused` it checks for the previous text with the new
 text entered once. Use `--reads` or `--reads-env` to supply the
 expected replacement or insertion when an app reformats the text.
 A masking field is checked by length. Two consecutive reads 100 ms apart
-that match the expected value give `verified: true`. Two consecutive reads of the same other
-value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
+that match the expected value give `verified: true`. A fill fails
+with exit 1, code `ASSERTION_FAILED` and cause `app` when two reads in a
+row agree on other text. While the field shows nothing of the expected
+text yet, or only its beginning, smix first keeps reading, for up to 3 s
+by default. The
 message shows what a plain field read or the length of a masking field.
 On Android, supplying the expected reading disables the per-chunk
 checks. Keys dropped by a keyboard that has just started after a clear
@@ -431,7 +434,7 @@ still says the runner reads the device as asked.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two matching reads of other text fail. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
+| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two reads in a row that agree on other text fail; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |

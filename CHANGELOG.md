@@ -220,7 +220,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
-  ASCII; drop the flag for such text.
+  ASCII; drop the flag in either case.
   `InputDispatchMode::Auto` is removed, and both runners answer an unknown
   `Input-Dispatch-Mode` value `400` naming `a11y` and `key-events`.
 
@@ -1068,8 +1068,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Changed
 
 - **A fill fails when the field settles on other text.** In 26 a fill
-  could succeed without its final text having been read. In 27 it fails
-  on both platforms when two consecutive reads agree on other text. This
+  could succeed without its final text having been read. In 27, on both
+  platforms, a fill fails when two reads in a row agree on other text.
+  While the field shows nothing of the expected text yet, or only its
+  beginning, smix first keeps reading, for up to 3 s by default. This
   also applies to flow typing steps, including
   `pasteText` on iOS. Android now reports `ASSERTION_FAILED` and cause
   `app` in place of `DRIVER_ERROR` and cause `smix`. An enclosing
