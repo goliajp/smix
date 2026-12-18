@@ -214,8 +214,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   selector, and iOS for a plain `text:` one, and type into whatever held
   focus. To type into a field the tree cannot address, tap it and use the
   scalar `inputText: "…"`. On Android, the tap point and field bounds
-  come from the tree read that found the field; a field with no identifier,
-  label or text is looked for once more after the tap, for its bounds. The
+  come from the tree read that found the field; a field with no identifier
+  or label is looked for once more after the tap, for its bounds. The
   Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
