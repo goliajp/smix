@@ -216,9 +216,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   while a keyboard is up, typed into by the scalar `inputText: "…"`: this
   types after what the field holds and clears nothing. On Android the
   scalar form needs a focused field that takes text. There the tap point and
-  field bounds come from the tree read that found the field; a field with no
-  identifier, label or text is looked for once more after the tap, for its
-  bounds. The Android runner now reads
+  field bounds come from the tree read that found the field; a field with no identifier
+  or label is looked for once more after the tap, for its bounds. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain

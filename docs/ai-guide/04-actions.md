@@ -380,8 +380,8 @@ already have: `tapOn` it, then the scalar form.
   step fails as nothing to type into. `tapOn` the field first.
 - Android, with a named field: the tree read that finds the field also
   supplies the tap point and the bounds used to check focus; a field with
-  no identifier, label or text to name it by is looked for once more after
-  the tap, for its bounds. Key-events dispatch changes how the characters
+  no identifier or label is looked for once more after the tap, for its
+  bounds. Key-events dispatch changes how the characters
   are sent after that lookup.
 - On both platforms, two consecutive reads of the expected value verify
   the fill. The runner uses length for a masking field. A fill

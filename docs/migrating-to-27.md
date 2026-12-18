@@ -994,10 +994,10 @@ up, type with the scalar `inputText: "…"`; on Android the scalar form
 needs a focused field that takes text. Send `Input-Dispatch-Mode` as
 `a11y` or `key-events` only (`InputDispatchMode::Auto` is gone, and both
 runners answer an unknown value `400`).
-On Android, for a field with an identifier, label or text, the tap point and
-the bounds used to check focus come from the same tree read that found the
-field; a field with none of them is looked for once more after the tap, for
-its bounds. `--force-key-events` refuses
+On Android, for a field with an identifier or a label, the tap point and the
+bounds used to check focus come from the same tree read that found the field;
+a field with neither, even one that holds text, is looked for once more after
+the tap, for its bounds. `--force-key-events` refuses
 an `inputText` step with `method: setText`, and any text that is not plain
 ASCII, with `400` and enters nothing; drop the flag in either case. A fill
 that names a field may already have emptied it then, and the failure says
