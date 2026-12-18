@@ -205,9 +205,10 @@ impl SmixSession {
     ///
     /// `tapped_id` is the identifier of that field; an empty one is refused
     /// before any request. Nothing is typed when the runner still saw text in
-    /// the field after clearing it, or still saw the keyboard focus outside
-    /// it. Unless the reading's focus judgment is `in` or `inBox`, the text
-    /// may have gone to another field, and the reading is not `matched`. A
+    /// the field after clearing it, or did not see the keyboard focus in it.
+    /// A runner older than this library can type without seeing it there:
+    /// unless the reading's focus judgment is `in` or `inBox`, the text may
+    /// then have gone to another field, and the reading is not `matched`. A
     /// cancelled call may already have emptied the field or typed into it.
     pub async fn fill(
         &self,
@@ -226,9 +227,10 @@ impl SmixSession {
     /// what the field read.
     ///
     /// `tapped_id` names the element the caller tapped for this text: nothing
-    /// is typed when the runner still saw the keyboard focus outside it.
-    /// Unless the reading's focus judgment is then `in` or `inBox`, the text
-    /// may have gone to another field, and the reading is not `matched`. An
+    /// is typed when the runner did not see the keyboard focus in it. A
+    /// runner older than this library can type without seeing it there:
+    /// unless the reading's focus judgment is `in` or `inBox`, the text may
+    /// then have gone to another field, and the reading is not `matched`. An
     /// empty one is refused before any request. `None` types into whatever
     /// holds the focus without asking the runner to judge it.
     pub async fn input_text(

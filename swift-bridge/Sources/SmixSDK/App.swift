@@ -61,10 +61,11 @@ public actor App {
     /// Find the field, tap it, empty it, then type. Returns what the field
     /// read. Throws when the element has no identifier, when the tap did not
     /// reach it, when text was still seen in the field after clearing it,
-    /// when the keyboard focus was still seen outside it, or when it reads
-    /// other text with the focus judged in it. Unless `focusJudged` is `in`
-    /// or `inBox`, the text may have gone to another field, and the reading
-    /// is not `matched`.
+    /// when the keyboard focus was not seen in it, or when it reads other
+    /// text with the focus judged in it. A runner older than this SDK can
+    /// type without seeing the focus there: unless `focusJudged` is `in` or
+    /// `inBox`, the text may then have gone to another field, and the
+    /// reading is not `matched`.
     ///
     /// The field is looked for until `timeout` is over; `.zero` looks once.
     /// Use `reads` when the field rewrites the typed text, and `secret` to

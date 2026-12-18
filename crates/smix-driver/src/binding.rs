@@ -208,8 +208,9 @@ impl BindingDriver {
     ///
     /// `tapped_id` names the element the caller tapped for focus: nothing is
     /// typed when the runner saw the keyboard focus outside it or in no
-    /// element, and with an empty id nothing is sent. Unless the reading's
-    /// focus judgment is then `in` or `inBox`, the text may have gone to
+    /// element, and with an empty id nothing is sent. A runner older than
+    /// this library can type without seeing it there: unless the reading's
+    /// focus judgment is `in` or `inBox`, the text may then have gone to
     /// another field, and the reading is not `matched`. `None` asks nothing
     /// about focus.
     pub async fn input_text(
