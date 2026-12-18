@@ -215,8 +215,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (below). On iOS a field that shows no focus can also be tapped and,
   while a keyboard is up, typed into by the scalar `inputText: "…"`: this
   types after what the field holds and clears nothing. On Android the
-  scalar form needs a focused field that takes text, and the tap point and
-  field bounds come from the tree read that found the field. The Android runner now reads
+  scalar form needs a focused field that takes text. There the tap point and
+  field bounds come from the tree read that found the field; a field with no
+  identifier, label or text is looked for once more after the tap, for its
+  bounds. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
@@ -979,10 +981,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   first in tree order winning; pick one with `index:` or `id:`.
 
 - **A fill or clear of a field that is not on screen fails, and types and
-  clears nothing.** Every named field (`smix fill`, `smix_fill`, the SDK's
-  `fill` / `clear`, `inputText` with `localizedText:`) is looked for as
-  long as `tap` looks for its target, and a miss is `ELEMENT_NOT_FOUND`
-  with the elements on screen, on both platforms. A flow that relied on
+  clears nothing.** Every named field (`smix fill`, the SDK's `fill` /
+  `clear`, `inputText` with `localizedText:`) is looked for as long as
+  `tap` looks for its target, and a miss is `ELEMENT_NOT_FOUND` with the
+  elements on screen, on both platforms; so does `smix_fill`, which
+  drives iOS simulators only. A flow that relied on
   the old result names the field it means, or taps it and then types with
   the scalar `inputText`.
 
@@ -1015,8 +1018,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   more, at the place it was tapped: on iOS a focused element whose frame
   holds the point, on Android a focused field inside the bounds. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow
-  `inputText` and `setText`, the Rust SDK's `fill` and `clear`, and
-  Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with
+  `inputText`, `setText` (Android only), the Rust SDK's `fill` and
+  `clear`, and Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with
   nothing sent in that request. An iOS fill first allows 2 s for any
   focus or keyboard to appear, and stops there when neither does. On
   Android a field needs a focused node
@@ -1114,10 +1117,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   changing when the request does not declare a secret.
 - **Android `fill`, `fill --set-text`, flow `inputText` and
   `setText`, and `clear` prefer an input field among selector
-  matches**, as on iOS. On both platforms, `fill`, `fill --set-text`,
-  `inputText` and `setText` fail with `ELEMENT_NOT_FOUND` if the runner
-  does not see the focus in what they tapped after looking for up to 6 s,
-  and nothing is sent in that request. On iOS that is before any key; an
+  matches**, as on iOS. `fill` and `inputText` on both platforms, and
+  `fill --set-text` and `setText`, which only Android has, fail with
+  `ELEMENT_NOT_FOUND` if the runner does not see the focus in what they
+  tapped after looking for up to 6 s, and nothing is sent in that request. On iOS that is before any key; an
   Android fill sends its clear first, and one refused after it says what the clear
   did to the field.
   Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`
@@ -1820,7 +1823,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   back the field as `smix fill` does; a field read empty is
   `verified: true`, and `--json` gives `before`, `focusJudged` and
   `warning`. A field that still holds text, and one that did not take the
-  keyboard focus, fail with exit 1.
+  keyboard focus, fail with exit 1; with `--force-key-events` on iOS the
+  second is not refused, and the result is not verified, with exit 0.
 - **Key events can be asked for one fill or clear.** `smix fill
   --force-key-events` and `smix clear --force-key-events`, `forceKeyEvents`
   in `smix_fill`, `App::clear_with` and the new `TypedAsk::key_events` in

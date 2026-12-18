@@ -3040,7 +3040,9 @@ reads it back. It refuses an `ocrText:` hit and a `point:`, which name no
 field. A field read empty is `verified: true`. One whose reading cannot be
 judged is `verified: false`, with `ok: true`, `why` and exit 0. One that
 still holds text, and one that did not take the keyboard focus, fail with
-exit 1. The other exit codes are those of `fill`.
+exit 1. With `--force-key-events` on iOS a field that did not take the focus
+is not refused: the result is `verified: false` with exit 0. The other exit
+codes are those of `fill`.
 
 A clear that leaves text in a field that does not mask prints that text,
 so a secret typed into a plain field can show in the failure.

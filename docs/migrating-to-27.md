@@ -983,18 +983,21 @@ a multi-line field is shown. Pick the field with `id:` or `index:`.
 ### A fill names the field it types into
 
 In 26 a fill or clear could act on another field and still report success.
-In 27 `smix fill`, MCP `smix_fill`, the SDK's `fill` / `clear` and
-`inputText` with a target fail as `ELEMENT_NOT_FOUND`, on both platforms,
-when no element on screen matches the field they name, and nothing is
-typed or cleared: name the field that is there, or tap it and type with
+In 27 `smix fill`, the SDK's `fill` / `clear` and `inputText` with a target
+fail as `ELEMENT_NOT_FOUND`, on both platforms, when no element on screen
+matches the field they name, and nothing is typed or cleared. MCP
+`smix_fill` does the same on the iOS simulators it drives; for Android use
+the CLI. Name the field that is there, or tap it and type with
 the scalar `inputText: "…"`. `--force-key-events` does not change which
 field is looked for. On iOS, tap a hidden field and, while a keyboard is
 up, type with the scalar `inputText: "…"`; on Android the scalar form
 needs a focused field that takes text. Send `Input-Dispatch-Mode` as
 `a11y` or `key-events` only (`InputDispatchMode::Auto` is gone, and both
 runners answer an unknown value `400`).
-On Android, the tap point and the bounds used to check focus come from
-the same tree read that found the field, and `--force-key-events` refuses
+On Android, for a field with an identifier, label or text, the tap point and
+the bounds used to check focus come from the same tree read that found the
+field; a field with none of them is looked for once more after the tap, for
+its bounds. `--force-key-events` refuses
 an `inputText` step with `method: setText`, and any text that is not plain
 ASCII, with `400` and enters nothing; drop the flag in either case. A fill
 that names a field may already have emptied it then, and the failure says
