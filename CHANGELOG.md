@@ -214,7 +214,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   selector, and iOS for a plain `text:` one, and type into whatever held
   focus. To type into a field the tree cannot address, tap it and use the
   scalar `inputText: "…"`. On Android, the tap point and field bounds
-  come from the tree read that found the field. The Android runner now reads
+  come from the tree read that found the field; a field with no identifier,
+  label or text is looked for once more after the tap, for its bounds. The
+  Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
@@ -1085,9 +1087,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **Android `fill`, `fill --set-text`, flow `inputText` and
   `setText`, and `clear` prefer an input field among selector
   matches**, as on iOS. A heading with the field's words could be
-  tapped before. On both platforms, `fill`, `fill --set-text`,
-  `inputText` and `setText` fail with `ELEMENT_NOT_FOUND` if the runner
-  sees focus outside what they tapped for 6 s, and no key goes to the
+  tapped before. `fill` and `inputText` on both platforms, and
+  `fill --set-text` and `setText`, which only Android has, fail with
+  `ELEMENT_NOT_FOUND` if the runner sees focus outside what they tapped
+  for 6 s, and no key goes to the
   field the focus is in; on Android that holds for an element smix names
   to the runner by its identifier, label or words. On iOS that is before any key; an Android fill
   sends its clear first, and one refused after it says what the clear
@@ -1792,8 +1795,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix clear <selector>` empties a field.** It names, taps and reads
   back the field as `smix fill` does; a field read empty is
   `verified: true`, and `--json` gives `before`, `focusJudged` and
-  `warning`. A field that still holds text, and one that did not take the
-  keyboard focus, fail with exit 1.
+  `warning`. It fails with exit 1 when the field still holds text and
+  when the runner refuses because the focus is not in the field. On iOS,
+  when the runner sees no element with the focus, the delete keys are
+  sent and the result is not verified, with exit 0.
 - **Key events can be asked for one fill or clear.** `smix fill
   --force-key-events` and `smix clear --force-key-events`, `forceKeyEvents`
   in `smix_fill`, `App::clear_with` and the new `TypedAsk::key_events` in

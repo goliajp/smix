@@ -2624,8 +2624,10 @@ already have: `tapOn` it, then the scalar form.
   that holds input focus, read back afterwards; with no such field the
   step fails as nothing to type into. `tapOn` the field first.
 - Android, with a named field: the tree read that finds the field also
-  supplies the tap point and the bounds used to check focus. Key-events
-  dispatch changes how the characters are sent after that lookup.
+  supplies the tap point and the bounds used to check focus; a field with
+  no identifier, label or text to name it by is looked for once more after
+  the tap, for its bounds. Key-events dispatch changes how the characters
+  are sent after that lookup.
 - On both platforms, two consecutive reads of the expected value verify
   the fill. The runner uses length for a masking field. Two consecutive
   reads of the same other value fail with `ASSERTION_FAILED` and cause
@@ -6217,9 +6219,11 @@ smix clear focused                         # the field that has the focus; nothi
 `clear` names its field as `fill` does, taps it, deletes what it holds and
 reads it back. It refuses an `ocrText:` hit and a `point:`, which name no
 field. A field read empty is `verified: true`. One whose reading cannot be
-judged is `verified: false`, with `ok: true`, `why` and exit 0. One that
-still holds text, and one that did not take the keyboard focus, fail with
-exit 1. The other exit codes are those of `fill`.
+judged is `verified: false`, with `ok: true`, `why` and exit 0; on iOS that
+includes a clear during which no element was seen with the keyboard focus.
+It fails with exit 1 when the field still holds text and when the runner
+refuses because the focus is not in the field. The other exit codes are those
+of `fill`.
 
 A clear that leaves text in a field that does not mask prints that text,
 so a secret typed into a plain field can show in the failure.
