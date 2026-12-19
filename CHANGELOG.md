@@ -2325,8 +2325,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   more than before. It takes API 34; on API 33 a command that reads the app
   through the probe says on stderr, once a run, that they are missing and what
   lists them. A `WebView`'s page is not read. What an element
-  marked as a password says (text, description, hint) is reported as one `•`
-  for each character. A provider that throws when the
+  marked as a password says (text, description, hint) is masked with `•`.
+  A provider that throws when the
   probe asks it fails the probe's read of the whole screen (`the probe could
   not read the tree: …`), and smix reads that screen from the accessibility
   tree; 26 did not ask it. The change is in the probe: raise the app's
