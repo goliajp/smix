@@ -1921,9 +1921,14 @@ with `--take-over` and `--include-unrecorded` too, and one line says the port
 was not asked because of it: on stdout, or on stderr with `--json`. `runner cycle --device` on such a port cycles nothing
 and exits 1, since what answers there may be the other device's runner.
 A device with no recorded runner stops nothing, rather than falling back to
-22087, and a `--runner-port` typed beside it that is not that device's runner
-is refused, by `runner cycle` as well. A port that only `SMIX_RUNNER_PORT`
-holds is not a second runner somebody named, and is left out of that check:
+22087. The exception is a port typed beside it with `--include-unrecorded`: a
+runner that answers there and that no device is recorded for is stopped,
+whichever device it drives. Where the ledgers record another device's running
+runner or forward on that port, nothing is stopped (exit 1), and a row of
+another device is never changed. A `--runner-port` typed beside a recorded
+device and not the port of its runner is refused, by `runner cycle` as well.
+A port that only `SMIX_RUNNER_PORT` holds is not a second runner somebody
+named, and is left out of that check:
 
 ```
 $ smix runner down --device sim-smix-02
@@ -3473,6 +3478,8 @@ Address a bar by its id, short or in full (`bar-1` or
   the whole screen fails (`the probe could not read the tree: …`), and smix
   reads that screen from the accessibility tree, as in an app with no probe.
 - The content of a `WebView` is not reported, only the `WebView` itself.
+- For an element the provider marks as a password, the text, description and
+  hint are reported as one `•` for each character. Find it by its id.
 - **smix touches the centre of an element's rectangle.** The View decides
   what was touched, and where its shapes are not rectangles (the curves of a
   flow plot) the centre may be on another shape or on none. Assert what the

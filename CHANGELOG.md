@@ -1135,7 +1135,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `--runner-port`, or `smix runner down --device <UDID>` for the other one.
   26.16.0 started a second runner there, and after that a command given the
   port could stop neither. Two bring-ups started at the same moment on one port
-  no longer both stay.
+  no longer both stay. Rust: the new error variants can break an exhaustive
+  `match`; see [Migrating to smix 27](docs/migrating-to-27.md).
 - **A port with two running runners recorded on it is refused with a command
   for each.** The sentence names the port, the devices and their pids, and
   `smix runner down --device <UDID>` for each in place of one general hint.
@@ -1374,7 +1375,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   - **The commands that change what this machine holds read it again.**
     `runner up`, `runner cycle` and `runner down` read the device's ledger
     and ask the port's `/health` (`answers` is `null` for a port that
-    accepted and did not answer; an Android `runner down` also asks the
+    accepted and did not answer, and for one an iOS `runner down --device`
+    did not ask because another device is recorded on it or a ledger could
+    not be read; an Android `runner down` also asks the
     device for the runner's process, `running`; a cycle carries the runner
     process's `pid` and `startedAt` before and after, and a restart inside
     the same process is `verified: false`). `runner install` reads the
@@ -1766,8 +1769,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   status 9 in its `ApplicationExitInfo`, where a plain `terminate` and
   `--reclaim` are both recorded as the user's request. Exits 1 when the app
   is not running, or when the system recorded something else, saying what.
-  With `--json` the record is in `after.exits` and the pids the signal was
-  sent to in `signalled`, in a failure too. Emulators with a root shell only
+  With `--json` the record is in `after.exits`, in a failure only when the
+  system recorded something else, and the pids the signal is known to have
+  been sent to are in `signalled`, in a failure too; where adb lost the
+  device during the `kill`, `message` says that it is not known. Emulators with a root shell only
   (an image with Google APIs and without the Play Store); a simulator or an
   Android phone is refused with exit 2. Rust: `smix_sdk::android_signal`,
   `smix_adb::exit_info` and `AdbClient::{pidof, exit_info_dump,
@@ -2319,7 +2324,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   provider (`NumberPicker`) list their parts too, so a search by text can find
   more than before. It takes API 34; on API 33 a command that reads the app
   through the probe says on stderr, once a run, that they are missing and what
-  lists them. A `WebView`'s page is not read. A provider that throws when the
+  lists them. A `WebView`'s page is not read. What an element
+  marked as a password says (text, description, hint) is reported as one `•`
+  for each character. A provider that throws when the
   probe asks it fails the probe's read of the whole screen (`the probe could
   not read the tree: …`), and smix reads that screen from the accessibility
   tree; 26 did not ask it. The change is in the probe: raise the app's
@@ -2483,7 +2490,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
   down` on Android, `sim settings` and `fill` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
-  last read, and `why` says `after looking for 3 s`. The same holds of
+  last read, and `why` says `after looking for 3 s` (`sim terminate --signal`
+  looks for up to 15 s and fails the command instead). The same holds of
   the MCP tools `smix_stop_app` (which said it read the list once) and
   `smix_fill`, of what an app reads after `sim accessibility` changed
   a switch, and of the orientation the iOS runner reads after `sim
