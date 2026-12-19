@@ -364,7 +364,7 @@ already have: `tapOn` it, then the scalar form.
   element held it; nothing was sent in that request. On Android a field
   needs a focused node that takes text, and a fill whose clear went out
   before the refusal says what that clear did to the field. Give each field
-  its own identifier; when fields share a name smix goes by the place of the
+  its own identifier, and do not give a frame the identifier of another field; when fields share a name smix goes by the place of the
   tap, and text can still reach another row if the app moves the rows between
   the tap and the typing.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when

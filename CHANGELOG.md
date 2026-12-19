@@ -1012,14 +1012,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **A named fill or clear types or deletes only when the runner saw the
   keyboard focus in the field it tapped, on both platforms.** smix tells
-  the runner what it tapped: its identifier and label and the point it
-  touched, and on Android the element's words and bounds too. The
+  the runner what it tapped: its identifier and label and the place of the
+  tap, and on Android the element's words and bounds too. The
   runner clears and types only in a focused field that is that element,
   under it or drawn inside it, or, when no element carries those any
   more, at the place it was tapped: on iOS a focused element whose frame
   holds the point, on Android a focused field inside the bounds. When
   several fields share a name, it is the one whose frame holds the place
-  of the tap: give each field an identifier of its own. Every
+  of the tap: give each field an identifier of its own. Swift, Kotlin and
+  TypeScript `fill`, and `inputText` given the id that was tapped, send the
+  identifier and no point, so for them an identifier that several fields
+  share is always refused. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow
   `inputText`, `setText` (Android only), the Rust SDK's `fill` and
   `clear`, and Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with

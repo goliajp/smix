@@ -138,7 +138,8 @@ was in another field, or no element held it. The runner looks for the
 focus in the target for up to 6 s. An iOS fill first allows 2 s for any
 focus or keyboard to appear, and stops there when neither does. Nothing
 was sent in that request. Check the focus named in the error and select
-the input field itself. Give each field its own identifier; when fields
+the input field itself. Give each field its own identifier, and do
+not give a frame the identifier of another field; when fields
 share a name smix goes by the place of the tap, and text can still reach
 another row if the app moves the rows between the tap and the typing. A
 fill refused because the focused field does not hold that place, or the

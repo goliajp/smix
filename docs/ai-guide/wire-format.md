@@ -279,9 +279,11 @@ Responses, status 200:
 over, as shares of the screen like `focusRect`: emptying a field can move
 it. It is in each of the answers given after the runner went to the field
 (`clear-text-ok`, `field_not_empty`, `focus_left`, `field_left` and
-`route_limit_spent`), and left out when the field has left the screen.
+`route_limit_spent`), and left out when the field could not be read again or
+has no area. The frame can lie outside the screen. Without the key the host
+keeps the place it had.
 When two or more fields carry the name that was tapped or lie under an element
-that does, or the tapped element is no field, holds none and has its name in
+that does (a field around another one is not counted), or the tapped element is no field, holds none and has its name in
 common with another element, the host sends this frame as the
 `focusRect` of the `/input-text` that follows, and its middle as
 `tapped.point` when the frame no longer holds the point that was tapped.
@@ -317,8 +319,9 @@ the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
 `[nx, ny]`, where the host touched, or for a shared name where it found
-the field after the tap, as shares of the screen; a `point`
-that is not two numbers is a 400 `bad_request`, and a runner that does
+the field after the tap, as shares of the screen; `null` is the same as
+leaving it out, any other `point` that is not two numbers is a 400
+`bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
@@ -450,8 +453,9 @@ the content description, `text` the words of an element that is no
 field. At least one of the three; `tapped: {}` is a 400 `bad_request`,
 and a key inside it the runner does not know is ignored. `point` is
 `[nx, ny]`, where the host touched, or for a shared name where it found
-the field after the tap, as shares of the screen; a `point`
-that is not two numbers is a 400 `bad_request`, and a runner that does
+the field after the tap, as shares of the screen; `null` is the same as
+leaving it out, any other `point` that is not two numbers is a 400
+`bad_request`, and a runner that does
 not know the key goes by `focusRect`. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
