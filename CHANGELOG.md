@@ -2090,8 +2090,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   sentence.
 - **Rust: the issued-action ledger no longer lists a `set_text` that changed
   nothing.** One that iOS refuses, or that is refused because the keyboard
-  focus was not in the field, was listed as a fill. `fill` and `fill_at` refused
-  before the field was touched, or with no runner there, are not listed either.
+  focus was not in the field, was listed as a fill. `fill` and `fill_at` are
+  left out in the same cases: the field was not found, was covered or the touch
+  missed it, the focus was not in it, the driver cannot do what was asked, or
+  no runner was on the port. One whose clear had already been sent, and one
+  that ended in any other failure, stay listed.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;

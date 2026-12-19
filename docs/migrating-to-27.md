@@ -1392,9 +1392,12 @@ the old single-look absence check.
 
 An absence assertion succeeds at the first look where the target is
 absent. The issued-action ledger omits taps and fills that failed
-because their named target was never found, and a fill or `set_text` into
-a named field or at a place that was refused before it changed the field,
-such as `set_text` on iOS.
+because their named target was never found. It also omits a fill or
+`set_text` into a named field or at a place when the field was covered,
+the touch missed it, the keyboard focus was not in it, the driver cannot
+do what was asked, such as `set_text` on iOS, or no runner was on the
+port. One whose clear had already been sent, and one that ended in any
+other failure, stay listed.
 
 ## Swift, Kotlin and TypeScript target lookup
 
