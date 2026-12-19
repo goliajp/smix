@@ -136,6 +136,33 @@ fn a_teardown_returns_the_build_record_it_could_not_drop() {
     assert!(file.symlink_metadata().is_ok(), "the record is gone");
 }
 
+#[test]
+fn a_runner_whose_row_cannot_be_written_leaves_no_build_record() {
+    const PHONE: &str = "00008999-000A11C0FFEE003E";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+    // where this process writes the ledger before it is moved into place
+    let next = format!(".{PHONE}.{}.tmp", std::process::id());
+    std::fs::create_dir_all(leases.path().join(next)).expect("take the place of the next write");
+    let why = record_runner_lease(
+        &leases,
+        PHONE,
+        22095,
+        std::process::id(),
+        None,
+        Path::new("/tmp/runner-22095.log"),
+        RunnerTarget::Physical {
+            team: "ZZTEAM0002",
+            bundle_prefix: None,
+        },
+    )
+    .expect_err("the ledger cannot be written");
+    assert!(!why.contains("still there"), "{why}");
+    let builds = dir.path().join("runner-builds");
+    assert!(builds.is_dir(), "no build record was written: {why}");
+    assert_eq!(build_record::read(&leases, PHONE), Ok(None));
+}
+
 // red when the row is told apart by its kind or its pid alone
 #[test]
 fn a_bring_up_takes_back_no_row_that_cannot_be_told_to_be_its_own() {

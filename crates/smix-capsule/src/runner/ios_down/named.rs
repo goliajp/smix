@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::holder_gate::{ios_forward_holder, ios_forward_of, ios_recorded_for};
-use crate::runner_rows::{Beside, live_on_port_except, pid_and_start};
+use crate::runner_rows::{Beside, another_process, live_on_port_except, pid_and_start};
 use crate::shutdown_gate::StoppedByMe;
 use smix_lease::store::LeaseDir;
 
@@ -116,7 +116,7 @@ pub(super) fn rows_of(
     };
     if let Some(recorded) = ios_recorded_for(leases, udid)? {
         if let Named::Launcher { launcher, .. } = named
-            && !same_process(launcher, &recorded.proc)
+            && another_process(launcher, &recorded.proc)
         {
             let why = replaced(udid, launcher, &recorded.proc);
             return Err(DownError::refused(Some(udid), why));
@@ -155,9 +155,10 @@ pub(super) fn rows_of(
 /// The refusal to stop `meant` where `udid`'s ledger names `recorded`.
 pub(super) fn replaced(udid: &str, meant: &ProcIdentity, recorded: &ProcIdentity) -> String {
     format!(
-        "the runner recorded for {udid} is another process by now ({}) than the one that was to \
-         be stopped ({}), so it was left as it is. `smix runner cycle --device {udid}` restarts \
-         the one there now, and `smix runner down --device {udid}` stops it.",
+        "the runner recorded for {udid} is another process by now ({}) than the one this \
+         teardown is about ({}), so it was left as it is. `smix runner cycle --device {udid}` \
+         restarts the one there now, and `smix runner down --device {udid}` stops it, unless \
+         another run holds it.",
         pid_and_start(recorded),
         pid_and_start(meant)
     )

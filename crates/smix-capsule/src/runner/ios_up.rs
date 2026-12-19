@@ -120,21 +120,24 @@ pub fn up_on_with(
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.
     if health_ok(port) {
-        let record = find_recorded(ledger, Lookup::Port(port))
-            .map_err(|e| UpError::RunnerUnread(e.to_string()))?;
-        let evidence = match record {
-            Some(_) => None,
-            None => crate::runner_state::legacy_evidence(root),
+        let Some(recorded) = find_recorded(ledger, Lookup::Port(port))
+            .map_err(|e| UpError::RunnerUnread(e.to_string()))?
+        else {
+            let evidence = crate::runner_state::legacy_evidence(root);
+            return Err(UpError::Serving {
+                by: ServedBy::Unrecorded,
+                message: serving::unrecorded_on(port, evidence.as_deref()),
+            });
         };
         let probe = probe_session_for(port, bundle);
         match decide_already_serving(
-            record.as_ref().map(|r| &r.state),
+            Some(&recorded.state),
             port,
             udid,
             bundle,
             &probe,
             force_recover,
-            evidence.as_deref(),
+            None,
         ) {
             AlreadyServing::ReportUp { pid } => {
                 println!("runner already up: udid={udid} port={port} pid={pid}");
@@ -142,21 +145,17 @@ pub fn up_on_with(
             }
             AlreadyServing::Recover { because, .. } => {
                 println!("runner is up but {because} — cycling it in place");
-                let recorded = record.ok_or(CycleError::NotRecorded(port));
-                return recorded
-                    .and_then(|runner| {
-                        cycle_recorded(
-                            attempter,
-                            ledger,
-                            root,
-                            runner,
-                            runner_project,
-                            Some(target),
-                            AskedBy::Command,
-                        )
-                    })
-                    .map(Cycled::started)
-                    .map_err(|e| UpError::Cycle(Box::new(e)));
+                return cycle_recorded(
+                    attempter,
+                    ledger,
+                    root,
+                    recorded,
+                    runner_project,
+                    Some(target),
+                    AskedBy::Command,
+                )
+                .map(Cycled::started)
+                .map_err(|e| UpError::Cycle(Box::new(e)));
             }
             AlreadyServing::Refuse { by, message } => {
                 return Err(UpError::Serving { by, message });

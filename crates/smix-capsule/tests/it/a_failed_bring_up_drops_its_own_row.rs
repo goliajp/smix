@@ -122,9 +122,11 @@ fn ended(test: &str, [case, then, _, says]: [&str; 4], theirs: bool) -> tempfile
     executable(
         &root.join("xcodebuild"),
         &format!(
-            "echo $$ >> \"$0.pids\"\ni=0\n\
+            // an interrupt that comes before the files are in place ends it after
+            "trap early=1 INT\necho $$ >> \"$0.pids\"\ni=0\n\
              until grep -q '\"kind\": *\"runner\"' '{ledger}' || [ $i -ge 200 ]; do\n\
-             sleep 0.05; i=$((i+1))\ndone\n{put}: > \"$(dirname \"$0\")/written\"\n{then}"
+             sleep 0.05; i=$((i+1))\ndone\n{put}: > \"$(dirname \"$0\")/written\"\n\
+             trap 'exit 0' INT\n[ -z \"$early\" ] || exit 0\n{then}"
         ),
     );
     let started = Started {

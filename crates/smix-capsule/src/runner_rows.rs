@@ -165,17 +165,19 @@ pub(crate) fn record_runner_lease(
         };
         build_record::write_for(leases, udid, &signed, &proc)?;
     }
-    store::add_resource(
-        leases,
-        udid,
-        Resource::Runner {
-            port,
-            proc: proc.clone(),
-            bundle: bundle.map(str::to_string),
-            log: Some(log.display().to_string()),
-        },
-    )
-    .map_err(|e| e.to_string())?;
+    let row = Resource::Runner {
+        port,
+        proc: proc.clone(),
+        bundle: bundle.map(str::to_string),
+        log: Some(log.display().to_string()),
+    };
+    if let Err(e) = store::add_resource(leases, udid, row) {
+        // the caller ends a runner with no row, and its build goes with it
+        return Err(match build_record::forget_for(leases, udid, &proc) {
+            Ok(()) => e.to_string(),
+            Err(left) => format!("{e}; {}", signing_still_recorded(udid, &left)),
+        });
+    }
     Ok(proc)
 }
 
@@ -257,7 +259,14 @@ pub(crate) fn forward_entry_of(
 /// Whether two rows name one process. A start time that could not be read is
 /// no answer, so a pid alone never says yes.
 pub(crate) fn same_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
-    (a.pid, &a.started_at) == (b.pid, &b.started_at) && !a.started_at.is_empty()
+    !another_process(a, b) && !a.started_at.is_empty()
+}
+
+/// Whether two readings of one device's row name different processes. A start
+/// time that was empty in both is the same row, where [`same_process`] has no
+/// answer.
+pub(crate) fn another_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
+    (a.pid, &a.started_at) != (b.pid, &b.started_at)
 }
 
 pub(crate) fn pid_and_start(proc: &ProcIdentity) -> String {

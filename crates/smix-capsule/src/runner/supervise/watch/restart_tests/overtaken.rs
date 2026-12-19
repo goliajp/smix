@@ -150,9 +150,11 @@ fn a_runner_that_took_the_place_of_the_one_to_restart_is_left_as_it_is() {
                 assert_eq!(m.lease(), theirs_then, "{by:?}");
                 for part in [
                     format!("by now ({})", pid_and_start(&theirs[0].proc)),
-                    format!("be stopped ({})", pid_and_start(&old.proc)),
+                    format!("teardown is about ({})", pid_and_start(&old.proc)),
                     format!("`smix runner cycle --device {SIMULATOR}`"),
-                    format!("`smix runner down --device {SIMULATOR}`"),
+                    format!(
+                        "`smix runner down --device {SIMULATOR}` stops it, unless another run holds it"
+                    ),
                 ] {
                     assert!(said.contains(&part), "{by:?}: {part:?} is missing: {said}");
                 }
@@ -177,6 +179,27 @@ fn the_runner_a_restart_was_decided_about_is_stopped_and_replaced() {
                 assert_eq!(bring_up.sidecars_asked_for, [false], "{by:?}");
                 let new = bring_up.started.expect("a runner was started");
                 assert!(new.runs(), "{by:?} stopped the new one");
+                assert_eq!(m.runner(), Some(new.proc.clone()), "{by:?}");
+            }
+        },
+    );
+}
+
+// red when a row with no start time is taken for another than itself
+#[test]
+fn a_runner_recorded_with_no_start_time_is_restarted() {
+    in_a_process_of_its_own(
+        "overtaken::a_runner_recorded_with_no_start_time_is_restarted",
+        || {
+            for by in EVERY {
+                let mut old = StandIn::called("xcodebuild-old");
+                old.proc.started_at.clear();
+                let (port, served) = a_runner_to_stop(|_| ());
+                let m = running_on(port, &old);
+                let (ended, bring_up) = restart(&m, by);
+                ended.expect("the runner was restarted");
+                served.join().expect("it was asked to restart");
+                let new = bring_up.started.expect("a runner was started");
                 assert_eq!(m.runner(), Some(new.proc.clone()), "{by:?}");
             }
         },
