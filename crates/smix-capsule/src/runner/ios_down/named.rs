@@ -155,7 +155,7 @@ pub fn down_device(udid: &str, include_unrecorded: bool, take_over: bool) -> Res
 
 /// What answers on `port`, ended for a person who named `udid`, which has no
 /// row in any ledger, and said that an unrecorded runner may be ended. No
-/// other device's row is changed, also one whose process is gone, and nothing
+/// other device's row is removed, also one whose process is gone, and nothing
 /// is ended while another's row on the port is running or cannot be asked.
 pub fn down_unrecorded(udid: &str, port: u16) -> Result<(), DownError> {
     let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
@@ -201,7 +201,8 @@ pub(super) fn down_unrecorded_asking(
 /// The teardown of a caller that was given a device and a port together
 /// long before, a capsule's record or a bound session: the device's own rows
 /// where it has any. With none, the port is asked whether a runner answers
-/// there, unless it is another device's by now, and no row is changed.
+/// there, unless it is another device's by now, and no other device's row is
+/// removed.
 pub fn down_bound(leases: &LeaseDir, udid: &str, port: u16) -> Result<Stopped, DownError> {
     let has_row =
         ios_recorded_for(leases, udid)?.is_some() || ios_forward_of(leases, udid)?.is_some();
