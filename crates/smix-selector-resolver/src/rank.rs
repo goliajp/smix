@@ -28,7 +28,7 @@ pub(super) fn tappable_subset_filter(candidates: Vec<&A11yNode>) -> Vec<&A11yNod
 
 /// What `n` is called when it is one of the kinds a selector picks before
 /// every other match, a text field with the same identifier included: a
-/// button, a link, a cell, a tab or a menu item, by the names iOS gives them.
+/// button, a link, a cell, a tab or a menu item.
 #[must_use]
 pub fn tappable_kind(n: &A11yNode) -> Option<&'static str> {
     match n.raw_type.as_str() {

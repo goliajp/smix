@@ -1036,8 +1036,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the wait for the focus ends, it refuses the request. These SDKs' `fill` is
   refused before the tap when, of what the selector matched, nothing with the
   identifier it would send is or holds what smix reads as a text field, and
-  another element carries that identifier; where two or more text fields go by
-  it, the runner refuses instead. Give the field an identifier of its own and
+  another element carries that identifier; when the runner sees two or more text
+  fields with it, the runner refuses instead. Give the field an identifier of its own and
   fill by it. A TypeScript or Kotlin caller who
   passes a `resolver` of their own and calls `fill` passes a `fillResolver`
   too. Every

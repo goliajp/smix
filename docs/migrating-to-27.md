@@ -1098,8 +1098,8 @@ the focus ends, it refuses the request.
 Swift, Kotlin and TypeScript `fill` also throw `ELEMENT_NOT_FOUND` before the
 tap, with nothing typed, when, of what the selector matched, nothing with the
 identifier it would send is or holds what smix reads as a text field, and
-another element carries that identifier. Where two or more text fields go by
-it, the runner refuses instead. These fills passed in 26 and can be refused
+another element carries that identifier. When the runner sees two or more text
+fields with it, the runner refuses instead. These fills passed in 26 and can be refused
 now:
 
 - A label, words or an index that match the frame of a field, when the field
@@ -1120,7 +1120,7 @@ tapped has not changed, so the fill still fails when that tap does not put the
 focus in the field. When smix matches only another element, one that does not
 hold the field, the fill is refused: for example when the field's centre is off
 the screen or under the keyboard and the caption's is not, or, on iOS, when a
-button, link, cell, tab or menu item beside the field carries its identifier.
+button, link, cell or menu item beside the field carries its identifier.
 Give the field an identifier of its own. Two rows with one label and one
 identifier, filled by that label without an index, match the frame of the first
 row and the field of the second, and the second row's field is the one written:
