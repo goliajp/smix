@@ -1,4 +1,5 @@
 use super::*;
+use smix_driver::{Platform, bring_up};
 
 /// Tap, then take one frame — the one implementation of that order.
 ///
@@ -41,12 +42,13 @@ pub async fn tap_then_capture_with(
                     "tap-then-capture: the tap landed and the runner answered \
                      `{e}`. That runner predates the /screenshot route."
                 ),
-                hint: Some(
-                    "bring the runner up again so it matches this smix — \
-                     `smix runner up --device <device> --platform android` reinstalls \
-                     it from the sources this binary ships with"
-                        .into(),
-                ),
+                hint: Some(format!(
+                    "bring up the runner this smix ships: {}",
+                    match driver.platform() {
+                        Platform::Ios => bring_up::REPLACE_RUNNER_IOS,
+                        Platform::Android => bring_up::REPLACE_RUNNER_ANDROID,
+                    }
+                )),
                 ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             });
         }

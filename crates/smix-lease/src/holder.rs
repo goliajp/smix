@@ -14,7 +14,9 @@ use crate::store::{self, LeaseDir};
 
 pub mod keeper;
 mod me;
+mod unread;
 pub use me::identify_self;
+pub use unread::UnreadDevice;
 
 /// What the process table said about a pid, apart from the judgement
 /// ("`ps` answered, so it is alive" was wrong: a `<defunct>` one answers).
@@ -197,8 +199,8 @@ fn is_self_or_ancestor(pid: u32) -> Result<bool, ProcUnreadable> {
 /// A device whose holder could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HolderUnreadable {
-    /// The device.
-    pub device: String,
+    /// The device, or the port it was looked up by.
+    pub device: UnreadDevice,
     /// Why it could not be read.
     pub why: String,
     /// The ledger that was being read, when one was found.
@@ -217,9 +219,12 @@ impl HolderUnreadable {
     /// The sentence `verb` stops with.
     #[must_use]
     pub fn refusal(&self, verb: &str) -> String {
-        let mut check = vec![format!("smix status --device {}", self.device)];
+        let mut check = vec![self.device.status_command()];
         if let Some(path) = &self.ledger {
-            check.push(format!("cat {}", path.display()));
+            check.push(format!(
+                "cat {}",
+                unread::typed(&path.display().to_string())
+            ));
         }
         if let Some(pid) = self.pid {
             check.push(format!("ps -o pid,lstart,command -p {pid}"));
@@ -244,7 +249,7 @@ pub fn foreign_holder(
     device: &str,
 ) -> Result<Option<ProcIdentity>, HolderUnreadable> {
     let unreadable = |why: String, pid| HolderUnreadable {
-        device: device.to_string(),
+        device: device.into(),
         why,
         ledger: store::lease_path(dir, device).ok(),
         pid,

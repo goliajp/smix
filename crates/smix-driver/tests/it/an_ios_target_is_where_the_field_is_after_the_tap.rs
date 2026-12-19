@@ -15,8 +15,9 @@ use crate::text_tap_fixture::*;
 const LOOK: Duration = Duration::ZERO;
 const TAP: &str = "/tap-at-norm-coord";
 const OLD_TEXT: &str = "old text may remain in the field";
-const OLDER: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const OLDER: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 
 /// A field with no identifier and no label, found by its words.
 fn nameless(bounds: Rect) -> A11yNode {

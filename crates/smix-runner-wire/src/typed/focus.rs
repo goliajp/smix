@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use super::Held;
@@ -172,7 +174,7 @@ impl IdentifiedBy {
 }
 
 /// What the caller said about the text: what the field will read, and whether it is a secret.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct TypedAsk {
     /// What the field will read, when not the text typed.
     pub reads: Option<String>,
@@ -190,6 +192,23 @@ impl TypedAsk {
             .into_iter()
             .flatten()
             .filter(|_| self.secret)
+    }
+}
+
+/// `reads` can be a password whether or not `secret` is set: only that there is one is said.
+impl fmt::Debug for TypedAsk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let TypedAsk {
+            reads,
+            secret,
+            key_events,
+        } = self;
+        let reads = if reads.is_some() { "Some(..)" } else { "None" };
+        f.debug_struct("TypedAsk")
+            .field("reads", &format_args!("{reads}"))
+            .field("secret", secret)
+            .field("key_events", key_events)
+            .finish()
     }
 }
 

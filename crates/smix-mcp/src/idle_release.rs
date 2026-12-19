@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use rmcp::ErrorData as McpError;
+use smix_capsule::runner::Stopped;
 use smix_sdk::App;
 
 use crate::SmixMcpService;
@@ -24,23 +25,32 @@ impl SmixMcpService {
         }
     }
 
-    /// Take the runner on `port` down and give the device's lease back.
-    pub(crate) async fn give_back(&self, app: &mut App, port: u16) -> Result<(), McpError> {
-        // An MCP release runs without anyone watching, so `down` ends
-        // only the runner on this port: ending another session's runner
-        // from here would be the same accident as before, with nobody
-        // present to notice.
-        tokio::task::spawn_blocking(move || smix_capsule::runner::down(port))
-            .await
-            .map_err(|e| McpError::internal_error(format!("runner down panicked: {e}"), None))?
-            .map_err(|e| McpError::internal_error(format!("runner down: {e}"), None))?;
+    /// Take the bound device's runner down and give the device's lease back.
+    pub(crate) async fn give_back(
+        &self,
+        app: &mut App,
+        udid: &str,
+        port: u16,
+    ) -> Result<Stopped, McpError> {
+        // An MCP release runs without anyone watching, so it ends only the
+        // bound device's runner: ending another session's runner from here
+        // would be the same accident as before, with nobody present to
+        // notice.
+        let udid = udid.to_string();
+        let stopped = tokio::task::spawn_blocking(move || {
+            let leases = smix_capsule::runner::machine_leases()?;
+            smix_capsule::runner::down_bound(&leases, &udid, port).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| McpError::internal_error(format!("runner down panicked: {e}"), None))?
+        .map_err(|e| McpError::internal_error(format!("runner down: {e}"), None))?;
         // The lease is what told everybody else the device was taken;
         // left behind, it keeps the next `smix run` waiting on a session
         // that has already ended.
         if let Err(e) = app.release_device_lease() {
             eprintln!("warning: device lease not released: {e}");
         }
-        Ok(())
+        Ok(stopped)
     }
 }
 
@@ -65,8 +75,8 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
         };
         let why = smix_mcp::idle::released_note(&bound.udid, idle);
         service.session.let_go(why.clone());
-        match service.give_back(&mut app, bound.port).await {
-            Ok(()) => eprintln!("{why}"),
+        match service.give_back(&mut app, &bound.udid, bound.port).await {
+            Ok(_) => eprintln!("{why}"),
             Err(e) => eprintln!("idle release of {}: {}", bound.udid, e.message),
         }
     }

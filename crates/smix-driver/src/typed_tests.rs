@@ -139,7 +139,7 @@ fn a_runner_that_says_nothing_of_the_field_is_unread_or_refused_as_older() {
             .hint
             .as_deref()
             .unwrap_or("")
-            .contains("smix runner up"),
+            .contains(smix_runner_wire::bring_up::REPLACE_RUNNER),
         "{:?}",
         refused.hint
     );

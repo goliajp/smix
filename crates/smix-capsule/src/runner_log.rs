@@ -33,8 +33,8 @@ pub(crate) fn runner_output(st: &RunnerState) -> Result<PathBuf, String> {
         format!(
             "the runner on port {port} has no log path in its record — a smix older than \
              this one rewrote the row without it — and its process (pid {pid}) is not \
-             writing to a file smix can name; `smix runner down --runner-port {port}` and \
-             `smix runner up --device {udid} --app <id>` start one whose record carries it",
+             writing to a file smix can name; `smix runner down --device {udid}` and \
+             `smix runner up --device {udid} --app <bundle-id>` start one whose record carries it",
             port = st.port,
             pid = st.pid,
             udid = st.udid,

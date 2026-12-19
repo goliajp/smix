@@ -12,7 +12,7 @@ use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver};
 struct NothingToClose;
 
 impl CleanupExecutor for NothingToClose {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+    fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
         panic!("asked to close {actions:?}");
     }
 }

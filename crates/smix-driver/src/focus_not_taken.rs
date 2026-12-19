@@ -56,7 +56,7 @@ pub(crate) fn older_than_a_place(
         done_by(verb),
         describe_selector(selector)
     );
-    failure.hint = Some(crate::typed::OLDER_RUNNER_HINT.to_string());
+    failure.hint = Some(crate::typed::older_runner_hint());
     Ok(failure)
 }
 

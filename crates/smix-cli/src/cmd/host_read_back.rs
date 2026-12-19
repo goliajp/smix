@@ -183,6 +183,19 @@ pub(crate) fn capsule(
     (Some(after), verified)
 }
 
+/// `/health` on the port of `udid`'s capsule once its runner was stopped;
+/// not asked when the ledgers record another device there.
+pub(crate) fn health_after_capsule_down(udid: &str, port: u16) -> HealthRead {
+    let leases = match smix_capsule::runner::machine_leases() {
+        Ok(leases) => leases,
+        Err(e) => return HealthRead::Inconclusive(e),
+    };
+    match smix_capsule::runner_rows::live_on_port_except(&leases, port, udid).first() {
+        Some(beside) => HealthRead::Inconclusive(beside.not_asked(port)),
+        None => smix_capsule::runner::read_health(port),
+    }
+}
+
 /// The runner port a capsule's record names for `udid`.
 pub(crate) fn capsule_port(root: &Path, udid: &str) -> Result<Option<u16>, String> {
     crate::capsule::read_state(root, udid)

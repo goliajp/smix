@@ -4,6 +4,8 @@ mod act;
 mod authoring;
 mod capsule;
 mod machine;
+#[cfg(test)]
+pub(crate) mod parsed;
 mod run;
 mod runner;
 mod sim;
@@ -427,7 +429,7 @@ mod tests {
 
     #[test]
     fn authoring_propose_parses_flow_bundle_out() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "authoring",
             "propose",
@@ -456,7 +458,7 @@ mod tests {
 
     #[test]
     fn exec_parses_hyphen_args_verbatim() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "exec",
@@ -483,7 +485,7 @@ mod tests {
     // `SIMCTL_CHILD_*` envp at dispatch time.
     #[test]
     fn sim_launch_parses_repeated_child_env_flags() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -529,7 +531,7 @@ mod tests {
     // them. Mirrors maestro yaml launchApp.arguments.
     #[test]
     fn sim_launch_parses_trailing_launch_args_after_double_dash() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -561,7 +563,7 @@ mod tests {
 
     #[test]
     fn sim_launch_without_child_env_yields_empty_vec() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -582,7 +584,7 @@ mod tests {
 
     #[test]
     fn a_bare_key_naming_an_unset_variable_is_refused() {
-        let err = Cli::try_parse_from([
+        let err = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -600,7 +602,7 @@ mod tests {
 
     #[test]
     fn sim_launch_rejects_child_env_with_empty_key() {
-        let err = Cli::try_parse_from([
+        let err = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -647,7 +649,7 @@ mod tests {
             "record start --device 02 --output /tmp/x.mp4",
         ] {
             let argv: Vec<&str> = std::iter::once("smix").chain(line.split(' ')).collect();
-            Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
+            parsed::cli(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
         }
     }
 
@@ -655,7 +657,7 @@ mod tests {
     /// leaves in front.
     #[test]
     fn android_runner_up_takes_the_app_under_test() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "runner",
             "up",

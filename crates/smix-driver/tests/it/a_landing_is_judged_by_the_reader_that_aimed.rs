@@ -9,7 +9,7 @@
 
 use smix_driver::{ActVerdict, HitElement, landing_outcome};
 use smix_error::FailureCode;
-use smix_runner_wire::{HitChainEntry, TapAtCoordResult, TreeReader};
+use smix_runner_wire::{DrawnElement, HitChainEntry, TapAtCoordResult, TreeReader};
 use smix_screen::Rect;
 use smix_selector::Selector;
 
@@ -161,4 +161,104 @@ fn a_hit_is_a_hit_whatever_the_runner_was_unsure_of() {
     l.uncertain = Some("somewhere else on the path".into());
     let outcome = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect("hit");
     assert_eq!(outcome.verdict, ActVerdict::Confirmed);
+}
+
+fn drawn(id: &str, text: &str) -> DrawnElement {
+    DrawnElement {
+        identifier: id.into(),
+        label: String::new(),
+        text: text.into(),
+        frame: entry(id, 0.0, 0.0, 400.0, 100.0).frame,
+    }
+}
+
+// in the chain such an element is unnamed
+#[test]
+fn a_hit_on_an_element_named_by_its_text_says_the_text() {
+    let mut l = landed(
+        vec![entry("", 0.0, 0.0, 400.0, 100.0)],
+        Some(TreeReader::Semantics),
+    );
+    l.several = vec![vec![drawn("", "Mon 12"), drawn("flow-path-2", "")]];
+    let (nx, ny, mut aimed, reader) = aimed_from(TreeReader::Semantics);
+    aimed.identifier = String::new();
+    aimed.label = String::new();
+    aimed.frame = (0.0, 0.0, 400.0, 100.0);
+    let outcome = landing_outcome(&field(), (nx, ny, aimed, reader), &l).expect("no failure");
+    let ActVerdict::Unconfirmable(why) = outcome.verdict else {
+        panic!("expected unconfirmable, got {:?}", outcome.verdict);
+    };
+    assert!(
+        why.contains("centre of text=\"Mon 12\" was inside 2") && why.contains("flow-path-2"),
+        "{why}"
+    );
+}
+
+// A chart draws its paths itself: their rectangles overlap at the point and
+// only the chart knows whose shape was touched.
+#[test]
+fn a_hit_on_one_of_several_elements_a_view_draws_names_them_and_is_not_a_verdict() {
+    let others = || {
+        let mut l = landed(with_field(), Some(TreeReader::Semantics));
+        l.chain.push(entry("flow-path-2", 0.0, 200.0, 900.0, 300.0));
+        l
+    };
+    let mut both = others();
+    both.several = vec![
+        vec![drawn("bar-1", ""), drawn("bar-2", "")],
+        vec![drawn("compose_input", ""), drawn("flow-path-2", "")],
+    ];
+    let outcome =
+        landing_outcome(&field(), aimed_from(TreeReader::Semantics), &both).expect("no failure");
+    let ActVerdict::Unconfirmable(why) = outcome.verdict else {
+        panic!("expected unconfirmable, got {:?}", outcome.verdict);
+    };
+    assert!(
+        why.contains("compose_input") && why.contains("flow-path-2") && !why.contains("bar-1"),
+        "{why}"
+    );
+
+    // what was aimed at is not one of those the View draws: it was hit
+    let mut host = others();
+    host.several = vec![vec![drawn("flow-path-2", ""), drawn("flow-path-3", "")]];
+    for l in [others(), host] {
+        let outcome =
+            landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect("hit");
+        assert_eq!(outcome.verdict, ActVerdict::Confirmed);
+    }
+}
+
+#[test]
+fn a_view_that_shares_its_label_with_an_element_it_draws_was_hit() {
+    let mut l = landed(with_field(), Some(TreeReader::Semantics));
+    let (nx, ny, mut aimed, reader) = aimed_from(TreeReader::Semantics);
+    aimed.label = "Sales".into();
+    let mut bar = drawn("", "");
+    bar.label = "Sales".into();
+    l.several = vec![vec![bar, drawn("flow-path-2", "")]];
+    let outcome = landing_outcome(&field(), (nx, ny, aimed, reader), &l).expect("hit");
+    assert_eq!(outcome.verdict, ActVerdict::Confirmed);
+}
+
+#[test]
+fn a_miss_beside_several_elements_a_view_draws_is_still_a_miss() {
+    let mut l = landed(containers_only(), Some(TreeReader::Semantics));
+    l.several = vec![vec![drawn("flow-path-1", ""), drawn("flow-path-2", "")]];
+    let err = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect_err("miss");
+    assert_eq!(err.code, FailureCode::TapMissed, "{}", err.message);
+}
+
+/// The place judges for both platforms, and what an older runner is
+/// replaced with is the pair that replaces it on either.
+#[test]
+fn a_runner_that_reported_nothing_is_replaced_by_stopping_it_first() {
+    let mut r = landed(Vec::new(), None);
+    r.complete = false;
+    let aim = aimed_from(TreeReader::Accessibility);
+    let err = landing_outcome(&field(), aim, &r).expect_err("nothing was reported");
+    let hint = err.hint.expect("a hint");
+    assert!(
+        hint.contains(smix_driver::bring_up::REPLACE_RUNNER),
+        "{hint}"
+    );
 }

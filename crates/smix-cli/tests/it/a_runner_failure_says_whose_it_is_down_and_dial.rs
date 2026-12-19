@@ -105,7 +105,7 @@ const ROWS: [Row; 9] = [
         origin: "runner_down.rs:two_runners_named (down)",
         fails: "the caller's device and port name two runners",
         cause: "flow",
-        says: "answers on port 22986, not 22987 — nothing was stopped",
+        says: "is on port 22986, not 22987 — nothing was stopped",
         drive: down_naming_two_runners,
     },
     Row {

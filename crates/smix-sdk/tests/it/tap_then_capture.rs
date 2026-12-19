@@ -316,8 +316,9 @@ async fn a_runner_without_the_route_says_what_to_do_about_it() {
         .await
         .expect_err("a runner that cannot take the frame has not taken it");
     let said = failed.to_prompt();
+    let hint = failed.hint.as_deref().unwrap_or_default();
     assert!(
-        said.contains("runner up"),
+        hint.ends_with(smix_driver::bring_up::REPLACE_RUNNER_ANDROID),
         "a runner that predates the route is fixed by bringing it up \
          again, and the failure is the only place that can say so: {said}"
     );

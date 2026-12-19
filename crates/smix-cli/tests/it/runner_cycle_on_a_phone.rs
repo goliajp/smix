@@ -72,7 +72,7 @@ fn a_phone_s_runner_nobody_said_how_to_sign_is_not_torn_down_to_be_rebuilt() {
         "does not say which team signed it".to_string(),
         "Nothing was stopped".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }
@@ -103,7 +103,7 @@ fn a_record_of_the_build_that_does_not_parse_is_named_and_nothing_is_torn_down()
         file.display().to_string(),
         "does not read as the record of how the runner on".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }

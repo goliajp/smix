@@ -52,8 +52,11 @@ pub(crate) fn not_up(e: UpError) -> CliError {
     let cause = match e {
         // no app named, or a wait that is no number of seconds
         UpError::NoApp | UpError::NotSeconds(_) => Cause::Flow,
-        // no ledger directory, or the ledgers did not read
-        UpError::NoLedgers(_) | UpError::RunnerUnread(_) => Cause::Host,
+        // no ledger directory, the ledgers did not read, or they give the
+        // port to another device
+        UpError::NoLedgers(_)
+        | UpError::RunnerUnread(_)
+        | UpError::PortRecordedForAnother { .. } => Cause::Host,
         UpError::Fenced(fence) => return fenced(fence),
         UpError::Serving { by, .. } => return serving(by, said),
         UpError::Attempt(attempt) => return not_attempted(attempt),
@@ -106,7 +109,8 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
         // the path the caller named does not exist
         AttemptError::Project(ProjectMissing::Named(_)) => Cause::Flow,
         // this machine keeps no runner project, its runner sources do not
-        // match this CLI, or a file, process or ledger of it failed
+        // match this CLI, a file, process or ledger of it failed, or its port
+        // went to another device's runner
         AttemptError::Project(ProjectMissing::Installed { .. })
         | AttemptError::RunnerDir(_)
         | AttemptError::Log { .. }
@@ -116,6 +120,7 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
         | AttemptError::VersionMismatch { .. }
         | AttemptError::NotReaped { .. }
         | AttemptError::Ledger(_)
+        | AttemptError::PortRecordedForAnother(_)
         | AttemptError::Stop(_)
         | AttemptError::Forwarder(_) => Cause::Host,
         // a crash report of the app was written after the launch
@@ -146,13 +151,15 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
 pub(crate) fn not_cycled(e: CycleError) -> CliError {
     let said = e.to_string();
     let cause = match e {
-        // the caller named a port no runner is recorded on
-        CycleError::NotRecorded(_) => Cause::Flow,
+        // the caller named a port or a device no runner is recorded for
+        CycleError::NotRecorded(_) | CycleError::DeviceNotRecorded(_) => Cause::Flow,
         // no ledger directory, the ledgers or the build's record did not
         // read, the teardown was refused by another holder, or a step of it
         // on this machine (a signal, the process table, a forward, a ledger
-        // row, the port) failed, as `runner down` judges the same error
+        // row, the port) failed, as `runner down` judges the same error; or
+        // another device is recorded on the runner's port
         CycleError::NoLedgers(_)
+        | CycleError::PortShared { .. }
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
         | CycleError::Down(DownError::Refused { .. } | DownError::Failed(_)) => Cause::Host,
@@ -167,8 +174,11 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
 pub(crate) fn not_supervised(e: SuperviseError) -> CliError {
     let said = e.to_string();
     let cause = match e {
-        SuperviseError::NotRecorded(_) => Cause::Flow,
+        SuperviseError::NotRecorded(_) | SuperviseError::DeviceNotRecorded(_) => Cause::Flow,
         SuperviseError::NoLedgers(_)
+        // the ledger records the runner on another port, or another one
+        | SuperviseError::MovedPort { .. }
+        | SuperviseError::Replaced { .. }
         | SuperviseError::RunnerUnread(_)
         | SuperviseError::NoLog(_) => Cause::Host,
         // every cycle the supervisor makes is asked for by something it

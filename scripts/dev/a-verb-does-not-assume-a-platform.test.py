@@ -32,7 +32,7 @@ pub enum RunnerAction {
     /// Restart it.
     Cycle { device: String },
     /// Watch it.
-    Supervise { runner_port: u16 },
+    Supervise { device: String },
     /// List runners.
     List { prune: bool },
 }
@@ -68,7 +68,7 @@ pub(super) async fn run(action: RunnerAction) -> Result<ExitCode, CliError> {
         RunnerAction::Up { device } => up(device).await,
         RunnerAction::Down { device } => down(device).await,
         RunnerAction::Forward { device, port } => forward(device, port).await,
-        RunnerAction::Supervise { runner_port } => supervise(runner_port).await,
+        RunnerAction::Supervise { device } => supervise(device).await,
         _ => unreachable!("cmd::runner routes the other verbs elsewhere"),
     }
 }
@@ -88,9 +88,9 @@ async fn forward(device: String, port: u16) -> Result<ExitCode, CliError> {
     tunnel(&udid, port)
 }
 
-async fn supervise(runner_port: u16) -> Result<ExitCode, CliError> {
-    // the supervisor follows xcodebuild only
-    tail_xcodebuild(runner_port)
+async fn supervise(device: String) -> Result<ExitCode, CliError> {
+    let udid = resolve_device(&device)?;
+    tail_xcodebuild(&udid)
 }
 """
 

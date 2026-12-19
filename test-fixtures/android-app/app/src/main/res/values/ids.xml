@@ -68,6 +68,12 @@
     <item name="delegate_row" type="id" />
     <item name="delegate_check" type="id" />
     <item name="delegate_plain" type="id" />
+    <item name="virtual_result" type="id" />
+    <item name="virtual_cover" type="id" />
+    <item name="virtual_cover_taps" type="id" />
+    <item name="virtual_open_dialog" type="id" />
+    <item name="virtual_scroll" type="id" />
+    <item name="virtual_dialog_result" type="id" />
     <item name="fixture_rw_upper" type="id" />
     <item name="fixture_rw_delayed" type="id" />
     <item name="fixture_rw_delay" type="id" />

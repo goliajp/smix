@@ -44,18 +44,35 @@ impl crate::AdbClient {
 
     /// Whether pidof found a live process with this exact name.
     pub async fn process_running(&self, serial: &str, app: &str) -> Result<bool, crate::AdbError> {
+        match self.pidof(serial, app).await? {
+            Ok(pids) => Ok(!pids.is_empty()),
+            Err(_) => Err(crate::AdbError::Malformed {
+                subcommand: format!("shell pidof {app}"),
+                detail: format!("{serial}: pidof did not return process IDs"),
+            }),
+        }
+    }
+
+    /// The pids pidof lists for this exact process name, none when the app
+    /// has no process; or, when it ended well and listed no pids, what it
+    /// printed.
+    ///
+    /// # Errors
+    ///
+    /// adb or pidof failed.
+    pub async fn pidof(
+        &self,
+        serial: &str,
+        app: &str,
+    ) -> Result<Result<Vec<u32>, String>, crate::AdbError> {
         let out = self
             .run_output(Some(serial), "shell", &["pidof", &shell_quoted(app)])
             .await?;
-        if let Some(running) = crate::screen_state::pidof_result(&out) {
-            return Ok(running);
+        if let Some(pids) = crate::screen_state::pidof_result(&out) {
+            return Ok(Ok(pids));
         }
-        let subcommand = format!("shell pidof {app}");
         if out.status.success() {
-            return Err(crate::AdbError::Malformed {
-                subcommand,
-                detail: format!("{serial}: pidof did not return process IDs"),
-            });
+            return Ok(Err(String::from_utf8_lossy(&out.stdout).trim().to_string()));
         }
         let detail = if out.stderr.trim_ascii().is_empty() {
             &out.stdout
@@ -63,7 +80,7 @@ impl crate::AdbClient {
             &out.stderr
         };
         Err(crate::AdbError::NonZeroExit {
-            subcommand,
+            subcommand: format!("shell pidof {app}"),
             serial: Some(serial.into()),
             code: out.status.code().unwrap_or(-1),
             stderr: String::from_utf8_lossy(detail).into_owned(),
@@ -75,6 +92,53 @@ impl crate::AdbClient {
         self.shell(serial, &["am", "kill", &shell_quoted(app)])
             .await?;
         Ok(())
+    }
+
+    /// `dumpsys activity exit-info <app>`, for [`crate::exit_info::parse_exit_info`].
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or it failed.
+    pub async fn exit_info_dump(&self, serial: &str, app: &str) -> Result<String, crate::AdbError> {
+        let app = shell_quoted(app);
+        self.shell(serial, &["dumpsys", "activity", "exit-info", &app])
+            .await
+    }
+
+    /// Send SIGKILL to `pid` from a root shell.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or the device's `kill` failed.
+    pub async fn kill_as_root(&self, serial: &str, pid: u32) -> Result<(), crate::AdbError> {
+        self.shell(serial, &["su", "0", "kill", "-9", &pid.to_string()])
+            .await?;
+        Ok(())
+    }
+
+    /// Whether the device has a process with this pid.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, it failed, or the device said neither.
+    pub async fn pid_is_there(&self, serial: &str, pid: u32) -> Result<bool, crate::AdbError> {
+        let proc = format!("/proc/{pid}");
+        let said = self
+            .shell(
+                serial,
+                &[
+                    "test", "-d", &proc, "&&", "echo", "up", "||", "echo", "gone",
+                ],
+            )
+            .await?;
+        match said.trim() {
+            "up" => Ok(true),
+            "gone" => Ok(false),
+            _ => Err(crate::AdbError::Malformed {
+                subcommand: format!("shell test -d {proc}"),
+                detail: format!("{serial}: expected up or gone, got {said:?}"),
+            }),
+        }
     }
 
     /// Open a VIEW intent with the complete URL as one device-shell argument.
@@ -146,13 +210,15 @@ pub fn running(serial: &str, package: &str) -> Result<bool, String> {
         DEVICE_BOUND,
     )
     .map_err(|e| NoAnswer::unfinished(format!("adb -s {serial} shell pidof {package}"), e))?;
-    crate::screen_state::pidof_result(&out).ok_or_else(|| {
-        format!(
-            "`adb -s {serial} shell pidof {package}` exited {} without saying: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        )
-    })
+    crate::screen_state::pidof_result(&out)
+        .map(|pids| !pids.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "`adb -s {serial} shell pidof {package}` exited {} without saying: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            )
+        })
 }
 
 /// Is this package present on the device?

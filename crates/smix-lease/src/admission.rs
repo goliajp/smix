@@ -173,8 +173,10 @@ pub enum StaleReason {
 /// be tested against a recording double, so "did it clean up before
 /// handing the device over" is a question answerable without a device.
 pub trait CleanupExecutor {
-    /// Perform the closes, in the order given, and report each.
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<CleanupReport>;
+    /// Perform the closes `device_id`'s ledger owes, in the order given,
+    /// and report each. The device says whose rows they are: a port an
+    /// action names may be another device's by now.
+    fn execute(&self, device_id: &str, actions: &[CleanupAction]) -> Vec<CleanupReport>;
 }
 
 /// What became of one owed close, as the gate needs to hear it.

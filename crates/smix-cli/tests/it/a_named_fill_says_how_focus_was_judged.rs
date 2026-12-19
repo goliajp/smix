@@ -8,8 +8,9 @@ use serde_json::Value;
 use std::process::Output;
 
 const NO_VALUE: &str = "the field has no value the runner can read";
-const OLDER: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const OLDER: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 
 fn named(platform: &str, selector: &str, body: Value) -> Output {
     let (port, _) = if platform == "android" {

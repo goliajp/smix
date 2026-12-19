@@ -110,6 +110,7 @@ pub fn up_on_with(
             );
         }
     }
+    port_is_free_of_others(ledger, port, udid)?;
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.
     if health_ok(port) {
@@ -143,6 +144,7 @@ pub fn up_on_with(
                     runner_project,
                     Some(target),
                 )
+                .map(|_| ())
                 .map_err(|e| UpError::Cycle(Box::new(e)));
             }
             AlreadyServing::Refuse { by, message } => {
@@ -277,8 +279,10 @@ impl BringUpAttempter for RealBringUp {
 
 mod admitted;
 mod forwarding_through;
+mod port_taken;
 pub(super) use admitted::up_admitted;
 pub use forwarding_through::BringUpForwardingThrough;
+use port_taken::port_is_free_of_others;
 
 /// How one bring-up ended.
 pub enum Attempt {

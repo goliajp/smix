@@ -113,13 +113,20 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             });
             capsule::down(&root, &udid).await.map_err(whose::not_down)?;
             let unrecorded = matches!(was, Ok(None));
+            let in_store = matches!(was, Ok(Some(_)));
             // with no record, the port an old file names is still asked
             let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));
             let (after, verified) = read_back::capsule(
                 false,
                 asked,
                 read_back::capsule_port(&root, &udid),
-                smix_capsule::runner::read_health,
+                |port| {
+                    if in_store {
+                        read_back::health_after_capsule_down(&udid, port)
+                    } else {
+                        smix_capsule::runner::read_health(port)
+                    }
+                },
             );
             let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)

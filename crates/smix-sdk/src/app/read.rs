@@ -54,11 +54,12 @@ impl App {
                         "capture: a frame of a physical device comes from its runner, \
                          and the runner answered `{e}`. That runner predates the /screenshot route."
                     ),
-                    hint: Some(
-                        "bring the runner up again so it matches this smix: \
-                         `smix runner up --device <device>`"
-                            .into(),
-                    ),
+                    hint: Some(format!(
+                        "bring up the runner this smix ships: {}, with `--team <TEAM>` when \
+                         several teams could sign, and `--runner-bundle-prefix <PREFIX>` when \
+                         the runner was signed under one",
+                        smix_driver::bring_up::REPLACE_RUNNER_IOS
+                    )),
                     ..FailureInit::caused_by(smix_driver::transport_cause(&e))
                 });
             }

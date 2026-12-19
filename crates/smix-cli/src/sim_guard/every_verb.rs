@@ -112,6 +112,7 @@ mod tests {
                     device: d(),
                     app: d(),
                     reclaim: false,
+                    signal: None,
                 }),
             ),
             (

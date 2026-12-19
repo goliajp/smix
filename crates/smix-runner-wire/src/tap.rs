@@ -51,6 +51,24 @@ pub struct HitChainEntry {
     pub behind: bool,
 }
 
+/// One element a View draws itself, at the tapped point.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawnElement {
+    /// Accessibility identifier; empty when the element has none.
+    #[serde(default)]
+    pub identifier: String,
+    /// Accessibility label; empty when the element has none.
+    #[serde(default)]
+    pub label: String,
+    /// The text it shows, which can be all that names it; empty when it has
+    /// none.
+    #[serde(default)]
+    pub text: String,
+    /// The element's frame, in the space of [`HitChainEntry::frame`].
+    pub frame: smix_screen::Rect,
+}
+
 /// `POST /tap-at-norm-coord` response.
 ///
 /// The route used to answer with a bare `{ok}`, which meant "a touch
@@ -111,6 +129,14 @@ pub struct TapAtCoordResult {
     /// taken to keep it, over something under it that would.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uncertain: Option<String>,
+    /// For each View that draws more than one element at the point itself,
+    /// those elements: a chart's paths overlap as rectangles and not as
+    /// shapes, and only the chart's own code knows which one a touch is on.
+    /// They are in `chain` too. Empty when there is no such choice, from a
+    /// runner that does not tell, and when `reader` is the accessibility
+    /// tree, which does not say what a View draws itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<Vec<DrawnElement>>,
     /// The tapped point in the display's pixels, as the runner turned the
     /// normalised coordinate back into one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

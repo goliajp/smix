@@ -595,7 +595,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   a registered device that is not running gets the same answer: `sim permission` with a permission only the
   other platform has, or one a simulator cannot be told; `sim boot --cold`
   or `--unlock-pin` on a simulator; `sim launch --child-env` on anything
-  but a simulator; `sim terminate --reclaim` on an Android phone; `sim locale
+  but a simulator; `sim terminate --reclaim` on an Android phone, and
+  `--signal` on one or on a simulator; `sim locale
   --reboot` on an emulator; a setting the device's platform does not have,
   or a value only the other platform takes, from `sim settings`, `sim
   accessibility` and `sim locale`; `runner up --platform android` with
@@ -817,9 +818,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that read found: the runner's version beside this smix's when they
   differ (``Its `/health` says it is runner 26.16.0; this smix is
   27.0.0``, and `smix runner down --device <device>`, then
-  `smix runner up --device <device>` brings up the one this smix ships); that it is the
-  Android runner being driven as an Apple device, with `--device <serial>`
-  or `--platform android` to say so; that its `/health` does not name it
+  `smix runner up --device <device> --app <bundle-id>` brings up the one
+  this smix ships, with `--platform android` on an Android device); that it
+  is the Android runner being driven as an Apple device, with
+  `--device <serial>` or `--platform android` to say so; that its `/health` does not name it
   the Android runner while it is being driven as an Android device, with
   `--device <udid>` or `--platform ios` if the port is an Apple runner's;
   that the versions are the same and this runner build does not serve the
@@ -906,6 +908,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   else's run is on the device, or because whose it is could not be read.
   `reconcile::execute` stops at the first one; `execute_with` takes the
   close as a function.
+- **`smix_lease::holder::HolderUnreadable::device` is a `holder::UnreadDevice`**
+  (new: `Id`, or `BehindPort { port, ledger }`) where it was a `String`.
+- **`smix_lease::CleanupExecutor::execute` and `reconcile::execute` take the
+  device whose ledger owes the closes, before the actions.** An
+  implementation of the trait changes its signature; a runner is closed by
+  that device's own row.
 - **`runner_android::down`, `down_with` and `uninstall` take no port.**
   An Android device has one runner, and `down` already acted on every
   forward onto it whatever port it was given; `uninstall` now removes those
@@ -1039,7 +1047,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   is then not verified, and text the field already held may remain. On
   Android the flag does not change the refusal. The answer of a 26 runner
   does not say where the focus was: it is read as not verified, and the
-  reason says to bring the runner up again.
+  reason gives the commands that replace it.
 - **`inputText` into words found by OCR or into an anchored place can fail
   where it typed before.** smix taps the place once and looks for it once
   more; when that second look fails or finds nothing, the point that was
@@ -1065,6 +1073,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and a look that does not see the focus in the target, the answer is
   `unread` with `unreadBecause: "focus_not_judged"` and the look's
   `focusJudged`.
+- **A hint about a runner older than this smix gives the two commands that
+  replace it.** On iOS `smix runner up`, with `--force` or without, keeps a
+  runner that answers for the same device and app, whatever its version, so
+  the hint is `smix runner down --device <device>` and then `smix runner up`,
+  on both platforms. Where the platform is known the command is the one for
+  it; elsewhere it says `--platform android` is for an Android device that is
+  not registered. For the library crates: `smix_runner_wire::bring_up` holds
+  the sentences, and `smix_driver` re-exports it.
 - **For the library crates: `HttpRunnerClient::input_text_at` and
   `clear_text_at` are gone.** They named a field by a point that no
   runner reads. Use `input_text_in` and `clear_text_in`, which name it by
@@ -1164,6 +1180,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`inputText`, `setText` and `inputSecret` fail as not found for a missing `ocrText:` or anchored target, and type nothing.**
 
 
+- **`smix runner up` on iOS refuses a port that is recorded for another
+  device's runner or port forward while that process is running, also when
+  nothing answers there.** It exits 1 with `cause: host` before a runner is
+  built or started, names the device, and says how to go on: another
+  `--runner-port`, or `smix runner down --device <UDID>` for the other one.
+  26.16.0 started a second runner there, and after that a command given the
+  port could stop neither. Two bring-ups started at the same moment on one port
+  no longer both stay. Rust: the new error variants can break an exhaustive
+  `match`; see [Migrating to smix 27](docs/migrating-to-27.md).
+- **A port with two running runners recorded on it is refused with a command
+  for each.** The sentence names the port, the devices and their pids, and
+  `smix runner down --device <UDID>` for each in place of one general hint.
 - A failed `runner up` on iOS, `capsule up` or `runner cycle` that
   started something adds a line after its own words naming what it
   leaves: the simulator it booted (`Left on <udid>: the simulator this
@@ -1399,7 +1427,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   - **The commands that change what this machine holds read it again.**
     `runner up`, `runner cycle` and `runner down` read the device's ledger
     and ask the port's `/health` (`answers` is `null` for a port that
-    accepted and did not answer; an Android `runner down` also asks the
+    accepted and did not answer, and for one an iOS `runner down --device`
+    did not ask because another device is recorded on it or a ledger could
+    not be read; an Android `runner down` also asks the
     device for the runner's process, `running`; a cycle carries the runner
     process's `pid` and `startedAt` before and after, and a restart inside
     the same process is `verified: false`). `runner install` reads the
@@ -1700,10 +1730,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   such as a wait that did not wait, is most needed — and a subflow's
   warnings were never printed at all. `--format json` still carries them.
 - **Android `/probe/tree` answers with a non-200 status and the reason when
-  it has no tree**: 404 when no app was named or the app carries no smix
-  probe, 503 when the probe answered without a tree, 500 when asking it
-  failed. It used to answer 200 with an empty list. `smix tree --reader
-  semantics` carries the runner's reason in its error.
+  it has no tree**: 404 when no app was named, the app carries no smix
+  probe or asking it threw an `IllegalArgumentException`, 503 when the probe
+  answered without a tree, 500 when asking it failed in another way. It used
+  to answer 200 with an empty list. `smix tree --reader semantics` carries the runner's reason in its error.
 - **Stopping an app reports a stop that did not happen.** `stopApp`,
   the stop `launchApp` does first, `sim settings` restarting the app and
   the MCP `smix_stop_app` treated every failure of `simctl terminate` as
@@ -1785,13 +1815,34 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner supervise --device <device>`** watches the runner that
+  device's own ledger records, whatever else is recorded on its port. A
+  `--runner-port` beside it has to be that runner's. `smix_capsule` has
+  `runner::supervise_device` for it, and `SuperviseError` has the variants
+  `DeviceNotRecorded`, `MovedPort { udid, watched, recorded }` and
+  `Replaced { udid, watched, recorded }`.
+- **`smix sim terminate --device <device> --app <app> --signal KILL`** ends
+  an Android app with SIGKILL, in front or in the background, and prints the
+  exit record the system made of it. The app reads `REASON_SIGNALED` with
+  status 9 in its `ApplicationExitInfo`, where a plain `terminate` and
+  `--reclaim` are both recorded as the user's request. Exits 1 when the app
+  is not running, or when the system recorded something else, saying what.
+  With `--json` the record is in `after.exits`, in a failure only when the
+  system recorded something else, and the pids the signal is known to have
+  been sent to are in `signalled`, in a failure too; where adb lost the
+  device during the `kill`, `message` says that it is not known. Emulators with a root shell only
+  (an image with Google APIs and without the Play Store); a simulator or an
+  Android phone is refused with exit 2. Rust: `smix_sdk::android_signal`,
+  `smix_adb::exit_info` and `AdbClient::{pidof, exit_info_dump,
+  kill_as_root, pid_is_there}`.
+
 - **A `verified: true` read at one look says `readOnce: true`.** Ten
   read-backs read a state the device can undo after the answer; seven were
   read on a device after a `verified: true`. These answer at their first
   look and now say so beside `verified` in `--json` results:
   `hide-keyboard`, `sim launch` on Android with a runner up,
   `system-popup-action` on iOS, `sim terminate`
-  (with or without `--reclaim`), `sim accessibility` where an app read the
+  (with or without `--reclaim`, not with `--signal`), `sim accessibility` where an app read the
   setting, and `press-key` where the focus was read; the MCP tools
   `smix_launch_app` and `smix_stop_app` say it in their structured result.
   `window-size` on Android says it too. It was not read on a device, and
@@ -2100,6 +2151,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   focus was not in it, when the driver cannot do what was asked, and when no
   runner was on the port. A failure that carries a reading, and any other
   failure, stays listed. One that names `focused` is always listed.
+- **A message that gives an iOS `smix runner up` to type gives it with
+  `--app`.** The command is refused without one by default, and the hints for a port
+  nothing answers on, a runner older than this smix, a device with no
+  runner to cycle and a Mac with several signing teams left it out, as did
+  some guides.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;
@@ -2185,6 +2241,33 @@ All notable changes to the `smix` workspace are documented here. The format foll
   closes its output is no longer killed at once: it runs until it exits or
   the run stops. The run stops each log program and waits for it to end
   before it closes the runner session.
+- **`smix runner down --device` stops that device's runner also when another
+  device is recorded on the same port.** It was refused with `the ledger has 2
+  running runners on one port`, and the command that message advised was the one
+  just refused; a port forward of the other device was stopped with this one's.
+  Now the other device keeps its runner, its forward and its records, with
+  `--take-over` and `--include-unrecorded` too. The port is not asked then: the
+  result is exit 0 with `verified: false` and `after.answers: null`, and `why`
+  names the other device. `smix capsule down`, `smix cleanup`,
+  `smix lease reconcile` and the MCP tool `smix_release` stop their own device's
+  runner in the same way, and `smix_release` gives its device back where it kept
+  it. `smix runner cycle --device` on such a port cycles nothing and names both
+  ways out.
+- **A command that takes a device over from a session that ended no longer
+  stops another device's runner.** `smix run`, `smix sim uninstall` and the
+  other commands that take a device, and the MCP tool `smix_use`, first close
+  what that session left. When its runner had ended and another device's runner
+  was running on the same port, the other device's runner was stopped. It now
+  keeps running, and the line printed for the close names it.
+- **The sidecar of `smix runner up --supervise` no longer restarts another
+  device's runner.** Once its own runner had ended and another iOS
+  device's was running on the same port, it watched and restarted that one. It
+  now ends, says whose port it is and sends nothing to it.
+- **The commands a refusal gives to look at a holder that could not be read can
+  be run as printed.** `smix runner down --runner-port <port>` said `smix status
+  --device the device behind port <port>`. It now gives the id of the ledger
+  that did not read, and `smix status` when none can be named. A path or an id
+  with a space in it is quoted.
 - **`smix run --parallel` and `--nodes` dropped `--app-log` and
   `--log-file` without a word**, for every kind of device, so
   `expect: signal` read no log at all. With `--parallel` each device's
@@ -2242,7 +2325,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   host's side closes, and the runner closes its end. A simulator's runner
   is reached without the forward and was not affected. A forward started
   by smix 26 or earlier keeps leaking until it is restarted: `smix runner
-  down --device <udid>`, then `smix runner up`.
+  down --device <udid>`, then `smix runner up --device <udid> --app
+  <bundle-id>`.
 - **`waitForAnimationToEnd` on a physical iPhone or iPad failed every time
   with `capture_bgra is not available on a physical device`.** The step
   compares frames until two in a row match, and took them by surface
@@ -2325,6 +2409,34 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **An adb that cannot be started (permission denied when smix runs it) is no longer read as no devices.** `smix sim list`, `smix status` and `smix runner up` on an Android device exit 1 with `cause: "host"` and say why adb could not start, where they said there were no devices. A machine with no adb on it still has none.
 - **An `adb devices` that runs out of time or ends in failure is no longer read as a machine with no Android devices.** The command that needed the list fails with `cause: "host"` and says that `adb devices` did not answer in 30 s, or how it exited and in what words: `runner up` on an Android device (it would have said there is no such device), `sim register` of an emulator serial (it would have recorded a running emulator as off), `sim boot` of an emulator (it would have started a second one), and a command naming an emulator serial nobody registered without `--platform` (it would have said adb lists no such device). `sim list` prints the simulators, says the Android devices are not in the list and exits 1; `status` names the running emulators and their memory in `unreadable` and exits 1; `doctor` says the check for devices started outside smix was not read; the check of the ledgers before a `sim`, `run`, `runner` or `lease` command says on stderr that it could not look for the Android devices. A command on an emulator's alias says that where it is running could not be read, where it said the AVD is not running and to start it with `sim boot` (`cause: "device"`), and a verb on such an alias no longer dials the registered or default runner port instead. A machine with no adb reads as before: it has no Android devices.
 - **`sim boot` of an emulator ends at the first `adb devices` that gives no list.** With an adb that never answers it looked four times by alias, 120 s, and twice by serial, once more each when a device ledger named an Android device; it now fails after one look, 30 s, and starts nothing.
+- **Android says why the app's probe gave no tree.** `/probe/tree` answered 503 `<app>'s probe answered without a tree` whatever the reason. A probe from 27.0.0 gives its reason and it now follows (`smix tree --reader semantics` prints it): it refused the caller, the app's main thread did not take the read in time, or the app's code threw, with the class of what it threw. From an older probe it says only that the probe answered with an error, because that text could hold what was on the screen. For the same reason the messages of what the app's code threw are no longer in a tap's `readerError` or in the 404 and 500 of `/probe/tree`, which name the class.
+- **smix-probe reports the elements a View draws itself.** A chart that
+  tells accessibility about its bars through an `AccessibilityNodeProvider`
+  (`ExploreByTouchHelper` is one) had them in `smix tree --reader a11y` and
+  nowhere in what a flow reads once the app carried the probe, so `tapOn`
+  answered `ELEMENT_NOT_FOUND`. They are now in the probe's tree under the
+  View that draws them, with id, label, text and place, whether each is
+  selected and, for one that can be checked, whether it is checked. Name them
+  by the short id, `bar-1` for `com.example:id/bar-1`, as every View's. A tap
+  on one is a touch at the centre of its rectangle; where that point is inside
+  several of them, the result of `smix tap` is `verified: false` and names
+  them, because only the app knows which it acted on. A flow's `tapOn` passes
+  there and says nothing of it, and a tap judged from the accessibility tree
+  (no probe) is `verified: true`. With a probe, `verified: true` can still be
+  wrong where one of the elements that overlap at the point was left out; the
+  CLI guide says when. System controls with such a
+  provider (`NumberPicker`) list their parts too, so a search by text can find
+  more than before. It takes API 34; on API 33 a command that reads the app
+  through the probe says on stderr, once a run, that they are missing and what
+  lists them. A `WebView`'s page is not read. What an element
+  marked as a password says (text, description, hint) is masked with `•`.
+  A provider that throws when the
+  probe asks it fails the probe's read of the whole screen (`the probe could
+  not read the tree: …`), and smix reads that screen from the accessibility
+  tree; 26 did not ask it. The change is in the probe: raise the app's
+  dependency and rebuild. Rust: `smix_runner_wire::TapAtCoordResult` has a new
+  field, `several`, holding the new `DrawnElement`, so a struct literal of it
+  no longer compiles without `several` or `..Default::default()`.
 - **`runner down --include-unrecorded` signals only the `xcodebuild` session of the runner on that port.** The session was the first process `pgrep -f` found with the words, so a shell, `pgrep` or `log` run with the same words could be taken for it and interrupted, and so could the session of another runner on the same device; `status` showed its pid too. A session is now a process whose program is `xcodebuild`, whose arguments ask for `test` or `test-without-building` and whose `-destination` names the device, and not its copy in a child that has not yet run its own program; somebody's `xcodebuild build` of the same scheme for the same device is left alone. A session that started after the process holding the port, or that the device ledger records for another port, is not that runner's: a runner on 22095 that outlived its session no longer has the session of the same device's runner on 22096 interrupted in its place. When which session drives the runner cannot be told (two of them name the device; the device has another runner on another port and no record says whose the session is; a start time, a process or the ledger was not read), `runner down` signals none and fails with `cause: "host"`, naming the pids, the reason and how to end the right one; `status` gives that runner no `sessionPid` and says the same in its `note`.
 - **A runner teardown keeps a refusal after an earlier problem.** If a port
   forward was stopped or could not be stopped before an unrecorded runner
@@ -2476,7 +2588,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`Stayed`) and the sentence `and_did_not_stay` are new and public.
 
 - **A read-back of a change the device finishes a moment later reads
-  until it is so, for up to 3 s.** `system-popup-action` listed the popups
+  until it is so, for up to 3 s** (not `sim terminate --signal`, which looks
+  for up to 15 s and then fails). `system-popup-action` listed the popups
   once after the press, read the popup it had pressed still in the list
   and answered `verified: false` about a popup that then left. It, `sim
   terminate`, `sim launch`, `sim notification tap` on Android, `runner

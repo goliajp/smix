@@ -53,6 +53,16 @@ fn ups() -> Vec<(UpError, Cause)> {
         ),
         (UpError::NoApp, Cause::Flow),
         (UpError::RunnerUnread("r".into()), Cause::Host),
+        (
+            UpError::PortRecordedForAnother {
+                port: 1,
+                device: "U".into(),
+                what: smix_capsule::runner_rows::RowKind::PortForward,
+                pid: 2,
+                message: "m".into(),
+            },
+            Cause::Host,
+        ),
         (served(ServedBy::Another), Cause::Host),
         (served(ServedBy::Unrecorded), Cause::Host),
         (unusable(gone()), Cause::App),
@@ -97,6 +107,14 @@ fn cycles() -> Vec<(CycleError, Cause)> {
         (CycleError::NoLedgers("n".into()), Cause::Host),
         (CycleError::RunnerUnread("r".into()), Cause::Host),
         (CycleError::NotRecorded(1), Cause::Flow),
+        (CycleError::DeviceNotRecorded("U".into()), Cause::Flow),
+        (
+            CycleError::PortShared {
+                port: 1,
+                message: "m".into(),
+            },
+            Cause::Host,
+        ),
         (CycleError::Rebuild("r".into()), Cause::Host),
         (CycleError::Down(DownError::refused(None, "r")), Cause::Host),
         (CycleError::Down(DownError::Failed("f".into())), Cause::Host),
@@ -127,6 +145,23 @@ fn supervisors() -> Vec<(SuperviseError, Cause)> {
         (SuperviseError::NoLedgers("n".into()), Cause::Host),
         (SuperviseError::RunnerUnread("r".into()), Cause::Host),
         (SuperviseError::NotRecorded(1), Cause::Flow),
+        (SuperviseError::DeviceNotRecorded("U".into()), Cause::Flow),
+        (
+            SuperviseError::MovedPort {
+                udid: "U".into(),
+                watched: 1,
+                recorded: 2,
+            },
+            Cause::Host,
+        ),
+        (
+            SuperviseError::Replaced {
+                udid: "U".into(),
+                watched: "pid 1".into(),
+                recorded: "pid 2".into(),
+            },
+            Cause::Host,
+        ),
         (SuperviseError::NoLog("l".into()), Cause::Host),
         // both triggers are read on this machine: the supervisor's own probe
         // of the port, and xcodebuild's log
@@ -178,7 +213,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 19 + 16 + 8 + 8);
+    assert_eq!(read_rows, 20 + 17 + 10 + 11);
 }
 
 mod bring_up;

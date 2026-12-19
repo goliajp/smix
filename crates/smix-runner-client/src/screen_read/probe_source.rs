@@ -4,9 +4,11 @@
 //! with. Most releases do not touch it, so comparing version numbers alone
 //! tells an app it is behind when its probe is the same code as today's.
 
+use std::sync::Once;
+
 /// The first release whose probe source is the one in this tree. A probe
 /// from this release or later answers exactly as this smix expects.
-pub(crate) const PROBE_SOURCE_SINCE: &str = "26.16.0";
+pub(crate) const PROBE_SOURCE_SINCE: &str = "27.0.0";
 
 /// sha256 of the probe source that [`PROBE_SOURCE_SINCE`] names, as
 /// `scripts/dev/probe-source-since-is-current.py` computes it. That script
@@ -14,7 +16,29 @@ pub(crate) const PROBE_SOURCE_SINCE: &str = "26.16.0";
 /// above has to move to the version the change ships in.
 #[expect(dead_code, reason = "read by the gate script, not by smix")]
 pub(crate) const PROBE_SOURCE_DIGEST: &str =
-    "575e2b513b6c9f756411546d35e64a8eb963b9b792f6a9524f5789230d4a5974";
+    "8128ae459cbeea4381b2354fba60272747422684d6fd346d1996e0724115cf86";
+
+/// Says on stderr what the app's probe cannot do for this smix, each thing
+/// once a process: `library` is the release the probe was built from,
+/// `unread` what it says is on the screen and not in its tree.
+pub(crate) fn say_probe_notes(library: Option<&str>, unread: Option<&str>) {
+    static VERSION: Once = Once::new();
+    static UNREAD: Once = Once::new();
+    if let Some(note) = probe_version_note(library, env!("CARGO_PKG_VERSION")) {
+        VERSION.call_once(|| eprintln!("{note}"));
+    }
+    if let Some(words) = unread {
+        UNREAD.call_once(|| eprintln!("{}", unread_note(words)));
+    }
+}
+
+fn unread_note(words: &str) -> String {
+    format!(
+        "smix: the app's smix-probe says: {words}. Elements a View draws itself, such as a \
+         chart's bars, are missing from what smix reads of this app — `smix tree --reader a11y` \
+         lists them, and on a device with API 34 or later the probe reads them"
+    )
+}
 
 /// What to say when the app's probe predates the probe source this smix
 /// reads, or `None`.

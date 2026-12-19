@@ -265,56 +265,6 @@ impl Cycle {
     }
 }
 
-/// The runner `runner down` is about to stop: its device when one was
-/// named or the ledger names one, and the port it answers on.
-pub(crate) struct Runner {
-    pub(crate) id: Option<String>,
-    pub(crate) port: Option<u16>,
-    /// Whether the command line named the device.
-    named: bool,
-    /// Why the ledger could not say what was recorded before the stop.
-    unread: Option<String>,
-}
-
-impl Runner {
-    /// Read before the stop, since the stop deletes the row that says it.
-    pub(crate) fn before(id: Option<&str>, port: Option<u16>) -> Self {
-        let (recorded, unread) = match row(id, port) {
-            Ok(recorded) => (recorded, None),
-            Err(e) => (None, Some(e)),
-        };
-        Self {
-            id: id
-                .map(str::to_string)
-                .or_else(|| recorded.as_ref().map(|(id, _, _)| id.clone())),
-            port: port.or(recorded.map(|(_, port, _)| port)),
-            named: id.is_some(),
-            unread,
-        }
-    }
-
-    /// What the ledger and the host's port say after the stop.
-    pub(super) fn host_side(&self) -> (Option<Object>, Verified) {
-        let by = if self.named { self.id.as_deref() } else { None };
-        let recorded = row(by, self.port).map(|r| r.map(|(_, port, _)| port));
-        let (after, verified) = stopped(self.port, recorded, smix_capsule::runner::read_health);
-        (after, known_before(self.unread.as_deref(), verified))
-    }
-
-    /// `runner down` stopped the Android runner on `serial`.
-    pub(crate) async fn stopped_on_android(self, serial: &str) {
-        // the process ends a moment after the force-stop has returned
-        let look = || smix_capsule::runner_android::runner_running(serial);
-        let (running, took) = looked::apart(looked::until(look, |running| !*running).await);
-        let (after, verified) = stopped_on_android(serial, self.host_side(), running);
-        changes::RUNNER_DOWN
-            .done(device(serial), verified)
-            .after_read(after.as_ref())
-            .looked(took)
-            .print();
-    }
-}
-
 /// A stop is not read back when the ledger could not say, before it, what
 /// there was to look for afterwards.
 fn known_before(unread: Option<&str>, verified: Verified) -> Verified {
@@ -326,6 +276,11 @@ fn known_before(unread: Option<&str>, verified: Verified) -> Verified {
         (verified, Some(_) | None) => verified,
     }
 }
+
+mod by_device;
+mod down;
+pub(crate) use by_device::forward_still_recorded;
+pub(crate) use down::Runner;
 
 #[cfg(test)]
 mod tests;

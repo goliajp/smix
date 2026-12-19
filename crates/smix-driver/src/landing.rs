@@ -18,6 +18,8 @@ pub(crate) use said::{describe_hit, identifiers_quoted, warn_of_a_miss};
 /// would fail on arithmetic rather than on aim.
 const FRAME_TOLERANCE_PT: f64 = 1.0;
 
+mod several;
+
 /// What a chain of hit elements leaves out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChainCoverage {
@@ -99,16 +101,7 @@ pub fn landing_outcome(
     landed: &smix_runner_wire::TapAtCoordResult,
 ) -> Result<ActOutcome, ExpectationFailure> {
     let (nx, ny, aimed, reader) = aim;
-    let chain: Vec<HitElement> = landed
-        .chain
-        .iter()
-        .map(|e| HitElement {
-            identifier: e.identifier.clone(),
-            label: e.label.clone(),
-            frame: (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-            behind: e.behind,
-        })
-        .collect();
+    let chain: Vec<HitElement> = landed.chain.iter().map(hit_element).collect();
     // The runner read the tree it was asked to, or the verdict is on
     // something else. A runner with one reader (iOS) says nothing and
     // answers from the accessibility tree, which is only that one's answer.
@@ -142,12 +135,11 @@ pub fn landing_outcome(
                 describe_hit(&aimed)
             ),
             selector: Some(selector.clone()),
-            hint: Some(
+            hint: Some(format!(
                 "a runner older than the field that carries it answers this \
-                 way; `smix runner up --force` rebuilds the runner from this \
-                 smix"
-                    .into(),
-            ),
+                     way; {} brings up the one this smix ships",
+                smix_runner_wire::bring_up::REPLACE_RUNNER
+            )),
             ..FailureInit::caused_by(smix_error::Cause::Unknown)
         }));
     }
@@ -168,7 +160,7 @@ pub fn landing_outcome(
         ))
     } else {
         match (
-            tap_landed_within(&aimed, &chain, coverage),
+            several::told_apart(tap_landed_within(&aimed, &chain, coverage), &aimed, landed),
             &landed.uncertain,
         ) {
             (ActVerdict::Missed(why), Some(guess)) => ActVerdict::Unconfirmable(format!(
@@ -203,6 +195,15 @@ pub fn landing_outcome(
         observed: chain,
         verdict,
     })
+}
+
+fn hit_element(e: &smix_runner_wire::HitChainEntry) -> HitElement {
+    HitElement {
+        identifier: e.identifier.clone(),
+        label: e.label.clone(),
+        frame: (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
+        behind: e.behind,
+    }
 }
 
 impl ActOutcome {

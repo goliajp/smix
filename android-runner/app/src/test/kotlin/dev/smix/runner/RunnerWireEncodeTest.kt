@@ -49,7 +49,7 @@ class RunnerWireEncodeTest {
     // says which, the host cannot tell the app's windows from the rest.
     @Test
     fun aProbeThatIsThereSaysWhichAppItAnsweredFor() {
-        val obj = JSONObject(RunnerWire.probePresentBody("dev.smix.fixture", "1", 2, 40L))
+        val obj = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L))
         assertTrue(obj.getBoolean("present"))
         assertEquals("dev.smix.fixture", obj.getString("app"))
         assertEquals("1", obj.getString("version"))
@@ -63,9 +63,24 @@ class RunnerWireEncodeTest {
     // leaves the field out rather than claiming the sampler is on time.
     @Test
     fun aProbeThatSaysHowLateItsSamplerIsPassesItOn() {
-        val obj = JSONObject(RunnerWire.probePresentBody("dev.smix.fixture", "1", 2, 40L, null, 900L, true))
+        val obj = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, null, 900L, true))
         assertEquals(900L, obj.getLong("sampleLateMs"))
         assertTrue(obj.getBoolean("framesPending"))
+    }
+
+    // What the probe says it could not read on this device goes to the host
+    // in its own words; a probe that read everything, or is too old to say,
+    // puts nothing on the wire.
+    @Test
+    fun whatTheProbeCouldNotReadIsPassedOnByBothAnswers() {
+        val words = "virtual nodes are not read on API 33"
+        val said = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, "27.0.0", unread = words))
+        assertEquals(words, said.getString("unread"))
+        assertTrue(!JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, "27.0.0")).has("unread"))
+
+        assertEquals("present dev.smix.fixture 27.0.0 $words", ProbeWire.header(ProbeWire.Hello("dev.smix.fixture", "27.0.0", words)))
+        assertEquals("present dev.smix.fixture 27.0.0", ProbeWire.header(ProbeWire.Hello("dev.smix.fixture", "27.0.0", null)))
+        assertEquals("absent", ProbeWire.header(null))
     }
 
     // MARK: - /display
@@ -443,5 +458,21 @@ class KeyboardRoleTest {
         assertEquals(false, JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, sure)).has("uncertain"))
         val guessed = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList(), "a View decides")
         assertEquals("a View decides", JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, guessed)).getString("uncertain"))
+    }
+
+    @Test
+    fun theElementsOneViewDrawsAtThePointAreListedWhenThereIsMoreThanOne() {
+        val one = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList())
+        assertEquals(false, JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, one)).has("several"))
+        val paths = listOf("path-1" to "", "" to "Mon 12").map { (id, text) -> SeveralDrawn.Element(id, "", text, HitChain.Box(1, 2, 10, 20)) }
+        val two = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList(), several = listOf(paths))
+        for (body in listOf(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, two), RunnerWire.doubleTapBody(true, 1, 2, two), RunnerWire.longPressBody(true, 1, 2, 800L, two))) {
+            val several = JSONObject(body).getJSONArray("several")
+            assertEquals(1, several.length())
+            val drawn = several.getJSONArray(0)
+            assertEquals(listOf("path-1", ""), (0 until drawn.length()).map { drawn.getJSONObject(it).getString("identifier") })
+            assertEquals("Mon 12", drawn.getJSONObject(1).getString("text"))
+            assertEquals(listOf(1, 2, 9, 18), listOf("x", "y", "w", "h").map { drawn.getJSONObject(1).getJSONObject("frame").getInt(it) })
+        }
     }
 }

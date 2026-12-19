@@ -73,6 +73,9 @@ data class ProbeNode(
     val selected: Boolean = false,
     /// On or off for a node that can be checked; null for one that cannot.
     val checked: Boolean? = null,
+    /// Drawn by the View it sits under and known only to accessibility: no
+    /// View stands behind it (see [virtualNode]).
+    val virtual: Boolean = false,
 )
 
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -114,6 +117,7 @@ private fun ProbeNode.toJson(): String = buildString {
     append(",\"children\":").append(children.toWireJson())
     if (modal != null) append(",\"modal\":").append(modal)
     appendField("touch", touch)
+    if (virtual) append(",\"virtual\":true")
     append('}')
 }
 

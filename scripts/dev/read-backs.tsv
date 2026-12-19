@@ -45,7 +45,6 @@ crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	(false, None, Some(Health
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	the ledgers could not be read after the sweep: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(left.open))	Verified::differs(	The sweep left one or more ledgers open.
 crates/smix-cli/src/cmd/host_read_back/forward.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	whether a port forward is still recorded on port {port} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back/forward.rs	differs	D	smix	ReadValue::of(pid.into())	(Ok(_), Ok(Some(pid))) => Verified::differs(	the ledger still records a port forward on port {port} (pid {pid}) after the stop
 crates/smix-cli/src/cmd/host_read_back/left.rs	unread	failed	-	-	.done(device(id), Verified::unread(why.clone()))	Runner startup failed. Any runner left behind is reported separately.
 crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	the ledger could not be read after the runner came up: {e}
 crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(port.is_some().into())	None => Verified::differs(	the ledger records no runner for the device after one came up on port {asked}
@@ -61,6 +60,10 @@ crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(None, Some((port,
 crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	whether the runner's process still runs on {serial} could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	device	ReadValue::of(true.into())	(Ok(_), Ok(true)) => Verified::differs(	the runner's process is still running on {serial} after it was stopped,
 crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Verified::Matched(_), Some(e)) => Verified::unread(format!(	the ledger could not be read before the runner was stopped, so the port it recorded was never asked: {e}
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	host	ReadValue::of(true.into())	Verified::differs(Cause::Host, ReadValue::of(true.into()), said),	the process recorded for {id} (pid {pid}) still runs
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	Verified::unread(format!(	whether the process recorded for {id} (pid {pid}) still runs could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	(after, Verified::unread(said))	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	smix	ReadValue::of(pid.into())	Verified::differs(	the ledger still records a port forward on port {port} (pid {pid}) after the stop
 crates/smix-cli/src/cmd/machine/read_back.rs	unread	R	-	-	Verified::unread(format!(	what is left could not be read after the cleanup: {e}
 crates/smix-cli/src/cmd/machine/read_back.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	{n} thing(s) a second cleanup would still close are left
 crates/smix-cli/src/cmd/machine/read_back.rs	unread	failed	-	-	.done(None, Verified::unread(why.clone()))	Cleanup failed. Settings left over are listed when their ledgers were readable.
@@ -234,5 +237,6 @@ crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(false)	(HealthRe
 crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRead::Answers, false) => Self::differs(	a runner still answers /health on port {port} after it was taken down
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	/health on port {port} gave no answer to go on after the runner was brought up: {why}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), false) => Self::unread(format!(	port {port} was not refused after the runner was taken down, so it cannot be said to be gone: {why}
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(why) => Self::unread(why),	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
 crates/smix-target/src/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::set_and_read	ReadBack::differs(failure.cause(), read, failure.to_string())	from crates/smix-target/src/environment/failure.rs::PutFailure::cause
 crates/smix-target/src/environment.rs	unread	R	-	-	ReadBack::unread(PutFailure::from(not).to_string())	The setting was written, but a read command failed or its state could not be parsed.

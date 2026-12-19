@@ -142,7 +142,7 @@ pub fn read(serial: &str) -> ScreenState {
             crate::device_command(serial).args(["shell", "pidof", SYSTEM_UI]),
             READ_BOUND,
         )
-        .and_then(|out| pidof_result(&out)),
+        .and_then(|out| pidof_result(&out).map(|pids| !pids.is_empty())),
         not_responding: dump(&["shell", "dumpsys", "window", "windows"])
             .and_then(|d| parse_not_responding(&d)),
     }
@@ -150,16 +150,21 @@ pub fn read(serial: &str) -> ScreenState {
 
 // pidof exits 1 silently when the process is absent. adb can also exit 1
 // when the device is offline, in which case it has observed no process state.
-pub(crate) fn pidof_result(out: &std::process::Output) -> Option<bool> {
+pub(crate) fn pidof_result(out: &std::process::Output) -> Option<Vec<u32>> {
     match out.status.code() {
         Some(0) => {
             let text = std::str::from_utf8(&out.stdout).ok()?;
-            let mut pids = text.split_whitespace().peekable();
-            (pids.peek().is_some() && pids.all(|pid| pid.parse::<u32>().is_ok_and(|n| n > 0)))
-                .then_some(true)
+            let pids: Vec<u32> = text
+                .split_whitespace()
+                .map(|pid| match pid.parse() {
+                    Ok(n) if n > 0 => Some(n),
+                    Ok(_) | Err(_) => None,
+                })
+                .collect::<Option<_>>()?;
+            (!pids.is_empty()).then_some(pids)
         }
         Some(1) if out.stderr.trim_ascii().is_empty() && out.stdout.trim_ascii().is_empty() => {
-            Some(false)
+            Some(Vec::new())
         }
         _ => None,
     }
@@ -174,11 +179,11 @@ mod tests {
     #[test]
     fn an_offline_device_does_not_report_a_missing_system_ui_process() {
         for (code, stdout, stderr, expected) in [
-            (0, "412 413\n", "", Some(true)),
+            (0, "412 413\n", "", Some(vec![412, 413])),
             (0, "", "", None),
             (0, "unknown", "", None),
             (1, "412", "", None),
-            (1, "", "", Some(false)),
+            (1, "", "", Some(vec![])),
             (1, "", "adb: device offline", None),
             (127, "", "pidof: not found", None),
         ] {

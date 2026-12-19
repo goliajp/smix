@@ -298,17 +298,6 @@ object RunnerWire {
     fun swipeOnceBody(ok: Boolean, direction: String, q: SwipeQuad): String =
         GestureWire.swipeOnceBody(ok, direction, q)
 
-    fun probePresentBody(
-        app: String,
-        version: String,
-        roots: Int,
-        quietMs: Long,
-        library: String? = null,
-        sampleLateMs: Long? = null,
-        framesPending: Boolean? = null,
-    ): String =
-        GestureWire.probePresentBody(app, version, roots, quietMs, library, sampleLateMs, framesPending)
-
     fun pressKeyBody(ok: Boolean, key: String, keyCode: Int): String =
         GestureWire.pressKeyBody(ok, key, keyCode)
 

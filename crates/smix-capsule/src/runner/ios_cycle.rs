@@ -24,6 +24,20 @@ pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<()
     )
 }
 
+/// [`cycle`] for the runner `udid`'s own ledger records, whatever else is
+/// recorded on its port.
+pub fn cycle_device(
+    root: &Path,
+    udid: &str,
+    runner_project: Option<&Path>,
+) -> Result<(), CycleError> {
+    let leases = machine_leases().map_err(CycleError::NoLedgers)?;
+    let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Device(udid))
+        .map_err(CycleError::RunnerUnread)?
+        .ok_or_else(|| CycleError::DeviceNotRecorded(udid.to_string()))?;
+    cycle_recorded(&mut RealBringUp, &leases, root, st, runner_project, None).map(|_| ())
+}
+
 /// [`cycle`], with the bring-up attempts performed by `attempter`, so a
 /// hard cycle on a phone can be watched without one.
 pub fn cycle_with(
@@ -36,7 +50,16 @@ pub fn cycle_with(
     let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))
         .map_err(CycleError::RunnerUnread)?
         .ok_or(CycleError::NotRecorded(port))?;
-    cycle_recorded(attempter, leases, root, st, runner_project, None)
+    cycle_recorded(attempter, leases, root, st, runner_project, None).map(|_| ())
+}
+
+/// What a cycle did to the runner's process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cycled {
+    /// The process went on and restarted its server.
+    InPlace,
+    /// It was stopped and another one started.
+    Restarted,
 }
 
 /// Cycle the runner a ledger row names — the one `up` already found, so
@@ -50,7 +73,7 @@ pub(crate) fn cycle_recorded(
     st: RunnerState,
     runner_project: Option<&Path>,
     said: Option<RunnerTarget<'_>>,
-) -> Result<(), CycleError> {
+) -> Result<Cycled, CycleError> {
     let udid = st.udid.clone();
     let bundle = st.bundle.clone();
     let cycle_port = st.port;
@@ -59,6 +82,15 @@ pub(crate) fn cycle_recorded(
     // Otherwise `runner cycle` from inside a supervisor-managed runner
     // would silently drop supervision.
     let had_supervisor = st.supervisor_pid.is_some();
+    // before anything is sent: the soft cycle restarts whatever answers on
+    // the port, and the hard one could not bring the runner back there
+    let on = crate::runner_rows::live_on_port_except(leases, cycle_port, &udid);
+    if let Some(beside) = on.first() {
+        return Err(CycleError::PortShared {
+            port: cycle_port,
+            message: beside.cycle_refusal(leases, cycle_port, &udid),
+        });
+    }
     println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
 
     // Try the in-process soft-cycle first: if the XCUITest host is alive
@@ -73,7 +105,7 @@ pub(crate) fn cycle_recorded(
                 "runner soft-cycled: recovered in {wall_ms}ms on port {cycle_port} \
                  (host survived, no xcodebuild respawn)"
             );
-            Ok(())
+            Ok(Cycled::InPlace)
         }
         smix_runner_client::CyclePlan::HardFallback { reason } => {
             println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
@@ -89,7 +121,7 @@ pub(crate) fn cycle_recorded(
             // asked about: the cycle brings the same runner back on the
             // same device and port for whoever is driving it — the
             // supervisor does this in the middle of somebody's run.
-            down_with(cycle_port, false, true).map_err(CycleError::Down)?;
+            down_with(Named::Device(&udid), false, true).map_err(CycleError::Down)?;
             up_admitted(
                 attempter,
                 leases,
@@ -104,6 +136,7 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
+            .map(|()| Cycled::Restarted)
             .map_err(|up| CycleError::Left {
                 error: Box::new(CycleError::Up(up)),
                 left: crate::left::Left::PreviousRunnerStopped {

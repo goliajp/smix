@@ -11,8 +11,9 @@ use crate::plain_runner::Answer;
 use crate::text_tap_fixture::{matched, ok};
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
-const BRING_UP: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const BRING_UP: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 const WORDS: [&str; 3] = ["elsewhere", "tappedNotSeen", "noFocusSeen"];
 
 /// What iOS answers `/input-text` with when its one look said `word`: no

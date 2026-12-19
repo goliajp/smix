@@ -1,4 +1,6 @@
+mod a_port_recorded_for_another_device;
 mod a_refused_port_is_not_a_silent_one;
+mod a_settled_device_is_closed_by_its_own_rows;
 mod an_unusable_session_is_refused;
 mod android_up_asks_the_automation_after_health;
 mod android_up_asks_what_the_runner_sees;

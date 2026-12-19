@@ -12,7 +12,7 @@ use smix_lease::store::LeaseDir;
 
 use crate::runner::RunnerState;
 use crate::runner_rows::ForwardEntry;
-use crate::runner_state::{self, Lookup, RecordedRunner};
+use crate::runner_state::{self, Lookup, LookupError, RecordedRunner};
 
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,12 +113,47 @@ pub(crate) fn ios_recorded_on(
     leases: &LeaseDir,
     port: u16,
 ) -> Result<Option<RecordedRunner>, DownError> {
-    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|why| {
-        DownError::refused(
+    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|e| match e {
+        LookupError::Unread(why) => DownError::refused(
             None,
             unreadable_port(leases, port, why).refusal("`runner down`"),
-        )
+        ),
+        // the rows were read, and their sentence names each way out
+        LookupError::SeveralRunning(why) => DownError::refused(None, why),
     })
+}
+
+/// The runner `udid`'s own ledger records. One that does not read is refused
+/// with that file named, whatever another device's holds.
+pub(crate) fn ios_recorded_for(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<RecordedRunner>, DownError> {
+    runner_state::find_recorded(leases, Lookup::Device(udid))
+        .map_err(|e| unreadable_device(leases, udid, e.to_string()))
+}
+
+/// The port forward `udid`'s own ledger records, and the port it is on.
+pub(crate) fn ios_forward_of(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<(u16, ForwardEntry)>, DownError> {
+    let entry = crate::runner_rows::forward_entry_of(leases, udid)
+        .map_err(|why| unreadable_device(leases, udid, why))?;
+    Ok(entry.and_then(|entry| match entry.row {
+        smix_lease::Resource::PortForward { local_port, .. } => Some((local_port, entry)),
+        _ => None,
+    }))
+}
+
+fn unreadable_device(leases: &LeaseDir, udid: &str, why: String) -> DownError {
+    let unreadable = holder::HolderUnreadable {
+        device: udid.into(),
+        why,
+        ledger: Some(leases.path().join(format!("{udid}.json"))),
+        pid: None,
+    };
+    DownError::refused(Some(udid), unreadable.refusal("`runner down`"))
 }
 
 pub(crate) fn ios_runner_holder(
@@ -145,15 +180,6 @@ pub fn ios_forward_gate(
     take_over: bool,
 ) -> Result<Vec<String>, DownError> {
     Ok(ios_forward_entries_gate(leases, port, take_over)?
-        .into_iter()
-        .map(|entry| entry.udid)
-        .collect())
-}
-
-/// Ledger devices with an iOS forward on this local port.
-#[doc(hidden)]
-pub fn ios_forward_devices(leases: &LeaseDir, port: u16) -> Result<Vec<String>, DownError> {
-    Ok(ios_forwards_on(leases, port)?
         .into_iter()
         .map(|entry| entry.udid)
         .collect())
@@ -221,13 +247,10 @@ fn unreadable_port(leases: &LeaseDir, port: u16, mut why: String) -> holder::Hol
         }
     };
     holder::HolderUnreadable {
-        device: format!(
-            "the device behind port {port}{}",
-            broken
-                .as_ref()
-                .map(|id| format!(" (ledger {id})"))
-                .unwrap_or_default()
-        ),
+        device: holder::UnreadDevice::BehindPort {
+            port,
+            ledger: broken.clone(),
+        },
         why,
         ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),
         pid: None,

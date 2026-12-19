@@ -23,7 +23,7 @@ simulator.
 Bring the runner up first — the server talks to it, it does not start it:
 
 ```bash
-smix runner up --device <udid> --soft
+smix runner up --device <udid> --app com.example.app
 ```
 
 ## Environment

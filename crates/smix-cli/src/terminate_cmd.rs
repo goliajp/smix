@@ -10,6 +10,8 @@ use smix_sdk::device_control::DeviceControl;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
 
+mod by_signal;
+
 /// What the command line said.
 #[derive(clap::Args, Debug)]
 pub struct TerminateArgs {
@@ -25,11 +27,31 @@ pub struct TerminateArgs {
     /// On a simulator it is the same as without it.
     #[arg(long)]
     pub reclaim: bool,
+    /// End the app with a signal, in front or in the background, and print
+    /// the exit record the system made: the app then reads
+    /// `REASON_SIGNALED` with status 9 in its `ApplicationExitInfo`, where
+    /// stopping and reclaiming are both recorded as the user's request.
+    /// Android emulators with a root shell only (an image with Google APIs
+    /// and without the Play Store). It goes to the app's main process: its
+    /// extra ones (`<app>:name`) are not ended.
+    #[arg(long, value_name = "SIGNAL", ignore_case = true)]
+    #[arg(conflicts_with = "reclaim")]
+    pub signal: Option<Signal>,
+}
+
+/// What `--signal` can send.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    #[value(name = "KILL")]
+    Kill,
 }
 
 pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let kind = crate::device_kind_of(&args.device);
     let app = args.app.as_str();
+    if let Some(Signal::Kill) = args.signal {
+        return by_signal::kill(&args.device, kind, app).await;
+    }
     if args.reclaim && kind == DeviceKind::Emulator {
         let serial = crate::resolve_android_serial(&args.device)?;
         let (word, running) = reclaim(&serial, app).await?;

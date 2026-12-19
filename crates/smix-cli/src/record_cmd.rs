@@ -180,11 +180,13 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
                 read_back::stopped(&leases, &udid, None);
                 return Ok(());
             };
-            let outcomes =
-                smix_capsule::reconcile::execute(&[smix_lease::CleanupAction::StopRecording {
+            let outcomes = smix_capsule::reconcile::execute(
+                &udid,
+                &[smix_lease::CleanupAction::StopRecording {
                     path: path.clone(),
                     proc: proc.clone(),
-                }]);
+                }],
+            );
             for o in &outcomes {
                 println!("  {}", o.line());
             }

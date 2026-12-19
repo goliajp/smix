@@ -57,8 +57,9 @@ use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use thiserror::Error;
 
+pub mod bring_up;
 mod tap;
-pub use tap::{HitChainEntry, PressResult, TapAtCoordResult, TreeReader};
+pub use tap::{DrawnElement, HitChainEntry, PressResult, TapAtCoordResult, TreeReader};
 mod diagnostic;
 mod popups;
 mod read_outcome;

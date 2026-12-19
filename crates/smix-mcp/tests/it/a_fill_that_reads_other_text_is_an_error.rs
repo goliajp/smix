@@ -14,8 +14,9 @@ const BUNDLE: &str = "com.example.fill";
 const INPUT: &str = "5551234";
 const HELD: &str = "555-1234";
 const NO_VALUE: &str = "the field has no value the runner can read";
-const OLDER: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const OLDER: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 
 fn fake_simulator(machine: &Path) {
     let device = serde_json::from_value(json!({

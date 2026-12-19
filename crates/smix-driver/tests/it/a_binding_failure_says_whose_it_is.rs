@@ -280,7 +280,8 @@ async fn a_key_the_runner_has_no_route_for_names_the_runner() {
                  gives for a path, or a method on a path, that it does not serve. Its `/health` \
                  says it is runner 26.16.0; this smix is {OURS}. Bring up the runner this smix \
                  ships: `smix runner down --device <device>`, then `smix runner up --device \
-                 <device>`, and run the step again."
+                 <device> --app <bundle-id>` (with `--platform android` for an Android device \
+                 that is not registered), and run the step again."
             )
             .as_str()
         )

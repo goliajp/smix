@@ -123,8 +123,9 @@ impl crate::HttpRunnerClient {
         crate::RunnerTransportError::Unreachable {
             endpoint: endpoint.to_string(),
             message: format!(
-                "{NEVER_ANSWERED} {} — start it with `smix runner up`{under}",
-                self.base
+                "{NEVER_ANSWERED} {} — start it with {}{under}",
+                self.base,
+                smix_runner_wire::bring_up::RUNNER_UP
             ),
         }
     }

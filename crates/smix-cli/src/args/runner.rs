@@ -36,14 +36,15 @@ pub(crate) enum RunnerAction {
         #[arg(long = "runner-project", env = "SMIX_RUNNER_PROJECT")]
         runner_project: Option<PathBuf>,
         /// Bind the runner to an explicit port. Priority (high → low):
-        /// this flag → the device's registered `runnerPort`
-        /// (`smix sim register --runner-port`) → `SMIX_RUNNER_PORT` env →
-        /// 22087 default. Two sims registered with distinct ports can run their own runner
+        /// this flag → `SMIX_RUNNER_PORT` → the device's registered
+        /// `runnerPort` (`smix sim register --runner-port`) → 22087 on iOS, 28080 on
+        /// Android. Two sims registered with distinct ports can run their own runner
         /// concurrently without collision.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
-        /// After `/health` returns 200, spawn a detached
-        /// `smix runner supervise` sidecar and record its pid in the
+        /// When this command starts the runner (one that is already up and
+        /// healthy is kept as it is), spawn a detached
+        /// `smix runner supervise` sidecar after `/health` returns 200 and record its pid in the
         /// device's ledger, beside the runner. `smix runner down` cascades a
         /// SIGTERM to the sidecar before tearing down xcodebuild.
         /// Sidecar log at `.smix/runner/supervise-<UDID>.log`.
@@ -215,15 +216,28 @@ pub(crate) enum RunnerAction {
     /// process; SIGINT or SIGTERM cleanly exits. Session persistence
     /// preserves client session ids across each cycle.
     Supervise {
+        /// The device whose runner to watch, as its own ledger records it.
+        /// The supervisor looks before each probe (every 10 s) and each
+        /// cycle, and ends without asking the port anything once that
+        /// runner is gone from the ledger, replaced or on another port, its
+        /// ledger cannot be read, or another iOS device's running runner or
+        /// forward is recorded on its port; before a cycle, also when another
+        /// device's ledger cannot be read. iOS only.
+        #[arg(long)]
+        device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj` for the cycle
         /// operation. Same cascade as `runner up`.
         #[arg(long = "runner-project", env = "SMIX_RUNNER_PROJECT")]
         runner_project: Option<PathBuf>,
-        /// The port of the runner to watch. It is how the supervisor
-        /// finds its runner in the device ledger: a checkout can drive
-        /// several simulators at once, each on its own port.
+        /// The runner to watch, by its port, when no `--device` names it.
+        /// Beside `--device` it has to be the port that device's runner is
+        /// recorded on.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
+        /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
+        /// typed on the command line.
+        #[arg(skip)]
+        runner_port_from_env: bool,
     },
     /// Extract the CLI's embedded Swift runner sources into the tree for
     /// them, `~/.local/share/smix/runner-sources/ios/<version>-<digest>/`

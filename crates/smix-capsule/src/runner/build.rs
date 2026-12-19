@@ -195,8 +195,8 @@ fn unsaid(udid: &str, phone_because: &str) -> String {
          bundle id prefix: it was brought up by an smix that did not record that. Building \
          it again here would guess both, and a guess iOS takes for another app is refused \
          at install. Nothing was stopped. Run `smix runner down --device {udid}`, then \
-         `smix runner up --device {udid} --team <TEAM>`, with `--runner-bundle-prefix \
-         <PREFIX>` when the runner on the device was signed under one."
+         `smix runner up --device {udid} --app <bundle-id> --team <TEAM>`, with \
+         `--runner-bundle-prefix <PREFIX>` when the runner on the device was signed under one."
     )
 }
 
@@ -272,8 +272,8 @@ pub(super) fn rebuild_for(
     let note = said.filter(|said| *said != recorded.target()).map(|said| {
         format!(
             "the runner on {udid} is built again as it was recorded ({}), not as this \
-             command would build one ({}); `smix runner down` then `smix runner up` builds \
-             it anew",
+             command would build one ({}); `smix runner down --device {udid}`, then this \
+             command again, builds it anew",
             words(recorded.target()),
             words(said)
         )

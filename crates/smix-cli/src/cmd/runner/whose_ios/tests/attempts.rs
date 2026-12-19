@@ -100,6 +100,10 @@ pub(super) fn attempts() -> Vec<(AttemptError, Cause)> {
             Cause::Host,
         ),
         (AttemptError::Ledger("l".into()), Cause::Host),
+        (
+            AttemptError::PortRecordedForAnother("p".into()),
+            Cause::Host,
+        ),
         (AttemptError::Stop("s".into()), Cause::Host),
         (AttemptError::Forwarder("f".into()), Cause::Host),
         (

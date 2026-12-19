@@ -135,13 +135,12 @@ fn script(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, FromArgMatches};
+    use clap::FromArgMatches;
 
     /// The script for a command line typed here, as `--host` composes it.
     fn composed(line: &[&str], caller: &Caller) -> String {
         let argv: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
-        let mut matches = crate::outcome::with_json_everywhere(crate::Cli::command())
-            .try_get_matches_from(&argv)
+        let mut matches = crate::args::parsed::matches(&argv)
             .unwrap_or_else(|e| panic!("{line:?} does not parse: {e}"));
         let command = crate::outcome::command_path(&matches).0;
         let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");
@@ -331,8 +330,7 @@ mod tests {
     fn the_owner_typed_on_the_line_is_the_one_in_the_key() {
         let key_of = |line: &[&str]| -> String {
             let argv: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
-            let mut matches = crate::outcome::with_json_everywhere(crate::Cli::command())
-                .try_get_matches_from(&argv)
+            let mut matches = crate::args::parsed::matches(&argv)
                 .unwrap_or_else(|e| panic!("{line:?} does not parse: {e}"));
             let command = crate::outcome::command_path(&matches).0;
             let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");

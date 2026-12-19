@@ -193,10 +193,12 @@ impl SmixMcpService {
             ));
         };
         let port = bound.port;
-        self.give_back(&mut *self.app.lock().await, port).await?;
+        let stopped = self
+            .give_back(&mut *self.app.lock().await, &bound.udid, port)
+            .await?;
         Ok(tap_report::acted(
             format!("released {} on port {port}", bound.udid),
-            &ReadBack::of_runner(port, false, &smix_capsule::read_health(port)),
+            &ReadBack::of_release(port, &stopped),
         ))
     }
 }

@@ -63,7 +63,9 @@ pub fn find(
     leases: &smix_lease::store::LeaseDir,
     by: Lookup<'_>,
 ) -> Result<Option<RunnerState>, String> {
-    Ok(find_recorded(leases, by)?.map(|recorded| recorded.state))
+    Ok(find_recorded(leases, by)
+        .map_err(|e| e.to_string())?
+        .map(|recorded| recorded.state))
 }
 
 pub(crate) struct RecordedRunner {
@@ -72,20 +74,31 @@ pub(crate) struct RecordedRunner {
     pub proc: ProcIdentity,
 }
 
+/// Why a lookup names no one runner, in its own words.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LookupError {
+    /// A ledger, or whether a recorded process runs, could not be read.
+    #[error("{0}")]
+    Unread(String),
+    /// Everything was read, and several running runners are on the port.
+    #[error("{0}")]
+    SeveralRunning(String),
+}
+
 pub(crate) fn find_recorded(
     leases: &smix_lease::store::LeaseDir,
     by: Lookup<'_>,
-) -> Result<Option<RecordedRunner>, String> {
+) -> Result<Option<RecordedRunner>, LookupError> {
     let devices = match by {
         Lookup::Device(id) => vec![id.to_string()],
         Lookup::Port(_) => leases
             .device_ids()
-            .map_err(|e| format!("list the device ledgers: {e}"))?,
+            .map_err(|e| LookupError::Unread(format!("list the device ledgers: {e}")))?,
     };
     let mut found = Vec::new();
     for device in &devices {
         let Some(lease) = smix_lease::store::read(leases, device)
-            .map_err(|e| format!("read the ledger for {device}: {e}"))?
+            .map_err(|e| LookupError::Unread(format!("read the ledger for {device}: {e}")))?
         else {
             continue;
         };
@@ -107,33 +120,38 @@ pub(crate) fn find_recorded(
                 Ok(_) => {}
                 Err(e) => {
                     let state = recorded.state;
-                    return Err(format!(
+                    return Err(LookupError::Unread(format!(
                         "the ledger has more than one runner on one port, and whether the one \
                          on {} (pid {}) is still running could not be read: {e}; \
                          `ps -o pid,lstart,command -p {}` checks it by hand",
                         state.udid, state.pid, state.pid
-                    ));
+                    )));
                 }
             }
         }
         found = live;
     }
-    match found.len() {
-        0 | 1 => Ok(found.pop()),
-        _ => {
-            let named: Vec<String> = found
-                .iter()
-                .map(|r| format!("{} (pid {})", r.state.udid, r.state.pid))
-                .collect();
-            Err(format!(
-                "the ledger has {} running runners on one port: {} — a port is held by \
-                 one process, so all but one of them is not listening on it. \
-                 `smix runner down --device <id>` the one that should not be there.",
-                found.len(),
-                named.join(", ")
-            ))
-        }
-    }
+    let [first, _, ..] = found.as_slice() else {
+        return Ok(found.pop());
+    };
+    let named: Vec<String> = found
+        .iter()
+        .map(|r| format!("{} (pid {})", r.state.udid, r.state.pid))
+        .collect();
+    let stops: Vec<String> = found
+        .iter()
+        .map(|r| format!("`smix runner down --device {}`", r.state.udid))
+        .collect();
+    Err(LookupError::SeveralRunning(format!(
+        "the ledger has {} running runners on port {}: {} — a port is held by one \
+         process, so all but one of them is not listening on it, and smix does not pick \
+         one. Each is stopped by its device, unless another run holds it, leaving the \
+         others: {}.",
+        found.len(),
+        first.state.port,
+        named.join(", "),
+        stops.join(", ")
+    )))
 }
 
 /// The runner a lease records, with its supervisor if it has one, and

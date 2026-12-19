@@ -63,12 +63,7 @@ mod tests {
     }
 
     fn refusal(line: &[&str]) -> String {
-        use clap::CommandFactory;
-        let _env = crate::act::tests::ENV_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        crate::Cli::command()
-            .try_get_matches_from(std::iter::once("smix").chain(line.iter().copied()))
+        crate::args::parsed::cli(std::iter::once("smix").chain(line.iter().copied()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_else(|| "accepted".to_string())

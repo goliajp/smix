@@ -74,6 +74,11 @@ impl Host {
         self.tool(&self.dir.path().join("bin"), "xcrun", arms);
     }
 
+    /// Write a stand-in `lsof` that prints nothing.
+    pub(super) fn lsof_that_finds_nothing(&self) {
+        self.tool(&self.dir.path().join("bin"), "lsof", "");
+    }
+
     pub(super) fn at(&self, name: &str) -> String {
         self.dir.path().join(name).display().to_string()
     }

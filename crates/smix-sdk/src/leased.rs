@@ -179,7 +179,7 @@ impl<'a> Leased<'a> {
                 Vec::new()
             }
             Admission::Reclaimable { cleanup, .. } => {
-                let reports = executor.execute(&cleanup);
+                let reports = executor.execute(device_id, &cleanup);
                 let failures: Vec<&str> = reports
                     .iter()
                     .filter(|r| !r.clean)

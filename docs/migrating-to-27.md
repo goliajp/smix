@@ -50,6 +50,7 @@ command line renamed it.
 |---|---|
 | `smix sim launch dev com.example.app` | `smix sim launch --device dev --app com.example.app` |
 | `smix sim terminate dev com.example.app` | `smix sim terminate --device dev --app com.example.app` |
+| `smix sim terminate dev com.example.app --signal KILL` | `smix sim terminate --device dev --app com.example.app --signal KILL` |
 | `smix sim uninstall dev com.example.app` | `smix sim uninstall --device dev --app com.example.app` |
 | `smix sim clear-data dev com.example.app` | `smix sim clear-data --device dev --app com.example.app` |
 | `smix sim permission dev com.example.app camera grant` | `smix sim permission --device dev --app com.example.app camera grant` |
@@ -80,8 +81,8 @@ commands used to take it and fail later, at the connection.
 
 ### `runner up --team` is for a physical iPhone only
 
-`smix runner up --device <DEVICE> --team <TEAM_ID>` on a simulator, an
-emulator or an Android phone took the team and dropped it: nothing signs
+`smix runner up --device <DEVICE> --app <BUNDLE> --team <TEAM_ID>` on a
+simulator, an emulator or an Android phone took the team and dropped it: nothing signs
 those runners. In 27 it exits 2 before anything is built, started or
 stopped, and the sentence names the flag, the team typed and the kind of
 device:
@@ -532,6 +533,21 @@ message with 26's text compares its first line instead. The exit code is
 the same. On Android, the result's `runnerLeft` (new in 27) is
 `{ "device", "unread" }` when the ledger did not read after the failure.
 
+### `runner up` refuses a port another device is recorded on
+
+In 26 `smix runner up` on iOS started on a port as long as nothing answered
+there. In 27 it exits 1, with `cause: "host"` and no runner built or started, when
+the ledgers record another device's runner or port forward on the port and that
+process is still running. Give the runner another port with `--runner-port`, or
+stop the other one first with the command the message names.
+
+The error of a port with two running runners recorded on it reads differently
+too: 26 said `the ledger has 2 running runners on one port`, 27 says
+`the ledger has 2 running runners on port <N>` and names one
+`smix runner down --device <UDID>` for each. With `--device`, 27 stops that
+device's runner there, exits 0 and answers `verified: false` with
+`after.answers: null`, because the port was not asked.
+
 ### A flow that clears an app on a phone needs the phone's opt-in
 
 `smix sim uninstall` and `sim clear-data` have been refused on a physical
@@ -730,6 +746,35 @@ smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
 
 Rust code that called `smix_sdk::looked::until` and its siblings takes
 the last read from `.read` of the returned `Looked`; `.took` is the time.
+
+### `sim terminate --signal KILL` with `--json` is one object
+
+The line it prints on success and the record it takes for success are those
+of 26.16.3. The device and the app are named
+by `--device` and `--app`. With `--json`, which 26 did not have for this
+command, what the line says is in fields:
+
+```bash
+smix sim terminate --device "$D" --app "$APP" --signal KILL --json \
+  | jq -e '.ok and all(.after.exits[]; .reason == 2 and .status == 9 and .inFront)'
+```
+
+A failure is the failure shape with `signalled` beside it: the pids the
+signal is known to have been sent to. These differ from 26.16.3 without
+`--json` too:
+
+| what happened | 26.16.3 | 27 |
+|---|---|---|
+| the device is a simulator | refused, exit 1 | refused, exit 2, and the sentence goes on to say why |
+| the device is an Android phone | refused, exit 1 | refused with the same sentence, exit 2 |
+| no device has the name | `… is an iOS Simulator; nothing was sent to it` | the name is said to be unknown, as without `--signal`; exit 1 in both |
+| the device did not answer, or not with a user id, when asked for a root shell | `… gives no root shell …` | adb's own words, or that the answer does not read |
+| `pidof` failed on the device | `… is not running …` | adb's own words |
+| the exit records the app already has do not read | the signal was sent, and an old record could be printed as the new one | a failure that says so; no signal is sent |
+| adb did not come back from the `kill` in time, or failed without a word from the device (`error: closed`) | `no signal reached pid …` | `whether the signal reached pid … is not known: …` |
+| the device's answer to whether the process is there does not read | the command could succeed on the exit record alone | a failure that says so |
+
+Where no exit code is given, 27 exits 1.
 
 ### `press-key` answers each key by what it asks
 
@@ -956,7 +1001,9 @@ Android the gesture is the one it always made. A runner that was brought up
 by an earlier smix does not have the route, and the step fails saying the
 runner answered that it has no `/scroll-screen` route, with the version the
 runner's `/health` reports beside this smix's. Bring it up again:
-`smix runner down --device <device>`, then `smix runner up --device <device>`.
+`smix runner down --device <device>`, then
+`smix runner up --device <device> --app <bundle-id>` (with `--platform android`
+for an Android device that is not registered).
 
 What does not change:
 
@@ -1122,8 +1169,8 @@ focus is, or after what a field holds, tap and call the new `inputText`:
 
 | Version pairing | What the host reports |
 |---|---|
-| 27 host and a 26.16 runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. Bring the runner up again with `smix runner up` |
-| 27 host and a 26.16 Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint to bring the runner up again. The host does not use the old text keys |
+| 27 host and a 26.16 runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. The warning gives the commands that replace the runner |
+| 27 host and a 26.16 Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint with the commands that replace the runner. The host does not use the old text keys |
 | Older host and a 27 runner | The host sends no tapped identity. It reports success when the runner verifies the fill or cannot judge it. A mismatch or a clear that leaves text fails with `DRIVER_ERROR` and cause `smix` |
 
 ### A tap under the keyboard touches nothing
@@ -1162,6 +1209,26 @@ The iOS runner's `/set-orientation` answer gains `orientation` and
 builds the variant adds `saw: None`, and a pattern that names its fields
 adds `saw` or `..`.
 
+### A text search can find elements a View draws itself
+
+Once an Android app is rebuilt with the 27 probe, the bars of a chart and
+the parts of a system control such as `NumberPicker` are in the tree a flow
+reads, when the View describes them to accessibility (Android 14 and later).
+A `text:`, `label:` or `role:` selector that matched one element can match
+one of these as well, and an `assertNotVisible` can find one. Name the
+element with `id:`, or narrow the selector. An app that keeps its older
+probe reads as before.
+
+A View whose provider throws while the probe asks it now fails the probe's
+read of the whole screen (`the probe could not read the tree: …`), where 26
+did not ask it; smix then reads that screen from the accessibility tree,
+until the provider is fixed.
+
+In Rust, `smix_runner_wire::TapAtCoordResult` has a new field, `several`: for
+each View that draws more than one element at the tapped point itself, those
+elements, as `DrawnElement`. A struct literal adds `several: Vec::new()` or
+ends in `..Default::default()`.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers
@@ -1199,6 +1266,7 @@ script that branches on a code needs these changes:
 | the same, for `--cold` or `--unlock-pin` on a simulator (a phone is refused for `sim boot` itself, 1 in both) | `smix sim boot` | 1 | 2 |
 | the same, for `--window` on a simulator, which 26 took, did nothing with and booted | `smix sim boot` | 0 | 2 |
 | the same, for `--child-env` on anything but a simulator, `--reclaim` on an Android phone, `--reboot` on an emulator | `smix sim launch`, `smix sim terminate`, `smix sim locale` | 1 | 2 |
+| the same, for `--signal` on a simulator or an Android phone | `smix sim terminate` | 1 | 2 |
 | the same, for a setting the device's platform does not have, or a value only the other platform takes | `smix sim settings`, `smix sim accessibility`, `smix sim locale` | 1 | 2 |
 | the same, for `--runner-project` or `--supervise` with `--platform android` | `smix runner up` | 1 | 2 |
 | the same, for `--avd` with a `--kind` other than `emulator` | `smix sim register` | 1 | 2 |
@@ -1278,7 +1346,8 @@ that start, stop or probe a runner keep their own answers, as in 26:
 `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner
 cycle`, `runner supervise`, `runner up`, `runner down`, `runner forward`. A script that treated 1
 from `tap` or `tree` as "start the runner and try again" tests for 6
-instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`.
+instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`
+(with `--platform android` for an Android device that is not registered).
 1 now means a runner answered and the command still did not do what was
 asked. That includes a runner that answered its `/health` check with a
 status that is not 2xx: the message is `runner /health returned status
@@ -1554,7 +1623,14 @@ adds `..` or reads the new `trigger` field (`CycleTrigger::Health` or
 `CycleTrigger::XcodebuildLog { line }`). `ServedBy::ThisUnusable` is
 matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
 (`SessionProbe::Gone` or `SessionProbe::Silent`); `ServedBy` is no longer
-`Copy`, so a value used twice is cloned.
+`Copy`, so a value used twice is cloned. A port recorded for another device is
+`UpError::PortRecordedForAnother { port, device, what, pid, message }` when
+no runner was started and `AttemptError::PortRecordedForAnother` when the other
+was recorded during the start; `cycle_device` cycles a device's own runner and
+ends in `CycleError::PortShared` or `CycleError::DeviceNotRecorded` when it
+cannot. `supervise_device` watches a device's own runner, and a `match` on
+`SuperviseError` adds `DeviceNotRecorded`, `MovedPort` and
+`Replaced`.
 
 ## Rust errors of the Android runner bring-up
 
@@ -1646,6 +1722,11 @@ Use `DownError::refused(device, why)` to construct a refusal from an optional
 with `error.for_device(serial)`. The refusal ends the rest of the plan for
 that device. Any problems from earlier steps appear before the refusal.
 
+`smix_lease::holder::HolderUnreadable::device` is a `holder::UnreadDevice`
+where it was a `String`: `Id(id)`, or `BehindPort { port, ledger }` for a holder
+looked up by a port. `"<id>".into()` makes the first, and its `Display` is the
+text the `String` held.
+
 ## Rust errors of a close
 
 `smix_capsule::reconcile::Outcome::Failed(String)` is now
@@ -1658,6 +1739,13 @@ reads its variant (`ProcessUnread`, `RecordingNotInterrupted`,
 `AndroidRunnerNotStopped`); `why.to_string()` gives the sentence the
 `String` held. `Outcome::line()` returns a `String` where it returned
 `&str`, and `Outcome` no longer derives `Clone`, `PartialEq` or `Eq`.
+
+`smix_lease::CleanupExecutor::execute(&self, actions)` is now
+`execute(&self, device_id, actions)`, and `smix_capsule::reconcile::execute`
+takes the same `&str` first: the device whose ledger the actions come from. An
+implementation of the trait adds the parameter; one that stops a runner stops
+the one recorded for that device, since the port in the action may be another
+device's by then.
 
 The errors these variants wrap are typed too. `SettingsNotRestored` holds
 `Vec<smix_target::environment::NotPutBack>` where it held `Vec<String>`,

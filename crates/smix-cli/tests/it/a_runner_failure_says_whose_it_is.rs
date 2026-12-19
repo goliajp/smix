@@ -218,7 +218,7 @@ pub(super) const ROWS: [Row; 8] = [
         origin: "runner_down.rs:two_runners_named (cycle)",
         fails: "the caller's device and port name two runners",
         cause: "flow",
-        says: "answers on port 22982, not 22983 — nothing was cycled",
+        says: "is on port 22982, not 22983 — nothing was cycled",
         drive: cycle_naming_two_runners,
     },
     Row {

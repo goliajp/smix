@@ -6,7 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Nothing in the probe asks a View to populate an accessibility node.
+ * Nothing in the probe asks a View to populate an accessibility node,
+ * except the tree walk, which runs on the main thread.
  *
  * The provider answers on binder threads. A ViewGroup populating its node
  * lists its children into a scratch list its window shares with the main
@@ -24,14 +25,31 @@ class OffTheMainThreadTest {
         assertTrue(sources.any { it.readText().contains("AccessibilityNodeInfo(it)") })
     }
 
+    private fun linesWith(vararg texts: String) = sources.flatMap { f ->
+        f.readLines().map(String::trim).filter { line -> texts.any(line::contains) }.map { "${f.name}: $it" }
+    }
+
     @Test
-    fun `no View is asked to populate an accessibility node`() {
-        val offenders = sources.flatMap { f ->
-            f.readLines().withIndex()
-                .filter { (_, line) -> line.contains("createAccessibilityNodeInfo(") || line.contains("onInitializeAccessibilityNodeInfo(") }
-                .map { (i, line) -> "${f.name}:${i + 1}: ${line.trim()}" }
-        }
-        assertEquals("populated off the main thread", emptyList<String>(), offenders)
+    fun `no View is asked to populate an accessibility node but by the tree walk`() {
+        assertEquals(
+            listOf("VirtualNodes.kt: val host = v.createAccessibilityNodeInfo() ?: return emptyList()"),
+            linesWith("createAccessibilityNodeInfo(", "onInitializeAccessibilityNodeInfo("),
+        )
+        assertEquals(
+            "virtual nodes are read from the walk of Views and nowhere else",
+            listOf(
+                "InteropWalk.kt: children = hostChildren(virtualNodes(v, layout, clip), children),",
+                "VirtualNodes.kt: internal fun virtualNodes(v: View, layout: Bounds, clip: Bounds): List<ProbeNode> {",
+            ),
+            linesWith("virtualNodes(").sorted(),
+        )
+        // the walk of Views is part of the one tree dump, whose thread is
+        // judged below
+        assertEquals(
+            listOf("InteropWalk.kt", "SemanticsProbe.kt", "WindowRoots.kt", "WindowSiblings.kt"),
+            linesWith("viewSubtree(", "hostedViews()", "asWindowRoot()", "windowsWithoutCompose(", "WindowSiblings.walk(")
+                .map { it.substringBefore(':') }.distinct().sorted(),
+        )
     }
 
     @Test

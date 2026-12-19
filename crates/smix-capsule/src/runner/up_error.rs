@@ -1,5 +1,6 @@
 use super::*;
 use crate::device_fence::Refused;
+use crate::runner_rows::RowKind;
 use smix_simctl::DeviceControlError;
 
 /// Why an iOS runner was not brought up, by the step that stopped it.
@@ -28,6 +29,21 @@ pub enum UpError {
     /// The ledger could not say which runner is on the port; the sentence.
     #[error("{0}")]
     RunnerUnread(String),
+    /// The ledgers give the port to another device's runner or forward, whose
+    /// process has not ended; no runner was started.
+    #[error("{message}")]
+    PortRecordedForAnother {
+        /// The port asked for.
+        port: u16,
+        /// The device it is recorded for.
+        device: String,
+        /// What is recorded there.
+        what: RowKind,
+        /// The process the row names.
+        pid: u32,
+        /// The refusal.
+        message: String,
+    },
     /// Something already answers on the port and is not taken over.
     #[error("{message}")]
     Serving {
@@ -90,9 +106,24 @@ pub enum CycleError {
     /// No runner is recorded on the port.
     #[error(
         "no runner recorded on port {0} — cycle only cycles a known runner; \
-         run `smix runner up --device <device> [--app <id>]` for a cold start"
+         run `smix runner up --device <device> --app <bundle-id>` for a cold start"
     )]
     NotRecorded(u16),
+    /// No runner is recorded for the device.
+    #[error(
+        "no runner is recorded for {0}, so there is none to cycle. \
+         `smix runner up --device {0} --app <bundle-id>` starts one."
+    )]
+    DeviceNotRecorded(String),
+    /// Another device is, or may be, recorded on the runner's port, so what
+    /// answers there may not be this runner.
+    #[error("{message}")]
+    PortShared {
+        /// The port.
+        port: u16,
+        /// The refusal, naming the other device.
+        message: String,
+    },
     /// How the runner was built could not be read from this machine's
     /// records; the sentence.
     #[error("{0}")]
@@ -129,6 +160,42 @@ pub enum SuperviseError {
          run `smix runner up --device <device> --app <id>` first"
     )]
     NotRecorded(u16),
+    /// No runner is recorded for the device, or not any more.
+    #[error(
+        "no runner is recorded for {0}, so there is none to supervise. \
+         `smix runner up --device {0} --app <bundle-id>` starts one."
+    )]
+    DeviceNotRecorded(String),
+    /// The device's runner is recorded on another port than the one this
+    /// supervisor was started for.
+    #[error(
+        "the runner recorded for {udid} is on port {recorded}, and this supervisor was \
+         started for the one on port {watched} — nothing was cycled. \
+         `smix runner supervise --device {udid}` watches the one on {recorded}."
+    )]
+    MovedPort {
+        /// The device.
+        udid: String,
+        /// The port the supervisor attached to.
+        watched: u16,
+        /// The port its ledger records now.
+        recorded: u16,
+    },
+    /// The device's runner is another process than the one this supervisor
+    /// was started for.
+    #[error(
+        "the runner recorded for {udid} is another process by now ({recorded}) than the one \
+         this supervisor watches ({watched}) — the one there now is not cycled. `smix runner supervise --device {udid}` \
+         watches the one recorded now."
+    )]
+    Replaced {
+        /// The device.
+        udid: String,
+        /// The process the supervisor attached to: its pid and start time.
+        watched: String,
+        /// The process its ledger records now, in the same words.
+        recorded: String,
+    },
     /// The runner's row names no log to watch; the sentence.
     #[error("{0}")]
     NoLog(String),

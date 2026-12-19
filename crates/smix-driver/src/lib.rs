@@ -166,6 +166,7 @@ mod typed;
 #[doc(hidden)]
 pub use landed::landed;
 pub use smix_runner_wire::ReadOutcome;
+pub use smix_runner_wire::bring_up;
 pub use smix_runner_wire::typed::{
     ClearRead, Cleared, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk, TypedRead,
 };

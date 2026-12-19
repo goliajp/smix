@@ -37,7 +37,8 @@ pub(crate) fn parse_or_exit() -> Cli {
             crate::outcome::adopt(&matches);
             let run_env_port = runner_port_from_env(&matches, &["run"]);
             let runner_env_port = runner_port_from_env(&matches, &["runner", "cycle"])
-                || runner_port_from_env(&matches, &["runner", "down"]);
+                || runner_port_from_env(&matches, &["runner", "down"])
+                || runner_port_from_env(&matches, &["runner", "supervise"]);
             let capsule_env_port = runner_port_from_env(&matches, &["capsule", "down"]);
             let mut cli = Cli::from_arg_matches_mut(&mut matches)?;
             // Clap validates both forms. Only a command-line port outranks the environment.
@@ -51,6 +52,10 @@ pub(crate) fn parse_or_exit() -> Cli {
                         ..
                     }
                     | RunnerAction::Down {
+                        runner_port_from_env,
+                        ..
+                    }
+                    | RunnerAction::Supervise {
                         runner_port_from_env,
                         ..
                     },
