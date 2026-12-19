@@ -4,7 +4,7 @@ use smix_driver::{PlaceTap, ScreenAtTouch, TypedAsk, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::set_text::{keys_went_out, without_typed_secret};
+use crate::set_text::{keys_went_out, target_said, without_typed_secret};
 use crate::{App, now_ms};
 
 impl App {
@@ -94,8 +94,9 @@ impl App {
         };
         if keys_went_out(&out) {
             let place = Selector::Point { nx, ny };
-            self.ledger.record_fill(at, Some(format!("{place:?}")));
+            self.ledger
+                .record_fill(at, Some(target_said(&place, text, ask)));
         }
-        out.map_err(|e| without_typed_secret(e, text, ask))
+        without_typed_secret(out, text, ask)
     }
 }

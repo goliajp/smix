@@ -144,3 +144,44 @@ fn the_option_is_named_whatever_was_typed() {
     }
     assert_eq!(walked, 8);
 }
+
+/// A field whose identifier mirrors what it holds names the secret.
+#[test]
+fn a_secret_in_the_name_of_what_held_the_focus_is_not_said() {
+    const SECRET: &str = "hunter2-marker";
+    let mut walked = 0;
+    for said in [SECRET, "HUNTER2-Marker", "nter2-mark"] {
+        let focused = json!({"identifier":said,"type":"searchField","frame":[0.0,0.0,1.0,1.0]});
+        let refusal = json!({"ok":false,"error":"focus_not_in_target","tappedTakesText":true,
+            "waitedMs":6000,"focused":focused});
+        let unread = json!({"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged",
+            "focusJudged":"elsewhere","typedLength":14,"focused":focused});
+        for (body, forced) in [(refusal, false), (unread, true)] {
+            let (mut server, _, _machine) = serving(vec![answer(body)], true);
+            let arguments = json!({"target":{"id":"phone"},"text":SECRET,"secret":true,
+                "forceKeyEvents":forced});
+            let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
+            let wire = wire.to_lowercase();
+            assert!(!wire.contains(&said.to_lowercase()), "{said}: {wire}");
+            let kind = if forced {
+                &result(&reply)["warning"]
+            } else {
+                &error(&reply)["data"]["focus"]["focused"]["type"]
+            };
+            let kind = kind.as_str().expect("the kind is said");
+            assert!(kind.contains("searchField"), "{reply}");
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 6);
+}
+
+#[test]
+fn a_secret_in_the_name_of_the_filled_field_is_not_said_by_the_answer() {
+    let (mut server, _, _machine) = serving(vec![answer(matched())], true);
+    let arguments = json!({"target":{"id":"phone"},"text":"phone","secret":true});
+    let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
+    assert_eq!(result(&reply)["verified"], true, "{reply}");
+    assert!(!wire.contains("phone"), "{wire}");
+    assert!(wire.contains("***"), "{wire}");
+}

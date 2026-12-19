@@ -12,7 +12,7 @@ use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Role};
 use super::{Adapter, RunError, RunStepReport, names_a_point_off_the_tree};
 use crate::AppLike;
 use smix_sdk::{PlaceTap, Selector, TypedAsk};
-use smix_selector_resolver::failure::typed_holds_secret;
+use smix_selector_resolver::failure::typed_without_secret;
 
 /// What a masked field shows for each character: UIKit and Compose draw
 /// `•`, some Android keyboards' fields `●`.
@@ -144,11 +144,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             };
             self.without_secrets(e)
         })?;
-        let read = if ask.secret || self.secrets.iter().any(|s| typed_holds_secret(&read, s)) {
+        let read = if ask.secret {
             read.without_text()
         } else {
             read
         };
+        let read = self
+            .secrets
+            .iter()
+            .fold(read, |read, secret| typed_without_secret(read, secret));
         if let Some(warning) = read.warning()
             && !self.typing_warnings.iter().any(|w| w == warning)
         {

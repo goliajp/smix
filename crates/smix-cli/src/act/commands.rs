@@ -3,7 +3,7 @@ use crate::outcome::{Fields, fields};
 use smix_driver::looked::Unverified;
 use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{Held, TypedAsk, TypedRead};
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 
 /// `smix tap <selector>` — host-resolve + tap_at_norm_coord on the running
 /// runner. Routes through `SimctlDriver::tap` so id/label/role selectors
@@ -211,22 +211,23 @@ pub async fn cmd_fill(
         let e = in_this_surface_s_words(e, platform);
         // smix never quotes the input itself; only a differing read from a
         // plain field may be shown, and either environment flag hides it
-        let mut e = e.without_typed(&text);
-        if ask.secret {
-            e = e.without_secret(&text);
-            if let Some(reads) = &ask.reads {
-                e = e.without_secret(reads);
-            }
-        }
-        fill_failure(e)
+        let e = e.without_typed(&text);
+        fill_failure(
+            ask.secrets(&text)
+                .fold(e, |e, secret| e.without_secret(secret)),
+        )
     })?;
+    let read = ask.secrets(&text).fold(read, typed_without_secret);
+    let selector_said = ask.secrets(&text).fold(selector_str, |said, secret| {
+        smix_error::mask_declared_secret(&said, secret)
+    });
     let how = if set {
         ", set without the keyboard"
     } else {
         ""
     };
     let chars = text.chars().count();
-    println!("filled {selector_str} ({chars} chars{how})");
+    println!("filled {selector_said} ({chars} chars{how})");
     print_fill(&read);
     Ok(())
 }

@@ -2076,6 +2076,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A declared secret is masked where it is an element's identifier too.** A
+  field whose identifier mirrors what it holds put the secret in the
+  `visibleElements` of a failure, and in what a refused or forced fill says
+  about the field that held the keyboard focus. Such an identifier reads `***`
+  now in every output of `smix fill`, `smix run`, `smix_fill` and the SDKs;
+  the element's type is still said. An identifier of at least three characters
+  that is part of a text typed without declaring it a secret reads `***` in
+  that fill's failure as well, as the element's text and name already did.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;

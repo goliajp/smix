@@ -1,28 +1,36 @@
 //! Entering text without the keyboard.
 
 use smix_driver::{TypedAsk, TypedRead};
+use smix_error::mask_declared_secret;
 use smix_selector::Selector;
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 use std::time::Duration;
 
 use crate::{App, focused_fill_refusal, now_ms};
 
-/// `e` with a text the caller declared a secret, and what the field was to
-/// read in its place, masked: a fill that failed with no reading says what
-/// the runner said.
+/// `out` with a text the caller declared a secret, and what the field was to
+/// read in its place, masked: a failure says what the runner said, and an
+/// unread reading names the element that held the focus.
 pub(crate) fn without_typed_secret(
-    e: ExpectationFailure,
+    out: Result<TypedRead, ExpectationFailure>,
     text: &str,
     ask: &TypedAsk,
-) -> ExpectationFailure {
-    if !ask.secret {
-        return e;
+) -> Result<TypedRead, ExpectationFailure> {
+    match out {
+        Ok(read) => Ok(ask.secrets(text).fold(read, typed_without_secret)),
+        Err(e) => Err(ask
+            .secrets(text)
+            .fold(e, |e, secret| e.without_secret(secret))),
     }
-    let e = e.without_secret(text);
-    match &ask.reads {
-        Some(reads) => e.without_secret(reads),
-        None => e,
-    }
+}
+
+/// `target` as the ledger keeps it: the caller's own words, with a declared
+/// secret masked in them.
+pub(crate) fn target_said(target: &Selector, text: &str, ask: &TypedAsk) -> String {
+    ask.secrets(text)
+        .fold(format!("{target:?}"), |said, secret| {
+            mask_declared_secret(&said, secret)
+        })
 }
 
 /// Whether the keys of a fill into a named field or a place went out, the
@@ -63,14 +71,13 @@ impl App {
         look_for: Duration,
     ) -> Result<TypedRead, ExpectationFailure> {
         self.ledger
-            .record_fill(now_ms(), Some(format!("{selector:?}")));
+            .record_fill(now_ms(), Some(target_said(selector, text, ask)));
         let names_a_field = !matches!(selector, Selector::Focused { .. });
         let out = self
             .driving()?
             .set_text(selector, text, ask, None, names_a_field, look_for)
-            .await
-            .map_err(|e| without_typed_secret(e, text, ask));
-        match (out, names_a_field) {
+            .await;
+        match (without_typed_secret(out, text, ask), names_a_field) {
             (Err(e), false) => Err(focused_fill_refusal(e)),
             (other, _) => other,
         }

@@ -182,6 +182,17 @@ pub struct TypedAsk {
     pub key_events: bool,
 }
 
+impl TypedAsk {
+    /// What may not be said of a typing of `text`: the text and what the field
+    /// was to read in its place, when the caller declared them a secret.
+    pub fn secrets<'a>(&'a self, text: &'a str) -> impl Iterator<Item = &'a str> {
+        [Some(text), self.reads.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|_| self.secret)
+    }
+}
+
 /// `typed::focus_judged_of`: what a reading notes about the focus, by what the
 /// driver said of `tapped` and the runner's word.
 pub fn focus_judged_of(

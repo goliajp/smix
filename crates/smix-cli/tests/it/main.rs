@@ -98,6 +98,7 @@ mod a_runner_that_hung_up_mid_request_is_exit_6;
 mod a_runner_that_hung_up_on_a_run_is_exit_6;
 mod a_scope_is_taken_in_turn;
 mod a_scope_protects_cleanup;
+mod a_secret_in_a_field_s_name_is_masked;
 mod a_setting_command_failure_says_whose_it_is;
 mod a_setting_command_failure_says_whose_it_is_at_boot;
 mod a_setting_command_failure_says_whose_it_is_defaults;

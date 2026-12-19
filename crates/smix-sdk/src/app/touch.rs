@@ -1,4 +1,4 @@
-use crate::set_text::{keys_went_out, without_typed_secret};
+use crate::set_text::{keys_went_out, target_said, without_typed_secret};
 use crate::*;
 use smix_driver::{TypedAsk, TypedRead};
 
@@ -131,9 +131,10 @@ impl App {
             Err(failure) => Err(failure),
         };
         if !names_a_field || keys_went_out(&out) {
-            self.ledger.record_fill(at, Some(format!("{selector:?}")));
+            self.ledger
+                .record_fill(at, Some(target_said(selector, text, ask)));
         }
-        let out = out.map_err(|e| without_typed_secret(e, text, ask));
+        let out = without_typed_secret(out, text, ask);
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {

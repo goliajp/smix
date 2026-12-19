@@ -86,11 +86,12 @@ impl SmixMcpService {
         let read = bounded::fill(&app, &sel, &params.text, &ask, look)
             .await
             .map_err(bounded::Failed::into_error)?;
-        let said = format!(
-            "filled {} ({} chars)",
-            smix_selector::describe_selector(&sel),
-            params.text.chars().count()
-        );
+        let field = ask
+            .secrets(&params.text)
+            .fold(smix_selector::describe_selector(&sel), |said, secret| {
+                smix_sdk::mask_declared_secret(&said, secret)
+            });
+        let said = format!("filled {field} ({} chars)", params.text.chars().count());
         Ok(tap_report::acted(said, &ReadBack::of_typed(&read)))
     }
 

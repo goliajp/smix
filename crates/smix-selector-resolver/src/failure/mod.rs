@@ -1,9 +1,10 @@
 //! Structured automation failures built from selectors and the observed screen.
 mod key_events;
+mod masked_selector;
 mod redact;
 mod render;
 mod suggest;
-pub use redact::typed_holds_secret;
+pub use redact::{typed_holds_secret, typed_without_secret};
 use serde::{Deserialize, Serialize};
 use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};

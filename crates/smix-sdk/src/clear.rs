@@ -21,8 +21,10 @@ impl App {
     }
 
     /// [`Self::clear`], with what [`Self::fill_with`] takes: `ask.key_events`
-    /// sends this one clear in key-events mode, and a failure of one whose
-    /// `ask.secret` is set gives lengths only.
+    /// sends this one clear in key-events mode, and with
+    /// `ask.secret` set the field's text is given by its length only. The
+    /// elements a failure lists are said as they are: which value is the
+    /// secret is not known to a clear.
     pub async fn clear_with(
         &self,
         selector: &Selector,

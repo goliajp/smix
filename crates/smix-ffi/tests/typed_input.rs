@@ -354,3 +354,28 @@ async fn a_refused_fill_keeps_its_code_and_hint_and_shows_no_secret() {
     assert!(detail.contains("has no identifier"), "{detail}");
     assert_eq!(asked.methods(), opened);
 }
+
+#[tokio::test]
+async fn a_secret_in_the_name_of_what_held_the_focus_is_not_said() {
+    const SECRET: &str = "hunter2-marker";
+    let refusal = json!({
+        "ok": false, "error": "focus_not_in_target", "tappedTakesText": true, "waitedMs": 6000,
+        "focused": {"identifier": SECRET, "type": "searchField", "frame": [0.0, 0.0, 1.0, 1.0]},
+    });
+    let mut walked = 0;
+    for route in ["/input-text", "/fill"] {
+        let (session, _) = session_answering(route, refusal.clone(), json!([])).await;
+        let (text, id) = (SECRET.to_string(), "email".to_string());
+        let out = match route {
+            "/fill" => session.fill(text, id, None, true, None).await,
+            _ => session.input_text(text, None, true, Some(id), None).await,
+        };
+        let err = out.expect_err("the runner refused to type");
+        let (detail, hint) = failure(err, "ELEMENT_NOT_FOUND", "unknown");
+        let shown = format!("{detail} {hint:?}");
+        assert!(!shown.contains(SECRET), "{route}: {shown}");
+        assert!(detail.contains("searchField \"***\""), "{route}: {detail}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}

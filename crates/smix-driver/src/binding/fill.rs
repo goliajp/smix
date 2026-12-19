@@ -8,7 +8,7 @@ use smix_runner_wire::typed::{
     ClearRead, Cleared, Held, Tapped, TappedSaid, TypedAsk, TypedFacts, TypedRead,
 };
 use smix_selector::{Selector, True};
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 
 use super::{BindingDriver, BindingFailure};
 use crate::cleared_first::ClearedFirst;
@@ -51,35 +51,48 @@ struct Fill<'a> {
     ask: &'a TypedAsk,
 }
 
+/// `e`, a failure of typing `text` for `ask`, with a declared secret masked.
+pub(super) fn secret_unsaid(
+    e: ExpectationFailure,
+    text: &str,
+    ask: &TypedAsk,
+) -> ExpectationFailure {
+    ask.secrets(text)
+        .fold(e, |e, secret| e.without_secret(secret))
+}
+
+/// [`secret_unsaid`] for `f`, a runner error in its own words.
+pub(super) fn secret_unsaid_in_words(
+    f: BindingFailure,
+    text: &str,
+    ask: &TypedAsk,
+) -> BindingFailure {
+    let unsaid = |words: &str| {
+        ask.secrets(text).fold(words.to_string(), |words, secret| {
+            mask_declared_secret(&words, secret)
+        })
+    };
+    BindingFailure {
+        message: unsaid(&f.message),
+        hint: f.hint.as_deref().map(unsaid),
+        ..f
+    }
+}
+
 impl Fill<'_> {
     fn failed(&self, e: ExpectationFailure) -> BindingFailure {
-        let mut e = e.without_typed(self.text);
-        for secret in self.secrets() {
-            e = e.without_secret(secret);
-        }
-        e.into()
+        secret_unsaid(e.without_typed(self.text), self.text, self.ask).into()
     }
 
     /// `f`, a runner error in its own words.
     fn runner_failed(&self, f: BindingFailure) -> BindingFailure {
-        let unsaid = |words: &str| {
-            self.secrets()
-                .fold(mask_secret(words, self.text), |words, secret| {
-                    mask_declared_secret(&words, secret)
-                })
-        };
-        BindingFailure {
+        let unsaid = |words: &str| mask_secret(words, self.text);
+        let f = BindingFailure {
             message: unsaid(&f.message),
             hint: f.hint.as_deref().map(unsaid),
             ..f
-        }
-    }
-
-    fn secrets(&self) -> impl Iterator<Item = &str> {
-        [Some(self.text), self.ask.reads.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|_| self.ask.secret)
+        };
+        secret_unsaid_in_words(f, self.text, self.ask)
     }
 
     fn reads_empty(&self) -> bool {
@@ -260,6 +273,7 @@ impl BindingDriver {
     ) -> Result<TypedRead, ExpectationFailure> {
         let field = Some(&fill.field);
         typed::read_of(VERB, route, field, answer, fill.ask, TappedSaid::Sent)
+            .map(|read| fill.ask.secrets(fill.text).fold(read, typed_without_secret))
     }
 }
 

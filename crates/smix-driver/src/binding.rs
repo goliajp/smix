@@ -12,7 +12,7 @@ use smix_runner_client::{HttpRunnerClient, PerceivedTree};
 use smix_runner_wire::typed::TappedSaid;
 use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
 use smix_screen::A11yNode;
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 
@@ -226,13 +226,14 @@ impl BindingDriver {
             None => TappedSaid::NotAsked,
         };
         let asked = tapped_id.map(fill::by_id);
+        let sent = self
+            .runner
+            .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
+            .await;
         let answer = self
-            .told(
-                self.runner
-                    .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
-                    .await,
-            )
-            .await?;
+            .told(sent)
+            .await
+            .map_err(|f| fill::secret_unsaid_in_words(f, text, ask))?;
         if matches!(
             answer.error.as_deref(),
             Some(FOCUS_NOT_IN_TARGET | FOCUS_NOT_SEEN)
@@ -242,10 +243,12 @@ impl BindingDriver {
             let mut e = crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref());
             // a binding has no such option
             e.say_key_events_as(None);
-            return Err(e.into());
+            return Err(fill::secret_unsaid(e, text, ask).into());
         }
-        crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
-            .map_err(BindingFailure::from)
+        match crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said) {
+            Ok(read) => Ok(ask.secrets(text).fold(read, typed_without_secret)),
+            Err(e) => Err(fill::secret_unsaid(e, text, ask).into()),
+        }
     }
 
     /// Press a key, sent where the device's keyboard state says, as the
