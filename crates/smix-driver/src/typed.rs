@@ -13,6 +13,7 @@ use smix_selector_resolver::failure::ExpectationFailure;
 
 #[path = "typed_failure.rs"]
 mod failure;
+pub(crate) use failure::unsaid;
 use failure::{differs_failure, unread_failure};
 
 #[path = "typed_forced.rs"]

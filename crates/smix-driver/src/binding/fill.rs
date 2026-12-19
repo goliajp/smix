@@ -1,7 +1,7 @@
 //! A fill of a named field through a language binding, the same on both
 //! platforms: the field is emptied, the text typed, the reading returned.
 
-use smix_error::{Cause, FailureCode, mask_declared_secret, mask_secret};
+use smix_error::{Cause, FailureCode, mask_declared_secret};
 use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN, TypedAnswer};
 use smix_runner_client::{FILL_PACE, input_text_fits};
 use smix_runner_wire::typed::{
@@ -85,13 +85,12 @@ impl Fill<'_> {
 
     /// `f`, a runner error in its own words.
     fn runner_failed(&self, f: BindingFailure) -> BindingFailure {
-        let unsaid = |words: &str| mask_secret(words, self.text);
-        let f = BindingFailure {
+        let unsaid = |words: &str| typed::unsaid(words, self.text, self.ask);
+        BindingFailure {
             message: unsaid(&f.message),
             hint: f.hint.as_deref().map(unsaid),
             ..f
-        };
-        secret_unsaid_in_words(f, self.text, self.ask)
+        }
     }
 
     fn reads_empty(&self) -> bool {

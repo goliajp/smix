@@ -115,11 +115,11 @@ near-miss suggestions, and the elements that *were* on screen. Read it — it
 usually contains the answer:
 
 ```
-FAIL [ELEMENT_NOT_FOUND]: no element matched id=form-submit-btn
+FAIL [ELEMENT_NOT_FOUND]: no element matched id="form-submit-btn"
   suggestions:
     - form-submit-button
   visible elements (top 10):
-    - button "Submit" id=form-submit-button
+    - button "Submit" id="form-submit-button"
 ```
 
 That is a typo in the id, and the failure says so.

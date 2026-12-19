@@ -2081,9 +2081,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `visibleElements` of a failure, and in what a refused or forced fill says
   about the field that held the keyboard focus. Such an identifier reads `***`
   now in every output of `smix fill`, `smix run`, `smix_fill` and the SDKs;
-  the element's type is still said. An identifier of at least three characters
-  that is part of a text typed without declaring it a secret reads `***` in
-  that fill's failure as well, as the element's text and name already did.
+  the element's type is still said. The warning of a fill's missed tap under
+  `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A text not declared a
+  secret masks no identifier that is a part of it.
+- **A failure and a warning quote an element's identifier.** A missed, covered
+  or moving tap said `id=form-submit-button`; it says
+  `id="form-submit-button"` now, as a selector is written in the same
+  sentence.
 - **Rust: the issued-action ledger no longer lists a `set_text` that changed
   nothing.** One that iOS refuses, or that is refused because the keyboard
   focus was not in the field, was listed as a fill. `fill` and `fill_at` refused

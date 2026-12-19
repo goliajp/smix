@@ -62,7 +62,9 @@ impl IosDriver {
     ) -> Result<TypedRead, ExpectationFailure> {
         let ask = &self.in_client_mode(ask);
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, look_for).await?;
+        let tapped = self
+            .tap_before_typing(&field, look_for, (text, ask))
+            .await?;
         let Some(answer) = self
             .fill_judged(&field, text, ask, clear_first, &tapped)
             .await?
@@ -197,7 +199,7 @@ impl IosDriver {
     ) -> Result<Cleared, ExpectationFailure> {
         let ask = &self.in_client_mode(ask);
         let field = FieldSelection::new(selector, include);
-        let tapped = self.tap_before_typing(&field, look_for).await?;
+        let tapped = self.tap_before_typing(&field, look_for, ("", ask)).await?;
         let focused = Selector::Focused {
             focused: True(true),
         };
@@ -218,16 +220,20 @@ impl IosDriver {
     /// element with no name, or whose name is another element's too, is
     /// judged by its place, and it can move when the keyboard comes up, so
     /// its place is read once more after the tap; when that reading does not
-    /// find it, the place of the tap is sent and said to be that.
+    /// find it, the place of the tap is sent and said to be that. A warning
+    /// of a missed tap is masked by `text`, what will be typed, empty for a
+    /// clear, and `ask`.
     async fn tap_before_typing(
         &self,
         field: &FieldSelection<'_>,
         look_for: Duration,
+        (text, ask): (&str, &TypedAsk),
     ) -> Result<TappedField, ExpectationFailure> {
         if matches!(field.asked, Selector::Focused { .. }) {
             return Ok(TappedField::NOT_ASKED);
         }
         let (outcome, point, shared) = self.tap_the_field(field, look_for).await?;
+        crate::landing::warn_of_a_miss(&outcome, |why| crate::typed::unsaid(why, text, ask));
         let named = outcome
             .target
             .as_ref()

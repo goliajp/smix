@@ -6,13 +6,16 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{ActOutcome, ActVerdict, HitElement, tap_mismatch_is_fatal};
 
+mod miss_cause;
+mod said;
+
+pub(crate) use said::{describe_hit, identifiers_quoted, warn_of_a_miss};
+
 /// Tolerance, in points, for comparing frames.
 ///
 /// A frame makes a round trip — the host normalises the centre against
 /// the app frame, the runner multiplies it back — so exact equality
 /// would fail on arithmetic rather than on aim.
-mod miss_cause;
-
 const FRAME_TOLERANCE_PT: f64 = 1.0;
 
 /// What a chain of hit elements leaves out.
@@ -80,6 +83,10 @@ fn describe_touch(
 /// reasoning that failing it would break everyone driving an older
 /// runner — which is how the Android runner, which reported nothing at
 /// all, turned every one of its misses into a pass.
+///
+/// A miss that `SMIX_TAP_HIT_MISMATCH=warn` lets through is in the verdict
+/// and is not printed here: who prints it knows whether the touch was made
+/// to type a secret.
 ///
 /// # Errors
 ///
@@ -165,31 +172,31 @@ pub fn landing_outcome(
             &landed.uncertain,
         ) {
             (ActVerdict::Missed(why), Some(guess)) => ActVerdict::Unconfirmable(format!(
-                "{why} — but the runner could not be sure where the touch went: {guess}"
+                "{why} — but the runner could not be sure where the touch went: {}",
+                identifiers_quoted(guess)
             )),
             (verdict, _) => verdict,
         }
     };
-    if let ActVerdict::Missed(why) = &verdict {
-        if tap_mismatch_is_fatal() {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::TapMissed),
-                message: format!(
-                    "tap did not land where it aimed: {why} ({})",
-                    describe_touch(nx, ny, landed, reader)
-                ),
-                selector: Some(selector.clone()),
-                hint: Some(
-                    "the element moved between the tree fetch and the tap, or \
+    if let ActVerdict::Missed(why) = &verdict
+        && tap_mismatch_is_fatal()
+    {
+        return Err(ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::TapMissed),
+            message: format!(
+                "tap did not land where it aimed: {why} ({})",
+                describe_touch(nx, ny, landed, reader)
+            ),
+            selector: Some(selector.clone()),
+            hint: Some(
+                "the element moved between the tree fetch and the tap, or \
                      the touch went to something over it; wait for the screen \
                      to settle first. Set SMIX_TAP_HIT_MISMATCH=warn to \
                      downgrade this to a warning while migrating a suite."
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
-            }));
-        }
-        eprintln!("smix: warning: tap did not land where it aimed: {why}");
+                    .into(),
+            ),
+            ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
+        }));
     }
     Ok(ActOutcome {
         target: Some(aimed),
@@ -315,17 +322,4 @@ fn same_element(a: &HitElement, b: &HitElement) -> bool {
     // One is named and the other is not: they are describable in
     // different vocabularies, which is not evidence of sameness.
     false
-}
-
-pub(crate) fn describe_hit(e: &HitElement) -> String {
-    if !e.identifier.is_empty() {
-        format!("id={}", e.identifier)
-    } else if !e.label.is_empty() {
-        format!("label={:?}", e.label)
-    } else {
-        format!(
-            "an unnamed element at ({:.0},{:.0} {:.0}x{:.0})",
-            e.frame.0, e.frame.1, e.frame.2, e.frame.3
-        )
-    }
 }

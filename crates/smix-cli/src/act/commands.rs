@@ -218,9 +218,7 @@ pub async fn cmd_fill(
         )
     })?;
     let read = ask.secrets(&text).fold(read, typed_without_secret);
-    let selector_said = ask.secrets(&text).fold(selector_str, |said, secret| {
-        smix_error::mask_declared_secret(&said, secret)
-    });
+    let selector_said = super::clear::field_said(&selector_str, &text, &ask);
     let how = if set {
         ", set without the keyboard"
     } else {

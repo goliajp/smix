@@ -27,11 +27,13 @@ impl IosDriver {
         look_for: Duration,
     ) -> Result<ActOutcome, ExpectationFailure> {
         let (outcome, _, _) = self.tap_at_aim(selector, include, look_for).await?;
+        crate::landing::warn_of_a_miss(&outcome, str::to_owned);
         Ok(outcome)
     }
 
     /// [`Self::tap_for`], with the normalised point the touch was sent to
-    /// and whether what names the target names another element too.
+    /// and whether what names the target names another element too. Warning
+    /// of a miss that was let through is the caller's.
     pub(crate) async fn tap_at_aim(
         &self,
         selector: &Selector,
@@ -61,7 +63,7 @@ impl IosDriver {
         .await?;
         let point = [aimed.0, aimed.1];
         let shared = shared.into_inner();
-        let outcome = self.landed(selector, aimed, &landed).await?;
+        let outcome = self.judged(selector, aimed, &landed).await?;
         Ok((outcome, point, shared))
     }
 

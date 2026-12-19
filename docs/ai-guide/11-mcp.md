@@ -174,13 +174,13 @@ goes under `target`:
 They are written to be read back:
 
 ```
-FAIL [ELEMENT_NOT_FOUND]: no element matched id=form-submit-btn
+FAIL [ELEMENT_NOT_FOUND]: no element matched id="form-submit-btn"
   suggestions:
     - form-submit-button
   on screen: com.example.app (application, focused)
   visible elements (10 of 23, the focused app's first):
-    - button "Submit" id=form-submit-button
-    - textField id=form-email-input
+    - button "Submit" id="form-submit-button"
+    - textField id="form-email-input"
 ```
 
 The suggestion is the answer: the id has `-button`, not `-btn`. The failure

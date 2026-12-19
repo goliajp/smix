@@ -32,6 +32,20 @@ pub(super) fn field_named(said: &str, verb: &str) -> Result<Selector, ActError> 
     Ok(selector)
 }
 
+/// `said`, the field a fill of `text` named, with a declared secret masked in
+/// its value, or the whole value when that is a piece of it.
+pub(super) fn field_said(said: &str, text: &str, ask: &TypedAsk) -> String {
+    let unsaid = |value: &str| {
+        ask.secrets(text).fold(value.to_string(), |value, secret| {
+            smix_error::mask_declared_field(&value, secret)
+        })
+    };
+    match said.split_once(':') {
+        Some((kind, value)) => format!("{kind}:{}", unsaid(value)),
+        None => said.to_string(),
+    }
+}
+
 /// `smix clear <selector>`: empty the matched field, or the focused one.
 pub async fn cmd_clear(
     selector_str: String,

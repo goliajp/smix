@@ -114,6 +114,7 @@ mod a_stand_in_leaves_with_its_test;
 mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
 mod a_drag_looks_for_both_ends_within_one_bound;
+mod a_missed_tap_of_a_fill_masks_the_secret;
 mod a_node_asks_its_own_registry;
 mod a_notification_on_a_simulator_is_waited_for;
 mod a_pinch_looks_for_its_element_before_it_is_sent;

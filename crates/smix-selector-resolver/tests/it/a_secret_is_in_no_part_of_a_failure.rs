@@ -74,17 +74,31 @@ fn a_declared_secret_is_masked_in_every_field_and_the_kind_is_still_said() {
 }
 
 #[test]
-fn a_text_that_was_typed_is_masked_in_the_identifiers_by_its_exact_case() {
-    let id = |e: &ExpectationFailure| {
-        let focused = e.focus.as_ref().and_then(|f| f.focused.as_ref());
-        let held = focused.and_then(|f| f.identifier.clone());
-        (held, e.visible_elements[0].id.clone())
-    };
-    let masked = (Some("***".to_string()), Some("***".to_string()));
-    assert_eq!(id(&saying(SECRET).without_typed(SECRET)), masked);
-    let upper = Some(SAID[1].to_string());
-    let kept = id(&saying(SAID[1]).without_typed(SECRET));
-    assert_eq!(kept, (upper.clone(), upper));
+fn a_text_that_is_no_secret_leaves_identifiers_and_the_selector_readable() {
+    let typed = "my-email@x.jp";
+    let mut walked = 0;
+    // the whole of it, and a piece
+    for said in [typed, "email"] {
+        let mut e = saying(said);
+        e.typed = None;
+        e.message = format!("aimed at id=\"{said}\", which holds \"my-email\"");
+        let e = e.without_typed(typed);
+        let held = e.focus.as_ref().and_then(|f| f.focused.clone());
+        assert_eq!(held.and_then(|f| f.identifier).as_deref(), Some(said));
+        let listed = &e.visible_elements[0];
+        assert_eq!(listed.id.as_deref(), Some(said));
+        assert_eq!(e.selector, Some(selector_of(said)));
+        // what the element shows is masked
+        assert_eq!(listed.text.as_deref(), Some("***"));
+        assert_eq!(listed.name.as_deref(), Some("***"));
+        assert!(e.message.ends_with("which holds \"***\""), "{}", e.message);
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+    let mut e = saying("email");
+    e.typed = None;
+    e.message = "aimed at id=\"email\"".into();
+    assert_eq!(e.without_typed(typed).message, "aimed at id=\"email\"");
 }
 
 /// `at` in every place of a selector that holds a caller's words.

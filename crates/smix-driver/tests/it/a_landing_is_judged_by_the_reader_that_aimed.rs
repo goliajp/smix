@@ -146,11 +146,11 @@ fn a_runner_with_one_reader_answers_for_the_accessibility_tree() {
 #[test]
 fn a_miss_the_runner_could_not_be_sure_of_is_unconfirmed_not_failed() {
     let mut l = landed(containers_only(), Some(TreeReader::Semantics));
-    l.uncertain = Some("the touch reaches id=overlay a View whose own code decides".into());
+    l.uncertain = Some("the touch reaches id=overlay first, a View whose own code decides".into());
     let outcome = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l)
         .expect("an uncertain miss does not fail the step");
     match outcome.verdict {
-        ActVerdict::Unconfirmable(why) => assert!(why.contains("id=overlay"), "{why}"),
+        ActVerdict::Unconfirmable(why) => assert!(why.contains(r#"id="overlay" first"#), "{why}"),
         other => panic!("expected unconfirmable, got {other:?}"),
     }
 }

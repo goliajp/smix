@@ -2,6 +2,7 @@ use super::ExpectationFailure;
 use super::masked_selector::mask_selector;
 use smix_error::{
     fold_secret_case, mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask,
+    mask_typed,
 };
 use smix_runner_wire::typed::TypedRead;
 
@@ -43,62 +44,69 @@ impl ExpectationFailure {
             };
             self.typed = Some(typed);
         }
-        self.masked_everywhere(secret, mask_declared_secret, mask_declared_field)
+        self.mask_sentences(|said| mask_declared_secret(said, secret));
+        self.mask_device_log(|said| mask_declared_secret(said, secret));
+        self.mask_elements(|said| mask_declared_field(said, secret));
+        self.mask_names(|said| mask_declared_field(said, secret));
+        self
     }
 
     /// This failure with the text typed masked, exact case, for every
     /// fill, secret or not. A failure that carries a reading was worded by
-    /// smix from the reading, which is printed as read: only the device log,
-    /// the listed elements and what held the focus are masked then, and the
-    /// sentences too when it is a refusal for the focus, which quotes no
-    /// reading. `typed` is never written here.
+    /// smix from the reading, which is printed as read: only the device log
+    /// and what the listed elements show are masked then, and the sentences
+    /// too when it is a refusal for the focus, which quotes no reading.
+    /// The selector, the elements' identifiers and `typed` are left as they
+    /// are, and so is an identifier in a sentence that is a piece of the text.
     #[must_use]
     pub fn without_typed(mut self, typed_text: &str) -> Self {
         if typed_text.is_empty() {
             return self;
         }
         if self.typed.is_none() || self.focus.is_some() {
-            return self.masked_everywhere(typed_text, mask, mask_field);
+            self.mask_sentences(|said| mask_typed(said, typed_text));
         }
-        for line in &mut self.device_log {
-            *line = mask(line, typed_text);
-        }
+        self.mask_device_log(|said| mask(said, typed_text));
         self.mask_elements(|said| mask_field(said, typed_text));
         self
     }
 
-    fn mask_elements(&mut self, mask: impl Fn(&str) -> String) {
-        let field = |said: &mut Option<String>| *said = said.as_deref().map(&mask);
-        for e in &mut self.visible_elements {
-            field(&mut e.text);
-            field(&mut e.name);
-            field(&mut e.id);
-        }
-        let held_focus = self.focus.as_mut().and_then(|f| f.focused.as_mut());
-        if let Some(focused) = held_focus {
-            field(&mut focused.identifier);
+    /// The message, the hint and the suggestions.
+    fn mask_sentences(&mut self, mask: impl Fn(&str) -> String) {
+        self.message = mask(&self.message);
+        self.hint = self.hint.as_deref().map(&mask);
+        for s in &mut self.suggestions {
+            *s = mask(s);
         }
     }
 
-    fn masked_everywhere(
-        mut self,
-        secret: &str,
-        mask_text: impl Fn(&str, &str) -> String,
-        mask_element: impl Fn(&str, &str) -> String,
-    ) -> Self {
-        self.message = mask_text(&self.message, secret);
-        self.hint = self.hint.map(|h| mask_text(&h, secret));
-        for s in &mut self.suggestions {
-            *s = mask_text(s, secret);
-        }
+    fn mask_device_log(&mut self, mask: impl Fn(&str) -> String) {
         for line in &mut self.device_log {
-            *line = mask_text(line, secret);
+            *line = mask(line);
         }
+    }
+
+    /// What the listed elements show.
+    fn mask_elements(&mut self, mask: impl Fn(&str) -> String) {
+        for e in &mut self.visible_elements {
+            e.text = e.text.as_deref().map(&mask);
+            e.name = e.name.as_deref().map(&mask);
+        }
+    }
+
+    /// What names an element: the selector, and the identifiers of the
+    /// listed elements and of the one that held the focus.
+    fn mask_names(&mut self, mask: impl Fn(&str) -> String) {
         if let Some(selector) = &mut self.selector {
-            mask_selector(selector, &|said| mask_element(said, secret));
+            mask_selector(selector, &mask);
         }
-        self.mask_elements(|said| mask_element(said, secret));
-        self
+        for e in &mut self.visible_elements {
+            e.id = e.id.as_deref().map(&mask);
+        }
+        let held_focus = self.focus.as_mut().and_then(|f| f.focused.as_mut());
+        if let Some(focused) = held_focus {
+            focused.identifier = focused.identifier.as_deref().map(&mask);
+        }
     }
 }
 

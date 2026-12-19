@@ -91,7 +91,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             Ok(()) => Ok(RunStepReport::Ok),
                             Err(e) if *optional && e.code == FailureCode::ElementNotFound => {
                                 Ok(RunStepReport::skipped(format!(
-                                    "optional tapOn (dispatch: xcui): element not found (id={id}); skipped"
+                                    "optional tapOn (dispatch: xcui): element not found (id=\"{id}\"); skipped"
                                 )))
                             }
                             Err(e) => Err(RunError::Sdk(e)),

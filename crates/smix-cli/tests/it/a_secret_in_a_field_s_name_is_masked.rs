@@ -12,12 +12,12 @@ use super::an_act_is_read_from_the_tree::field;
 use super::plain_runner::{Answer, runner};
 use serde_json::{Value, json as value};
 use std::path::Path;
-use std::process::Output;
+use std::process::{Command, Output};
 
-const SECRET: &str = "hunter2-marker";
+pub(super) const SECRET: &str = "hunter2-marker";
 
 /// The secret, another case of it, and a piece of it.
-const SAID: [&str; 3] = [SECRET, "HUNTER2-Marker", "nter2-mark"];
+pub(super) const SAID: [&str; 3] = [SECRET, "HUNTER2-Marker", "nter2-mark"];
 
 fn held(by: &str) -> Value {
     value!({ "identifier": by, "type": "searchField", "frame": [0.0, 0.0, 1.0, 1.0] })
@@ -28,7 +28,7 @@ fn refused(by: &str) -> Value {
         "waitedMs": 6000, "focused": held(by) })
 }
 
-fn forced(by: &str) -> Value {
+pub(super) fn forced(by: &str) -> Value {
     value!({ "ok": true, "readOutcome": "unread", "unreadBecause": "focus_not_judged",
         "focusJudged": "elsewhere", "typedLength": 14, "focused": held(by) })
 }
@@ -55,7 +55,7 @@ fn fill(named: &str, body: Value, more: &[&str]) -> Output {
     out
 }
 
-fn no_secret(shown: &str, said: &str) {
+pub(super) fn no_secret(shown: &str, said: &str) {
     let shown = shown.to_lowercase();
     assert!(!shown.contains(&said.to_lowercase()), "{said}: {shown}");
 }
@@ -132,32 +132,32 @@ fn written(dir: &Path) -> (String, usize) {
 
 const FLOW: &str = "appId: jp.example.app\n---\n- inputText: { id: email, secret: E2E_PW }\n";
 
-/// `smix run` of [`FLOW`] on a runner whose `/fill` answers `body`.
-fn flow_run(host: &Host, body: &Value, report: &str, more: &[&str]) -> Output {
+/// `smix run` of [`FLOW`] on a runner whose touch lands on `hit` and whose
+/// `/fill` answers `body`.
+pub(super) fn flow(host: &Host, hit: &str, body: &Value, report: &str, more: &[&str]) -> Command {
     let health = value!({ "ok": true, "runnerVersion": env!("CARGO_PKG_VERSION") });
     let session = value!({ "sessionId": "S1", "activatedOnce": true });
     let paths = [
         ("/health", json(health)),
         ("/session/open", json(session)),
         ("/tree", screen(&["email"])),
-        ("/tap-at-norm-coord", landed("email")),
+        ("/tap-at-norm-coord", landed(hit)),
         ("/fill", json(body.clone())),
     ];
     let (port, _) = runner(&paths, Answer::new("200 OK", r#"{"ok":true}"#));
-    let (port, flow) = (port.to_string(), host.at("flow.yaml"));
-    std::fs::write(&flow, FLOW).expect("write the flow");
+    let (port, path) = (port.to_string(), host.at("flow.yaml"));
+    std::fs::write(&path, FLOW).expect("write the flow");
     let (env, debug) = (format!("E2E_PW={SECRET}"), host.at("debug"));
     let line = [
         &["run", "--platform", "ios", "--runner-port", &port, report][..],
         &["--env", &env, "--debug-output", &debug],
         more,
-        &[&flow],
+        &[&path],
     ]
     .concat();
-    host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs")
+    let mut run = host.command(&line);
+    run.env_remove("SMIX_RUNNER_PORT");
+    run
 }
 
 #[test]
@@ -170,7 +170,9 @@ fn a_flow_writes_the_kind_of_what_held_the_focus_and_not_its_name() {
         ] {
             for report in ["--json", "--junit"] {
                 let host = Host::new("secret-name-run");
-                let out = flow_run(&host, &body, report, more);
+                let out = flow(&host, "email", &body, report, more)
+                    .output()
+                    .expect("smix runs");
                 let shown = text(&out);
                 assert_eq!(out.status.success(), passes, "{shown}");
                 no_secret(&shown, said);

@@ -192,9 +192,8 @@ fn every_constructor_of_an_init_or_a_failure_is_given_a_cause() {
         "an init or a failure made without a cause handed in"
     );
     // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`,
-    // `without_secret`, `without_typed` and the masking they share change
-    // one that exists
-    assert_eq!((given, from_itself), (2, 5));
+    // `without_secret` and `without_typed` change one that exists
+    assert_eq!((given, from_itself), (2, 4));
 }
 
 /// Whether a literal's fields say whose failure it is: `Ok(true)` by

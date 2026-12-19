@@ -1,6 +1,6 @@
 //! The failures a fill's reading becomes.
 
-use smix_error::FailureCode;
+use smix_error::{FailureCode, mask_declared_secret, mask_typed};
 use smix_runner_wire::typed::{TypedAsk, TypedRead};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
@@ -67,4 +67,13 @@ pub(super) fn unread_failure(
     failure.typed = Some(typed);
     failure.typed_verb = Some(verb.to_string());
     failure
+}
+
+/// `words`, said on the way of typing `text` for `ask`, masked as the
+/// failure of that typing is.
+pub(crate) fn unsaid(words: &str, text: &str, ask: &TypedAsk) -> String {
+    ask.secrets(text)
+        .fold(mask_typed(words, text), |words, secret| {
+            mask_declared_secret(&words, secret)
+        })
 }
