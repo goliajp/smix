@@ -155,9 +155,47 @@ pub fn down_device(udid: &str, include_unrecorded: bool, take_over: bool) -> Res
 
 /// What answers on `port`, ended for a person who named `udid`, which has no
 /// row in any ledger, and said that an unrecorded runner may be ended. No
-/// other device's row is changed, also one whose process is gone.
+/// other device's row is changed, also one whose process is gone, and nothing
+/// is ended while another's row on the port is running or cannot be asked.
 pub fn down_unrecorded(udid: &str, port: u16) -> Result<(), DownError> {
-    down_with(Named::Unrecorded { udid, port }, true, false)
+    let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
+    down_unrecorded_asking(&leases, udid, port, &mut PortProbes::live(&mut signal))
+}
+
+pub(super) fn down_unrecorded_asking(
+    leases: &LeaseDir,
+    udid: &str,
+    port: u16,
+    probes: &mut PortProbes<'_>,
+) -> Result<(), DownError> {
+    let PortProbes {
+        survey,
+        health_ok,
+        read_health,
+        signal,
+    } = probes;
+    // a runner can come up and be recorded while the port is asked, the named
+    // device's own too, and the survey then finds that one
+    let recorded_since = || {
+        let on = live_on_port_except(leases, port, "").first()?;
+        Some(format!("port {port}: {}", on.beside_a_close()))
+    };
+    let mut unless_recorded = |pid: u32, sig: &str| match recorded_since() {
+        Some(why) => Err(why),
+        None => signal(pid, sig),
+    };
+    let mut probes = PortProbes {
+        survey: *survey,
+        health_ok: *health_ok,
+        read_health: *read_health,
+        signal: &mut unless_recorded,
+    };
+    let named = Named::Unrecorded { udid, port };
+    let ended = down_impl(leases, named, true, false, None, &mut probes)?;
+    match ended.port_not_asked().or_else(recorded_since) {
+        Some(why) => Err(DownError::refused(Some(udid), why)),
+        None => Ok(()),
+    }
 }
 
 /// The teardown of a caller that was given a device and a port together

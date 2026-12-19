@@ -261,7 +261,9 @@ fn a_device_with_no_record_leaves_the_dead_row_of_another_on_the_port() {
     let port_text = port.to_string();
     let mut args = vec!["runner", "down", "--device", "sim-a", "--runner-port"];
     args.extend([port_text.as_str(), "--include-unrecorded"]);
-    let said = text(&ran(&m, &args));
+    let out = ran(&m, &args);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
     assert_eq!(rows_of(&m, B), 1, "{said}");
 }
 

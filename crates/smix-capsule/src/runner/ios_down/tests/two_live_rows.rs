@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::runner::HealthRead;
+use crate::runner::ios_down::named::down_unrecorded_asking;
 use crate::runner::ios_down::unrecorded::PortSessions;
 use crate::runner_view::Session;
 use std::path::Path;
@@ -402,4 +403,73 @@ fn a_device_with_no_row_ends_nothing_while_a_ledger_does_not_read() {
     };
     assert_eq!(device.as_deref(), Some(A));
     assert!(why.contains("TWO-ROWS-C"), "{why}");
+}
+
+/// A port asked for `A`, which has no row, while `udid` comes up and is
+/// recorded on it; `found` is what the survey finds. Returns the refusal.
+fn recorded_during_the_survey(udid: &str, found: bool) -> String {
+    let two = Two::recorded(runner);
+    for gone in [A, B] {
+        smix_lease::store::remove(&two.leases, gone).expect("it leaves the ledger");
+    }
+    let signalled = Cell::new(0);
+    let mut send = |_: u32, _: &str| {
+        signalled.set(signalled.get() + 1);
+        Ok(())
+    };
+    let survey = |_: u16| {
+        add_resource(&two.leases, udid, runner(two.port, &two.b.proc)).expect("it comes up");
+        PortSessions {
+            sessions: found
+                .then_some(Session::Pid(two.b.proc.pid))
+                .into_iter()
+                .collect(),
+            device: Some(udid.into()),
+            not_asked: Vec::new(),
+        }
+    };
+    let mut probes = PortProbes {
+        survey: &survey,
+        health_ok: &|_| false,
+        read_health: &|_| HealthRead::Refused,
+        signal: &mut send,
+    };
+    let ended = down_unrecorded_asking(&two.leases, A, two.port, &mut probes);
+    let said = ended
+        .expect_err("a recorded runner is not ended here")
+        .to_string();
+    assert_eq!(signalled.get(), 0, "{said}");
+    assert_eq!(two.rows_of(udid).len(), 1, "{said}");
+    said
+}
+
+// red when a runner recorded while the port was being asked is signalled,
+// or when the command says there was none
+#[test]
+fn a_runner_recorded_during_the_survey_is_not_ended_and_is_named() {
+    for udid in [A, B] {
+        for found in [true, false] {
+            let said = recorded_during_the_survey(udid, found);
+            assert!(said.contains(&format!("{udid}'s runner")), "{said}");
+        }
+    }
+}
+
+#[test]
+fn a_device_with_no_row_and_a_live_one_on_the_port_is_refused_before_the_port_is_asked() {
+    let two = Two::recorded(runner);
+    smix_lease::store::remove(&two.leases, A).expect("A leaves the ledger");
+    let mut send = |pid: u32, _: &str| -> Result<(), String> { panic!("signalled {pid}") };
+    let mut probes = PortProbes {
+        survey: &|port| panic!("the sessions on port {port} were asked for"),
+        health_ok: &|port| panic!("port {port} was asked"),
+        read_health: &|port| panic!("port {port} was asked"),
+        signal: &mut send,
+    };
+    let refused = down_unrecorded_asking(&two.leases, A, two.port, &mut probes);
+    assert!(
+        matches!(refused, Err(DownError::Refused { .. })),
+        "{refused:?}"
+    );
+    assert!(two.b.runs());
 }
