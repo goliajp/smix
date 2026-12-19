@@ -2057,18 +2057,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
-- **`smix runner down --device` stops that device's runner also when another
-  device is recorded on the same port.** It was refused with `the ledger has 2
-  running runners on one port`, and the command that message advised was the one
-  just refused; a port forward of the other device was stopped with this one's.
-  Now the other device keeps its runner, its forward and its records, with
-  `--take-over` and `--include-unrecorded` too. The port is not asked then: the
-  result is exit 0 with `verified: false` and `after.answers: null`, and `why`
-  names the other device. `smix capsule down`, `smix cleanup`,
-  `smix lease reconcile` and the MCP tool `smix_release` stop their own device's
-  runner in the same way, and `smix_release` gives its device back where it kept
-  it. `smix runner cycle --device` on such a port cycles nothing and names both
-  ways out.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;
@@ -2154,6 +2142,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   closes its output is no longer killed at once: it runs until it exits or
   the run stops. The run stops each log program and waits for it to end
   before it closes the runner session.
+- **`smix runner down --device` stops that device's runner also when another
+  device is recorded on the same port.** It was refused with `the ledger has 2
+  running runners on one port`, and the command that message advised was the one
+  just refused; a port forward of the other device was stopped with this one's.
+  Now the other device keeps its runner, its forward and its records, with
+  `--take-over` and `--include-unrecorded` too. The port is not asked then: the
+  result is exit 0 with `verified: false` and `after.answers: null`, and `why`
+  names the other device. `smix capsule down`, `smix cleanup`,
+  `smix lease reconcile` and the MCP tool `smix_release` stop their own device's
+  runner in the same way, and `smix_release` gives its device back where it kept
+  it. `smix runner cycle --device` on such a port cycles nothing and names both
+  ways out.
 - **`smix run --parallel` and `--nodes` dropped `--app-log` and
   `--log-file` without a word**, for every kind of device, so
   `expect: signal` read no log at all. With `--parallel` each device's
