@@ -2227,7 +2227,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   device shut down a simulator smix had booted. They now drop it. A runner and a
   supervisor that were both recorded before stay recorded while either of them
   runs, and an Android runner always does; when that runner has ended, the next
-  command that takes the device shuts it down as before.
+  command that takes the device still shuts down a device smix booted.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger
