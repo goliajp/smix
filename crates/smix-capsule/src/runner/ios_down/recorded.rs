@@ -1,5 +1,4 @@
 use super::*;
-use smix_lease::Resource;
 
 pub(crate) fn down_recorded_with_stop(
     named: Named<'_>,

@@ -6,7 +6,7 @@ use crate::runner::build_record;
 use crate::runner_state::{RecordedRunner, runner_rows};
 use smix_lease::holder::identify_checked;
 use smix_lease::store::{self, LeaseDir, proc_row};
-use smix_lease::{Lease, Resource};
+use smix_lease::{Lease, ProcIdentity, Resource};
 
 mod forward_stop;
 mod on_port;
@@ -25,7 +25,7 @@ pub(crate) fn record_forward_lease(
     udid: &str,
     port: u16,
     pid: u32,
-) -> Result<smix_lease::ProcIdentity, String> {
+) -> Result<ProcIdentity, String> {
     let proc = proc_row(pid, identify_checked(pid))?;
     let row = Resource::PortForward {
         local_port: port,
@@ -75,7 +75,7 @@ fn add_supervisor(leases: &LeaseDir, udid: &str, pid: u32) -> Result<(), String>
 pub(crate) fn record_this_supervisor(
     leases: &LeaseDir,
     udid: &str,
-    holder: &smix_lease::ProcIdentity,
+    holder: &ProcIdentity,
 ) -> Result<(), String> {
     let pid = std::process::id();
     let ends = "so it ends: the runner is up and nothing watches it";
@@ -99,7 +99,7 @@ fn put_back(
     leases: &LeaseDir,
     udid: &str,
     pid: u32,
-    holder: &smix_lease::ProcIdentity,
+    holder: &ProcIdentity,
 ) -> Result<(), store::LeaseError> {
     let Some(mut lease) = store::read(leases, udid)?.filter(|l| l.holder.pid == pid) else {
         return Ok(());
@@ -129,7 +129,8 @@ fn end_started(child: &mut std::process::Child) -> Result<(), String> {
         .map_err(|e| format!("pid {} could not be stopped: {e}", child.id()))
 }
 
-/// Record the runner in the device's lease ledger.
+/// Record the runner in the device's lease ledger, and give back the
+/// process the row names.
 ///
 /// `smix runner up` returns as soon as the runner is healthy, so the
 /// process that wrote this row is gone within seconds while the
@@ -149,7 +150,7 @@ pub(crate) fn record_runner_lease(
     bundle: Option<&str>,
     log: &std::path::Path,
     target: crate::runner::RunnerTarget<'_>,
-) -> Result<(), String> {
+) -> Result<ProcIdentity, String> {
     let proc = proc_row(pid, identify_checked(pid))?;
     // how a phone's runner was signed, before the row a rebuild starts from:
     // in a file of its own, the ledger's kinds being what every smix here reads
@@ -169,12 +170,13 @@ pub(crate) fn record_runner_lease(
         udid,
         Resource::Runner {
             port,
-            proc,
+            proc: proc.clone(),
             bundle: bundle.map(str::to_string),
             log: Some(log.display().to_string()),
         },
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    Ok(proc)
 }
 
 /// The port forward `udid`'s ledger records: the host port it listens on
@@ -182,7 +184,7 @@ pub(crate) fn record_runner_lease(
 pub fn recorded_forward(
     leases: &LeaseDir,
     udid: &str,
-) -> Result<Option<(u16, smix_lease::ProcIdentity)>, String> {
+) -> Result<Option<(u16, ProcIdentity)>, String> {
     let lease = store::read(leases, udid).map_err(|e| e.to_string())?;
     Ok(match lease.as_ref().and_then(first_forward) {
         Some(Resource::PortForward {
@@ -194,10 +196,7 @@ pub fn recorded_forward(
 
 /// Every device whose ledger records a port forward on host port `port`,
 /// with the process its row names.
-pub fn forwards_on(
-    leases: &LeaseDir,
-    port: u16,
-) -> Result<Vec<(String, smix_lease::ProcIdentity)>, String> {
+pub fn forwards_on(leases: &LeaseDir, port: u16) -> Result<Vec<(String, ProcIdentity)>, String> {
     Ok(forward_entries_on(leases, port)?
         .into_iter()
         .filter_map(|entry| match entry.row {
@@ -253,6 +252,16 @@ pub(crate) fn forward_entry_of(
         lease,
         row,
     }))
+}
+
+/// Whether two rows name one process. A start time that could not be read is
+/// no answer, so a pid alone never says yes.
+pub(crate) fn same_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
+    (a.pid, &a.started_at) == (b.pid, &b.started_at) && !a.started_at.is_empty()
+}
+
+pub(crate) fn pid_and_start(proc: &ProcIdentity) -> String {
+    format!("pid {}, started {}", proc.pid, proc.started_at)
 }
 
 pub(crate) fn same_lease(expected: &Lease, current: &Lease) -> bool {

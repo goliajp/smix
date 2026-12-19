@@ -16,8 +16,7 @@ pub enum AlreadyServing {
     Recover {
         /// Why recovery is happening, in the runner's own words.
         because: String,
-        /// The record the decision was made about, so the recovery acts
-        /// on that runner rather than reading the ledger a second time.
+        /// The record the decision was made about.
         runner: Box<RunnerState>,
     },
     /// Say no, out loud, and name what resolves it.

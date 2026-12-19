@@ -1,7 +1,7 @@
 use super::*;
 use crate::holder_gate::{ios_forward_entries_gate, ios_forwards_on, ios_recorded_on};
-use crate::runner_rows::{ForwardEntry, same_runner_lease, stop_forward_rows};
-use crate::runner_state::RecordedRunner;
+use crate::runner_rows::{ForwardEntry, same_process, same_runner_lease, stop_forward_rows};
+use crate::runner_state::{RecordedRunner, runner_rows};
 pub(crate) use named::Named;
 use named::rows_of;
 pub use named::{Stopped, down_bound, down_device, down_unrecorded};
@@ -9,8 +9,8 @@ use port::{PortProbes, finish_port};
 pub(crate) use recorded::down_recorded_with_stop;
 use recorded::stop_recorded_runner;
 use smix_adb::wait::Deadline;
-use smix_lease::ProcIdentity;
 use smix_lease::store;
+use smix_lease::{ProcIdentity, Resource};
 
 mod named;
 mod port;
@@ -62,6 +62,19 @@ pub(super) fn down_with(named: Named<'_>, consent: bool, take_over: bool) -> Res
         &mut PortProbes::live(&mut signal),
     )
     .map(|_| ())
+}
+
+/// The teardown of a cycle: `launcher` as `udid`'s runner, whoever drives the
+/// device, or nothing when the ledger names another process by now.
+pub(super) fn down_launcher(
+    leases: &store::LeaseDir,
+    udid: &str,
+    launcher: &ProcIdentity,
+) -> Result<(), DownError> {
+    let named = Named::Launcher { udid, launcher };
+    let mut send = signal;
+    let mut probes = PortProbes::live(&mut send);
+    down_impl(leases, named, false, true, None, &mut probes).map(|_| ())
 }
 
 /// Tear down the recorded targets on `port`, consulting the caller for
@@ -182,8 +195,17 @@ impl DownTargets<'_> {
                 format!("cannot recheck the runner on {udid}: {e}"),
             )
         })?;
-        if current.is_some_and(|current| same_runner_lease(&original.lease, &current)) {
+        if current
+            .as_ref()
+            .is_some_and(|current| same_runner_lease(&original.lease, current))
+        {
             return Ok(());
+        }
+        if let Some([Some(Resource::Runner { proc, .. }), _]) = current.as_ref().map(runner_rows)
+            && !same_process(&original.proc, proc)
+        {
+            let why = named::replaced(udid, &original.proc, proc);
+            return Err(DownError::refused(Some(udid), why));
         }
         Err(DownError::refused(
             Some(udid),
@@ -304,7 +326,6 @@ mod tests {
     mod refusals;
     mod two_live_rows;
     use smix_lease::store::{LeaseDir, add_resource, read, set_holder};
-    use smix_lease::{ProcIdentity, Resource};
     use std::cell::Cell;
 
     const PORT: u16 = 22095;
@@ -442,12 +463,13 @@ mod tests {
             targets
                 .authorize_runner(&original)
                 .expect("the original can be stopped");
-            assert!(
-                matches!(
-                    targets.authorize_runner(&original),
-                    Err(DownError::Refused { .. })
-                ),
-                "the next step accepted the changed {changed}"
+            let Err(DownError::Refused { why, .. }) = targets.authorize_runner(&original) else {
+                panic!("the next step accepted the changed {changed}");
+            };
+            assert_eq!(
+                why.contains("by now (pid 0, started replacement)"),
+                changed == "runner",
+                "{why}"
             );
             assert_eq!(checks.get(), 2);
             let replaced = read(&leases, UDID)
