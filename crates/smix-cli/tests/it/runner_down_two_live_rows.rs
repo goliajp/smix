@@ -248,6 +248,23 @@ fn a_device_with_no_record_and_a_port_of_another_s_stops_nothing() {
     assert_eq!(rows_of(&m, B), 1, "{said}");
 }
 
+// red when a device with no record is taken down by what its port records
+#[test]
+fn a_device_with_no_record_leaves_the_dead_row_of_another_on_the_port() {
+    let (m, port) = a_workspace("two-rows-dead");
+    registered(&m);
+    let mut b = StandIn::called("xcodebuild-b", &m);
+    runner_on(&m, B, port.port(), &b.proc);
+    b.child.kill().expect("B's process ends");
+    b.child.wait().expect("and is gone");
+
+    let port_text = port.to_string();
+    let mut args = vec!["runner", "down", "--device", "sim-a", "--runner-port"];
+    args.extend([port_text.as_str(), "--include-unrecorded"]);
+    let said = text(&ran(&m, &args));
+    assert_eq!(rows_of(&m, B), 1, "{said}");
+}
+
 // red when the refusal for a port two runners are on names no way out
 #[test]
 fn a_port_two_runners_are_on_is_refused_with_the_command_for_each() {
@@ -311,7 +328,8 @@ fn a_cycle_by_device_sends_nothing_to_a_port_another_runner_is_recorded_on() {
     let sentence = format!(
         "port {port} is also recorded for {B}'s runner (pid {}), so what answers there may not \
          be {A}'s runner — nothing was cycled. `smix runner down --device {A}` stops {A}'s, and \
-         `smix runner up --device {A} --runner-port <port>` starts it on a free port. {A}'s own \
+         `smix runner up --device {A} --app <bundle-id> --runner-port <port>` starts it on a \
+         free port. {A}'s own \
          runner was left as it is.",
         b.proc.pid
     );

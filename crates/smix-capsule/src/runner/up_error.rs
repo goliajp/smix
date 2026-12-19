@@ -112,7 +112,7 @@ pub enum CycleError {
     /// No runner is recorded for the device.
     #[error(
         "no runner is recorded for {0}, so there is none to cycle. \
-         `smix runner up --device {0}` starts one."
+         `smix runner up --device {0} --app <bundle-id>` starts one."
     )]
     DeviceNotRecorded(String),
     /// Another device is, or may be, recorded on the runner's port, so what

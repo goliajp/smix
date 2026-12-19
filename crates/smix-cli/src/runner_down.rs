@@ -246,13 +246,12 @@ pub(crate) async fn run(
         (Some(udid), Some(Recorded::Runner(_) | Recorded::ForwardOnly(_))) => {
             smix_capsule::runner::down_device(udid, include_unrecorded, take_over)
         }
-        (Some(_) | None, _) if take_over => {
-            smix_capsule::runner::down_taking_over(port, include_unrecorded)
-        }
-        (Some(_) | None, _) if include_unrecorded => {
-            smix_capsule::runner::down_including_unrecorded(port)
-        }
-        (Some(_) | None, _) => smix_capsule::runner::down(port),
+        // `ios_down_port` let a device with no row through for
+        // `--include-unrecorded` alone
+        (Some(udid), None) => smix_capsule::runner::down_unrecorded(udid, port),
+        (None, _) if take_over => smix_capsule::runner::down_taking_over(port, include_unrecorded),
+        (None, _) if include_unrecorded => smix_capsule::runner::down_including_unrecorded(port),
+        (None, _) => smix_capsule::runner::down(port),
     };
     match down {
         Ok(()) => {

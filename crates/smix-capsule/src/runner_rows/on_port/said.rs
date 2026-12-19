@@ -97,7 +97,7 @@ impl Beside {
         format!(
             "{clause} what answers there may not be {udid}'s runner — nothing was cycled. \
              `smix runner down --device {udid}` stops {udid}'s, and `smix runner up --device \
-             {udid} --runner-port <port>` starts it on a free port.{}",
+             {udid} --app <bundle-id> --runner-port <port>` starts it on a free port.{}",
             own_runner_left(leases, udid)
         )
     }

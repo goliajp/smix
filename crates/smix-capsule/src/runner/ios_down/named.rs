@@ -13,6 +13,10 @@ pub(crate) enum Named<'a> {
     Port(u16),
     /// The runner this device's own ledger records.
     Device(&'a str),
+    /// What answers on the port, for a device whose ledger has no row there.
+    /// Another device's row on that port, of a live process or a dead one,
+    /// is not this teardown's.
+    Unrecorded { udid: &'a str, port: u16 },
 }
 
 /// What a teardown ended, and whether its port was asked afterwards.
@@ -92,6 +96,17 @@ pub(super) fn rows_of(
                 forwards,
             });
         }
+        Named::Unrecorded { udid, port } => {
+            let on = live_on_port_except(leases, port, udid);
+            if let (None, Some(unread)) = (on.row(), on.first()) {
+                return Err(DownError::refused(Some(udid), unread.not_asked(port)));
+            }
+            return Ok(Rows {
+                port,
+                recorded: None,
+                forwards: Vec::new(),
+            });
+        }
         Named::Device(udid) => udid,
     };
     if let Some(recorded) = ios_recorded_for(leases, udid)? {
@@ -126,7 +141,9 @@ pub(super) fn rows_of(
 pub(super) fn beside(leases: &LeaseDir, named: Named<'_>, port: u16) -> Option<Beside> {
     match named {
         Named::Port(_) => None,
-        Named::Device(udid) => live_on_port_except(leases, port, udid).first(),
+        Named::Device(udid) | Named::Unrecorded { udid, .. } => {
+            live_on_port_except(leases, port, udid).first()
+        }
     }
 }
 
@@ -136,10 +153,17 @@ pub fn down_device(udid: &str, include_unrecorded: bool, take_over: bool) -> Res
     down_with(Named::Device(udid), include_unrecorded, take_over)
 }
 
+/// What answers on `port`, ended for a person who named `udid`, which has no
+/// row in any ledger, and said that an unrecorded runner may be ended. No
+/// other device's row is changed, also one whose process is gone.
+pub fn down_unrecorded(udid: &str, port: u16) -> Result<(), DownError> {
+    down_with(Named::Unrecorded { udid, port }, true, false)
+}
+
 /// The teardown of a caller that was given a device and a port together
 /// long before, a capsule's record or a bound session: the device's own rows
-/// where it has any. With none, the port is taken down as [`down`] does,
-/// unless it is another device's by now.
+/// where it has any. With none, the port is asked whether a runner answers
+/// there, unless it is another device's by now, and no row is changed.
 pub fn down_bound(leases: &LeaseDir, udid: &str, port: u16) -> Result<Stopped, DownError> {
     let has_row =
         ios_recorded_for(leases, udid)?.is_some() || ios_forward_of(leases, udid)?.is_some();
@@ -154,7 +178,7 @@ pub fn down_bound(leases: &LeaseDir, udid: &str, port: u16) -> Result<Stopped, D
         }
         return Ok(nothing);
     } else {
-        Named::Port(port)
+        Named::Unrecorded { udid, port }
     };
     let mut send = signal;
     let mut probes = PortProbes::live(&mut send);

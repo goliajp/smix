@@ -373,3 +373,33 @@ fn a_bound_device_is_taken_down_by_its_own_row_and_never_by_another_s_port() {
     assert_eq!(ended.port_not_asked(), None);
     assert!(!two.b.runs());
 }
+
+// red when a device with no row falls back to the rows on its port: a lone
+// row is found there without asking whether its process still runs
+#[test]
+fn a_device_with_no_row_leaves_the_dead_row_of_another_on_the_port() {
+    for row in [runner, forward] {
+        let mut two = Two::recorded(row);
+        smix_lease::store::remove(&two.leases, A).expect("A leaves the ledger");
+        two.b.child.kill().expect("B's process ends");
+        two.b.child.wait().expect("and is gone");
+
+        let ended = down_bound(&two.leases, A, two.port).expect("there is nothing of A's to stop");
+        assert_eq!((ended.runner, ended.port_not_asked()), (None, None));
+        assert_eq!(two.rows_of(B), [row(two.port, &two.b.proc)]);
+    }
+}
+
+#[test]
+fn a_device_with_no_row_ends_nothing_while_a_ledger_does_not_read() {
+    let two = Two::recorded(runner);
+    for gone in [A, B] {
+        smix_lease::store::remove(&two.leases, gone).expect("it leaves the ledger");
+    }
+    std::fs::write(two.leases.path().join("TWO-ROWS-C.json"), "{not json").expect("break a third");
+    let Err(DownError::Refused { device, why }) = down_bound(&two.leases, A, two.port) else {
+        panic!("a port somebody may be recorded on was asked");
+    };
+    assert_eq!(device.as_deref(), Some(A));
+    assert!(why.contains("TWO-ROWS-C"), "{why}");
+}

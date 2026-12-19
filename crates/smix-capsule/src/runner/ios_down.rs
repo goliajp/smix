@@ -4,7 +4,7 @@ use crate::runner_rows::{ForwardEntry, same_runner_lease, stop_forward_rows};
 use crate::runner_state::RecordedRunner;
 pub(crate) use named::Named;
 use named::rows_of;
-pub use named::{Stopped, down_bound, down_device};
+pub use named::{Stopped, down_bound, down_device, down_unrecorded};
 use port::{PortProbes, finish_port};
 pub(crate) use recorded::down_recorded_with_stop;
 use recorded::stop_recorded_runner;
