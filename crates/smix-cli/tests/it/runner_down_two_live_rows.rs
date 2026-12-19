@@ -382,3 +382,34 @@ fn a_cleanup_closes_the_runner_of_the_ledger_it_is_closing() {
         "{said}"
     );
 }
+
+/// Another session holds the other device, not the one being cleaned up: a
+/// port the two share does not make it a reason to leave this one.
+#[test]
+fn a_cleanup_is_not_stopped_by_a_scope_of_the_other_device_on_the_port() {
+    const TASK: &str = "two-rows-scoped-task";
+    let host = super::a_device_change_is_read_back::Host::new("two-rows-scope");
+    host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+    let (_, port) = a_workspace("two-rows-scope-port");
+    let m = &host.machine;
+    let gone = super::host_state_is_read_back::a_process_that_has_ended;
+    let b = StandIn::called("xcodebuild-b", m);
+    runner_on(m, SIMULATOR, port.port(), &gone());
+    runner_on(m, B, port.port(), &b.proc);
+    smix_lease::store::set_holder(&leases(m), SIMULATOR, gone()).expect("the holder is gone");
+    let at = "2026-01-01T00:00:00+00:00";
+    smix_lease::owners::note(&leases(m), SIMULATOR, "runner", TASK, at).expect("whose it is");
+    for scope in [
+        &["lease", "scope", "theirs", "--device", B][..],
+        &["lease", "acquire", "--scope", "theirs", "--holder", "them"],
+    ] {
+        let out = host.run(scope);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    }
+
+    let out = host.run(&["cleanup", "--owner", TASK]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(b.runs(), "{said}");
+    assert_eq!((rows_of(m, SIMULATOR), rows_of(m, B)), (0, 1), "{said}");
+}
