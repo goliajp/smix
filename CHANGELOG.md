@@ -2236,8 +2236,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runner cycle`, `smix runner up --force` and a supervisor could stop that one,
   and `smix runner down` did not find one whose record was dropped. A restart
   that finds another runner recorded in place of the one it has to stop now
-  leaves it alone, starts nothing, names its process and exits 1. A supervisor whose new runner is not
-  the recorded one any more stops the one it started, and ends.
+  leaves it alone, starts nothing, names its process and exits 1. A supervisor
+  whose new runner is not the recorded one any more stops the one it started,
+  and ends.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger

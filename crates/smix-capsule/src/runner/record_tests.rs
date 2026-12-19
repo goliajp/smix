@@ -206,3 +206,25 @@ fn a_bring_up_takes_back_no_row_that_cannot_be_told_to_be_its_own() {
         );
     }
 }
+
+#[test]
+fn a_bring_up_whose_row_is_gone_already_still_takes_its_build_record() {
+    const PHONE: &str = "00008999-000A11C0FFEE006E";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+    let mine = |pid| smix_lease::ProcIdentity {
+        pid,
+        started_at: "Sun Dec 20 10:00:00 2026".into(),
+        cmd: "xcodebuild test".into(),
+    };
+    let signed = build_record::Signed {
+        team: "ZZTEAM0002".into(),
+        bundle_prefix: None,
+    };
+    for (of, goes) in [(4242, true), (4343, false)] {
+        build_record::write_for(&leases, PHONE, &signed, &mine(of)).expect("a build");
+        crate::runner_rows::take_back_runner_row(&leases, PHONE, &mine(4242)).expect("asked");
+        let build = build_record::read(&leases, PHONE).expect("the record reads");
+        assert_eq!(build.is_none(), goes, "the build of {of}");
+    }
+}

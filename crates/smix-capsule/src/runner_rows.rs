@@ -342,14 +342,20 @@ pub(crate) fn take_back_runner_row(
         Resource::Runner { proc, .. } => same_process(proc, started),
         _ => false,
     };
+    let another = std::cell::Cell::new(false);
     let row = match store::retain_resources_if(
         ledger,
         udid,
-        |now| now.known_resources().any(own),
+        |now| {
+            let is = |row: &Resource| matches!(row, Resource::Runner { .. });
+            another.set(now.known_resources().any(|row| is(row) && !own(row)));
+            now.known_resources().any(own)
+        },
         |row| !own(row),
     ) {
-        Ok(false) => return Ok(()),
-        Ok(true) => Ok(()),
+        // the record can be that runner's, when it names none
+        Ok(false) if another.get() => return Ok(()),
+        Ok(_) => Ok(()),
         Err(e) => Err(format!(
             "the ledger still holds a runner row for {udid}: {e}"
         )),
