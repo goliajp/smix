@@ -3469,8 +3469,8 @@ When it tells accessibility about its bars through an
 `AccessibilityNodeProvider` (`ExploreByTouchHelper` is one), the probe
 reports each bar under the chart: its id, label, text, rectangle, whether
 it is selected and, for one that can be checked, whether it is checked.
-Address a bar by its id, short or in full (`bar-1` or
-`com.example:id/bar-1`).
+Address a bar by its short id, the one the tree shows: `bar-1` for
+`com.example:id/bar-1`.
 
 - It takes Android 14 (API 34). On Android 13 these elements are not in the
   probe's tree, and a command that reads the screen through the probe says so
