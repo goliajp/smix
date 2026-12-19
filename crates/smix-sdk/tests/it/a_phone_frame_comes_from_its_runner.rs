@@ -89,7 +89,11 @@ async fn a_phone_whose_runner_has_no_screenshot_route_is_told_to_bring_it_up_aga
     let failed = app.capture_bgra().await.expect_err("a 404 is no frame");
     let said = failed.to_prompt();
     assert!(said.contains("predates the /screenshot route"), "{said}");
-    assert!(said.contains("smix runner up"), "{said}");
+    let hint = failed.hint.expect("a hint");
+    assert!(
+        hint.ends_with(smix_driver::bring_up::REPLACE_RUNNER_IOS),
+        "{hint}"
+    );
 }
 
 #[tokio::test]

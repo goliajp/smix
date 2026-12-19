@@ -1000,7 +1000,8 @@ by an earlier smix does not have the route, and the step fails saying the
 runner answered that it has no `/scroll-screen` route, with the version the
 runner's `/health` reports beside this smix's. Bring it up again:
 `smix runner down --device <device>`, then
-`smix runner up --device <device> --app <bundle-id>`.
+`smix runner up --device <device> --app <bundle-id>` (with `--platform android`
+for an Android device that is not registered).
 
 What does not change:
 
@@ -1131,7 +1132,7 @@ and call the new `inputText`:
 | Version pairing | What the host reports |
 |---|---|
 | 27 host and an older runner that reports success | `verified: false` with a warning once per command or run, and `before` and `after` are null. The old runner ignores the tapped identity and continues to use its existing focus checks |
-| 27 host and an older Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint to bring the runner up again. The host does not use the old text keys |
+| 27 host and an older Android runner that reports `ok: false` with `status: "text_did_not_land"` | `DRIVER_ERROR` with cause `smix` and a hint with the commands that replace the runner. The host does not use the old text keys |
 | Older host and a 27 runner | The host sends no tapped identity. It reports success when the runner verifies the fill or cannot judge it. A mismatch or a clear that leaves text fails with `DRIVER_ERROR` and cause `smix` |
 
 ### A tap under the keyboard touches nothing
@@ -1307,7 +1308,8 @@ that start, stop or probe a runner keep their own answers, as in 26:
 `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner
 cycle`, `runner supervise`, `runner up`, `runner down`, `runner forward`. A script that treated 1
 from `tap` or `tree` as "start the runner and try again" tests for 6
-instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`.
+instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`
+(with `--platform android` for an Android device that is not registered).
 1 now means a runner answered and the command still did not do what was
 asked. That includes a runner that answered its `/health` check with a
 status that is not 2xx: the message is `runner /health returned status

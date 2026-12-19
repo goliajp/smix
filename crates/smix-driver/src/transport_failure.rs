@@ -1,5 +1,6 @@
 use crate::transport_cause::code_for_unavailable;
 use crate::*;
+use smix_runner_wire::bring_up::RUNNER_UP;
 
 /// The /tap, /double-tap and /long-press routes decode ONLY a plain
 /// literal `selector.text` — the Swift side has no resolver for id /
@@ -55,7 +56,12 @@ pub fn require_runner_resolvable_selector(
     }))
 }
 
-const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device> --app <bundle-id>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
+fn no_runner_on_the_port() -> String {
+    format!(
+        "start one with {RUNNER_UP}; if one is up on another port, set SMIX_RUNNER_PORT to \
+         that port"
+    )
+}
 
 /// What a transport error means to a caller, in one place.
 ///
@@ -64,10 +70,9 @@ const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <de
 /// which is the half a reader acts on.
 pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
     let (code, hint) = match &e {
-        RunnerTransportError::Unreachable { .. } => (
-            FailureCode::DriverError,
-            Some(NO_RUNNER_ON_THE_PORT.to_string()),
-        ),
+        RunnerTransportError::Unreachable { .. } => {
+            (FailureCode::DriverError, Some(no_runner_on_the_port()))
+        }
         // The runner could not snapshot the target app. When it said
         // why, that answer wins: it read `XCUIApplication.state` and
         // this side is guessing from a category string.
@@ -134,9 +139,8 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
                  earlier in this run, so it went away mid-flight — on Android the \
                  usual cause is the system killing the instrumentation under memory \
                  pressure (check `adb logcat` for `binderDied`, and the emulator's \
-                 RAM). Bring it back with `smix runner up --device <device> \
-                 --app <bundle-id>`; every step after this one will report the same \
-                 thing until you do."
+                 RAM). Bring it back with {RUNNER_UP}; every step after this one will \
+                 report the same thing until you do."
             )),
         ),
         // The runner took the request and no answer came in time. It was

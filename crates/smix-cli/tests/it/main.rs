@@ -191,6 +191,7 @@ mod runner_cycle_on_a_phone;
 mod runner_cycle_restarts_a_runner_that_cannot_soft_cycle;
 mod runner_down_asks_who_holds_it;
 mod runner_down_finds_a_port_forward;
+mod runner_down_on_an_unregistered_emulator;
 mod runner_down_says_closed_for_a_refused_port_only;
 mod runner_down_two_live_rows;
 mod runner_up_on_android_builds_and_brings_it_up;

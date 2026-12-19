@@ -247,3 +247,18 @@ fn a_miss_beside_several_elements_a_view_draws_is_still_a_miss() {
     let err = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect_err("miss");
     assert_eq!(err.code, FailureCode::TapMissed, "{}", err.message);
 }
+
+/// The place judges for both platforms, and what an older runner is
+/// replaced with is the pair that replaces it on either.
+#[test]
+fn a_runner_that_reported_nothing_is_replaced_by_stopping_it_first() {
+    let mut r = landed(Vec::new(), None);
+    r.complete = false;
+    let aim = aimed_from(TreeReader::Accessibility);
+    let err = landing_outcome(&field(), aim, &r).expect_err("nothing was reported");
+    let hint = err.hint.expect("a hint");
+    assert!(
+        hint.contains(smix_driver::bring_up::REPLACE_RUNNER),
+        "{hint}"
+    );
+}

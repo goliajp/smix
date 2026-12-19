@@ -128,12 +128,11 @@ pub fn landing_outcome(
                 describe_hit(&aimed)
             ),
             selector: Some(selector.clone()),
-            hint: Some(
+            hint: Some(format!(
                 "a runner older than the field that carries it answers this \
-                 way; `smix runner up --device <device> --app <bundle-id> --force` \
-                 rebuilds the runner from this smix"
-                    .into(),
-            ),
+                     way; {} brings up the one this smix ships",
+                smix_runner_wire::bring_up::REPLACE_RUNNER
+            )),
             ..FailureInit::caused_by(smix_error::Cause::Unknown)
         }));
     }

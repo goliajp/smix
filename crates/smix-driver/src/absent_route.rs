@@ -4,14 +4,20 @@
 use smix_runner_client::identity::{ANDROID_RUNNER_NAME, RunnerIdentity};
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError};
 
+use smix_runner_wire::bring_up;
 use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::traits::Platform;
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
 
-const BRING_UP: &str = "`smix runner down --device <device>`, then \
-     `smix runner up --device <device> --app <bundle-id>`";
+fn replace_runner(driving: Option<Platform>) -> &'static str {
+    match driving {
+        Some(Platform::Ios) => bring_up::REPLACE_RUNNER_IOS,
+        Some(Platform::Android) => bring_up::REPLACE_RUNNER_ANDROID,
+        None => bring_up::REPLACE_RUNNER,
+    }
+}
 
 /// The route `e` says the runner does not have; `None` for any other error.
 ///
@@ -62,10 +68,11 @@ pub(crate) enum Said {
     Read(RunnerIdentity),
 }
 
-fn causes_not_known(ours: &str) -> String {
+fn causes_not_known(driving: Option<Platform>, ours: &str) -> String {
+    let replace = replace_runner(driving);
     format!(
         "It may be a runner of another version than this smix {ours}: `smix status` \
-         shows what is up, and {BRING_UP} brings up the one this smix ships. Or it may be \
+         shows what is up, and {replace} brings up the one this smix ships. Or it may be \
          the other platform's runner on this port: name the device with `--device <device>`, \
          or pass `--platform ios` or `--platform android`."
     )
@@ -81,11 +88,11 @@ pub(crate) fn words(route: &str, driving: Option<Platform>, said: &Said, ours: &
     let known = match said {
         Said::NotAsked => format!(
             "What the runner is was not read here. {}",
-            causes_not_known(ours)
+            causes_not_known(driving, ours)
         ),
         Said::Unread(why) => format!(
             "Asking its `/health` what it is failed ({why}), so the cause is not known. {}",
-            causes_not_known(ours)
+            causes_not_known(driving, ours)
         ),
         Said::Read(id) if id.is_android() && driving == Some(Platform::Ios) => format!(
             "Its `/health` says it is the Android runner (`{ANDROID_RUNNER_NAME}`), and this \
@@ -99,14 +106,22 @@ pub(crate) fn words(route: &str, driving: Option<Platform>, said: &Said, ours: &
         ),
         Said::Read(RunnerIdentity { version: None, .. }) => format!(
             "Its `/health` gives no version, so the cause is not known. {}",
-            causes_not_known(ours)
+            causes_not_known(driving, ours)
         ),
-        Said::Read(RunnerIdentity {
-            version: Some(theirs),
-            ..
-        }) if theirs != ours => format!(
+        Said::Read(
+            id @ RunnerIdentity {
+                version: Some(theirs),
+                ..
+            },
+        ) if theirs != ours => format!(
             "Its `/health` says it is runner {theirs}; this smix is {ours}. Bring up the \
-             runner this smix ships: {BRING_UP}, and run the step again."
+             runner this smix ships: {}, and run the step again.",
+            // only the Android runner names itself
+            replace_runner(if id.is_android() {
+                Some(Platform::Android)
+            } else {
+                driving
+            })
         ),
         Said::Read(RunnerIdentity {
             version: Some(theirs),
@@ -226,11 +241,22 @@ mod tests {
 
     const OBSERVED: &str = "the runner answered that it has no `/scroll-screen` route: the answer \
         its server gives for a path, or a method on a path, that it does not serve.";
-    const NOT_KNOWN: &str = "It may be a runner of another version than this smix 27.0.0: \
-        `smix status` shows what is up, and `smix runner down --device <device>`, then \
-        `smix runner up --device <device> --app <bundle-id>` brings up the one this smix ships. \
-        Or it may be the other platform's runner on this port: name the device with `--device <device>`, or pass \
-        `--platform ios` or `--platform android`.";
+    const EITHER: &str = "`smix runner down --device <device>`, then `smix runner up --device \
+        <device> --app <bundle-id>` (with `--platform android` for an Android device that is not \
+        registered)";
+    const APPLE: &str = "`smix runner down --device <device>`, then `smix runner up --device \
+        <device> --app <bundle-id>`";
+    const ANDROID: &str = "`smix runner down --device <device>`, then `smix runner up --device \
+        <device> --platform android --app <bundle-id>`";
+
+    fn not_known(replace: &str) -> String {
+        format!(
+            "It may be a runner of another version than this smix 27.0.0: `smix status` shows \
+             what is up, and {replace} brings up the one this smix ships. Or it may be the other \
+             platform's runner on this port: name the device with `--device <device>`, or pass \
+             `--platform ios` or `--platform android`."
+        )
+    }
 
     /// The two runners' `/health` bodies, in the shapes their sources build.
     fn apple(version: &str) -> Said {
@@ -253,7 +279,10 @@ mod tests {
     fn what_was_not_asked_is_given_as_possibilities() {
         assert_eq!(
             told(None, &Said::NotAsked),
-            format!("{OBSERVED} What the runner is was not read here. {NOT_KNOWN}")
+            format!(
+                "{OBSERVED} What the runner is was not read here. {}",
+                not_known(EITHER)
+            )
         );
     }
 
@@ -264,7 +293,8 @@ mod tests {
             told(Some(Platform::Ios), &said),
             format!(
                 "{OBSERVED} Asking its `/health` what it is failed (runner /health returned \
-                 status 404: ), so the cause is not known. {NOT_KNOWN}"
+                 status 404: ), so the cause is not known. {}",
+                not_known(APPLE)
             )
         );
     }
@@ -305,7 +335,8 @@ mod tests {
             told(Some(Platform::Ios), &apple("unknown")),
             format!(
                 "{OBSERVED} Its `/health` gives no version, so the cause is not known. \
-                 {NOT_KNOWN}"
+                 {}",
+                not_known(APPLE)
             )
         );
     }
@@ -313,22 +344,22 @@ mod tests {
     #[test]
     fn a_runner_of_another_version_is_given_both_versions() {
         let mut checked = 0;
-        for (driving, said) in [
-            (Platform::Ios, apple("26.16.0")),
-            (Platform::Android, android("26.16.0")),
+        for (driving, said, replace) in [
+            (Some(Platform::Ios), apple("26.16.0"), APPLE),
+            (Some(Platform::Android), android("26.16.0"), ANDROID),
+            (None, apple("26.16.0"), EITHER),
+            (None, android("26.16.0"), ANDROID),
         ] {
             assert_eq!(
-                told(Some(driving), &said),
+                told(driving, &said),
                 format!(
                     "{OBSERVED} Its `/health` says it is runner 26.16.0; this smix is 27.0.0. \
-                     Bring up the runner this smix ships: `smix runner down --device <device>`, \
-                     then `smix runner up --device <device> --app <bundle-id>`, and run the \
-                     step again."
+                     Bring up the runner this smix ships: {replace}, and run the step again."
                 )
             );
             checked += 1;
         }
-        assert_eq!(checked, 2);
+        assert_eq!(checked, 4);
     }
 
     #[test]

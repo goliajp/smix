@@ -234,8 +234,14 @@ impl App {
         port: u16,
         named: Option<&str>,
         authority: &smix_driver::port_owner::Authority,
+        platform: smix_driver::Platform,
     ) -> Result<(), ExpectationFailure> {
         use smix_driver::port_owner::Verdict;
+        use smix_driver::{Platform, bring_up};
+        let (decides, up) = match platform {
+            Platform::Ios => ("The process on the port", bring_up::RUNNER_UP_IOS),
+            Platform::Android => ("`adb forward --list`", bring_up::RUNNER_UP_ANDROID),
+        };
         match smix_driver::port_owner::decide(port, named, authority) {
             Verdict::Proceed { unchecked, .. } => {
                 if let Some(said) = unchecked {
@@ -246,13 +252,11 @@ impl App {
             Verdict::Refuse { reason } => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("refusing to drive port {port}: {reason}"),
-                hint: Some(
-                    "`adb forward --list` (Android) or the process on the port (iOS) \
-                     decides which device a port reaches. Pass the --runner-port that \
-                     belongs to the device you named, or bring one up with \
-                     `smix runner up --device <device> --app <bundle-id>`."
-                        .into(),
-                ),
+                hint: Some(format!(
+                    "{decides} decides which device a port reaches. Pass the \
+                         --runner-port that belongs to the device you named, or bring one up \
+                         with {up}."
+                )),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })),
         }
@@ -264,7 +268,12 @@ impl App {
         port: u16,
         named_device: Option<&str>,
     ) -> Result<Self, ExpectationFailure> {
-        Self::check_port_owner(port, named_device, &smix_driver::port_owner::ask_ios(port))?;
+        Self::check_port_owner(
+            port,
+            named_device,
+            &smix_driver::port_owner::ask_ios(port),
+            smix_driver::Platform::Ios,
+        )?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {
             smix_driver::runner_call_failure(
@@ -327,6 +336,7 @@ impl App {
             port,
             named_device,
             &smix_driver::port_owner::ask_android(port),
+            smix_driver::Platform::Android,
         )?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {

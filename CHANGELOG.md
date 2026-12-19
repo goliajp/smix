@@ -816,8 +816,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   differ (``Its `/health` says it is runner 26.16.0; this smix is
   27.0.0``, and `smix runner down --device <device>`, then
   `smix runner up --device <device> --app <bundle-id>` brings up the one
-  this smix ships); that it is the Android runner being driven as an Apple device, with `--device <serial>`
-  or `--platform android` to say so; that its `/health` does not name it
+  this smix ships, with `--platform android` on an Android device); that it
+  is the Android runner being driven as an Apple device, with
+  `--device <serial>` or `--platform android` to say so; that its `/health` does not name it
   the Android runner while it is being driven as an Android device, with
   `--device <udid>` or `--platform ios` if the port is an Apple runner's;
   that the versions are the same and this runner build does not serve the
@@ -1035,7 +1036,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   of delete keys goes out only while the field still holds the focus,
   and a clear that lost it answers `focus_left` and sends nothing more.
   A runner older than this smix that answers `tappedNotSeen` and goes on
-  is read as not verified, and the reason says to bring it up again.
+  is read as not verified, and the reason gives the commands that replace it.
+- **A hint about a runner older than this smix gives the two commands that
+  replace it.** On iOS `smix runner up`, with `--force` or without, keeps a
+  runner that answers for the same device and app, whatever its version, so
+  the hint is `smix runner down --device <device>` and then `smix runner up`,
+  on both platforms. Where the platform is known the command is the one for
+  it; elsewhere it says `--platform android` is for an Android device that is
+  not registered. For the library crates: `smix_runner_wire::bring_up` holds
+  the sentences, and `smix_driver` re-exports it.
 - **For the library crates: `HttpRunnerClient::input_text_at` and
   `clear_text_at` are gone.** They named a field by a point that no
   runner reads. Use `input_text_in` and `clear_text_in`, which name it by

@@ -104,7 +104,8 @@ fn set_was_done(asked: Method, answered: Option<&str>) -> Result<(), RunnerTrans
             detail: format!(
                 "asked to set the text, it answered method {other:?}, not \"setText\": a \
                  runner that predates `method` ignores it and types the text through the \
-                 keyboard instead. Bring the runner up from this smix and set it again"
+                 keyboard instead. Bring up the runner this smix ships: {}, and set it again",
+                smix_runner_wire::bring_up::REPLACE_RUNNER_ANDROID
             ),
         }),
     }
@@ -306,6 +307,8 @@ mod tests {
         assert!(set_was_done(Method::Type, Some("setText")).is_ok());
         let old = set_was_done(Method::SetText, None).unwrap_err().to_string();
         assert!(old.contains("predates"), "{old}");
+        let replace = smix_runner_wire::bring_up::REPLACE_RUNNER_ANDROID;
+        assert!(old.contains(replace), "{old}");
         assert!(set_was_done(Method::SetText, Some("type")).is_err());
     }
 

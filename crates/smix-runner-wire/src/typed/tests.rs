@@ -199,7 +199,14 @@ fn a_reading_from_an_older_runner_has_no_lengths_and_warns() {
     let older = TypedRead::older_runner();
     assert_eq!(older.read_outcome(), ReadOutcome::Unread);
     assert_eq!((older.before(), older.after()), (None, None));
-    assert!(older.warning().unwrap().contains("smix runner up"));
+    let warning = older.warning().unwrap();
+    assert!(
+        warning.ends_with(&format!(
+            "replace it with {}",
+            crate::bring_up::REPLACE_RUNNER
+        )),
+        "{warning}"
+    );
     let json = serde_json::to_value(&older).unwrap();
     assert_eq!(json["before"], serde_json::Value::Null);
 }

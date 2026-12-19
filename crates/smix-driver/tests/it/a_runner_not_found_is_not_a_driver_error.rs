@@ -93,7 +93,8 @@ fn a_route_the_runner_does_not_have_is_said_whole_and_no_cause_asserted() {
                      What the runner is was not read here. It may be a runner of another \
                      version than this smix {ours}: `smix status` shows what is up, and \
                      `smix runner down --device <device>`, then `smix runner up --device \
-                     <device> --app <bundle-id>` brings up the one this smix ships. Or it may be the other \
+                     <device> --app <bundle-id>` (with `--platform android` for an Android device that is not registered) \
+                     brings up the one this smix ships. Or it may be the other \
                      platform's runner on this port: name the device with `--device <device>`, \
                      or pass `--platform ios` or `--platform android`."
                 )

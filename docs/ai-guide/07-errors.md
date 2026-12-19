@@ -321,8 +321,10 @@ pass).
 
 A different failure, `DRIVER_ERROR` saying *the runner reported nothing
 about what it was delivered to*, is not a miss: it is a runner older than
-the field that carries that list. `smix runner up --device <device> --app
-<bundle-id> --force` rebuilds it.
+the field that carries that list. `smix runner down --device <device>`, then
+`smix runner up --device <device> --app <bundle-id>` (with `--platform android`
+for an Android device that is not registered) brings up the one this smix
+ships.
 
 **Fixes**:
 - Wait for the screen before tapping (`extendedWaitUntil`, or
@@ -383,7 +385,8 @@ point, which is why it has its own code.
 
 **Common subtypes**:
 - `runner unreachable`: runner crashed or wrong port — re-run `smix runner up
-  --device <device> --app <bundle-id>`.
+  --device <device> --app <bundle-id>` (with `--platform android` for an
+  Android device that is not registered).
   A command given `--device` ends the error with the whole command for that
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
@@ -738,7 +741,8 @@ On Android the usual cause is the system killing the instrumentation
 under memory pressure — `adb logcat` shows `binderDied` around the time
 the flow stopped, and the emulator's RAM is the thing to raise.
 
-**Fix**: `smix runner up --device <device> --app <bundle-id>`. Every step
+**Fix**: `smix runner up --device <device> --app <bundle-id>` (with
+`--platform android` for an Android device that is not registered). Every step
 after this one reports the same thing until you do, so the first occurrence
 is the one to read.
 
@@ -825,13 +829,11 @@ this answer fail at once, not at their timeout.
 - ``Its `/health` says it is runner X; this smix is Y`` — the runner was
   brought up by another smix. A flow's bare `scroll` meets this first:
   since 27 it goes out on `/scroll-screen`, which a runner brought up
-  before 27 does not have. **Fix**: bring up the runner this smix ships,
-  then run the step again:
-
-  ```bash
-  smix runner down --device <device>
-  smix runner up --device <device> --app <bundle-id>
-  ```
+  before 27 does not have. **Fix**: bring up the runner this smix ships:
+  `smix runner down --device <device>`, then
+  `smix runner up --device <device> --app <bundle-id>` (with
+  `--platform android` for an Android device that is not registered), and run
+  the step again.
 
 - ``Its `/health` says it is the Android runner (`smix-android-runner`),
   and this command is driving it as an Apple device`` — the port is an

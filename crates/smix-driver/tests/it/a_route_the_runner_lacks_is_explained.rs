@@ -303,11 +303,17 @@ async fn a_runner_of_another_version_is_given_both_versions_on_both_platforms() 
             .expect_err("the runner has no such route");
         assert_eq!(failure.code, FailureCode::DriverError);
         let hint = failure.hint.as_deref().expect("a hint");
+        let on = if platform == "ios" {
+            ""
+        } else {
+            " --platform android"
+        };
         assert!(
             hint.ends_with(&format!(
                 "Its `/health` says it is runner 26.16.0; this smix is {OURS}. Bring up the \
                  runner this smix ships: `smix runner down --device <device>`, then \
-                 `smix runner up --device <device> --app <bundle-id>`, and run the step again."
+                 `smix runner up --device <device>{on} --app <bundle-id>`, and run the step \
+                 again."
             )),
             "{platform}: {hint}"
         );

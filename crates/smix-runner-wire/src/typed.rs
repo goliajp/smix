@@ -74,9 +74,15 @@ const STILL_CHANGING: &str = "still_changing";
 /// Why a reading is unread when the keys went out and the focus was not seen in what was tapped.
 pub const FOCUS_NOT_JUDGED: &str = "focus_not_judged";
 const OLDER_WHY: &str = "the runner did not say what the field read: it is older than this smix";
-const OLDER_WARNING: &str = "the runner on this port is older than this smix and reads no field back: \
-                             bring it up again with `smix runner up --device <device> \
-                             --app <bundle-id>`";
+
+/// What a reading says beside an older runner's answer.
+fn older_warning() -> String {
+    format!(
+        "the runner on this port is older than this smix and reads no field back: replace it \
+         with {}",
+        crate::bring_up::REPLACE_RUNNER
+    )
+}
 
 impl TypedRead {
     fn blank(outcome: ReadOutcome) -> Self {
@@ -220,7 +226,7 @@ impl TypedRead {
             }
         };
         self.warning = if self.older_runner {
-            Some(OLDER_WARNING.to_string())
+            Some(older_warning())
         } else {
             match self.read_outcome {
                 ReadOutcome::Matched => focus,

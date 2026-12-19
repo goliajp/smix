@@ -1,7 +1,7 @@
 //! `smix tree`: read the runner's tree and print it.
 
 use crate::act::ActError;
-use smix_driver::SimctlDriver;
+use smix_driver::{SimctlDriver, bring_up};
 
 /// `smix tree [--json]` — print the runner's current accessibility tree.
 /// `--json` emits the wire-format JSON (large — typically 100KB+ for a
@@ -89,15 +89,22 @@ async fn units_per_point(
         {
             Ok(1.0)
         }
-        Err(e) => Err(ActError::transport_saying(
-            &e,
-            format!(
-                "/display: {e} — the tree's bounds are in pixels and this runner does not \
-                 say its density; `smix runner up --device <device> --app <bundle-id> --force` \
-                 installs a runner that does"
-            ),
-        )),
+        Err(e) => Err(ActError::transport_saying(&e, no_density(&e, ios))),
     }
+}
+
+/// A runner that is not known to be Android's was only taken for an Apple
+/// one, so there the command says when it needs the platform.
+fn no_density(e: &smix_runner_client::RunnerTransportError, ios: bool) -> String {
+    let replace = if ios {
+        bring_up::REPLACE_RUNNER
+    } else {
+        bring_up::REPLACE_RUNNER_ANDROID
+    };
+    format!(
+        "/display: {e} — the tree's bounds are in pixels and this runner does not say its \
+         density; {replace} brings up a runner that does"
+    )
 }
 
 /// Drop the keys under every keyboard, recording how many there were.
@@ -155,5 +162,25 @@ pub(crate) fn print_tree_outline(node: &smix_screen::A11yNode, depth: usize) {
     println!("{}", outline_line(node, depth));
     for child in &node.children {
         print_tree_outline(child, depth + 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_runner_with_no_density_is_replaced_by_the_command_for_its_platform() {
+        let e = smix_runner_client::RunnerTransportError::NonSuccessStatus {
+            endpoint: "/display".into(),
+            status: 501,
+            body: r#"{"error":"not_implemented"}"#.into(),
+        };
+        let said = no_density(&e, false);
+        let android = "`smix runner down --device <device>`, then `smix runner up --device \
+                       <device> --platform android --app <bundle-id>` brings up a runner that does";
+        assert!(said.ends_with(android), "{said}");
+        let said = no_density(&e, true);
+        assert!(said.contains(bring_up::REPLACE_RUNNER), "{said}");
     }
 }

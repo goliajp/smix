@@ -23,8 +23,13 @@ const TEXT_DID_NOT_LAND: &str = "text_did_not_land";
 const FIELD_NOT_EMPTY: &str = "field_not_empty";
 pub(crate) const FOCUS_MOVED: &str = "focus_moved";
 const STILL_CHANGING: &str = "still_changing";
-const OLDER_RUNNER_HINT: &str = "the runner on this port is older than this smix: bring it up \
-     again with `smix runner up --device <device> --app <bundle-id>`";
+
+fn older_runner_hint() -> String {
+    format!(
+        "the runner on this port is older than this smix: replace it with {}",
+        smix_runner_wire::bring_up::REPLACE_RUNNER
+    )
+}
 
 /// What a reading is, before the focus note is applied to it.
 enum Judged {
@@ -32,7 +37,7 @@ enum Judged {
     Differs(TypedRead),
     Stopped(TypedRead),
     NotEmpty(TypedRead),
-    Refused(RunnerTransportError, Option<&'static str>),
+    Refused(RunnerTransportError, Option<String>),
 }
 
 /// What an answer says of the focus, put on every reading made of it.
@@ -84,7 +89,7 @@ impl Focus {
         let mut why = "the keys may have been sent".to_string();
         if self.older {
             why.push_str("; ");
-            why.push_str(OLDER_RUNNER_HINT);
+            why.push_str(&older_runner_hint());
         }
         let facts = TypedFacts {
             after: None,
@@ -152,9 +157,7 @@ pub(crate) fn read_of(
         }
         Judged::Refused(e, hint) => {
             let mut failure = crate::transport_to_failure(e);
-            if let Some(hint) = hint {
-                failure.hint = Some(hint.to_string());
-            }
+            failure.hint = hint.or(failure.hint);
             Err(failure)
         }
     }
@@ -190,7 +193,7 @@ fn judge(route: &str, answer: TypedAnswer, ask: &TypedAsk) -> Judged {
         (None, None) if answer.ok != Some(false) => Judged::Stands(TypedRead::older_runner()),
         (None, None) if answer.ok == Some(false) => Judged::Refused(
             RunnerTransportError::refused(route),
-            Some(OLDER_RUNNER_HINT),
+            Some(older_runner_hint()),
         ),
         // the focus refusal (`focus_not_in_target`) is mapped by the drivers
         // before this, with the screen; given here it is still never a
