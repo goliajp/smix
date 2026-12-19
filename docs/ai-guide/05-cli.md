@@ -243,7 +243,9 @@ and `sim notification tap` on Android (the resumed app), `runner down` on
 Android (the runner's process), `sim
 accessibility` that changed a switch (what an app reads, while it differs
 from the setting) and `sim orientation` on an iPhone or iPad that does not
-fold (the orientation the runner reads).
+fold (the orientation the runner reads). `sim terminate --signal KILL`
+reads again too, for up to 15 s with 0.2 s between two reads, until the
+process is gone and has its exit record; without them it fails.
 
 Three of them read a state the device can take back after it was read: an
 app that is listed as running and has crashed a moment later, an app that
@@ -466,7 +468,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim install` | **Android**: `pm list packages -f`, read once before the install and once after, shows exactly one package in a new place (every install, a reinstall of the same file included, gives the package a new directory). No package moved, several moved, or a list that was not read is false with that reason. **iOS simulator**: the bundle id in the app's `Info.plist` has an app container on the simulator | `after.app`: the package or bundle id the device now lists |
 | `sim uninstall` | the simulator has no app container for the bundle id; `pm list packages` on Android no longer lists the package | — |
 | `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app at every look for 0.5 s (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
-| `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
+| `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true. **`--signal KILL`**: each pid the signal was sent to is gone and the system's exit record of it says reason 2 with status 9, read for up to 15 s; anything else fails the command (exit 1) | `--signal KILL`: `after.exits`, one `{ "pid", "reason", "reasonName", "status", "importance", "inFront" }` for each pid, and `signalled` beside the result's own fields: the pids the signal was sent to |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. The command waits up to `--timeout-ms` (5 s by default) for the specified app's delivery. A same-title banner alone fails without a touch at the deadline, even if the banner disappears | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
@@ -699,6 +701,7 @@ shape every command's failure has, with `cause: "flow"` and `code:
 | `sim boot` | `--cold`, `--window`, `--unlock-pin` | a simulator |
 | `sim launch` | `--child-env` | anything but a simulator |
 | `sim terminate` | `--reclaim` | an Android phone |
+| `sim terminate` | `--signal` | a simulator, an Android phone |
 | `sim locale` | `--reboot` | an emulator |
 | `run` | `--app-log` | a physical iPhone or iPad |
 | `run` | `--log-file` | a path that is there and is not a regular file: a fifo, a directory, a socket, a device |
@@ -1059,6 +1062,7 @@ smix sim screenshot --device <ALIAS|UDID> <out.png>   # simulator → simctl, An
 smix sim posture --device <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator only (iPhone Duo); no window, no permission; returns once the posture's screen is lit, or after 15 s without it as "not verified", exit 0; open and half-open light the same screen, so on a simulator already unfolded the posture is sent and not read back
 smix sim launch --device <ALIAS|UDID> --app <bundle-id>   # every kind; --child-env is a simulator facility and is refused elsewhere
 smix sim terminate --device <ALIAS|UDID> --app <bundle-id>   # every kind but a physical iPhone (devicectl stops by pid, not by bundle id)
+smix sim terminate --device <ALIAS|SERIAL> --app <package> --signal KILL   # Android emulator with a root shell only; SIGKILL to the app's main process, in front or not, and the exit record the system made of it is printed (see below)
 smix sim install --device <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinstalling stops the running copy of the app, and the command says so
 smix sim uninstall --device <ALIAS|UDID> --app <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
 smix sim clear-data --device <ALIAS|UDID|SERIAL> --app <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
@@ -1111,6 +1115,74 @@ install -r` and `simctl install` alike, and it does *not* touch the runner —
 installed: app-debug.apk on emulator-5554
   dev.smix.fixture was running and this reinstall stopped it — bring it back with `smix sim launch --device <device> --app dev.smix.fixture`
 ```
+
+### How an Android app was ended (`smix sim terminate`)
+
+An app can ask the system why it ended last time
+(`getHistoricalProcessExitReasons`), and the three ways of ending it are
+recorded differently (read on API 36.1):
+
+| command | recorded reason | status | app |
+|---|---|---|---|
+| `smix sim terminate --device <DEVICE> --app <PACKAGE>` | 10, user requested (force stop) | 0 | in front or not |
+| `… --reclaim` | 10, user requested (kill background) | 0 | in the background only |
+| `… --signal KILL` | 2, signaled | 9 | in front or not |
+
+`--signal KILL` is what an app's "the process was killed by the system"
+path needs:
+
+```bash
+smix sim terminate --device emulator-5554 --app com.example.app --signal KILL
+# killed: com.example.app on emulator-5554, pid 2577: reason 2 (SIGNALED), status 9, in front (importance 100)
+```
+
+- It prints what the system recorded for that pid, read back with `dumpsys
+  activity exit-info`, and exits 0 only for reason 2 with status 9. Another
+  reason, no record within 15 s, a process still running after 15 s, or a
+  record it cannot read exits 1 and says the signal was sent and what was
+  read.
+- "In front" is the system's word at the moment the app ended (importance
+  100). An app sent to the background keeps it for a moment.
+- An app that is not running is a failure, and nothing is sent.
+- It needs a root shell: an emulator image with Google APIs and without the
+  Play Store. Without one it is refused; it never falls back to another way
+  of ending the app.
+- A simulator and an Android phone are refused before anything is sent, as
+  a usage error (exit 2). On a simulator smix has not established a system
+  record of the signal to answer from. `sim terminate` does not work on a
+  physical iPhone at all, with the flag or without it (exit 1).
+- The signal goes to the app's main process. Its extra ones
+  (`<package>:name`) are not ended.
+- The system may start the app again at once, with a new pid; that is not a
+  failure.
+
+With `--json` the result has the record in `after.exits`, one for each pid,
+and the pids in `signalled`:
+
+```json
+{ "ok": true, "device": { "id": "emulator-5554", "kind": "emulator" },
+  "verb": "sim terminate", "before": null,
+  "after": { "exits": [ { "pid": 2577, "reason": 2, "reasonName": "SIGNALED",
+                          "status": 9, "importance": 100, "inFront": true } ] },
+  "verified": true, "why": null, "readOutcome": "matched", "lookedMs": 412,
+  "signalled": [2577] }
+```
+
+It has no `readOnce`: nothing undoes a record the system has made. A
+failure has the failure shape with `signalled` beside it: `[]` when no
+signal was sent, and otherwise the pids it was sent to before the command
+failed. The one exception is a `kill` adb did not come back from in time:
+its pid is not in `signalled`, and `message` says that whether the signal
+reached it is not known.
+
+| what happened (exit 1) | `cause` | `code` | `signalled` |
+|---|---|---|---|
+| the app is not running | `app` | `APP_NOT_RUNNING` | `[]` |
+| the device gives no root shell | `device` | `DRIVER_ERROR` | `[]` |
+| the system recorded another reason; `after.exits` has it | `device` | `DRIVER_ERROR` | the pids |
+| no record within 15 s, or a process still running then | `device` | `DRIVER_ERROR` | the pids |
+| `pidof` or the exit record is in a form smix does not read | `smix` | `DRIVER_ERROR` | `[]`; the pids |
+| adb failed: `host` when it could not be run or did not come back, `unknown` when it exited non-zero | `host`, `unknown` | `DRIVER_ERROR` | what was sent by then |
 
 ### Pushes and notifications (`smix sim push`, `smix sim notification`)
 

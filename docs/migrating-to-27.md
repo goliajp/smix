@@ -50,6 +50,7 @@ command line renamed it.
 |---|---|
 | `smix sim launch dev com.example.app` | `smix sim launch --device dev --app com.example.app` |
 | `smix sim terminate dev com.example.app` | `smix sim terminate --device dev --app com.example.app` |
+| `smix sim terminate dev com.example.app --signal KILL` | `smix sim terminate --device dev --app com.example.app --signal KILL` |
 | `smix sim uninstall dev com.example.app` | `smix sim uninstall --device dev --app com.example.app` |
 | `smix sim clear-data dev com.example.app` | `smix sim clear-data --device dev --app com.example.app` |
 | `smix sim permission dev com.example.app camera grant` | `smix sim permission --device dev --app com.example.app camera grant` |
@@ -729,6 +730,25 @@ smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
 Rust code that called `smix_sdk::looked::until` and its siblings takes
 the last read from `.read` of the returned `Looked`; `.took` is the time.
 
+### `sim terminate --signal KILL` with `--json` is one object
+
+The line it prints on success, the sentences it refuses with and what it
+takes for success are those of 26.16.3. The device and the app are named
+by `--device` and `--app`. With `--json`, which 26 did not have for this
+command, what the line says is in fields:
+
+```bash
+smix sim terminate --device "$D" --app "$APP" --signal KILL --json \
+  | jq -e '.ok and all(.after.exits[]; .reason == 2 and .status == 9 and .inFront)'
+```
+
+A failure is the failure shape with `signalled` beside it, `[]` when no
+signal was sent. Three things differ from 26.16.3 without `--json` too: a
+simulator or an Android phone is refused with exit 2 (it was 1); the
+refusal of a simulator says why after the same words; and a device that
+does not answer while its root shell is asked for is said in adb's own
+words, where it was said to give no root shell.
+
 ### `press-key` answers each key by what it asks
 
 On an iPhone or iPad only tab, return and shift+tab are read back: the
@@ -1161,6 +1181,7 @@ script that branches on a code needs these changes:
 | the same, for `--cold` or `--unlock-pin` on a simulator (a phone is refused for `sim boot` itself, 1 in both) | `smix sim boot` | 1 | 2 |
 | the same, for `--window` on a simulator, which 26 took, did nothing with and booted | `smix sim boot` | 0 | 2 |
 | the same, for `--child-env` on anything but a simulator, `--reclaim` on an Android phone, `--reboot` on an emulator | `smix sim launch`, `smix sim terminate`, `smix sim locale` | 1 | 2 |
+| the same, for `--signal` on a simulator or an Android phone | `smix sim terminate` | 1 | 2 |
 | the same, for a setting the device's platform does not have, or a value only the other platform takes | `smix sim settings`, `smix sim accessibility`, `smix sim locale` | 1 | 2 |
 | the same, for `--runner-project` or `--supervise` with `--platform android` | `smix runner up` | 1 | 2 |
 | the same, for `--avd` with a `--kind` other than `emulator` | `smix sim register` | 1 | 2 |

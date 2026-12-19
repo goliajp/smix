@@ -592,7 +592,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   a registered device that is not running gets the same answer: `sim permission` with a permission only the
   other platform has, or one a simulator cannot be told; `sim boot --cold`
   or `--unlock-pin` on a simulator; `sim launch --child-env` on anything
-  but a simulator; `sim terminate --reclaim` on an Android phone; `sim locale
+  but a simulator; `sim terminate --reclaim` on an Android phone, and
+  `--signal` on one or on a simulator; `sim locale
   --reboot` on an emulator; a setting the device's platform does not have,
   or a value only the other platform takes, from `sim settings`, `sim
   accessibility` and `sim locale`; `runner up --platform android` with
@@ -1748,13 +1749,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix sim terminate --device <device> --app <app> --signal KILL`** ends
+  an Android app with SIGKILL, in front or in the background, and prints the
+  exit record the system made of it. The app reads `REASON_SIGNALED` with
+  status 9 in its `ApplicationExitInfo`, where a plain `terminate` and
+  `--reclaim` are both recorded as the user's request. Exits 1 when the app
+  is not running, or when the system recorded something else, saying what.
+  With `--json` the record is in `after.exits` and the pids the signal was
+  sent to in `signalled`, in a failure too. Emulators with a root shell only
+  (an image with Google APIs and without the Play Store); a simulator or an
+  Android phone is refused with exit 2. Rust: `smix_sdk::android_signal`,
+  `smix_adb::exit_info` and `AdbClient::{pidof, exit_info_dump,
+  kill_as_root, pid_is_there}`.
+
 - **A `verified: true` read at one look says `readOnce: true`.** Ten
   read-backs read a state the device can undo after the answer; seven were
   read on a device after a `verified: true`. These answer at their first
   look and now say so beside `verified` in `--json` results:
   `hide-keyboard`, `sim launch` on Android with a runner up,
   `system-popup-action` on iOS, `sim terminate`
-  (with or without `--reclaim`), `sim accessibility` where an app read the
+  (with or without `--reclaim`, not with `--signal`), `sim accessibility` where an app read the
   setting, and `press-key` where the focus was read; the MCP tools
   `smix_launch_app` and `smix_stop_app` say it in their structured result.
   `window-size` on Android says it too. It was not read on a device, and
