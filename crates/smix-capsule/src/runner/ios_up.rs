@@ -143,6 +143,7 @@ pub fn up_on_with(
                     *runner,
                     runner_project,
                     Some(target),
+                    AskedBy::Command,
                 )
                 .map(|_| ())
                 .map_err(|e| UpError::Cycle(Box::new(e)));

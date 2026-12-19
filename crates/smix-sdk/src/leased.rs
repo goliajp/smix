@@ -116,7 +116,34 @@ pub struct Leased<'a> {
     /// Release keeps these: they stand for processes another session
     /// started and this one merely used, and dropping their rows would
     /// erase the ledger's memory of things still running.
-    inherited: Vec<smix_lease::Resource>,
+    adopted: Adopted,
+}
+
+/// What a lease was taken over with: the rows, and the holder that had gone.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Adopted {
+    rows: Vec<smix_lease::Resource>,
+    holder: Option<smix_lease::ProcIdentity>,
+}
+
+impl Adopted {
+    /// Drop what this process opened. The rows that stay go back to the
+    /// holder they were taken from: this process can go on running, and as
+    /// their holder it would have everybody else refused.
+    pub(crate) fn give_back(
+        &self,
+        leases: &LeaseDir,
+        device_id: &str,
+    ) -> Result<(), store::LeaseError> {
+        store::drop_process_rows_except(leases, device_id, &self.rows)?;
+        let ours = |l: &smix_lease::Lease| l.holder.pid == std::process::id();
+        let lease = store::read(leases, device_id)?.filter(ours);
+        let (Some(holder), Some(mut lease)) = (&self.holder, lease) else {
+            return Ok(());
+        };
+        lease.holder = holder.clone();
+        store::write(leases, &lease)
+    }
 }
 
 impl<'a> Leased<'a> {
@@ -135,7 +162,7 @@ impl<'a> Leased<'a> {
         executor: &dyn CleanupExecutor,
     ) -> Result<Self, AdmissionError> {
         let facts = store::collect_facts(lease_dir, device_id)?;
-        let mut inherited: Vec<smix_lease::Resource> = Vec::new();
+        let mut adopted = Adopted::default();
         let settled = match smix_lease::assess(&facts) {
             Admission::Granted => Vec::new(),
             Admission::Denied(c) => {
@@ -169,12 +196,14 @@ impl<'a> Leased<'a> {
                 // command came to use.
                 store::set_holder(lease_dir, device_id, store::identify_self())?;
                 if let Some(held) = &facts.existing {
-                    inherited = held
-                        .lease
-                        .known_resources()
-                        .filter(|r| smix_lease::is_process_backed(r))
-                        .cloned()
-                        .collect();
+                    let services = held.lease.known_resources();
+                    adopted = Adopted {
+                        rows: services
+                            .filter(|r| smix_lease::is_process_backed(r))
+                            .cloned()
+                            .collect(),
+                        holder: Some(held.lease.holder.clone()),
+                    };
                 }
                 Vec::new()
             }
@@ -200,7 +229,7 @@ impl<'a> Leased<'a> {
             device_id: device_id.to_string(),
             lease_dir: lease_dir.clone(),
             settled,
-            inherited,
+            adopted,
         })
     }
 
@@ -234,7 +263,7 @@ impl<'a> Leased<'a> {
     /// one command finished with it. Dropping it here would lose the
     /// right to shut down a device smix itself turned on.
     pub fn release(self) -> Result<(), store::LeaseError> {
-        store::drop_process_rows_except(&self.lease_dir, &self.device_id, &self.inherited)
+        self.adopted.give_back(&self.lease_dir, &self.device_id)
     }
 
     /// The rows this lease was adopted with — processes another session
@@ -243,7 +272,11 @@ impl<'a> Leased<'a> {
     /// drop erases them.
     #[must_use]
     pub fn inherited(&self) -> &[smix_lease::Resource] {
-        &self.inherited
+        &self.adopted.rows
+    }
+
+    pub(crate) fn adopted(&self) -> &Adopted {
+        &self.adopted
     }
 
     // === Device level ===

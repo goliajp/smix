@@ -16,7 +16,7 @@ pub use focus::{
 pub use held::{CUT_BACK_OFF, Held, READ_TEXT_SHOWN, Tapped, cut_for_showing, words_of};
 
 /// What typing into a field read back. Fields are private to this file; built only by the constructors below.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypedRead {
     read_outcome: ReadOutcome,

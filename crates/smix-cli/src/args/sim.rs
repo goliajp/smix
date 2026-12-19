@@ -1,5 +1,6 @@
 use crate::accessibility_cmd;
 use crate::app_data_cmd;
+use crate::args::Unsaid;
 use crate::budget_cmd;
 use crate::destructive_consent;
 use crate::keyboard_cmd;
@@ -91,7 +92,7 @@ pub(crate) enum SimAction {
         /// and digits), entered with no window once it is up so that apps
         /// can start. `SMIX_UNLOCK_PIN` is the default. Never written down.
         #[arg(long)]
-        unlock_pin: Option<String>,
+        unlock_pin: Option<Unsaid>,
     },
     /// Shut down a simulator or Android emulator.
     Shutdown {
@@ -158,7 +159,7 @@ pub(crate) enum SimAction {
         /// app reads; the `SIMCTL_CHILD_` prefix is added automatically.
         /// Already-prefixed keys pass through unchanged.
         #[arg(long = "child-env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
-        child_env: Vec<(String, String)>,
+        child_env: Vec<(String, Unsaid)>,
         /// Process-level launch arguments forwarded after a `--`
         /// separator to `xcrun simctl launch ... -- <args>`. Mirrors
         /// maestro yaml `launchApp.arguments`. Conventionally an

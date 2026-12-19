@@ -35,7 +35,16 @@ pub fn cycle_device(
     let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Device(udid))
         .map_err(CycleError::RunnerUnread)?
         .ok_or_else(|| CycleError::DeviceNotRecorded(udid.to_string()))?;
-    cycle_recorded(&mut RealBringUp, &leases, root, st, runner_project, None).map(|_| ())
+    cycle_recorded(
+        &mut RealBringUp,
+        &leases,
+        root,
+        st,
+        runner_project,
+        None,
+        AskedBy::Command,
+    )
+    .map(|_| ())
 }
 
 /// [`cycle`], with the bring-up attempts performed by `attempter`, so a
@@ -47,10 +56,35 @@ pub fn cycle_with(
     port: u16,
     runner_project: Option<&Path>,
 ) -> Result<(), CycleError> {
-    let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))
-        .map_err(CycleError::RunnerUnread)?
-        .ok_or(CycleError::NotRecorded(port))?;
-    cycle_recorded(attempter, leases, root, st, runner_project, None).map(|_| ())
+    let st = recorded_on(leases, port)?.state;
+    cycle_recorded(
+        attempter,
+        leases,
+        root,
+        st,
+        runner_project,
+        None,
+        AskedBy::Command,
+    )
+    .map(|_| ())
+}
+
+pub(crate) fn recorded_on(
+    leases: &smix_lease::store::LeaseDir,
+    port: u16,
+) -> Result<crate::runner_state::RecordedRunner, CycleError> {
+    crate::runner_state::find_recorded(leases, crate::runner_state::Lookup::Port(port))
+        .map_err(|e| CycleError::RunnerUnread(e.to_string()))?
+        .ok_or(CycleError::NotRecorded(port))
+}
+
+/// Who asked for a cycle, which says who watches the runner after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AskedBy {
+    /// A command that ends: a sidecar that was recorded is started again.
+    Command,
+    /// The supervisor itself, which goes on watching: no sidecar is started.
+    Supervisor,
 }
 
 /// What a cycle did to the runner's process.
@@ -73,15 +107,14 @@ pub(crate) fn cycle_recorded(
     st: RunnerState,
     runner_project: Option<&Path>,
     said: Option<RunnerTarget<'_>>,
+    asked_by: AskedBy,
 ) -> Result<Cycled, CycleError> {
     let udid = st.udid.clone();
     let bundle = st.bundle.clone();
     let cycle_port = st.port;
-    // Carry the supervise flag across the cycle so the
-    // sidecar re-attaches to the new xcodebuild after `up` returns.
-    // Otherwise `runner cycle` from inside a supervisor-managed runner
-    // would silently drop supervision.
-    let had_supervisor = st.supervisor_pid.is_some();
+    // the teardown ends the recorded sidecar, so a command's cycle starts
+    // one again; without it `runner cycle` would silently drop supervision
+    let sidecar = st.supervisor_pid.is_some() && asked_by == AskedBy::Command;
     // before anything is sent: the soft cycle restarts whatever answers on
     // the port, and the hard one could not bring the runner back there
     let on = crate::runner_rows::live_on_port_except(leases, cycle_port, &udid);
@@ -131,7 +164,7 @@ pub(crate) fn cycle_recorded(
                 bundle.as_deref(),
                 runner_project,
                 UpOptions {
-                    supervise: had_supervisor,
+                    supervise: sidecar,
                     ..Default::default()
                 },
                 build.target(),

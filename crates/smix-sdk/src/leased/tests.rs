@@ -4,6 +4,7 @@ use std::cell::RefCell;
 
 mod grant;
 mod recording;
+mod restart;
 
 /// Records what it was asked to close, and answers however the test
 /// needs it to.

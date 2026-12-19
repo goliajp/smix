@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::*;
 
 // -------------------- /session/* wire shape ------------------------------
@@ -152,7 +154,7 @@ pub struct SessionRelaunchAppResponse {
 // `..Default::default()` in their struct literal (idiomatic pattern
 // in the SDK). The response variant DOES carry `#[non_exhaustive]`
 // because consumers only READ it, not construct.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionAppLifecycleRequest {
     /// Session whose cached `XCUIApplication` binding will be acted on.
@@ -193,6 +195,26 @@ pub struct SessionAppLifecycleRequest {
     /// `ignore: ["SplashScreenLogo"]`.
     #[serde(default)]
     pub wait_for_interactive_ms: Option<u64>,
+}
+
+/// A variable's value can be a secret: `env` is said by its names.
+impl fmt::Debug for SessionAppLifecycleRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let SessionAppLifecycleRequest {
+            session_id,
+            args,
+            env,
+            wait_for_foreground_ms,
+            wait_for_interactive_ms,
+        } = self;
+        f.debug_struct("SessionAppLifecycleRequest")
+            .field("session_id", session_id)
+            .field("args", args)
+            .field("env", &env.keys().collect::<Vec<_>>())
+            .field("wait_for_foreground_ms", wait_for_foreground_ms)
+            .field("wait_for_interactive_ms", wait_for_interactive_ms)
+            .finish()
+    }
 }
 
 /// Response for `POST /session/terminate-app` and

@@ -1,7 +1,56 @@
 //! One getter per field of a reading.
 
+use std::fmt;
+
 use super::{FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedRead};
 use crate::ReadOutcome;
+
+/// `why`, `reason` and `warning` can quote what the field read: only that there
+/// is one is said.
+impl fmt::Debug for TypedRead {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let TypedRead {
+            read_outcome,
+            before,
+            after,
+            typed_chars,
+            with_reads,
+            secret,
+            identified_by,
+            why,
+            unread_because,
+            remains,
+            previous,
+            warning,
+            focus_judged,
+            focus_not_judged,
+            selector_said,
+            reason,
+            clears,
+            older_runner,
+        } = self;
+        f.debug_struct("TypedRead")
+            .field("read_outcome", read_outcome)
+            .field("before", before)
+            .field("after", after)
+            .field("typed_chars", typed_chars)
+            .field("with_reads", with_reads)
+            .field("secret", secret)
+            .field("identified_by", identified_by)
+            .field("why", &why.as_ref().map(|_| format_args!("..")))
+            .field("unread_because", unread_because)
+            .field("remains", remains)
+            .field("previous", previous)
+            .field("warning", &warning.as_ref().map(|_| format_args!("..")))
+            .field("focus_judged", focus_judged)
+            .field("focus_not_judged", focus_not_judged)
+            .field("selector_said", selector_said)
+            .field("reason", &reason.as_ref().map(|_| format_args!("..")))
+            .field("clears", clears)
+            .field("older_runner", older_runner)
+            .finish()
+    }
+}
 
 impl TypedRead {
     /// The outcome.

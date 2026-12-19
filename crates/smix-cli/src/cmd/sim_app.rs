@@ -26,6 +26,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             child_env,
             launch_args,
         } => {
+            let child_env: Vec<_> = child_env.into_iter().map(|(k, v)| (k, v.0)).collect();
             let launched =
                 sim_launch::launch(&simctl, &device, &bundle_id, &child_env, &launch_args).await?;
             let acted_on = sim_read_back::device(&device, &launched.id);

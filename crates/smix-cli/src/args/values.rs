@@ -22,25 +22,44 @@ pub(crate) fn parse_runner_port(s: &str) -> Result<u16, String> {
     }
 }
 
+/// A text of the command line that can be a secret: `{:?}` says that one was
+/// given and not which.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Unsaid(pub(crate) String);
+
+impl std::fmt::Debug for Unsaid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("..")
+    }
+}
+
+impl From<String> for Unsaid {
+    fn from(text: String) -> Self {
+        Unsaid(text)
+    }
+}
+
 /// Parse `KEY=VAL` clap value, or a bare `KEY` whose value is this
 /// process's own variable of that name, so a secret need not be on the
 /// command line where every process on the machine can read it. KEY is
 /// taken verbatim (caller / [`smix_simctl::compose_child_env`] adds
 /// `SIMCTL_CHILD_` prefix); VAL may contain `=` characters (only the
 /// first `=` splits).
-pub(crate) fn parse_kv_pair(s: &str) -> Result<(String, String), String> {
+pub(crate) fn parse_kv_pair(s: &str) -> Result<(String, Unsaid), String> {
     let Some((k, v)) = s.split_once('=') else {
         if s.is_empty() {
             return Err("expected `KEY=VALUE` or `KEY`, got nothing".into());
         }
-        return std::env::var(s).map(|v| (s.to_string(), v)).map_err(|_| {
-            format!("`{s}` takes its value from the environment, and `{s}` is not set there")
-        });
+        return std::env::var(s)
+            .map(|v| (s.to_string(), Unsaid(v)))
+            .map_err(|_| {
+                format!("`{s}` takes its value from the environment, and `{s}` is not set there")
+            });
     };
     if k.is_empty() {
         return Err(format!("empty KEY in `{s}`"));
     }
-    Ok((k.to_string(), v.to_string()))
+    Ok((k.to_string(), Unsaid(v.to_string())))
 }
 
 #[cfg(test)]
@@ -170,13 +189,80 @@ mod tests {
         // PATH is set in every process that runs these tests
         let (k, v) = parse_kv_pair("PATH").expect("parse");
         assert_eq!(k, "PATH");
-        assert_eq!(v, std::env::var("PATH").unwrap());
+        assert_eq!(v.0, std::env::var("PATH").unwrap());
     }
 
     #[test]
     fn parse_kv_pair_allows_equals_in_value() {
         let (k, v) = parse_kv_pair("URL=http://h:9999/p=q&r=s").expect("parse");
         assert_eq!(k, "URL");
-        assert_eq!(v, "http://h:9999/p=q&r=s");
+        assert_eq!(v.0, "http://h:9999/p=q&r=s");
+    }
+
+    /// Each command line that takes a text to type, a PIN or a variable's
+    /// value, with what its parsed form still says.
+    #[test]
+    fn a_parsed_command_line_printed_for_debugging_says_no_secret() {
+        let cases: [(&[&str], &[&str]); 5] = [
+            (
+                &[
+                    "fill",
+                    "id:pw",
+                    "--text",
+                    "hunter2",
+                    "--reads",
+                    "hunter2",
+                    "--set-text",
+                ],
+                &[
+                    "Fill",
+                    "id:pw",
+                    "text: Some(",
+                    "reads: Some(",
+                    "set_text: true",
+                ],
+            ),
+            (
+                &["fill", "id:pw", "--text-env", "E2E_PW"],
+                &["text: None", "E2E_PW", "reads: None"],
+            ),
+            (
+                &["run", "login.yaml", "--env", "E2E_PW=hunter2"],
+                &["Run", "login.yaml", "E2E_PW"],
+            ),
+            (
+                &[
+                    "sim",
+                    "boot",
+                    "--device",
+                    "sim-a",
+                    "--unlock-pin",
+                    "hunter2",
+                ],
+                &["Boot", "sim-a", "unlock_pin: Some("],
+            ),
+            (
+                &[
+                    "sim",
+                    "launch",
+                    "--device",
+                    "sim-a",
+                    "--app",
+                    "com.t",
+                    "--child-env",
+                    "E2E_PW=hunter2",
+                ],
+                &["Launch", "sim-a", "com.t", "E2E_PW"],
+            ),
+        ];
+        for (line, others) in cases {
+            let cli = crate::args::parsed::cli(std::iter::once("smix").chain(line.iter().copied()))
+                .unwrap_or_else(|e| panic!("{line:?}: {e}"));
+            let said = format!("{cli:?}");
+            assert!(!said.contains("hunter2"), "{said}");
+            for other in others {
+                assert!(said.contains(other), "{other} is missing: {said}");
+            }
+        }
     }
 }

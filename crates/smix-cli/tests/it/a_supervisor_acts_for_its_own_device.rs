@@ -399,6 +399,49 @@ fn a_supervisor_alone_on_its_port_cycles_its_own_device_s_runner() {
     assert!(said.contains("\"event\":\"RunnerCycled\""), "{said}");
 }
 
+/// Typed by hand, so no row named it before, beside a simulator smix booted:
+/// the ledger then has no holder but the one the restart wrote.
+// red when the restart leaves the supervisor unrecorded, or as the device's holder
+#[test]
+fn a_supervisor_that_restarted_its_runner_is_ended_by_a_runner_down_typed_elsewhere() {
+    let tools = Host::new("supervise-down-port");
+    let started = tools.dir.path().join("started");
+    let (port, asked) = a_runner_once_xcodebuild_starts(started.clone());
+    let s = Supervised::on("supervise-down", port);
+    let (theirs, stop) = an_xcodebuild_that_waits(&s.host);
+    let up = a_process_that_has_ended();
+    smix_lease::store::record_boot(&s.leases(), SIMULATOR, true).expect("smix booted it");
+    smix_lease::store::set_holder(&s.leases(), SIMULATOR, up).expect("the command that did");
+    let mut supervisor = s.supervisor();
+    s.interrupted();
+    supervisor.waited_for(|_| theirs.exists());
+    std::fs::write(&started, "").expect("the port answers from now on");
+    supervisor.waited_for(|s| s.words().contains("runner up: "));
+    let asked = || asked.lock().expect("the request log").len();
+    let before = asked();
+    supervisor.waited_for(|_| asked() > before);
+    let out = s
+        .host
+        .command(&["runner", "down", "--device", SIMULATOR])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    let ended = supervisor.child.try_wait().expect("this test's child");
+    let pids = stop_the_xcodebuilds(&s.host, &stop);
+    let said = format!("{}\n{}", text(&out), supervisor.words());
+    assert_eq!(pids.len(), 1, "{said}");
+    let stopped = format!("stopping supervisor: pid={}", supervisor.child.id());
+    assert!(said.contains(&stopped), "{said}");
+    assert!(ended.is_some(), "the supervisor still runs: {said}");
+    // the port is this test's listener and goes on answering, so how the
+    // command ended says nothing here; what it ended does
+    assert!(
+        !said.contains("spawned pid="),
+        "another sidecar was started: {said}"
+    );
+    assert_eq!(rows_of(&s.host.machine, SIMULATOR), 1, "{said}");
+}
+
 #[test]
 fn a_supervisor_is_refused_a_port_that_is_not_the_device_s_and_an_android_device() {
     let recorded = super::nobody_listens::nobody_listens().port();

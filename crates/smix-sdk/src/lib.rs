@@ -242,6 +242,8 @@ pub struct App {
 struct LeaseHold {
     lease_dir: smix_lease::store::LeaseDir,
     device_id: String,
+    /// What another session had left running, which a release keeps.
+    adopted: leased::Adopted,
 }
 
 /// How far past the requested hold to keep capturing.

@@ -121,14 +121,15 @@ impl App {
         // receipt. Releasing is [`Self::release_device_lease`], not a
         // `Drop` on the guard — so ending the borrow here gives nothing
         // away.
-        let settled = {
+        let (settled, adopted) = {
             let leased =
                 leased::Leased::acquire(self.device.as_ref(), lease_dir, device_id, executor)?;
-            leased.settled().to_vec()
+            (leased.settled().to_vec(), leased.adopted().clone())
         };
         self.lease = Some(LeaseHold {
             lease_dir: lease_dir.clone(),
             device_id: device_id.to_string(),
+            adopted,
         });
         Ok(settled)
     }
@@ -145,6 +146,9 @@ impl App {
     /// because the next process finds it, sees the holder is gone, and
     /// settles it. Releasing simply makes the device available sooner.
     ///
+    /// A runner that was on the device before this took it stays, and stays
+    /// recorded, also when its supervisor has restarted it since.
+    ///
     /// # Errors
     ///
     /// Propagates a ledger write failure, which the caller should report
@@ -154,7 +158,7 @@ impl App {
         let Some(hold) = self.lease.take() else {
             return Ok(());
         };
-        smix_lease::store::drop_process_rows(&hold.lease_dir, &hold.device_id)
+        hold.adopted.give_back(&hold.lease_dir, &hold.device_id)
     }
 
     pub async fn open_session(

@@ -1,4 +1,5 @@
 use super::*;
+use std::mem::discriminant;
 
 /// Record a resource against a device, creating the ledger if this is
 /// the first thing opened on it.
@@ -244,13 +245,18 @@ pub fn drop_process_rows(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseErr
 /// release erased the ledger's memory of processes that were still
 /// running. The forwarder that nothing could find again was exactly
 /// this: alive, serving, and written down nowhere.
+///
+/// A service inherited and since replaced by another of its kind is kept as
+/// the one now recorded; any other kind only as the very row in `keep`.
 pub fn drop_process_rows_except(
     dir: &LeaseDir,
     device_id: &str,
     keep: &[Resource],
 ) -> Result<(), LeaseError> {
     retain_resources(dir, device_id, |r| {
-        !crate::is_process_backed(r) || keep.contains(r)
+        // a supervisor that restarts its runner under this lease writes new rows
+        let replaced = |k| crate::is_service(r) && discriminant(k) == discriminant(r);
+        !crate::is_process_backed(r) || keep.iter().any(|k| k == r || replaced(k))
     })
 }
 

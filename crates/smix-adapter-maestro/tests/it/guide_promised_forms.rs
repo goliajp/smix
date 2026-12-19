@@ -9,7 +9,7 @@
 //! and not with the parser — the same species the quickstart walk
 //! found in the CLI surface.
 
-use smix_adapter_maestro::parse_flow_yaml;
+use smix_adapter_maestro::{InputTextIntoArgs, Step, parse_flow_yaml};
 
 fn flow(body: &str) -> String {
     format!("appId: com.example.app\n---\n{body}")
@@ -21,10 +21,14 @@ fn input_text_takes_a_target_selector() {
         "- inputText:\n    id: \"form-email-input\"\n    text: \"alice@example.com\"\n",
     ))
     .expect("the targeted form both guides document must parse");
-    let debug = format!("{:?}", parsed.steps);
-    assert!(
-        debug.contains("form-email-input") && debug.contains("alice@example.com"),
-        "selector and text must both survive parsing: {debug}"
+    assert_eq!(
+        parsed.steps,
+        [Step::InputTextInto(InputTextIntoArgs {
+            selector: smix_sdk::id("form-email-input"),
+            text: "alice@example.com".into(),
+            reads: None,
+        })],
+        "selector and text must both survive parsing"
     );
 }
 
