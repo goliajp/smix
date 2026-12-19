@@ -755,7 +755,7 @@ signal is known to have been sent to. These differ from 26.16.3 without
 | `pidof` failed on the device | `… is not running …` | adb's own words |
 | the exit records the app already has do not read | the signal was sent, and an old record could be printed as the new one | a failure that says so; no signal is sent |
 | adb did not come back from the `kill` in time, or failed without a word from the device (`error: closed`) | `no signal reached pid …` | `whether the signal reached pid … is not known: …` |
-| the device's answer to whether the process is there does not read | the process was taken to be gone | a failure that says so |
+| the device's answer to whether the process is there does not read | the command could succeed on the exit record alone | a failure that says so |
 
 Where no exit code is given, 27 exits 1.
 

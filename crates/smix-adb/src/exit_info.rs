@@ -87,6 +87,9 @@ pub fn parse_exit_info(dump: &str) -> Result<Vec<ExitRecord>, String> {
     for line in dump.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if line.starts_with("ApplicationExitInfo #") {
             records.push(String::new());
+        } else if line.starts_with("***") {
+            // dumpsys says so when a service did not answer in its time
+            return Err(format!("it was cut short: {line}"));
         } else if heading(line) {
             continue;
         } else if let Some(record) = records.last_mut() {
@@ -111,6 +114,22 @@ mod tests {
     // background by SIGKILL, by `am force-stop`, and by `am kill`
     const NONE: &str = include_str!("../tests/fixtures/exit-info-36.1-none.txt");
     const FOUR: &str = include_str!("../tests/fixtures/exit-info-36.1-four-ways.txt");
+
+    #[test]
+    fn a_dump_cut_short_between_records_does_not_read() {
+        let whole = FOUR.trim_end();
+        let second = whole
+            .match_indices("ApplicationExitInfo #")
+            .nth(1)
+            .expect("a second record")
+            .0;
+        let cut = format!(
+            "{}\n*** SERVICE 'activity' DUMP TIMEOUT (10000ms) EXPIRED ***\n",
+            &whole[..second]
+        );
+        let said = parse_exit_info(&cut).expect_err("records are missing");
+        assert!(said.contains("cut short"), "{said}");
+    }
 
     #[test]
     fn each_way_an_app_ended_reads_as_the_system_recorded_it() {
