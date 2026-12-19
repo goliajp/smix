@@ -142,17 +142,21 @@ pub fn up_on_with(
             }
             AlreadyServing::Recover { because, .. } => {
                 println!("runner is up but {because} — cycling it in place");
-                return cycle_recorded(
-                    attempter,
-                    ledger,
-                    root,
-                    record.expect("a recovery is decided on a record"),
-                    runner_project,
-                    Some(target),
-                    AskedBy::Command,
-                )
-                .map(Cycled::started)
-                .map_err(|e| UpError::Cycle(Box::new(e)));
+                let recorded = record.ok_or(CycleError::NotRecorded(port));
+                return recorded
+                    .and_then(|runner| {
+                        cycle_recorded(
+                            attempter,
+                            ledger,
+                            root,
+                            runner,
+                            runner_project,
+                            Some(target),
+                            AskedBy::Command,
+                        )
+                    })
+                    .map(Cycled::started)
+                    .map_err(|e| UpError::Cycle(Box::new(e)));
             }
             AlreadyServing::Refuse { by, message } => {
                 return Err(UpError::Serving { by, message });
