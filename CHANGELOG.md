@@ -2135,6 +2135,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the element's type is still said. The warning of a fill's missed tap under
   `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A secret that
   holds a `"`, a `\` or a control character can stay visible inside a name.
+- **The failure a run or a fill ends with hides two more spellings of a
+  secret.** In the message, hint and suggestions of the failure a run,
+  `smix fill` or the MCP fill ends with, a declared secret of four characters
+  or more is also masked where the whole of it is written the way Rust's
+  `{:?}` prints it (`"` as `\"`, `\` as `\\`, a line break as `\n`), and
+  where its first three or more characters, as they are, stand right before
+  the `…` of a shortened page; the files of `--debug-output` and the `STEP`
+  lines are not part of that.
 - **A runner's error body that is shortened says so.** A body without a
   `message` was cut at 200 characters without a sign; `…` stands after them
   now when more than white space was left off.
