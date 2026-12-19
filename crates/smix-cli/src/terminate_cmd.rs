@@ -34,12 +34,8 @@ pub struct TerminateArgs {
     /// Android emulators with a root shell only (an image with Google APIs
     /// and without the Play Store). It goes to the app's main process: its
     /// extra ones (`<app>:name`) are not ended.
-    #[arg(
-        long,
-        value_name = "SIGNAL",
-        ignore_case = true,
-        conflicts_with = "reclaim"
-    )]
+    #[arg(long, value_name = "SIGNAL", ignore_case = true)]
+    #[arg(conflicts_with = "reclaim")]
     pub signal: Option<Signal>,
 }
 
