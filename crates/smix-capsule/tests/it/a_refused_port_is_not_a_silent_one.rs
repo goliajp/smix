@@ -7,7 +7,7 @@
 
 use smix_capsule::{HealthRead, read_health};
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 
 fn listener() -> (TcpListener, u16) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind a free port");
@@ -31,8 +31,11 @@ fn answering(status_line: &'static str) -> (std::thread::JoinHandle<()>, u16) {
 
 #[test]
 fn a_port_nothing_listens_on_is_refused() {
-    let (listener, port) = listener();
-    drop(listener);
+    // a port a listener gave back can be the next test's: the near end of a
+    // connection is held by this one, and nothing listens there
+    let (_listener, far) = listener();
+    let held = TcpStream::connect(("127.0.0.1", far)).expect("connect");
+    let port = held.local_addr().expect("its address").port();
     assert_eq!(read_health(port), HealthRead::Refused);
 }
 
