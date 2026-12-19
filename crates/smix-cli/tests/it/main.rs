@@ -222,4 +222,5 @@ mod up_retries_as_attach;
 mod version_answers_in_json;
 mod version_names_its_commit;
 mod wait_for_absent;
+mod what_the_probe_could_not_read_is_said_once;
 mod xcrun_stand_in;
