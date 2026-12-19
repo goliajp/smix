@@ -1,7 +1,7 @@
 //! Entering text without the keyboard.
 
 use smix_driver::{TypedAsk, TypedRead};
-use smix_error::mask_declared_secret;
+use smix_error::{Cause, mask_declared_secret};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 use std::time::Duration;
@@ -33,15 +33,22 @@ pub(crate) fn target_said(target: &Selector, text: &str, ask: &TypedAsk) -> Stri
         })
 }
 
-/// Whether the keys of a fill into a named field or a place went out, the
-/// clear's deletes among them: a failure that carries a reading was made
-/// after some, and one without says by its code whether the field was there
-/// to type into.
+/// Whether something can have been entered by a fill or a set of a named
+/// field or a place, the clear's deletes among it. A failure that carries a
+/// reading was made after some.
 pub(crate) fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
     match out {
         Ok(_) => true,
-        Err(e) => e.typed.is_some() || !e.code.ends_a_look(),
+        Err(e) => e.typed.is_some() || !refused_unsent(e),
     }
+}
+
+/// Whether `e`, with no reading, says that nothing was sent to type: its
+/// code is a verdict on the target, which is looked for and tapped first;
+/// or what was asked cannot be done as asked, which the driver refuses
+/// itself; or no runner was there.
+fn refused_unsent(e: &ExpectationFailure) -> bool {
+    e.code.judges_the_target() || e.cause == Cause::Flow || e.no_runner_answered
 }
 
 impl App {
@@ -70,13 +77,20 @@ impl App {
         ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<TypedRead, ExpectationFailure> {
-        self.ledger
-            .record_fill(now_ms(), Some(target_said(selector, text, ask)));
+        let at = now_ms();
         let names_a_field = !matches!(selector, Selector::Focused { .. });
-        let out = self
-            .driving()?
-            .set_text(selector, text, ask, None, names_a_field, look_for)
-            .await;
+        let out = match self.driving() {
+            Ok(driver) => {
+                driver
+                    .set_text(selector, text, ask, None, names_a_field, look_for)
+                    .await
+            }
+            Err(failure) => Err(failure),
+        };
+        if !names_a_field || keys_went_out(&out) {
+            self.ledger
+                .record_fill(at, Some(target_said(selector, text, ask)));
+        }
         match (without_typed_secret(out, text, ask), names_a_field) {
             (Err(e), false) => Err(focused_fill_refusal(e)),
             (other, _) => other,
@@ -94,5 +108,39 @@ impl App {
     ) -> Result<TypedRead, ExpectationFailure> {
         self.enter_at(point, text, ask, smix_driver::Entry::Set, tap)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_error::FailureCode;
+    use smix_selector_resolver::failure::FailureInit;
+
+    #[test]
+    fn a_failure_without_a_reading_is_recorded_when_text_can_have_gone_out() {
+        let app = Cause::App;
+        let mut walked = 0;
+        for (code, cause, no_runner_answered, went) in [
+            (FailureCode::ElementNotFound, app, false, false),
+            (FailureCode::TapMissed, app, false, false),
+            (FailureCode::CoordinateSpaceMismatch, app, false, false),
+            (FailureCode::DriverError, Cause::Flow, false, false),
+            (FailureCode::DriverError, Cause::Host, true, false),
+            (FailureCode::DriverError, Cause::Host, false, true),
+            (FailureCode::AssertionFailed, app, false, true),
+            (FailureCode::Timeout, app, false, true),
+        ] {
+            let mut e = ExpectationFailure::new(FailureInit {
+                code: Some(code),
+                no_runner_answered,
+                ..FailureInit::caused_by(cause)
+            });
+            assert_eq!(keys_went_out(&Err(e.clone())), went, "{code:?} {cause:?}");
+            e.typed = Some(TypedRead::unread("not read"));
+            assert!(keys_went_out(&Err(e)), "{code:?} {cause:?}");
+            walked += 1;
+        }
+        assert_eq!(walked, 8);
     }
 }

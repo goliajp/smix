@@ -149,6 +149,27 @@ impl FailureCode {
         }
     }
 
+    /// Whether this code is a verdict on the target of an action: not
+    /// there, under something, not to be acted on, more than one, or not
+    /// what the touch reached. Nothing was typed or cleared in it then.
+    pub fn judges_the_target(self) -> bool {
+        match self {
+            FailureCode::ElementNotFound
+            | FailureCode::NotVisible
+            | FailureCode::NotEnabled
+            | FailureCode::Ambiguous
+            | FailureCode::TapMissed
+            | FailureCode::CoordinateSpaceMismatch => true,
+            FailureCode::Timeout
+            | FailureCode::AssertionFailed
+            | FailureCode::AppNotRunning
+            | FailureCode::AppNotInForeground
+            | FailureCode::SimulatorNotBooted
+            | FailureCode::CaptureBackpressure
+            | FailureCode::DriverError => false,
+        }
+    }
+
     /// Whether this code is a verdict about the screen, as opposed to
     /// smix being unable to look at it. An `optional` step skips only a
     /// verdict, and an end-to-end check judges a flow by its own rule only

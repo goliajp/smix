@@ -2084,6 +2084,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the element's type is still said. An identifier of at least three characters
   that is part of a text typed without declaring it a secret reads `***` in
   that fill's failure as well, as the element's text and name already did.
+- **Rust: the issued-action ledger no longer lists a `set_text` that changed
+  nothing.** One that iOS refuses, or that is refused because the keyboard
+  focus was not in the field, was listed as a fill. `fill` and `fill_at` refused
+  before the field was touched, or with no runner there, are not listed either.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;

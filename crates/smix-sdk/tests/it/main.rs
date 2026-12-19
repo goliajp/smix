@@ -17,6 +17,7 @@ mod a_phone_stops_its_app_before_a_launch;
 mod a_phone_stops_its_app_through_its_runner;
 mod a_runner_s_health_says_whose_failure_it_is;
 mod a_secret_fill_refused_quotes_no_part_of_it;
+mod a_set_text_is_recorded_when_it_was_sent;
 mod a_short_bound_gives_up_sooner;
 mod a_stop_that_did_not_happen;
 mod a_turn_says_what_the_device_read;
