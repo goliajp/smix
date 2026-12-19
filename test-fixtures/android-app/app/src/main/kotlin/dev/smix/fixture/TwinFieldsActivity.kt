@@ -104,26 +104,23 @@ class TwinFieldsActivity : Activity() {
         ViewGroup.LayoutParams.WRAP_CONTENT,
     ).apply { setMargins(0, inset(), 0, inset()) }
 
-    private fun inset() = (8 * resources.displayMetrics.density).toInt()
+    private fun inset() = dp(8)
 
-    /// The frame with its input drawn over its leading part.
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    /// The frame with its input drawn over its leading part, each of a fixed height.
     private fun frameRow(name: Int, words: String, input: EditText, shareOfWidth: Float): FrameLayout {
-        val full = ViewGroup.LayoutParams.MATCH_PARENT
-        val rest = (resources.displayMetrics.widthPixels * (1 - shareOfWidth)).toInt() - inset()
+        val width = (resources.displayMetrics.widthPixels * shareOfWidth).toInt()
         val frame = View(this).apply {
             id = name
             contentDescription = words
             setBackgroundColor(Color.LTGRAY)
         }
         return FrameLayout(this).apply {
-            addView(frame, FrameLayout.LayoutParams(full, full))
-            // full width less a margin: inside a scroll view the row measures its full-size children
-            // again, which gives the frame a height, only when there are two of them
+            addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
             addView(
                 input,
-                FrameLayout.LayoutParams(full, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(inset(), inset(), rest, inset())
-                },
+                FrameLayout.LayoutParams(width, dp(48)).apply { setMargins(inset(), inset(), inset(), inset()) },
             )
         }
     }
