@@ -20,10 +20,12 @@ use std::mem::discriminant;
 ///
 /// Of those, a row whose process was read and found gone goes: left there,
 /// the next command would take the device for an abandoned session and shut
-/// down a simulator smix booted. Two stay all the same. A runner stays while
-/// its supervisor does: the supervisor restarts it from that row, and
-/// `runner down` finds the supervisor through it. An Android runner stays,
-/// because the server on the device outlives the process recorded here.
+/// down a simulator smix booted. Two stay all the same. A runner and its
+/// supervisor stay while either runs: the supervisor restarts the runner from
+/// its row, `runner down` finds the supervisor through that one, and
+/// `runner cycle` starts a supervisor again when one is recorded. An Android
+/// runner stays, because the server on the device outlives the process
+/// recorded here.
 pub fn drop_process_rows_except(
     dir: &LeaseDir,
     device_id: &str,
@@ -37,13 +39,14 @@ pub fn drop_process_rows_except(
         let replaced = |k| crate::is_service(r) && discriminant(k) == discriminant(r);
         keep.iter().any(|k| k == r || replaced(k))
     };
-    let supervised = lease
+    let paired = |r: &Resource| matches!(r, Resource::Runner { .. } | Resource::Supervisor { .. });
+    let either_runs = lease
         .known_resources()
-        .any(|r| matches!(r, Resource::Supervisor { .. }) && inherited(r) && !left_nothing(r));
+        .any(|r| paired(r) && inherited(r) && !left_nothing(r));
     lease.resources.retain(|row| {
         row.known().is_none_or(|r| {
-            let restarted = supervised && matches!(r, Resource::Runner { .. });
-            !crate::is_process_backed(r) || (inherited(r) && (restarted || !left_nothing(r)))
+            let stays = (either_runs && paired(r)) || !left_nothing(r);
+            !crate::is_process_backed(r) || (inherited(r) && stays)
         })
     });
     write_or_remove(dir, device_id, &lease)

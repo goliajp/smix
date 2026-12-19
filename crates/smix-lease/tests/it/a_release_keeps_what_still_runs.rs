@@ -167,6 +167,20 @@ fn a_supervisor_that_runs_stays_with_the_runner_it_would_restart() {
     assert_eq!(rows(&dir), seeded);
 }
 
+// red when a runner that was supervised is not supervised again after a cycle
+#[test]
+fn a_supervisor_that_ended_stays_with_the_runner_that_runs() {
+    let running = StandIn::running();
+    let kept = runner(running.proc.clone());
+    let supervisor = Resource::Supervisor {
+        proc: StandIn::ended(),
+    };
+    let seeded = [BOOTED, kept.clone(), supervisor.clone()];
+    let (_tmp, dir) = given_back(&seeded, &[kept, supervisor]);
+    assert_eq!(rows(&dir), seeded);
+    assert_eq!(admission(&dir), Admission::Adoptable);
+}
+
 #[test]
 fn what_ended_goes_kind_by_kind_and_what_runs_beside_it_stays() {
     let running = StandIn::running();
