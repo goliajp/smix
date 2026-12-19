@@ -580,13 +580,17 @@ use a secret without them. A failure can quote an error page that
 another server on the runner's port gave, and cuts it after 200 characters: if
 the page repeats what smix sent, the beginning of a secret can stand at that
 cut. For a step whose text is the secret itself, most of such an answer is
-left out. In the message, hint and suggestions of the failure a run,
-`smix fill` or the MCP fill ends with, a declared secret of four characters or
-more is also masked where the whole of it is written the way Rust's `{:?}`
-prints it (`"` as `\"`, `\` as `\\`, a line break as `\n`), and where its
-first three or more characters, as they are, stand right before the `…` of a
-shortened page; the files of `--debug-output` and the `STEP` lines are not
-part of that. `method: setText` and a target work as with
+left out. When a run, `smix fill` or the MCP fill ends with a
+failure of an action on the device, the message, hint and suggestions of that
+failure hide two more spellings of a declared secret of four characters or
+more: the whole of it written the way Rust's `{:?}` prints it (`"` as `\"`,
+`\` as `\\`, a line break as `\n`), and its first three or more characters, as
+they are, right before a `…`. A secret can still stay in part where the mask
+of another secret has already taken some of it. The two are not hidden in the
+`STEP` lines, in the `step-<N>-<verb>.json` files of `--debug-output` and the
+`failure_message` of a step in its `run-summary.json`, or in an error about
+the flow or the command line itself, such as a value that is not a number.
+`method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
