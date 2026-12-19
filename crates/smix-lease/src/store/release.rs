@@ -39,7 +39,6 @@ pub fn drop_process_rows_except(
         let replaced = |k| crate::is_service(r) && discriminant(k) == discriminant(r);
         keep.iter().any(|k| k == r || replaced(k))
     };
-    let paired = |r: &Resource| matches!(r, Resource::Runner { .. } | Resource::Supervisor { .. });
     let either_runs = lease
         .known_resources()
         .any(|r| paired(r) && inherited(r) && !left_nothing(r));
@@ -75,6 +74,21 @@ fn is_gone(recorded: &ProcIdentity, probe: &Result<HolderProbe, ProcUnreadable>)
     probe
         .as_ref()
         .is_ok_and(|p| !p.pid_exists || (!p.identity_matches && !recorded.started_at.is_empty()))
+}
+
+/// Is this an iOS runner or its supervisor, which are kept together?
+fn paired(r: &Resource) -> bool {
+    match r {
+        Resource::Runner { .. } | Resource::Supervisor { .. } => true,
+        Resource::Recording { .. }
+        | Resource::PortForward { .. }
+        | Resource::AndroidRunner { .. }
+        | Resource::ReversePort { .. }
+        | Resource::Booted { .. }
+        | Resource::Claimed { .. }
+        | Resource::Emulator { .. }
+        | Resource::Environment { .. } => false,
+    }
 }
 
 #[cfg(test)]

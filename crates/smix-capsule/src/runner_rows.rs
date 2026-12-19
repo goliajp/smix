@@ -270,7 +270,10 @@ pub(crate) fn another_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
 }
 
 pub(crate) fn pid_and_start(proc: &ProcIdentity) -> String {
-    format!("pid {}, started {}", proc.pid, proc.started_at)
+    match proc.started_at.as_str() {
+        "" => format!("pid {}, start time not recorded", proc.pid),
+        at => format!("pid {}, started {at}", proc.pid),
+    }
 }
 
 pub(crate) fn same_lease(expected: &Lease, current: &Lease) -> bool {
