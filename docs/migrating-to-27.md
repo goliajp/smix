@@ -1087,10 +1087,15 @@ stops there when neither does. The message says where the focus was, or that no 
 held it. A step that passed in 26 can fail here. When several fields share
 a name and the keyboard scrolls the screen, a fill chosen by `index` can be
 refused: give each field an identifier of its own, and do not give a frame the
-identifier of another field. Swift, Kotlin and
+identifier of another field. A fill or clear that names a frame or a caption
+whose identifier a field also carries is refused, with this version's runner,
+when the tap does not put the focus in a field at that place: name the field
+itself. Swift, Kotlin and
 TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
-the focus ends, it refuses the request.
+the focus ends, it refuses the request. Name the text field itself: a fill
+that names a frame whose identifier another field carries can write that
+other field.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose

@@ -73,7 +73,9 @@ class App internal constructor(
      *
      * The field is looked for until [timeout] is over; `Duration.ZERO` looks
      * once. Pass [reads] when the field rewrites the typed text and set
-     * [secret] to keep its contents out of failures.
+     * [secret] to keep its contents out of failures. Name the text field
+     * itself: a fill that names a frame whose identifier another field
+     * carries can write that other field.
      */
     suspend fun fill(
         selector: Selector,

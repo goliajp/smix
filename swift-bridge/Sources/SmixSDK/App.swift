@@ -69,7 +69,9 @@ public actor App {
     ///
     /// The field is looked for until `timeout` is over; `.zero` looks once.
     /// Use `reads` when the field rewrites the typed text, and `secret` to
-    /// keep its contents out of failures.
+    /// keep its contents out of failures. Name the text field itself: a fill
+    /// that names a frame whose identifier another field carries can write
+    /// that other field.
     @discardableResult
     public func fill(
         _ selector: Selector,

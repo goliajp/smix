@@ -128,7 +128,8 @@ export class App {
    *
    * The field is looked for until `timeoutMs` is over; `0` looks once. Pass
    * `reads` when the field rewrites the typed text, and `secret` to keep its
-   * contents out of failures.
+   * contents out of failures. Name the text field itself: a fill that names a
+   * frame whose identifier another field carries can write that other field.
    */
   async fill(
     selector: Selector,
