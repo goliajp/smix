@@ -121,6 +121,7 @@ mod a_pinch_looks_for_its_element_before_it_is_sent;
 mod a_stdout_that_cannot_be_written;
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written_stops_what_it_started;
+mod a_supervisor_acts_for_its_own_device;
 mod a_tap_looks_for_its_target_as_long_as_it_is_told;
 mod a_tap_s_bound_is_all_of_its_looking;
 mod a_tap_under_the_keyboard_is_refused_untouched;

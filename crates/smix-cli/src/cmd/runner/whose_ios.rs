@@ -174,8 +174,10 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
 pub(crate) fn not_supervised(e: SuperviseError) -> CliError {
     let said = e.to_string();
     let cause = match e {
-        SuperviseError::NotRecorded(_) => Cause::Flow,
+        SuperviseError::NotRecorded(_) | SuperviseError::DeviceNotRecorded(_) => Cause::Flow,
         SuperviseError::NoLedgers(_)
+        // the ledger records the runner on another port by now
+        | SuperviseError::MovedPort { .. }
         | SuperviseError::RunnerUnread(_)
         | SuperviseError::NoLog(_) => Cause::Host,
         // every cycle the supervisor makes is asked for by something it

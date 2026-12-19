@@ -1575,7 +1575,8 @@ matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
 no runner was started and `AttemptError::PortRecordedForAnother` when the other
 was recorded during the start; `cycle_device` cycles a device's own runner and
 ends in `CycleError::PortShared` or `CycleError::DeviceNotRecorded` when it
-cannot.
+cannot. `supervise_device` watches a device's own runner, and a `match` on
+`SuperviseError` adds `DeviceNotRecorded` and `MovedPort`.
 
 ## Rust errors of the Android runner bring-up
 

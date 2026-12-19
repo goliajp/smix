@@ -157,12 +157,13 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             cycle.done();
         }
         RunnerAction::Supervise {
+            device,
             runner_project,
-            runner_port: port,
+            runner_port,
+            runner_port_from_env,
         } => {
-            let port = act::runner_port(port)?;
-            smix_capsule::runner::supervise(&root, port, runner_project.as_deref())
-                .map_err(whose_ios::not_supervised)?;
+            let port = runner_down::PortSaid::new(runner_port, runner_port_from_env);
+            supervise(&root, device.as_deref(), port, runner_project.as_deref())?;
         }
         RunnerAction::Install { path, force } => {
             if let Some(target) = path {
@@ -173,4 +174,33 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Stay in the foreground beside one runner: the device's own when one is
+/// named, else the one on the port.
+fn supervise(
+    root: &std::path::Path,
+    device: Option<&str>,
+    port: runner_down::PortSaid,
+    runner_project: Option<&std::path::Path>,
+) -> Result<(), CliError> {
+    let Some(d) = device else {
+        let port = act::runner_port(port.said())?;
+        return smix_capsule::runner::supervise(root, port, runner_project)
+            .map_err(whose_ios::not_supervised);
+    };
+    let platform =
+        said_or_registered(None, Some(d), RunPlatform::Ios).map_err(whose::no_platform)?;
+    if platform == RunPlatform::Android {
+        return Err(CliError::said(
+            Cause::Flow,
+            "runner supervise has no Android path. It restarts the xcodebuild test host, and \
+             the Android runner is an instrumentation with no counterpart to restart.",
+        ));
+    }
+    runner_down::ios_supervise_port(d, runner_down::recorded_port(d)?, port.typed())
+        .map_err(|named| CliError::said(Cause::Flow, named))?;
+    let udid = resolve_device(d)?;
+    smix_capsule::runner::supervise_device(root, &udid, runner_project)
+        .map_err(whose_ios::not_supervised)
 }

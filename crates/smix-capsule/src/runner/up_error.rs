@@ -160,6 +160,27 @@ pub enum SuperviseError {
          run `smix runner up --device <device> --app <id>` first"
     )]
     NotRecorded(u16),
+    /// No runner is recorded for the device, or not any more.
+    #[error(
+        "no runner is recorded for {0}, so there is none to supervise. \
+         `smix runner up --device {0} --app <bundle-id>` starts one."
+    )]
+    DeviceNotRecorded(String),
+    /// The device's runner is recorded on another port than the one this
+    /// supervisor was started for.
+    #[error(
+        "the runner recorded for {udid} is on port {recorded}, and this supervisor was \
+         started for the one on port {watched} — nothing was cycled. \
+         `smix runner supervise --device {udid}` watches the one on {recorded}."
+    )]
+    MovedPort {
+        /// The device.
+        udid: String,
+        /// The port the supervisor attached to.
+        watched: u16,
+        /// The port its ledger records now.
+        recorded: u16,
+    },
     /// The runner's row names no log to watch; the sentence.
     #[error("{0}")]
     NoLog(String),

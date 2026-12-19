@@ -145,6 +145,15 @@ fn supervisors() -> Vec<(SuperviseError, Cause)> {
         (SuperviseError::NoLedgers("n".into()), Cause::Host),
         (SuperviseError::RunnerUnread("r".into()), Cause::Host),
         (SuperviseError::NotRecorded(1), Cause::Flow),
+        (SuperviseError::DeviceNotRecorded("U".into()), Cause::Flow),
+        (
+            SuperviseError::MovedPort {
+                udid: "U".into(),
+                watched: 1,
+                recorded: 2,
+            },
+            Cause::Host,
+        ),
         (SuperviseError::NoLog("l".into()), Cause::Host),
         // both triggers are read on this machine: the supervisor's own probe
         // of the port, and xcodebuild's log
@@ -196,7 +205,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 20 + 17 + 10 + 8);
+    assert_eq!(read_rows, 20 + 17 + 10 + 10);
 }
 
 mod bring_up;

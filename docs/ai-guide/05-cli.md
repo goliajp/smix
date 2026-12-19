@@ -1927,7 +1927,8 @@ interrupted, whichever device it drives, where that session can be told as
 described above. Where the ledgers record another device's running
 runner or forward on that port, nothing is stopped (exit 1), and a row of
 another device is never removed. A `--runner-port` typed beside a recorded
-device and not the port of its runner is refused, by `runner cycle` as well.
+device and not the port of its runner is refused, by `runner cycle` and
+`runner supervise` as well.
 A port that only `SMIX_RUNNER_PORT` holds is not a second runner somebody
 named, and is left out of that check:
 
@@ -2227,11 +2228,24 @@ configure anything:
 `--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a
 sidecar that re-cycles the runner if it dies; `runner down` cascades to
-it. The sidecar is `smix runner supervise --runner-port <port>`: it finds
-the runner it watches by port, so two supervised runners in one checkout
-each watch their own. With two running runners recorded on its port it stops
-and names both. Port comes from `--runner-port`, else the alias's `runnerPort` in
-the registry, else 22087.
+it. The sidecar is `smix runner supervise --device <UDID> --runner-port
+<port>`: it watches the runner that device's own ledger records, so two
+supervised runners in one checkout each watch their own. It ends (exit 1),
+having sent nothing to the port, when that runner is no longer recorded, is
+recorded on another port, or another device's running runner or forward is
+recorded on its port by then:
+
+```
+error: supervise: cycle failed: port 22090 is also recorded for <UDID-B>'s runner
+(pid 40260), so what answers there may not be <UDID-A>'s runner — nothing was
+cycled. …
+```
+
+A `--runner-port` typed beside `--device` that is not the port of its runner is
+refused, and so is an Android device, as by `runner cycle`. Without `--device`
+the supervisor watches the runner recorded on the port; with two running runners
+recorded there it stops and names both. The port `runner up` uses comes from
+`--runner-port`, else the alias's `runnerPort` in the registry, else 22087.
 
 `capsule up` on a simulator while `xcrun simctl list devices` fails exits 1
 with `cause: "host"` before it starts anything, and leaves nothing.

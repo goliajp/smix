@@ -85,18 +85,37 @@ pub(crate) fn ios_cycle_port(
     recorded: Option<Recorded>,
     typed: Option<u16>,
 ) -> Result<u16, String> {
+    one_runner_s_port(device, recorded, typed, "cycled", "cycle")
+}
+
+/// The same for the runner a supervisor is started on.
+pub(crate) fn ios_supervise_port(
+    device: &str,
+    recorded: Option<Recorded>,
+    typed: Option<u16>,
+) -> Result<u16, String> {
+    one_runner_s_port(device, recorded, typed, "supervised", "supervise")
+}
+
+fn one_runner_s_port(
+    device: &str,
+    recorded: Option<Recorded>,
+    typed: Option<u16>,
+    done: &str,
+    verb: &str,
+) -> Result<u16, String> {
     match (recorded, typed) {
         (Some(Recorded::Runner(r)), Some(t)) if r != t => {
-            Err(two_runners_named(device, r, t, "cycled", "cycle"))
+            Err(two_runners_named(device, r, t, done, verb))
         }
         (Some(Recorded::Runner(r)), _) => Ok(r),
         (Some(Recorded::ForwardOnly(r)), _) => Err(format!(
             "{device} has no runner recorded, only a port forward on port {r}, so there is \
-             none to cycle. `smix runner down --device {device}` stops the forward, and \
+             none to {verb}. `smix runner down --device {device}` stops the forward, and \
              `smix runner up --device {device} --app <bundle-id>` starts a runner."
         )),
         (None, _) => Err(format!(
-            "no runner is recorded for {device}, so there is none to cycle. \
+            "no runner is recorded for {device}, so there is none to {verb}. \
              `smix runner up --device {device} --app <bundle-id>` starts one."
         )),
     }
@@ -138,6 +157,14 @@ impl PortSaid {
             (Some(p), false) => PortSaid::Typed(p),
             (Some(p), true) => PortSaid::Exported(p),
             (None, _) => PortSaid::Neither,
+        }
+    }
+
+    /// The port, wherever it came from.
+    pub(crate) fn said(self) -> Option<u16> {
+        match self {
+            PortSaid::Typed(p) | PortSaid::Exported(p) => Some(p),
+            PortSaid::Neither => None,
         }
     }
 

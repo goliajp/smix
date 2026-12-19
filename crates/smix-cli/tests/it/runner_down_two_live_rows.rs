@@ -23,13 +23,13 @@ const A: &str = "0D0D0D0D-1111-2222-3333-00000000000A";
 const B: &str = "0D0D0D0D-1111-2222-3333-00000000000B";
 
 /// A script that waits until it is interrupted, and how a ledger names it.
-struct StandIn {
+pub(super) struct StandIn {
     child: Child,
-    proc: ProcIdentity,
+    pub(super) proc: ProcIdentity,
 }
 
 impl StandIn {
-    fn called(name: &str, dir: &Path) -> Self {
+    pub(super) fn called(name: &str, dir: &Path) -> Self {
         let script = dir.join(name);
         std::fs::write(
             &script,
@@ -55,7 +55,7 @@ impl StandIn {
         StandIn { child, proc }
     }
 
-    fn runs(&self) -> bool {
+    pub(super) fn runs(&self) -> bool {
         smix_lease::holder::probe_checked(&self.proc)
             .expect("the table answers")
             .identity_matches
@@ -87,13 +87,13 @@ fn runner_on(m: &Path, udid: &str, port: u16, proc: &ProcIdentity) {
     .expect("record the runner");
 }
 
-fn rows_of(m: &Path, udid: &str) -> usize {
+pub(super) fn rows_of(m: &Path, udid: &str) -> usize {
     smix_lease::store::read(&leases(m), udid)
         .expect("the ledger reads")
         .map_or(0, |l| l.known_resources().count())
 }
 
-fn registered(m: &Path) {
+pub(super) fn registered(m: &Path) {
     for (alias, udid) in [("sim-a", A), ("sim-b", B)] {
         smix_simctl::registry::SimRegistry::register(
             &m.join("devices"),

@@ -94,8 +94,12 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                 device,
                 runner_port,
                 ..
+            }
+            | RunnerAction::Supervise {
+                device,
+                runner_port,
+                ..
             } => runner(device.as_ref(), *runner_port),
-            RunnerAction::Supervise { runner_port, .. } => runner(None, *runner_port),
             RunnerAction::Install { .. } => Touches::Nothing,
         },
         Cmd::Down { .. } => Touches::Nothing,

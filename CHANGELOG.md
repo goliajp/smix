@@ -1767,6 +1767,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner supervise --device <device>`** watches the runner that
+  device's own ledger records, whatever else is recorded on its port. A
+  `--runner-port` beside it has to be that runner's. `smix_capsule` has
+  `runner::supervise_device` for it, and `SuperviseError` has the variants
+  `DeviceNotRecorded` and `MovedPort { udid, watched, recorded }`.
 - **`smix sim terminate --device <device> --app <app> --signal KILL`** ends
   an Android app with SIGKILL, in front or in the background, and prints the
   exit record the system made of it. The app reads `REASON_SIGNALED` with
@@ -2174,6 +2179,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   what that session left. When its runner had ended and another device's runner
   was running on the same port, the other device's runner was stopped. It now
   keeps running, and the line printed for the close names it.
+- **The sidecar of `smix runner up --supervise` no longer restarts another
+  device's runner.** It knew only its port, so once its own runner had ended
+  and another device's was running there, it watched and restarted that one. It
+  now ends, says whose port it is and sends nothing to it.
 - **`smix run --parallel` and `--nodes` dropped `--app-log` and
   `--log-file` without a word**, for every kind of device, so
   `expect: signal` read no log at all. With `--parallel` each device's
