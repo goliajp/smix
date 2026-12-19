@@ -576,12 +576,11 @@ keyboard's suggestion strip). A secret shorter than four characters is
 masked only where no letter or digit stands next to it. A secret that holds
 a `"`, a `\` or a control character such as a line break can stay visible
 inside an element's name, a piece of it or the whole in its escaped form, so
-use a secret without them. Where the text of a step is the secret, what the
-runner or another server on its port answered is left out of the failure,
-unless it holds `"error":"not_found"` or `"error":"not_implemented"`. In every
-other case an error page is quoted to its first 200 characters, and the
-beginning of a secret that a longer text held, or that the page repeats, can
-stand at that cut. `method: setText` and a target work as with
+use a secret without them. A failure can quote an error page that
+another server on the runner's port gave, and cuts it after 200 characters: if
+the page repeats what smix sent, the beginning of a secret can stand at that
+cut. For a step whose text is the secret itself, most of such an answer is
+left out. `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
