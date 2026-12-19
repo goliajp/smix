@@ -116,6 +116,15 @@ class VirtualNodesTest {
     }
 
     @Test
+    fun `nothing a password node says leaves the probe as its characters`() {
+        val at = Bounds(0, 0, 10, 10)
+        val pin = node(VirtualInfo("a:id/pin", "pw=hunter2", "hunter2", "hunter2?", password = true, inParent = at))!!
+        assertEquals(listOf("pin", "••••••••••", "•••••••", "••••••••"), listOf(pin.resourceId, pin.contentDescription, pin.text, pin.hint))
+        assertFalse(listOf(pin).toWireJson().contains("hunter2"))
+        assertEquals("hunter2", node(VirtualInfo(text = "hunter2", inParent = at))!!.text)
+    }
+
+    @Test
     fun `selected and checked are the provider's, and a node that cannot be checked says neither`() {
         val at = Bounds(0, 0, 10, 10)
         val plain = node(VirtualInfo(inParent = at))!!

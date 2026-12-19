@@ -21,9 +21,9 @@ import android.webkit.WebView
 /** What a provider says about one of its nodes. */
 class VirtualInfo(
     val resourceName: String? = null,
-    val contentDescription: String? = null,
-    val text: String? = null,
-    val hint: String? = null,
+    contentDescription: String? = null,
+    text: String? = null,
+    hint: String? = null,
     val className: String? = null,
     val focused: Boolean = false,
     val enabled: Boolean = true,
@@ -34,8 +34,16 @@ class VirtualInfo(
     val inParent: Bounds? = null,
     /** On the screen, perhaps already cut to what shows; null when it gave none. */
     val onScreen: Bounds? = null,
+    private val password: Boolean = false,
     val children: List<VirtualInfo> = emptyList(),
-)
+) {
+    val contentDescription = shown(contentDescription)
+    val text = shown(text)
+    val hint = shown(hint)
+
+    /** A provider may answer with the characters its password field hides. */
+    private fun shown(said: String?) = if (password) said?.let { "•".repeat(it.length) } else said
+}
 
 /**
  * One virtual node, or nothing when its provider says nowhere it is.
@@ -155,6 +163,7 @@ private fun read(node: AccessibilityNodeInfo, seen: MutableSet<AccessibilityNode
         checked = if (node.isCheckable) node.isChecked else null,
         inParent = inParent.boundsOrNull(),
         onScreen = onScreen.boundsOrNull(),
+        password = node.isPassword,
         children = childrenOf(node, seen),
     )
 }

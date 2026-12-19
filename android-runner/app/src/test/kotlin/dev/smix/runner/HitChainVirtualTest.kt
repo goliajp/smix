@@ -96,6 +96,12 @@ class HitChainVirtualTest {
     }
 
     @Test
+    fun a_password_the_chart_draws_is_named_by_what_the_probe_lists_for_it() {
+        val pin = drawn("", "[0,0,400,100]", text = "•••••••")
+        assertEquals(listOf("path-2", "•••••••"), several(tap(chart("maybe", pin, drawn("path-2", "[100,0,400,90]")))))
+    }
+
+    @Test
     fun a_chart_that_lets_touches_through_still_has_several_shapes_at_the_point() {
         val paths = arrayOf(drawn("path-1", "[0,0,300,200]"), drawn("path-2", "[100,0,400,90]"))
         val card = { touch: String, inside: String ->
