@@ -2,18 +2,21 @@ use super::*;
 
 /// `smix runner cycle`.
 ///
-/// Reads the current runner state, tears the runner down (SIGINT +
-/// wait), and brings it back up on the SAME device + port + bundle. The
-/// per-udid derived-data directory (`.smix/runner/derived-data-<udid>/`)
-/// is preserved by both [`down`] and [`up`], so the second `xcodebuild
-/// test-without-building` boots in ~3 s instead of the ~15 s cold path.
+/// Reads what the device ledgers record on `port` and restarts that runner
+/// on the same device, port and bundle. A runner that answers restarts in
+/// place: its process and its supervisor stay. Otherwise it is torn down
+/// (SIGINT + wait) and brought up again, with a new supervisor when one was
+/// recorded. The per-udid derived-data directory
+/// (`.smix/runner/derived-data-<udid>/`) is kept by both [`down`] and
+/// [`up`], so the second `xcodebuild test-without-building` boots in ~3 s
+/// instead of the ~15 s cold path.
 ///
 /// When the XCTest test-host observes `** TEST INTERRUPTED **`, the
 /// safest recovery is to cycle. This verb exposes cycle explicitly, and
 /// is also invoked internally by the runner supervisor.
 ///
-/// Errors if no state.json exists — cycle only cycles known runners;
-/// use `smix runner up` for a cold start.
+/// Errors if no device's ledger records a runner on `port`; use
+/// `smix runner up` for a cold start.
 pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), CycleError> {
     cycle_with(
         &mut RealBringUp,

@@ -324,7 +324,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // a focus refusal for a name that does not tell its target gained one
     assert_eq!(
         (named, spread),
-        (1, 173),
+        // 174: a fill refused where its request left the name out; the selector
+        // named what is no field, which is the flow's
+        (1, 174),
         "literals that name the cause, and that spread it"
     );
     assert!(

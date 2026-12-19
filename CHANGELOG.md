@@ -2171,6 +2171,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   password in its message. The failure still quotes the expression as
   written, and gives a string as `String(..)`, an empty one as `String("")`;
   numbers are printed as before.
+- **Rust: `{:?}` no longer prints a typed text or a variable's value.** It
+  hides them in the arguments of a flow's steps (`inputText` into a field,
+  `setText`, `pasteText`, the variables of `runFlow` and `runScript`), in
+  `TypedRead` and `Held`, in `SessionAppLifecycleRequest` and in what a `RecordedEvent`
+  carries, whose keys it still prints.
 - **A message that gives an iOS `smix runner up` to type gives it with
   `--app`.** The command is refused without one by default, and the hints for a port
   nothing answers on, a runner older than this smix, a device with no
@@ -2290,10 +2295,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   The first now goes on with the new runner and is the one recorded, also when
   it was started by hand with `smix runner supervise`; a sidecar recorded
   before is ended. A supervisor that cannot be recorded ends, and says that the
-  runner is up and nothing watches it. `smix runner cycle` ends the sidecar and
-  starts a new one, as before. When the restart came during a `smix run`, the
-  end of the run dropped the new runner from this machine's records: `smix
-  runner down` did not find it. The runner and its supervisor now stay recorded
+  runner is up and nothing watches it. `smix runner cycle` is as before: it
+  keeps the runner and its sidecar when the runner restarts in place, and
+  replaces both when it has to go through `xcodebuild`. When the supervisor's
+  restart came during a `smix run`, the end of the run dropped the new runner
+  from this machine's records: `smix runner down` did not find it. The runner and its supervisor now stay recorded
   and the next `smix run` goes on with them. `App::release_device_lease` in
   `smix-sdk` keeps the records of a runner that was up before the device was
   taken in the same way.
