@@ -290,7 +290,7 @@ fn a_runner_started_in_the_place_of_the_watched_one_is_not_cycled() {
 fn replaced(watched: &ProcIdentity, now: &ProcIdentity) -> String {
     format!(
         "the runner recorded for {SIMULATOR} is another process by now (pid {}, started {}) than \
-         the one this supervisor watches (pid {}, started {}) — nothing was cycled.",
+         the one this supervisor watches (pid {}, started {}) — the one there now is not cycled.",
         now.pid, now.started_at, watched.pid, watched.started_at
     )
 }
@@ -367,7 +367,7 @@ fn a_runner_with_no_log_is_stopped_by_its_device() {
 fn a_supervisor_alone_on_its_port_cycles_its_own_device_s_runner() {
     let tools = Host::new("supervise-cycles-port");
     let started = tools.dir.path().join("started");
-    let (port, _) = a_runner_once_xcodebuild_starts(started.clone());
+    let (port, asked) = a_runner_once_xcodebuild_starts(started.clone());
     let s = Supervised::on("supervise-cycles", port);
     let (theirs, stop) = an_xcodebuild_that_waits(&s.host);
     let claimed = smix_lease::store::record_claim(&s.leases(), SIMULATOR, "a made-up simulator");
@@ -377,6 +377,11 @@ fn a_supervisor_alone_on_its_port_cycles_its_own_device_s_runner() {
     supervisor.waited_for(|_| theirs.exists());
     std::fs::write(&started, "").expect("the port answers from now on");
     supervisor.waited_for(|s| s.words().contains("runner up: "));
+    // it goes on with the runner it started: the port is asked only after
+    // the ledger named that one
+    let asked = || asked.lock().expect("the request log").len();
+    let before = asked();
+    supervisor.waited_for(|s| asked() > before || s.words().contains("another process"));
     let recorded = smix_lease::store::read(&s.leases(), SIMULATOR)
         .expect("the ledger reads")
         .and_then(|l| {

@@ -1695,8 +1695,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **Android `/probe/tree` answers with a non-200 status and the reason when
   it has no tree**: 404 when no app was named, the app carries no smix
   probe or asking it threw an `IllegalArgumentException`, 503 when the probe
-  answered without a tree, 500 when asking it failed in another way. It used to answer 200 with an empty list. `smix tree --reader
-  semantics` carries the runner's reason in its error.
+  answered without a tree, 500 when asking it failed in another way. It used
+  to answer 200 with an empty list. `smix tree --reader semantics` carries the runner's reason in its error.
 - **Stopping an app reports a stop that did not happen.** `stopApp`,
   the stop `launchApp` does first, `sim settings` restarting the app and
   the MCP `smix_stop_app` treated every failure of `simctl terminate` as

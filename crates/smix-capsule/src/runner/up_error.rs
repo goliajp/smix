@@ -185,7 +185,7 @@ pub enum SuperviseError {
     /// was started for.
     #[error(
         "the runner recorded for {udid} is another process by now ({recorded}) than the one \
-         this supervisor watches ({watched}) — nothing was cycled. `smix runner supervise --device {udid}` \
+         this supervisor watches ({watched}) — the one there now is not cycled. `smix runner supervise --device {udid}` \
          watches the one recorded now."
     )]
     Replaced {

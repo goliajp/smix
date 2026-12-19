@@ -92,7 +92,7 @@ async fn a_phone_whose_runner_has_no_screenshot_route_is_told_to_bring_it_up_aga
     let hint = failed.hint.expect("a hint");
     for part in [
         smix_driver::bring_up::REPLACE_RUNNER_IOS,
-        "`--team <TEAM>`",
+        "`--team <TEAM>` when several teams could sign",
         "`--runner-bundle-prefix <PREFIX>`",
     ] {
         assert!(hint.contains(part), "{part} is missing: {hint}");

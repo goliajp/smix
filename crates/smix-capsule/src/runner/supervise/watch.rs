@@ -124,7 +124,7 @@ struct Watched<'a> {
     /// The device it was started for; `None` when only a port was named.
     device: Option<&'a str>,
     port: u16,
-    /// The process its row named when this began, or after its own cycle.
+    /// The process its row named when this began, or after its own hard restart.
     launcher: ProcIdentity,
     log: PathBuf,
 }
