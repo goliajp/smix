@@ -2082,19 +2082,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   about the field that held the keyboard focus. Such an identifier reads `***`
   now in every output of `smix fill`, `smix run`, `smix_fill` and the SDKs;
   the element's type is still said. The warning of a fill's missed tap under
-  `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A text not declared a
-  secret masks no identifier that is a part of it.
+  `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A secret that
+  holds a `"`, a `\` or a control character can stay visible inside a name.
 - **A failure and a warning quote an element's identifier.** A missed, covered
   or moving tap said `id=form-submit-button`; it says
   `id="form-submit-button"` now, as a selector is written in the same
   sentence.
 - **Rust: the issued-action ledger no longer lists a `set_text` that changed
   nothing.** One that iOS refuses, or that is refused because the keyboard
-  focus was not in the field, was listed as a fill. `fill` and `fill_at` are
-  left out in the same cases: the field was not found, was covered or the touch
-  missed it, the focus was not in it, the driver cannot do what was asked, or
-  no runner was on the port. One whose clear had already been sent, and one
-  that ended in any other failure, stay listed.
+  focus was not in the field, was listed as a fill. A `fill` or `set_text` of
+  a named field, or at a place, is left out when its target was refused before
+  or by the touch (not found, gone, hidden, covered, missed, or a point that
+  could not be placed in the space the screen is read in), when the keyboard
+  focus was not in it, when the driver cannot do what was asked, and when no
+  runner was on the port. A failure that carries a reading, and any other
+  failure, stays listed. One that names `focused` is always listed.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;

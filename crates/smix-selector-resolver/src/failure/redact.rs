@@ -56,8 +56,8 @@ impl ExpectationFailure {
     /// smix from the reading, which is printed as read: only the device log
     /// and what the listed elements show are masked then, and the sentences
     /// too when it is a refusal for the focus, which quotes no reading.
-    /// The selector, the elements' identifiers and `typed` are left as they
-    /// are, and so is an identifier in a sentence that is a piece of the text.
+    /// Spared are `typed`, the selector, the identifiers of the elements, and
+    /// in a sentence a piece of the text that is written `id="…"`.
     #[must_use]
     pub fn without_typed(mut self, typed_text: &str) -> Self {
         if typed_text.is_empty() {

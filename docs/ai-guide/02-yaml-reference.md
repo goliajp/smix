@@ -398,7 +398,11 @@ value never enters the flow. Wherever smix writes anything — a failure, its
 hint, the visible elements, `--json`, the files under
 `--debug-output`, a saved tree — every secret the run typed is shown as
 `***`, and so is any quoted piece of one (a field that held part of it, a
-keyboard's suggestion strip). `method: setText` and a target work as with
+keyboard's suggestion strip). A secret shorter than four characters is
+masked only where no letter or digit stands next to it. A secret that holds
+a `"`, a `\` or a control character such as a line break can stay visible
+inside an element's name, a piece of it or the whole in its escaped form, so
+use a secret without them. `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
