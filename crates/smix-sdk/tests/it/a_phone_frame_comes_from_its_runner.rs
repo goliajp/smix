@@ -90,10 +90,13 @@ async fn a_phone_whose_runner_has_no_screenshot_route_is_told_to_bring_it_up_aga
     let said = failed.to_prompt();
     assert!(said.contains("predates the /screenshot route"), "{said}");
     let hint = failed.hint.expect("a hint");
-    assert!(
-        hint.ends_with(smix_driver::bring_up::REPLACE_RUNNER_IOS),
-        "{hint}"
-    );
+    for part in [
+        smix_driver::bring_up::REPLACE_RUNNER_IOS,
+        "`--team <TEAM>`",
+        "`--runner-bundle-prefix <PREFIX>`",
+    ] {
+        assert!(hint.contains(part), "{part} is missing: {hint}");
+    }
 }
 
 #[tokio::test]
