@@ -1554,7 +1554,10 @@ the error still gives the device, ledger path and recovery advice.
 `supervise` and `resolve_runner_project` return error enums
 (`UpError`, `CycleError`, `SuperviseError`, `ProjectMissing`) where they
 returned `String`, and so does `BringUpAttempter::attempt`
-(`AttemptError`): an implementation of the trait changes its return type.
+(`AttemptError`): an implementation of the trait changes its return type,
+and returns `Attempt::Up { runner }`, the `smix_lease::ProcIdentity` of the
+`xcodebuild` it started. `up_on_with` gives that process back, or `None` when
+it started none, where it returned `()`.
 `error.to_string()` gives the sentence the `String` held. A `match` on
 `AlreadyServing::Refuse { message }` adds `..` or reads the new `by`
 field. `BringUpError::Fenced` and `BringUpError::Runner` hold

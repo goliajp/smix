@@ -247,7 +247,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   return `UpError`, `cycle` and `cycle_with` return `CycleError`,
   `supervise` returns `SuperviseError`, `resolve_runner_project` returns
   `ProjectMissing`, and `BringUpAttempter::attempt` returns `AttemptError`
-  (an implementation of the trait changes its signature).
+  (an implementation of the trait changes its signature). `Attempt::Up` has a
+  field `runner: ProcIdentity`, the `xcodebuild` the attempt started;
+  `up_on_with` gives it back, and `None` when it started none.
   `AlreadyServing::Refuse` has a new field `by: ServedBy` (`Another`,
   `Unrecorded`, `ThisUnusable`). In `smix_capsule::bring_up`,
   `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
@@ -2228,6 +2230,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   supervisor that were both recorded before stay recorded while either of them
   runs, and an Android runner always does; when that runner has ended, the next
   command that takes the device still shuts down a device smix booted.
+- **A restart and a failed `runner up` leave alone a runner that another
+  command started on the same simulator or phone meanwhile.** `smix runner
+  cycle`, `smix runner up --force` and a supervisor could stop that one, and a
+  `runner up` that failed could drop its record, so `smix runner down` did not
+  find it. A restart that finds another runner there now stops and starts
+  nothing, names its process and exits 1. A supervisor whose new runner is not
+  the recorded one any more stops the one it started, and ends.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger

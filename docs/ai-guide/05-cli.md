@@ -1921,6 +1921,9 @@ on the same port keeps its runner, its forward, its supervisor and its rows,
 with `--take-over` and `--include-unrecorded` too, and one line says the port
 was not asked because of it: on stdout, or on stderr with `--json`. `runner cycle --device` on such a port cycles nothing
 and exits 1, since what answers there may be the other device's runner.
+When another command started a runner on the device after `runner cycle` or
+`runner up --force` found the one to restart, that one is left alone, nothing
+is started, and the error (exit 1) names its process.
 A device with no recorded runner and no recorded forward stops nothing,
 rather than falling back to 22087. The exception is a port typed beside it
 with `--include-unrecorded`: the session of the runner on that port is
@@ -2231,7 +2234,8 @@ without it every `/tree` reads the wrong app. `--supervise` attaches a
 sidecar that re-cycles the runner if it dies; `runner down` cascades to
 it. A supervisor that restarted the runner goes on with the new one, and
 `runner down` stops it, also one you started yourself with `runner
-supervise`; the sidecar recorded before it is ended. The sidecar is `smix runner supervise --device <UDID> --runner-port
+supervise`; the sidecar recorded before it is ended. When another command's
+runner is the recorded one by then, it stops the one it started and ends. The sidecar is `smix runner supervise --device <UDID> --runner-port
 <port>`: it watches the runner that device's own ledger records, so two
 supervised runners in one checkout each watch their own. It looks there before
 each probe of the port, every 10 s, and before each cycle, not in between. It
