@@ -144,6 +144,7 @@ pub fn up_on_with(
                     runner_project,
                     Some(target),
                 )
+                .map(|_| ())
                 .map_err(|e| UpError::Cycle(Box::new(e)));
             }
             AlreadyServing::Refuse { by, message } => {

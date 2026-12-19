@@ -80,7 +80,8 @@ Not supported in v1.0 — one runner serves one target at a time
 because XCUITest's synthesize-event dispatch is process-global.
 Use two separate `smix runner up --device <device> --app <bundle-id>`
 instances, one per device, each registered with its own port
-(`smix sim register … --runner-port <port>`).
+(`smix sim register <alias> --device <UDID> --runner-port <port>`). A
+`SMIX_RUNNER_PORT` in the environment goes before the registered port.
 
 ## Anti-patterns
 

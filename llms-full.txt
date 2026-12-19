@@ -5416,8 +5416,9 @@ without it every `/tree` reads the wrong app. `--supervise` attaches a
 sidecar that re-cycles the runner if it dies; `runner down` cascades to
 it. The sidecar is `smix runner supervise --device <UDID> --runner-port
 <port>`: it watches the runner that device's own ledger records, so two
-supervised runners in one checkout each watch their own. It ends (exit 1),
-having sent nothing to the port, when that runner is no longer recorded,
+supervised runners in one checkout each watch their own. It looks there before
+each probe of the port, every 10 s, and before each cycle, not in between. It
+ends (exit 1), having sent nothing to the port since that look, when that runner is no longer recorded,
 another one was started in its place, it is recorded on another port or in a
 ledger that cannot be read, or when another
 iOS device's running runner or forward is recorded on its port by then. When a

@@ -35,7 +35,7 @@ pub fn cycle_device(
     let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Device(udid))
         .map_err(CycleError::RunnerUnread)?
         .ok_or_else(|| CycleError::DeviceNotRecorded(udid.to_string()))?;
-    cycle_recorded(&mut RealBringUp, &leases, root, st, runner_project, None)
+    cycle_recorded(&mut RealBringUp, &leases, root, st, runner_project, None).map(|_| ())
 }
 
 /// [`cycle`], with the bring-up attempts performed by `attempter`, so a
@@ -50,7 +50,16 @@ pub fn cycle_with(
     let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))
         .map_err(CycleError::RunnerUnread)?
         .ok_or(CycleError::NotRecorded(port))?;
-    cycle_recorded(attempter, leases, root, st, runner_project, None)
+    cycle_recorded(attempter, leases, root, st, runner_project, None).map(|_| ())
+}
+
+/// What a cycle did to the runner's process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cycled {
+    /// The process went on and restarted its server.
+    InPlace,
+    /// It was stopped and another one started.
+    Restarted,
 }
 
 /// Cycle the runner a ledger row names — the one `up` already found, so
@@ -64,7 +73,7 @@ pub(crate) fn cycle_recorded(
     st: RunnerState,
     runner_project: Option<&Path>,
     said: Option<RunnerTarget<'_>>,
-) -> Result<(), CycleError> {
+) -> Result<Cycled, CycleError> {
     let udid = st.udid.clone();
     let bundle = st.bundle.clone();
     let cycle_port = st.port;
@@ -96,7 +105,7 @@ pub(crate) fn cycle_recorded(
                 "runner soft-cycled: recovered in {wall_ms}ms on port {cycle_port} \
                  (host survived, no xcodebuild respawn)"
             );
-            Ok(())
+            Ok(Cycled::InPlace)
         }
         smix_runner_client::CyclePlan::HardFallback { reason } => {
             println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
@@ -127,6 +136,7 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
+            .map(|()| Cycled::Restarted)
             .map_err(|up| CycleError::Left {
                 error: Box::new(CycleError::Up(up)),
                 left: crate::left::Left::PreviousRunnerStopped {

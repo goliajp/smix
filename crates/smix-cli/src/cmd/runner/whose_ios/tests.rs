@@ -157,8 +157,8 @@ fn supervisors() -> Vec<(SuperviseError, Cause)> {
         (
             SuperviseError::Replaced {
                 udid: "U".into(),
-                watched: 1,
-                recorded: 2,
+                watched: "pid 1".into(),
+                recorded: "pid 2".into(),
             },
             Cause::Host,
         ),

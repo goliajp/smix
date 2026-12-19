@@ -24,12 +24,6 @@ use std::time::{Duration, Instant};
 const OTHER: &str = "0D0D0D0D-1111-2222-3333-00000000000B";
 const MARKER: &str = "** TEST INTERRUPTED **";
 
-fn another_process_that_has_ended() -> ProcIdentity {
-    let mut proc = a_process_that_has_ended();
-    proc.started_at = "Thu Jan  1 00:00:00 1970".into();
-    proc
-}
-
 /// A listener that answers every request with a 503, as a runner that is
 /// still coming up does, and keeps the line of each.
 fn a_port_that_keeps_what_it_is_asked() -> (u16, Arc<Mutex<Vec<String>>>) {
@@ -270,16 +264,74 @@ fn a_runner_recorded_on_another_port_is_not_the_one_this_supervisor_watches() {
 // red when a watch goes on with the log of a runner that was replaced
 #[test]
 fn a_runner_started_in_the_place_of_the_watched_one_is_not_cycled() {
-    ends_without_touching(
-        "supervise-replaced",
-        |s| {
-            s.record(SIMULATOR, s.port, &another_process_that_has_ended());
-            s.interrupted();
-        },
-        |_, _| {
-            format!("`smix runner supervise --device {SIMULATOR}` watches the one recorded now.")
-        },
-    );
+    let watched = a_process_that_has_ended();
+    let mut reused = watched.clone();
+    reused.started_at = "Fri Jan  2 00:00:00 1970".into();
+    for (tag, now) in [
+        ("supervise-replaced", a_process_that_has_ended()),
+        ("supervise-pid-reused", reused),
+    ] {
+        let (port, asked) = a_port_that_keeps_what_it_is_asked();
+        let s = Supervised::on(tag, port);
+        s.record(SIMULATOR, port, &watched);
+        let mut supervisor = s.supervisor();
+        s.record(SIMULATOR, port, &now);
+        s.interrupted();
+        let status = supervisor.ended(Duration::from_secs(60));
+        let said = supervisor.words();
+        assert_eq!(status.code(), Some(1), "{said}");
+        assert!(said.contains(&replaced(&watched, &now)), "{said}");
+        assert!(!said.contains("RunnerCycled"), "{said}");
+        let asked = asked.lock().expect("the request log");
+        assert_eq!(*asked, Vec::<String>::new(), "{said}");
+    }
+}
+
+fn replaced(watched: &ProcIdentity, now: &ProcIdentity) -> String {
+    format!(
+        "the runner recorded for {SIMULATOR} is another process by now (pid {}, started {}) than \
+         the one this supervisor watches (pid {}, started {}) — nothing was cycled.",
+        now.pid, now.started_at, watched.pid, watched.started_at
+    )
+}
+
+// red when a soft recovery takes over whatever the ledger names after it
+#[test]
+fn a_runner_replaced_while_the_watched_one_recovered_is_not_taken_for_it() {
+    let now = a_process_that_has_ended();
+    let machine = Arc::new(Mutex::new(None::<Supervised>));
+    let (seen, replacement) = (Arc::clone(&machine), now.clone());
+    let port = super::plain_runner::stand_in::serving(move |incoming| {
+        for mut sock in incoming {
+            let mut scratch = [0u8; 2048];
+            let n = sock.read(&mut scratch).unwrap_or(0);
+            if scratch[..n].starts_with(b"POST /soft-cycle") {
+                let s = seen.lock().expect("the machine");
+                let s = s.as_ref().expect("it is set before the marker");
+                s.record(SIMULATOR, s.port, &replacement);
+            }
+            let _ = write!(
+                sock,
+                "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{{\"ok\":true}}"
+            );
+        }
+    });
+    let s = Supervised::on("supervise-recovered", port);
+    let watched = a_process_that_has_ended();
+    s.record(SIMULATOR, port, &watched);
+    let mut supervisor = s.supervisor();
+    let log = s.log();
+    *machine.lock().expect("the machine") = Some(s);
+    let mut log = std::fs::OpenOptions::new()
+        .append(true)
+        .open(log)
+        .expect("the log");
+    writeln!(log, "{MARKER}").expect("write the marker");
+    let status = supervisor.ended(Duration::from_secs(90));
+    let said = supervisor.words();
+    assert_eq!(status.code(), Some(1), "{said}");
+    assert!(said.contains("runner soft-cycled"), "{said}");
+    assert!(said.contains(&replaced(&watched, &now)), "{said}");
 }
 
 /// The way to a runner with no log is by its device: by its port, with the
@@ -297,6 +349,7 @@ fn a_runner_with_no_log_is_stopped_by_its_device() {
         log: None,
     };
     add_resource(&s.leases(), SIMULATOR, row).expect("a row without its log");
+    s.host.lsof_that_finds_nothing();
     let out = s.host.run(&["runner", "supervise", "--device", SIMULATOR]);
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
@@ -304,6 +357,7 @@ fn a_runner_with_no_log_is_stopped_by_its_device() {
     assert!(said.contains(&format!("`{stop}` and")), "{said}");
     let words: Vec<&str> = stop.split(' ').skip(1).collect();
     let out = s.host.run(&words);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(other.runs(), "{}", text(&out));
     let rows = [SIMULATOR, OTHER].map(|udid| rows_of(&s.host.machine, udid));
     assert_eq!(rows, [0, 1], "{}", text(&out));

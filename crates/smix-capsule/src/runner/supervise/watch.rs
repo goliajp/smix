@@ -2,9 +2,9 @@
 //! answering.
 
 use super::{
-    BringUpAttempter, CycleError, CycleTrigger, HEALTH_FAILURE_LIMIT, RealBringUp, RunnerState,
-    SuperviseError, Supervisor, collect_log_context, cycle_recorded, cycle_with, machine_leases,
-    print_cycled_event, probe_health,
+    BringUpAttempter, CycleError, CycleTrigger, Cycled, HEALTH_FAILURE_LIMIT, RealBringUp,
+    RunnerState, SuperviseError, Supervisor, collect_log_context, cycle_recorded, cycle_with,
+    machine_leases, print_cycled_event, probe_health,
 };
 use crate::runner_rows::{Beside, live_on_port_except};
 use crate::runner_state::{Lookup, RecordedRunner, find_recorded};
@@ -104,6 +104,10 @@ fn attach(
     Ok((runner, log))
 }
 
+fn named(proc: &ProcIdentity) -> String {
+    format!("pid {}, started {}", proc.pid, proc.started_at)
+}
+
 fn moved(st: &RunnerState, watched: u16) -> SuperviseError {
     SuperviseError::MovedPort {
         udid: st.udid.clone(),
@@ -177,13 +181,20 @@ impl Watched<'_> {
         }
         print_cycled_event(reason, context);
         let (leases, root, project) = (self.leases, self.root, self.runner_project);
-        match own {
-            Some(st) => cycle_recorded(attempter, leases, root, st, project, None),
-            None => cycle_with(attempter, leases, root, self.port, project),
-        }
-        .map_err(SuperviseError::Cycle)?;
-        if let Some(udid) = self.device {
-            self.launcher = self.recorded(udid)?.proc;
+        let Some(st) = own else {
+            return cycle_with(attempter, leases, root, self.port, project)
+                .map_err(SuperviseError::Cycle);
+        };
+        let udid = st.udid.clone();
+        let cycled = cycle_recorded(attempter, leases, root, st, project, None)
+            .map_err(SuperviseError::Cycle)?;
+        // a runner that recovered in place is the one watched before; whoever
+        // replaced it meanwhile is seen at the next look
+        if cycled == Cycled::Restarted {
+            let runner = self.recorded(&udid)?;
+            self.log =
+                crate::runner_log::runner_output(&runner.state).map_err(SuperviseError::NoLog)?;
+            self.launcher = runner.proc;
         }
         Ok(())
     }
@@ -207,8 +218,8 @@ impl Watched<'_> {
         if (proc.pid, &proc.started_at) != (self.launcher.pid, &self.launcher.started_at) {
             return Err(SuperviseError::Replaced {
                 udid: udid.to_string(),
-                watched: self.launcher.pid,
-                recorded: proc.pid,
+                watched: named(&self.launcher),
+                recorded: named(&proc),
             });
         }
         if let Some(other) = live_on_port_except(self.leases, port, udid).row() {
@@ -222,5 +233,43 @@ impl Watched<'_> {
             port: self.port,
             message: beside.cycle_refusal(self.leases, self.port, udid),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_lease::{Resource, store::add_resource};
+
+    // red when the port checked before is not compared with the row attached to
+    #[test]
+    fn a_runner_that_moved_before_the_watch_began_is_not_attached_to() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        let row = Resource::Runner {
+            port: 22094,
+            proc: ProcIdentity {
+                pid: 1,
+                started_at: "then".into(),
+                cmd: "xcodebuild".into(),
+            },
+            bundle: None,
+            log: None,
+        };
+        add_resource(&leases, "DEVICE-A", row).expect("record it");
+        let e = attach(&leases, Lookup::Device("DEVICE-A"), Some(22095))
+            .map(|_| ())
+            .expect_err("it is on another port by now");
+        assert!(
+            matches!(
+                &e,
+                SuperviseError::MovedPort {
+                    watched: 22095,
+                    recorded: 22094,
+                    ..
+                }
+            ),
+            "{e}"
+        );
     }
 }

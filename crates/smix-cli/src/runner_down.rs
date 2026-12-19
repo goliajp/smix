@@ -74,8 +74,8 @@ fn two_runners_named(device: &str, recorded: u16, typed: u16, done: &str, verb: 
     format!(
         "the runner recorded for {device} is on port {recorded}, not {typed} — \
          nothing was {done}. Name one runner: drop --runner-port to {verb} \
-         {device}'s, or drop --device to {verb} the one recorded on {typed}, which \
-         `smix status` names."
+         {device}'s. `smix status --all` shows what is recorded on port {typed} and for \
+         which device: look there before dropping --device to {verb} that one."
     )
 }
 
