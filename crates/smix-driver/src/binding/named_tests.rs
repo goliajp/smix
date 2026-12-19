@@ -89,7 +89,7 @@ fn a_button_with_the_fields_identifier_is_named_as_what_was_matched() {
 }
 
 #[test]
-fn a_secrets_refusal_shows_the_identifier_and_nothing_else_of_the_screen() {
+fn a_secrets_refusal_shows_no_label_or_value_of_the_screen() {
     let failure = fill_identifier(&screen(two_rows()), r#"{"label":"Pears"}"#, true).unwrap_err();
     let said = &failure.message;
     assert!(

@@ -1117,14 +1117,14 @@ now:
 A fill by the field's own identifier works as before, also when a caption or a
 frame carries it too, as long as smix matches the field; which element is
 tapped has not changed, so the fill still fails when that tap does not put the
-focus in the field. When smix matches only the other element, the fill is
-refused: for example when the field's centre is off the screen or under the
-keyboard and the other element's is not, or, on iOS, when the other element is
-a button, link, cell, tab or menu item that does not hold the field. Give the
-field an identifier of its own.
-Two rows with one label and one identifier, filled by that label without an
-index, match the frame of the first row and the field of the second, and the
-second row's field is the one written: fill by an identifier of its own.
+focus in the field. When smix matches only another element, one that does not
+hold the field, the fill is refused: for example when the field's centre is off
+the screen or under the keyboard and the caption's is not, or, on iOS, when a
+button, link, cell, tab or menu item beside the field carries its identifier.
+Give the field an identifier of its own. Two rows with one label and one
+identifier, filled by that label without an index, match the frame of the first
+row and the field of the second, and the second row's field is the one written:
+fill by an identifier of its own.
 
 In TypeScript and Kotlin, a caller who passes a `resolver` of their own to
 `Smix.launchApp` (or, in TypeScript, to `new App`) and calls `fill` now passes

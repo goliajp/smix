@@ -11,7 +11,7 @@ const HINT: &str = "give the text field an identifier that no other element carr
 
 /// What `asked` matched, `matched` first, is not a field, and `identifier`,
 /// all the binding has to name it by, is another element's too. A `secret`'s
-/// refusal shows the identifier and nothing else of the selector or the screen.
+/// refusal shows no label, text or value of the screen.
 pub(crate) fn named_no_field(
     asked: &Selector,
     matched: &A11yNode,

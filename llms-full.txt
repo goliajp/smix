@@ -2653,15 +2653,9 @@ already have: `tapOn` it, then the scalar form.
   the tap when, of what the selector matched, nothing with the identifier it
   would send is or holds what smix reads as a text field, and another element
   carries that identifier; where two or more text fields go by it, the runner
-  refuses instead. Give the field an identifier of its own and fill by it. A
-  label, words or an index that match a caption are refused so where the
-  caption shares the field's identifier. The identifier itself is refused when
-  smix matches the other element and not the field, for example when the
-  field's centre is off the screen or under the keyboard and the caption's is
-  not, or, on iOS, when a button, link, cell, tab or menu item that does not
-  hold the field carries it as well. It is refused too when smix reads none of
-  the elements as a text field, as an Android `AutoCompleteTextView` beside
-  its icon.
+  refuses instead. Give the field an identifier that nothing else carries and
+  fill by it: one that a caption, a button or a frame carries too can be
+  refused, also when the selector is that identifier.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not

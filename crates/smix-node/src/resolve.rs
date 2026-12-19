@@ -47,7 +47,7 @@ pub fn resolve_selector_labels(
 /// field or holds one and another element carries it too, unless two or more
 /// text fields go by it: the runner refuses that fill itself.
 /// The `Error` carries `code`, `cause` and `hint`; with `secret` it shows
-/// the identifier and nothing else of the selector or the screen.
+/// no label, text or value of the screen.
 #[napi]
 pub fn fill_identifier(
     env: Env,

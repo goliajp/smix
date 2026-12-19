@@ -23,8 +23,9 @@ fn unread(error: QueryError) -> BindingFailure {
 ///
 /// Fails when no match with that identifier is or holds a text field and
 /// another element carries it too: the runner could tap and type into that
-/// one. With `secret` the failure shows the identifier and nothing else of the
-/// selector or the screen.
+/// one. Not when two or more text fields go by it: the runner refuses that
+/// fill itself. With `secret` the failure shows no label, text or value of the
+/// screen.
 pub fn fill_identifier(
     tree_json: &str,
     selector_json: &str,
