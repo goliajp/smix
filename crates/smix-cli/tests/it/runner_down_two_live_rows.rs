@@ -350,6 +350,53 @@ fn a_capsule_down_stops_its_own_runner_and_leaves_another_on_the_port() {
     );
 }
 
+/// A capsule only a file of an earlier smix names is nothing this command
+/// stopped, so the port in it is asked whoever else is recorded there, and a
+/// runner that answers is said with the command that stops it.
+#[test]
+fn a_port_an_old_capsule_file_names_is_asked_though_another_is_recorded_on_it() {
+    let mut downs = 0;
+    for broken in [false, true] {
+        let (port, asked) = a_listening_runner();
+        let host = super::a_device_change_is_read_back::Host::new("two-rows-old-capsule");
+        host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+        super::a_runner_or_a_capsule_changed_is_read_back::an_old_record(&host, port);
+        let m = &host.machine;
+        let b = StandIn::called("xcodebuild-b", m);
+        runner_on(m, B, port, &b.proc);
+        let way_out = if broken {
+            std::fs::write(m.join("leases").join(format!("{B}.json")), "{not json")
+                .expect("break it");
+            format!("smix runner down --runner-port {port} --include-unrecorded")
+        } else {
+            format!("`smix runner down --device {B}`")
+        };
+
+        let out = host
+            .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
+            .env_remove("SMIX_RUNNER_PORT")
+            .output()
+            .expect("smix runs");
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        let result = super::a_json_answer_is_one_object::object(&out, "capsule down");
+        assert_eq!(result["after"]["answers"], true, "{result}");
+        let why = result["why"].as_str().expect("a reason");
+        assert!(
+            why.contains(&format!("port {port} still answers /health")) && why.contains(&way_out),
+            "{why}"
+        );
+        assert!(b.runs(), "{said}");
+        let asked = asked.lock().expect("the request log").clone();
+        assert!(
+            !asked.is_empty() && asked.iter().all(|a| a.starts_with("GET /health")),
+            "{asked:?}"
+        );
+        downs += 1;
+    }
+    assert_eq!(downs, 2);
+}
+
 /// What a task left is closed ledger by ledger: the runner its own ledger
 /// names, and not the other one on the port.
 #[test]
