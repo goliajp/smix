@@ -6665,23 +6665,25 @@ Address a bar by its id, short or in full (`bar-1` or
 - When the centre is inside several of the elements one View draws, smix
   cannot say which of them the touch was on. The tap goes in. `smix tap`
   answers `verified: false` with a `why` that names them; a flow's `tapOn`
-  passes and prints nothing about it, so assert what the tap changed. An
-  element that lists another one at that point inside it is not counted.
-- `verified: true` can be wrong where elements one View draws lie over each
-  other at the point tapped: when one of them could not be read, because its
-  provider gives no rectangle for the group it is in, or when one was taken
-  for a real child View that has the same id. Then smix sees one element
-  fewer there than the View draws, and the touch may have been on that one.
+  passes and prints nothing about it, so assert what the tap changed. Only
+  elements with an id, label or text are counted, and one that lists a counted
+  element at that point inside it is not.
+- That is told only for a tap judged from the probe's tree. Judged from the
+  accessibility tree (an app with no probe), a tap whose centre is inside
+  several such elements answers `verified: true`.
+- `verified: true` can also be wrong where elements one View draws lie over
+  each other at the point tapped and smix does not see all of them. It leaves
+  out an element that has no id, label or text, one whose provider gives no
+  rectangle for it or for the group it is in, and one that has the id of a
+  real child View it overlaps, or of something that child draws. The touch
+  may then have been on the one left out.
 - `verified: false` can also come from a tap on the View itself, when it has
   the id of one of several elements it draws at its centre (or, where neither
   has an id, the label).
-- That is told only for a tap judged from the probe's tree. Judged from the
-  accessibility tree (an app with no probe), the same tap answers
-  `verified: true`.
-- An element that stands for the whole drawing counts as one of them, and
-  every tap on a bar then answers `verified: false`, unless the bars are
-  listed inside it. It does not count when
-  it has no id and its rectangle is exactly the View's: give it that
+- An element with an id, label or text that stands for the whole drawing
+  counts as one of them, and every tap on a bar then answers
+  `verified: false`, unless the bars are listed inside it. It does not count
+  when it has no id and its rectangle is exactly the View's: give it that
   rectangle and no id.
 
 ### Whether a touch would land
