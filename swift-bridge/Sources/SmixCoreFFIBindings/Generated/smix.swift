@@ -1982,7 +1982,7 @@ public func resolveSelectorLabels(treeJson: String, selectorJson: String)throws 
  * Throws, before any request, when no match with that identifier is a text
  * field or holds one and another element carries it too, unless two or more
  * text fields go by it: the runner refuses that fill itself.
- * With `secret` the failure shows neither the selector nor the screen.
+ * With `secret` the failure shows no label, text or value of the screen.
  */
 public func fillIdentifier(treeJson: String, selectorJson: String, secret: Bool)throws  -> String?  {
     return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeDriveError_lift) {
@@ -2019,7 +2019,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_func_resolve_selector_labels() != 22287) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_func_fill_identifier() != 7868) {
+    if (uniffi_smix_ffi_checksum_func_fill_identifier() != 41145) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_canceltoken_cancel() != 2759) {

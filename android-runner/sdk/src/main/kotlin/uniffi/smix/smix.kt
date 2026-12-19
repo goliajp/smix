@@ -939,7 +939,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_func_resolve_selector_labels() and 0xFFFF) != 22287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 7868) {
+    if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 41145) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 2759) {
@@ -3229,7 +3229,7 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
          * Throws, before any request, when no match with that identifier is a text
          * field or holds one and another element carries it too, unless two or more
          * text fields go by it: the runner refuses that fill itself.
-         * With `secret` the failure shows neither the selector nor the screen.
+         * With `secret` the failure shows no label, text or value of the screen.
          */
     @Throws(DriveException::class) fun `fillIdentifier`(`treeJson`: kotlin.String, `selectorJson`: kotlin.String, `secret`: kotlin.Boolean): kotlin.String? {
             return FfiConverterOptionalString.lift(

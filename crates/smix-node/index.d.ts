@@ -119,7 +119,7 @@ export declare class SmixNodeSession {
  * field or holds one and another element carries it too, unless two or more
  * text fields go by it: the runner refuses that fill itself.
  * The `Error` carries `code`, `cause` and `hint`; with `secret` it shows
- * neither the selector nor the screen.
+ * no label, text or value of the screen.
  */
 export declare function fillIdentifier(treeJson: string, selectorJson: string, secret: boolean): string | null
 
