@@ -273,8 +273,9 @@ async fn a_name_first_seen_after_the_tap_is_not_sent_when_it_is_anothers() {
         modifiers: Modifiers::default(),
     };
     for platform in BOTH {
-        for focus in ["one", "two"] {
-            let scene = Scene::still(platform, shows(""), focus).after_the_tap(shows("a"));
+        for (focus, says_cleared_rect) in [("one", true), ("one", false), ("two", true)] {
+            let mut scene = Scene::still(platform, shows(""), focus).after_the_tap(shows("a"));
+            scene.says_cleared_rect = says_cleared_rect;
             let (r, values) = runner_of(scene);
             let filled = fill(platform, &r, &selector).await;
             let values = values.lock().unwrap();
@@ -288,12 +289,16 @@ async fn a_name_first_seen_after_the_tap_is_not_sent_when_it_is_anothers() {
                 assert_eq!(values["one"], "abcdef");
                 if platform == Platform::Android {
                     let typed = body(&after, "/input-text");
-                    assert!(typed.get("tapped").is_none(), "{typed}");
-                    // the box of the very field that was cleared
-                    assert_eq!(
-                        typed["focusRect"],
-                        json!([0.15, 305.0 / 800.0, 0.65, 30.0 / 800.0])
-                    );
+                    if says_cleared_rect {
+                        // the box of the very field that was cleared
+                        assert!(typed.get("tapped").is_none(), "{typed}");
+                        assert_eq!(
+                            typed["focusRect"],
+                            json!([0.15, 305.0 / 800.0, 0.65, 30.0 / 800.0])
+                        );
+                    } else {
+                        says_only_the_place(platform, typed, [190.0, 320.0]);
+                    }
                 }
             } else {
                 let e = filled.expect_err("the focus is in the other row");

@@ -109,7 +109,7 @@ class TwinFieldsActivity : Activity() {
     /// The frame with its input drawn over its leading part.
     private fun frameRow(name: Int, words: String, input: EditText, shareOfWidth: Float): FrameLayout {
         val full = ViewGroup.LayoutParams.MATCH_PARENT
-        val width = (resources.displayMetrics.widthPixels * shareOfWidth).toInt()
+        val rest = (resources.displayMetrics.widthPixels * (1 - shareOfWidth)).toInt() - inset()
         val frame = View(this).apply {
             id = name
             contentDescription = words
@@ -117,10 +117,12 @@ class TwinFieldsActivity : Activity() {
         }
         return FrameLayout(this).apply {
             addView(frame, FrameLayout.LayoutParams(full, full))
+            // full width less a margin: inside a scroll view the row measures its full-size children
+            // again, which gives the frame a height, only when there are two of them
             addView(
                 input,
-                FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(inset(), inset(), inset(), inset())
+                FrameLayout.LayoutParams(full, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(inset(), inset(), rest, inset())
                 },
             )
         }
