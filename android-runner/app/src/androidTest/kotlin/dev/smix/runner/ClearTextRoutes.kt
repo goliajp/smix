@@ -94,7 +94,7 @@ private fun SmixHttpServer.clearField(
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 
-/// Where the field that was cleared is now, or null when it has left the screen.
+/// Where the field that was cleared is now, or null when it could not be read again or has no area.
 private fun SmixHttpServer.clearedRect(cleared: AccessibilityNodeInfo): List<Double>? {
     val r = android.graphics.Rect()
     val frame = if (cleared.refresh()) {

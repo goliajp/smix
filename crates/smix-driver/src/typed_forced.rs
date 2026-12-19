@@ -31,7 +31,7 @@ pub(super) fn forced_why(route: &str, said: &str, answer: &TypedAnswer) -> Strin
     let (how, left) = match route {
         "/input-text" => (
             "in key-events mode",
-            "no delete key was sent, so text already there remains",
+            "no clear was requested and the resulting text was not read",
         ),
         _ => (
             "with --force-key-events",

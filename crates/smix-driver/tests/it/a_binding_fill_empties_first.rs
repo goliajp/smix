@@ -127,6 +127,20 @@ async fn an_ios_focus_refusal_names_the_field_and_what_a_binding_can_do() {
         assert_eq!(sent(&asked), (0, 0, 1));
     }
 
+    // a name that other fields have too is refused again however the field is
+    // uncovered, so the advice is the one that ends it
+    let mut shared = refused(true);
+    shared["sharedName"] = true.into();
+    let on_ios = ios(ok(shared.clone()));
+    let on_android = android(shared, ok(matched()));
+    for ((d, asked), requests) in [(on_ios, (0, 0, 1)), (on_android, (1, 0, 0))] {
+        let e = refusal(&d).await;
+        assert_eq!(e.code, FailureCode::ElementNotFound);
+        let hint = e.hint.as_deref();
+        assert_eq!(hint, Some("give each field its own identifier"));
+        assert_eq!(sent(&asked), requests);
+    }
+
     // text typed where the focus is keeps the advice it had
     let (d, _) = on(apple_health(OURS), &[("/input-text", ok(refused(false)))]);
     let e = d

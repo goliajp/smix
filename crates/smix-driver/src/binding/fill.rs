@@ -246,6 +246,9 @@ impl BindingDriver {
         }
         let now = self.screen(fill.ask).await;
         let e = focus_not_taken::refused(VERB, &fill.field, answer, now.as_ref());
+        if answer.shared_name == Some(true) {
+            return Some(e);
+        }
         Some(not_focused(e, on))
     }
 

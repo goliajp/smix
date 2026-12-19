@@ -57,7 +57,7 @@ fn says_it_went_unjudged(read: &TypedRead, word: &str) {
     };
     let why = format!(
         "typed in key-events mode: the keyboard focus was not seen in {{ id=\"email\" }}\
-         {clause}; no delete key was sent, so text already there remains"
+         {clause}; no clear was requested and the resulting text was not read"
     );
     let warning = read.warning().expect("a warning");
     assert!(warning.ends_with(&why), "{word}: {warning}");
@@ -66,7 +66,7 @@ fn says_it_went_unjudged(read: &TypedRead, word: &str) {
 }
 
 #[tokio::test]
-async fn a_forced_ios_typing_says_its_keys_went_unjudged_and_that_nothing_was_deleted() {
+async fn a_forced_ios_typing_says_its_keys_went_unjudged_and_that_nothing_was_read() {
     for word in WORDS {
         let read = typed(apple_health(OURS), unjudged(word), true).await;
         says_it_went_unjudged(&read, word);
