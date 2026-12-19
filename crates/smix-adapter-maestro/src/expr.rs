@@ -45,7 +45,7 @@ use eval::*;
 /// Number / String) — the full `serde_json` value is not pulled in; a
 /// `From<&serde_json::Value>` blanket conversion is sufficient since
 /// the output store is `BTreeMap<String, Value>`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum Value {
     /// JSON null / undefined variable fallback.
     Null,
@@ -55,6 +55,20 @@ pub enum Value {
     Number(f64),
     /// quoted string literal or output store string value.
     String(String),
+}
+
+/// A string can be a variable's, and that a secret: only whether it is empty
+/// is said.
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Null => f.write_str("Null"),
+            Value::Bool(b) => f.debug_tuple("Bool").field(b).finish(),
+            Value::Number(n) => f.debug_tuple("Number").field(n).finish(),
+            Value::String(s) if s.is_empty() => f.write_str("String(\"\")"),
+            Value::String(_) => f.write_str("String(..)"),
+        }
+    }
 }
 
 impl Value {
@@ -92,10 +106,21 @@ impl Value {
 /// Variable lookup priority: bare `${NAME}` first checks `output` (for
 /// flow-captured aliases like `${output.email}`), then `env` (for
 /// external-consumer keys such as `${E2E_EMAIL}` / `${IMAP_PASSWORD}`).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Context {
     pub output: BTreeMap<String, Value>,
     pub env: BTreeMap<String, String>,
+}
+
+/// A variable's value can be a secret: `env` is said by its names.
+impl fmt::Debug for Context {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Context { output, env } = self;
+        f.debug_struct("Context")
+            .field("output", output)
+            .field("env", &env.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 /// Errors surfaced from the engine. AI-readable: snippet + hint feed
