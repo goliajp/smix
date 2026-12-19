@@ -121,14 +121,15 @@ impl App {
         // receipt. Releasing is [`Self::release_device_lease`], not a
         // `Drop` on the guard — so ending the borrow here gives nothing
         // away.
-        let settled = {
+        let (settled, adopted) = {
             let leased =
                 leased::Leased::acquire(self.device.as_ref(), lease_dir, device_id, executor)?;
-            leased.settled().to_vec()
+            (leased.settled().to_vec(), leased.adopted().clone())
         };
         self.lease = Some(LeaseHold {
             lease_dir: lease_dir.clone(),
             device_id: device_id.to_string(),
+            adopted,
         });
         Ok(settled)
     }
@@ -154,7 +155,7 @@ impl App {
         let Some(hold) = self.lease.take() else {
             return Ok(());
         };
-        smix_lease::store::drop_process_rows(&hold.lease_dir, &hold.device_id)
+        hold.adopted.give_back(&hold.lease_dir, &hold.device_id)
     }
 
     pub async fn open_session(

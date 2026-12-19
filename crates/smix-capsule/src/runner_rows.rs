@@ -65,8 +65,8 @@ fn add_supervisor(leases: &LeaseDir, udid: &str, pid: u32) -> Result<(), String>
     store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
 }
 
-/// Record this process as the supervisor of `runner`, which it just started
-/// in the place of one `holder` had on the device.
+/// Record this process as the supervisor of the runner it just started on
+/// `udid`, in the place of one `holder` had there.
 ///
 /// Starting the runner can have made this process the device's holder, and it
 /// goes on running: left there, a `runner down` typed elsewhere would be
@@ -74,22 +74,39 @@ fn add_supervisor(leases: &LeaseDir, udid: &str, pid: u32) -> Result<(), String>
 /// supervisor is there to be found.
 pub(crate) fn record_this_supervisor(
     leases: &LeaseDir,
-    runner: &RecordedRunner,
+    udid: &str,
     holder: &smix_lease::ProcIdentity,
 ) -> Result<(), String> {
-    let (udid, pid) = (&runner.state.udid, std::process::id());
-    let restored = || match runner.lease.holder.pid == pid {
-        true => store::set_holder(leases, udid, holder.clone()).map_err(|e| e.to_string()),
-        false => Ok(()),
+    let pid = std::process::id();
+    let ends = "so it ends: the runner is up and nothing watches it";
+    add_supervisor(leases, udid, pid).map_err(|e| {
+        format!(
+            "this supervisor (pid {pid}) could not be recorded in the device ledger ({e}), {ends}"
+        )
+    })?;
+    put_back(leases, udid, pid, holder).map_err(|e| {
+        format!(
+            "this supervisor (pid {pid}) is recorded in the device ledger, but the device's \
+             holder before it, pid {}, could not be put back there ({e}), {ends}",
+            holder.pid
+        )
+    })
+}
+
+/// Make `holder` the device's holder again where `pid` is it. Judged on the
+/// lease that is written: somebody can have taken the device meanwhile.
+fn put_back(
+    leases: &LeaseDir,
+    udid: &str,
+    pid: u32,
+    holder: &smix_lease::ProcIdentity,
+) -> Result<(), store::LeaseError> {
+    let Some(mut lease) = store::read(leases, udid)?.filter(|l| l.holder.pid == pid) else {
+        return Ok(());
     };
-    add_supervisor(leases, udid, pid)
-        .and_then(|()| restored())
-        .map_err(|e| {
-            format!(
-                "this supervisor (pid {pid}) could not be recorded in the device ledger ({e}), \
-                 so it ends: the runner is up and nothing watches it"
-            )
-        })
+    lease.holder = holder.clone();
+    lease.heartbeat_at = store::now_rfc3339();
+    store::write(leases, &lease)
 }
 
 /// Stop a child this process just started and could not record, and say

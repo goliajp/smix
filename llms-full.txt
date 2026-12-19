@@ -5444,26 +5444,27 @@ registry, else 22087.
 `capsule up` on a simulator while `xcrun simctl list devices` fails exits 1
 with `cause: "host"` before it starts anything, and leaves nothing.
 
-A failure of `runner up` on iOS, of `capsule up` or of `runner cycle`
-after the command started something ends with a line saying what it
-leaves, after the failure's own words: `Left on <udid>: the simulator
-this command booted stays booted (smix sim shutdown --device <udid> stops
-it)` when the command booted the simulator and a later step failed (a
-simulator that was already up is not named); `Left on <udid>: the runner
-this command started, up and recorded on port <port> (smix runner down
---device <udid> stops it)` when the runner came up and the command
-failed after it, reading this machine's record of its build or comparing
-the team or prefix it was built with; `Left on <udid>: the runner this
-command started, recorded on port <port>, and its supervisor pid <pid>,
-which no row records` when `--supervise` started a supervisor that could
+A failure of `runner up` on iOS, of `capsule up`, of `runner cycle` or of a
+restart by `runner supervise` after the command started something ends with a
+line saying what it leaves, after the failure's own words: `Left on <udid>: the
+simulator this command booted stays booted (smix sim shutdown --device <udid>
+stops it)` when the command booted the simulator and a later step failed (a
+simulator that was already up is not named); `Left on <udid>: the runner this
+command started, up and recorded on port <port> (smix runner down --device
+<udid> stops it)` when the runner came up and the command failed after it,
+reading this machine's record of its build, comparing the team or prefix it was
+built with, or, for `runner supervise`, writing itself into this machine's
+records (the runner then runs on and nothing watches it); `Left on <udid>: the
+runner this command started, recorded on port <port>, and its supervisor pid
+<pid>, which no row records` when `--supervise` started a supervisor that could
 not be recorded; `Left on <udid>: the capture this command started` when
-`capsule up` failed after its capture started and the capture server gave
-no rollback token; `Left on <udid>: the runner on port <port> and the
-capture this command started; no capsule state was written, so capsule
-down does not find them` when `capsule up` could not write its state; and
-`Nothing runs on <udid> for port <port>: the runner that was there before
-this command was stopped and not replaced` when `runner cycle` stopped the
-runner and could not start the new one.
+`capsule up` failed after its capture started and the capture server gave no
+rollback token; `Left on <udid>: the runner on port <port> and the capture this
+command started; no capsule state was written, so capsule down does not find
+them` when `capsule up` could not write its state; and `Nothing runs on <udid>
+for port <port>: the runner that was there before this command was stopped and
+not replaced` when `runner cycle` or `runner supervise` stopped the runner and
+could not start the new one.
 
 **Android** — extracts the runner project if it is not already
 installed, builds and installs the instrumentation APK, forwards the

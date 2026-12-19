@@ -17,6 +17,8 @@ use standins::{
     CASE, RECORDS_AND_LISTS, Started, a_port_answering_now, bring_up_in, ended, executable,
 };
 
+mod holder;
+
 const SIMULATOR: &str = "0F0F0F0F-1111-2222-3333-5555AAAA0C12";
 const MARKER: &str = "** TEST INTERRUPTED **\n";
 
@@ -115,13 +117,15 @@ enum Goes {
     Wrong,
     /// Another process takes the runner down before this one goes on.
     DownAgain,
-    /// It comes up, and from then on no ledger can be written.
-    ThenReadOnly,
+    /// It comes up, and from then on this process can write no ledger.
+    ThenUnwritable,
 }
 
 struct BringUp {
     goes: Goes,
     sidecars_asked_for: Vec<bool>,
+    /// Who held the device once the new runner was recorded.
+    holder_meanwhile: Option<ProcIdentity>,
     started: Option<StandIn>,
 }
 
@@ -149,22 +153,27 @@ impl BringUpAttempter for BringUp {
         add_resource(ledger, udid, runner_row(port, &started.proc, "new.log"))
             .expect("record the new runner");
         self.started = Some(started);
+        let lease = store::read(ledger, udid).expect("the ledger reads");
+        self.holder_meanwhile = lease.map(|l| l.holder);
         match self.goes {
             Goes::DownAgain => {
                 store::retain_resources(ledger, udid, |r| !matches!(r, Resource::Runner { .. }))
                     .expect("the row goes");
             }
-            Goes::ThenReadOnly => writable(ledger, false),
+            Goes::ThenUnwritable => {
+                std::fs::create_dir(next_write(ledger)).expect("take the place of the next write");
+            }
             Goes::Well | Goes::Wrong => {}
         }
         Ok(Attempt::Up)
     }
 }
 
-fn writable(ledger: &LeaseDir, yes: bool) {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = if yes { 0o755 } else { 0o555 };
-    std::fs::set_permissions(ledger.path(), std::fs::Permissions::from_mode(mode)).expect("chmod");
+/// Where this process writes the simulator's ledger before it is moved into
+/// place. A directory there has the write fail, for root as for anybody.
+fn next_write(ledger: &LeaseDir) -> PathBuf {
+    let name = format!(".{SIMULATOR}.{}.tmp", std::process::id());
+    ledger.path().join(name)
 }
 
 struct Machine {
@@ -247,6 +256,7 @@ impl Machine {
         let mut bring_up = BringUp {
             goes,
             sidecars_asked_for: Vec::new(),
+            holder_meanwhile: None,
             started: None,
         };
         let mut state = Supervisor::default();
@@ -331,6 +341,7 @@ fn a_command_s_cycle_ends_the_recorded_sidecar_and_asks_for_a_new_one() {
             let mut bring_up = BringUp {
                 goes: Goes::Well,
                 sidecars_asked_for: Vec::new(),
+                holder_meanwhile: None,
                 started: None,
             };
             cycle_with(&mut bring_up, &m.leases, &root, m.port, None).expect("it was cycled");
@@ -407,8 +418,7 @@ fn a_supervisor_that_cannot_be_recorded_says_the_runner_is_up_and_unwatched() {
         "a_supervisor_that_cannot_be_recorded_says_the_runner_is_up_and_unwatched",
         || {
             let m = Machine::hard(None);
-            let (ended, bring_up, _) = m.interrupted(m.lookups()[0], Goes::ThenReadOnly);
-            writable(&m.leases, true);
+            let (ended, bring_up, _) = m.interrupted(m.lookups()[0], Goes::ThenUnwritable);
             let said = ended.expect_err("nothing could be recorded").to_string();
             for part in [
                 format!("this supervisor (pid {})", std::process::id()),

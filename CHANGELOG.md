@@ -2201,13 +2201,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   device's was running on the same port, it watched and restarted that one. It
   now ends, says whose port it is and sends nothing to it.
 - **A supervisor that restarted its runner is still the only one, and `smix
-  runner down` stops it.** A restart through `xcodebuild` started a second
-  supervisor and recorded that one, so the first went on unrecorded, and
-  `runner down` could refuse because of it. The first now goes on with the new
-  runner and is the one recorded, also when it was started by hand with `smix
-  runner supervise`; a sidecar recorded before is ended. A supervisor that
-  cannot be recorded ends, and says that the runner is up and nothing watches
-  it. `smix runner cycle` ends the sidecar and starts a new one, as before.
+  runner down` stops it, also after a restart during a `smix run`.** A restart
+  through `xcodebuild` started a second supervisor and recorded that one, so
+  the first went on unrecorded, and `runner down` could refuse because of it.
+  The first now goes on with the new runner and is the one recorded, also when
+  it was started by hand with `smix runner supervise`; a sidecar recorded
+  before is ended. A supervisor that cannot be recorded ends, and says that the
+  runner is up and nothing watches it. `smix runner cycle` ends the sidecar and
+  starts a new one, as before. When the restart came during a `smix run`, the
+  end of the run dropped the new runner from this machine's records: `smix
+  runner down` did not find it. The runner and its supervisor now stay recorded
+  and the next `smix run` goes on with them. `App::release_device_lease` in
+  `smix-sdk` keeps the records of a runner that was up before the device was
+  taken in the same way.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger

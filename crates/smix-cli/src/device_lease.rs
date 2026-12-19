@@ -109,3 +109,103 @@ pub(crate) fn hold_run_lease(udid: Option<&str>) -> Result<Option<RunLease>, Cli
         inherited,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_lease::store::{self, LeaseDir};
+    use smix_lease::{CleanupAction, CleanupExecutor, CleanupReport, ProcIdentity, Resource};
+
+    struct NothingToClose;
+
+    impl CleanupExecutor for NothingToClose {
+        fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+            panic!("asked to close {actions:?}");
+        }
+    }
+
+    fn gone(cmd: &str) -> ProcIdentity {
+        ProcIdentity {
+            pid: 1,
+            started_at: "Thu Jan  1 00:00:01 1970".into(),
+            cmd: cmd.into(),
+        }
+    }
+
+    fn runner(proc: ProcIdentity) -> Resource {
+        Resource::Runner {
+            port: 22097,
+            proc,
+            bundle: None,
+            log: None,
+        }
+    }
+
+    fn take(leases: &LeaseDir) -> RunLease {
+        let control = smix_sdk::ios_device::IosDeviceControl::new();
+        let leased =
+            smix_sdk::leased::Leased::acquire(&control, leases, "UDID-RUN", &NothingToClose)
+                .expect("the device is granted");
+        RunLease {
+            leases: leases.clone(),
+            device_id: "UDID-RUN".into(),
+            inherited: leased.inherited().to_vec(),
+        }
+    }
+
+    // red when the end of a run keeps only the very rows it inherited
+    #[test]
+    fn a_runner_restarted_during_a_run_is_there_for_the_next_one() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        let sidecar = Resource::Supervisor {
+            proc: store::identify_self(),
+        };
+        let restarted = runner(
+            smix_lease::holder::identify_checked(1)
+                .expect("the process table answers")
+                .expect("pid 1 is always there"),
+        );
+        store::record_boot(&leases, "UDID-RUN", true).expect("smix booted it");
+        for row in [runner(store::identify_self()), sidecar.clone()] {
+            store::add_resource(&leases, "UDID-RUN", row).expect("what was up before the run");
+        }
+        store::set_holder(&leases, "UDID-RUN", gone("smix runner up")).expect("its holder");
+
+        let run = take(&leases);
+        assert_eq!(run.inherited.len(), 2);
+        store::add_resource(&leases, "UDID-RUN", restarted.clone()).expect("the new runner");
+        drop(run);
+
+        let lease = store::read(&leases, "UDID-RUN")
+            .expect("read")
+            .expect("kept");
+        let rows = [Resource::Booted { by_us: true }, sidecar, restarted];
+        assert!(lease.known_resources().eq(&rows), "{:?}", lease.resources);
+
+        // the run is this process; the next one finds it ended
+        store::set_holder(&leases, "UDID-RUN", gone("smix run")).expect("the run ended");
+        let next = take(&leases);
+        assert_eq!(next.inherited, rows[1..]);
+    }
+
+    #[test]
+    fn a_runner_a_run_brought_up_itself_goes_with_it() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        store::record_boot(&leases, "UDID-RUN", true).expect("smix booted it");
+        let run = take(&leases);
+        store::add_resource(&leases, "UDID-RUN", runner(store::identify_self())).expect("its own");
+        drop(run);
+        let lease = store::read(&leases, "UDID-RUN")
+            .expect("read")
+            .expect("kept");
+        assert!(
+            lease
+                .known_resources()
+                .eq(&[Resource::Booted { by_us: true }]),
+            "{:?}",
+            lease.resources
+        );
+    }
+}

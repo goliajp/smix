@@ -209,7 +209,7 @@ impl Watched<'_> {
     ) -> Result<(), SuperviseError> {
         let runner = self.recorded(udid)?;
         let log = crate::runner_log::runner_output(&runner.state).map_err(SuperviseError::NoLog)?;
-        record_this_supervisor(self.leases, &runner, holder).map_err(|why| {
+        record_this_supervisor(self.leases, udid, holder).map_err(|why| {
             SuperviseError::Cycle(CycleError::Left {
                 error: Box::new(CycleError::Up(UpError::Attempt(AttemptError::Ledger(why)))),
                 left: Left::RunnerUpAndRecorded {

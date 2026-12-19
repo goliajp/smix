@@ -80,3 +80,41 @@ fn giving_the_lease_back_drops_what_this_process_started() {
         "the runner row outlived the release: {left:?}"
     );
 }
+
+// red when a release forgets a runner that was up before the device was taken,
+// or leaves this process, which goes on, named as the device's user
+#[test]
+fn a_runner_that_was_up_before_stays_recorded_also_when_it_was_restarted() {
+    let runner_of = |proc| Resource::Runner {
+        port: 22097,
+        bundle: None,
+        log: None,
+        proc,
+    };
+    let tmp = tempfile::tempdir().expect("tmpdir");
+    let dir = LeaseDir::at(tmp.path());
+    let before = smix_lease::ProcIdentity {
+        pid: 1,
+        started_at: "Thu Jan  1 00:00:01 1970".into(),
+        cmd: "smix runner up (long gone)".into(),
+    };
+    store::add_resource(&dir, "UDID-UP", runner_of(store::identify_self())).expect("runner row");
+    store::set_holder(&dir, "UDID-UP", before.clone()).expect("dead holder");
+    let mut app = app();
+    app.hold_device_lease(&dir, "UDID-UP", &NothingToClose)
+        .expect("adopted");
+    let restarted = runner_of(
+        smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there"),
+    );
+    store::add_resource(&dir, "UDID-UP", restarted.clone()).expect("its row is replaced");
+
+    app.release_device_lease().expect("released");
+
+    let left = store::read(&dir, "UDID-UP")
+        .expect("read")
+        .expect("the runner is still recorded");
+    assert_eq!(left.resources, [Row::Known(restarted)]);
+    assert_eq!(left.holder, before);
+}
