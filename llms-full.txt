@@ -3391,7 +3391,7 @@ and `smix sim --json` are usage errors, exit 2.
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
 | `lookedMs` | How long a read-back that reads again took, in whole milliseconds (below). Absent from a result whose read-back reads once. |
-| `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, and from `sim wake` and `sim lock`, which read once and do not say so yet. |
+| `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, from `sim terminate --signal KILL`, and from `sim wake` and `sim lock`, which read once and do not say so yet. |
 
 Some changes finish on the device after the call that asked for them has
 returned: a stopped app's process ends, a dismissed popup leaves the list,
@@ -4326,6 +4326,9 @@ smix sim terminate --device emulator-5554 --app com.example.app --signal KILL
   reason, no record within 15 s, a process still running after 15 s, or a
   record it cannot read exits 1 and says the signal was sent and what was
   read.
+- The app's earlier exit records are read before the signal is sent, so that
+  an old record is not taken for the new one. If they cannot be read,
+  nothing is sent and the command fails.
 - "In front" is the system's word at the moment the app ended (importance
   100). An app sent to the background keeps it for a moment.
 - An app that is not running is a failure, and nothing is sent.
@@ -4352,12 +4355,14 @@ and the pids in `signalled`:
   "verified": true, "why": null, "lookedMs": 412, "signalled": [2577] }
 ```
 
-It has no `readOnce`: nothing undoes a record the system has made. A
-failure has the failure shape with `signalled` beside it: `[]` when no
-signal was sent, and otherwise the pids it was sent to before the command
-failed. The one exception is a `kill` adb did not come back from in time:
-its pid is not in `signalled`, and `message` says that whether the signal
-reached it is not known.
+It has no `readOnce`: the app running again does not change the record. A
+failure has the failure shape with `signalled` beside it: the pids the
+signal is known to have been sent to before the command failed. When adb
+did not come back from a `kill` in time, or ended in failure without a word
+from the device's own `su` or `kill` (a connection that was lost, for
+example), the pid is not in `signalled`, and `message` says that whether the
+signal reached it is not known. So `[]` alone does not say that nothing was
+sent; `message` does.
 
 | what happened (exit 1) | `cause` | `code` | `signalled` |
 |---|---|---|---|
@@ -4365,8 +4370,9 @@ reached it is not known.
 | the device gives no root shell | `device` | `DRIVER_ERROR` | `[]` |
 | the system recorded another reason; `after.exits` has it | `device` | `DRIVER_ERROR` | the pids |
 | no record within 15 s, or a process still running then | `device` | `DRIVER_ERROR` | the pids |
-| `pidof` or the exit record is in a form smix does not read | `smix` | `DRIVER_ERROR` | `[]`; the pids |
-| adb failed: `host` when it could not be run or did not come back, `unknown` when it exited non-zero | `host`, `unknown` | `DRIVER_ERROR` | what was sent by then |
+| an answer before the signal (the root shell's, `pidof`'s, the earlier exit records) is in a form smix does not read | `smix` | `DRIVER_ERROR` | `[]` |
+| an answer after the signal (whether the process is there, its exit record) is in a form smix does not read | `smix` | `DRIVER_ERROR` | the pids |
+| adb failed: `host` when it could not be run or did not come back, `unknown` when it exited non-zero | `host`, `unknown` | `DRIVER_ERROR` | the pids it is known to have been sent to by then |
 
 ### Pushes and notifications (`smix sim push`, `smix sim notification`)
 

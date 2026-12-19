@@ -732,8 +732,8 @@ the last read from `.read` of the returned `Looked`; `.took` is the time.
 
 ### `sim terminate --signal KILL` with `--json` is one object
 
-The line it prints on success, the sentences it refuses with and what it
-takes for success are those of 26.16.3. The device and the app are named
+The line it prints on success and the record it takes for success are those
+of 26.16.3. The device and the app are named
 by `--device` and `--app`. With `--json`, which 26 did not have for this
 command, what the line says is in fields:
 
@@ -742,12 +742,22 @@ smix sim terminate --device "$D" --app "$APP" --signal KILL --json \
   | jq -e '.ok and all(.after.exits[]; .reason == 2 and .status == 9 and .inFront)'
 ```
 
-A failure is the failure shape with `signalled` beside it, `[]` when no
-signal was sent. Three things differ from 26.16.3 without `--json` too: a
-simulator or an Android phone is refused with exit 2 (it was 1); the
-refusal of a simulator says why after the same words; and a device that
-does not answer while its root shell is asked for is said in adb's own
-words, where it was said to give no root shell.
+A failure is the failure shape with `signalled` beside it: the pids the
+signal is known to have been sent to. These differ from 26.16.3 without
+`--json` too:
+
+| what happened | 26.16.3 | 27 |
+|---|---|---|
+| the device is a simulator | refused, exit 1 | refused, exit 2, and the sentence goes on to say why |
+| the device is an Android phone | refused, exit 1 | refused with the same sentence, exit 2 |
+| no device has the name | `… is an iOS Simulator; nothing was sent to it` | the name is said to be unknown, as without `--signal`; exit 1 in both |
+| the device did not answer, or not with a user id, when asked for a root shell | `… gives no root shell …` | adb's own words, or that the answer does not read |
+| `pidof` failed on the device | `… is not running …` | adb's own words |
+| the exit records the app already has do not read | the signal was sent, and an old record could be printed as the new one | a failure that says so; no signal is sent |
+| adb did not come back from the `kill` in time, or failed without a word from the device (`error: closed`) | `no signal reached pid …` | `whether the signal reached pid … is not known: …` |
+| the device's answer to whether the process is there does not read | the process was taken to be gone | a failure that says so |
+
+Where no exit code is given, 27 exits 1.
 
 ### `press-key` answers each key by what it asks
 
