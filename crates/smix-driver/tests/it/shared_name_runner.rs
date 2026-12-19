@@ -158,13 +158,14 @@ impl Stage {
     fn typed(&mut self, path: &str, body: &Value) -> Answer {
         let tree = self.tree();
         let focus = self.scene.focus[self.phase.max(1) - 1];
-        let word = match judge(&tree, focus, body) {
+        let word = match judge(self.scene.platform, &tree, focus, body) {
             Ok(word) => word,
-            Err(shared) => {
+            Err(refused) => {
                 let mut refusal = json!({"ok": false, "error": "focus_not_in_target",
-                    "tappedTakesText": true, "waitedMs": 6000, "saw": "in another field",
+                    "tappedTakesText": refused.takes_text, "waitedMs": 6000,
+                    "saw": "in another field",
                     "focused": {"identifier": "", "type": "textField", "frame": [1, 2, 3, 4]}});
-                if shared {
+                if refused.shared {
                     refusal["sharedName"] = true.into();
                 }
                 return ok(refusal);
@@ -193,10 +194,28 @@ impl Stage {
     }
 }
 
-/// The runner's word for `focus` against the request, or a refusal: whether
-/// it is for a name more than one element has.
-fn judge(tree: &A11yNode, focus: &str, body: &Value) -> Result<&'static str, bool> {
+#[derive(Debug, PartialEq)]
+struct Refused {
+    takes_text: bool,
+    /// for a name more than one element has
+    shared: bool,
+}
+
+/// The runner's word for `focus` against the request, or a refusal.
+fn judge(
+    platform: Platform,
+    tree: &A11yNode,
+    focus: &str,
+    body: &Value,
+) -> Result<&'static str, Refused> {
     let tapped = &body["tapped"];
+    if tapped["identifier"].is_null() && tapped["label"].is_null() && tapped["text"].is_null() {
+        return judge_by_place(platform, tree, focus, body);
+    }
+    let refused = |shared| Refused {
+        takes_text: true,
+        shared,
+    };
     let carries = |n: &A11yNode| match tapped["identifier"].as_str() {
         Some(id) => n.identifier.as_deref() == Some(id),
         None => n.identifier.is_none() && n.label.as_deref() == tapped["label"].as_str(),
@@ -218,15 +237,55 @@ fn judge(tree: &A11yNode, focus: &str, body: &Value) -> Result<&'static str, boo
     if fields >= 2 || (!named && carriers.len() >= 2) {
         return match place.is_some_and(|at| holds(focused, at)) {
             true => Ok("inBox"),
-            false => Err(true),
+            false => Err(refused(true)),
         };
     }
     let around = carriers.iter().any(|r| within(r, middle));
     if named || around {
         Ok("in")
     } else {
-        Err(false)
+        Err(refused(false))
     }
+}
+
+/// A request with no name. iOS: the focused field holds the point, its edges
+/// included. Android: the focused field shares area with the request's box,
+/// and a box of no size is shared only by a field that holds it strictly
+/// inside.
+fn judge_by_place(
+    platform: Platform,
+    tree: &A11yNode,
+    focus: &str,
+    body: &Value,
+) -> Result<&'static str, Refused> {
+    let focused = titled(tree, focus);
+    let (kept, takes_text) = match platform {
+        Platform::Ios => {
+            let at = serde_json::from_value(body["tapped"]["point"].clone()).expect("a point");
+            (holds(focused, at), false)
+        }
+        Platform::Android => {
+            let rect = serde_json::from_value(body["focusRect"].clone()).expect("a box");
+            let mut under = false;
+            walk(tree, &mut Vec::new(), &mut |n, _| {
+                under |= n.role.is_some_and(Role::takes_text) && overlaps(&n.bounds, rect);
+            });
+            (overlaps(&focused.bounds, rect), under)
+        }
+    };
+    if kept {
+        return Ok("inBox");
+    }
+    Err(Refused {
+        takes_text,
+        shared: false,
+    })
+}
+
+fn overlaps(b: &Rect, [x, y, w, h]: [f64; 4]) -> bool {
+    let (left, right) = ((x * 400.0).round(), ((x + w) * 400.0).round());
+    let (top, bottom) = ((y * 800.0).round(), ((y + h) * 800.0).round());
+    b.x < right && left < b.x + b.w && b.y < bottom && top < b.y + b.h
 }
 
 fn has_field(n: &A11yNode) -> bool {
@@ -263,4 +322,47 @@ fn holds(n: &A11yNode, at: [f64; 2]) -> bool {
 fn within(b: &Rect, [nx, ny]: [f64; 2]) -> bool {
     let (x, y) = (nx * 400.0, ny * 800.0);
     x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+}
+
+#[test]
+fn a_request_without_a_name_is_judged_by_its_place_alone() {
+    let tree = screen(vec![
+        // a wrapper and a caption with no name, which no request can mean
+        element("group", "", "", [0.0, 0.0, 400.0, 800.0], vec![]),
+        input("one", "", "", [40.0, 100.0, 200.0, 40.0]),
+        input("two", "", "", [40.0, 200.0, 200.0, 40.0]),
+    ]);
+    let elsewhere = |takes_text| {
+        Err(Refused {
+            takes_text,
+            shared: false,
+        })
+    };
+    let rows = [
+        ("inside", [140.0, 120.0], Ok("inBox"), Ok("inBox")),
+        ("on the edge", [40.0, 120.0], Ok("inBox"), elsewhere(false)),
+        (
+            "in the other field",
+            [140.0, 220.0],
+            elsewhere(false),
+            elsewhere(true),
+        ),
+        (
+            "in no field",
+            [140.0, 400.0],
+            elsewhere(false),
+            elsewhere(false),
+        ),
+    ];
+    for (what, [x, y], ios, android) in rows {
+        let (nx, ny) = (x / 400.0, y / 800.0);
+        let tapped = json!({"tapped": {"point": [nx, ny]}});
+        assert_eq!(judge(Platform::Ios, &tree, "one", &tapped), ios, "{what}");
+        let boxed = json!({"focusRect": [nx, ny, 0.0, 0.0]});
+        let got = judge(Platform::Android, &tree, "one", &boxed);
+        assert_eq!(got, android, "{what}");
+    }
+    let frame = json!({"focusRect": [0.05, 0.1, 0.8, 0.2]});
+    let got = judge(Platform::Android, &tree, "two", &frame);
+    assert_eq!(got, Ok("inBox"), "a box over both fields");
 }
