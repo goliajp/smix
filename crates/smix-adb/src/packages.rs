@@ -120,16 +120,25 @@ impl crate::AdbClient {
     ///
     /// # Errors
     ///
-    /// adb did not run the command, or it failed.
+    /// adb did not run the command, it failed, or the device said neither.
     pub async fn pid_is_there(&self, serial: &str, pid: u32) -> Result<bool, crate::AdbError> {
         let proc = format!("/proc/{pid}");
         let said = self
             .shell(
                 serial,
-                &["test", "-d", &proc, "&&", "echo", "up", "||", "true"],
+                &[
+                    "test", "-d", &proc, "&&", "echo", "up", "||", "echo", "gone",
+                ],
             )
             .await?;
-        Ok(said.trim() == "up")
+        match said.trim() {
+            "up" => Ok(true),
+            "gone" => Ok(false),
+            _ => Err(crate::AdbError::Malformed {
+                subcommand: format!("shell test -d {proc}"),
+                detail: format!("{serial}: expected up or gone, got {said:?}"),
+            }),
+        }
     }
 
     /// Open a VIEW intent with the complete URL as one device-shell argument.

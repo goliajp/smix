@@ -35,9 +35,19 @@ pub enum NotKilled {
     NotRunning { serial: String, app: String },
     /// `pidof` printed something else than pids. Nothing was sent.
     PidsUnread { app: String, said: String },
+    /// The dump of the records the app already had is in a shape smix does
+    /// not know, so an old one could not be told from the signal's. Nothing
+    /// was sent.
+    BeforeUnread {
+        serial: String,
+        app: String,
+        why: String,
+        dump: String,
+    },
     /// A call of adb's failed before the signal. Nothing was sent.
     Unasked(AdbError),
-    /// The `kill` of one pid failed, after those in `sent`.
+    /// The `kill` of one pid failed, after those in `sent`. Whether the
+    /// signal reached that pid is known only from some errors.
     Unsent {
         app: String,
         pid: u32,
@@ -74,13 +84,14 @@ pub enum Then {
 }
 
 impl NotKilled {
-    /// The pids SIGKILL was sent to.
+    /// The pids SIGKILL is known to have been sent to.
     #[must_use]
     pub fn sent(&self) -> &[u32] {
         match self {
             Self::NoRoot { .. }
             | Self::NotRunning { .. }
             | Self::PidsUnread { .. }
+            | Self::BeforeUnread { .. }
             | Self::Unasked(_) => &[],
             Self::Unsent { sent, .. } | Self::After { sent, .. } => sent,
         }
@@ -102,6 +113,16 @@ impl std::fmt::Display for NotKilled {
             Self::PidsUnread { app, said } => {
                 write!(f, "`pidof {app}` said {said:?}, so no signal was sent")
             }
+            Self::BeforeUnread {
+                serial,
+                app,
+                why,
+                dump,
+            } => write!(
+                f,
+                "the exit records {app} already has on {serial} could not be read, so no signal \
+                 was sent: {why}\nThe device said:\n{dump}"
+            ),
             Self::Unasked(error) => write!(f, "{error}"),
             Self::Unsent {
                 app,
@@ -109,13 +130,13 @@ impl std::fmt::Display for NotKilled {
                 sent,
                 error,
             } => {
-                if matches!(error, AdbError::TimedOut { .. }) {
+                if never_reached(error) {
+                    write!(f, "no signal reached pid {pid} of {app}: {error}")?;
+                } else {
                     write!(
                         f,
                         "whether the signal reached pid {pid} of {app} is not known: {error}"
                     )?;
-                } else {
-                    write!(f, "no signal reached pid {pid} of {app}: {error}")?;
                 }
                 if sent.is_empty() {
                     Ok(())
@@ -161,14 +182,31 @@ impl std::fmt::Display for Then {
     }
 }
 
+/// Whether a failed `kill` is known to have sent nothing: adb did not
+/// start, or the device's own `su` or `kill` refused. An adb that lost the
+/// device or was not waited for may have left the signal sent.
+fn never_reached(error: &AdbError) -> bool {
+    match error {
+        AdbError::Spawn(_)
+        | AdbError::BinaryNotFound
+        | AdbError::NoSdk
+        | AdbError::CannotStart(_) => true,
+        AdbError::NonZeroExit { stderr, .. } => {
+            stderr.contains("su: ") || stderr.contains("kill: ")
+        }
+        _ => false,
+    }
+}
+
 /// Send SIGKILL to the app's main process, and give back the record the
 /// system made of each pid it was sent to.
 ///
 /// # Errors
 ///
-/// No root shell or no process, and nothing was sent; or the signal was
-/// sent and the system recorded something else, or nothing that could be
-/// read. [`NotKilled::sent`] says which.
+/// No root shell, no process, or an answer that could not be read, and
+/// nothing was sent; a `kill` that failed; or the signal was sent and the
+/// system recorded something else, or nothing that could be read.
+/// [`NotKilled::sent`] has the pids it is known to have been sent to.
 pub async fn kill(adb: &AdbClient, serial: &str, app: &str) -> Result<Killed, NotKilled> {
     let named = || (serial.to_string(), app.to_string());
     if !has_root(adb, serial).await.map_err(NotKilled::Unasked)? {
@@ -193,7 +231,18 @@ pub async fn kill(adb: &AdbClient, serial: &str, app: &str) -> Result<Killed, No
         .exit_info_dump(serial, app)
         .await
         .map_err(NotKilled::Unasked)?;
-    let before = parse_exit_info(&before).unwrap_or_default();
+    let before = match parse_exit_info(&before) {
+        Ok(records) => records,
+        Err(why) => {
+            let (serial, app) = named();
+            return Err(NotKilled::BeforeUnread {
+                serial,
+                app,
+                why,
+                dump: before,
+            });
+        }
+    };
     let mut sent = Vec::new();
     for pid in &pids {
         if let Err(error) = adb.kill_as_root(serial, *pid).await {
@@ -225,11 +274,11 @@ pub async fn kill(adb: &AdbClient, serial: &str, app: &str) -> Result<Killed, No
 }
 
 /// Whether the device gives a root shell. One whose `su` is missing or
-/// refuses gives none; an adb that failed has not said.
+/// refuses gives none; an adb that failed, or an answer that is no uid,
+/// has not said.
 async fn has_root(adb: &AdbClient, serial: &str) -> Result<bool, AdbError> {
     match adb.root_shell_uid(serial).await {
         Ok(uid) => Ok(uid == 0),
-        Err(AdbError::Malformed { .. }) => Ok(false),
         Err(AdbError::NonZeroExit { stderr, .. }) if stderr.contains("su: ") => Ok(false),
         Err(e) => Err(e),
     }
@@ -318,4 +367,42 @@ pub fn describe(r: &ExitRecord) -> String {
         },
         r.importance
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unsent(error: AdbError) -> String {
+        NotKilled::Unsent {
+            app: "dev.smix.fixture".into(),
+            pid: 7,
+            sent: vec![],
+            error,
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn a_kill_adb_did_not_come_back_from_is_not_said_to_have_missed() {
+        let said = unsent(AdbError::TimedOut {
+            subcommand: "shell su 0 kill -9 7".into(),
+            serial: Some("emulator-5998".into()),
+            after: Duration::from_secs(30),
+        });
+        assert_eq!(
+            said,
+            "whether the signal reached pid 7 of dev.smix.fixture is not known: adb shell su 0 \
+             kill -9 7 did not answer in 30 s on emulator-5998"
+        );
+    }
+
+    #[test]
+    fn an_adb_that_did_not_start_sent_nothing() {
+        assert_eq!(
+            unsent(AdbError::BinaryNotFound),
+            "no signal reached pid 7 of dev.smix.fixture: adb binary not found in PATH; install \
+             Android SDK platform-tools"
+        );
+    }
 }

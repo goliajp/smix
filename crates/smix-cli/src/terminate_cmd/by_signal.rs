@@ -12,6 +12,10 @@ use smix_simctl::registry::DeviceKind;
 
 pub(super) async fn kill(device: &str, kind: DeviceKind, app: &str) -> Result<(), CliError> {
     if let Some(why) = not_here(device, kind) {
+        // a name nothing knows is taken for a simulator's
+        if kind == DeviceKind::Simulator {
+            crate::resolve_device(device)?;
+        }
         return Err(CliError::not_for_this_kind(Typed::TerminateSignal, why));
     }
     let serial = crate::resolve_android_serial(device)?;
@@ -59,7 +63,7 @@ fn not_here(device: &str, kind: DeviceKind) -> Option<String> {
     ))
 }
 
-/// The pids the signal was sent to, said by a result and a failure alike.
+/// The pids the signal is known to have been sent to, said by a result and a failure alike.
 fn signalled(pids: &[u32]) -> Map<String, Value> {
     fields!({ "signalled": pids })
 }
@@ -95,6 +99,7 @@ fn failed(e: &NotKilled) -> CliError {
         NotKilled::NotRunning { .. } => (Cause::App, FailureCode::AppNotRunning, None),
         // the device answered, and smix does not know the answer's shape
         NotKilled::PidsUnread { .. }
+        | NotKilled::BeforeUnread { .. }
         | NotKilled::After {
             then: Then::RecordUnread { .. },
             ..
