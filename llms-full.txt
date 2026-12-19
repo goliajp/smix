@@ -576,9 +576,12 @@ keyboard's suggestion strip). A secret shorter than four characters is
 masked only where no letter or digit stands next to it. A secret that holds
 a `"`, a `\` or a control character such as a line break can stay visible
 inside an element's name, a piece of it or the whole in its escaped form, so
-use a secret without them. When another server answers on the runner's port
-with a page that repeats the request, the message quotes the page's first 200
-characters, and the beginning of a secret can stand at that cut. `method: setText` and a target work as with
+use a secret without them. Where the text of a step is the secret, what the
+runner or another server on its port answered is left out of the failure,
+unless it holds `"error":"not_found"` or `"error":"not_implemented"`. In every
+other case an error page is quoted to its first 200 characters, and the
+beginning of a secret that a longer text held, or that the page repeats, can
+stand at that cut. `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
@@ -7429,7 +7432,7 @@ point, which is why it has its own code.
   answered its health check with an error. It answered, so the exit code is 1
   and not 6, with `cause: "smix"`, and starting another runner on the port is
   not the fix: read the body (whole when it is the runner's own
-  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when it was longer), then `smix runner cycle` or `smix down` and up
+  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when more than white space was left off), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner

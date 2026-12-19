@@ -397,7 +397,7 @@ point, which is why it has its own code.
   answered its health check with an error. It answered, so the exit code is 1
   and not 6, with `cause: "smix"`, and starting another runner on the port is
   not the fix: read the body (whole when it is the runner's own
-  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when it was longer), then `smix runner cycle` or `smix down` and up
+  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when more than white space was left off), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner

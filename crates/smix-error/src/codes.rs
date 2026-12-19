@@ -151,7 +151,8 @@ impl FailureCode {
 
     /// Whether this code is a verdict on the target of an action: not
     /// there, under something, not to be acted on, more than one, or not
-    /// what the touch reached. Nothing was typed or cleared in it then.
+    /// what the touch reached. No text was typed in it then; a clear sent
+    /// earlier in the same action may have gone out.
     pub fn judges_the_target(self) -> bool {
         match self {
             FailureCode::ElementNotFound
