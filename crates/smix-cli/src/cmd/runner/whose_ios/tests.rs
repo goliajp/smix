@@ -53,6 +53,16 @@ fn ups() -> Vec<(UpError, Cause)> {
         ),
         (UpError::NoApp, Cause::Flow),
         (UpError::RunnerUnread("r".into()), Cause::Host),
+        (
+            UpError::PortRecordedForAnother {
+                port: 1,
+                device: "U".into(),
+                what: smix_capsule::runner_rows::RowKind::PortForward,
+                pid: 2,
+                message: "m".into(),
+            },
+            Cause::Host,
+        ),
         (served(ServedBy::Another), Cause::Host),
         (served(ServedBy::Unrecorded), Cause::Host),
         (unusable(gone()), Cause::App),
@@ -97,6 +107,14 @@ fn cycles() -> Vec<(CycleError, Cause)> {
         (CycleError::NoLedgers("n".into()), Cause::Host),
         (CycleError::RunnerUnread("r".into()), Cause::Host),
         (CycleError::NotRecorded(1), Cause::Flow),
+        (CycleError::DeviceNotRecorded("U".into()), Cause::Flow),
+        (
+            CycleError::PortShared {
+                port: 1,
+                message: "m".into(),
+            },
+            Cause::Host,
+        ),
         (CycleError::Rebuild("r".into()), Cause::Host),
         (CycleError::Down(DownError::refused(None, "r")), Cause::Host),
         (CycleError::Down(DownError::Failed("f".into())), Cause::Host),
@@ -178,7 +196,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 19 + 16 + 8 + 8);
+    assert_eq!(read_rows, 20 + 17 + 10 + 8);
 }
 
 mod bring_up;

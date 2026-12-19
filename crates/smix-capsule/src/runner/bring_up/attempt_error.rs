@@ -120,6 +120,10 @@ pub enum AttemptError {
     /// A row of the device's ledger could not be written; the sentence.
     #[error("{0}")]
     Ledger(String),
+    /// Another device was recorded on the port while this runner was
+    /// starting, and this one was stopped again; the sentence.
+    #[error("{0}")]
+    PortRecordedForAnother(String),
     /// A runner could not be stopped; the sentence.
     #[error("{0}")]
     Stop(String),
@@ -300,6 +304,7 @@ mod tests {
                 ),
             ),
             (AttemptError::Ledger("l".into()), "l".into()),
+            (AttemptError::PortRecordedForAnother("p".into()), "p".into()),
             (AttemptError::Stop("s".into()), "s".into()),
             (AttemptError::Forwarder("f".into()), "f".into()),
             (
@@ -336,7 +341,7 @@ mod tests {
             assert_eq!(error.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 17);
+        assert_eq!(read, 18);
     }
 
     const AUTOMATION_MODE: &str = include_str!("../../../tests/data/automation-mode-timed-out.txt");

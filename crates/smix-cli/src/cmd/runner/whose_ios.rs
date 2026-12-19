@@ -52,8 +52,11 @@ pub(crate) fn not_up(e: UpError) -> CliError {
     let cause = match e {
         // no app named, or a wait that is no number of seconds
         UpError::NoApp | UpError::NotSeconds(_) => Cause::Flow,
-        // no ledger directory, or the ledgers did not read
-        UpError::NoLedgers(_) | UpError::RunnerUnread(_) => Cause::Host,
+        // no ledger directory, the ledgers did not read, or they give the
+        // port to another device
+        UpError::NoLedgers(_)
+        | UpError::RunnerUnread(_)
+        | UpError::PortRecordedForAnother { .. } => Cause::Host,
         UpError::Fenced(fence) => return fenced(fence),
         UpError::Serving { by, .. } => return serving(by, said),
         UpError::Attempt(attempt) => return not_attempted(attempt),
@@ -106,7 +109,8 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
         // the path the caller named does not exist
         AttemptError::Project(ProjectMissing::Named(_)) => Cause::Flow,
         // this machine keeps no runner project, its runner sources do not
-        // match this CLI, or a file, process or ledger of it failed
+        // match this CLI, a file, process or ledger of it failed, or its port
+        // went to another device's runner
         AttemptError::Project(ProjectMissing::Installed { .. })
         | AttemptError::RunnerDir(_)
         | AttemptError::Log { .. }
@@ -116,6 +120,7 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
         | AttemptError::VersionMismatch { .. }
         | AttemptError::NotReaped { .. }
         | AttemptError::Ledger(_)
+        | AttemptError::PortRecordedForAnother(_)
         | AttemptError::Stop(_)
         | AttemptError::Forwarder(_) => Cause::Host,
         // a crash report of the app was written after the launch

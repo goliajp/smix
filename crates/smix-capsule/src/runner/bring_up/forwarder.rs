@@ -2,6 +2,7 @@
 //! it when the runner does not come up.
 
 use super::*;
+use crate::runner_rows::{RowKind, gives_way};
 use smix_lease::{ProcIdentity, Resource};
 
 /// A forwarder this bring-up started, as the ledger records it.
@@ -27,12 +28,7 @@ impl Started {
                      {udid}` finds it"
                 )
             })?;
-        smix_lease::store::retain_resources(
-            ledger,
-            udid,
-            |r| !matches!(r, Resource::PortForward { proc, .. } if *proc == self.proc),
-        )
-        .map_err(|e| {
+        drop_row(ledger, udid, &self.proc).map_err(|e| {
             format!(
                 "the port forward on {port} this bring-up started (pid {pid}) was stopped, \
                  but its ledger row was not dropped: {e}"
@@ -42,6 +38,19 @@ impl Started {
             "runner up: stopped the port forward on {port} this bring-up started (pid {pid})"
         ))
     }
+}
+
+/// Drop the forward row that names `started`, and no later one.
+fn drop_row(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    started: &ProcIdentity,
+) -> Result<(), smix_lease::store::LeaseError> {
+    smix_lease::store::retain_resources(
+        ledger,
+        udid,
+        |r| !matches!(r, Resource::PortForward { proc, .. } if proc == started),
+    )
 }
 
 /// How the attempt ended, once the forwarder it started is stopped unless
@@ -195,6 +204,18 @@ pub(super) fn spawn(
             return Err(crate::runner_rows::abandon(&mut child, &why));
         }
     };
+    let take_back =
+        || drop_row(ledger, udid, &proc).map_err(|e| format!("its row is still there: {e}"));
+    if let Some(why) = gives_way(
+        ledger,
+        port,
+        udid,
+        RowKind::PortForward,
+        &mut child,
+        take_back,
+    ) {
+        return Err(why);
+    }
     println!("runner up: port forward {port} -> device (pid {pid})");
     Ok(Started { child, proc, port })
 }

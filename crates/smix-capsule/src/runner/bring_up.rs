@@ -2,6 +2,7 @@ use super::*;
 
 mod attempt_error;
 mod forwarder;
+mod recorded;
 pub use attempt_error::AttemptError;
 
 /// One bring-up: on a phone the port forwarder first, then `xcodebuild`,
@@ -208,11 +209,7 @@ fn spawn_xcodebuild(
     let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 
-    if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log, target) {
-        return Err(AttemptError::Ledger(crate::runner_rows::abandon(
-            &mut child, &e,
-        )));
-    }
+    recorded::record(ledger, udid, port, &mut child, bundle, &log, target)?;
 
     // Detect cold vs warm rebuild by inspecting whether the per-udid
     // derived-data dir is already populated. Cold rebuilds after a

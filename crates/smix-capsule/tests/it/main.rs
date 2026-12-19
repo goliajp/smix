@@ -1,3 +1,4 @@
+mod a_port_recorded_for_another_device;
 mod a_refused_port_is_not_a_silent_one;
 mod an_unusable_session_is_refused;
 mod android_up_asks_the_automation_after_health;

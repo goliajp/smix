@@ -1,6 +1,6 @@
 //! The sentences about a port another device is recorded on.
 
-use super::{Beside, UnreadLedger, own_runner_runs};
+use super::{Beside, OtherRow, RowKind, UnreadLedger, own_runner_runs};
 use smix_lease::store::LeaseDir;
 
 impl UnreadLedger {
@@ -110,6 +110,59 @@ impl Beside {
             }
             Beside::Unread(ledger) => format!("{} ({})", ledger.subject(), ledger.why),
         }
+    }
+}
+
+impl OtherRow {
+    /// The refusal of a bring-up of `udid` on `port`.
+    pub(crate) fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
+        let state = match &self.unasked {
+            None => "which is still running,".into(),
+            Some(why) => format!("whose process could not be asked ({why}),"),
+        };
+        format!(
+            "port {port} is recorded for {}'s {} (pid {}), {state} so a runner for {udid} was \
+             not started there — nothing was built or started. {}{}",
+            self.device,
+            self.what,
+            self.pid,
+            self.another_port(),
+            own_runner_left(leases, udid)
+        )
+    }
+
+    /// The failure of a bring-up that found `self` after it had started its
+    /// own `what`, pid `own`.
+    pub(super) fn taken_while_starting(
+        &self,
+        port: u16,
+        what: RowKind,
+        udid: &str,
+        own: u32,
+        taken_back: Result<(), String>,
+    ) -> String {
+        let end = match taken_back {
+            Ok(()) => {
+                format!("The one for {udid} (pid {own}) was stopped again and its row taken back.")
+            }
+            Err(why) => format!("The one for {udid} (pid {own}) was not taken back: {why}."),
+        };
+        format!(
+            "port {port} was recorded for {}'s {} (pid {}) while a {what} for {udid} was \
+             starting there. {end} {}",
+            self.device,
+            self.what,
+            self.pid,
+            self.another_port()
+        )
+    }
+
+    fn another_port(&self) -> String {
+        format!(
+            "Bring this one up on another port with --runner-port, or stop the other first with \
+             `smix runner down --device {b}` (refused while another run holds {b}).",
+            b = self.device
+        )
     }
 }
 

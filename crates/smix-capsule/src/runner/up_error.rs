@@ -1,5 +1,6 @@
 use super::*;
 use crate::device_fence::Refused;
+use crate::runner_rows::RowKind;
 use smix_simctl::DeviceControlError;
 
 /// Why an iOS runner was not brought up, by the step that stopped it.
@@ -28,6 +29,21 @@ pub enum UpError {
     /// The ledger could not say which runner is on the port; the sentence.
     #[error("{0}")]
     RunnerUnread(String),
+    /// The ledgers give the port to another device's runner or forward, whose
+    /// process has not ended; nothing was started.
+    #[error("{message}")]
+    PortRecordedForAnother {
+        /// The port asked for.
+        port: u16,
+        /// The device it is recorded for.
+        device: String,
+        /// What is recorded there.
+        what: RowKind,
+        /// The process the row names.
+        pid: u32,
+        /// The refusal.
+        message: String,
+    },
     /// Something already answers on the port and is not taken over.
     #[error("{message}")]
     Serving {

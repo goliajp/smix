@@ -157,5 +157,27 @@ fn own_runner_runs(leases: &LeaseDir, udid: &str) -> bool {
     })
 }
 
+/// The second look of a bring-up, once `child`, its own `what`, is in
+/// `udid`'s ledger: each of two bring-ups writes its row before it looks
+/// again, so at least one of them sees the other. When another device is on
+/// the port, `child` is ended, `take_back` drops its row, and the sentence
+/// says whose port it is.
+pub(crate) fn gives_way(
+    leases: &LeaseDir,
+    port: u16,
+    udid: &str,
+    what: RowKind,
+    child: &mut std::process::Child,
+    take_back: impl FnOnce() -> Result<(), String>,
+) -> Option<String> {
+    let on = live_on_port_except(leases, port, udid);
+    let other = on.row()?;
+    let own = child.id();
+    let taken_back = super::end_started(child)
+        .map_err(|e| format!("{e}; its row is kept"))
+        .and_then(|()| take_back());
+    Some(other.taken_while_starting(port, what, udid, own, taken_back))
+}
+
 #[cfg(test)]
 mod tests;

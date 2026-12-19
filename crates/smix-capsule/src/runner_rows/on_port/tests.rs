@@ -146,3 +146,41 @@ fn a_row_whose_process_could_not_be_asked_is_said_with_the_reason() {
         )
     );
 }
+
+/// A bring-up cannot tell such a row from one that runs, and refuses it.
+#[test]
+fn a_bring_up_refuses_a_row_whose_process_could_not_be_asked() {
+    let (_dir, leases) = ledgers(&[]);
+    let row = OtherRow {
+        device: "ON-PORT-B".into(),
+        what: RowKind::Runner,
+        pid: 4100,
+        unasked: Some("`ps` did not run".into()),
+    };
+    let said = row.up_refusal(&leases, PORT, "ON-PORT-A");
+    let start = format!(
+        "port {PORT} is recorded for ON-PORT-B's runner (pid 4100), whose process could not be \
+         asked (`ps` did not run), so a runner for ON-PORT-A was not started there"
+    );
+    assert!(said.starts_with(&start), "{said}");
+}
+
+/// A row that stays, or a process that does, is not said to be taken back.
+#[test]
+fn a_start_that_could_not_be_taken_back_says_what_is_left() {
+    let row = OtherRow {
+        device: "ON-PORT-B".into(),
+        what: RowKind::Runner,
+        pid: 4100,
+        unasked: None,
+    };
+    let left = Err("its row is still there: no space".into());
+    let said = row.taken_while_starting(PORT, RowKind::Runner, "ON-PORT-A", 4200, left);
+    assert!(
+        said.contains(
+            "The one for ON-PORT-A (pid 4200) was not taken back: its row is still there: no \
+             space. Bring this one up"
+        ),
+        "{said}"
+    );
+}

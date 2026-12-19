@@ -12,6 +12,7 @@ mod forward_stop;
 mod on_port;
 pub(crate) use forward_stop::stop_forward_rows;
 pub use forward_stop::stop_forwards;
+pub(crate) use on_port::gives_way;
 pub use on_port::{Beside, OnPort, OtherRow, RowKind, UnreadLedger, live_on_port_except};
 
 /// Record the port forwarder this process just started, and give back
