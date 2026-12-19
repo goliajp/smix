@@ -328,17 +328,18 @@ mod tests {
 
     #[test]
     fn outcomes_come_back_in_the_order_given() {
-        let recording = |path: &str| CleanupAction::StopRecording {
-            path: path.into(),
-            proc: ghost(),
+        let recording = |proc| CleanupAction::StopRecording {
+            path: "x.mov".into(),
+            proc,
         };
-        let outcomes = execute(
-            "NO-LEDGER",
-            &[recording("first.mov"), recording("second.mov")],
-        );
+        let reused = ProcIdentity {
+            pid: std::process::id(),
+            ..ghost()
+        };
+        let outcomes = execute("NO-LEDGER", &[recording(ghost()), recording(reused)]);
         assert_eq!(outcomes.len(), 2);
-        assert!(outcomes[0].line().contains("first.mov"), "{outcomes:?}");
-        assert!(outcomes[1].line().contains("second.mov"), "{outcomes:?}");
+        assert!(matches!(outcomes[0], Outcome::AlreadyGone(_)));
+        assert!(matches!(outcomes[1], Outcome::Skipped(_)));
     }
 }
 

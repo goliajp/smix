@@ -173,7 +173,8 @@ fn a_ledger_directory_that_cannot_be_listed_stops_down() {
     let Err(DownError::Refused { why: text, .. }) = gate else {
         panic!("expected a refusal, got {gate:?}");
     };
-    assert!(text.contains("smix status --device"), "{text}");
+    // no ledger can be named, so the command names no device
+    assert!(text.ends_with("Check by hand: `smix status`."), "{text}");
 }
 
 fn forward_on(dir: &LeaseDir, proc: ProcIdentity) {
