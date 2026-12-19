@@ -2314,7 +2314,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   them, because only the app knows which it acted on. A flow's `tapOn` passes
   there and says nothing of it, and a tap judged from the accessibility tree
   (no probe) is `verified: true`. With a probe, `verified: true` can still be
-  wrong where one of the elements that overlap at the point was not read; the
+  wrong where one of the elements that overlap at the point was left out; the
   CLI guide says when. System controls with such a
   provider (`NumberPicker`) list their parts too, so a search by text can find
   more than before. It takes API 34; on API 33 a command that reads the app
