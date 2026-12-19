@@ -77,6 +77,7 @@ mod a_recorded_runner_that_does_not_answer_is_said;
 mod a_recorder_that_ends_at_once_says_whose_it_is;
 mod a_registered_phone_s_log_is_read;
 mod a_registry_that_does_not_open_is_the_host_s;
+mod a_released_device_keeps_its_supervisor;
 mod a_result_says_what_its_read_back_read;
 mod a_result_that_differs_still_ends_as_before;
 mod a_retired_variable_says_so;

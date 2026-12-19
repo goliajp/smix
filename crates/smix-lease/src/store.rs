@@ -11,9 +11,11 @@ use std::path::{Path, PathBuf};
 mod compare;
 mod holder_check;
 mod mutate;
+mod release;
 pub use compare::*;
 use holder_check::*;
 pub use mutate::*;
+pub use release::drop_process_rows_except;
 
 /// Why a ledger operation failed.
 #[derive(Debug, thiserror::Error)]
