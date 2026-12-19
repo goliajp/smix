@@ -13,7 +13,6 @@ use crate::text_tap_fixture::{OTHER_VALUE, cleared, field, focused, matched, ok,
 
 const SAW: &str = "the windows on screen, top first: the app's own";
 const OURS: &str = env!("CARGO_PKG_VERSION");
-const NO_FLAG: &str = "The bindings have no --force-key-events.";
 
 /// The binding on a stand-in runner whose `/health` is `health`.
 pub(crate) fn on(health: Answer, routes: &[(&str, Answer)]) -> (BindingDriver, Asked) {
@@ -63,8 +62,8 @@ fn advises_on_android(e: &BindingFailure) {
 fn advises_a_binding(e: &BindingFailure) {
     let hint = e.hint.as_deref().expect("a focus refusal says what to do");
     assert!(hint.contains("tap it and call inputText"), "{hint}");
-    assert!(hint.ends_with(NO_FLAG), "{hint}");
-    assert!(!hint.contains("pass --force-key-events"), "{hint}");
+    assert!(hint.ends_with("what the field holds."), "{hint}");
+    assert!(!hint.contains("--force-key-events"), "{hint}");
     assert!(!hint.contains("with_force_key_events"), "{hint}");
 }
 

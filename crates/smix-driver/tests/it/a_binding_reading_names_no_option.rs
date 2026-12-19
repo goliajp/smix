@@ -1,5 +1,6 @@
-//! What a binding says of the element that held the focus keeps a declared
-//! secret out.
+//! A binding's reading in key-events mode names no command line option,
+//! which no binding has, and what it says of the element that held the
+//! focus keeps a declared secret out.
 
 use serde_json::{Value, json};
 use smix_driver::binding::BindingDriver;
@@ -10,6 +11,7 @@ use crate::a_route_the_runner_lacks_is_explained::apple_health;
 use crate::text_tap_fixture::{ok, refused};
 
 const SECRET: &str = "hunter2-marker";
+const OLD_TEXT: &str = "old text may remain in the field";
 
 fn forced(identifier: &str) -> Value {
     json!({"ok": true, "readOutcome": "unread", "unreadBecause": "focus_not_judged",
@@ -38,6 +40,20 @@ fn unread(read: &TypedRead) -> (String, String) {
     assert_eq!(read.focus_judged(), Some(FocusJudged::Elsewhere));
     let why = read.why().expect("why").to_string();
     (why, read.warning().expect("a warning").to_string())
+}
+
+#[tokio::test]
+async fn a_forced_fill_says_the_mode_and_never_the_option() {
+    let d = ios("/fill", forced("other"));
+    let read = d.fill("email", "abc", &keys(false)).await.expect("typed");
+    let (why, warning) = unread(&read);
+    let said = format!(
+        "typed in key-events mode: the keyboard focus was not seen in {{ id=\"email\" }}; \
+         it was in textField \"other\"; {OLD_TEXT}"
+    );
+    assert!(why.ends_with(&said), "{why}");
+    assert!(warning.ends_with(&said), "{warning}");
+    assert!(!warning.contains("--force-key-events"), "{warning}");
 }
 
 #[tokio::test]

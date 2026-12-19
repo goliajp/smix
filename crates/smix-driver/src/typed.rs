@@ -17,7 +17,7 @@ use failure::{differs_failure, unread_failure};
 
 #[path = "typed_forced.rs"]
 mod forced;
-use forced::{forced_why, went_on_unjudged};
+use forced::{AskedBy, forced_why, went_on_unjudged};
 
 #[path = "typed_clear.rs"]
 mod clear;
@@ -109,7 +109,7 @@ impl Focus {
     /// takes text lies under the box it was sent and where no element holds
     /// the focus; only iOS in key-events mode goes on there, so such a word
     /// in any other answer is an older runner's.
-    fn on(mut self, route: &str, answer: &TypedAnswer, ask: &TypedAsk) -> Self {
+    fn on(mut self, route: &str, answer: &TypedAnswer, ask: &TypedAsk, asked_by: AskedBy) -> Self {
         let forced = went_on_unjudged(route, answer, ask);
         let word = answer.focus_judged.as_deref();
         let refused_here = matches!(
@@ -122,7 +122,7 @@ impl Focus {
         );
         self.older |= self.unjudged && refused_here && !forced;
         if forced && self.unjudged {
-            self.forced = Some(forced_why(route, &self.said, answer));
+            self.forced = Some(forced_why(route, &self.said, answer, asked_by));
         }
         self
     }
@@ -140,7 +140,31 @@ pub(crate) fn read_of(
     ask: &TypedAsk,
     tapped: TappedSaid,
 ) -> Result<TypedRead, ExpectationFailure> {
-    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask);
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask, AskedBy::Option);
+    read_with(focus, verb, route, selector, answer, ask)
+}
+
+/// [`read_of`] for a language binding, which has no option to name.
+pub(crate) fn read_for_a_binding(
+    verb: &str,
+    route: &str,
+    selector: Option<&Selector>,
+    answer: TypedAnswer,
+    ask: &TypedAsk,
+    tapped: TappedSaid,
+) -> Result<TypedRead, ExpectationFailure> {
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask, AskedBy::Binding);
+    read_with(focus, verb, route, selector, answer, ask)
+}
+
+fn read_with(
+    focus: Focus,
+    verb: &str,
+    route: &str,
+    selector: Option<&Selector>,
+    answer: TypedAnswer,
+    ask: &TypedAsk,
+) -> Result<TypedRead, ExpectationFailure> {
     let noted = |typed: TypedRead| focus.noted(typed);
     let sent = facts(&answer, ask);
     match judge(route, answer, ask) {

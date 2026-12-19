@@ -245,7 +245,14 @@ impl BindingDriver {
             e.say_key_events_as(None);
             return Err(fill::secret_unsaid(e, text, ask).into());
         }
-        match crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said) {
+        match crate::typed::read_for_a_binding(
+            "fill",
+            "/input-text",
+            asked.as_ref(),
+            answer,
+            ask,
+            said,
+        ) {
             Ok(read) => Ok(ask.secrets(text).fold(read, typed_without_secret)),
             Err(e) => Err(fill::secret_unsaid(e, text, ask).into()),
         }

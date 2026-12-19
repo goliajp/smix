@@ -20,8 +20,7 @@ const VERB: &str = "fill";
 const ANDROID_NOT_FOCUSED: &str = "check that nothing covers the field and that it is editable";
 const IOS_NOT_FOCUSED: &str = "check that nothing covers the field and that it is editable. To type \
                                into a field whose focus the accessibility tree does not report, tap \
-                               it and call inputText; that types after what the field holds. The \
-                               bindings have no --force-key-events.";
+                               it and call inputText; that types after what the field holds.";
 
 /// What a binding names its field by; an empty identifier names nothing, and
 /// nothing is sent for it.
@@ -272,7 +271,7 @@ impl BindingDriver {
         answer: TypedAnswer,
     ) -> Result<TypedRead, ExpectationFailure> {
         let field = Some(&fill.field);
-        typed::read_of(VERB, route, field, answer, fill.ask, TappedSaid::Sent)
+        typed::read_for_a_binding(VERB, route, field, answer, fill.ask, TappedSaid::Sent)
             .map(|read| fill.ask.secrets(fill.text).fold(read, typed_without_secret))
     }
 }

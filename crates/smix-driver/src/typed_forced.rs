@@ -12,10 +12,24 @@ pub(super) fn went_on_unjudged(route: &str, answer: &TypedAnswer, ask: &TypedAsk
     ask.key_events && (said || matches!(route, "/fill" | "/clear"))
 }
 
+/// How the caller asked for key-events mode, as `why` says it.
+#[derive(Clone, Copy)]
+pub(super) enum AskedBy {
+    /// The command line, a flow and the MCP tool.
+    Option,
+    /// A language binding, which has no option of that name.
+    Binding,
+}
+
 /// Why a reading of iOS's key-events mode is unread: the keys went out
 /// without the focus seen in the field, after 4 delete keys at most, and
 /// after none on `/input-text`, which never clears.
-pub(super) fn forced_why(route: &str, said: &str, answer: &TypedAnswer) -> String {
+pub(super) fn forced_why(
+    route: &str,
+    said: &str,
+    answer: &TypedAnswer,
+    asked_by: AskedBy,
+) -> String {
     let word = answer
         .focus_judged
         .as_deref()
@@ -27,16 +41,14 @@ pub(super) fn forced_why(route: &str, said: &str, answer: &TypedAnswer) -> Strin
         .and_then(|f| Some((f.r#type.as_deref()?, f.identifier.as_deref()?)))
         .map(|(kind, identifier)| format!("; it was in {kind} \"{identifier}\""))
         .unwrap_or_default();
-    // a binding reaches `/input-text`, and has no such option to name
-    let (how, left) = match route {
-        "/input-text" => (
-            "in key-events mode",
-            "no clear was requested and the resulting text was not read",
-        ),
-        _ => (
-            "with --force-key-events",
-            "old text may remain in the field",
-        ),
+    let left = match route {
+        "/input-text" => "no clear was requested and the resulting text was not read",
+        _ => "old text may remain in the field",
+    };
+    // on ios only a binding sends `/input-text`
+    let how = match (asked_by, route) {
+        (AskedBy::Binding, _) | (AskedBy::Option, "/input-text") => "in key-events mode",
+        (AskedBy::Option, _) => "with --force-key-events",
     };
     format!("typed {how}: the keyboard focus was not seen in {said}{elsewhere}; {left}")
 }
