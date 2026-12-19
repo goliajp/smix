@@ -30,7 +30,7 @@ pub enum UpError {
     #[error("{0}")]
     RunnerUnread(String),
     /// The ledgers give the port to another device's runner or forward, whose
-    /// process has not ended; nothing was started.
+    /// process has not ended; no runner was started.
     #[error("{message}")]
     PortRecordedForAnother {
         /// The port asked for.

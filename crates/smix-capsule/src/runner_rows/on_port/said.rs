@@ -122,7 +122,7 @@ impl OtherRow {
         };
         format!(
             "port {port} is recorded for {}'s {} (pid {}), {state} so a runner for {udid} was \
-             not started there — nothing was built or started. {}{}",
+             not started there — no runner was built or started. {}{}",
             self.device,
             self.what,
             self.pid,
@@ -132,7 +132,8 @@ impl OtherRow {
     }
 
     /// The failure of a bring-up that found `self` after it had started its
-    /// own `what`, pid `own`.
+    /// own `what`, pid `own`; `taken_back` says what became of that one when
+    /// its process or its row stayed.
     pub(super) fn taken_while_starting(
         &self,
         port: u16,
@@ -145,7 +146,7 @@ impl OtherRow {
             Ok(()) => {
                 format!("The one for {udid} (pid {own}) was stopped again and its row taken back.")
             }
-            Err(why) => format!("The one for {udid} (pid {own}) was not taken back: {why}."),
+            Err(left) => format!("The one for {udid} (pid {own}) {left}."),
         };
         format!(
             "port {port} was recorded for {}'s {} (pid {}) while a {what} for {udid} was \

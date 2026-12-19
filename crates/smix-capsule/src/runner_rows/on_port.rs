@@ -174,8 +174,12 @@ pub(crate) fn gives_way(
     let other = on.row()?;
     let own = child.id();
     let taken_back = super::end_started(child)
-        .map_err(|e| format!("{e}; its row is kept"))
-        .and_then(|()| take_back());
+        .map_err(|e| format!("was not taken back: {e}; its row is kept"))
+        .and_then(|()| {
+            take_back().map_err(|e| {
+                format!("was stopped again, but its record was not all taken back: {e}")
+            })
+        });
     Some(other.taken_while_starting(port, what, udid, own, taken_back))
 }
 

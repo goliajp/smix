@@ -141,7 +141,7 @@ fn another_device_s_running_row_refuses_the_port_before_anything_starts() {
             said.to_string(),
             format!(
                 "port {port} is recorded for {device}'s {what} (pid {}), which is still \
-                 running, so a runner for {ASKED} was not started there — nothing was built or \
+                 running, so a runner for {ASKED} was not started there — no runner was built or \
                  started. Bring this one up on another port with --runner-port, or stop the \
                  other first with `smix runner down --device {device}` (refused while another \
                  run holds {device}).",
@@ -266,7 +266,7 @@ fn gives_way(name: &str, udid: &str, what: &str, program: &str) {
     ] {
         assert!(said.contains(&part), "{part}\n{said}");
     }
-    assert!(!said.contains("nothing was built or started"), "{said}");
+    assert!(!said.contains("no runner was built or started"), "{said}");
 }
 
 // red when the port is looked at only before the bring-up

@@ -126,4 +126,10 @@ fn a_release_leaves_another_device_s_runner_on_the_port() {
     let (reply, running, recorded) = released(&[OTHER]);
     assert!(reply.get("error").is_none(), "{reply}");
     assert_eq!((running, recorded), (vec![true], vec![true]), "{reply}");
+    assert!(
+        reply.to_string().contains(&format!(
+            "no runner was recorded for {BOUND}, so none was stopped"
+        )),
+        "{reply}"
+    );
 }

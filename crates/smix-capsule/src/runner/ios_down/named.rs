@@ -24,6 +24,8 @@ pub struct Stopped {
     /// Who else the ledgers record on the port, when that is why it was not
     /// asked.
     pub(crate) beside: Option<Beside>,
+    /// The device that was named, when its ledger had no row to stop.
+    unrecorded: Option<String>,
 }
 
 impl Stopped {
@@ -32,13 +34,20 @@ impl Stopped {
             port,
             runner,
             beside: None,
+            unrecorded: None,
         }
     }
 
     /// Why the port was not asked whether it closed; `None` when it was.
     #[must_use]
     pub fn port_not_asked(&self) -> Option<String> {
-        self.beside.as_ref().map(|b| b.not_asked(self.port))
+        let why = self.beside.as_ref()?.not_asked(self.port);
+        Some(match &self.unrecorded {
+            Some(udid) => {
+                format!("{why}; no runner was recorded for {udid}, so none was stopped")
+            }
+            None => why,
+        })
     }
 
     /// The runner this ended, for a shutdown's question whether a session
@@ -139,6 +148,10 @@ pub fn down_bound(leases: &LeaseDir, udid: &str, port: u16) -> Result<Stopped, D
     } else if let Some(other) = live_on_port_except(leases, port, udid).row() {
         let mut nothing = Stopped::on(port, None);
         nothing.beside = Some(Beside::Row(other.clone()));
+        nothing.unrecorded = Some(udid.to_string());
+        if let Some(why) = nothing.port_not_asked() {
+            println!("runner down: {why}");
+        }
         return Ok(nothing);
     } else {
         Named::Port(port)

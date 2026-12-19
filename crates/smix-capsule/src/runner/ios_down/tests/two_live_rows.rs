@@ -301,7 +301,7 @@ fn a_port_alone_with_two_live_rows_names_both_and_a_command() {
          not pick one. Each is stopped by its device, unless another run holds it, leaving the \
          others: `smix runner down --device {A}`, `smix runner down --device {B}`."
     );
-    assert!(why.contains(&said), "{why}");
+    assert_eq!(why, said);
     assert!(two.a.runs() && two.b.runs());
     assert_eq!(two.rows_of(A).len() + two.rows_of(B).len(), 2);
 }
@@ -358,7 +358,14 @@ fn a_bound_device_is_taken_down_by_its_own_row_and_never_by_another_s_port() {
     // A again, with no row: the port is B's by now
     let ended = down_bound(&two.leases, A, two.port).expect("there is nothing of A's to stop");
     assert_eq!(ended.runner, None);
-    assert!(ended.port_not_asked().is_some());
+    assert_eq!(
+        ended.port_not_asked(),
+        Some(format!(
+            "port {} was not asked — the ledger also records {B}'s runner on it (pid {}), and \
+             that one was left as it is; no runner was recorded for {A}, so none was stopped",
+            two.port, two.b.proc.pid
+        ))
+    );
     assert!(two.b.runs());
     assert_eq!(two.rows_of(B).len(), 1);
 

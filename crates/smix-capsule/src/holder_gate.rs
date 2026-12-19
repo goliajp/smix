@@ -12,7 +12,7 @@ use smix_lease::store::LeaseDir;
 
 use crate::runner::RunnerState;
 use crate::runner_rows::ForwardEntry;
-use crate::runner_state::{self, Lookup, RecordedRunner};
+use crate::runner_state::{self, Lookup, LookupError, RecordedRunner};
 
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,11 +113,13 @@ pub(crate) fn ios_recorded_on(
     leases: &LeaseDir,
     port: u16,
 ) -> Result<Option<RecordedRunner>, DownError> {
-    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|why| {
-        DownError::refused(
+    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|e| match e {
+        LookupError::Unread(why) => DownError::refused(
             None,
             unreadable_port(leases, port, why).refusal("`runner down`"),
-        )
+        ),
+        // the rows were read, and their sentence names each way out
+        LookupError::SeveralRunning(why) => DownError::refused(None, why),
     })
 }
 
@@ -128,7 +130,7 @@ pub(crate) fn ios_recorded_for(
     udid: &str,
 ) -> Result<Option<RecordedRunner>, DownError> {
     runner_state::find_recorded(leases, Lookup::Device(udid))
-        .map_err(|why| unreadable_device(leases, udid, why))
+        .map_err(|e| unreadable_device(leases, udid, e.to_string()))
 }
 
 /// The port forward `udid`'s own ledger records, and the port it is on.

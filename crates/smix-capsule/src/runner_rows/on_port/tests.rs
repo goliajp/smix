@@ -174,13 +174,46 @@ fn a_start_that_could_not_be_taken_back_says_what_is_left() {
         pid: 4100,
         unasked: None,
     };
-    let left = Err("its row is still there: no space".into());
+    let left = Err("was not taken back: pid 4200 could not be stopped".into());
     let said = row.taken_while_starting(PORT, RowKind::Runner, "ON-PORT-A", 4200, left);
     assert!(
         said.contains(
-            "The one for ON-PORT-A (pid 4200) was not taken back: its row is still there: no \
-             space. Bring this one up"
+            "The one for ON-PORT-A (pid 4200) was not taken back: pid 4200 could not be \
+             stopped. Bring this one up"
         ),
+        "{said}"
+    );
+}
+
+/// A process that was ended is said to be, also when its row stays.
+#[test]
+fn a_start_whose_row_stays_is_said_to_be_stopped() {
+    let (_dir, leases) = ledgers(&[("ON-PORT-B", runner(PORT, this_process()))]);
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("600")
+        .spawn()
+        .expect("start the stand-in");
+    let pid = child.id();
+    let stays = || Err("the row is still there: no space".to_string());
+    let said = gives_way(
+        &leases,
+        PORT,
+        "ON-PORT-A",
+        RowKind::Runner,
+        &mut child,
+        stays,
+    )
+    .expect("B is on the port");
+    let ended = child.try_wait().expect("the child is asked").is_some();
+    if !ended {
+        child.kill().expect("end the stand-in");
+    }
+    assert!(ended, "{said}");
+    assert!(
+        said.contains(&format!(
+            "The one for ON-PORT-A (pid {pid}) was stopped again, but its record was not all \
+             taken back: the row is still there: no space. Bring this one up"
+        )),
         "{said}"
     );
 }
