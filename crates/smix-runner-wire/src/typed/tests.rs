@@ -390,3 +390,24 @@ fn tapped_names_only_what_it_has_and_words_skip_fields() {
     assert_eq!(words_of(Some("Email"), st, None, Some("x")), None);
     assert_eq!(words_of(None, st, None, None), None);
 }
+
+#[test]
+fn an_ask_printed_for_debugging_says_there_is_a_reading_and_not_which() {
+    let ask = |reads: Option<&str>, secret| TypedAsk {
+        reads: reads.map(str::to_string),
+        secret,
+        key_events: false,
+    };
+    for secret in [false, true] {
+        let given = ask(Some("hunter2"), secret);
+        assert_eq!(
+            format!("{given:?}"),
+            format!("TypedAsk {{ reads: Some(..), secret: {secret}, key_events: false }}")
+        );
+        assert!(!format!("{given:#?}").contains("hunter2"));
+    }
+    assert_eq!(
+        format!("{:?}", ask(None, false)),
+        "TypedAsk { reads: None, secret: false, key_events: false }"
+    );
+}
