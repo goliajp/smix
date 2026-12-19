@@ -534,7 +534,7 @@ the same. On Android, the result's `runnerLeft` (new in 27) is
 ### `runner up` refuses a port another device is recorded on
 
 In 26 `smix runner up` on iOS started on a port as long as nothing answered
-there. In 27 it exits 1, with `cause: "host"` and nothing built or started, when
+there. In 27 it exits 1, with `cause: "host"` and no runner built or started, when
 the ledgers record another device's runner or port forward on the port and that
 process is still running. Give the runner another port with `--runner-port`, or
 stop the other one first with the command the message names.

@@ -1045,7 +1045,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **`smix runner up` on iOS refuses a port that is recorded for another
   device's runner or port forward while that process is running, also when
-  nothing answers there.** It exits 1 with `cause: host` before anything is
+  nothing answers there.** It exits 1 with `cause: host` before a runner is
   built or started, names the device, and says how to go on: another
   `--runner-port`, or `smix runner down --device <UDID>` for the other one.
   26.16.0 started a second runner there, and after that a command given the

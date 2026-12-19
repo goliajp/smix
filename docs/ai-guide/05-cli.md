@@ -1894,7 +1894,7 @@ know which session is its, end that by pid:
 agree deliberately: ending somebody else's runner used to be one keystroke
 away, and silent.
 
-On iOS `runner up` also refuses, before it builds or starts anything, a port
+On iOS `runner up` also refuses, before it builds or starts a runner, a port
 the ledgers record for another device's runner or port forward while that
 process is running, whether or not anything answers there (exit 1,
 `cause: host`):
@@ -1911,7 +1911,8 @@ first with `smix runner down --device <UDID-B>` (refused while another run holds
 Two of them started at the same moment on one port do not both stay: one that
 finds the other recorded after its own start stops what it started, exits 1 and
 says so. It can happen to both. A ledger of another device that cannot be read is named
-on stderr and does not stop the bring-up.
+on stderr and does not stop the bring-up. A simulator that was off is booted
+before the port is looked at, and the error then says it stays booted.
 
 `--device` names the runner instead of a port: the platform is read from the
 device, and on iOS the port is the one that device's runner is recorded on.
