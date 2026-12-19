@@ -212,10 +212,9 @@ pub async fn cmd_fill(
         // smix never quotes the input itself; only a differing read from a
         // plain field may be shown, and either environment flag hides it
         let e = e.without_typed(&text);
-        fill_failure(
-            ask.secrets(&text)
-                .fold(e, |e, secret| e.without_secret(secret)),
-        )
+        let secrets: Vec<&str> = ask.secrets(&text).collect();
+        let e = secrets.iter().fold(e, |e, secret| e.without_secret(secret));
+        fill_failure(e.without_what_is_left(&secrets))
     })?;
     let read = ask.secrets(&text).fold(read, typed_without_secret);
     let selector_said = super::clear::field_said(&selector_str, &text, &ask);

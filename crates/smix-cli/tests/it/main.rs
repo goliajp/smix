@@ -43,6 +43,7 @@ mod a_failed_boot_says_its_unrecorded_process;
 mod a_failed_command_names_what_it_left;
 mod a_failed_command_prints_whose_failure_it_is;
 mod a_failed_result_says_whose_failure_it_is;
+mod a_failure_s_last_words_hide_what_was_left_of_a_secret;
 mod a_failure_says_whose_it_is;
 mod a_fill_that_reads_other_text_fails;
 mod a_flow_that_was_not_run_says_so;

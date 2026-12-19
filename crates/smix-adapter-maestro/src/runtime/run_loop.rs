@@ -61,7 +61,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
         self.failed_after_the_steps = after_the_steps;
-        ended
+        // the last mask: a step's own record is masked again after its copy is
+        // made, and a subflow does not come through here
+        ended.map_err(|e| match e {
+            RunError::Sdk(e) => RunError::Sdk(e.without_what_is_left(&self.secrets)),
+            other => other,
+        })
     }
 
     pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {
