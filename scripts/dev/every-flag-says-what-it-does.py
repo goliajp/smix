@@ -58,7 +58,9 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 379 -> 385: `fill --force-key-events`, and `clear` with its selector, that flag,
 # `--runner-port`, `--device` and `--platform`.
 # 385 -> 386: `sim terminate --signal`, the signal an app is ended with.
-EXPECTED_FIELDS = (386, 4)
+# 386 -> 388: `runner supervise --device`, the device whose runner it watches, and
+# `runner_port_from_env` beside it, as `runner cycle` has.
+EXPECTED_FIELDS = (388, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

@@ -14,8 +14,8 @@ must be a loud error, never a quiet wrong answer — and the shape v6.2
 was about: the platform is a property of the device you named, not an
 argument that defaults to iOS.
 
-Three verbs dispatch straight into the iOS path. Two of them are
-deliberate and say so here. The third was not, and nothing was watching.
+A verb that takes a device and refuses the platform it has no path for, as
+`cycle` and `supervise` do, has asked and needs no entry here.
 
 This does not demand that every verb work everywhere. It demands that
 each one be on a list with a reason, so the next verb that quietly
@@ -60,12 +60,7 @@ KNOWS_PLATFORM = re.compile(
 # Verbs that reach only one platform on purpose, each with why. An
 # entry here is a statement that somebody looked, not permission to
 # stop looking.
-IOS_ONLY_ON_PURPOSE = {
-    "Supervise": (
-        "the supervisor tails an xcodebuild process and restarts it; the Android "
-        "runner is an instrumentation the platform restarts on its own"
-    ),
-}
+IOS_ONLY_ON_PURPOSE: dict[str, str] = {}
 
 
 def without_comments(text: str) -> str:
