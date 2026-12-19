@@ -1041,9 +1041,9 @@ held it. A step that passed in 26 can fail here. When several fields share
 a name and the keyboard scrolls the screen, a fill chosen by `index` can be
 refused: give each field an identifier of its own, and do not give a frame the
 identifier of another field. Swift, Kotlin and
-TypeScript `fill`, and `inputText` given the id that was tapped, name the field
-by its identifier alone, so an identifier that several fields share is always
-refused there.
+TypeScript `fill`, and `inputText` given the id that was tapped, send only the
+identifier: when the runner still sees several fields with it as the wait for
+the focus ends, it refuses the request.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose

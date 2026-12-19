@@ -141,7 +141,10 @@ was sent in that request. Check the focus named in the error and select
 the input field itself. Give each field its own identifier, and do
 not give a frame the identifier of another field; when fields
 share a name smix goes by the place of the tap, and text can still reach
-another row if the app moves the rows between the tap and the typing. A
+another row if the app moves the rows between the tap and the typing. Swift, Kotlin and
+TypeScript `fill`, and `inputText` given the id that was tapped, send only the
+identifier: when the runner still sees several fields with it as the wait for
+the focus ends, it refuses the request. A
 fill refused because the focused field does not hold that place, or the
 request sent none, says `that name does not identify a single target`. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
