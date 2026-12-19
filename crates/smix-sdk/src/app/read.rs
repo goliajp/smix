@@ -55,7 +55,8 @@ impl App {
                          and the runner answered `{e}`. That runner predates the /screenshot route."
                     ),
                     hint: Some(format!(
-                        "bring up the runner this smix ships: {}",
+                        "bring up the runner this smix ships: {}, with `--team <TEAM>`, and \
+                         `--runner-bundle-prefix <PREFIX>` when the runner was signed under one",
                         smix_driver::bring_up::REPLACE_RUNNER_IOS
                     )),
                     ..FailureInit::caused_by(smix_driver::transport_cause(&e))

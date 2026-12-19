@@ -79,7 +79,8 @@ restart is needed.
 Not supported in v1.0 — one runner serves one target at a time
 because XCUITest's synthesize-event dispatch is process-global.
 Use two separate `smix runner up --device <device> --app <bundle-id>`
-instances, one per device, with different `runnerPort` values in the `.smix/` registry.
+instances, one per device, each registered with its own port
+(`smix sim register … --runner-port <port>`).
 
 ## Anti-patterns
 

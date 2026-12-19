@@ -72,9 +72,10 @@ pub(crate) fn ios_down_port(
 /// runners: both are said, and so is how to name one.
 fn two_runners_named(device: &str, recorded: u16, typed: u16, done: &str, verb: &str) -> String {
     format!(
-        "the runner recorded for {device} answers on port {recorded}, not {typed} — \
+        "the runner recorded for {device} is on port {recorded}, not {typed} — \
          nothing was {done}. Name one runner: drop --runner-port to {verb} \
-         {device}'s, or drop --device to {verb} the one on {typed}."
+         {device}'s, or drop --device to {verb} the one recorded on {typed}, which \
+         `smix status` names."
     )
 }
 

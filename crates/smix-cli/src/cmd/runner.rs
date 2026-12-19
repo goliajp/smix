@@ -198,9 +198,9 @@ fn supervise(
              the Android runner is an instrumentation with no counterpart to restart.",
         ));
     }
-    runner_down::ios_supervise_port(d, runner_down::recorded_port(d)?, port.typed())
+    let recorded = runner_down::ios_supervise_port(d, runner_down::recorded_port(d)?, port.typed())
         .map_err(|named| CliError::said(Cause::Flow, named))?;
     let udid = resolve_device(d)?;
-    smix_capsule::runner::supervise_device(root, &udid, runner_project)
+    smix_capsule::runner::supervise_device(root, &udid, Some(recorded), runner_project)
         .map_err(whose_ios::not_supervised)
 }

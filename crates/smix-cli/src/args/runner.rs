@@ -36,9 +36,9 @@ pub(crate) enum RunnerAction {
         #[arg(long = "runner-project", env = "SMIX_RUNNER_PROJECT")]
         runner_project: Option<PathBuf>,
         /// Bind the runner to an explicit port. Priority (high → low):
-        /// this flag → the device's registered `runnerPort`
-        /// (`smix sim register --runner-port`) → `SMIX_RUNNER_PORT` env →
-        /// 22087 default. Two sims registered with distinct ports can run their own runner
+        /// this flag → `SMIX_RUNNER_PORT` → the device's registered
+        /// `runnerPort` (`smix sim register --runner-port`) → 22087
+        /// default. Two sims registered with distinct ports can run their own runner
         /// concurrently without collision.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
@@ -217,9 +217,10 @@ pub(crate) enum RunnerAction {
     Supervise {
         /// The device whose runner to watch, as its own ledger records it.
         /// The supervisor ends without asking the port anything once that
-        /// runner is gone from the ledger or on another port, its ledger
-        /// cannot be read, or another iOS device's runner is recorded on
-        /// its port. iOS only.
+        /// runner is gone from the ledger, replaced or on another port, its
+        /// ledger cannot be read, or another iOS device's running runner or
+        /// forward is recorded on its port; before a cycle, also when another
+        /// device's ledger cannot be read. iOS only.
         #[arg(long)]
         device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj` for the cycle

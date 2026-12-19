@@ -89,22 +89,26 @@ async fn units_per_point(
         {
             Ok(1.0)
         }
-        Err(e) => Err(ActError::transport_saying(&e, no_density(&e, ios))),
+        Err(e) => Err(ActError::transport_saying(&e, no_density(&e))),
     }
 }
 
-/// A runner that is not known to be Android's was only taken for an Apple
-/// one, so there the command says when it needs the platform.
-fn no_density(e: &smix_runner_client::RunnerTransportError, ios: bool) -> String {
-    let replace = if ios {
-        bring_up::REPLACE_RUNNER
-    } else {
-        bring_up::REPLACE_RUNNER_ANDROID
-    };
-    format!(
-        "/display: {e} — the tree's bounds are in pixels and this runner does not say its \
-         density; {replace} brings up a runner that does"
-    )
+/// Only the Android runner answers 501 `not_implemented`, to a path it does
+/// not serve: one from before the route. Any other failure keeps its words.
+fn no_density(e: &smix_runner_client::RunnerTransportError) -> String {
+    match e {
+        smix_runner_client::RunnerTransportError::NonSuccessStatus {
+            status: 501, body, ..
+        } if body.contains("not_implemented") => format!(
+            "/display: {e} — the tree's bounds are in pixels and this runner does not say its \
+             density; {} brings up a runner that does",
+            bring_up::REPLACE_RUNNER_ANDROID
+        ),
+        _ => format!(
+            "/display: {e} — whether the tree's bounds are in pixels or points was not read, \
+             so the tree is not printed"
+        ),
+    }
 }
 
 /// Drop the keys under every keyboard, recording how many there were.
@@ -176,11 +180,20 @@ mod tests {
             status: 501,
             body: r#"{"error":"not_implemented"}"#.into(),
         };
-        let said = no_density(&e, false);
+        let said = no_density(&e);
         let android = "`smix runner down --device <device>`, then `smix runner up --device \
                        <device> --platform android --app <bundle-id>` brings up a runner that does";
         assert!(said.ends_with(android), "{said}");
-        let said = no_density(&e, true);
-        assert!(said.contains(bring_up::REPLACE_RUNNER), "{said}");
+        for (status, body) in [(503, "busy"), (501, "a server of somebody else's")] {
+            let said = no_density(
+                &smix_runner_client::RunnerTransportError::NonSuccessStatus {
+                    endpoint: "/display".into(),
+                    status,
+                    body: body.into(),
+                },
+            );
+            assert!(said.ends_with("so the tree is not printed"), "{said}");
+            assert!(!said.contains("runner up"), "{said}");
+        }
     }
 }

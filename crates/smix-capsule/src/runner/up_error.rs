@@ -181,6 +181,21 @@ pub enum SuperviseError {
         /// The port its ledger records now.
         recorded: u16,
     },
+    /// The device's runner is another process than the one this supervisor
+    /// was started for.
+    #[error(
+        "the runner recorded for {udid} is pid {recorded}, and this supervisor was started \
+         for pid {watched} — nothing was cycled. `smix runner supervise --device {udid}` \
+         watches the one recorded now."
+    )]
+    Replaced {
+        /// The device.
+        udid: String,
+        /// The process the supervisor attached to.
+        watched: u32,
+        /// The process its ledger records now.
+        recorded: u32,
+    },
     /// The runner's row names no log to watch; the sentence.
     #[error("{0}")]
     NoLog(String),

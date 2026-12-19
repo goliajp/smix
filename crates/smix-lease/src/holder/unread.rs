@@ -51,6 +51,10 @@ impl UnreadDevice {
             Self::Id(id)
             | Self::BehindPort {
                 ledger: Some(id), ..
+            } if id.starts_with('-') => format!("smix status --device={}", typed(id)),
+            Self::Id(id)
+            | Self::BehindPort {
+                ledger: Some(id), ..
             } => format!("smix status --device {}", typed(id)),
             Self::BehindPort { ledger: None, .. } => "smix status".to_string(),
         }
@@ -64,5 +68,17 @@ pub(super) fn typed(word: &str) -> String {
         word.to_string()
     } else {
         format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UnreadDevice;
+
+    #[test]
+    fn an_id_that_looks_like_an_option_is_still_the_value() {
+        let of = |id: &str| UnreadDevice::Id(id.into()).status_command();
+        assert_eq!(of("-bad"), "smix status --device=-bad");
+        assert_eq!(of("DEVICE-A"), "smix status --device DEVICE-A");
     }
 }

@@ -7,7 +7,8 @@ use super::{
     print_cycled_event, probe_health,
 };
 use crate::runner_rows::{Beside, live_on_port_except};
-use crate::runner_state::{Lookup, find};
+use crate::runner_state::{Lookup, RecordedRunner, find_recorded};
+use smix_lease::ProcIdentity;
 use smix_lease::store::LeaseDir;
 use std::path::{Path, PathBuf};
 
@@ -32,28 +33,35 @@ pub fn supervise(
     port: u16,
     runner_project: Option<&Path>,
 ) -> Result<(), SuperviseError> {
-    watch(root, Lookup::Port(port), runner_project)
+    watch(root, Lookup::Port(port), None, runner_project)
 }
 
-/// [`supervise`] for the runner `udid`'s own ledger records. Ends, having
-/// asked the port nothing, once that ledger records no runner or one on
-/// another port, or once another iOS device is recorded on this one.
+/// [`supervise`] for the runner `udid`'s own ledger records, which has to be
+/// on `port` when one is given. Ends, having asked the port nothing, once
+/// that ledger records no runner, another process or another port, or once
+/// another iOS device is recorded on this one.
 pub fn supervise_device(
     root: &Path,
     udid: &str,
+    port: Option<u16>,
     runner_project: Option<&Path>,
 ) -> Result<(), SuperviseError> {
-    watch(root, Lookup::Device(udid), runner_project)
+    watch(root, Lookup::Device(udid), port, runner_project)
 }
 
-fn watch(root: &Path, by: Lookup<'_>, runner_project: Option<&Path>) -> Result<(), SuperviseError> {
+fn watch(
+    root: &Path,
+    by: Lookup<'_>,
+    expected: Option<u16>,
+    runner_project: Option<&Path>,
+) -> Result<(), SuperviseError> {
     let leases = machine_leases().map_err(SuperviseError::NoLedgers)?;
-    let (st, log) = attach(&leases, by)?;
+    let (runner, log) = attach(&leases, by, expected)?;
     let mut state = Supervisor {
         position: std::fs::metadata(&log).map(|m| m.len()).unwrap_or(0),
         ..Default::default()
     };
-    let watched = Watched {
+    let mut watched = Watched {
         leases: &leases,
         root,
         runner_project,
@@ -61,7 +69,8 @@ fn watch(root: &Path, by: Lookup<'_>, runner_project: Option<&Path>) -> Result<(
             Lookup::Device(udid) => Some(udid),
             Lookup::Port(_) => None,
         },
-        port: st.port,
+        port: runner.state.port,
+        launcher: runner.proc,
         log,
     };
     loop {
@@ -70,21 +79,37 @@ fn watch(root: &Path, by: Lookup<'_>, runner_project: Option<&Path>) -> Result<(
     }
 }
 
-fn attach(leases: &LeaseDir, by: Lookup<'_>) -> Result<(RunnerState, PathBuf), SuperviseError> {
-    let st = find(leases, by)
-        .map_err(SuperviseError::RunnerUnread)?
+fn attach(
+    leases: &LeaseDir,
+    by: Lookup<'_>,
+    expected: Option<u16>,
+) -> Result<(RecordedRunner, PathBuf), SuperviseError> {
+    let runner = find_recorded(leases, by)
+        .map_err(|e| SuperviseError::RunnerUnread(e.to_string()))?
         .ok_or_else(|| match by {
             Lookup::Port(port) => SuperviseError::NotRecorded(port),
             Lookup::Device(udid) => SuperviseError::DeviceNotRecorded(udid.to_string()),
         })?;
-    let log = crate::runner_log::runner_output(&st).map_err(SuperviseError::NoLog)?;
+    let st = &runner.state;
+    if let Some(watched) = expected.filter(|port| *port != st.port) {
+        return Err(moved(st, watched));
+    }
+    let log = crate::runner_log::runner_output(st).map_err(SuperviseError::NoLog)?;
     println!(
         "smix runner supervise: attached\n  udid={} port={} log={}",
         st.udid,
         st.port,
         log.display()
     );
-    Ok((st, log))
+    Ok((runner, log))
+}
+
+fn moved(st: &RunnerState, watched: u16) -> SuperviseError {
+    SuperviseError::MovedPort {
+        udid: st.udid.clone(),
+        watched,
+        recorded: st.port,
+    }
 }
 
 /// The runner a supervisor attached to.
@@ -95,13 +120,15 @@ struct Watched<'a> {
     /// The device it was started for; `None` when only a port was named.
     device: Option<&'a str>,
     port: u16,
+    /// The process its row named when this began, or after its own cycle.
+    launcher: ProcIdentity,
     log: PathBuf,
 }
 
 impl Watched<'_> {
     /// One turn of the loop: the port when it is due, then the log.
     fn poll(
-        &self,
+        &mut self,
         state: &mut Supervisor,
         attempter: &mut dyn BringUpAttempter,
     ) -> Result<(), SuperviseError> {
@@ -136,7 +163,7 @@ impl Watched<'_> {
     }
 
     fn cycle(
-        &self,
+        &mut self,
         reason: &str,
         context: &[String],
         attempter: &mut dyn BringUpAttempter,
@@ -154,21 +181,34 @@ impl Watched<'_> {
             Some(st) => cycle_recorded(attempter, leases, root, st, project, None),
             None => cycle_with(attempter, leases, root, self.port, project),
         }
-        .map_err(SuperviseError::Cycle)
+        .map_err(SuperviseError::Cycle)?;
+        if let Some(udid) = self.device {
+            self.launcher = self.recorded(udid)?.proc;
+        }
+        Ok(())
     }
 
-    /// The runner `udid`'s ledger records now, as long as it is on the port
-    /// this supervisor attached to and no other device's is.
+    fn recorded(&self, udid: &str) -> Result<RecordedRunner, SuperviseError> {
+        find_recorded(self.leases, Lookup::Device(udid))
+            .map_err(|e| SuperviseError::RunnerUnread(e.to_string()))?
+            .ok_or_else(|| SuperviseError::DeviceNotRecorded(udid.to_string()))
+    }
+
+    /// The runner `udid`'s ledger records now, as long as it is the one this
+    /// supervisor watches and no other device's is on its port.
     fn own_runner(&self, udid: &str) -> Result<RunnerState, SuperviseError> {
         let port = self.port;
-        let st = find(self.leases, Lookup::Device(udid))
-            .map_err(SuperviseError::RunnerUnread)?
-            .ok_or_else(|| SuperviseError::DeviceNotRecorded(udid.to_string()))?;
+        let RecordedRunner {
+            state: st, proc, ..
+        } = self.recorded(udid)?;
         if st.port != port {
-            return Err(SuperviseError::MovedPort {
+            return Err(moved(&st, port));
+        }
+        if (proc.pid, &proc.started_at) != (self.launcher.pid, &self.launcher.started_at) {
+            return Err(SuperviseError::Replaced {
                 udid: udid.to_string(),
-                watched: port,
-                recorded: st.port,
+                watched: self.launcher.pid,
+                recorded: proc.pid,
             });
         }
         if let Some(other) = live_on_port_except(self.leases, port, udid).row() {

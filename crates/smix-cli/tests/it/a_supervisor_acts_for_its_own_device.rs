@@ -24,6 +24,12 @@ use std::time::{Duration, Instant};
 const OTHER: &str = "0D0D0D0D-1111-2222-3333-00000000000B";
 const MARKER: &str = "** TEST INTERRUPTED **";
 
+fn another_process_that_has_ended() -> ProcIdentity {
+    let mut proc = a_process_that_has_ended();
+    proc.started_at = "Thu Jan  1 00:00:00 1970".into();
+    proc
+}
+
 /// A listener that answers every request with a 503, as a runner that is
 /// still coming up does, and keeps the line of each.
 fn a_port_that_keeps_what_it_is_asked() -> (u16, Arc<Mutex<Vec<String>>>) {
@@ -261,6 +267,48 @@ fn a_runner_recorded_on_another_port_is_not_the_one_this_supervisor_watches() {
     );
 }
 
+// red when a watch goes on with the log of a runner that was replaced
+#[test]
+fn a_runner_started_in_the_place_of_the_watched_one_is_not_cycled() {
+    ends_without_touching(
+        "supervise-replaced",
+        |s| {
+            s.record(SIMULATOR, s.port, &another_process_that_has_ended());
+            s.interrupted();
+        },
+        |_, _| {
+            format!("`smix runner supervise --device {SIMULATOR}` watches the one recorded now.")
+        },
+    );
+}
+
+/// The way to a runner with no log is by its device: by its port, with the
+/// recorded process gone, it would stop the other device's on that port.
+// red when the sentence names the port
+#[test]
+fn a_runner_with_no_log_is_stopped_by_its_device() {
+    let (port, _) = a_port_that_keeps_what_it_is_asked();
+    let s = Supervised::on("supervise-no-log", port);
+    let other = s.another_device_s_runner();
+    let row = Resource::Runner {
+        port,
+        proc: a_process_that_has_ended(),
+        bundle: Some("dev.fixture".into()),
+        log: None,
+    };
+    add_resource(&s.leases(), SIMULATOR, row).expect("a row without its log");
+    let out = s.host.run(&["runner", "supervise", "--device", SIMULATOR]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let stop = format!("smix runner down --device {SIMULATOR}");
+    assert!(said.contains(&format!("`{stop}` and")), "{said}");
+    let words: Vec<&str> = stop.split(' ').skip(1).collect();
+    let out = s.host.run(&words);
+    assert!(other.runs(), "{}", text(&out));
+    let rows = [SIMULATOR, OTHER].map(|udid| rows_of(&s.host.machine, udid));
+    assert_eq!(rows, [0, 1], "{}", text(&out));
+}
+
 #[test]
 fn a_supervisor_alone_on_its_port_cycles_its_own_device_s_runner() {
     let tools = Host::new("supervise-cycles-port");
@@ -317,7 +365,7 @@ fn a_supervisor_is_refused_a_port_that_is_not_the_device_s_and_an_android_device
         (
             vec!["--device", SIMULATOR, "--runner-port", &typed],
             format!(
-                "the runner recorded for {SIMULATOR} answers on port {recorded}, not {typed} — \
+                "the runner recorded for {SIMULATOR} is on port {recorded}, not {typed} — \
                  nothing was supervised."
             ),
         ),
