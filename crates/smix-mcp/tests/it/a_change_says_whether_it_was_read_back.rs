@@ -49,7 +49,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_release",
-        reads: &["of_runner", "unread"],
+        reads: &["of_release", "unread"],
         reasons: &["NOTHING_BOUND"],
     },
     // the scroll itself ends only on a look that found the target

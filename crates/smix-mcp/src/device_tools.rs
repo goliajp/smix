@@ -196,14 +196,9 @@ impl SmixMcpService {
         let stopped = self
             .give_back(&mut *self.app.lock().await, &bound.udid, port)
             .await?;
-        // another device's runner may be what answers on the port by now
-        let read = match stopped.port_not_asked() {
-            Some(why) => ReadBack::unread(why),
-            None => ReadBack::of_runner(port, false, &smix_capsule::read_health(port)),
-        };
         Ok(tap_report::acted(
             format!("released {} on port {port}", bound.udid),
-            &read,
+            &ReadBack::of_release(port, &stopped),
         ))
     }
 }

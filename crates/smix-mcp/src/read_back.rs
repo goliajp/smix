@@ -220,6 +220,16 @@ impl ReadBack {
         }
     }
 
+    /// The bound device's `port` once its runner was stopped; not asked when
+    /// another device is recorded on it, whose runner may be what answers.
+    #[must_use]
+    pub fn of_release(port: u16, stopped: &smix_capsule::runner::Stopped) -> Self {
+        match stopped.port_not_asked() {
+            Some(why) => Self::unread(why),
+            None => Self::of_runner(port, false, &smix_capsule::read_health(port)),
+        }
+    }
+
     /// `said`, then one line that says what the fields say.
     #[must_use]
     pub fn text(&self, said: &str) -> String {
