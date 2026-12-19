@@ -53,6 +53,7 @@ pub(crate) async fn run(
         check,
     }: RunArgs,
 ) -> Result<ExitCode, CliError> {
+    let env: Vec<_> = env.into_iter().map(|(k, v)| (k, v.0)).collect();
     let settle = settle_from_flags(settle_max_ms, settle_frames);
     let format = match (json, junit) {
         (true, _) => OutputFormat::Json,

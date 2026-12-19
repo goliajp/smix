@@ -32,7 +32,7 @@ async fn a_later_failure_that_quotes_a_typed_secret_shows_it_masked() {
     );
 }
 
-/// The failure of a one-assertion flow run with `E2E_PW` set to `value`.
+/// The failure of a flow whose comparison is refused, run with `E2E_PW` set to `value`.
 async fn refused_comparison(steps: &str, value: &str) -> smix_sdk::ExpectationFailure {
     let app = SilentMockApp::default();
     let flow = parse_flow_yaml(&format!("appId: com.t\n---\n{steps}")).expect("the flow parses");

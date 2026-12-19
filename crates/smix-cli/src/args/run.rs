@@ -1,3 +1,4 @@
+use crate::args::Unsaid;
 use crate::log_sources;
 use crate::parse_kv_pair;
 use crate::platform::RunPlatform;
@@ -83,7 +84,7 @@ pub(crate) struct RunArgs {
     /// line shows to every process on the machine (with `--host` the
     /// variable is sent over too).
     #[arg(long = "env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
-    pub(crate) env: Vec<(String, String)>,
+    pub(crate) env: Vec<(String, Unsaid)>,
     /// Directory for debug artifacts: `step-<n>-<verb>.json` as each
     /// step ends (its outcome and `wallMs`), `step-<n>-fail.png` and
     /// `step-<n>-fail.tree.json` for a step that failed, and

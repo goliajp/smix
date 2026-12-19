@@ -169,3 +169,53 @@ async fn running(udid: Option<&str>, bundle: &str) -> Result<bool, String> {
         .await
         .map_err(|e| e.to_string())
 }
+
+/// `secret` may be left out of a call that types one: no text is said.
+impl std::fmt::Debug for FillParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let FillParams {
+            target,
+            text: _,
+            reads,
+            secret,
+            force_key_events,
+        } = self;
+        f.debug_struct("FillParams")
+            .field("target", target)
+            .field("text", &format_args!(".."))
+            .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .field("secret", secret)
+            .field("force_key_events", force_key_events)
+            .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::FillParams;
+
+    #[test]
+    fn a_fill_printed_for_debugging_says_its_field_and_not_its_text() {
+        for secret in [true, false] {
+            let given: FillParams = serde_json::from_value(serde_json::json!({
+                "target": { "id": "password-field" },
+                "text": "hunter2-secret",
+                "reads": "hunter2-secret",
+                "secret": secret,
+                "forceKeyEvents": true,
+            }))
+            .expect("a fill");
+            let said = format!("{given:?}");
+            assert!(!said.contains("hunter2"), "{said}");
+            for other in [
+                "password-field",
+                "text",
+                "reads: Some(",
+                &format!("secret: Some({secret})"),
+                "force_key_events: true",
+            ] {
+                assert!(said.contains(other), "{other} is missing: {said}");
+            }
+        }
+    }
+}

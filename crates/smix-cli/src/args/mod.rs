@@ -19,7 +19,7 @@ pub(crate) use run::*;
 pub(crate) use runner::*;
 pub(crate) use sim::*;
 pub(crate) use typing::*;
-pub(crate) use values::{parse_kv_pair, parse_on_off, parse_runner_port};
+pub(crate) use values::{Unsaid, parse_kv_pair, parse_on_off, parse_runner_port};
 
 use crate::crown_cmd;
 use crate::describe_cmd;
@@ -518,9 +518,9 @@ mod tests {
             vec![
                 (
                     "SMIX_PERF_RECEIVER_URL".to_string(),
-                    "http://127.0.0.1:9999".to_string(),
+                    Unsaid("http://127.0.0.1:9999".to_string()),
                 ),
-                ("LAUNCH_FORCE_PUSH".to_string(), "true".to_string()),
+                ("LAUNCH_FORCE_PUSH".to_string(), Unsaid("true".to_string())),
             ]
         );
         assert!(launch_args.is_empty());

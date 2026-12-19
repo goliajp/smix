@@ -1,5 +1,6 @@
 //! The commands that put text in a field or take it out.
 
+use crate::args::Unsaid;
 use crate::platform::RunPlatform;
 
 #[derive(clap::Args, Debug)]
@@ -8,14 +9,14 @@ pub(crate) struct FillArgs {
     pub(crate) selector: String,
     /// The text to type.
     #[arg(long, conflicts_with = "text_env")]
-    pub(crate) text: Option<String>,
+    pub(crate) text: Option<Unsaid>,
     /// The environment variable holding the text to type, so it is
     /// not on the command line.
     #[arg(long = "text-env")]
     pub(crate) text_env: Option<String>,
     /// The text the field should read after typing, when it rewrites the input.
     #[arg(long, value_name = "TEXT", conflicts_with = "reads_env")]
-    pub(crate) reads: Option<String>,
+    pub(crate) reads: Option<Unsaid>,
     /// The environment variable holding the expected reading. The result shows lengths only.
     #[arg(long, value_name = "NAME")]
     pub(crate) reads_env: Option<String>,

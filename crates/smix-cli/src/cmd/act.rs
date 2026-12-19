@@ -103,13 +103,13 @@ pub(crate) async fn fill(
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     let secret = text_env.is_some() || reads_env.is_some();
-    let text = fill_secret::text_to_type(text, text_env)
+    let text = fill_secret::text_to_type(text.map(|t| t.0), text_env)
         .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?;
     let reads = reads_env
         .map(|name| fill_secret::environment_text("--reads-env", name))
         .transpose()
         .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?
-        .or(reads);
+        .or(reads.map(|r| r.0));
     let ask = smix_sdk::TypedAsk {
         reads,
         secret,

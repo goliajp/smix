@@ -43,7 +43,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             unlock_pin,
         } => {
             let wait = std::time::Duration::from_millis(wait_ms);
-            return boot_sim(simctl, device, cold, window, wait, unlock_pin).await;
+            return boot_sim(simctl, device, cold, window, wait, unlock_pin.map(|p| p.0)).await;
         }
         SimAction::Shutdown { device } => {
             if let Some(ended) = emulator_away::shutdown(&device).await? {

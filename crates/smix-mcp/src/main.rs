@@ -94,7 +94,7 @@ struct UseParams {
 /// field by its visible text) and the value to type collide on one key, and
 /// the only correct-looking call, `{id, text}`, gets rejected as naming two
 /// selectors.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct FillParams {
     /// Which field to type into. Give exactly one of id / text / label /

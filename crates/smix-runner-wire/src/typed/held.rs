@@ -1,10 +1,12 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ReadValue;
 
 /// What a field held at one read: how much, and the text only where it may be said.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held {
     /// The runner's length, in the runner's unit.
     pub chars: usize,
@@ -19,6 +21,26 @@ pub struct Held {
     /// How many Unicode scalars the text had before it was cut.
     #[serde(skip)]
     pub total: Option<usize>,
+}
+
+/// What the field held can be a password: its length is said, its text is not.
+impl fmt::Debug for Held {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Held {
+            chars,
+            masked,
+            text,
+            truncated,
+            total,
+        } = self;
+        f.debug_struct("Held")
+            .field("chars", chars)
+            .field("masked", masked)
+            .field("text", &text.as_ref().map(|_| format_args!("..")))
+            .field("truncated", truncated)
+            .field("total", total)
+            .finish()
+    }
 }
 
 /// How many Unicode scalars of a field's reading are printed; a longer one is cut here and says so.

@@ -27,6 +27,7 @@ mod guide_promised_forms;
 mod guide_yaml_parses;
 mod no_adb_sdk;
 mod no_key_is_dropped;
+mod no_step_args_printed_for_debugging_say_a_typed_text;
 mod parity_table_verbs_parse;
 mod parser;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]

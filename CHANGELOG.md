@@ -2086,7 +2086,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **A flow expression refused for what it compares no longer prints the
   value of a variable.** `assertTrue: "${E2E_PASSWORD > 3}"` failed with the
   password in its message. The failure still quotes the expression as
-  written, and gives a string as `String(..)`; numbers are printed as before.
+  written, and gives a string as `String(..)`, an empty one as `String("")`;
+  numbers are printed as before.
 - **A message that gives an iOS `smix runner up` to type gives it with
   `--app`.** The command is refused without one by default, and the hints for a port
   nothing answers on, a runner older than this smix, a device with no

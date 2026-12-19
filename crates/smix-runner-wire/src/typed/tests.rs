@@ -418,3 +418,24 @@ fn an_ask_printed_for_debugging_says_there_is_a_reading_and_not_which() {
         "TypedAsk { reads: None, secret: false, key_events: false }"
     );
 }
+
+#[test]
+fn a_reading_printed_for_debugging_says_its_lengths_and_not_its_text() {
+    let held = Held::shown(14, false, Some("hunter2-secret".into()));
+    let read = TypedRead::differs(TypedFacts {
+        after: Some(held.clone()),
+        typed_chars: 9,
+        ..TypedFacts::default()
+    });
+    for said in [format!("{held:?}"), format!("{read:?}")] {
+        assert!(!said.contains("hunter2"), "{said}");
+        for other in ["chars: 14", "masked: false", "text: Some(", "truncated"] {
+            assert!(said.contains(other), "{other} is missing: {said}");
+        }
+    }
+    assert!(format!("{:?}", held.without_text()).contains("text: None"));
+    let said = format!("{read:?}");
+    for other in ["Differs", "typed_chars: 9", "why: Some(", "secret: false"] {
+        assert!(said.contains(other), "{other} is missing: {said}");
+    }
+}
