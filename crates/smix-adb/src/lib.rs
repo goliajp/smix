@@ -30,6 +30,7 @@ pub mod device_state;
 mod emulator_process;
 mod emulator_start;
 pub mod environment;
+pub mod exit_info;
 pub mod forwarding;
 mod launch;
 mod launcher;

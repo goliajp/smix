@@ -24,6 +24,8 @@ pub(crate) enum Typed {
     LaunchChildEnv,
     /// `sim terminate --reclaim` for a phone.
     TerminateReclaim,
+    /// `sim terminate --signal` for anything but an Android emulator.
+    TerminateSignal,
     /// `run --app-log` for a physical iPhone or iPad.
     RunAppLog,
     /// `run --log-file` for a path that is there and is no regular file.

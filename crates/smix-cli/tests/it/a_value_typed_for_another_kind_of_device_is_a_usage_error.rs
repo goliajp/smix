@@ -114,6 +114,24 @@ pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
             "--reclaim is for simulators and emulators",
         ),
         (
+            "TerminateSignal",
+            on(
+                SIM,
+                &["sim", "terminate"],
+                &["--app", "a.b", "--signal", "KILL"],
+            ),
+            "made-up-sim is an iOS Simulator; nothing was sent to it",
+        ),
+        (
+            "TerminateSignal",
+            on(
+                PHONE,
+                &["sim", "terminate"],
+                &["--app", "a.b", "--signal", "KILL"],
+            ),
+            "made-up-phone is a physical Android device; nothing was sent to it",
+        ),
+        (
             "LocaleReboot",
             on(EMU, &["sim", "locale"], &["ja-JP", "--reboot"]),
             "--reboot is for simulators",
@@ -241,7 +259,7 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         declared(),
         "a command line for each declared refusal"
     );
-    assert_eq!(declared().len(), 14);
+    assert_eq!(declared().len(), 15);
 
     // the premise: the emulator is registered and not running, so a value
     // it does take is refused for the device's state, which is not usage
@@ -297,9 +315,9 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         );
         refused += 1;
     }
-    // fifteen, and `sim boot --window` for a simulator, which was taken
+    // seventeen, and `sim boot --window` for a simulator, which was taken
     // and did nothing: a simulator has no window for the flag to show
-    assert_eq!(refused, 16);
+    assert_eq!(refused, 18);
 }
 
 /// `--window` typed for a simulator is refused by name, and the boot it
@@ -355,8 +373,8 @@ fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     }
     // two sites build three of them (a permission of the other platform,
     // either way round; `sim register`'s prefix and its AVD), so the sites
-    // are two more than the fourteen declared
-    assert_eq!(named.len(), 16, "{named:?}");
+    // are two more than the fifteen declared
+    assert_eq!(named.len(), 17, "{named:?}");
     let built: BTreeSet<String> = named.into_iter().map(|(_, variant)| variant).collect();
     assert_eq!(built, declared());
 }

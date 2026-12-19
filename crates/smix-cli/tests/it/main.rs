@@ -204,6 +204,7 @@ mod status_answers_for_one_device;
 mod status_spawns_nothing_per_process;
 mod swipe_cli;
 mod tap_then_screenshot_flag;
+mod terminate_by_signal;
 mod text_read_by_ocr_is_waited_for_by_a_flow_and_a_long_press;
 mod the_debug_only_tests_run_in_a_debug_build;
 mod the_exit_6_list_is_the_commands_that_ask_a_runner;
