@@ -480,3 +480,32 @@ fn a_cleanup_is_not_stopped_by_a_scope_of_the_other_device_on_the_port() {
     assert!(b.runs(), "{said}");
     assert_eq!((rows_of(m, SIMULATOR), rows_of(m, B)), (0, 1), "{said}");
 }
+
+/// A command that takes a device settles what its last holder left, and the
+/// port in that ledger is another device's by now.
+// red when the lease's settling looks the runner up by its port
+#[test]
+fn a_command_that_takes_a_device_leaves_the_other_runner_on_its_old_port() {
+    let host = super::a_device_change_is_read_back::Host::new("two-rows-settled");
+    host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+    let (_, port) = a_workspace("two-rows-settled-port");
+    let m = &host.machine;
+    let gone = super::host_state_is_read_back::a_process_that_has_ended;
+    let b = StandIn::called("xcodebuild-b", m);
+    runner_on(m, SIMULATOR, port.port(), &gone());
+    runner_on(m, B, port.port(), &b.proc);
+    smix_lease::store::set_holder(&leases(m), SIMULATOR, gone()).expect("the holder is gone");
+
+    let out = host.run(&["sim", "keychain-reset", "--device", SIMULATOR]);
+    let said = text(&out);
+    assert!(b.runs(), "{said}");
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert_eq!((rows_of(m, SIMULATOR), rows_of(m, B)), (0, 1), "{said}");
+    assert!(
+        said.contains(&format!(
+            "settled first: runner on port {port}: launcher already exited; its row was dropped, \
+             and the port was not asked: {B}'s runner is also recorded on it"
+        )),
+        "{said}"
+    );
+}

@@ -21,12 +21,12 @@ use crate::runner::{Named, Stopped};
 /// so a recycled pid is safe to hand it. The probe here only decides how
 /// to describe what happened.
 ///
-/// With the ledger the action came from, that ledger's own rows are closed;
-/// the port may be another device's by now, and is not cleared then.
+/// What is closed is the own rows of `ledger_id`, the ledger the action came
+/// from: the port may be another device's by now, and is not cleared then.
 pub(super) fn stop_runner(
     port: u16,
     proc: &ProcIdentity,
-    ledger_id: Option<&str>,
+    ledger_id: &str,
     target_refusal: Option<&TargetRefusal<'_>>,
     stopped: &mut StoppedByMe,
 ) -> Outcome {
@@ -43,7 +43,7 @@ pub(super) fn stop_runner(
         Some(why)
     };
     let result = crate::runner::down_recorded_with_stop(
-        ledger_id.map_or(Named::Port(port), Named::Device),
+        Named::Device(ledger_id),
         target_refusal.map(|_| &guarded as &TargetRefusal<'_>),
     );
     if let Ok(Stopped {

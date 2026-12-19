@@ -1680,6 +1680,13 @@ reads its variant (`ProcessUnread`, `RecordingNotInterrupted`,
 `String` held. `Outcome::line()` returns a `String` where it returned
 `&str`, and `Outcome` no longer derives `Clone`, `PartialEq` or `Eq`.
 
+`smix_lease::CleanupExecutor::execute(&self, actions)` is now
+`execute(&self, device_id, actions)`, and `smix_capsule::reconcile::execute`
+takes the same `&str` first: the device whose ledger the actions come from. An
+implementation of the trait adds the parameter; one that stops a runner stops
+the one recorded for that device, since the port in the action may be another
+device's by then.
+
 The errors these variants wrap are typed too. `SettingsNotRestored` holds
 `Vec<smix_target::environment::NotPutBack>` where it held `Vec<String>`,
 `ReverseNotRemoved` holds `smix_adb::forwarding::ReverseError` and

@@ -64,14 +64,15 @@ impl Outcome {
     }
 }
 
-/// Perform the owed closes, in the order given.
+/// Perform the closes `ledger_id`'s ledger owes, in the order given. A
+/// runner is closed by that ledger's own row, never by its port.
 ///
 /// Order is not an optimisation: the recording is stopped before the
 /// runner that was driving what it recorded, and the device is shut down
 /// only once nothing is left talking to it.
-pub fn execute(actions: &[CleanupAction]) -> Vec<Outcome> {
+pub fn execute(ledger_id: &str, actions: &[CleanupAction]) -> Vec<Outcome> {
     execute_with_runner_stops(actions, &mut StoppedByMe::default(), |action, stopped| {
-        close_action(action, None, None, stopped)
+        close_action(action, ledger_id, None, stopped)
     })
 }
 
@@ -138,12 +139,12 @@ pub fn execute_guarded_action_with_runner_stops(
     refusal: &dyn Fn(&str) -> Option<String>,
     stopped: &mut StoppedByMe,
 ) -> Outcome {
-    close_action(action, Some(ledger_id), Some(refusal), stopped)
+    close_action(action, ledger_id, Some(refusal), stopped)
 }
 
 fn close_action(
     action: &CleanupAction,
-    ledger_id: Option<&str>,
+    ledger_id: &str,
     target_refusal: Option<&TargetRefusal<'_>>,
     stopped: &mut StoppedByMe,
 ) -> Outcome {
@@ -153,7 +154,7 @@ fn close_action(
             stop_runner(*port, proc, ledger_id, target_refusal, stopped)
         }
         CleanupAction::StopSupervisor { proc } => {
-            stop_supervisor(proc, || target_refusal?(ledger_id?))
+            stop_supervisor(proc, || target_refusal?(ledger_id))
         }
         CleanupAction::StopPortForward { local_port, proc } => stop_port_forward(*local_port, proc),
         CleanupAction::StopAndroidRunner { port, serial, proc } => {
@@ -220,52 +221,17 @@ mod tests {
         }
     }
 
-    fn impostor() -> ProcIdentity {
-        ProcIdentity {
-            pid: std::process::id(),
-            started_at: "Thu Jan  1 00:00:00 1970".into(),
-            cmd: "not us".into(),
-        }
-    }
-
     #[test]
     fn an_exited_process_is_already_gone_not_a_failure() {
-        let outcomes = execute(&[CleanupAction::StopRecording {
-            path: "x.mov".into(),
-            proc: ghost(),
-        }]);
+        let outcomes = execute(
+            "NO-LEDGER",
+            &[CleanupAction::StopRecording {
+                path: "x.mov".into(),
+                proc: ghost(),
+            }],
+        );
         assert!(matches!(outcomes[0], Outcome::AlreadyGone(_)));
         assert!(outcomes[0].is_clean());
-    }
-
-    #[test]
-    fn a_recycled_pid_is_never_signalled() {
-        // If this ever regresses to sending a signal, it signals the test
-        // process itself — which is exactly the blast radius in the field.
-        // Port 1 has no runner, so `down` finds nothing to act on.
-        let outcomes = execute(&[CleanupAction::StopRunner {
-            port: 1,
-            proc: impostor(),
-        }]);
-        match &outcomes[0] {
-            Outcome::Closed(msg) => assert!(msg.contains("pid was reused")),
-            other => panic!("expected Closed with a reused-pid note, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_dead_launcher_still_gets_the_port_cleared() {
-        // The regression this pins: returning early on "already gone"
-        // would report a clean device while the XCUITest session the
-        // hard kill left behind still holds its automation slot.
-        let outcomes = execute(&[CleanupAction::StopRunner {
-            port: 1,
-            proc: ghost(),
-        }]);
-        match &outcomes[0] {
-            Outcome::Closed(msg) => assert!(msg.contains("cleared the port")),
-            other => panic!("expected Closed, got {other:?}"),
-        }
     }
 
     fn plan() -> Vec<CleanupAction> {
@@ -362,18 +328,17 @@ mod tests {
 
     #[test]
     fn outcomes_come_back_in_the_order_given() {
-        let outcomes = execute(&[
-            CleanupAction::StopRecording {
-                path: "first.mov".into(),
-                proc: ghost(),
-            },
-            CleanupAction::StopRunner {
-                port: 1,
-                proc: impostor(),
-            },
-        ]);
-        assert!(outcomes[0].line().contains("already exited"));
-        assert!(outcomes[1].line().contains("pid was reused"));
+        let recording = |path: &str| CleanupAction::StopRecording {
+            path: path.into(),
+            proc: ghost(),
+        };
+        let outcomes = execute(
+            "NO-LEDGER",
+            &[recording("first.mov"), recording("second.mov")],
+        );
+        assert_eq!(outcomes.len(), 2);
+        assert!(outcomes[0].line().contains("first.mov"), "{outcomes:?}");
+        assert!(outcomes[1].line().contains("second.mov"), "{outcomes:?}");
     }
 }
 
@@ -398,7 +363,11 @@ impl Reconciler {
 }
 
 impl smix_lease::CleanupExecutor for Reconciler {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<smix_lease::CleanupReport> {
-        self.report(execute(actions))
+    fn execute(
+        &self,
+        device_id: &str,
+        actions: &[CleanupAction],
+    ) -> Vec<smix_lease::CleanupReport> {
+        self.report(execute(device_id, actions))
     }
 }

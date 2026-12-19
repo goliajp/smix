@@ -13,7 +13,7 @@ struct RecordingExecutor {
 }
 
 impl CleanupExecutor for RecordingExecutor {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+    fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
         self.seen.borrow_mut().extend_from_slice(actions);
         actions
             .iter()

@@ -904,6 +904,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   else's run is on the device, or because whose it is could not be read.
   `reconcile::execute` stops at the first one; `execute_with` takes the
   close as a function.
+- **`smix_lease::CleanupExecutor::execute` and `reconcile::execute` take the
+  device whose ledger owes the closes, before the actions.** An
+  implementation of the trait changes its signature; a runner is closed by
+  that device's own row.
 - **`runner_android::down`, `down_with` and `uninstall` take no port.**
   An Android device has one runner, and `down` already acted on every
   forward onto it whatever port it was given; `uninstall` now removes those
@@ -2164,6 +2168,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runner in the same way, and `smix_release` gives its device back where it kept
   it. `smix runner cycle --device` on such a port cycles nothing and names both
   ways out.
+- **A command that takes a device over from a session that ended no longer
+  stops another device's runner.** `smix run`, `smix sim uninstall` and the
+  other commands that take a device, and the MCP tool `smix_use`, first close
+  what that session left. When its runner had ended and another device's runner
+  was running on the same port, the other device's runner was stopped. It now
+  keeps running, and the line printed for the close names it.
 - **`smix run --parallel` and `--nodes` dropped `--app-log` and
   `--log-file` without a word**, for every kind of device, so
   `expect: signal` read no log at all. With `--parallel` each device's
