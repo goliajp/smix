@@ -370,8 +370,8 @@ already have: `tapOn` it, then the scalar form.
   TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
   identifier: when the runner still sees several fields with it as the wait for
   the focus ends, it refuses the request. Name the text field itself: a fill
-  that names a frame whose identifier another field carries can write that
-  other field.
+  from these SDKs that names a frame whose identifier another field carries
+  can write that other field.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not

@@ -1028,13 +1028,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   holds the point, on Android a focused field inside the bounds. When
   several fields share a name, it is the one whose frame holds the place
   of the tap: give each field an identifier of its own. A fill or clear that
-  names a frame or a caption whose identifier a field also carries is refused
-  when the tap does not put the focus in a field at that place: name the
-  field itself. Swift, Kotlin and
+  names a frame or a caption whose identifier a field also carries is refused,
+  with this version's runner, when the tap does not put the focus in a field
+  at that place: name the field itself. Swift, Kotlin and
   TypeScript `fill`, and their `inputText` given the id that was tapped, send
   only the identifier: when the runner still sees several fields with it as
-  the wait for the focus ends, it refuses the request; a fill that names a
-  frame whose identifier another field carries can write that other field. Every
+  the wait for the focus ends, it refuses the request; a fill from these SDKs that
+  names a frame whose identifier another field carries can write that other
+  field. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow
   `inputText`, `setText` (Android only), the Rust SDK's `fill` and
   `clear`, and Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with

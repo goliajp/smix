@@ -1094,8 +1094,8 @@ itself. Swift, Kotlin and
 TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request. Name the text field itself: a fill
-that names a frame whose identifier another field carries can write that
-other field.
+from these SDKs that names a frame whose identifier another field carries can
+write that other field.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose
