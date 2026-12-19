@@ -2,11 +2,13 @@
 //! answering.
 
 use super::{
-    BringUpAttempter, CycleError, CycleTrigger, Cycled, HEALTH_FAILURE_LIMIT, RealBringUp,
-    RunnerState, SuperviseError, Supervisor, collect_log_context, cycle_recorded, cycle_with,
-    machine_leases, print_cycled_event, probe_health,
+    AskedBy, AttemptError, BringUpAttempter, CycleError, CycleTrigger, Cycled,
+    HEALTH_FAILURE_LIMIT, RealBringUp, RunnerState, SuperviseError, Supervisor, UpError,
+    collect_log_context, cycle_recorded, machine_leases, print_cycled_event, probe_health,
+    recorded_on,
 };
-use crate::runner_rows::{Beside, live_on_port_except};
+use crate::left::Left;
+use crate::runner_rows::{Beside, live_on_port_except, record_this_supervisor};
 use crate::runner_state::{Lookup, RecordedRunner, find_recorded};
 use smix_lease::ProcIdentity;
 use smix_lease::store::LeaseDir;
@@ -19,7 +21,8 @@ use std::path::{Path, PathBuf};
 /// `SchemeActionResultOperation started unexpectedly`). On match:
 /// invokes [`cycle`](super::cycle) to tear the runner down and bring it
 /// back up on the same device/port/bundle. Session persistence preserves
-/// the client's `Session-Id` across the cycle.
+/// the client's `Session-Id` across the cycle. When that starts another
+/// runner, this process goes on with it as its one recorded supervisor.
 ///
 /// Backoff: at most one cycle per 60 s (a spurious hit during boot is
 /// common). If 5 cycles fire inside 10 minutes the supervisor exits
@@ -174,28 +177,49 @@ impl Watched<'_> {
     ) -> Result<(), SuperviseError> {
         let own = self.device.map(|udid| self.own_runner(udid)).transpose()?;
         // a cycle is refused over an unread ledger too, and then none is told
-        if let Some(st) = &own
+        if let Some(RecordedRunner { state: st, .. }) = &own
             && let Some(beside) = live_on_port_except(self.leases, st.port, &st.udid).first()
         {
             return Err(self.shared(&beside, &st.udid));
         }
         print_cycled_event(reason, context);
         let (leases, root, project) = (self.leases, self.root, self.runner_project);
-        let Some(st) = own else {
-            return cycle_with(attempter, leases, root, self.port, project)
-                .map_err(SuperviseError::Cycle);
+        let RecordedRunner { state, lease, .. } = match own {
+            Some(own) => own,
+            None => recorded_on(leases, self.port).map_err(SuperviseError::Cycle)?,
         };
-        let udid = st.udid.clone();
-        let cycled = cycle_recorded(attempter, leases, root, st, project, None)
+        let udid = state.udid.clone();
+        let asked_by = AskedBy::Supervisor;
+        let cycled = cycle_recorded(attempter, leases, root, state, project, None, asked_by)
             .map_err(SuperviseError::Cycle)?;
         // a runner that recovered in place is the one watched before; whoever
         // replaced it meanwhile is seen at the next look
         if cycled == Cycled::Restarted {
-            let runner = self.recorded(&udid)?;
-            self.log =
-                crate::runner_log::runner_output(&runner.state).map_err(SuperviseError::NoLog)?;
-            self.launcher = runner.proc;
+            self.go_on_with_the_new(&udid, &lease.holder)?;
         }
+        Ok(())
+    }
+
+    /// Watch the runner a hard restart started, as its recorded supervisor.
+    /// One taken down again by then is none to watch, and gets no row.
+    fn go_on_with_the_new(
+        &mut self,
+        udid: &str,
+        holder: &ProcIdentity,
+    ) -> Result<(), SuperviseError> {
+        let runner = self.recorded(udid)?;
+        let log = crate::runner_log::runner_output(&runner.state).map_err(SuperviseError::NoLog)?;
+        record_this_supervisor(self.leases, &runner, holder).map_err(|why| {
+            SuperviseError::Cycle(CycleError::Left {
+                error: Box::new(CycleError::Up(UpError::Attempt(AttemptError::Ledger(why)))),
+                left: Left::RunnerUpAndRecorded {
+                    udid: udid.to_string(),
+                    port: runner.state.port,
+                },
+            })
+        })?;
+        self.log = log;
+        self.launcher = runner.proc;
         Ok(())
     }
 
@@ -207,25 +231,24 @@ impl Watched<'_> {
 
     /// The runner `udid`'s ledger records now, as long as it is the one this
     /// supervisor watches and no other device's is on its port.
-    fn own_runner(&self, udid: &str) -> Result<RunnerState, SuperviseError> {
+    fn own_runner(&self, udid: &str) -> Result<RecordedRunner, SuperviseError> {
         let port = self.port;
-        let RecordedRunner {
-            state: st, proc, ..
-        } = self.recorded(udid)?;
-        if st.port != port {
-            return Err(moved(&st, port));
+        let runner = self.recorded(udid)?;
+        let proc = &runner.proc;
+        if runner.state.port != port {
+            return Err(moved(&runner.state, port));
         }
         if (proc.pid, &proc.started_at) != (self.launcher.pid, &self.launcher.started_at) {
             return Err(SuperviseError::Replaced {
                 udid: udid.to_string(),
                 watched: named(&self.launcher),
-                recorded: named(&proc),
+                recorded: named(proc),
             });
         }
         if let Some(other) = live_on_port_except(self.leases, port, udid).row() {
             return Err(self.shared(&Beside::Row(other.clone()), udid));
         }
-        Ok(st)
+        Ok(runner)
     }
 
     fn shared(&self, beside: &Beside, udid: &str) -> SuperviseError {
@@ -235,6 +258,9 @@ impl Watched<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod restart_tests;
 
 #[cfg(test)]
 mod tests {

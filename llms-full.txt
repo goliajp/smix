@@ -5414,7 +5414,9 @@ configure anything:
 `--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a
 sidecar that re-cycles the runner if it dies; `runner down` cascades to
-it. The sidecar is `smix runner supervise --device <UDID> --runner-port
+it. A supervisor that restarted the runner goes on with the new one, and
+`runner down` stops it, also one you started yourself with `runner
+supervise`; the sidecar recorded before it is ended. The sidecar is `smix runner supervise --device <UDID> --runner-port
 <port>`: it watches the runner that device's own ledger records, so two
 supervised runners in one checkout each watch their own. It looks there before
 each probe of the port, every 10 s, and before each cycle, not in between. It

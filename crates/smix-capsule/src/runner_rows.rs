@@ -48,10 +48,7 @@ pub(crate) fn record_supervisor_lease(
     udid: &str,
     pid: u32,
 ) -> Result<(), String> {
-    let recorded = proc_row(pid, identify_checked(pid)).and_then(|proc| {
-        store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
-    });
-    let Err(e) = recorded else {
+    let Err(e) = add_supervisor(leases, udid, pid) else {
         return Ok(());
     };
     let stopped = match crate::runner::signal(pid, "-TERM") {
@@ -61,6 +58,38 @@ pub(crate) fn record_supervisor_lease(
     Err(format!(
         "runner supervise: pid {pid} could not be recorded in the device ledger ({e}); {stopped}"
     ))
+}
+
+fn add_supervisor(leases: &LeaseDir, udid: &str, pid: u32) -> Result<(), String> {
+    let proc = proc_row(pid, identify_checked(pid))?;
+    store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
+}
+
+/// Record this process as the supervisor of `runner`, which it just started
+/// in the place of one `holder` had on the device.
+///
+/// Starting the runner can have made this process the device's holder, and it
+/// goes on running: left there, a `runner down` typed elsewhere would be
+/// refused as ending somebody's run. So the holder is put back, after the
+/// supervisor is there to be found.
+pub(crate) fn record_this_supervisor(
+    leases: &LeaseDir,
+    runner: &RecordedRunner,
+    holder: &smix_lease::ProcIdentity,
+) -> Result<(), String> {
+    let (udid, pid) = (&runner.state.udid, std::process::id());
+    let restored = || match runner.lease.holder.pid == pid {
+        true => store::set_holder(leases, udid, holder.clone()).map_err(|e| e.to_string()),
+        false => Ok(()),
+    };
+    add_supervisor(leases, udid, pid)
+        .and_then(|()| restored())
+        .map_err(|e| {
+            format!(
+                "this supervisor (pid {pid}) could not be recorded in the device ledger ({e}), \
+                 so it ends: the runner is up and nothing watches it"
+            )
+        })
 }
 
 /// Stop a child this process just started and could not record, and say
