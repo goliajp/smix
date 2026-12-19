@@ -146,6 +146,9 @@ impl App {
     /// because the next process finds it, sees the holder is gone, and
     /// settles it. Releasing simply makes the device available sooner.
     ///
+    /// A runner that was on the device before this took it stays, and stays
+    /// recorded, also when its supervisor has restarted it since.
+    ///
     /// # Errors
     ///
     /// Propagates a ledger write failure, which the caller should report
