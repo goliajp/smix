@@ -19,11 +19,14 @@ type Routes = Record<string, (body: Record<string, unknown>) => unknown>
 interface Wire {
   port: number
   seen: Record<string, unknown>
+  /** Every request in the order it came, with its body. */
+  asked: [string, string][]
   close: () => Promise<void>
 }
 
 async function startFakeWire(routes: Routes = {}): Promise<Wire> {
   const seen: Record<string, unknown> = {}
+  const asked: [string, string][] = []
   const server = http.createServer((req, res) => {
     let body = ''
     req.on('data', (c) => (body += c))
@@ -33,6 +36,7 @@ async function startFakeWire(routes: Routes = {}): Promise<Wire> {
       // routes on the path whatever the query says
       const path = (req.url ?? '').split('?')[0] ?? ''
       seen[path] = parsed
+      asked.push([req.url ?? '', body])
       const route = routes[path]
       const reply = route
         ? JSON.stringify(route(parsed))
@@ -63,6 +67,7 @@ async function startFakeWire(routes: Routes = {}): Promise<Wire> {
   return {
     port,
     seen,
+    asked,
     close: () =>
       new Promise((r) => {
         server.closeAllConnections()
@@ -168,6 +173,67 @@ describe('smix-rn drives through the real napi addon (C4)', () => {
       const second = await app.fill(Selector.id('root'), 'two')
       expect(field.text).toBe('two')
       expect(second).toMatchObject({ readOutcome: 'matched', beforeChars: 5, afterChars: 3 })
+    } finally {
+      await wire.close()
+    }
+  })
+})
+
+function element(role: string, identifier: string, label: string) {
+  return {
+    rawType: role, role, identifier, label,
+    enabled: true, selected: false, hasFocus: false, visible: true,
+    bounds: { x: 20, y: 100, w: 200, h: 40 }, children: [],
+  }
+}
+
+function screenOf(...children: unknown[]) {
+  const bounds = { x: 0, y: 0, w: 390, h: 844 }
+  return () => ({
+    rawType: 'application', enabled: true, selected: false, hasFocus: false, visible: true, bounds, children,
+  })
+}
+
+describe('a fill resolved by the addon', () => {
+  const captionThenField = screenOf(element('staticText', 'a', 'Email'), element('textField', 'a', ''))
+
+  const lookAndTap = [
+    ['/tree?hollow=@probe', ''],
+    ['/probe/tree', ''],
+    ['/tap-by-id', '{"id":"a"}'],
+    ['/health', ''],
+  ]
+
+  it.each([
+    [
+      'ios',
+      [
+        ...lookAndTap,
+        [
+          '/fill',
+          '{"selector":{"focused":true},"text":"hello","clearFirst":true,"typingFrequency":10,"readIntervalMs":100,"readBoundMs":3000,"clearBoundMs":2000,"tapped":{"identifier":"a"},"focusBoundMs":6000}',
+        ],
+      ],
+    ],
+    [
+      'android',
+      [
+        ...lookAndTap,
+        ['/clear-text', '{"clearBoundMs":2000,"tapped":{"identifier":"a"},"focusBoundMs":6000}'],
+        [
+          '/input-text',
+          '{"text":"hello","budgetMs":25250,"method":"type","readIntervalMs":100,"readBoundMs":3000,"clearBoundMs":2000,"tapped":{"identifier":"a"},"focusBoundMs":6000}',
+        ],
+      ],
+    ],
+  ] as const)('by an identifier its caption has too sends what it always sent on %s', async (platform, requests) => {
+    const wire = await startFakeWire({ ...oneField(platform).routes, '/tree': captionThenField })
+    try {
+      const driver = await loadNodeDriver(wire.port)
+      const app = await Smix.launchApp(bundleId('com.acme.app'), { driver })
+      wire.asked.length = 0
+      await app.fill(Selector.id('a'), 'hello')
+      expect(wire.asked).toEqual(requests)
     } finally {
       await wire.close()
     }
