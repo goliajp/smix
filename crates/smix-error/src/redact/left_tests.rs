@@ -117,3 +117,80 @@ fn a_text_that_holds_no_secret_is_unchanged() {
         "hunter2-ma… and hunter2-marker"
     });
 }
+
+/// `after` is `before` with nothing added but masks: what it kept stands in
+/// `before` in the same order, so it shows no character `before` hid.
+fn only_hides(before: &str, after: &str) {
+    let mut rest = before;
+    for kept in after.split(MASK) {
+        let at = rest
+            .find(kept)
+            .unwrap_or_else(|| panic!("{kept:?} of {after:?} is not in {before:?}"));
+        rest = &rest[at + kept.len()..];
+    }
+}
+
+#[test]
+fn a_beginning_at_a_cut_ends_where_a_character_of_the_secret_does() {
+    for (said, secret, shown) in [
+        // `İ` folds to `i` and a dot above: `i` alone is no beginning
+        ("=abci…", "abcİx", "=abci…"),
+        ("=abc…", "abcİx", "=***…"),
+        ("=abcİ…", "abcİx", "=***…"),
+        ("=ABCi\u{307}…", "abcİx", "=***…"),
+        ("=abİ…", "abİxy", "=***…"),
+        ("=abi…", "abİxy", "=abi…"),
+        // `ß` folds to two letters, one of them is no beginning
+        ("=abcs…", "abcßx", "=abcs…"),
+        ("=abcSS…", "abcßx", "=***…"),
+        // `é` folds to one character
+        ("=abc…", "abcéx", "=***…"),
+        ("=ABCÉ…", "abcéx", "=***…"),
+        ("=abcè…", "abcéx", "=abcè…"),
+        ("=é€x…", "É€xyz", "=***…"),
+    ] {
+        let after = left(said, &[secret]);
+        assert_eq!(after, shown, "{said} with {secret}");
+        only_hides(said, &after);
+    }
+}
+
+#[test]
+fn a_mask_covers_every_character_of_the_sentence_it_begins_or_ends_in() {
+    for (said, secret, shown) in [
+        // the match ends after the `i` of `İ`
+        ("<abcİ>", "abci", "<***>"),
+        ("<abcİé>", "abci", "<***é>"),
+        // it begins with the dot above
+        ("<éİabc>", "\u{307}abc", "<é***>"),
+        // at a cut it begins inside `ß`
+        ("<éßwor…>", "sword", "<é***…>"),
+        ("<ÉabcÉé>", "abcé", "<É***é>"),
+        ("<İabcéİ>", "ABCÉ", "<İ***İ>"),
+    ] {
+        let after = left(said, &[secret]);
+        assert_eq!(after, shown, "{said} with {secret}");
+        only_hides(said, &after);
+    }
+}
+
+#[test]
+fn what_the_other_masks_hid_stays_hidden() {
+    let secrets = ["abcİx", "abcéx", "é-İ-é"];
+    let mut changed = 0;
+    for said in [
+        "abcİx abci… ABCÉX",
+        "ABCÉ… é-İ-é é-İ…",
+        "İabcéxİ abcİ… abcéxabcİ…",
+        r#"held "abcé…" and abci̇x"#,
+    ] {
+        let hidden = secrets
+            .iter()
+            .fold(said.to_string(), |text, s| mask_declared_secret(&text, s));
+        let after = left(&hidden, &secrets);
+        only_hides(&hidden, &after);
+        assert!(after.matches(MASK).count() >= hidden.matches(MASK).count());
+        changed += usize::from(after != hidden);
+    }
+    assert!(changed >= 3, "{changed}");
+}

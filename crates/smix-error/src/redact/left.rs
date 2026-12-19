@@ -70,16 +70,16 @@ impl Folded {
     fn holds(&self, secret: &str) -> Vec<(usize, usize)> {
         let quoted = format!("{secret:?}");
         let written = fold_secret_case(&quoted[1..quoted.len() - 1]);
-        let least = secret.chars().take(SHORTEST_PIECE).collect::<String>();
-        let least = fold_secret_case(&least).len();
-        let secret = fold_secret_case(secret);
+        let secret = Folded::of(secret);
 
-        let mut found = self.whole(&secret);
+        let mut found = self.whole(&secret.text);
         found.extend(self.whole(&written));
         for (cut, _) in self.text.match_indices(CUT) {
-            let begun = (secret.char_indices().map(|(at, _)| at))
-                .filter(|&len| len >= least && self.text[..cut].ends_with(&secret[..len]))
-                .max();
+            // a beginning ends between two characters of the secret as it is,
+            // not inside what one of them folds to
+            let begun = (secret.starts.iter().skip(SHORTEST_PIECE).rev())
+                .map(|&(len, _)| len)
+                .find(|&len| self.text[..cut].ends_with(&secret.text[..len]));
             found.extend(begun.map(|len| self.source(cut - len, cut)));
         }
         found
