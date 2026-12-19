@@ -37,7 +37,7 @@ pub fn supervise(
 
 /// [`supervise`] for the runner `udid`'s own ledger records. Ends, having
 /// asked the port nothing, once that ledger records no runner or one on
-/// another port, or once another device is recorded on this one.
+/// another port, or once another iOS device is recorded on this one.
 pub fn supervise_device(
     root: &Path,
     udid: &str,
@@ -142,6 +142,12 @@ impl Watched<'_> {
         attempter: &mut dyn BringUpAttempter,
     ) -> Result<(), SuperviseError> {
         let own = self.device.map(|udid| self.own_runner(udid)).transpose()?;
+        // a cycle is refused over an unread ledger too, and then none is told
+        if let Some(st) = &own
+            && let Some(beside) = live_on_port_except(self.leases, st.port, &st.udid).first()
+        {
+            return Err(self.shared(&beside, &st.udid));
+        }
         print_cycled_event(reason, context);
         let (leases, root, project) = (self.leases, self.root, self.runner_project);
         match own {
@@ -166,12 +172,15 @@ impl Watched<'_> {
             });
         }
         if let Some(other) = live_on_port_except(self.leases, port, udid).row() {
-            let message = Beside::Row(other.clone()).cycle_refusal(self.leases, port, udid);
-            return Err(SuperviseError::Cycle(CycleError::PortShared {
-                port,
-                message,
-            }));
+            return Err(self.shared(&Beside::Row(other.clone()), udid));
         }
         Ok(st)
+    }
+
+    fn shared(&self, beside: &Beside, udid: &str) -> SuperviseError {
+        SuperviseError::Cycle(CycleError::PortShared {
+            port: self.port,
+            message: beside.cycle_refusal(self.leases, self.port, udid),
+        })
     }
 }

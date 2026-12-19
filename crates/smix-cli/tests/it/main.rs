@@ -60,6 +60,7 @@ mod a_keyboard_whose_runner_never_answers_says_so;
 mod a_keyboard_whose_runner_refuses_is_not_looked_for;
 mod a_later_look_reads_the_change;
 mod a_later_look_reads_what_a_command_set;
+mod a_lease_settles_its_own_runner;
 mod a_ledger_settled_or_a_recording_started_is_read_back;
 mod a_line_that_names_no_command_fails_in_json;
 mod a_log_file_that_is_no_regular_file_is_refused_before_the_run;

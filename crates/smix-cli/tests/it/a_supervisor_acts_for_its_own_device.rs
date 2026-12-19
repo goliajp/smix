@@ -212,6 +212,24 @@ fn a_port_that_answers_badly_for_another_device_is_not_asked() {
     ends_without_touching("supervise-health", |_| {}, shared);
 }
 
+// red when a cycle is told before it is refused
+#[test]
+fn a_third_ledger_that_does_not_read_is_no_cycle_and_none_is_told() {
+    let (port, asked) = a_port_that_keeps_what_it_is_asked();
+    let s = Supervised::on("supervise-third", port);
+    let mut supervisor = s.supervisor();
+    let third = s.host.machine.join("leases").join("THIRD.json");
+    std::fs::write(third, "{not json").expect("break it");
+    s.interrupted();
+    let status = supervisor.ended(Duration::from_secs(60));
+    let said = supervisor.words();
+    assert_eq!(status.code(), Some(1), "{said}");
+    assert!(said.contains("nothing was cycled"), "{said}");
+    assert!(!said.contains("RunnerCycled"), "{said}");
+    let asked = asked.lock().expect("the request log");
+    assert!(!asked.iter().any(|l| l.contains("cycle")), "{asked:?}");
+}
+
 #[test]
 fn a_device_whose_row_is_gone_leaves_its_supervisor_nothing_to_cycle() {
     ends_without_touching(

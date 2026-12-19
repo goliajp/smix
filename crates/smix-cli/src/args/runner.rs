@@ -217,8 +217,9 @@ pub(crate) enum RunnerAction {
     Supervise {
         /// The device whose runner to watch, as its own ledger records it.
         /// The supervisor ends without asking the port anything once that
-        /// runner is gone from the ledger or on another port, or another
-        /// device's runner is recorded on its port. iOS only.
+        /// runner is gone from the ledger or on another port, its ledger
+        /// cannot be read, or another iOS device's runner is recorded on
+        /// its port. iOS only.
         #[arg(long)]
         device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj` for the cycle

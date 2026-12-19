@@ -2182,8 +2182,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   was running on the same port, the other device's runner was stopped. It now
   keeps running, and the line printed for the close names it.
 - **The sidecar of `smix runner up --supervise` no longer restarts another
-  device's runner.** It knew only its port, so once its own runner had ended
-  and another device's was running there, it watched and restarted that one. It
+  device's runner.** Once its own runner had ended and another iOS
+  device's was running on the same port, it watched and restarted that one. It
   now ends, says whose port it is and sends nothing to it.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status

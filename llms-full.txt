@@ -5017,7 +5017,8 @@ the variable) in this machine's device ledger, and nothing else: with two
 simulators each running one, taking one down leaves the other and its record
 untouched, whichever checkout started them. When the ledger has two running
 runners on the one port, a port does not say which is meant, and nothing is
-stopped; `runner cycle --runner-port` and `runner supervise` end the same way:
+stopped; `runner cycle --runner-port` and a `runner supervise` without
+`--device` end the same way:
 
 ```
 $ smix runner down --runner-port 22090
@@ -5417,8 +5418,11 @@ it. The sidecar is `smix runner supervise --device <UDID> --runner-port
 <port>`: it watches the runner that device's own ledger records, so two
 supervised runners in one checkout each watch their own. It ends (exit 1),
 having sent nothing to the port, when that runner is no longer recorded, is
-recorded on another port, or another device's running runner or forward is
-recorded on its port by then:
+recorded on another port or in a ledger that cannot be read, or when another
+iOS device's running runner or forward is recorded on its port by then. When a
+cycle is due, it also ends if any other device's ledger cannot be read. An
+Android runner that took the port since is not looked for. The reason is in
+`.smix/runner/supervise-<UDID>.log`:
 
 ```
 error: supervise: cycle failed: port 22090 is also recorded for <UDID-B>'s runner
