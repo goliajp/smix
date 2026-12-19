@@ -147,7 +147,9 @@ impl App {
     /// settles it. Releasing simply makes the device available sooner.
     ///
     /// A runner that was on the device before this took it stays, and stays
-    /// recorded, also when its supervisor has restarted it since.
+    /// recorded, also when its supervisor has restarted it since. An iOS
+    /// runner that has ended is recorded no longer, unless its supervisor was
+    /// recorded with it and still runs.
     ///
     /// # Errors
     ///
