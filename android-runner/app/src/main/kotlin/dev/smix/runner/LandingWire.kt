@@ -14,9 +14,8 @@ import org.json.JSONObject
 /// `readerError` — never the other reader's chain in its place.
 ///
 /// `uncertain` says why the chain may not be where the touch went: a View
-/// whose own code decides was taken to keep it. `several` lists the
-/// elements one View draws itself that all hold the point, when there is
-/// more than one.
+/// whose own code decides was taken to keep it. `several` has a list for
+/// each View that draws more than one element at the point itself.
 internal fun JSONObject.withChain(landing: HitChain.Reading): JSONObject {
     val chain = when (landing) {
         is HitChain.Reading.Read -> landing.chain
@@ -25,7 +24,7 @@ internal fun JSONObject.withChain(landing: HitChain.Reading): JSONObject {
     }
     put("chain", entries(chain)).put("complete", true).put("reader", landing.reader.wire)
     landing.uncertain?.let { put("uncertain", it) }
-    if (landing.several.isNotEmpty()) put("several", entries(landing.several))
+    if (landing.several.isNotEmpty()) put("several", JSONArray(landing.several.map(::drawn)))
     return this
 }
 
@@ -36,15 +35,17 @@ private fun entries(of: List<HitChain.Entry>): JSONArray {
             JSONObject()
                 .put("identifier", e.id)
                 .put("label", e.label)
-                .put(
-                    "frame",
-                    JSONObject()
-                        .put("x", e.bounds.left)
-                        .put("y", e.bounds.top)
-                        .put("w", e.bounds.right - e.bounds.left)
-                        .put("h", e.bounds.bottom - e.bounds.top),
-                ),
+                .put("frame", frame(e.bounds)),
         )
     }
     return arr
 }
+
+private fun drawn(of: List<SeveralDrawn.Element>): JSONArray = JSONArray(
+    of.map {
+        JSONObject().put("identifier", it.id).put("label", it.label).put("text", it.text).put("frame", frame(it.bounds))
+    },
+)
+
+private fun frame(b: HitChain.Box): JSONObject =
+    JSONObject().put("x", b.left).put("y", b.top).put("w", b.right - b.left).put("h", b.bottom - b.top)

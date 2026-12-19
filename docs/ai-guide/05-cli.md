@@ -3467,15 +3467,27 @@ Address a bar by its id, short or in full (`bar-1` or
 `com.example:id/bar-1`).
 
 - It takes Android 14 (API 34). On Android 13 these elements are not in the
-  probe's tree; `smix tree --reader a11y` lists them.
+  probe's tree, and a command that reads the screen through the probe says so
+  on stderr, once a run; `smix tree --reader a11y` lists them.
+- If the View's provider throws while the probe asks it, the probe's read of
+  the whole screen fails (`the probe could not read the tree: …`), and smix
+  reads that screen from the accessibility tree, as in an app with no probe.
 - The content of a `WebView` is not reported, only the `WebView` itself.
 - **smix touches the centre of an element's rectangle.** The View decides
   what was touched, and where its shapes are not rectangles (the curves of a
   flow plot) the centre may be on another shape or on none. Assert what the
   tap changed after such a tap.
 - When the centre is inside several of the elements one View draws, smix
-  cannot say which of them the touch was on. The tap goes in, and its result
-  is `verified: false` with a `why` that names them.
+  cannot say which of them the touch was on. The tap goes in. `smix tap`
+  answers `verified: false` with a `why` that names them; a flow's `tapOn`
+  passes and prints nothing about it, so assert what the tap changed.
+- That is told only for a tap judged from the probe's tree. Judged from the
+  accessibility tree (an app with no probe, Android 13), the same tap answers
+  `verified: true`.
+- An element that stands for the whole drawing counts as one of them, and
+  every tap on a bar then answers `verified: false`. It does not count when
+  it has no id and its rectangle is exactly the View's: give it that
+  rectangle and no id.
 
 ### Whether a touch would land
 

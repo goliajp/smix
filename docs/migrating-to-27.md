@@ -1179,6 +1179,16 @@ one of these as well, and an `assertNotVisible` can find one. Name the
 element with `id:`, or narrow the selector. An app that keeps its older
 probe reads as before.
 
+A View whose provider throws while the probe asks it now fails the probe's
+read of the whole screen (`the probe could not read the tree: …`), where 26
+did not ask it; smix then reads that screen from the accessibility tree,
+until the provider is fixed.
+
+In Rust, `smix_runner_wire::TapAtCoordResult` has a new field, `several`: for
+each View that draws more than one element at the tapped point itself, those
+elements, as `DrawnElement`. A struct literal adds `several: Vec::new()` or
+ends in `..Default::default()`.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers

@@ -63,13 +63,15 @@ class HitChainVirtualTest {
         assertTrue("$found", "behind" in ids(found))
     }
 
-    private fun drawn(id: String, box: String, label: String = "", children: String = "") =
-        """{"id":-1,"resourceId":"$id","contentDescription":"$label","className":"android.view.View","touch":"through",
+    private fun drawn(id: String, box: String, label: String = "", children: String = "", text: String = "") =
+        """{"id":-1,"resourceId":"$id","contentDescription":"$label","text":"$text","className":"android.view.View","touch":"through",
             "virtual":true,"bounds":$box,"visibleBounds":$box,"children":[$children]}"""
 
     private val whole = drawn("", "[0,0,400,300]", label = "the whole chart")
 
-    private fun several(f: HitChain.Found) = f.several.map { it.id }
+    private fun each(f: HitChain.Found) = f.several.map { of -> of.map { e -> listOf(e.id, e.label, e.text).first { it.isNotEmpty() } } }
+
+    private fun several(f: HitChain.Found) = each(f).flatten()
 
     @Test
     fun paths_whose_rectangles_overlap_at_the_point_are_all_named() {
@@ -83,6 +85,47 @@ class HitChainVirtualTest {
     @Test
     fun one_bar_under_the_point_is_no_choice_and_the_node_for_the_whole_chart_is_no_second() {
         assertEquals(emptyList<String>(), several(tap(chart("maybe", whole, drawn("bar-1", "[0,0,400,100]"), drawn("bar-2", "[0,100,400,200]")))))
+    }
+
+    @Test
+    fun a_shape_named_only_by_its_text_is_one_of_them() {
+        val byText = drawn("", "[0,0,400,100]", text = "Mon 12")
+        val both = listOf(drawn("", "[0,0,300,90]", text = "Tue 8"), drawn("path-2", "[100,0,400,90]"))
+        val named = both.map { several(tap(chart("maybe", byText, it))) }
+        assertEquals(listOf(listOf("Tue 8", "Mon 12"), listOf("path-2", "Mon 12")), named)
+    }
+
+    @Test
+    fun a_chart_that_lets_touches_through_still_has_several_shapes_at_the_point() {
+        val paths = arrayOf(drawn("path-1", "[0,0,300,200]"), drawn("path-2", "[100,0,400,90]"))
+        val card = { touch: String, inside: String ->
+            """{"id":-1,"resourceId":"card","className":"a.Card","touch":"$touch",
+                "bounds":[0,0,400,300],"visibleBounds":[0,0,400,300],"children":[$inside]}"""
+        }
+        val onACard = tap(card("takes", chart("through", *paths)))
+        assertEquals("$onACard", listOf(listOf("path-2", "path-1")), each(onACard))
+        val deeper = tap(card("takes", card("through", chart("through", *paths))))
+        assertEquals("$deeper", listOf(listOf("path-2", "path-1")), each(deeper))
+    }
+
+    @Test
+    fun the_shapes_of_two_charts_at_the_point_are_told_apart() {
+        val line = chart("maybe", drawn("line-1", "[0,0,400,100]"), drawn("line-2", "[0,0,400,90]"))
+        val bars = chart("through", drawn("bar-1", "[0,0,400,100]"), drawn("bar-2", "[0,0,400,90]"))
+        val found = tap(line, bars)
+        assertEquals("$found", setOf(listOf("bar-2", "bar-1"), listOf("line-2", "line-1")), each(found).toSet())
+        // one element each is no choice of either chart
+        assertEquals(emptyList<String>(), several(tap(chart("maybe", drawn("line-1", "[0,0,400,100]")), chart("through", drawn("bar-1", "[0,0,400,100]")))))
+    }
+
+    @Test
+    fun an_element_for_the_whole_chart_counts_unless_it_has_no_id_and_is_exactly_as_large() {
+        val bar = drawn("bar-1", "[0,0,400,100]")
+        val text = drawn("", "[0,0,400,300]", text = "the whole chart")
+        val padded = drawn("", "[8,0,392,300]", label = "the whole chart")
+        val withId = drawn("all", "[0,0,400,300]")
+        val named = listOf(whole, text, padded, withId).map { several(tap(chart("maybe", it, bar))) }
+        assertEquals(listOf(listOf(), listOf(), listOf("bar-1", "the whole chart"), listOf("bar-1", "all")), named)
     }
 
     @Test

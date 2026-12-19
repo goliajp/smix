@@ -44,6 +44,7 @@ object HitChain {
     ///
     /// `virtual` is an element its parent View draws itself: no View stands
     /// behind it, and the parent's own code decides what a touch on it does.
+    /// `text` is what it shows, from the probe's tree.
     data class Node(
         val id: String,
         val label: String,
@@ -53,6 +54,7 @@ object HitChain {
         val touch: Touch = Touch.TAKES,
         val clips: Boolean = true,
         val virtual: Boolean = false,
+        val text: String = "",
     )
 
     /// `pkg` and `application` say whose window it is, so the probe's tree
@@ -81,14 +83,13 @@ object HitChain {
     /// in any window, the touch's or not: an element covered by a sheet's
     /// scrim is not on the touch's path and is still on the screen there.
     ///
-    /// `several` is the elements the touched View draws itself that hold the
-    /// point, when more than one does: a chart's paths overlap as rectangles
-    /// and not as shapes, and the chart alone knows which one was touched.
+    /// `several` is [SeveralDrawn]'s: for each View the touch reaches or goes
+    /// through, the elements it draws itself there, when more than one does.
     data class Found(
         val entries: List<Entry>,
         val under: List<Entry>,
         val uncertain: String? = null,
-        val several: List<Entry> = emptyList(),
+        val several: List<List<SeveralDrawn.Element>> = emptyList(),
     )
 
     /// The elements under `(px, py)` in the window a touch there is
@@ -107,7 +108,7 @@ object HitChain {
         walk.collect(top.root)
         val under = mutableListOf<Entry>()
         windows.filter { it.bounds.contains(px, py) }.forEach { under(it.root, px, py, under) }
-        return Found(walk.path.asReversed() + walk.passed, under, walk.uncertain, walk.several)
+        return Found(walk.path.asReversed() + walk.passed, under, walk.uncertain, walk.several.groups)
     }
 
     private fun under(n: Node, px: Int, py: Int, into: MutableList<Entry>) {
@@ -133,7 +134,7 @@ object HitChain {
         val path = mutableListOf<Entry>()
         val passed = mutableListOf<Entry>()
         var uncertain: String? = null
-        var several: List<Entry> = emptyList()
+        val several = SeveralDrawn(px, py)
 
         fun holds(n: Node): Boolean = n.bounds.contains(px, py) || (!n.clips && n.children.any(::holds))
 
@@ -176,23 +177,15 @@ object HitChain {
             // no semantics of its own — a consumer's polygon zones are boxes
             // over one, and it decides by the polygon which zone was meant.
             over.forEach(::addUnderPoint)
-            val drawn = over.filter { it.virtual }.flatMap { drawnAt(it, n) }
-            if (drawn.size > 1) several = drawn.map { it.entry() }
+            several.look(n, over)
             pick?.let(::collect)
-        }
-
-        /// The named elements under the point that `host` draws, the ones
-        /// inside another in its place. One with no id that is as large as
-        /// the host stands for the whole of it, and is no second candidate.
-        private fun drawnAt(n: Node, host: Node): List<Node> {
-            val inside = n.children.filter(::holds).flatMap { drawnAt(it, host) }
-            val candidate = n.id.isNotEmpty() || (n.label.isNotEmpty() && n.bounds != host.bounds)
-            return inside.ifEmpty { if (candidate) listOf(n) else emptyList() }
         }
 
         private fun addUnderPoint(n: Node) {
             if (n.bounds.contains(px, py)) passed.add(n.entry())
-            n.children.filter(::holds).forEach(::addUnderPoint)
+            val inside = n.children.filter(::holds)
+            several.look(n, inside.asReversed())
+            inside.forEach(::addUnderPoint)
         }
 
         private fun rank(t: Touch): Int = when (t) {
@@ -235,7 +228,7 @@ object HitChain {
             val chain: List<Entry>,
             val under: List<Entry>,
             val uncertain: String? = null,
-            val several: List<Entry> = emptyList(),
+            val several: List<List<SeveralDrawn.Element>> = emptyList(),
         ) : Reading()
         data class Unreadable(val reader: Reader, val why: String) : Reading()
     }
@@ -283,47 +276,4 @@ object HitChain {
         val root = Node("", "", bounds, probeRoots)
         return others + Window(layer, bounds, root, app, application = true, touch = apps.firstOrNull()?.touch)
     }
-
-    /// The probe's roots as chain nodes: named by the test tag, or a hosted
-    /// View's resource id, and its description; placed where they show. A
-    /// node the layout put off screen has an empty visible rectangle, and is
-    /// under no point.
-    fun nodesFromProbe(roots: org.json.JSONArray): List<Node> =
-        (0 until roots.length()).map { node(roots.getJSONObject(it)) }
-
-    private fun node(o: org.json.JSONObject): Node {
-        val b = (o.optJSONArray("visibleBounds") ?: o.getJSONArray("bounds"))
-        val kids = o.optJSONArray("children") ?: org.json.JSONArray()
-        val view = o.has("className")
-        return Node(
-            id = o.optString("testTag").ifEmpty { o.optString("resourceId") },
-            label = o.optString("contentDescription"),
-            bounds = Box(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)),
-            children = nodesFromProbe(kids),
-            touch = touchOf(o, view),
-            clips = view,
-            virtual = o.optBoolean("virtual"),
-        )
-    }
-
-    /// The probe's own reading when it gives one; a probe older than it
-    /// is read as before — a hosted View takes a touch, and a Compose node
-    /// does when its semantics act on one.
-    private fun touchOf(o: org.json.JSONObject, view: Boolean): Touch = when (o.optString("touch")) {
-        "takes" -> Touch.TAKES
-        "through" -> Touch.THROUGH
-        "maybe" -> Touch.MAYBE
-        else -> {
-            val actions = o.optJSONArray("actions")
-            val acts = actions != null && (0 until actions.length()).any { actions.optString(it) in TOUCH_ACTIONS }
-            if (actions == null || view || acts) Touch.TAKES else Touch.THROUGH
-        }
-    }
-
-    /// Semantics actions that mean a node acts on a touch at it, for a
-    /// probe that does not say.
-    private val TOUCH_ACTIONS = setOf(
-        "OnClick", "OnLongClick", "ScrollBy", "ScrollByOffset", "ScrollToIndex",
-        "SetProgress", "SetText", "Dismiss", "Expand", "Collapse",
-    )
 }

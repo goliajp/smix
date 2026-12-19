@@ -9,7 +9,7 @@
 
 use smix_driver::{ActVerdict, HitElement, landing_outcome};
 use smix_error::FailureCode;
-use smix_runner_wire::{HitChainEntry, TapAtCoordResult, TreeReader};
+use smix_runner_wire::{DrawnElement, HitChainEntry, TapAtCoordResult, TreeReader};
 use smix_screen::Rect;
 use smix_selector::Selector;
 
@@ -163,6 +163,37 @@ fn a_hit_is_a_hit_whatever_the_runner_was_unsure_of() {
     assert_eq!(outcome.verdict, ActVerdict::Confirmed);
 }
 
+fn drawn(id: &str, text: &str) -> DrawnElement {
+    DrawnElement {
+        identifier: id.into(),
+        label: String::new(),
+        text: text.into(),
+        frame: entry(id, 0.0, 0.0, 400.0, 100.0).frame,
+    }
+}
+
+// in the chain such an element is unnamed
+#[test]
+fn a_hit_on_an_element_named_by_its_text_says_the_text() {
+    let mut l = landed(
+        vec![entry("", 0.0, 0.0, 400.0, 100.0)],
+        Some(TreeReader::Semantics),
+    );
+    l.several = vec![vec![drawn("", "Mon 12"), drawn("flow-path-2", "")]];
+    let (nx, ny, mut aimed, reader) = aimed_from(TreeReader::Semantics);
+    aimed.identifier = String::new();
+    aimed.label = String::new();
+    aimed.frame = (0.0, 0.0, 400.0, 100.0);
+    let outcome = landing_outcome(&field(), (nx, ny, aimed, reader), &l).expect("no failure");
+    let ActVerdict::Unconfirmable(why) = outcome.verdict else {
+        panic!("expected unconfirmable, got {:?}", outcome.verdict);
+    };
+    assert!(
+        why.contains("centre of text=\"Mon 12\" was inside 2") && why.contains("flow-path-2"),
+        "{why}"
+    );
+}
+
 // A chart draws its paths itself: their rectangles overlap at the point and
 // only the chart knows whose shape was touched.
 #[test]
@@ -173,23 +204,23 @@ fn a_hit_on_one_of_several_elements_a_view_draws_names_them_and_is_not_a_verdict
         l
     };
     let mut both = others();
-    both.several = vec![both.chain[0].clone(), both.chain[3].clone()];
+    both.several = vec![
+        vec![drawn("bar-1", ""), drawn("bar-2", "")],
+        vec![drawn("compose_input", ""), drawn("flow-path-2", "")],
+    ];
     let outcome =
         landing_outcome(&field(), aimed_from(TreeReader::Semantics), &both).expect("no failure");
     let ActVerdict::Unconfirmable(why) = outcome.verdict else {
         panic!("expected unconfirmable, got {:?}", outcome.verdict);
     };
     assert!(
-        why.contains("compose_input") && why.contains("flow-path-2"),
+        why.contains("compose_input") && why.contains("flow-path-2") && !why.contains("bar-1"),
         "{why}"
     );
 
     // what was aimed at is not one of those the View draws: it was hit
     let mut host = others();
-    host.several = vec![
-        host.chain[3].clone(),
-        entry("flow-path-3", 0.0, 0.0, 1.0, 1.0),
-    ];
+    host.several = vec![vec![drawn("flow-path-2", ""), drawn("flow-path-3", "")]];
     for l in [others(), host] {
         let outcome =
             landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect("hit");
@@ -200,10 +231,7 @@ fn a_hit_on_one_of_several_elements_a_view_draws_names_them_and_is_not_a_verdict
 #[test]
 fn a_miss_beside_several_elements_a_view_draws_is_still_a_miss() {
     let mut l = landed(containers_only(), Some(TreeReader::Semantics));
-    l.several = vec![
-        entry("flow-path-1", 0.0, 0.0, 1.0, 1.0),
-        entry("flow-path-2", 0.0, 0.0, 1.0, 1.0),
-    ];
+    l.several = vec![vec![drawn("flow-path-1", ""), drawn("flow-path-2", "")]];
     let err = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect_err("miss");
     assert_eq!(err.code, FailureCode::TapMissed, "{}", err.message);
 }

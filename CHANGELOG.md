@@ -2310,13 +2310,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
   selected and, for one that can be checked, whether it is checked. Name them
   by the short id, `bar-1` for `com.example:id/bar-1`, as every View's. A tap
   on one is a touch at the centre of its rectangle; where that point is inside
-  several of them, the tap's result is `verified: false` and names them,
-  because only the app knows which it acted on. System controls with such a
+  several of them, the result of `smix tap` is `verified: false` and names
+  them, because only the app knows which it acted on. A flow's `tapOn` passes
+  there and says nothing of it, and a tap judged from the accessibility tree
+  (no probe, or API 33) is `verified: true`. System controls with such a
   provider (`NumberPicker`) list their parts too, so a search by text can find
-  more than before. It takes API 34; on API 33 the probe's `hello` says they
-  are not read. A `WebView`'s page is not read. The change is in the probe:
-  raise the app's dependency and rebuild. Rust:
-  `smix_runner_wire::TapAtCoordResult` has a new field, `several`.
+  more than before. It takes API 34; on API 33 a command that reads the app
+  through the probe says on stderr, once a run, that they are missing and what
+  lists them. A `WebView`'s page is not read. A provider that throws when the
+  probe asks it fails the probe's read of the whole screen (`the probe could
+  not read the tree: …`), and smix reads that screen from the accessibility
+  tree; 26 did not ask it. The change is in the probe: raise the app's
+  dependency and rebuild. Rust: `smix_runner_wire::TapAtCoordResult` has a new
+  field, `several`, holding the new `DrawnElement`, so a struct literal of it
+  no longer compiles without `several` or `..Default::default()`.
 - **`runner down --include-unrecorded` signals only the `xcodebuild` session of the runner on that port.** The session was the first process `pgrep -f` found with the words, so a shell, `pgrep` or `log` run with the same words could be taken for it and interrupted, and so could the session of another runner on the same device; `status` showed its pid too. A session is now a process whose program is `xcodebuild`, whose arguments ask for `test` or `test-without-building` and whose `-destination` names the device, and not its copy in a child that has not yet run its own program; somebody's `xcodebuild build` of the same scheme for the same device is left alone. A session that started after the process holding the port, or that the device ledger records for another port, is not that runner's: a runner on 22095 that outlived its session no longer has the session of the same device's runner on 22096 interrupted in its place. When which session drives the runner cannot be told (two of them name the device; the device has another runner on another port and no record says whose the session is; a start time, a process or the ledger was not read), `runner down` signals none and fails with `cause: "host"`, naming the pids, the reason and how to end the right one; `status` gives that runner no `sessionPid` and says the same in its `note`.
 - **A runner teardown keeps a refusal after an earlier problem.** If a port
   forward was stopped or could not be stopped before an unrecorded runner

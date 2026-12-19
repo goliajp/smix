@@ -83,7 +83,11 @@ ignores it and walks everything.
 the focus), asks that app's probe whether it is there, and leaves the
 app's windows hollow only when it is. The `X-Smix-Probe` header says
 which: `present <package> <probe library version>`, or `absent`, in which
-case the tree is the whole screen. The host asks this beside
+case the tree is the whole screen. From 27, anything after the version is
+the probe's own words for what is on the screen and not in its tree on this
+device (on Android 13, the elements a View draws itself); `/probe` gives the
+same words as `unread`. Both leave it out when there is nothing to say. The
+host prints it once a run. The host asks this beside
 `/probe/tree`, so one round trip replaces `/probe` followed by `/tree`. A
 runner that sends no `X-Smix-Probe` (iOS, an older Android runner) has
 walked the whole screen.
@@ -103,7 +107,7 @@ Response headers (metadata only — body shape unchanged; all additive):
 | `X-Tree-Node-Count` | v1.2 | Total node count |
 | `X-Tree-Snapshot-Refresh-Count` | v1.0.23 (iOS) / v1.0.26 (Android) | Monotonic count of successful `/tree` serves since runner boot — a flat value across polls indicates a stalled snapshot pipeline |
 | `X-Tree-Snapshot-Wall-Ms` | v1.0.23 (iOS) / v1.0.26 (Android) | Wall time of this snapshot walk — trending upward across a batch indicates the OS a11y pipeline is bogging down |
-| `X-Smix-Probe` | 26.16 (Android) | With `hollow=@probe` only: `present <package> <library>` or `absent` |
+| `X-Smix-Probe` | 26.16 (Android) | With `hollow=@probe` only: `present <package> <library>`, then what the probe could not read (27), or `absent` |
 
 ### `POST /find`
 
@@ -558,9 +562,11 @@ with the other tree's chain in its place: the host judges the tap
 against the tree it aimed from, and a chain from another is a verdict on
 some other aim. A runner with one tree (iOS) sends no `reader`, and its
 chain is its accessibility tree's. `uncertain` says why the touch may have
-gone elsewhere than `chain` says. `several` lists, in the shape of `chain`,
-the elements at the point that one View draws itself, when there is more
-than one: which of them was touched is the app's to decide. `x`/`y` are the point in the
+gone elsewhere than `chain` says. `several` has a list for each View that
+draws more than one element at the point itself,
+`[[{ identifier, label, text, frame }]]`: which of them was touched is the
+app's to decide. It is absent when there is no such View, and whenever
+`reader` is not `semantics`. `x`/`y` are the point in the
 display's pixels. The three offsets come with a single touch and bound
 when it was down, measured from the handler's entry — bounds, not
 instants.

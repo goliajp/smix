@@ -1,8 +1,8 @@
 //! A hit on one of several elements a View draws itself.
 
-use smix_runner_wire::TapAtCoordResult;
+use smix_runner_wire::{DrawnElement, TapAtCoordResult};
 
-use super::{describe_hit, hit_element, same_element};
+use super::{describe_hit, same_element};
 use crate::{ActVerdict, HitElement};
 
 /// `verdict`, unless it is a hit on an element that shares the point with
@@ -13,19 +13,43 @@ pub(super) fn told_apart(
     aimed: &HitElement,
     landed: &TapAtCoordResult,
 ) -> ActVerdict {
-    let several: Vec<HitElement> = landed.several.iter().map(hit_element).collect();
-    if verdict != ActVerdict::Confirmed || !several.iter().any(|e| same_element(aimed, e)) {
+    if verdict != ActVerdict::Confirmed {
         return verdict;
     }
+    let shared = landed.several.iter().find_map(|of_one_view| {
+        let hit = of_one_view
+            .iter()
+            .find(|e| same_element(aimed, &hit_element(e)))?;
+        Some((hit, of_one_view))
+    });
+    let Some((hit, of_one_view)) = shared else {
+        return verdict;
+    };
     ActVerdict::Unconfirmable(format!(
         "the touch at the centre of {} was inside {} elements that one View draws itself — {} — \
          and only the app knows which of them it acted on; assert what the tap changed",
-        describe_hit(aimed),
-        several.len(),
-        several
+        describe(hit),
+        of_one_view.len(),
+        of_one_view
             .iter()
-            .map(describe_hit)
+            .map(describe)
             .collect::<Vec<_>>()
             .join(", ")
     ))
+}
+
+fn hit_element(e: &DrawnElement) -> HitElement {
+    HitElement {
+        identifier: e.identifier.clone(),
+        label: e.label.clone(),
+        frame: (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
+        behind: false,
+    }
+}
+
+fn describe(e: &DrawnElement) -> String {
+    if e.identifier.is_empty() && e.label.is_empty() && !e.text.is_empty() {
+        return format!("text={:?}", e.text);
+    }
+    describe_hit(&hit_element(e))
 }

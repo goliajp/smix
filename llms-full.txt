@@ -6652,15 +6652,27 @@ Address a bar by its id, short or in full (`bar-1` or
 `com.example:id/bar-1`).
 
 - It takes Android 14 (API 34). On Android 13 these elements are not in the
-  probe's tree; `smix tree --reader a11y` lists them.
+  probe's tree, and a command that reads the screen through the probe says so
+  on stderr, once a run; `smix tree --reader a11y` lists them.
+- If the View's provider throws while the probe asks it, the probe's read of
+  the whole screen fails (`the probe could not read the tree: …`), and smix
+  reads that screen from the accessibility tree, as in an app with no probe.
 - The content of a `WebView` is not reported, only the `WebView` itself.
 - **smix touches the centre of an element's rectangle.** The View decides
   what was touched, and where its shapes are not rectangles (the curves of a
   flow plot) the centre may be on another shape or on none. Assert what the
   tap changed after such a tap.
 - When the centre is inside several of the elements one View draws, smix
-  cannot say which of them the touch was on. The tap goes in, and its result
-  is `verified: false` with a `why` that names them.
+  cannot say which of them the touch was on. The tap goes in. `smix tap`
+  answers `verified: false` with a `why` that names them; a flow's `tapOn`
+  passes and prints nothing about it, so assert what the tap changed.
+- That is told only for a tap judged from the probe's tree. Judged from the
+  accessibility tree (an app with no probe, Android 13), the same tap answers
+  `verified: true`.
+- An element that stands for the whole drawing counts as one of them, and
+  every tap on a bar then answers `verified: false`. It does not count when
+  it has no id and its rectangle is exactly the View's: give it that
+  rectangle and no id.
 
 ### Whether a touch would land
 
@@ -9626,7 +9638,11 @@ ignores it and walks everything.
 the focus), asks that app's probe whether it is there, and leaves the
 app's windows hollow only when it is. The `X-Smix-Probe` header says
 which: `present <package> <probe library version>`, or `absent`, in which
-case the tree is the whole screen. The host asks this beside
+case the tree is the whole screen. From 27, anything after the version is
+the probe's own words for what is on the screen and not in its tree on this
+device (on Android 13, the elements a View draws itself); `/probe` gives the
+same words as `unread`. Both leave it out when there is nothing to say. The
+host prints it once a run. The host asks this beside
 `/probe/tree`, so one round trip replaces `/probe` followed by `/tree`. A
 runner that sends no `X-Smix-Probe` (iOS, an older Android runner) has
 walked the whole screen.
@@ -9646,7 +9662,7 @@ Response headers (metadata only — body shape unchanged; all additive):
 | `X-Tree-Node-Count` | v1.2 | Total node count |
 | `X-Tree-Snapshot-Refresh-Count` | v1.0.23 (iOS) / v1.0.26 (Android) | Monotonic count of successful `/tree` serves since runner boot — a flat value across polls indicates a stalled snapshot pipeline |
 | `X-Tree-Snapshot-Wall-Ms` | v1.0.23 (iOS) / v1.0.26 (Android) | Wall time of this snapshot walk — trending upward across a batch indicates the OS a11y pipeline is bogging down |
-| `X-Smix-Probe` | 26.16 (Android) | With `hollow=@probe` only: `present <package> <library>` or `absent` |
+| `X-Smix-Probe` | 26.16 (Android) | With `hollow=@probe` only: `present <package> <library>`, then what the probe could not read (27), or `absent` |
 
 ### `POST /find`
 
@@ -10101,9 +10117,11 @@ with the other tree's chain in its place: the host judges the tap
 against the tree it aimed from, and a chain from another is a verdict on
 some other aim. A runner with one tree (iOS) sends no `reader`, and its
 chain is its accessibility tree's. `uncertain` says why the touch may have
-gone elsewhere than `chain` says. `several` lists, in the shape of `chain`,
-the elements at the point that one View draws itself, when there is more
-than one: which of them was touched is the app's to decide. `x`/`y` are the point in the
+gone elsewhere than `chain` says. `several` has a list for each View that
+draws more than one element at the point itself,
+`[[{ identifier, label, text, frame }]]`: which of them was touched is the
+app's to decide. It is absent when there is no such View, and whenever
+`reader` is not `semantics`. `x`/`y` are the point in the
 display's pixels. The three offsets come with a single touch and bound
 when it was down, measured from the handler's entry — bounds, not
 instants.
