@@ -74,9 +74,9 @@ public actor App {
     /// keep its contents out of failures.
     ///
     /// Throws `DriveError`, with nothing typed, when what it matched neither
-    /// is a text field nor holds one and another element carries the same
-    /// identifier, unless the selector matched a field with that identifier
-    /// too.
+    /// is nor holds what smix reads as a text field and another element
+    /// carries the same identifier, unless the selector matched a field with
+    /// that identifier too.
     @discardableResult
     public func fill(
         _ selector: Selector,

@@ -49,7 +49,8 @@ fn asking(reads: Option<String>, secret: bool) -> TypedAsk {
 /// Throws, before any request, when no match with that identifier is a text
 /// field or holds one and another element carries it too, unless two or more
 /// text fields go by it: the runner refuses that fill itself.
-/// With `secret` the failure shows neither the selector nor the screen.
+/// With `secret` the failure shows the identifier and nothing else of the
+/// selector or the screen.
 #[uniffi::export]
 pub fn fill_identifier(
     tree_json: String,

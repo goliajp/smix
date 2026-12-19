@@ -55,7 +55,7 @@ test('fillIdentifier throws an Error with code, cause and hint for a frame whose
     err = e
   }
   assert.ok(err instanceof Error)
-  assert.match(err.message, /matched an element that is not a text field, and another element carries its identifier "a" too/)
+  assert.match(err.message, /matched an element smix does not read as a text field, and another element carries its identifier "a" too/)
   assert.match(err.message, /Nothing was tapped or typed/)
   assert.match(err.message, /Apples/)
   assert.strictEqual(err.code, 'ELEMENT_NOT_FOUND')

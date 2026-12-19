@@ -1034,10 +1034,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   TypeScript `fill`, and their `inputText` given the id that was tapped, send
   only the identifier: when the runner still sees several fields with it as
   the wait for the focus ends, it refuses the request. These SDKs' `fill` is
-  refused before the tap when what the selector matched neither is a text field
-  nor holds one and another element carries the same identifier, unless the
-  selector matched a field with that identifier too: give the field an
-  identifier of its own and fill by it. A TypeScript or Kotlin caller who
+  refused before the tap when, of what the selector matched, nothing with the
+  identifier it would send is or holds what smix reads as a text field, and
+  another element carries that identifier; where two or more text fields go by
+  it, the runner refuses instead. Give the field an identifier of its own and
+  fill by it. A TypeScript or Kotlin caller who
   passes a `resolver` of their own and calls `fill` passes a `fillResolver`
   too. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow

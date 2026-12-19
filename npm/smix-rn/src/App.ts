@@ -142,8 +142,8 @@ export class App {
    * contents out of failures.
    *
    * Throws an `Error` with `code` and `hint`, with nothing typed, when what it
-   * matched neither is a text field nor holds one and another element carries
-   * the same identifier, unless the selector matched a field with that
+   * matched neither is nor holds what smix reads as a text field and another
+   * element carries the same identifier, unless the selector matched a field with that
    * identifier too.
    */
   async fill(

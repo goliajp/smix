@@ -71,7 +71,7 @@ final class AFillOfANameAnotherElementCarriesTests: XCTestCase {
         let said = await assertRefused(twoRows, .label("Pears"))
         XCTAssertTrue(
             said.contains(
-                #"matched an element that is not a text field, and another element carries its identifier "a" too. "#
+                #"matched an element smix does not read as a text field, and another element carries its identifier "a" too. "#
                     + "This SDK taps and names a field by its identifier alone, so the text could go to "
                     + "another field. Nothing was tapped or typed"),
             said)
@@ -84,7 +84,7 @@ final class AFillOfANameAnotherElementCarriesTests: XCTestCase {
 
     func testASecretFillIsRefusedWithoutItsSelectorOrTheScreen() async {
         let said = await assertRefused(twoRows, .label("Pears"), secret: true)
-        XCTAssertTrue(said.contains("fill: the selector matched an element that is not a text field"), said)
+        XCTAssertTrue(said.contains("fill: the selector matched an element smix does not read as a text field"), said)
         XCTAssertFalse(said.contains("Pears"), said)
         XCTAssertFalse(said.contains("Apples"), said)
     }

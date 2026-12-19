@@ -89,9 +89,9 @@ class App internal constructor(
      * [secret] to keep its contents out of failures.
      *
      * Throws `DriveException`, with nothing typed, when what it matched
-     * neither is a text field nor holds one and another element carries the
-     * same identifier, unless the selector matched a field with that
-     * identifier too.
+     * neither is nor holds what smix reads as a text field and another
+     * element carries the same identifier, unless the selector matched a
+     * field with that identifier too.
      */
     suspend fun fill(
         selector: Selector,

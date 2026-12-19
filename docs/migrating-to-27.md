@@ -1096,9 +1096,11 @@ identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request.
 
 Swift, Kotlin and TypeScript `fill` also throw `ELEMENT_NOT_FOUND` before the
-tap, with nothing typed, when what the selector matched neither is a text
-field nor holds one and another element carries the same identifier. These
-fills passed in 26 and can be refused now:
+tap, with nothing typed, when, of what the selector matched, nothing with the
+identifier it would send is or holds what smix reads as a text field, and
+another element carries that identifier. Where two or more text fields go by
+it, the runner refuses instead. These fills passed in 26 and can be refused
+now:
 
 - A label, words or an index that match the frame of a field, when the field
   carries the frame's identifier too, or a field in another row does. Give the
@@ -1113,11 +1115,13 @@ fills passed in 26 and can be refused now:
   own and fill by it.
 
 A fill by the field's own identifier works as before, also when a caption or a
-frame carries it too; which element is tapped has not changed, so the fill
-still fails when that tap does not put the focus in the field. The exception
-is iOS: when a button, link, cell, tab or menu item that does not hold the
-field carries the same identifier, smix matches that element and not the
-field, and the fill is refused. Give the field an identifier of its own.
+frame carries it too, as long as smix matches the field; which element is
+tapped has not changed, so the fill still fails when that tap does not put the
+focus in the field. When smix matches only the other element, the fill is
+refused: for example when the field's centre is off the screen or under the
+keyboard and the other element's is not, or, on iOS, when the other element is
+a button, link, cell, tab or menu item that does not hold the field. Give the
+field an identifier of its own.
 Two rows with one label and one identifier, filled by that label without an
 index, match the frame of the first row and the field of the second, and the
 second row's field is the one written: fill by an identifier of its own.

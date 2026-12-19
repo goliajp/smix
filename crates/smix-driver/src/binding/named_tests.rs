@@ -53,10 +53,10 @@ fn a_frame_whose_identifier_another_rows_field_has_is_refused() {
     assert_eq!(
         first,
         Some(
-            "FAIL [ELEMENT_NOT_FOUND]: fill: { label=\"Pears\" } matched an element that is not a \
-             text field, and another element carries its identifier \"a\" too. This SDK taps and \
-             names a field by its identifier alone, so the text could go to another field. Nothing \
-             was tapped or typed"
+            "FAIL [ELEMENT_NOT_FOUND]: fill: { label=\"Pears\" } matched an element smix does not \
+             read as a text field, and another element carries its identifier \"a\" too. This SDK \
+             taps and names a field by its identifier alone, so the text could go to another \
+             field. Nothing was tapped or typed"
         )
     );
     assert!(failure.message.contains("Apples"), "{}", failure.message);
@@ -89,17 +89,26 @@ fn a_button_with_the_fields_identifier_is_named_as_what_was_matched() {
 }
 
 #[test]
-fn a_secrets_refusal_shows_neither_the_selector_nor_the_screen() {
+fn a_secrets_refusal_shows_the_identifier_and_nothing_else_of_the_screen() {
     let failure = fill_identifier(&screen(two_rows()), r#"{"label":"Pears"}"#, true).unwrap_err();
     let said = &failure.message;
     assert!(
-        said.contains("fill: the selector matched an element that is not a text field"),
+        said.contains("fill: the selector matched an element smix does not read as a text field"),
         "{said}"
     );
     assert!(
         !said.contains("Pears") && !said.contains("Apples"),
         "{said}"
     );
+
+    let beside_a_button = vec![field("a", "Name"), el("button", "a", "Clear", vec![])];
+    let failure = fill_identifier(&screen(beside_a_button), r#"{"id":"a"}"#, true).unwrap_err();
+    let said = &failure.message;
+    assert!(
+        said.contains("the selector matched a button") && said.contains("identifier \"a\" too"),
+        "{said}"
+    );
+    assert!(!said.contains("Name") && !said.contains("Clear"), "{said}");
 }
 
 #[test]

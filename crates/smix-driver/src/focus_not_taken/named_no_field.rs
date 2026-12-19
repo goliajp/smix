@@ -11,7 +11,7 @@ const HINT: &str = "give the text field an identifier that no other element carr
 
 /// What `asked` matched, `matched` first, is not a field, and `identifier`,
 /// all the binding has to name it by, is another element's too. A `secret`'s
-/// refusal shows neither the selector nor the screen.
+/// refusal shows the identifier and nothing else of the selector or the screen.
 pub(crate) fn named_no_field(
     asked: &Selector,
     matched: &A11yNode,
@@ -31,9 +31,9 @@ pub(crate) fn named_no_field(
              the {kind} and the text to another field"
         ),
         None => format!(
-            "matched an element that is not a text field, and another element carries its \
-             identifier \"{identifier}\" too. This SDK taps and names a field by its identifier \
-             alone, so the text could go to another field"
+            "matched an element smix does not read as a text field, and another element carries \
+             its identifier \"{identifier}\" too. This SDK taps and names a field by its \
+             identifier alone, so the text could go to another field"
         ),
     };
     let init = FailureInit {
