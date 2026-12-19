@@ -23,40 +23,39 @@ import android.widget.TextView
 /// so the focused one scrolls above it. `twin_mirror_a` and
 /// `twin_mirror_b` show what each holds.
 ///
-/// Below them a frame that takes no text, `twin_frame` described as
-/// "framed row", and its input, which has no name and is drawn over the
-/// frame's middle without being inside it in the tree. A second input has the
-/// frame's id. It is clear of the frame's box, so what tells the two apart is
-/// the name. `twin_deaf` makes the frame's input refuse the focus;
-/// `twin_mirror_framed` and `twin_mirror_other` show what each holds.
-///
-/// With `twin_deaf` on, a field lies where a tap of the frame goes. An older
-/// runner refuses a fill there too, so a refusal does not show that the runner
-/// is this version's.
+/// Below them two groups. Each is a frame that takes no text, the frame's
+/// input, which has no name and is beside the frame in the tree, and a second
+/// input with the frame's id, clear of the frame. The input of `twin_bare`
+/// ("bare row") is not under the frame's centre, so a tap there leaves the
+/// focus where it was; that of `twin_frame` ("framed row") is.
+/// `twin_mirror_bare_own`, `twin_mirror_bare_other`, `twin_mirror_frame_own`
+/// and `twin_mirror_frame_other` show what the four hold. An older runner
+/// keeps the focused field when no field is at the place of the tap: with the
+/// focus in the second input of `twin_bare`, it still writes a fill of that
+/// frame there.
 class TwinFieldsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mirrorA = TextView(this).apply { id = R.id.twin_mirror_a }
         val mirrorB = TextView(this).apply { id = R.id.twin_mirror_b }
         val first = EditText(this)
-        val second = DeafEditText(this).apply { deaf = true }
+        val second = NoFocusEditText(this)
         twin(first, R.id.twin_field, "twin-a-zq", mirrorA)
         twin(second, R.id.twin_field, "twin-b-zq", mirrorB)
-        val mirrorFramed = TextView(this).apply { id = R.id.twin_mirror_framed }
-        val mirrorOther = TextView(this).apply { id = R.id.twin_mirror_other }
-        val framed = DeafEditText(this)
-        val other = EditText(this)
-        twin(framed, View.NO_ID, "twin-c-zq", mirrorFramed)
-        twin(other, R.id.twin_frame, "twin-d-zq", mirrorOther)
-        val deaf = Button(this).apply {
-            id = R.id.twin_deaf
-            text = "deaf off"
-            isAllCaps = false
-            setOnClickListener {
-                framed.deaf = !framed.deaf
-                text = if (framed.deaf) "deaf on" else "deaf off"
-            }
-        }
+        val mirrors = listOf(
+            R.id.twin_mirror_bare_own,
+            R.id.twin_mirror_bare_other,
+            R.id.twin_mirror_frame_own,
+            R.id.twin_mirror_frame_other,
+        ).map { TextView(this).apply { id = it } }
+        val bare = EditText(this)
+        val bareOther = EditText(this)
+        val framed = EditText(this)
+        val framedOther = EditText(this)
+        twin(bare, View.NO_ID, "twin-c-zq", mirrors[0])
+        twin(bareOther, R.id.twin_bare, "twin-d-zq", mirrors[1])
+        twin(framed, View.NO_ID, "twin-e-zq", mirrors[2])
+        twin(framedOther, R.id.twin_frame, "twin-f-zq", mirrors[3])
         val spacer = LinearLayout(this)
         val low = Button(this).apply {
             id = R.id.twin_low
@@ -73,11 +72,11 @@ class TwinFieldsActivity : Activity() {
             addView(spacer, LinearLayout.LayoutParams(0, 0))
             addView(first)
             addView(second)
-            addView(framedRow(framed))
-            addView(other)
-            addView(mirrorFramed)
-            addView(mirrorOther)
-            addView(deaf)
+            addView(sideBySide(mirrors))
+            addView(frameRow(R.id.twin_bare, "bare row", bare, 0.3f))
+            addView(bareOther, apart())
+            addView(frameRow(R.id.twin_frame, "framed row", framed, 0.9f))
+            addView(framedOther, apart())
         }
         setContentView(
             LinearLayout(this).apply {
@@ -95,20 +94,33 @@ class TwinFieldsActivity : Activity() {
         )
     }
 
-    private fun framedRow(input: EditText): FrameLayout {
+    /// so that the groups stay above the keyboard
+    private fun sideBySide(mirrors: List<TextView>) = LinearLayout(this).apply {
+        mirrors.forEach { addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+    }
+
+    private fun apart() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+    ).apply { setMargins(0, inset(), 0, inset()) }
+
+    private fun inset() = (8 * resources.displayMetrics.density).toInt()
+
+    /// The frame with its input drawn over its leading part.
+    private fun frameRow(name: Int, words: String, input: EditText, shareOfWidth: Float): FrameLayout {
         val full = ViewGroup.LayoutParams.MATCH_PARENT
-        val inset = (8 * resources.displayMetrics.density).toInt()
+        val width = (resources.displayMetrics.widthPixels * shareOfWidth).toInt()
         val frame = View(this).apply {
-            id = R.id.twin_frame
-            contentDescription = "framed row"
+            id = name
+            contentDescription = words
             setBackgroundColor(Color.LTGRAY)
         }
         return FrameLayout(this).apply {
             addView(frame, FrameLayout.LayoutParams(full, full))
             addView(
                 input,
-                FrameLayout.LayoutParams(full, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(inset, inset, inset, inset)
+                FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(inset(), inset(), inset(), inset())
                 },
             )
         }
@@ -127,10 +139,6 @@ class TwinFieldsActivity : Activity() {
     }
 }
 
-/// Refuses the focus while [deaf].
-private class DeafEditText(context: Context) : EditText(context) {
-    var deaf = false
-
-    override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean =
-        !deaf && super.requestFocus(direction, previouslyFocusedRect)
+private class NoFocusEditText(context: Context) : EditText(context) {
+    override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean = false
 }
