@@ -147,5 +147,15 @@ pub fn live_on_port_except(leases: &LeaseDir, port: u16, udid: &str) -> OnPort {
     on
 }
 
+/// Whether `udid`'s ledger records a runner whose process runs.
+fn own_runner_runs(leases: &LeaseDir, udid: &str) -> bool {
+    use crate::runner_state::{Lookup, find_recorded};
+    find_recorded(leases, Lookup::Device(udid)).is_ok_and(|recorded| {
+        recorded.is_some_and(|r| {
+            probe_checked(&r.proc).is_ok_and(|probe| probe.pid_exists && probe.identity_matches)
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests;

@@ -24,6 +24,20 @@ pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<()
     )
 }
 
+/// [`cycle`] for the runner `udid`'s own ledger records, whatever else is
+/// recorded on its port.
+pub fn cycle_device(
+    root: &Path,
+    udid: &str,
+    runner_project: Option<&Path>,
+) -> Result<(), CycleError> {
+    let leases = machine_leases().map_err(CycleError::NoLedgers)?;
+    let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Device(udid))
+        .map_err(CycleError::RunnerUnread)?
+        .ok_or_else(|| CycleError::DeviceNotRecorded(udid.to_string()))?;
+    cycle_recorded(&mut RealBringUp, &leases, root, st, runner_project, None)
+}
+
 /// [`cycle`], with the bring-up attempts performed by `attempter`, so a
 /// hard cycle on a phone can be watched without one.
 pub fn cycle_with(
@@ -59,6 +73,15 @@ pub(crate) fn cycle_recorded(
     // Otherwise `runner cycle` from inside a supervisor-managed runner
     // would silently drop supervision.
     let had_supervisor = st.supervisor_pid.is_some();
+    // before anything is sent: the soft cycle restarts whatever answers on
+    // the port, and the hard one could not bring the runner back there
+    let on = crate::runner_rows::live_on_port_except(leases, cycle_port, &udid);
+    if let Some(beside) = on.first() {
+        return Err(CycleError::PortShared {
+            port: cycle_port,
+            message: beside.cycle_refusal(leases, cycle_port, &udid),
+        });
+    }
     println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
 
     // Try the in-process soft-cycle first: if the XCUITest host is alive

@@ -119,7 +119,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 false,
                 asked,
                 read_back::capsule_port(&root, &udid),
-                smix_capsule::runner::read_health,
+                |port| read_back::health_after_capsule_down(&udid, port),
             );
             let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)

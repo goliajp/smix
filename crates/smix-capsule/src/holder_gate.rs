@@ -183,15 +183,6 @@ pub fn ios_forward_gate(
         .collect())
 }
 
-/// Ledger devices with an iOS forward on this local port.
-#[doc(hidden)]
-pub fn ios_forward_devices(leases: &LeaseDir, port: u16) -> Result<Vec<String>, DownError> {
-    Ok(ios_forwards_on(leases, port)?
-        .into_iter()
-        .map(|entry| entry.udid)
-        .collect())
-}
-
 pub(crate) fn ios_forward_entries_gate(
     leases: &LeaseDir,
     port: u16,

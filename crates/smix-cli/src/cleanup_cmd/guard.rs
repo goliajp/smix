@@ -195,8 +195,7 @@ pub(crate) fn scope_refusal(id: &str, action: Option<&CleanupAction>) -> Option<
 }
 
 pub(crate) fn plan_scope_refusal(id: &str, actions: &[CleanupAction]) -> Option<String> {
-    use smix_capsule::runner_state::{Lookup, find};
-    let mut targets = std::iter::once(id)
+    let targets = std::iter::once(id)
         .chain(
             actions
                 .iter()
@@ -205,22 +204,5 @@ pub(crate) fn plan_scope_refusal(id: &str, actions: &[CleanupAction]) -> Option<
         )
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    for action in actions {
-        if let CleanupAction::StopRunner { port, .. } = action
-            && let Ok(leases) = smix_capsule::runner::machine_leases()
-        {
-            match find(&leases, Lookup::Port(*port)) {
-                Ok(Some(runner)) => targets.push(runner.udid),
-                Ok(None) => {
-                    if let Ok(devices) =
-                        smix_capsule::holder_gate::ios_forward_devices(&leases, *port)
-                    {
-                        targets.extend(devices);
-                    }
-                }
-                Err(_) => {}
-            }
-        }
-    }
     crate::scope_lease::refusal(&targets)
 }

@@ -150,7 +150,7 @@ fn close_action(
     match action {
         CleanupAction::StopRecording { path, proc } => stop_recording(path, proc),
         CleanupAction::StopRunner { port, proc } => {
-            stop_runner(*port, proc, target_refusal, stopped)
+            stop_runner(*port, proc, ledger_id, target_refusal, stopped)
         }
         CleanupAction::StopSupervisor { proc } => {
             stop_supervisor(proc, || target_refusal?(ledger_id?))

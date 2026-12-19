@@ -93,6 +93,21 @@ pub enum CycleError {
          run `smix runner up --device <device> [--app <id>]` for a cold start"
     )]
     NotRecorded(u16),
+    /// No runner is recorded for the device.
+    #[error(
+        "no runner is recorded for {0}, so there is none to cycle. \
+         `smix runner up --device {0}` starts one."
+    )]
+    DeviceNotRecorded(String),
+    /// Another device is, or may be, recorded on the runner's port, so what
+    /// answers there may not be this runner.
+    #[error("{message}")]
+    PortShared {
+        /// The port.
+        port: u16,
+        /// The refusal, naming the other device.
+        message: String,
+    },
     /// How the runner was built could not be read from this machine's
     /// records; the sentence.
     #[error("{0}")]

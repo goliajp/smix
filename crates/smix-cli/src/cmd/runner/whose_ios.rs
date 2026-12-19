@@ -146,13 +146,15 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
 pub(crate) fn not_cycled(e: CycleError) -> CliError {
     let said = e.to_string();
     let cause = match e {
-        // the caller named a port no runner is recorded on
-        CycleError::NotRecorded(_) => Cause::Flow,
+        // the caller named a port or a device no runner is recorded for
+        CycleError::NotRecorded(_) | CycleError::DeviceNotRecorded(_) => Cause::Flow,
         // no ledger directory, the ledgers or the build's record did not
         // read, the teardown was refused by another holder, or a step of it
         // on this machine (a signal, the process table, a forward, a ledger
-        // row, the port) failed, as `runner down` judges the same error
+        // row, the port) failed, as `runner down` judges the same error; or
+        // another device is recorded on the runner's port
         CycleError::NoLedgers(_)
+        | CycleError::PortShared { .. }
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
         | CycleError::Down(DownError::Refused { .. } | DownError::Failed(_)) => Cause::Host,

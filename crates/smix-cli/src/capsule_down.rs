@@ -148,16 +148,20 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
         eprintln!("capsule down: {udid} not active");
         return Ok(());
     };
-    let runner = smix_capsule::runner::down(state.runner_port);
+    let (runner, stopped) = match stop_runner(&state.udid, state.runner_port) {
+        Ok(stopped) => (Ok(()), stopped),
+        Err(e) => (Err(e), StoppedByMe::default()),
+    };
     let verdict = device_teardown(&state.udid);
     let Plan {
         stop_capture,
         shutdown,
         mut errors,
     } = plan_after_runner(&runner, &verdict, || {
-        // a runner `down` stopped without a problem no longer answers on its
-        // port, so nothing of it is left to be taken for a holder
-        unrecorded_holder_gate(&state.udid, &StoppedByMe::default())
+        // asked of this device's own sessions, on whichever port: the one
+        // just stopped is told from them by its process, since its port was
+        // not asked when another device is recorded there
+        unrecorded_holder_gate(&state.udid, &stopped)
     })?;
 
     if stop_capture && !state.no_capture {
@@ -175,7 +179,7 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
     if shutdown {
         let result = shutdown_after_capture(
             || device_teardown(&state.udid),
-            || unrecorded_holder_gate(&state.udid, &StoppedByMe::default()),
+            || unrecorded_holder_gate(&state.udid, &stopped),
             || async { smix_simctl::SimctlClient::new().shutdown(&state.udid).await },
         )
         .await;
@@ -198,6 +202,14 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
         }
         Some(failed) => Err(failed),
     }
+}
+
+/// Stop the runner of the capsule on `udid`, recorded on `port`.
+fn stop_runner(udid: &str, port: u16) -> Result<StoppedByMe, DownError> {
+    let leases =
+        smix_capsule::runner::machine_leases().map_err(|why| DownError::refused(None, why))?;
+    let stopped = smix_capsule::runner::down_bound(&leases, udid, port)?;
+    Ok(stopped.by_me())
 }
 
 fn device_teardown(udid: &str) -> Teardown {

@@ -147,8 +147,13 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 None => (None, act::runner_port(port_flag)?),
             };
             let cycle = read_back::Cycle::before(id.as_deref(), port);
-            smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
-                .map_err(whose_ios::not_cycled)?;
+            match &id {
+                Some(udid) => {
+                    smix_capsule::runner::cycle_device(&root, udid, runner_project.as_deref())
+                }
+                None => smix_capsule::runner::cycle(&root, port, runner_project.as_deref()),
+            }
+            .map_err(whose_ios::not_cycled)?;
             cycle.done();
         }
         RunnerAction::Supervise {

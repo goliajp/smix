@@ -8,12 +8,15 @@
 //! the port is one the system gave the test.
 
 use super::a_scope_is_taken_in_turn::{smix, text};
+use super::a_simulator_change_is_read_back::SIMULATOR;
 use super::host_state_is_read_back::{a_workspace, result_with, verified};
 use serde_json::{Value, json};
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Output};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const A: &str = "0D0D0D0D-1111-2222-3333-00000000000A";
@@ -266,4 +269,116 @@ fn a_port_two_runners_are_on_is_refused_with_the_command_for_each() {
         }
     }
     assert!(a.runs() && b.runs());
+}
+
+/// A listener that answers `/health` as a runner does and keeps the lines
+/// it was sent: a cycle asks a runner to restart itself only after that.
+fn a_listening_runner() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&asked);
+    let port = super::plain_runner::stand_in::serving(move |incoming| {
+        for mut sock in incoming {
+            let mut scratch = [0u8; 2048];
+            let n = sock.read(&mut scratch).unwrap_or(0);
+            let line = String::from_utf8_lossy(&scratch[..n]);
+            log.lock()
+                .expect("the request log")
+                .push(line.lines().next().unwrap_or("").to_string());
+            let _ = write!(
+                sock,
+                "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{{\"ok\":true}}"
+            );
+        }
+    });
+    (port, asked)
+}
+
+// red when a cycle by device looks its runner up by port, and, past that,
+// when it asks whatever answers on the port to restart itself
+#[test]
+fn a_cycle_by_device_sends_nothing_to_a_port_another_runner_is_recorded_on() {
+    let (m, _) = a_workspace("two-rows-cycle");
+    registered(&m);
+    let (port, asked) = a_listening_runner();
+    let a = StandIn::called("xcodebuild-a", &m);
+    let b = StandIn::called("xcodebuild-b", &m);
+    runner_on(&m, A, port, &a.proc);
+    runner_on(&m, B, port, &b.proc);
+
+    let out = ran(&m, &["runner", "cycle", "--device", "sim-a"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let sentence = format!(
+        "port {port} is also recorded for {B}'s runner (pid {}), so what answers there may not \
+         be {A}'s runner — nothing was cycled. `smix runner down --device {A}` stops {A}'s, and \
+         `smix runner up --device {A} --runner-port <port>` starts it on a free port. {A}'s own \
+         runner was left as it is.",
+        b.proc.pid
+    );
+    assert!(said.contains(&sentence), "{said}");
+    assert!(a.runs() && b.runs(), "{said}");
+    assert_eq!(
+        *asked.lock().expect("the request log"),
+        Vec::<String>::new()
+    );
+}
+
+/// A capsule whose simulator shares its runner's port with another one.
+#[test]
+fn a_capsule_down_stops_its_own_runner_and_leaves_another_on_the_port() {
+    let host = super::a_device_change_is_read_back::Host::new("two-rows-capsule");
+    host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+    let (_, port) = a_workspace("two-rows-capsule-port");
+    super::a_runner_or_a_capsule_changed_is_read_back::a_capsule(&host, port.port());
+    let m = &host.machine;
+    let a = StandIn::called("xcodebuild-a", m);
+    let b = StandIn::called("xcodebuild-b", m);
+    runner_on(m, SIMULATOR, port.port(), &a.proc);
+    runner_on(m, B, port.port(), &b.proc);
+
+    let out = host.run(&["capsule", "down", "--device", SIMULATOR, "--json"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(!a.runs() && b.runs(), "{said}");
+    assert_eq!((rows_of(m, SIMULATOR), rows_of(m, B)), (0, 1), "{said}");
+    let result = super::a_json_answer_is_one_object::object(&out, "capsule down");
+    assert!(result["after"]["answers"].is_null(), "{result}");
+    let why = result["why"].as_str().expect("a reason");
+    assert!(
+        why.contains(&format!("the ledger also records {B}'s runner on it")),
+        "{why}"
+    );
+}
+
+/// What a task left is closed ledger by ledger: the runner its own ledger
+/// names, and not the other one on the port.
+#[test]
+fn a_cleanup_closes_the_runner_of_the_ledger_it_is_closing() {
+    const TASK: &str = "two-rows-task";
+    let host = super::a_device_change_is_read_back::Host::new("two-rows-cleanup");
+    host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+    let (_, port) = a_workspace("two-rows-cleanup-port");
+    let m = &host.machine;
+    let a = StandIn::called("xcodebuild-a", m);
+    let b = StandIn::called("xcodebuild-b", m);
+    for (udid, proc) in [(SIMULATOR, &a.proc), (B, &b.proc)] {
+        runner_on(m, udid, port.port(), proc);
+        let gone = super::host_state_is_read_back::a_process_that_has_ended();
+        smix_lease::store::set_holder(&leases(m), udid, gone).expect("the holder is gone");
+    }
+
+    let at = "2026-01-01T00:00:00+00:00";
+    smix_lease::owners::note(&leases(m), SIMULATOR, "runner", TASK, at).expect("whose it is");
+    let out = host.run(&["cleanup", "--owner", TASK]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(!a.runs() && b.runs(), "{said}");
+    assert_eq!((rows_of(m, SIMULATOR), rows_of(m, B)), (0, 1), "{said}");
+    assert!(
+        said.contains(&format!(
+            "runner on port {port}: stopped SIGINT-first; its row was dropped, and the port was \
+             not asked: {B}'s runner is also recorded on it"
+        )),
+        "{said}"
+    );
 }

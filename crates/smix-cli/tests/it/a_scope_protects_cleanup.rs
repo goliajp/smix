@@ -417,8 +417,10 @@ fn reconcile_runner_and_forward(json: bool) {
     assert!(ledger(&host, SIMULATOR).is_none());
 }
 
+// red when a reconcile closes the runner on the port its ledger names
+// instead of the one its ledger records
 #[test]
-fn reconcile_cannot_stop_a_runner_on_a_different_ios_device_with_the_same_name() {
+fn reconcile_closes_its_own_runner_row_and_leaves_another_device_on_the_port() {
     use std::io::Read;
     const OTHER: &str = "5A5A5A5A-0000-4000-8000-0000000051A2";
     let host = Host::new("scope-reconcile-colliding-name");
@@ -462,10 +464,14 @@ fn reconcile_cannot_stop_a_runner_on_a_different_ios_device_with_the_same_name()
     runner.wait().expect("reap the stand-in process");
     let said = text(&out);
     assert!(was_running.is_none(), "{said}");
-    let refusal = format!("runner port now belongs to {OTHER}");
-    assert!(said.contains(&refusal), "{said}");
+    checked(&out, 0);
+    let closed = format!(
+        "runner on port {port}: launcher already exited; its row was dropped, and the port was \
+         not asked: {OTHER}'s runner is also recorded on it"
+    );
+    assert!(said.contains(&closed), "{said}");
     let rows = [SIMULATOR, OTHER].map(|id| ledger(&host, id).map(|l| l.resources.len()));
-    assert_eq!(rows, [Some(1), Some(1)]);
+    assert_eq!(rows, [None, Some(1)]);
     let calls = host.asked_xcrun();
     assert!(!calls.is_empty(), "simctl never listed the stand-ins");
     for call in calls {

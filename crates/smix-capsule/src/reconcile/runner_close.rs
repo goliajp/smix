@@ -1,6 +1,6 @@
 use super::*;
 use crate::holder_gate::DownError;
-use crate::runner::Stopped;
+use crate::runner::{Named, Stopped};
 
 /// Hand the runner to the teardown that already knows how to end an
 /// XCUITest session without a crash dialog.
@@ -20,9 +20,13 @@ use crate::runner::Stopped;
 /// checks the recorded pid is still an `xcodebuild` before signalling it,
 /// so a recycled pid is safe to hand it. The probe here only decides how
 /// to describe what happened.
+///
+/// With the ledger the action came from, that ledger's own rows are closed;
+/// the port may be another device's by now, and is not cleared then.
 pub(super) fn stop_runner(
     port: u16,
     proc: &ProcIdentity,
+    ledger_id: Option<&str>,
     target_refusal: Option<&TargetRefusal<'_>>,
     stopped: &mut StoppedByMe,
 ) -> Outcome {
@@ -39,26 +43,45 @@ pub(super) fn stop_runner(
         Some(why)
     };
     let result = crate::runner::down_recorded_with_stop(
-        crate::runner::Named::Port(port),
+        ledger_id.map_or(Named::Port(port), Named::Device),
         target_refusal.map(|_| &guarded as &TargetRefusal<'_>),
     );
+    if let Ok(Stopped {
+        runner: Some((pid, started)),
+        ..
+    }) = &result
+    {
+        stopped.record(port, *pid, *started);
+    }
     let how = match &result {
         Ok(Stopped {
-            runner: Some((pid, started)),
+            runner,
+            beside: Some(other),
             ..
         }) => {
-            stopped.record(port, *pid, *started);
-            "stopped SIGINT-first"
+            let ended = match (runner, probe.pid_exists, probe.identity_matches) {
+                (Some(_), _, _) => "stopped SIGINT-first",
+                (None, false, _) => "launcher already exited",
+                (None, true, false) => "launcher's pid was reused — not signalled",
+                (None, true, true) => "no launcher was signalled",
+            };
+            format!(
+                "{ended}; its row was dropped, and the port was not asked: {}",
+                other.beside_a_close()
+            )
         }
+        Ok(Stopped {
+            runner: Some(_), ..
+        }) => "stopped SIGINT-first".into(),
         _ if !probe.pid_exists => {
-            "launcher already exited; cleared the port and the session it left"
+            "launcher already exited; cleared the port and the session it left".into()
         }
         _ if !probe.identity_matches => {
-            "launcher's pid was reused — not signalled; cleared the port instead"
+            "launcher's pid was reused — not signalled; cleared the port instead".into()
         }
-        _ => "cleared the port without signalling a launcher",
+        _ => "cleared the port without signalling a launcher".to_string(),
     };
-    runner_outcome(port, how, held.into_inner(), result.map(|_| ()))
+    runner_outcome(port, &how, held.into_inner(), result.map(|_| ()))
 }
 
 /// What a runner's close says, from the device the caller refused, `held`,
