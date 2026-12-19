@@ -55,7 +55,7 @@ pub fn require_runner_resolvable_selector(
     }))
 }
 
-const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
+const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device> --app <bundle-id>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
 
 /// What a transport error means to a caller, in one place.
 ///
@@ -134,8 +134,9 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
                  earlier in this run, so it went away mid-flight — on Android the \
                  usual cause is the system killing the instrumentation under memory \
                  pressure (check `adb logcat` for `binderDied`, and the emulator's \
-                 RAM). Bring it back with `smix runner up`; every step after this \
-                 one will report the same thing until you do."
+                 RAM). Bring it back with `smix runner up --device <device> \
+                 --app <bundle-id>`; every step after this one will report the same \
+                 thing until you do."
             )),
         ),
         // The runner took the request and no answer came in time. It was

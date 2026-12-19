@@ -3085,7 +3085,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ## Vision Pro (visionOS simulators)
 
-The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios`.
+The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios --app <bundle-id>`.
 `tree`, `describe`, `tap`, `fill`, `sim screenshot`, `smix system-popups` / `system-popup-action`, and
 flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVisible` work there.
 
@@ -5403,8 +5403,8 @@ configure anything:
   27.0) is not rebuilt on a guess, whether its forwarder's row is still
   in the ledger or only the registry says the device is a phone: the cycle stops before it stops
   anything and names `smix runner down --device <ALIAS>` then `smix
-  runner up --device <ALIAS> --team <TEAM>`, with `--runner-bundle-prefix
-  <PREFIX>` when the runner on the device was signed under one. A record
+  runner up --device <ALIAS> --app <bundle-id> --team <TEAM>`, with
+  `--runner-bundle-prefix <PREFIX>` when the runner on the device was signed under one. A record
   that is there and cannot be read stops the cycle the same way, named by
   its path, and the same two commands replace it. A cycle the runner
   answers in place builds nothing and needs neither.
@@ -6846,7 +6846,8 @@ Reading which simulator Device Hub shows needs the Accessibility
 permission of the app the command runs under (System Settings > Privacy &
 Security > Accessibility); without it, and with a Device Hub window on
 screen, the guard cannot tell, says so, and comes up soft —
-`--require-hard` refuses instead. Those are brought up with `smix runner up` instead
+`--require-hard` refuses instead. Those are brought up with
+`smix runner up --device <device> --app <bundle-id>` instead
 (`--platform android` for an emulator or an Android phone; an iPhone registered as `physical-ios` needs no flag for its kind).
 
 ### `smix diagnostic store` — read the persisted state
@@ -7484,7 +7485,8 @@ pass).
 
 A different failure, `DRIVER_ERROR` saying *the runner reported nothing
 about what it was delivered to*, is not a miss: it is a runner older than
-the field that carries that list. `smix runner up --force` rebuilds it.
+the field that carries that list. `smix runner up --device <device> --app
+<bundle-id> --force` rebuilds it.
 
 **Fixes**:
 - Wait for the screen before tapping (`extendedWaitUntil`, or
@@ -7544,7 +7546,8 @@ point, which is why it has its own code.
 **Trigger**: catch-all for runner-side / IO / unexpected failures. Read the `message` for specifics.
 
 **Common subtypes**:
-- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up`.
+- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up
+  --device <device> --app <bundle-id>`.
   A command given `--device` ends the error with the whole command for that
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
@@ -7899,8 +7902,9 @@ On Android the usual cause is the system killing the instrumentation
 under memory pressure — `adb logcat` shows `binderDied` around the time
 the flow stopped, and the emulator's RAM is the thing to raise.
 
-**Fix**: `smix runner up`. Every step after this one reports the same
-thing until you do, so the first occurrence is the one to read.
+**Fix**: `smix runner up --device <device> --app <bundle-id>`. Every step
+after this one reports the same thing until you do, so the first occurrence
+is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
@@ -7990,7 +7994,7 @@ this answer fail at once, not at their timeout.
 
   ```bash
   smix runner down --device <device>
-  smix runner up --device <device>
+  smix runner up --device <device> --app <bundle-id>
   ```
 
 - ``Its `/health` says it is the Android runner (`smix-android-runner`),

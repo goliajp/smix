@@ -377,7 +377,7 @@ fn a_hard_cycle_on_a_phone_with_no_record_of_how_it_was_built_is_refused_by_name
         "cycle error: the runner on ".to_string(),
         "does not say which team signed it".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }

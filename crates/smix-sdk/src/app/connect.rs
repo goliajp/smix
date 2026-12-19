@@ -250,7 +250,7 @@ impl App {
                     "`adb forward --list` (Android) or the process on the port (iOS) \
                      decides which device a port reaches. Pass the --runner-port that \
                      belongs to the device you named, or bring one up with \
-                     `smix runner up`."
+                     `smix runner up --device <device> --app <bundle-id>`."
                         .into(),
                 ),
                 ..FailureInit::caused_by(smix_error::Cause::Host)

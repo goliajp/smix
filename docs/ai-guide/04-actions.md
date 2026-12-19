@@ -833,7 +833,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ## Vision Pro (visionOS simulators)
 
-The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios`.
+The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios --app <bundle-id>`.
 `tree`, `describe`, `tap`, `fill`, `sim screenshot`, `smix system-popups` / `system-popup-action`, and
 flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVisible` work there.
 

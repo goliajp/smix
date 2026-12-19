@@ -23,8 +23,8 @@ const TEXT_DID_NOT_LAND: &str = "text_did_not_land";
 const FIELD_NOT_EMPTY: &str = "field_not_empty";
 pub(crate) const FOCUS_MOVED: &str = "focus_moved";
 const STILL_CHANGING: &str = "still_changing";
-const OLDER_RUNNER_HINT: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const OLDER_RUNNER_HINT: &str = "the runner on this port is older than this smix: bring it up \
+     again with `smix runner up --device <device> --app <bundle-id>`";
 
 /// What a reading is, before the focus note is applied to it.
 enum Judged {

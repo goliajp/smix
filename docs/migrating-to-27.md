@@ -81,8 +81,8 @@ commands used to take it and fail later, at the connection.
 
 ### `runner up --team` is for a physical iPhone only
 
-`smix runner up --device <DEVICE> --team <TEAM_ID>` on a simulator, an
-emulator or an Android phone took the team and dropped it: nothing signs
+`smix runner up --device <DEVICE> --app <BUNDLE> --team <TEAM_ID>` on a
+simulator, an emulator or an Android phone took the team and dropped it: nothing signs
 those runners. In 27 it exits 2 before anything is built, started or
 stopped, and the sentence names the flag, the team typed and the kind of
 device:
@@ -999,7 +999,8 @@ Android the gesture is the one it always made. A runner that was brought up
 by an earlier smix does not have the route, and the step fails saying the
 runner answered that it has no `/scroll-screen` route, with the version the
 runner's `/health` reports beside this smix's. Bring it up again:
-`smix runner down --device <device>`, then `smix runner up --device <device>`.
+`smix runner down --device <device>`, then
+`smix runner up --device <device> --app <bundle-id>`.
 
 What does not change:
 

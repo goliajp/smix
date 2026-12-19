@@ -2218,8 +2218,8 @@ configure anything:
   27.0) is not rebuilt on a guess, whether its forwarder's row is still
   in the ledger or only the registry says the device is a phone: the cycle stops before it stops
   anything and names `smix runner down --device <ALIAS>` then `smix
-  runner up --device <ALIAS> --team <TEAM>`, with `--runner-bundle-prefix
-  <PREFIX>` when the runner on the device was signed under one. A record
+  runner up --device <ALIAS> --app <bundle-id> --team <TEAM>`, with
+  `--runner-bundle-prefix <PREFIX>` when the runner on the device was signed under one. A record
   that is there and cannot be read stops the cycle the same way, named by
   its path, and the same two commands replace it. A cycle the runner
   answers in place builds nothing and needs neither.
@@ -3661,7 +3661,8 @@ Reading which simulator Device Hub shows needs the Accessibility
 permission of the app the command runs under (System Settings > Privacy &
 Security > Accessibility); without it, and with a Device Hub window on
 screen, the guard cannot tell, says so, and comes up soft —
-`--require-hard` refuses instead. Those are brought up with `smix runner up` instead
+`--require-hard` refuses instead. Those are brought up with
+`smix runner up --device <device> --app <bundle-id>` instead
 (`--platform android` for an emulator or an Android phone; an iPhone registered as `physical-ios` needs no flag for its kind).
 
 ### `smix diagnostic store` — read the persisted state

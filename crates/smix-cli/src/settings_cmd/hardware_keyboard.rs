@@ -179,8 +179,8 @@ pub(super) fn connected(udid: &str, asked: Asked) -> Result<bool, String> {
     match asked {
         Asked::NoRunner => Err(format!(
             "no runner is recorded for {udid}, and a connected keyboard is read through a \
-             runner on the device (bring one up with `smix runner up --device {udid}` and read \
-             it with `smix sim settings --device {udid}`)"
+             runner on the device (bring one up with `smix runner up --device {udid} --app \
+             <bundle-id>` and read it with `smix sim settings --device {udid}`)"
         )),
         Asked::Unrecorded(why) => Err(format!(
             "whether a runner is recorded for {udid} could not be looked up: {why}"

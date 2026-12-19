@@ -93,11 +93,11 @@ pub(crate) fn ios_cycle_port(
         (Some(Recorded::ForwardOnly(r)), _) => Err(format!(
             "{device} has no runner recorded, only a port forward on port {r}, so there is \
              none to cycle. `smix runner down --device {device}` stops the forward, and \
-             `smix runner up --device {device}` starts a runner."
+             `smix runner up --device {device} --app <bundle-id>` starts a runner."
         )),
         (None, _) => Err(format!(
             "no runner is recorded for {device}, so there is none to cycle. \
-             `smix runner up --device {device}` starts one."
+             `smix runner up --device {device} --app <bundle-id>` starts one."
         )),
     }
 }

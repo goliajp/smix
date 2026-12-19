@@ -106,7 +106,7 @@ pub enum CycleError {
     /// No runner is recorded on the port.
     #[error(
         "no runner recorded on port {0} — cycle only cycles a known runner; \
-         run `smix runner up --device <device> [--app <id>]` for a cold start"
+         run `smix runner up --device <device> --app <bundle-id>` for a cold start"
     )]
     NotRecorded(u16),
     /// No runner is recorded for the device.

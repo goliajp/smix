@@ -10,8 +10,8 @@ const NAMELESS: &str = "{ text=\"Email\" } matched an element with no identifier
 const ELSEWHERE: &str = "another element held the keyboard focus when the runner looked after the tap, so the focus was not seen in { text=\"Email\" }";
 const NO_WORD: &str = "the runner did not say that the keyboard focus was in { text=\"Email\" }, so it was not checked";
 const MAY: &str = "the keys may have been sent";
-const BRING_UP: &str =
-    "the runner on this port is older than this smix: bring it up again with smix runner up";
+const BRING_UP: &str = "the runner on this port is older than this smix: bring it up again with \
+     `smix runner up --device <device> --app <bundle-id>`";
 
 fn body(reading: &str) -> Value {
     match reading {

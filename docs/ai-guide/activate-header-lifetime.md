@@ -20,8 +20,8 @@
 
 ### At runner boot
 
-`smix runner up --device <device>` launches `test_runForever` (XCUITest
-test method). The setup phase constructs one `XCUIApplication`
+`smix runner up --device <device> --app <bundle-id>` launches
+`test_runForever` (XCUITest test method). The setup phase constructs one `XCUIApplication`
 bound to the `SMIX_RUNNER_TARGET_BUNDLE` env var.
 
 ### Per request
@@ -78,8 +78,8 @@ restart is needed.
 
 Not supported in v1.0 — one runner serves one target at a time
 because XCUITest's synthesize-event dispatch is process-global.
-Use two separate `smix runner up --device <deviceA>` + `<deviceB>` instances
-with different `runnerPort` values in the `.smix/` registry.
+Use two separate `smix runner up --device <device> --app <bundle-id>`
+instances, one per device, with different `runnerPort` values in the `.smix/` registry.
 
 ## Anti-patterns
 

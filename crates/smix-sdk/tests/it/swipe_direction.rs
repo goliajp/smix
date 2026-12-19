@@ -275,7 +275,7 @@ async fn a_runner_without_the_scroll_route_is_asked_its_version() {
     for part in [
         "has no `/scroll-screen` route",
         "Its `/health` says it is runner 26.16.0; this smix is ",
-        "`smix runner up --device <device>`",
+        "`smix runner up --device <device> --app <bundle-id>`",
     ] {
         assert!(said.contains(part), "wants {part:?}: {said}");
     }

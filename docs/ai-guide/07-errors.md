@@ -321,7 +321,8 @@ pass).
 
 A different failure, `DRIVER_ERROR` saying *the runner reported nothing
 about what it was delivered to*, is not a miss: it is a runner older than
-the field that carries that list. `smix runner up --force` rebuilds it.
+the field that carries that list. `smix runner up --device <device> --app
+<bundle-id> --force` rebuilds it.
 
 **Fixes**:
 - Wait for the screen before tapping (`extendedWaitUntil`, or
@@ -381,7 +382,8 @@ point, which is why it has its own code.
 **Trigger**: catch-all for runner-side / IO / unexpected failures. Read the `message` for specifics.
 
 **Common subtypes**:
-- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up`.
+- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up
+  --device <device> --app <bundle-id>`.
   A command given `--device` ends the error with the whole command for that
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
@@ -736,8 +738,9 @@ On Android the usual cause is the system killing the instrumentation
 under memory pressure — `adb logcat` shows `binderDied` around the time
 the flow stopped, and the emulator's RAM is the thing to raise.
 
-**Fix**: `smix runner up`. Every step after this one reports the same
-thing until you do, so the first occurrence is the one to read.
+**Fix**: `smix runner up --device <device> --app <bundle-id>`. Every step
+after this one reports the same thing until you do, so the first occurrence
+is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
@@ -827,7 +830,7 @@ this answer fail at once, not at their timeout.
 
   ```bash
   smix runner down --device <device>
-  smix runner up --device <device>
+  smix runner up --device <device> --app <bundle-id>
   ```
 
 - ``Its `/health` says it is the Android runner (`smix-android-runner`),

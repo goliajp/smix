@@ -79,7 +79,7 @@ fn a_phone_with_no_record_is_refused_by_name_and_a_simulator_is_not() {
         "does not say which team signed it",
         "Nothing was stopped",
         "smix runner down --device 00008999-000A11C0FFEE004E",
-        "smix runner up --device 00008999-000A11C0FFEE004E --team <TEAM>",
+        "smix runner up --device 00008999-000A11C0FFEE004E --app <bundle-id> --team <TEAM>",
         "--runner-bundle-prefix <PREFIX>",
     ] {
         assert!(why.contains(part), "{part:?} missing from: {why}");

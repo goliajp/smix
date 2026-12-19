@@ -75,7 +75,7 @@ async fn each_way_the_keyboard_is_not_known_has_its_own_sentence() {
         "{no_runner}"
     );
     assert!(
-        no_runner.contains("`smix runner up --device U`"),
+        no_runner.contains("`smix runner up --device U --app <bundle-id>`"),
         "{no_runner}"
     );
 

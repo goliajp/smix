@@ -56,7 +56,7 @@ impl App {
                     ),
                     hint: Some(
                         "bring the runner up again so it matches this smix: \
-                         `smix runner up --device <device>`"
+                         `smix runner up --device <device> --app <bundle-id>`"
                             .into(),
                     ),
                     ..FailureInit::caused_by(smix_driver::transport_cause(&e))

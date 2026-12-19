@@ -10,8 +10,8 @@ use crate::traits::Platform;
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
 
-const BRING_UP: &str =
-    "`smix runner down --device <device>`, then `smix runner up --device <device>`";
+const BRING_UP: &str = "`smix runner down --device <device>`, then \
+     `smix runner up --device <device> --app <bundle-id>`";
 
 /// The route `e` says the runner does not have; `None` for any other error.
 ///
@@ -228,8 +228,8 @@ mod tests {
         its server gives for a path, or a method on a path, that it does not serve.";
     const NOT_KNOWN: &str = "It may be a runner of another version than this smix 27.0.0: \
         `smix status` shows what is up, and `smix runner down --device <device>`, then \
-        `smix runner up --device <device>` brings up the one this smix ships. Or it may be the \
-        other platform's runner on this port: name the device with `--device <device>`, or pass \
+        `smix runner up --device <device> --app <bundle-id>` brings up the one this smix ships. \
+        Or it may be the other platform's runner on this port: name the device with `--device <device>`, or pass \
         `--platform ios` or `--platform android`.";
 
     /// The two runners' `/health` bodies, in the shapes their sources build.
@@ -322,7 +322,8 @@ mod tests {
                 format!(
                     "{OBSERVED} Its `/health` says it is runner 26.16.0; this smix is 27.0.0. \
                      Bring up the runner this smix ships: `smix runner down --device <device>`, \
-                     then `smix runner up --device <device>`, and run the step again."
+                     then `smix runner up --device <device> --app <bundle-id>`, and run the \
+                     step again."
                 )
             );
             checked += 1;

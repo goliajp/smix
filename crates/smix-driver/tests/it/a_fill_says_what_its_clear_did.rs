@@ -55,7 +55,7 @@ pub(crate) fn sent(r: &Runner) -> (usize, usize) {
 #[tokio::test]
 async fn a_clear_nobody_judged_leaves_the_fill_unread_whatever_the_typing_said() {
     let view = screen(vec![field(None)]);
-    let older = "bring it up again with smix runner up";
+    let older = "bring it up again with `smix runner up --device <device> --app <bundle-id>`";
     let rows = [
         (None, None, FocusNotJudged::NoPositiveWord, true),
         (

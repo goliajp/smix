@@ -120,7 +120,7 @@ fn a_touch_delivered_outside_every_readable_window_is_a_miss_not_an_old_runner()
         "a miss, not a driver error: {prompt}"
     );
     assert!(
-        !prompt.contains("runner up --force"),
+        !prompt.contains("smix runner up"),
         "not the old-runner advice: {prompt}"
     );
 }

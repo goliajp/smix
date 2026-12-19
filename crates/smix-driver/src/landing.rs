@@ -130,8 +130,8 @@ pub fn landing_outcome(
             selector: Some(selector.clone()),
             hint: Some(
                 "a runner older than the field that carries it answers this \
-                 way; `smix runner up --force` rebuilds the runner from this \
-                 smix"
+                 way; `smix runner up --device <device> --app <bundle-id> --force` \
+                 rebuilds the runner from this smix"
                     .into(),
             ),
             ..FailureInit::caused_by(smix_error::Cause::Unknown)

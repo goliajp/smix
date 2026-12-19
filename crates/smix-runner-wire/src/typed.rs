@@ -75,7 +75,8 @@ const STILL_CHANGING: &str = "still_changing";
 pub const FOCUS_NOT_JUDGED: &str = "focus_not_judged";
 const OLDER_WHY: &str = "the runner did not say what the field read: it is older than this smix";
 const OLDER_WARNING: &str = "the runner on this port is older than this smix and reads no field back: \
-                             bring it up again with smix runner up";
+                             bring it up again with `smix runner up --device <device> \
+                             --app <bundle-id>`";
 
 impl TypedRead {
     fn blank(outcome: ReadOutcome) -> Self {

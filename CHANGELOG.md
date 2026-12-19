@@ -815,8 +815,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that read found: the runner's version beside this smix's when they
   differ (``Its `/health` says it is runner 26.16.0; this smix is
   27.0.0``, and `smix runner down --device <device>`, then
-  `smix runner up --device <device>` brings up the one this smix ships); that it is the
-  Android runner being driven as an Apple device, with `--device <serial>`
+  `smix runner up --device <device> --app <bundle-id>` brings up the one
+  this smix ships); that it is the Android runner being driven as an Apple device, with `--device <serial>`
   or `--platform android` to say so; that its `/health` does not name it
   the Android runner while it is being driven as an Android device, with
   `--device <udid>` or `--platform ios` if the port is an Apple runner's;
@@ -2062,6 +2062,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A message that gives an iOS `smix runner up` to type gives it with
+  `--app`.** The command is refused without one, and the hints for a port
+  nothing answers on, a runner older than this smix, a device with no
+  runner to cycle and a Mac with several signing teams left it out, as did
+  some guides.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;
@@ -2216,7 +2221,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   host's side closes, and the runner closes its end. A simulator's runner
   is reached without the forward and was not affected. A forward started
   by smix 26 or earlier keeps leaking until it is restarted: `smix runner
-  down --device <udid>`, then `smix runner up`.
+  down --device <udid>`, then `smix runner up --device <udid> --app
+  <bundle-id>`.
 - **`waitForAnimationToEnd` on a physical iPhone or iPad failed every time
   with `capture_bgra is not available on a physical device`.** The step
   compares frames until two in a row match, and took them by surface

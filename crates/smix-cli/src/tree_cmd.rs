@@ -93,7 +93,8 @@ async fn units_per_point(
             &e,
             format!(
                 "/display: {e} — the tree's bounds are in pixels and this runner does not \
-                 say its density; `smix runner up --force` installs a runner that does"
+                 say its density; `smix runner up --device <device> --app <bundle-id> --force` \
+                 installs a runner that does"
             ),
         )),
     }

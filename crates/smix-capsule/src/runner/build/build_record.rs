@@ -79,7 +79,7 @@ fn unreadable(at: &Path, udid: &str, why: &str) -> String {
         "{} does not read as the record of how the runner on {udid} was signed ({why}). It \
          is not taken for a device with no record: a rebuild signed by a guess is refused at \
          install. Run `smix runner down --device {udid}`, which removes the record with the \
-         runner, then `smix runner up --device {udid} --team <TEAM>`, with \
+         runner, then `smix runner up --device {udid} --app <bundle-id> --team <TEAM>`, with \
          `--runner-bundle-prefix <PREFIX>` when the runner on the device was signed under one.",
         at.display()
     )
@@ -454,7 +454,7 @@ mod tests {
                 file.display().to_string(),
                 "does not read as the record of how the runner on".to_string(),
                 format!("smix runner down --device {PHONE}"),
-                format!("smix runner up --device {PHONE} --team <TEAM>"),
+                format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
                 "--runner-bundle-prefix <PREFIX>".to_string(),
             ] {
                 assert!(why.contains(&part), "{part:?} missing from: {why}");
