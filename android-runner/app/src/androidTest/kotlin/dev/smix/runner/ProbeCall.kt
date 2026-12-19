@@ -20,9 +20,13 @@ object ProbeCall {
     fun call(ctx: Context, app: String, method: String, extras: Bundle? = null): Bundle? {
         val uri = Uri.parse("content://$app.smixprobe")
         val client = ctx.contentResolver.acquireUnstableContentProviderClient(uri)
-            ?: throw IllegalArgumentException("Unknown authority $app.smixprobe")
+            ?: throw IllegalArgumentException(ProbeTreeAnswer.noProvider(app))
         return client.use { it.call(method, null, extras) }
     }
+
+    /// The tree `app`'s probe gives, or its reason for giving none.
+    fun tree(ctx: Context, app: String, extras: Bundle? = null): ProbeTree? =
+        call(ctx, app, "tree", extras)?.let { ProbeTree.of(it.getString("tree"), it.getString("error")) }
 
     /// What `app`'s probe says of itself, when `app` carries a probe
     /// that answers; null for no app, no probe, or one that refuses — what

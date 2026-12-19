@@ -47,7 +47,7 @@ internal fun SmixHttpServer.serveProbeTree(session: NanoHTTPD.IHTTPSession): Res
     val app = probeTarget(session)
     val ctx = InstrumentationRegistry.getInstrumentation().context
     val (status, roots) = ProbeTreeAnswer.answer(app) {
-        ProbeCall.call(ctx, app.orEmpty(), "tree")?.getString("tree")
+        ProbeCall.tree(ctx, app.orEmpty())
     }
     if (status != 200) {
         val refused = Response.Status.lookup(status) ?: Response.Status.INTERNAL_ERROR
