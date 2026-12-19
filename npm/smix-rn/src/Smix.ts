@@ -7,7 +7,7 @@ import { App } from './App.js'
 import { loadNodeDriver, loadNodeResolver } from './loadNodeDriver.js'
 import { SmixNotImplementedError } from './Locator.js'
 import type { NodeDriver } from './NodeDriver.js'
-import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
+import type { FillResolver, LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 
 export type AppTarget =
   | { kind: 'bundleId'; value: string }
@@ -21,8 +21,9 @@ export const appPath = (path: string): AppTarget => ({ kind: 'appPath', path })
  * its app, and returns an [App] handle. Everything defaults to the real napi
  * addon: the driver drives through it and the resolver resolves host-side
  * through it (like the Swift / Kotlin SDKs through UniFFI). Inject `driver`,
- * `resolver`, or `labelsResolver` for tests or a custom transport —
- * `smix.launchApp(bundleId('com.acme.app'))` alone is the golden path.
+ * `resolver`, `labelsResolver` or `fillResolver` for tests or a custom
+ * transport — `smix.launchApp(bundleId('com.acme.app'))` alone is the golden
+ * path. A caller who passes `resolver` and fills passes `fillResolver` too.
  */
 export const Smix = {
   async launchApp(
@@ -31,6 +32,7 @@ export const Smix = {
       driver?: NodeDriver
       resolver?: SelectorResolver
       labelsResolver?: LabelsResolver
+      fillResolver?: FillResolver
     },
   ): Promise<App> {
     if (target.kind !== 'bundleId') {
@@ -39,14 +41,16 @@ export const Smix = {
     const driver = options?.driver ?? (await loadNodeDriver())
     let resolver = options?.resolver
     let labelsResolver = options?.labelsResolver
+    let fillResolver = options?.fillResolver
     if (resolver === undefined || labelsResolver === undefined) {
       const node = await loadNodeResolver()
+      if (resolver === undefined) fillResolver = fillResolver ?? node.fillResolver
       resolver = resolver ?? node.resolver
       labelsResolver = labelsResolver ?? node.labelsResolver
     }
     const session = await driver.openSession(target.value)
     await session.launchApp()
-    return new App(target.value, driver, session, resolver, labelsResolver)
+    return new App(target.value, driver, session, resolver, labelsResolver, fillResolver)
   },
 } as const
 

@@ -112,6 +112,18 @@ export declare class SmixNodeSession {
 }
 
 /**
+ * The identifier a fill of a selector on a tree taps and fills by: the first
+ * match's, empty when that match has none; `null` when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * The `Error` carries `code`, `cause` and `hint`; with `secret` it shows
+ * neither the selector nor the screen.
+ */
+export declare function fillIdentifier(treeJson: string, selectorJson: string, secret: boolean): string | null
+
+/**
  * Resolve a selector against a tree and return the matched identifiers.
  * Index modifiers pick a single result; otherwise every match's id.
  */

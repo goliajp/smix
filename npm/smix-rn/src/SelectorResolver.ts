@@ -17,6 +17,17 @@ export type LabelsResolver = (
 ) => Promise<readonly string[]>
 
 /**
+ * Wraps `fill_identifier`: the identifier a fill taps and fills by, empty
+ * when the first match has none, `null` when nothing matches. It rejects when
+ * that identifier could send the text to another field.
+ */
+export type FillResolver = (
+  treeJson: string,
+  selectorJson: string,
+  secret: boolean,
+) => Promise<string | null>
+
+/**
  * Mock resolver for vitest unit tests. Pre-registered selectorJson →
  * id list mappings; falls back to empty list for unknown selectors.
  */
@@ -34,6 +45,10 @@ export class MockSelectorResolver {
     }
     return this.returnMap.get(selectorJson) ?? []
   }
+
+  /** The first id registered for the selector, for {@link App.fill}. */
+  fill: FillResolver = async (treeJson, selectorJson) =>
+    (await this.resolve(treeJson, selectorJson))[0] ?? null
 
   /** Register a single-hit response for the given selector JSON key. */
   registerHit(selectorJson: string, id: string): void {

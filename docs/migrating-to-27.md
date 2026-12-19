@@ -1093,9 +1093,39 @@ when the tap does not put the focus in a field at that place: name the field
 itself. Swift, Kotlin and
 TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
-the focus ends, it refuses the request. Name the text field itself: a fill
-from these SDKs that names a frame whose identifier another field carries can
-write that other field.
+the focus ends, it refuses the request.
+
+Swift, Kotlin and TypeScript `fill` also throw `ELEMENT_NOT_FOUND` before the
+tap, with nothing typed, when what the selector matched neither is a text
+field nor holds one and another element carries the same identifier. These
+fills passed in 26 and can be refused now:
+
+- A label, words or an index that match the frame of a field, when the field
+  carries the frame's identifier too, or a field in another row does. Give the
+  field an identifier that nothing else carries and fill by it.
+- A label, words or an index that match a caption or an icon, when the field
+  beside it, or what holds that field, carries the same identifier. Give the
+  field an identifier of its own and fill by it.
+- Any selector, the identifier included, when several elements carry the
+  identifier and smix reads none of them as a text field: on Android an
+  `AutoCompleteTextView` (a search box, a drop-down) that shares its
+  identifier with a caption or an icon. Give that editor an identifier of its
+  own and fill by it.
+
+A fill by the field's own identifier works as before, also when a caption or a
+frame carries it too; which element is tapped has not changed, so the fill
+still fails when that tap does not put the focus in the field. The exception
+is iOS: when a button, link, cell, tab or menu item that does not hold the
+field carries the same identifier, smix matches that element and not the
+field, and the fill is refused. Give the field an identifier of its own.
+Two rows with one label and one identifier, filled by that label without an
+index, match the frame of the first row and the field of the second, and the
+second row's field is the one written: fill by an identifier of its own.
+
+In TypeScript and Kotlin, a caller who passes a `resolver` of their own to
+`Smix.launchApp` (or, in TypeScript, to `new App`) and calls `fill` now passes
+a `fillResolver` too; without it `fill` throws and says so. In TypeScript
+`loadNodeResolver()` returns one. Nothing else needs it.
 
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose

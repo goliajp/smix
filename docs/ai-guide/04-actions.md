@@ -369,9 +369,15 @@ already have: `tapOn` it, then the scalar form.
   the tap and the typing. Swift, Kotlin and
   TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
   identifier: when the runner still sees several fields with it as the wait for
-  the focus ends, it refuses the request. Name the text field itself: a fill
-  from these SDKs that names a frame whose identifier another field carries
-  can write that other field.
+  the focus ends, it refuses the request. These SDKs' `fill` is refused before
+  the tap when what the selector matched neither is a text field nor holds one
+  and another element carries the same identifier, unless the selector matched
+  a field with that identifier too: give the field an identifier of its own and
+  fill by it. So a label, words or an index that match a caption are refused
+  where the caption shares the field's identifier, and that identifier itself
+  is not; on iOS it is refused when a button, link, cell, tab or menu item that
+  does not hold the field carries it as well, because smix then matches that
+  element and not the field.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not

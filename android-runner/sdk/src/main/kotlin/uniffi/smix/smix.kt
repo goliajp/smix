@@ -689,6 +689,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_smix_ffi_checksum_func_resolve_selector_labels(
     ): Int
+    external fun uniffi_smix_ffi_checksum_func_fill_identifier(
+    ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_cancel(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_is_cancelled(
@@ -806,6 +808,8 @@ internal object UniffiLib {
     external fun uniffi_smix_ffi_fn_func_resolve_selector_count(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_smix_ffi_fn_func_resolve_selector_labels(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_fill_identifier(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,`secret`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_smix_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -933,6 +937,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_func_resolve_selector_labels() and 0xFFFF) != 22287) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 7868) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 2759) {
@@ -3209,6 +3216,30 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         
         FfiConverterString.lower(`treeJson`),
         FfiConverterString.lower(`selectorJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The identifier a fill of `selector_json` on the screen `tree_json` taps
+         * and fills by: the first match's, empty when that match has none. `None`
+         * when nothing matches.
+         *
+         * Throws, before any request, when no match with that identifier is a text
+         * field or holds one and another element carries it too, unless two or more
+         * text fields go by it: the runner refuses that fill itself.
+         * With `secret` the failure shows neither the selector nor the screen.
+         */
+    @Throws(DriveException::class) fun `fillIdentifier`(`treeJson`: kotlin.String, `selectorJson`: kotlin.String, `secret`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(DriveException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_fill_identifier(
+    
+        
+        FfiConverterString.lower(`treeJson`),
+        FfiConverterString.lower(`selectorJson`),
+        FfiConverterBoolean.lower(`secret`),_status)
 }
     )
     }

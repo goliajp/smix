@@ -45,7 +45,7 @@ impl Rejection {
         BindingFailure::unencoded(e.to_string()).into()
     }
 
-    fn into_error(self, env: &Env) -> napi::Error {
+    pub(crate) fn into_error(self, env: &Env) -> napi::Error {
         let mut error = match env.create_error(napi::Error::from_reason(self.message)) {
             Ok(error) => error,
             Err(e) => return e,

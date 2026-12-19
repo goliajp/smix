@@ -69,6 +69,7 @@ export {
 export {
   MockLabelsResolver,
   MockSelectorResolver,
+  type FillResolver,
   type LabelsResolver,
   type SelectorResolver,
 } from './SelectorResolver.js'

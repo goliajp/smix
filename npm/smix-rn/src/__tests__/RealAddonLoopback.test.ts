@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import http from 'node:http'
 import { App } from '../App.js'
-import { loadNodeDriver } from '../loadNodeDriver.js'
+import { loadNodeDriver, loadNodeResolver } from '../loadNodeDriver.js'
 import { MockSelectorResolver } from '../SelectorResolver.js'
 import { Selector, encodeSelectorJson } from '../Selector.js'
 import { Smix, bundleId } from '../Smix.js'
@@ -164,7 +164,9 @@ describe('smix-rn drives through the real napi addon (C4)', () => {
       const driver = await loadNodeDriver(wire.port)
       const resolver = new MockSelectorResolver()
       resolver.registerHit(encodeSelectorJson(Selector.id('root')), 'root')
-      const app = await Smix.launchApp(bundleId('com.acme.app'), { driver, resolver: resolver.resolve })
+      const app = await Smix.launchApp(bundleId('com.acme.app'), {
+        driver, resolver: resolver.resolve, fillResolver: resolver.fill,
+      })
 
       const first = await app.fill(Selector.id('root'), 'held1')
       expect(field.text).toBe('held1')
@@ -234,6 +236,46 @@ describe('a fill resolved by the addon', () => {
       wire.asked.length = 0
       await app.fill(Selector.id('a'), 'hello')
       expect(wire.asked).toEqual(requests)
+    } finally {
+      await wire.close()
+    }
+  })
+  it('is refused before the tap for a frame whose identifier another row has', async () => {
+    const twoRows = screenOf(
+      element('image', 'a', 'Pears'), element('textField', '', ''), element('textField', 'a', 'Apples'),
+    )
+    const wire = await startFakeWire({ ...oneField('ios').routes, '/tree': twoRows })
+    try {
+      const driver = await loadNodeDriver(wire.port)
+      const { resolver, fillResolver } = await loadNodeResolver()
+      for (const given of [{}, { resolver, fillResolver }]) {
+        const app = await Smix.launchApp(bundleId('com.acme.app'), { driver, ...given })
+        wire.asked.length = 0
+        const refused = app.fill(Selector.label('Pears'), 'hello', { timeoutMs: 30_000 })
+        await expect(refused).rejects.toMatchObject({
+          code: 'ELEMENT_NOT_FOUND',
+          cause: 'flow',
+          hint: 'give the text field an identifier that no other element carries, and fill by that identifier',
+          message: expect.stringContaining('Nothing was tapped or typed'),
+        })
+        expect(wire.asked.map(([url]) => url)).toEqual(['/tree?hollow=@probe', '/probe/tree'])
+      }
+    } finally {
+      await wire.close()
+    }
+  })
+
+  it('needs a fillResolver beside a resolver of the caller', async () => {
+    const wire = await startFakeWire({ ...oneField('ios').routes, '/tree': captionThenField })
+    try {
+      const driver = await loadNodeDriver(wire.port)
+      const { resolver } = await loadNodeResolver()
+      const app = await Smix.launchApp(bundleId('com.acme.app'), { driver, resolver })
+      wire.asked.length = 0
+      await expect(app.fill(Selector.id('a'), 'hello')).rejects.toThrow(/Pass fillResolver to Smix\.launchApp/)
+      expect(wire.asked).toEqual([])
+      await app.tap(Selector.id('a'))
+      expect(wire.asked.at(-1)).toEqual(['/tap-by-id', '{"id":"a"}'])
     } finally {
       await wire.close()
     }

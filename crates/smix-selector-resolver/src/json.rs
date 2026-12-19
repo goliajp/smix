@@ -30,16 +30,30 @@ impl Query {
         })
     }
 
-    /// Return the selected identifier for an indexed query, or all matches.
-    pub fn identifiers(&self) -> Vec<String> {
-        let matches = if self.selector.has_index_modifier() {
+    /// The decoded tree.
+    pub fn tree(&self) -> &A11yNode {
+        &self.tree
+    }
+
+    /// The decoded selector.
+    pub fn selector(&self) -> &Selector {
+        &self.selector
+    }
+
+    /// The one element an indexed query picks, or every match.
+    pub fn matches(&self) -> Vec<&A11yNode> {
+        if self.selector.has_index_modifier() {
             resolve_selector(&self.tree, &self.selector)
                 .into_iter()
                 .collect()
         } else {
             resolve_selector_all(&self.tree, &self.selector)
-        };
-        matches
+        }
+    }
+
+    /// The identifiers of [`Query::matches`], empty for a match that has none.
+    pub fn identifiers(&self) -> Vec<String> {
+        self.matches()
             .into_iter()
             .map(|node| node.identifier.clone().unwrap_or_default())
             .collect()

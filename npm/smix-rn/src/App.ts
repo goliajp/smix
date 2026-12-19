@@ -3,7 +3,7 @@ import { ExpectationFailure } from './ExpectationFailure.js'
 import { Locator, POLL_INTERVAL_MS, SmixNotImplementedError, delay } from './Locator.js'
 import type { NodeDriver, NodeSession, TypedRead } from './NodeDriver.js'
 import { type Selector, encodeSelectorJson } from './Selector.js'
-import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
+import type { FillResolver, LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 import type { SystemPopup } from './SystemPopup.js'
 import { TARGET_LOOK_USUAL_MS } from './targetLook.js'
 
@@ -36,6 +36,12 @@ function notActedOn(selector: Selector, message: string): ExpectationFailure {
 
 const NOT_TAPPED = 'was found in the tree and the runner could not tap it'
 
+const NO_FILL_RESOLVER =
+  'fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp or to new App: the one loadNodeResolver() returns, or your own'
+
+/** The id to act by on a tree for a selector, both as JSON; `null` when nothing matches. */
+type PickId = (treeJson: string, selectorJson: string) => Promise<string | null>
+
 /**
  * A handle to a running app on the simulator / emulator.
  */
@@ -56,22 +62,23 @@ export class App {
     public readonly labelsResolver: LabelsResolver = async () => {
       throw new Error('labelsResolver not configured; pass one to Smix.launchApp or App constructor')
     },
+    /** Wraps `fill_identifier`, backing `fill` alone; without it `fill` throws. */
+    public readonly fillResolver?: FillResolver,
   ) {}
 
   // ---- act methods --------------------------------------------------
 
   /**
-   * Snapshot the tree, resolve `selector` against it, and return the first
-   * matching id. Selectors resolve to an id on this side; only the id crosses
+   * Snapshot the tree, resolve `selector` against it with `pick`, and return
+   * the id it gives. Selectors resolve to an id on this side; only the id crosses
    * the napi boundary. No match throws ELEMENT_NOT_FOUND with the visible
    * elements so the failure is AI-readable.
    */
-  private async resolveFirstOrThrow(selector: Selector): Promise<string> {
+  private async resolveFirstOrThrow(selector: Selector, pick: PickId): Promise<string> {
     const tree = await this.snapshotTree()
     const selectorJson = encodeSelectorJson(selector)
-    const ids = await this.resolver(JSON.stringify(tree), selectorJson)
-    const first = ids[0]
-    if (first === undefined) {
+    const first = await pick(JSON.stringify(tree), selectorJson)
+    if (first === null) {
       throw new ExpectationFailure({
         code: 'ELEMENT_NOT_FOUND',
         message: `no element matched selector ${selectorJson}`,
@@ -86,12 +93,12 @@ export class App {
    * Looks for `selector` again while it is not there, until a look that began
    * after `timeoutMs` still misses. Any other failure ends the look.
    */
-  private async lookForFirst(selector: Selector, timeoutMs: number): Promise<string> {
+  private async lookForFirst(selector: Selector, timeoutMs: number, pick: PickId): Promise<string> {
     const deadline = Date.now() + timeoutMs
     while (true) {
       const last = !(Date.now() < deadline) // a NaN timeout looks once
       try {
-        return await this.resolveFirstOrThrow(selector)
+        return await this.resolveFirstOrThrow(selector, pick)
       } catch (e) {
         const absent = e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
         if (!absent || last) throw e
@@ -105,7 +112,11 @@ export class App {
    * Throws when the element has no identifier or the runner did not tap it.
    */
   async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
-    const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
+    const id = await this.lookForFirst(
+      selector,
+      opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
+      async (tree, wanted) => (await this.resolver(tree, wanted))[0] ?? null,
+    )
     if (id === '') {
       throw notActedOn(
         selector,
@@ -128,8 +139,12 @@ export class App {
    *
    * The field is looked for until `timeoutMs` is over; `0` looks once. Pass
    * `reads` when the field rewrites the typed text, and `secret` to keep its
-   * contents out of failures. Name the text field itself: a fill that names a
-   * frame whose identifier another field carries can write that other field.
+   * contents out of failures.
+   *
+   * Throws an `Error` with `code` and `hint`, with nothing typed, when what it
+   * matched neither is a text field nor holds one and another element carries
+   * the same identifier, unless the selector matched a field with that
+   * identifier too.
    */
   async fill(
     selector: Selector,
@@ -142,7 +157,13 @@ export class App {
         'fill names a field. To type where the keyboard focus is, use inputText',
       )
     }
-    const id = await this.lookForFirst(selector, opts.timeoutMs ?? TARGET_LOOK_USUAL_MS)
+    const { fillResolver } = this
+    if (fillResolver === undefined) throw new Error(NO_FILL_RESOLVER)
+    const id = await this.lookForFirst(
+      selector,
+      opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
+      (tree, wanted) => fillResolver(tree, wanted, opts.secret ?? false),
+    )
     if (id === '') {
       throw notActedOn(
         selector,

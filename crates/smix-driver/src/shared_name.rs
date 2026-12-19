@@ -141,4 +141,4 @@ fn innermost_fields<'a>(n: &'a A11yNode, found: &mut Vec<&'a A11yNode>) {
 
 #[cfg(test)]
 #[path = "shared_name_tests.rs"]
-mod tests;
+pub(crate) mod tests;

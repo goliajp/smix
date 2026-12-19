@@ -1033,9 +1033,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   at that place: name the field itself. Swift, Kotlin and
   TypeScript `fill`, and their `inputText` given the id that was tapped, send
   only the identifier: when the runner still sees several fields with it as
-  the wait for the focus ends, it refuses the request; a fill from these SDKs that
-  names a frame whose identifier another field carries can write that other
-  field. Every
+  the wait for the focus ends, it refuses the request. These SDKs' `fill` is
+  refused before the tap when what the selector matched neither is a text field
+  nor holds one and another element carries the same identifier, unless the
+  selector matched a field with that identifier too: give the field an
+  identifier of its own and fill by it. A TypeScript or Kotlin caller who
+  passes a `resolver` of their own and calls `fill` passes a `fillResolver`
+  too. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow
   `inputText`, `setText` (Android only), the Rust SDK's `fill` and
   `clear`, and Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with

@@ -134,7 +134,8 @@ class MockSession(
 
 /**
  * Build an [App] directly on the mock seams. Bypasses [Smix.launchApp],
- * which constructs the UniFFI-backed FfiDriver and would crash on host.
+ * which constructs the UniFFI-backed FfiDriver and would crash on host. A
+ * fill goes by the first id [resolver] gives unless a test says otherwise.
  */
 fun mockApp(
     tree: A11yNode? = null,
@@ -142,10 +143,14 @@ fun mockApp(
     session: MockSession = MockSession(),
     resolver: SelectorResolver = MockSelectorResolver(),
     labelsResolver: LabelResolver = MockLabelsResolver(),
+    fillResolver: FillResolver? = FillResolver { tree, selector, _ ->
+        resolver.resolve(tree, selector).firstOrNull()
+    },
 ): App = App(
     bundleId = "dev.smix.fixture",
     driver = driver,
     session = session,
     resolver = resolver,
     labelsResolver = labelsResolver,
+    fillResolver = fillResolver,
 )

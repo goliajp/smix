@@ -2,7 +2,7 @@ use super::*;
 use serde_json::{Value, json};
 
 /// An element named `identifier` and `label`, both empty for none.
-fn el(role: &str, identifier: &str, label: &str, children: Vec<Value>) -> Value {
+pub(crate) fn el(role: &str, identifier: &str, label: &str, children: Vec<Value>) -> Value {
     json!({
         "rawType": role, "elementTypeRaw": 1, "role": role, "identifier": identifier,
         "label": label, "enabled": true, "selected": false, "hasFocus": false, "visible": true,
@@ -10,7 +10,7 @@ fn el(role: &str, identifier: &str, label: &str, children: Vec<Value>) -> Value 
     })
 }
 
-fn field(identifier: &str, label: &str) -> Value {
+pub(crate) fn field(identifier: &str, label: &str) -> Value {
     el("textField", identifier, label, vec![])
 }
 
@@ -27,14 +27,14 @@ fn count_of_first(children: Vec<Value>) -> Count {
     Count::of(&tree, first, name.as_ref())
 }
 
-#[test]
-fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_no_field() {
+/// Screens, and whether the name of the first element on each is shared.
+pub(crate) fn screens_by_shared_name() -> Vec<(&'static str, Vec<Value>, bool)> {
     let worded = || {
         let mut heading = el("staticText", "", "", vec![]);
         heading["text"] = "Email".into();
         heading
     };
-    let rows = [
+    vec![
         ("one field", vec![field("a", "A")], false),
         ("two fields", vec![field("a", "A"), field("a", "B")], true),
         (
@@ -103,17 +103,21 @@ fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_n
         ),
         ("words on two headings", vec![worded(), worded()], true),
         ("no name", vec![field("", ""), field("", "")], false),
-    ];
-    for (what, children, shared) in rows {
+    ]
+}
+
+#[test]
+fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_no_field() {
+    for (what, children, shared) in screens_by_shared_name() {
         assert_eq!(count_of_first(children).name_is_shared(), shared, "{what}");
     }
 }
 
-#[test]
-fn a_frame_whose_name_another_element_carries_names_no_field() {
+/// Screens, and what the name of the first element on each says of a field.
+pub(crate) fn screens_by_withheld_name() -> Vec<(&'static str, Vec<Value>, Option<NameWithheld>)> {
     let frame = || el("cell", "a", "", vec![]);
     let caption = || el("staticText", "a", "", vec![]);
-    let rows = [
+    vec![
         (
             "a frame and another row's input",
             vec![frame(), field("", ""), field("a", "")],
@@ -163,8 +167,12 @@ fn a_frame_whose_name_another_element_carries_names_no_field() {
             vec![el("cell", "", "", vec![]), field("", "")],
             None,
         ),
-    ];
-    for (what, children, withheld) in rows {
+    ]
+}
+
+#[test]
+fn a_frame_whose_name_another_element_carries_names_no_field() {
+    for (what, children, withheld) in screens_by_withheld_name() {
         assert_eq!(
             count_of_first(children).names_no_field(),
             withheld,

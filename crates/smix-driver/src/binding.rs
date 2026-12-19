@@ -17,8 +17,10 @@ use std::sync::Arc;
 use tokio::sync::OnceCell;
 
 mod fill;
+mod named;
 mod session;
 mod typed_read;
+pub use named::fill_identifier;
 pub use session::BindingSession;
 pub use typed_read::BindingTypedRead;
 

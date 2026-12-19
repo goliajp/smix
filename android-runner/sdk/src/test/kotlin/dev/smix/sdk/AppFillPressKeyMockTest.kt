@@ -192,6 +192,73 @@ class AppFillPressKeyMockTest {
     }
 
     @Test
+    fun aRefusalOfTheFillResolverEndsTheLookBeforeTheTap() = runBlocking {
+        val driver = MockDriver()
+        val session = MockSession()
+        val refusal = DriveException.Transport("refused", "ELEMENT_NOT_FOUND", "flow", null)
+        val asked = mutableListOf<Pair<String, Boolean>>()
+        val app = mockApp(driver = driver, session = session, fillResolver = { _, selector, secret ->
+            asked.add(selector to secret)
+            throw refusal
+        })
+
+        val thrown = assertThrows(DriveException.Transport::class.java) {
+            runBlocking { app.fill(usernameSelector, "alice", timeout = 30.seconds, secret = true) }
+        }
+
+        assertEquals("refused", thrown.detail)
+        assertEquals(listOf(encodeSelectorJson(usernameSelector) to true), asked)
+        assertEquals(1, driver.treeCallCount)
+        assertTrue(session.tapByIdCalls.isEmpty())
+        assertTrue(session.fillCalls.isEmpty())
+    }
+
+    @Test
+    fun jsonThatCannotBeReadIsToldAsForATap() = runBlocking {
+        val unread: () -> Nothing = { throw IllegalArgumentException("invalid tree JSON: x") }
+        val app = mockApp(resolver = { _, _ -> unread() }, fillResolver = { _, _, _ -> unread() })
+
+        val thrown = assertThrows(ExpectationFailure::class.java) {
+            runBlocking { app.fill(usernameSelector, "alice", Duration.ZERO) }
+        }
+
+        assertEquals(FailureCode.DRIVER_ERROR, thrown.code)
+        assertEquals("FFI resolveSelector raised: invalid tree JSON: x", thrown.message)
+    }
+
+    @Test
+    fun aResolverWithoutAFillResolverFailsTheFillAlone() = runBlocking {
+        val driver = MockDriver()
+        val session = MockSession()
+        val resolver = MockSelectorResolver().apply {
+            registerHit(encodeSelectorJson(usernameSelector), "a")
+        }
+        val app = mockApp(driver = driver, session = session, resolver = resolver, fillResolver = null)
+
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            runBlocking { app.fill(usernameSelector, "alice") }
+        }
+
+        assertEquals(
+            "fill: this App was given a resolver and no fillResolver. Pass fillResolver to " +
+                "Smix.launchApp: a FillResolver of your own beside your resolver, or neither to use " +
+                "the library's",
+            thrown.message,
+        )
+        assertEquals(0, driver.treeCallCount)
+        app.tap(usernameSelector)
+        app.inputText("alice")
+        assertEquals(listOf("a"), session.tapByIdCalls)
+        assertEquals(1, session.inputTextCalls.size)
+    }
+
+    @Test
+    fun theLibrarysFillResolverGoesWithTheLibrarysResolverOnly() {
+        assertSame(DefaultFfiFillResolver, fillResolverBeside(DefaultFfiResolver))
+        assertNull(fillResolverBeside(MockSelectorResolver()))
+    }
+
+    @Test
     fun inputTextNamesNoElementAndReturnsTheReading() = runBlocking {
         val matched = matchedRead(beforeChars = 5u, afterChars = 10u)
         val session = MockSession(inputTextResult = Result.success(matched))

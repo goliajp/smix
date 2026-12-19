@@ -16,6 +16,9 @@ use smix_runner_client::typed_answer::{
 };
 use smix_runner_wire::typed::FocusRefusal;
 
+mod named_no_field;
+pub(crate) use named_no_field::named_no_field;
+
 /// What the runner saw, when `e` is its not-found answer; an empty
 /// string from a runner that says only that it found nothing.
 pub(crate) fn runner_saw(e: &RunnerTransportError) -> Option<String> {

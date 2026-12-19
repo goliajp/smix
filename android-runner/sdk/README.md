@@ -163,8 +163,9 @@ deferring the class load to `.resolve()` keeps the default JNA-safe for
 JVM tests, which never invoke it.
 
 `SelectorResolver` is a `fun interface` — one method, so a lambda is a
-complete implementation. No mock types ship with the SDK; supply your
-own.
+complete implementation. A test that fills also passes a `fillResolver`,
+which gives the identifier to fill by; without it `App.fill` throws. No
+mock types ship with the SDK; supply your own.
 
 ```kotlin
 // Production path (Android instrumentation) — resolver defaults to
@@ -177,6 +178,7 @@ val app = Smix.launchApp(
     AppTarget.BundleId("com.example.MyApp"),
     resolver = { _, _ -> listOf("btn-login") },
     labelsResolver = { _, _ -> listOf("Sign In") },
+    fillResolver = { _, _, _ -> "username_field" },
 )
 ```
 

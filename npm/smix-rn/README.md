@@ -76,7 +76,8 @@ await session.close()
 
 `HttpSimRuntime` also exposes `resolver` / `labelsResolver`, which
 resolve a selector against a caller-supplied tree JSON via the runner's
-`/select/resolve` routes.
+`/select/resolve` routes. An `App` given them taps and looks; its `fill` needs
+a `fillResolver` as well, the one `loadNodeResolver()` returns.
 
 ## ExpectationFailure
 

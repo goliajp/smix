@@ -42,6 +42,27 @@ fn asking(reads: Option<String>, secret: bool) -> TypedAsk {
     }
 }
 
+/// The identifier a fill of `selector_json` on the screen `tree_json` taps
+/// and fills by: the first match's, empty when that match has none. `None`
+/// when nothing matches.
+///
+/// Throws, before any request, when no match with that identifier is a text
+/// field or holds one and another element carries it too, unless two or more
+/// text fields go by it: the runner refuses that fill itself.
+/// With `secret` the failure shows neither the selector nor the screen.
+#[uniffi::export]
+pub fn fill_identifier(
+    tree_json: String,
+    selector_json: String,
+    secret: bool,
+) -> Result<Option<String>, DriveError> {
+    Ok(smix_driver::binding::fill_identifier(
+        &tree_json,
+        &selector_json,
+        secret,
+    )?)
+}
+
 /// Cancels a call that is still in flight.
 ///
 /// Explicit, because a foreign `Task.cancel()` does not reach Rust: uniffi

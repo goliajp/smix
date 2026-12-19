@@ -10,7 +10,7 @@ function makeApp(driver = new MockNodeDriver(), resolver = new MockSelectorResol
   return {
     driver,
     resolver,
-    app: new App('bid', driver, driver.session, resolver.resolve),
+    app: new App('bid', driver, driver.session, resolver.resolve, undefined, resolver.fill),
   }
 }
 
@@ -255,6 +255,41 @@ describe('App.fill', () => {
   })
 })
 
+describe('App.fill and its fill resolver', () => {
+  const selector = Selector.label('Pears')
+  const missing =
+    'fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp or to new App: the one loadNodeResolver() returns, or your own'
+
+  it('lets its refusal through at the first look, with nothing tapped or typed', async () => {
+    const driver = new MockNodeDriver()
+    const refusal = Object.assign(new Error('refused'), { code: 'ELEMENT_NOT_FOUND' })
+    const refuse = vi.fn(async () => {
+      throw refusal
+    })
+    const resolver = new MockSelectorResolver()
+    const app = new App('bid', driver, driver.session, resolver.resolve, undefined, refuse)
+    await expect(app.fill(selector, 'hello', { timeoutMs: 30_000, secret: true })).rejects.toBe(refusal)
+    expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree'])
+    expect(refuse).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify(JSON.parse(driver.treeJson)), encodeSelectorJson(selector), true,
+    )
+    expect(resolver.calls).toEqual([])
+  })
+
+  it('says what to pass when there is none, on a fill alone', async () => {
+    const driver = new MockNodeDriver()
+    const resolver = new MockSelectorResolver()
+    resolver.registerHit(encodeSelectorJson(selector), 'a')
+    const app = new App('bid', driver, driver.session, resolver.resolve)
+    await expect(app.fill(selector, 'hello')).rejects.toThrow(new Error(missing))
+    await expect(app.fill(Selector.focused(), 'hello')).rejects.toBeInstanceOf(ExpectationFailure)
+    expect(driver.calls).toEqual([])
+    await app.tap(selector)
+    await app.inputText('hello')
+    expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree', 'tapById', 'inputText'])
+  })
+})
+
 describe('App.inputText', () => {
   it('types with no element named and returns the reading', async () => {
     const { app, driver } = makeApp()
@@ -287,7 +322,8 @@ function lateApp() {
   const driver = new LateDriver()
   const resolve = async (treeJson: string) =>
     JSON.parse(treeJson).identifier === 'late' ? ['late'] : []
-  return { driver, app: new App('bid', driver, driver.session, resolve) }
+  const fill = async (treeJson: string) => (await resolve(treeJson))[0] ?? null
+  return { driver, app: new App('bid', driver, driver.session, resolve, undefined, fill) }
 }
 
 const isNotFound = (e: unknown) => e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'

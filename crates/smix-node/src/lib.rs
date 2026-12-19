@@ -4,7 +4,9 @@
 
 mod rejection;
 mod resolve;
-pub use resolve::{resolve_selector, resolve_selector_count, resolve_selector_labels};
+pub use resolve::{
+    fill_identifier, resolve_selector, resolve_selector_count, resolve_selector_labels,
+};
 mod touch;
 mod typed_read;
 pub use typed_read::TypedRead;

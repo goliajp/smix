@@ -1974,6 +1974,26 @@ public func resolveSelectorLabels(treeJson: String, selectorJson: String)throws 
     )
 })
 }
+/**
+ * The identifier a fill of `selector_json` on the screen `tree_json` taps
+ * and fills by: the first match's, empty when that match has none. `None`
+ * when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * With `secret` the failure shows neither the selector nor the screen.
+ */
+public func fillIdentifier(treeJson: String, selectorJson: String, secret: Bool)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeDriveError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_fill_identifier(
+        FfiConverterString.lower(treeJson),
+        FfiConverterString.lower(selectorJson),
+        FfiConverterBool.lower(secret),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -1997,6 +2017,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_func_resolve_selector_labels() != 22287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_smix_ffi_checksum_func_fill_identifier() != 7868) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_canceltoken_cancel() != 2759) {

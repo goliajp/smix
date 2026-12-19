@@ -17,8 +17,18 @@ import uniffi.smix.TypedReadFfi
 
 private const val NOT_TAPPED = "was found in the tree and the runner could not tap it"
 
+private const val NO_FILL_RESOLVER =
+    "fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp: " +
+        "a FillResolver of your own beside your resolver, or neither to use the library's"
+
 /** What a field read after typing into it. */
 typealias TypedRead = TypedReadFfi
+
+/**
+ * The identifier to act by on a tree for a selector, both as JSON; null when
+ * nothing matches.
+ */
+private typealias Pick = (treeJson: String, selectorJson: String) -> String?
 
 /**
  * A handle to a running app on the emulator. All methods are suspend
@@ -34,7 +44,10 @@ class App internal constructor(
     internal val session: Session,
     internal val resolver: SelectorResolver = DefaultFfiResolver,
     internal val labelsResolver: LabelResolver = DefaultFfiLabelsResolver,
+    fillResolver: FillResolver? = null,
 ) {
+    private val fillResolver: FillResolver? = fillResolver ?: fillResolverBeside(resolver)
+
     // ---- act methods --------------------------------------------------
 
     /**
@@ -51,7 +64,7 @@ class App internal constructor(
      * the first 20 nodes from the current tree for AI agent diagnosis.
      */
     suspend fun tap(selector: Selector, timeout: Duration = TargetLook.usual) {
-        val id = lookForFirst(selector, timeout)
+        val id = lookForFirst(selector, timeout) { tree, wanted -> identifiers(tree, wanted).firstOrNull() }
         if (id.isEmpty()) {
             throw notActedOn(
                 selector,
@@ -73,9 +86,12 @@ class App internal constructor(
      *
      * The field is looked for until [timeout] is over; `Duration.ZERO` looks
      * once. Pass [reads] when the field rewrites the typed text and set
-     * [secret] to keep its contents out of failures. Name the text field
-     * itself: a fill that names a frame whose identifier another field
-     * carries can write that other field.
+     * [secret] to keep its contents out of failures.
+     *
+     * Throws `DriveException`, with nothing typed, when what it matched
+     * neither is a text field nor holds one and another element carries the
+     * same identifier, unless the selector matched a field with that
+     * identifier too.
      */
     suspend fun fill(
         selector: Selector,
@@ -87,7 +103,16 @@ class App internal constructor(
         if (selector is Selector.Focused) {
             throw notActedOn(selector, "fill names a field. To type where the keyboard focus is, use inputText")
         }
-        val id = lookForFirst(selector, timeout)
+        val named = checkNotNull(fillResolver) { NO_FILL_RESOLVER }
+        val id = lookForFirst(selector, timeout) { tree, wanted ->
+            try {
+                named.resolve(tree, wanted, secret)
+            } catch (e: Exception) {
+                // JSON it cannot read is told in the words a tap has for it
+                identifiers(tree, wanted)
+                throw e
+            }
+        }
         if (id.isEmpty()) {
             throw notActedOn(
                 selector,
@@ -96,8 +121,8 @@ class App internal constructor(
             )
         }
         if (!session.tapById(id)) {
-            val named = if (secret) "the element" else encodeSelectorJson(selector)
-            throw notActedOn(selector, "fill: $named $NOT_TAPPED; nothing was typed")
+            val said = if (secret) "the element" else encodeSelectorJson(selector)
+            throw notActedOn(selector, "fill: $said $NOT_TAPPED; nothing was typed")
         }
         return session.fill(text, tappedId = id, reads = reads, secret = secret)
     }
@@ -159,12 +184,12 @@ class App internal constructor(
      * Looks for [selector] again while it is not there, until a look that
      * began after [timeout] still misses. Any other failure ends the look.
      */
-    private suspend fun lookForFirst(selector: Selector, timeout: Duration): String {
+    private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): String {
         val deadline = TimeSource.Monotonic.markNow() + timeout
         while (true) {
             val last = deadline.hasPassedNow()
             try {
-                return resolveFirstOrThrow(selector)
+                return resolveFirstOrThrow(selector, pick)
             } catch (e: ExpectationFailure) {
                 if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
             }
@@ -172,28 +197,29 @@ class App internal constructor(
         }
     }
 
+    private fun identifiers(treeJson: String, selectorJson: String): List<String> = try {
+        resolver.resolve(treeJson, selectorJson)
+    } catch (e: Exception) {
+        throw ExpectationFailure(
+            code = FailureCode.DRIVER_ERROR,
+            message = "FFI resolveSelector raised: ${e.message}",
+            selectorJson = selectorJson,
+        )
+    }
+
     /**
      * Shared snapshot + resolve + first-match-or-throw helper used by
-     * [tap] / [fill]. Returns the matched accessibility id.
+     * [tap] / [fill]. Returns the accessibility id [pick] gives.
      *
      * `driver.tree()` returns the tree already as a JSON string in the
      * exact shape the resolver takes, so it is fed straight to the
      * resolver with no re-encode; the tree is only decoded on the miss
      * path, to populate `visibleElements`.
      */
-    internal suspend fun resolveFirstOrThrow(selector: Selector): String {
+    private suspend fun resolveFirstOrThrow(selector: Selector, pick: Pick): String {
         val treeJson = driver.tree()
         val selectorJson = encodeSelectorJson(selector)
-        val matches: List<String> = try {
-            resolver.resolve(treeJson, selectorJson)
-        } catch (e: Exception) {
-            throw ExpectationFailure(
-                code = FailureCode.DRIVER_ERROR,
-                message = "FFI resolveSelector raised: ${e.message}",
-                selectorJson = selectorJson,
-            )
-        }
-        val firstId = matches.firstOrNull()
+        val firstId = pick(treeJson, selectorJson)
         if (firstId == null) {
             val tree = decodeTree(treeJson)
             throw ExpectationFailure(
