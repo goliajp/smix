@@ -34,10 +34,9 @@ pub(crate) fn matches(line: &[String]) -> Result<ArgMatches, clap::Error> {
     crate::outcome::with_json_everywhere(Cli::command()).try_get_matches_from(line)
 }
 
-/// The port variable is a word while the line is parsed elsewhere, for long
-/// enough that a parse that does not wait reads it.
-#[test]
-fn a_line_is_not_parsed_while_a_test_has_the_port_variable_set() {
+/// What `parse` gives when it is called while the port variable is a word,
+/// for long enough that a parse that does not wait reads it.
+fn parsed_beside_a_bad_port(parse: impl FnOnce() -> Result<(), clap::Error>) -> Result<(), String> {
     let (tell, told) = std::sync::mpsc::channel();
     let setter = std::thread::spawn(move || {
         let _env = no_test_sets_a_variable();
@@ -48,11 +47,20 @@ fn a_line_is_not_parsed_while_a_test_has_the_port_variable_set() {
         unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
     });
     told.recv().expect("the variable is set");
-    let up = ["smix", "runner", "up", "--device", "sim-a"];
-    let by_cli = cli(up).map(|_| ()).map_err(|e| e.to_string());
-    let by_matches = matches(&up.map(String::from))
-        .map(|_| ())
-        .map_err(|e| e.to_string());
+    let parsed = parse().map_err(|e| e.to_string());
     setter.join().expect("the setter ended");
-    assert_eq!((by_cli, by_matches), (Ok(()), Ok(())));
+    parsed
+}
+
+// a window for each function: the first to wait for the lock outlasts the
+// window, and the other would parse with the variable gone
+#[test]
+fn a_line_is_not_parsed_while_a_test_has_the_port_variable_set() {
+    let up = ["smix", "runner", "up", "--device", "sim-a"];
+    assert_eq!(parsed_beside_a_bad_port(|| cli(up).map(|_| ())), Ok(()));
+    let line = up.map(String::from);
+    assert_eq!(
+        parsed_beside_a_bad_port(|| matches(&line).map(|_| ())),
+        Ok(())
+    );
 }
