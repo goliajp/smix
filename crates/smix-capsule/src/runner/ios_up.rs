@@ -7,8 +7,8 @@ use super::*;
 /// When `None`, uses [`resolve_runner_project`] cascade against `root`.
 ///
 /// With `opts.supervise`, after `/health` returns 200 spawn a detached
-/// `smix runner supervise` process, record its pid in state.json, and
-/// return. `runner down` cascades a SIGTERM to that pid before tearing
+/// `smix runner supervise` process, record its pid in the device's
+/// ledger, and return. `runner down` cascades a SIGTERM to that pid before tearing
 /// down xcodebuild.
 pub fn up(
     root: &Path,

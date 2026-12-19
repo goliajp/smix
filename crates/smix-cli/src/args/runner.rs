@@ -181,9 +181,11 @@ pub(crate) enum RunnerAction {
         #[arg(long)]
         device: String,
     },
-    /// Cycle the runner: down + up on the same device/port/bundle.
-    /// Preserves the per-udid derived-data directory so the warm re-up
-    /// finishes in ~3 s. Errors if the device ledger records no runner on
+    /// Restart the runner on the same device, port and bundle. A runner that
+    /// answers restarts in place and keeps its process and supervisor;
+    /// otherwise it is stopped and started again through xcodebuild, with a
+    /// new supervisor when it had one, from the derived data of the device,
+    /// in ~3 s. Errors if the device ledger records no runner on
     /// the port — use `runner up` for a cold start.
     ///
     /// iOS only, and it says so when handed anything else. It took no
