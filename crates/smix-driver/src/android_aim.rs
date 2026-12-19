@@ -12,7 +12,7 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
-use crate::shared_name::name_is_shared;
+use crate::shared_name::{Count, NameWithheld};
 
 pub(crate) type FocusRect = (f64, f64, f64, f64);
 
@@ -22,6 +22,8 @@ pub(crate) struct FieldAim {
     pub(crate) identity: Option<Tapped>,
     /// what names the element names another one too
     pub(crate) shared: bool,
+    /// it names no field either, so `identity` and `rect` are not sent
+    pub(crate) withheld: Option<NameWithheld>,
 }
 
 struct FieldGeometry {
@@ -29,7 +31,7 @@ struct FieldGeometry {
     bounds: Rect,
     child: Option<Rect>,
     identity: Option<Tapped>,
-    shared: bool,
+    count: Count,
 }
 
 impl FieldGeometry {
@@ -56,7 +58,8 @@ impl FieldGeometry {
             point,
             rect: self.rect(),
             identity: self.identity,
-            shared: self.shared,
+            shared: self.count.name_is_shared(),
+            withheld: self.count.names_no_field(),
         }
     }
 }
@@ -115,7 +118,7 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         screen: tree.bounds,
         bounds: named.bounds,
         child,
-        shared: name_is_shared(tree, named, identity.as_ref()),
+        count: Count::of(tree, named, identity.as_ref()),
         identity,
     }
 }

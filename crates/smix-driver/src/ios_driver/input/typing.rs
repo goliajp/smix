@@ -1,7 +1,7 @@
 use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
 use crate::looked::TYPED;
-use crate::shared_name::sole_field_centre;
+use crate::shared_name::{Count, NameWithheld, sole_field_centre};
 use crate::tapped_field::TappedField;
 use crate::*;
 use smix_host_coord_resolver::resolve_to_norm_coord;
@@ -103,9 +103,9 @@ impl IosDriver {
         let answer = match sent {
             Ok(Some(answer)) => answer,
             Ok(None) => return Ok(None),
-            Err(e) => return Err(self.fill_send_failure(field, e).await),
+            Err(e) => return Err(self.fill_send_failure(field, e, tapped.withheld).await),
         };
-        focus_not_taken::check(self, "fill", field, answer)
+        focus_not_taken::check(self, "fill", field, answer, tapped.withheld)
             .await
             .map(Some)
     }
@@ -114,6 +114,7 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         e: RunnerTransportError,
+        withheld: Option<NameWithheld>,
     ) -> ExpectationFailure {
         if !matches!(field.asked, Selector::Focused { .. })
             && let Some(saw) = focus_not_taken::runner_saw(&e)
@@ -121,7 +122,7 @@ impl IosDriver {
             let now = self.tree(field.include).await.ok();
             return focus_not_taken::failure(field.asked, &saw, now.as_ref(), "typed");
         }
-        self.typing_refused("fill", field, e).await
+        self.typing_refused("fill", field, e, withheld).await
     }
 
     /// The failure `e` is for a request that typed or cleared `field`.
@@ -130,8 +131,9 @@ impl IosDriver {
         verb: &str,
         field: &FieldSelection<'_>,
         e: RunnerTransportError,
+        withheld: Option<NameWithheld>,
     ) -> ExpectationFailure {
-        match focus_not_taken::older_than_a_place(verb, field.asked, e) {
+        match focus_not_taken::older_than_a_place(verb, field.asked, e, withheld) {
             Ok(older) => older,
             Err(e) => self.failed(e).await,
         }
@@ -209,9 +211,13 @@ impl IosDriver {
             .await;
         let answer = match sent {
             Ok(answer) => answer,
-            Err(e) => return Err(self.typing_refused("clear", &field, e).await),
+            Err(e) => {
+                return Err(self
+                    .typing_refused("clear", &field, e, tapped.withheld)
+                    .await);
+            }
         };
-        let answer = focus_not_taken::check(self, "clear", &field, answer).await?;
+        let answer = focus_not_taken::check(self, "clear", &field, answer, tapped.withheld).await?;
         crate::typed::cleared_of("clear", "/clear", Some(selector), answer, ask, tapped.said)
     }
 
@@ -220,7 +226,8 @@ impl IosDriver {
     /// element with no name, or whose name is another element's too, is
     /// judged by its place, and it can move when the keyboard comes up, so
     /// its place is read once more after the tap; when that reading does not
-    /// find it, the place of the tap is sent and said to be that. A warning
+    /// find it, the place of the tap is sent and said to be that. A name that
+    /// names no field and is another element's is not sent. A warning
     /// of a missed tap is masked by `text`, what will be typed, empty for a
     /// clear, and `ask`.
     async fn tap_before_typing(
@@ -232,24 +239,30 @@ impl IosDriver {
         if matches!(field.asked, Selector::Focused { .. }) {
             return Ok(TappedField::NOT_ASKED);
         }
-        let (outcome, point, shared) = self.tap_the_field(field, look_for).await?;
+        let (outcome, point, count) = self.tap_the_field(field, look_for).await?;
         crate::landing::warn_of_a_miss(&outcome, |why| crate::typed::unsaid(why, text, ask));
-        let named = outcome
-            .target
-            .as_ref()
-            .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
+        let (shared, withheld) = (count.name_is_shared(), count.names_no_field());
+        let sent = |name: Option<Tapped>| name.filter(|_| withheld.is_none());
+        let named = sent(
+            outcome
+                .target
+                .as_ref()
+                .and_then(|target| Tapped::of(&target.identifier, &target.label, None)),
+        );
         let place_tells = shared || named.is_none();
         let at = |point| match &named {
             Some(named) => named.clone().with_point(point),
             None => placed(point),
         };
         let mut tapped = TappedField::after_tap(Platform::Ios, Some(at(point))).await;
+        tapped.withheld = withheld;
         if !place_tells {
             return Ok(tapped);
         }
         match self.place_now(field, shared).await {
             Some((now, point)) if named.is_none() => {
-                tapped.identity = Some(now.unwrap_or_else(|| placed(point)).with_point(point));
+                tapped.identity =
+                    Some(sent(now).unwrap_or_else(|| placed(point)).with_point(point));
             }
             Some((_, point)) => tapped.identity = Some(at(point)),
             None => tapped.said = TappedSaid::NotFoundAgain,
@@ -281,7 +294,7 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2], bool), ExpectationFailure> {
+    ) -> Result<(ActOutcome, [f64; 2], Count), ExpectationFailure> {
         self.tap_at_aim(field.target(), field.include, look_for)
             .await
             .map_err(|e| field.say_failure(e))

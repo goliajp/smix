@@ -117,7 +117,7 @@ impl AndroidDriver {
             .told(&format!("{verb}: input_text failed"), typed)
             .await;
         let answer = answer.map_err(|e| failed(e, false))?;
-        let answer = focus_not_taken::check(self, verb, field, answer)
+        let answer = focus_not_taken::check(self, verb, field, answer, at.tapped.withheld)
             .await
             .map_err(|e| failed(e, true))?;
         let before_keys = BeforeKeys::from(&answer);
@@ -197,7 +197,7 @@ impl AndroidDriver {
         };
         match self.post_text(text, None, &how).await {
             Ok(answer) => {
-                let answer = focus_not_taken::check(self, verb, field, answer)
+                let answer = focus_not_taken::check(self, verb, field, answer, None)
                     .await
                     .map_err(|e| failed(e, true))?;
                 let answer = carried(first.as_ref(), answer);
@@ -260,7 +260,8 @@ impl AndroidDriver {
         let answer = self
             .told(&format!("{stage}: clear-first failed"), done)
             .await?;
-        let answer = focus_not_taken::check(self, stage, field, answer).await?;
+        let withheld = at.and_then(|at| at.tapped.withheld);
+        let answer = focus_not_taken::check(self, stage, field, answer, withheld).await?;
         let said = at.map_or(TappedSaid::NotAsked, |at| at.tapped.said);
         typed::cleared_of(
             stage,

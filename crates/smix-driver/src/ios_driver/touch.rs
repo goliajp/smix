@@ -1,6 +1,6 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
-use crate::shared_name::name_is_shared;
+use crate::shared_name::Count;
 use crate::*;
 use smix_runner_wire::typed::Tapped;
 
@@ -32,19 +32,19 @@ impl IosDriver {
     }
 
     /// [`Self::tap_for`], with the normalised point the touch was sent to
-    /// and whether what names the target names another element too. Warning
+    /// and who else goes by what names the target. Warning
     /// of a miss that was let through is the caller's.
     pub(crate) async fn tap_at_aim(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2], bool), ExpectationFailure> {
-        let shared = AtomicBool::new(false);
+    ) -> Result<(ActOutcome, [f64; 2], Count), ExpectationFailure> {
+        let named = Mutex::new(Count::default());
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
-            |left| self.resolve_aimed(selector, include, left, Some(&shared)),
+            |left| self.resolve_aimed(selector, include, left, Some(&named)),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -62,22 +62,22 @@ impl IosDriver {
         )
         .await?;
         let point = [aimed.0, aimed.1];
-        let shared = shared.into_inner();
+        let named = named.into_inner().expect("never poisoned");
         let outcome = self.judged(selector, aimed, &landed).await?;
-        Ok((outcome, point, shared))
+        Ok((outcome, point, named))
     }
 
     /// Where a touch aimed at `selector` goes, and the node it is aimed
     /// at — the half of a tap that double-tap and long-press share, so
     /// all three are delivered by one route and judged by one
-    /// [`landing_outcome`]. `shared`, when given, is set by the reading the
-    /// aim comes from: whether another element has the node's name.
+    /// [`landing_outcome`]. `named`, when given, is set by the reading the
+    /// aim comes from: who goes by the node's name.
     pub(super) async fn resolve_aimed(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-        shared: Option<&AtomicBool>,
+        named: Option<&Mutex<Count>>,
     ) -> Result<Aimed, ExpectationFailure> {
         let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
@@ -152,7 +152,7 @@ impl IosDriver {
                         sleep(poll::pause_after(began.elapsed())).await;
                         continue;
                     };
-                    note_shared(shared, &tree, selector);
+                    note_named(named, &tree, selector);
                     phases::mark("find", began);
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
@@ -166,7 +166,7 @@ impl IosDriver {
                             || async {
                                 let t = self.perceived_with_retry(include).await?;
                                 *read_by.lock().expect("never poisoned") = t.source;
-                                note_shared(shared, &t.root, selector);
+                                note_named(named, &t.root, selector);
                                 settle_reading(&t.root, selector, RunnerFrame::Whole)
                             },
                             1.0,
@@ -265,16 +265,16 @@ impl IosDriver {
     }
 }
 
-fn note_shared(shared: Option<&AtomicBool>, tree: &A11yNode, selector: &Selector) {
-    let Some(shared) = shared else {
+fn note_named(named: Option<&Mutex<Count>>, tree: &A11yNode, selector: &Selector) {
+    let Some(named) = named else {
         return;
     };
-    let named = resolve_selector(tree, selector).is_some_and(|node| {
+    let count = resolve_selector(tree, selector).map_or_else(Count::default, |node| {
         let name = |s: &Option<String>| s.clone().unwrap_or_default();
         let name = Tapped::of(&name(&node.identifier), &name(&node.label), None);
-        name_is_shared(tree, node, name.as_ref())
+        Count::of(tree, node, name.as_ref())
     });
-    shared.store(named, Ordering::Relaxed);
+    *named.lock().expect("never poisoned") = count;
 }
 
 /// The failure for an element the tree holds at no place a touch can go.

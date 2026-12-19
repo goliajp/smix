@@ -14,8 +14,8 @@ fn field(identifier: &str, label: &str) -> Value {
     el("textField", identifier, label, vec![])
 }
 
-/// Whether the name of the first child is shared on a screen of `children`.
-fn first_is_shared(children: Vec<Value>) -> bool {
+/// Who goes by the name of the first child on a screen of `children`.
+fn count_of_first(children: Vec<Value>) -> Count {
     let mut tree: A11yNode = serde_json::from_value(el("cell", "", "", children)).unwrap();
     tree.bounds.w = 400.0;
     let first = &tree.children[0];
@@ -24,7 +24,7 @@ fn first_is_shared(children: Vec<Value>) -> bool {
         first.label.as_deref().unwrap_or_default(),
         words_of(first.text.as_deref(), first.role, None, None),
     );
-    name_is_shared(&tree, first, name.as_ref())
+    Count::of(&tree, first, name.as_ref())
 }
 
 #[test]
@@ -105,7 +105,53 @@ fn a_name_is_shared_by_two_fields_or_by_two_elements_when_the_tapped_one_holds_n
         ("no name", vec![field("", ""), field("", "")], false),
     ];
     for (what, children, shared) in rows {
-        assert_eq!(first_is_shared(children), shared, "{what}");
+        assert_eq!(count_of_first(children).name_is_shared(), shared, "{what}");
+    }
+}
+
+#[test]
+fn a_frame_whose_name_another_element_carries_names_no_field() {
+    let frame = || el("cell", "a", "", vec![]);
+    let caption = || el("staticText", "a", "", vec![]);
+    let rows = [
+        (
+            "a frame and another row's input",
+            vec![frame(), field("", ""), field("a", "")],
+            Some(NameWithheld::FieldHasIt),
+        ),
+        (
+            "a frame and a caption",
+            vec![frame(), field("", ""), caption()],
+            Some(NameWithheld::NoFieldHasIt),
+        ),
+        ("a lone frame", vec![frame(), field("", "")], None),
+        (
+            "a field and a caption",
+            vec![field("a", ""), caption()],
+            None,
+        ),
+        (
+            "a wrapper and its field, and a caption",
+            vec![el("cell", "a", "", vec![field("a", "")]), caption()],
+            None,
+        ),
+        (
+            "a frame and two fields of the name",
+            vec![frame(), field("a", ""), field("a", "")],
+            None,
+        ),
+        (
+            "no name",
+            vec![el("cell", "", "", vec![]), field("", "")],
+            None,
+        ),
+    ];
+    for (what, children, withheld) in rows {
+        assert_eq!(
+            count_of_first(children).names_no_field(),
+            withheld,
+            "{what}"
+        );
     }
 }
 

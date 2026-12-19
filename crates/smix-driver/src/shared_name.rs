@@ -7,27 +7,60 @@
 use smix_runner_wire::typed::{Tapped, words_of};
 use smix_screen::{A11yNode, Role};
 
-/// Whether the runner may have to tell `matched`, named `name` in `tree`,
-/// from another element by place: two or more fields carry the name or lie
-/// under an element that does, a field over another field not counted; or
-/// two or more elements carry it and `matched` neither is a field nor holds
-/// one, as a frame drawn around an input that lies beside it.
-pub(crate) fn name_is_shared(tree: &A11yNode, matched: &A11yNode, name: Option<&Tapped>) -> bool {
-    let Some(name) = name else {
-        return false;
-    };
-    let mut count = Count::default();
-    count.visit(tree, name, false);
-    count.fields >= 2 || (count.carriers >= 2 && !holds_field(matched))
-}
-
-#[derive(Default)]
-struct Count {
+/// Who on a screen goes by the name of the element a fill matched.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Count {
+    /// the fields that carry the name or lie under an element that does, a
+    /// field over another field not counted
     fields: usize,
     carriers: usize,
+    matched_holds_field: bool,
+}
+
+/// Why a name is not sent: it is another element's too, and what the fill
+/// matched neither is a field nor holds one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NameWithheld {
+    /// one field goes by it
+    FieldHasIt,
+    NoFieldHasIt,
 }
 
 impl Count {
+    /// Of the elements of `tree` against `matched`, named `name` there.
+    pub(crate) fn of(tree: &A11yNode, matched: &A11yNode, name: Option<&Tapped>) -> Self {
+        let mut count = Self {
+            matched_holds_field: holds_field(matched),
+            ..Self::default()
+        };
+        if let Some(name) = name {
+            count.visit(tree, name, false);
+        }
+        count
+    }
+
+    /// Whether the runner may have to tell the matched element from another
+    /// by place: two or more fields go by the name; or two or more elements
+    /// carry it and the matched one neither is a field nor holds one, as a
+    /// frame drawn around an input that lies beside it.
+    pub(crate) fn name_is_shared(self) -> bool {
+        self.fields >= 2 || (self.carriers >= 2 && !self.matched_holds_field)
+    }
+
+    /// Whether the name says nothing of the field that was meant, and can
+    /// say it of another: the place of the tap alone is sent then. With two
+    /// fields under the name the runner goes by place itself.
+    pub(crate) fn names_no_field(self) -> Option<NameWithheld> {
+        if self.carriers < 2 || self.matched_holds_field {
+            return None;
+        }
+        match self.fields {
+            0 => Some(NameWithheld::NoFieldHasIt),
+            1 => Some(NameWithheld::FieldHasIt),
+            _ => None,
+        }
+    }
+
     /// Whether a field was found at `n` or below it.
     fn visit(&mut self, n: &A11yNode, name: &Tapped, under: bool) -> bool {
         let carries = carries(n, name);

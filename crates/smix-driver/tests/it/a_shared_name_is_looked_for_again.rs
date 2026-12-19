@@ -17,14 +17,14 @@ use crate::text_tap_fixture::{BOTH, driver, id, route};
 
 const TAP: &str = "/tap-at-norm-coord";
 
-fn label(l: &str) -> Selector {
+pub(crate) fn label(l: &str) -> Selector {
     Selector::Label {
         label: l.into(),
         modifiers: Modifiers::default(),
     }
 }
 
-async fn fill(
+pub(crate) async fn fill(
     platform: Platform,
     r: &Runner,
     selector: &Selector,
@@ -41,18 +41,18 @@ async fn fill(
         .await
 }
 
-fn after_the_tap(r: &Runner) -> Vec<(String, Value)> {
+pub(crate) fn after_the_tap(r: &Runner) -> Vec<(String, Value)> {
     let all = asked(r);
     let tap = all.iter().position(|(p, _)| p == TAP).expect("a tap");
     all[tap + 1..].to_vec()
 }
 
-fn body<'a>(requests: &'a [(String, Value)], route: &str) -> &'a Value {
+pub(crate) fn body<'a>(requests: &'a [(String, Value)], route: &str) -> &'a Value {
     assert_eq!(count(requests, route), 1, "{requests:?}");
     &requests.iter().find(|(p, _)| p == route).unwrap().1
 }
 
-fn point(x: f64, y: f64) -> Value {
+pub(crate) fn point(x: f64, y: f64) -> Value {
     json!([x / 400.0, y / 800.0])
 }
 

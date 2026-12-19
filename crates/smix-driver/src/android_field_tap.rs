@@ -29,9 +29,8 @@ impl AndroidFieldTap {
     /// since the middle of the frame can be under another field.
     pub(crate) fn after_clear(&self, cleared: Option<FocusRect>) -> Option<Self> {
         let (x, y, w, h) = cleared.filter(|_| self.shared)?;
-        let TappedField { identity, said } = &self.tapped;
         let holds = |[px, py]: [f64; 2]| (x..=x + w).contains(&px) && (y..=y + h).contains(&py);
-        let identity = identity.clone().map(|named| match named.point {
+        let identity = self.tapped.identity.clone().map(|named| match named.point {
             Some(point) if holds(point) => named,
             _ => named.with_point([x + w / 2.0, y + h / 2.0]),
         });
@@ -39,7 +38,7 @@ impl AndroidFieldTap {
             rect: (x, y, w, h),
             tapped: TappedField {
                 identity,
-                said: *said,
+                ..self.tapped
             },
             shared: true,
         })
@@ -51,7 +50,9 @@ impl AndroidDriver {
     /// another element's too, is judged by its place, and it can move when
     /// the keyboard comes up, so its place is read once more after the tap;
     /// when that reading does not find it, the place it was tapped at is kept
-    /// and said to be that.
+    /// and said to be that. Where the name names no field and is another
+    /// element's, the target is a box of no size at that place, with no name:
+    /// the element's own box can overlap the other one.
     pub(crate) async fn tap_text_field(
         &self,
         verb: &str,
@@ -65,7 +66,7 @@ impl AndroidDriver {
         let sent = self.runner().tap_at_norm_coord(nx, ny).await;
         self.told(&format!("{verb}: focus tap failed"), sent)
             .await?;
-        let shared = aim.shared;
+        let (shared, withheld) = (aim.shared, aim.withheld);
         let place_tells = shared || aim.identity.is_none();
         let now = if place_tells {
             place_now(self, field.target(), field.include).await
@@ -77,11 +78,13 @@ impl AndroidDriver {
             Some(now) => (now.point, now.rect, now.identity),
             None => (aim.point, aim.rect, None),
         };
-        let identity = aim
-            .identity
-            .or(seen)
-            .map(|named| named.with_point([point.0, point.1]));
+        let (rect, named) = match withheld {
+            Some(_) => ((point.0, point.1, 0.0, 0.0), None),
+            None => (rect, aim.identity.or(seen)),
+        };
+        let identity = named.map(|named| named.with_point([point.0, point.1]));
         let mut tapped = TappedField::after_tap(crate::Platform::Android, identity).await;
+        tapped.withheld = withheld;
         if place_tells && !found {
             tapped.said = TappedSaid::NotFoundAgain;
         }
