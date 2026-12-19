@@ -135,6 +135,15 @@ class HitChainVirtualTest {
     }
 
     @Test
+    fun a_part_drawn_outside_its_group_is_found_there() {
+        val group = drawn("group", "[0,0,40,100]", children = drawn("path-2", "[150,0,300,100]"))
+        val found = tap(chart("maybe", drawn("path-1", "[0,0,300,90]"), group))
+        assertEquals("$found", listOf("path-2", "path-1"), several(found))
+        assertTrue("$found", "path-2" in ids(found))
+        assertFalse("$found", "group" in ids(found))
+    }
+
+    @Test
     fun real_views_that_overlap_are_no_choice_of_the_view_holding_them() {
         assertEquals(emptyList<String>(), several(tap(chart("maybe", view("label", "through"), view("icon", "through")))))
     }

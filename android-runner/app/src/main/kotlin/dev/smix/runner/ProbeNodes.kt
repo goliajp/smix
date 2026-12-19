@@ -21,7 +21,8 @@ private fun node(o: JSONObject): HitChain.Node {
         bounds = HitChain.Box(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)),
         children = HitChain.nodesFromProbe(kids),
         touch = touchOf(o, view),
-        clips = view,
+        // a provider may place a part outside the group it lists it in
+        clips = view && !o.optBoolean("virtual"),
         virtual = o.optBoolean("virtual"),
     )
 }

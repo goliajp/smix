@@ -16,10 +16,12 @@ pub(super) fn told_apart(
     if verdict != ActVerdict::Confirmed {
         return verdict;
     }
+    // both were read from one tree, so a View described in the words of one of
+    // its bars is not that bar when only one of them has an identifier
     let shared = landed.several.iter().find_map(|of_one_view| {
         let hit = of_one_view
             .iter()
-            .find(|e| same_element(aimed, &hit_element(e)))?;
+            .find(|e| aimed.identifier == e.identifier && same_element(aimed, &hit_element(e)))?;
         Some((hit, of_one_view))
     });
     let Some((hit, of_one_view)) = shared else {

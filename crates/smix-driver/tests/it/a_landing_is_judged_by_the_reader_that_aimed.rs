@@ -229,6 +229,18 @@ fn a_hit_on_one_of_several_elements_a_view_draws_names_them_and_is_not_a_verdict
 }
 
 #[test]
+fn a_view_that_shares_its_label_with_an_element_it_draws_was_hit() {
+    let mut l = landed(with_field(), Some(TreeReader::Semantics));
+    let (nx, ny, mut aimed, reader) = aimed_from(TreeReader::Semantics);
+    aimed.label = "Sales".into();
+    let mut bar = drawn("", "");
+    bar.label = "Sales".into();
+    l.several = vec![vec![bar, drawn("flow-path-2", "")]];
+    let outcome = landing_outcome(&field(), (nx, ny, aimed, reader), &l).expect("hit");
+    assert_eq!(outcome.verdict, ActVerdict::Confirmed);
+}
+
+#[test]
 fn a_miss_beside_several_elements_a_view_draws_is_still_a_miss() {
     let mut l = landed(containers_only(), Some(TreeReader::Semantics));
     l.several = vec![vec![drawn("flow-path-1", ""), drawn("flow-path-2", "")]];
