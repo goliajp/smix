@@ -311,15 +311,9 @@ pub trait Driver: Send + Sync {
         include: Option<IncludeScope>,
         clear_first: bool,
     ) -> Result<crate::TypedRead, ExpectationFailure> {
-        self.fill_for(
-            selector,
-            text,
-            ask,
-            include,
-            clear_first,
-            crate::TargetLook::usual(),
-        )
-        .await
+        let look = crate::TargetLook::usual();
+        self.fill_for(selector, text, ask, include, clear_first, look)
+            .await
     }
 
     /// Fill text into a matched input, looked for for `look_for` (zero is
@@ -342,6 +336,21 @@ pub trait Driver: Send + Sync {
         look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure>;
 
+    /// Put `text` in the field at `point`, a share (0 to 1) of the screen's width and height.
+    ///
+    /// The place is tapped to give the field the focus, unless `tap` is [`crate::PlaceTap::Made`].
+    /// `entry` is the keyboard, or the text set whole, which iOS refuses before it taps.
+    /// `clear_first` empties the field before the text goes in; false adds to what it holds.
+    ///
+    /// Nothing is typed or cleared when the focused field's box does not hold the point, or no
+    /// field took the focus, and that fails. With `ask.key_events` iOS types all the same, into
+    /// whatever holds the focus, and the reading is unread. On Android the field is judged for
+    /// the clear and again for the text, so a refusal of the second leaves it emptied; with
+    /// `clear_first`, a text too long to send is refused there before the tap.
+    ///
+    /// The result is what the field read back, matched only when the runner judged the focus to
+    /// be at the place; other text fails with that reading. On iOS an empty `text` without
+    /// `clear_first` sends nothing after the tap and is unread.
     async fn fill_at(
         &self,
         point: (f64, f64),
@@ -414,19 +423,14 @@ pub trait Driver: Send + Sync {
     /// One finger pressed and held, moved, rested and lifted, in one touch.
     /// Refused by default, as [`Driver::double_tap_at_norm_coord`] is.
     async fn drag(&self, _drag: &Drag) -> Result<(), ExpectationFailure> {
-        Err(unsupported::action(
-            "drag: this driver cannot hold a touch down while it moves".into(),
-        ))
+        Err(unsupported::drag())
     }
 
     /// A mouse pointer resting over a point or leaving the app: events a
     /// desktop window's hover styles and menus answer and a touch does not.
     /// A platform with no pointer refuses by name, turning nothing into a touch.
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        Err(unsupported::action(format!(
-            "mouse {}: this driver has no mouse pointer to move",
-            mouse.kind()
-        )))
+        Err(unsupported::mouse(mouse))
     }
 
     /// Resize the desktop window of `app` (the app in front when `None`)
@@ -438,26 +442,20 @@ pub trait Driver: Send + Sync {
         _app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(unsupported::action(format!(
-            "setWindowSize {size}: this driver has no app window to resize"
-        )))
+        Err(unsupported::window_size(size))
     }
 
     /// Where the desktop window of `app` (the app in front when `None`)
     /// sits on its display, in px, its caption bar included. A platform
     /// whose apps have no window of their own refuses by name.
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(unsupported::action(
-            "window screenshot: this driver has no app window of its own".into(),
-        ))
+        Err(unsupported::window_bounds())
     }
 
     /// Press a key with modifiers held — a keyboard shortcut. A platform
     /// that cannot send one refuses by name.
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(unsupported::action(format!(
-            "pressKey {combo}: this driver sends no key combinations"
-        )))
+        Err(unsupported::key_combo(combo))
     }
 
     /// Dismiss the keyboard.
