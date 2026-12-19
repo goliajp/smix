@@ -1043,6 +1043,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`smix runner up` on iOS refuses a port that is recorded for another
+  device's runner or port forward while that process is running, also when
+  nothing answers there.** It exits 1 with `cause: host` before anything is
+  built or started, names the device, and says how to go on: another
+  `--runner-port`, or `smix runner down --device <UDID>` for the other one.
+  26.16.0 started a second runner there, and after that a command given the
+  port could stop neither. Two bring-ups started at the same moment on one port
+  no longer both stay.
+- **A port with two running runners recorded on it is refused with a command
+  for each.** The sentence names the port, the devices and their pids, and
+  `smix runner down --device <UDID>` for each in place of one general hint.
 - **A fill fails when the field settles on other text.** On iOS, 26
   `fill` exited 0 without reading the field. Android 26 failed when the
   text did not land. Both now fail when two consecutive reads agree on
@@ -2046,6 +2057,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix runner down --device` stops that device's runner also when another
+  device is recorded on the same port.** It was refused with `the ledger has 2
+  running runners on one port`, and the command that message advised was the one
+  just refused; a port forward of the other device was stopped with this one's.
+  Now the other device keeps its runner, its forward and its records, with
+  `--take-over` and `--include-unrecorded` too. The port is not asked then: the
+  result is exit 0 with `verified: false` and `after.answers: null`, and `why`
+  names the other device. `smix capsule down`, `smix cleanup`,
+  `smix lease reconcile` and the MCP tool `smix_release` stop their own device's
+  runner in the same way, and `smix_release` gives its device back where it kept
+  it. `smix runner cycle --device` on such a port cycles nothing and names both
+  ways out.
 - **In the Swift and Kotlin SDKs `tree()` and every call that names an
   element failed, whatever was on the screen.** `tap` and `fill` ended at
   once with `DRIVER_ERROR` and `invalid tree JSON: missing field rawType`;

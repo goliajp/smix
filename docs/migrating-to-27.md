@@ -531,6 +531,21 @@ message with 26's text compares its first line instead. The exit code is
 the same. On Android, the result's `runnerLeft` (new in 27) is
 `{ "device", "unread" }` when the ledger did not read after the failure.
 
+### `runner up` refuses a port another device is recorded on
+
+In 26 `smix runner up` on iOS started on a port as long as nothing answered
+there. In 27 it exits 1, with `cause: "host"` and nothing built or started, when
+the ledgers record another device's runner or port forward on the port and that
+process is still running. Give the runner another port with `--runner-port`, or
+stop the other one first with the command the message names.
+
+The error of a port with two running runners recorded on it reads differently
+too: 26 said `the ledger has 2 running runners on one port`, 27 says
+`the ledger has 2 running runners on port <N>` and names one
+`smix runner down --device <UDID>` for each. With `--device`, 27 stops that
+device's runner there, exits 0 and answers `verified: false` with
+`after.answers: null`, because the port was not asked.
+
 ### A flow that clears an app on a phone needs the phone's opt-in
 
 `smix sim uninstall` and `sim clear-data` have been refused on a physical
@@ -1534,7 +1549,12 @@ adds `..` or reads the new `trigger` field (`CycleTrigger::Health` or
 `CycleTrigger::XcodebuildLog { line }`). `ServedBy::ThisUnusable` is
 matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
 (`SessionProbe::Gone` or `SessionProbe::Silent`); `ServedBy` is no longer
-`Copy`, so a value used twice is cloned.
+`Copy`, so a value used twice is cloned. A port recorded for another device is
+`UpError::PortRecordedForAnother { port, device, what, pid, message }` when
+nothing was started and `AttemptError::PortRecordedForAnother` when the other
+was recorded during the start; `cycle_device` cycles a device's own runner and
+ends in `CycleError::PortShared` or `CycleError::DeviceNotRecorded` when it
+cannot.
 
 ## Rust errors of the Android runner bring-up
 
