@@ -2220,6 +2220,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the next `smix run` goes on with them. `App::release_device_lease` in
   `smix-sdk` keeps the records of a runner that was up before the device was
   taken in the same way.
+- **A runner that ended during a `smix run` no longer makes the next command
+  restart the simulator.** On a simulator smix had booted, the next `smix run`
+  shut it down first, and the simulator had to be booted again. The end of a run
+  now takes an iOS runner, a port forward or a supervisor whose process has
+  ended out of this machine's records, and so does `App::release_device_lease`
+  in `smix-sdk`. An ended runner stays recorded while its supervisor runs, so
+  that `smix runner down` stops that supervisor. An Android runner stays
+  recorded too, because it can go on running on the device.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger
