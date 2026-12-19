@@ -16,8 +16,7 @@ pub enum AlreadyServing {
     Recover {
         /// Why recovery is happening, in the runner's own words.
         because: String,
-        /// The record the decision was made about, so the recovery acts
-        /// on that runner rather than reading the ledger a second time.
+        /// The record the decision was made about.
         runner: Box<RunnerState>,
     },
     /// Say no, out loud, and name what resolves it.
@@ -41,6 +40,30 @@ pub enum ServedBy {
         /// What the probe of its session read: `Gone` or `Silent`.
         probe: SessionProbe,
     },
+}
+
+/// The refusal for a port that answers and no ledger records a runner on.
+pub(super) fn unrecorded_on(port: u16, unrecorded_evidence: Option<&str>) -> String {
+    // The checkout used to keep its own runner record. It is not
+    // read any more — the device ledger is the one book — but
+    // when a refusal has nothing else to go on, what it says is
+    // the best clue a reader has.
+    let cited = unrecorded_evidence
+        .map(|e| {
+            format!(
+                "\nThe checkout still holds an old runner record, which is no \
+                 longer read (the device ledger is): {e}"
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "port {port} already serves /health but the device ledger has \
+         no runner on that port — not killing blindly.{cited}\n\
+         See whose it is:\n  pgrep -fl xcodebuild\n\
+         If it should go:\n  smix runner down --runner-port {port} --include-unrecorded\n\
+         If it should stay, bring this one up elsewhere:\n  \
+         SMIX_RUNNER_PORT=<other> smix runner up …"
+    )
 }
 
 /// Decide what to do about a port that is already answering `/health`.
@@ -73,28 +96,9 @@ pub fn decide_already_serving(
             };
         }
         None => {
-            // The checkout used to keep its own runner record. It is not
-            // read any more — the device ledger is the one book — but
-            // when a refusal has nothing else to go on, what it says is
-            // the best clue a reader has.
-            let cited = unrecorded_evidence
-                .map(|e| {
-                    format!(
-                        "\nThe checkout still holds an old runner record, which is no \
-                         longer read (the device ledger is): {e}"
-                    )
-                })
-                .unwrap_or_default();
             return AlreadyServing::Refuse {
                 by: ServedBy::Unrecorded,
-                message: format!(
-                    "port {port} already serves /health but the device ledger has \
-                     no runner on that port — not killing blindly.{cited}\n\
-                     See whose it is:\n  pgrep -fl xcodebuild\n\
-                     If it should go:\n  smix runner down --runner-port {port} --include-unrecorded\n\
-                     If it should stay, bring this one up elsewhere:\n  \
-                     SMIX_RUNNER_PORT=<other> smix runner up …"
-                ),
+                message: unrecorded_on(port, unrecorded_evidence),
             };
         }
     };

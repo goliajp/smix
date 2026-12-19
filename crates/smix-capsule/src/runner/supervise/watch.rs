@@ -8,8 +8,11 @@ use super::{
     recorded_on,
 };
 use crate::left::Left;
-use crate::runner_rows::{Beside, live_on_port_except, record_this_supervisor};
+use crate::runner_rows::{
+    Beside, live_on_port_except, pid_and_start, record_this_supervisor, same_process,
+};
 use crate::runner_state::{Lookup, RecordedRunner, find_recorded};
+use crate::runner_stop::stop_guarded;
 use smix_lease::ProcIdentity;
 use smix_lease::store::LeaseDir;
 use std::path::{Path, PathBuf};
@@ -107,15 +110,36 @@ fn attach(
     Ok((runner, log))
 }
 
-fn named(proc: &ProcIdentity) -> String {
-    format!("pid {}, started {}", proc.pid, proc.started_at)
-}
-
 fn moved(st: &RunnerState, watched: u16) -> SuperviseError {
     SuperviseError::MovedPort {
         udid: st.udid.clone(),
         watched,
         recorded: st.port,
+    }
+}
+
+fn replaced(udid: &str, watched: &ProcIdentity, recorded: &ProcIdentity) -> SuperviseError {
+    SuperviseError::Replaced {
+        udid: udid.to_string(),
+        watched: pid_and_start(watched),
+        recorded: pid_and_start(recorded),
+    }
+}
+
+/// Stop the runner this supervisor started on `udid`, which no row names:
+/// no `runner down` would find it. One that has ended already is nothing.
+fn end_unrecorded(udid: &str, own: &ProcIdentity) {
+    let which = pid_and_start(own);
+    match stop_guarded(own, std::time::Duration::from_secs(30), &|| Ok(())) {
+        Ok(None) => {}
+        Ok(Some(_)) => println!(
+            "supervise: stopped the runner this supervisor started on {udid} ({which}), which \
+             is no longer the recorded one"
+        ),
+        Err(why) => eprintln!(
+            "supervise: the runner this supervisor started on {udid} ({which}) is no longer \
+             the recorded one and could not be stopped: {why}"
+        ),
     }
 }
 
@@ -184,30 +208,43 @@ impl Watched<'_> {
         }
         print_cycled_event(reason, context);
         let (leases, root, project) = (self.leases, self.root, self.runner_project);
-        let RecordedRunner { state, lease, .. } = match own {
+        let runner = match own {
             Some(own) => own,
             None => recorded_on(leases, self.port).map_err(SuperviseError::Cycle)?,
         };
-        let udid = state.udid.clone();
+        let (udid, holder) = (runner.state.udid.clone(), runner.lease.holder.clone());
         let asked_by = AskedBy::Supervisor;
-        let cycled = cycle_recorded(attempter, leases, root, state, project, None, asked_by)
+        let cycled = cycle_recorded(attempter, leases, root, runner, project, None, asked_by)
             .map_err(SuperviseError::Cycle)?;
         // a runner that recovered in place is the one watched before; whoever
         // replaced it meanwhile is seen at the next look
-        if cycled == Cycled::Restarted {
-            self.go_on_with_the_new(&udid, &lease.holder)?;
+        match cycled {
+            Cycled::InPlace => Ok(()),
+            Cycled::Restarted(started) => self.go_on_with_the_new(&udid, &holder, started.as_ref()),
         }
-        Ok(())
     }
 
     /// Watch the runner a hard restart started, as its recorded supervisor.
-    /// One taken down again by then is none to watch, and gets no row.
+    /// One taken down again by then, or recorded over, is none to watch: this
+    /// supervisor gets no row, and what it `started` is not left unrecorded.
     fn go_on_with_the_new(
         &mut self,
         udid: &str,
         holder: &ProcIdentity,
+        started: Option<&ProcIdentity>,
     ) -> Result<(), SuperviseError> {
-        let runner = self.recorded(udid)?;
+        let runner = match self.look_up(udid)? {
+            Some(runner) if started.is_some_and(|own| same_process(own, &runner.proc)) => runner,
+            other => {
+                started
+                    .into_iter()
+                    .for_each(|own| end_unrecorded(udid, own));
+                return Err(match other {
+                    Some(now) => replaced(udid, started.unwrap_or(&self.launcher), &now.proc),
+                    None => SuperviseError::DeviceNotRecorded(udid.to_string()),
+                });
+            }
+        };
         let log = crate::runner_log::runner_output(&runner.state).map_err(SuperviseError::NoLog)?;
         record_this_supervisor(self.leases, udid, holder).map_err(|why| {
             SuperviseError::Cycle(CycleError::Left {
@@ -223,9 +260,13 @@ impl Watched<'_> {
         Ok(())
     }
 
-    fn recorded(&self, udid: &str) -> Result<RecordedRunner, SuperviseError> {
+    fn look_up(&self, udid: &str) -> Result<Option<RecordedRunner>, SuperviseError> {
         find_recorded(self.leases, Lookup::Device(udid))
-            .map_err(|e| SuperviseError::RunnerUnread(e.to_string()))?
+            .map_err(|e| SuperviseError::RunnerUnread(e.to_string()))
+    }
+
+    fn recorded(&self, udid: &str) -> Result<RecordedRunner, SuperviseError> {
+        self.look_up(udid)?
             .ok_or_else(|| SuperviseError::DeviceNotRecorded(udid.to_string()))
     }
 
@@ -239,11 +280,7 @@ impl Watched<'_> {
             return Err(moved(&runner.state, port));
         }
         if (proc.pid, &proc.started_at) != (self.launcher.pid, &self.launcher.started_at) {
-            return Err(SuperviseError::Replaced {
-                udid: udid.to_string(),
-                watched: named(&self.launcher),
-                recorded: named(proc),
-            });
+            return Err(replaced(udid, &self.launcher, proc));
         }
         if let Some(other) = live_on_port_except(self.leases, port, udid).row() {
             return Err(self.shared(&Beside::Row(other.clone()), udid));

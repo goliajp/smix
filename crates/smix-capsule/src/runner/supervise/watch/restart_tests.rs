@@ -18,6 +18,7 @@ use standins::{
 };
 
 mod holder;
+mod overtaken;
 
 const SIMULATOR: &str = "0F0F0F0F-1111-2222-3333-5555AAAA0C12";
 const MARKER: &str = "** TEST INTERRUPTED **\n";
@@ -119,6 +120,8 @@ enum Goes {
     DownAgain,
     /// It comes up, and from then on this process can write no ledger.
     ThenUnwritable,
+    /// Another process starts one too and writes its rows over this one's.
+    Overtaken,
 }
 
 struct BringUp {
@@ -127,6 +130,20 @@ struct BringUp {
     /// Who held the device once the new runner was recorded.
     holder_meanwhile: Option<ProcIdentity>,
     started: Option<StandIn>,
+    /// The other's runner and supervisor, and the ledger with their rows.
+    theirs: Option<([StandIn; 2], Lease)>,
+}
+
+impl BringUp {
+    fn that(goes: Goes) -> Self {
+        BringUp {
+            goes,
+            sidecars_asked_for: Vec::new(),
+            holder_meanwhile: None,
+            started: None,
+            theirs: None,
+        }
+    }
 }
 
 impl BringUpAttempter for BringUp {
@@ -150,6 +167,7 @@ impl BringUpAttempter for BringUp {
             return Err(AttemptError::Ledger("a made-up failure".into()));
         }
         let started = StandIn::called("xcodebuild-new");
+        let runner = started.proc.clone();
         add_resource(ledger, udid, runner_row(port, &started.proc, "new.log"))
             .expect("record the new runner");
         self.started = Some(started);
@@ -163,9 +181,14 @@ impl BringUpAttempter for BringUp {
             Goes::ThenUnwritable => {
                 std::fs::create_dir(next_write(ledger)).expect("take the place of the next write");
             }
+            Goes::Overtaken => {
+                let theirs = overtaken::theirs();
+                let procs = [theirs[0].proc.clone(), theirs[1].proc.clone()];
+                self.theirs = Some((theirs, overtaken::their_rows(ledger, port, &procs)));
+            }
             Goes::Well | Goes::Wrong => {}
         }
-        Ok(Attempt::Up)
+        Ok(Attempt::Up { runner })
     }
 }
 
@@ -222,6 +245,11 @@ impl Machine {
             .expect("the boot row stays")
     }
 
+    fn runner(&self) -> Option<ProcIdentity> {
+        let recorded = find_recorded(&self.leases, Lookup::Device(SIMULATOR));
+        recorded.expect("the ledger reads").map(|r| r.proc)
+    }
+
     fn supervisors(&self) -> Vec<ProcIdentity> {
         let lease = self.lease();
         let rows = lease.known_resources().filter_map(|r| match r {
@@ -253,12 +281,7 @@ impl Machine {
             launcher: runner.proc,
             log,
         };
-        let mut bring_up = BringUp {
-            goes,
-            sidecars_asked_for: Vec::new(),
-            holder_meanwhile: None,
-            started: None,
-        };
+        let mut bring_up = BringUp::that(goes);
         let mut state = Supervisor::default();
         let ended = watched.poll(&mut state, &mut bring_up);
         if ended.is_ok() {
@@ -338,12 +361,7 @@ fn a_command_s_cycle_ends_the_recorded_sidecar_and_asks_for_a_new_one() {
             let sidecar = StandIn::called("smix-supervise-recorded");
             let m = Machine::hard(Some(&sidecar.proc));
             let root = std::env::current_dir().expect("cwd");
-            let mut bring_up = BringUp {
-                goes: Goes::Well,
-                sidecars_asked_for: Vec::new(),
-                holder_meanwhile: None,
-                started: None,
-            };
+            let mut bring_up = BringUp::that(Goes::Well);
             cycle_with(&mut bring_up, &m.leases, &root, m.port, None).expect("it was cycled");
             assert_eq!(bring_up.sidecars_asked_for, [true]);
             assert!(!sidecar.runs(), "the recorded sidecar still runs");
@@ -400,10 +418,12 @@ fn a_restart_that_leaves_no_runner_ends_the_supervisor_and_records_none() {
             ] {
                 for which in [0, 1] {
                     let m = Machine::hard(Some(&this_process()));
-                    let (ended, _, _) = m.interrupted(m.lookups()[which], goes);
+                    let (ended, bring_up, _) = m.interrupted(m.lookups()[which], goes);
                     let said = ended.expect_err("no runner is left to watch").to_string();
                     assert!(said.contains(sentence), "{said}");
                     assert_eq!(m.supervisors(), [], "{said}");
+                    let unrecorded = bring_up.started.iter().any(StandIn::runs);
+                    assert!(!unrecorded, "what it started runs on, recorded nowhere");
                     checked += 1;
                 }
             }

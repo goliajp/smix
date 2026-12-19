@@ -66,7 +66,7 @@ fn the_bring_up() {
         },
     );
     match result {
-        Ok(()) => println!("bring-up ended: up"),
+        Ok(_) => println!("bring-up ended: up"),
         Err(why) => println!("bring-up error: {why}"),
     }
 }

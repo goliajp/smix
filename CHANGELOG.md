@@ -250,7 +250,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   return `UpError`, `cycle` and `cycle_with` return `CycleError`,
   `supervise` returns `SuperviseError`, `resolve_runner_project` returns
   `ProjectMissing`, and `BringUpAttempter::attempt` returns `AttemptError`
-  (an implementation of the trait changes its signature).
+  (an implementation of the trait changes its signature). `Attempt::Up` has a
+  field `runner: ProcIdentity`, the `xcodebuild` the attempt started;
+  `up_on_with` gives it back, and `None` when it started none.
   `AlreadyServing::Refuse` has a new field `by: ServedBy` (`Another`,
   `Unrecorded`, `ThisUnusable`). In `smix_capsule::bring_up`,
   `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
@@ -2308,6 +2310,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the next `smix run` goes on with them. `App::release_device_lease` in
   `smix-sdk` keeps the records of a runner that was up before the device was
   taken in the same way.
+- **An iOS runner that ended while a run held its simulator no longer makes the
+  next command restart that simulator.** A `smix run` that has a device
+  (`--device`, or the project's default one) and `App::release_device_lease` in
+  `smix-sdk` left the ended runner recorded, and the next command that took the
+  device shut down a simulator smix had booted. They now drop it. A runner and a
+  supervisor that were both recorded before stay recorded while either of them
+  runs, and an Android runner always does; when that runner has ended, the next
+  command that takes the device still shuts down a device smix booted.
+- **A restart no longer stops a runner that another command started on the same
+  simulator or phone before the restart had stopped the old one, and a failed
+  `runner up` no longer drops the record of another command's runner.** `smix
+  runner cycle`, `smix runner up --force` and a supervisor could stop that one,
+  and `smix runner down` did not find one whose record was dropped. A restart
+  that finds another runner recorded in place of the one it has to stop now
+  leaves it alone, starts nothing, names its process and exits 1. A supervisor
+  whose new runner is not the recorded one any more stops the one it started,
+  and ends.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
   --device the device behind port <port>`. It now gives the id of the ledger

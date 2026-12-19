@@ -70,7 +70,7 @@ pub(super) fn unless_up(
         return attempt;
     };
     match attempt {
-        Ok(Attempt::Up) => Ok(Attempt::Up),
+        Ok(up @ Attempt::Up { .. }) => Ok(up),
         Ok(timed_out @ Attempt::TimedOut { .. }) => {
             let said = started
                 .stop(ledger, udid)

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::holder_gate::{ios_forward_holder, ios_forward_of, ios_recorded_for};
-use crate::runner_rows::{Beside, live_on_port_except};
+use crate::runner_rows::{Beside, another_process, live_on_port_except, pid_and_start};
 use crate::shutdown_gate::StoppedByMe;
 use smix_lease::store::LeaseDir;
 
@@ -13,6 +13,11 @@ pub(crate) enum Named<'a> {
     Port(u16),
     /// The runner this device's own ledger records.
     Device(&'a str),
+    /// That runner, as long as it is still this process.
+    Launcher {
+        udid: &'a str,
+        launcher: &'a ProcIdentity,
+    },
     /// What answers on the port, for a device whose ledger has no row there.
     /// Another device's row on that port, of a live process or a dead one,
     /// is not this teardown's.
@@ -107,20 +112,32 @@ pub(super) fn rows_of(
                 forwards: Vec::new(),
             });
         }
-        Named::Device(udid) => udid,
+        Named::Device(udid) | Named::Launcher { udid, .. } => udid,
     };
     if let Some(recorded) = ios_recorded_for(leases, udid)? {
+        if let Named::Launcher { launcher, .. } = named
+            && another_process(launcher, &recorded.proc)
+        {
+            let why = replaced(udid, launcher, &recorded.proc);
+            return Err(DownError::refused(Some(udid), why));
+        }
         return Ok(Rows {
             port: recorded.state.port,
             recorded: Some(recorded),
             forwards: Vec::new(),
         });
     }
-    let Some((port, forward)) = ios_forward_of(leases, udid)? else {
+    // a forward with no runner can be another bring-up's, still on its way
+    let (what, forward) = if matches!(named, Named::Launcher { .. }) {
+        ("a runner", None)
+    } else {
+        ("a runner or a port forward", ios_forward_of(leases, udid)?)
+    };
+    let Some((port, forward)) = forward else {
         return Err(DownError::refused(
             Some(udid),
             format!(
-                "the ledger no longer records a runner or a port forward for {udid} — nothing \
+                "the ledger no longer records {what} for {udid} — nothing \
                  was stopped. `smix status` shows which runners are up."
             ),
         ));
@@ -135,13 +152,25 @@ pub(super) fn rows_of(
     })
 }
 
+/// The refusal to stop `meant` where `udid`'s ledger names `recorded`.
+pub(super) fn replaced(udid: &str, meant: &ProcIdentity, recorded: &ProcIdentity) -> String {
+    format!(
+        "the runner recorded for {udid} is another process by now ({}) than the one this \
+         teardown is about ({}), so it was left as it is. `smix runner cycle --device {udid}` \
+         restarts the one there now, and `smix runner down --device {udid}` stops it, unless \
+         another run holds it.",
+        pid_and_start(recorded),
+        pid_and_start(meant)
+    )
+}
+
 /// The other device on the port of a teardown that named its own. The port
 /// cannot say then whether this one closed, and what answers there is not
 /// this teardown's to ask or end.
 pub(super) fn beside(leases: &LeaseDir, named: Named<'_>, port: u16) -> Option<Beside> {
     match named {
         Named::Port(_) => None,
-        Named::Device(udid) | Named::Unrecorded { udid, .. } => {
+        Named::Device(udid) | Named::Launcher { udid, .. } | Named::Unrecorded { udid, .. } => {
             live_on_port_except(leases, port, udid).first()
         }
     }

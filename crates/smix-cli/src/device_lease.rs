@@ -208,4 +208,35 @@ mod tests {
             lease.resources
         );
     }
+
+    // red when the end of a run leaves the row of a runner that ended in it
+    #[test]
+    fn a_runner_that_ended_during_a_run_is_not_the_next_ones_to_clean_up() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        let mut child = std::process::Command::new("sleep")
+            .arg("600")
+            .spawn()
+            .expect("a stand-in for the runner");
+        let up = smix_lease::holder::identify_checked(child.id())
+            .expect("the process table answers")
+            .expect("it was just started");
+        store::record_boot(&leases, "UDID-RUN", true).expect("smix booted it");
+        store::add_resource(&leases, "UDID-RUN", runner(up)).expect("up before the run");
+        store::set_holder(&leases, "UDID-RUN", gone("smix runner up")).expect("its holder");
+
+        let run = take(&leases);
+        assert_eq!(run.inherited.len(), 1);
+        child.kill().expect("end this test's own child");
+        child.wait().expect("reap it");
+        drop(run);
+
+        let lease = store::read(&leases, "UDID-RUN")
+            .expect("read")
+            .expect("kept");
+        let booted = [Resource::Booted { by_us: true }];
+        assert!(lease.known_resources().eq(&booted), "{:?}", lease.resources);
+        store::set_holder(&leases, "UDID-RUN", gone("smix run")).expect("the run ended");
+        assert!(take(&leases).inherited.is_empty());
+    }
 }

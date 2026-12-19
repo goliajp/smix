@@ -1,5 +1,4 @@
 use super::*;
-use std::mem::discriminant;
 
 /// Record a resource against a device, creating the ledger if this is
 /// the first thing opened on it.
@@ -116,11 +115,7 @@ pub fn drop_reverse(dir: &LeaseDir, device_id: &str, device_port: u16) -> Result
         return Ok(());
     };
     lease.resources.retain(|row| !names_route(row, device_port));
-    if worth_keeping(&lease) {
-        write(dir, &lease)
-    } else {
-        remove(dir, device_id)
-    }
+    write_or_remove(dir, device_id, &lease)
 }
 
 /// Is this row the route the device dials on `device_port`?
@@ -179,6 +174,19 @@ fn worth_keeping(lease: &Lease) -> bool {
     })
 }
 
+/// Write the ledger back, or remove it once nothing worth keeping is left.
+pub(super) fn write_or_remove(
+    dir: &LeaseDir,
+    device_id: &str,
+    lease: &Lease,
+) -> Result<(), LeaseError> {
+    if worth_keeping(lease) {
+        write(dir, lease)
+    } else {
+        remove(dir, device_id)
+    }
+}
+
 /// Forget every resource of one kind, and the ledger itself once nothing
 /// worth tearing down is left.
 pub fn drop_resource_kind(
@@ -216,11 +224,7 @@ pub fn retain_resources_if(
         return Ok(false);
     }
     lease.resources.retain(|row| row.known().is_none_or(&keep));
-    if worth_keeping(&lease) {
-        write(dir, &lease)
-    } else {
-        remove(dir, device_id)
-    }?;
+    write_or_remove(dir, device_id, &lease)?;
     Ok(true)
 }
 
@@ -233,31 +237,6 @@ pub fn retain_resources_if(
 /// somebody else's device — and from leaving its own running.
 pub fn drop_process_rows(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
     retain_resources(dir, device_id, |r| !crate::is_process_backed(r))
-}
-
-/// Drop the process rows this holder opened, keeping the ones it
-/// inherited.
-///
-/// [`drop_process_rows`] predates adoption, when a freshly acquired
-/// lease was always empty and every process row was therefore the
-/// holder's own. An adopter's lease starts with the previous session's
-/// services in it — a runner, its forwarder — and dropping those rows on
-/// release erased the ledger's memory of processes that were still
-/// running. The forwarder that nothing could find again was exactly
-/// this: alive, serving, and written down nowhere.
-///
-/// A service inherited and since replaced by another of its kind is kept as
-/// the one now recorded; any other kind only as the very row in `keep`.
-pub fn drop_process_rows_except(
-    dir: &LeaseDir,
-    device_id: &str,
-    keep: &[Resource],
-) -> Result<(), LeaseError> {
-    retain_resources(dir, device_id, |r| {
-        // a supervisor that restarts its runner under this lease writes new rows
-        let replaced = |k| crate::is_service(r) && discriminant(k) == discriminant(r);
-        !crate::is_process_backed(r) || keep.iter().any(|k| k == r || replaced(k))
-    })
 }
 
 /// Point the ledger's holder at a different process.

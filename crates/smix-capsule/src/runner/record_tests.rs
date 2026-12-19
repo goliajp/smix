@@ -33,9 +33,10 @@ fn a_recorded_runner_reads_back_with_its_bundle_and_log() {
 
 /// The two ways a runner's row is dropped: by the bring-up that did not
 /// finish, and by the teardown.
-const FORGETS: [fn(&smix_lease::store::LeaseDir, &str); 2] = [forget_runner_row, |leases, udid| {
-    forget_runner_lease(leases, &recorded(leases, udid)).expect("forget");
-}];
+const FORGETS: [fn(&smix_lease::store::LeaseDir, &str); 2] = [
+    |leases, udid| forget_runner_row(leases, udid, &recorded(leases, udid).proc),
+    |leases, udid| forget_runner_lease(leases, &recorded(leases, udid)).expect("forget"),
+];
 
 fn recorded(
     leases: &smix_lease::store::LeaseDir,
@@ -133,4 +134,97 @@ fn a_teardown_returns_the_build_record_it_could_not_drop() {
     assert!(why.contains(&file.display().to_string()), "{why}");
     assert!(why.contains(PHONE), "{why}");
     assert!(file.symlink_metadata().is_ok(), "the record is gone");
+}
+
+#[test]
+fn a_runner_whose_row_cannot_be_written_leaves_no_build_record() {
+    const PHONE: &str = "00008999-000A11C0FFEE003E";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+    // where this process writes the ledger before it is moved into place
+    let next = format!(".{PHONE}.{}.tmp", std::process::id());
+    std::fs::create_dir_all(leases.path().join(next)).expect("take the place of the next write");
+    let why = record_runner_lease(
+        &leases,
+        PHONE,
+        22095,
+        std::process::id(),
+        None,
+        Path::new("/tmp/runner-22095.log"),
+        RunnerTarget::Physical {
+            team: "ZZTEAM0002",
+            bundle_prefix: None,
+        },
+    )
+    .expect_err("the ledger cannot be written");
+    assert!(!why.contains("still there"), "{why}");
+    let builds = dir.path().join("runner-builds");
+    assert!(builds.is_dir(), "no build record was written: {why}");
+    assert_eq!(build_record::read(&leases, PHONE), Ok(None));
+}
+
+// red when the row is told apart by its kind or its pid alone
+#[test]
+fn a_bring_up_takes_back_no_row_that_cannot_be_told_to_be_its_own() {
+    use smix_lease::ProcIdentity;
+    const PHONE: &str = "00008999-000A11C0FFEE004E";
+    let at = |pid, started_at: &str| ProcIdentity {
+        pid,
+        started_at: started_at.into(),
+        cmd: "xcodebuild test".into(),
+    };
+    let then = "Sun Dec 20 10:00:00 2026";
+    let later = "Sun Dec 20 10:00:07 2026";
+    for (recorded, started, goes) in [
+        (at(4242, then), at(4242, then), true),
+        (at(4343, then), at(4242, then), false),
+        (at(4242, later), at(4242, then), false),
+        (at(4242, ""), at(4242, then), false),
+        (at(4242, ""), at(4242, ""), false),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+        let signed = build_record::Signed {
+            team: "ZZTEAM0002".into(),
+            bundle_prefix: None,
+        };
+        build_record::write_for(&leases, PHONE, &signed, &recorded).expect("its build");
+        let row = smix_lease::Resource::Runner {
+            port: 22095,
+            proc: recorded.clone(),
+            bundle: None,
+            log: None,
+        };
+        smix_lease::store::add_resource(&leases, PHONE, row).expect("its row");
+        crate::runner_rows::take_back_runner_row(&leases, PHONE, &started).expect("asked");
+        let lease = smix_lease::store::read(&leases, PHONE).expect("the ledger reads");
+        let build = build_record::read(&leases, PHONE).expect("the record reads");
+        assert_eq!(
+            (lease.is_none(), build.is_none()),
+            (goes, goes),
+            "{recorded:?} for {started:?}"
+        );
+    }
+}
+
+#[test]
+fn a_bring_up_whose_row_is_gone_already_still_takes_its_build_record() {
+    const PHONE: &str = "00008999-000A11C0FFEE006E";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(dir.path().join("leases"));
+    let mine = |pid| smix_lease::ProcIdentity {
+        pid,
+        started_at: "Sun Dec 20 10:00:00 2026".into(),
+        cmd: "xcodebuild test".into(),
+    };
+    let signed = build_record::Signed {
+        team: "ZZTEAM0002".into(),
+        bundle_prefix: None,
+    };
+    for (of, goes) in [(4242, true), (4343, false)] {
+        build_record::write_for(&leases, PHONE, &signed, &mine(of)).expect("a build");
+        crate::runner_rows::take_back_runner_row(&leases, PHONE, &mine(4242)).expect("asked");
+        let build = build_record::read(&leases, PHONE).expect("the record reads");
+        assert_eq!(build.is_none(), goes, "the build of {of}");
+    }
 }

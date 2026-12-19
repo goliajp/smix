@@ -1,4 +1,5 @@
 use super::*;
+use smix_lease::ProcIdentity;
 
 mod attempt_error;
 mod forwarder;
@@ -80,7 +81,7 @@ fn one_bring_up(
     attach_without_relaunch: bool,
     timeout_secs: u64,
 ) -> Result<Attempt, AttemptError> {
-    let (mut child, pid, log, is_cold) = spawn_xcodebuild(
+    let (mut child, proc, log, is_cold) = spawn_xcodebuild(
         ledger,
         root,
         udid,
@@ -118,7 +119,7 @@ fn one_bring_up(
             last_heartbeat = std::time::Instant::now();
         }
         if let Ok(Some(status)) = child.try_wait() {
-            forget_runner_row(ledger, udid);
+            forget_runner_row(ledger, udid, &proc);
             return Err(AttemptError::exited(&log, status, udid, target, || {
                 bundle
                     .zip(crate::launch_crash::reports_dir())
@@ -143,14 +144,14 @@ fn one_bring_up(
                 }
             };
         if ready {
-            return confirm_ready(ledger, root, udid, port, pid, runner_project, supervise);
+            return confirm_ready(ledger, root, udid, port, proc, runner_project, supervise);
         }
         if deadline.passed_by(look) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    stop_unhealthy(ledger, udid, port, &mut child, timeout_secs)?;
+    stop_unhealthy(ledger, udid, port, &mut child, &proc, timeout_secs)?;
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
@@ -178,7 +179,7 @@ fn spawn_xcodebuild(
     record_enabled: bool,
     attach_without_relaunch: bool,
     timeout_secs: u64,
-) -> Result<(std::process::Child, u32, PathBuf, bool), AttemptError> {
+) -> Result<(std::process::Child, ProcIdentity, PathBuf, bool), AttemptError> {
     let project = resolve_runner_project(root, runner_project)?;
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(AttemptError::RunnerDir)?;
@@ -209,7 +210,7 @@ fn spawn_xcodebuild(
     let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 
-    recorded::record(ledger, udid, port, &mut child, bundle, &log, target)?;
+    let proc = recorded::record(ledger, udid, port, &mut child, bundle, &log, target)?;
 
     // Detect cold vs warm rebuild by inspecting whether the per-udid
     // derived-data dir is already populated. Cold rebuilds after a
@@ -239,7 +240,7 @@ fn spawn_xcodebuild(
             log.display()
         );
     }
-    Ok((child, pid, log, is_cold))
+    Ok((child, proc, log, is_cold))
 }
 
 fn confirm_ready(
@@ -247,7 +248,7 @@ fn confirm_ready(
     root: &Path,
     udid: &str,
     port: u16,
-    pid: u32,
+    runner: ProcIdentity,
     runner_project: Option<&Path>,
     supervise: bool,
 ) -> Result<Attempt, AttemptError> {
@@ -291,8 +292,9 @@ fn confirm_ready(
                 wire_reported = true;
             }
             None => {
-                crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
-                forget_runner_row(ledger, udid);
+                crate::runner_stop::stop_recorded(udid, port, runner.pid)
+                    .map_err(AttemptError::Stop)?;
+                forget_runner_row(ledger, udid, &runner);
                 return Err(AttemptError::NoCommonWire {
                     ours: smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
                     theirs,
@@ -307,8 +309,9 @@ fn confirm_ready(
             }
         }
         Some(v) => {
-            crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
-            forget_runner_row(ledger, udid);
+            crate::runner_stop::stop_recorded(udid, port, runner.pid)
+                .map_err(AttemptError::Stop)?;
+            forget_runner_row(ledger, udid, &runner);
             return Err(AttemptError::VersionMismatch {
                 cli: cli_version,
                 runner: v,
@@ -360,7 +363,7 @@ fn confirm_ready(
             }
         }
     }
-    Ok(Attempt::Up)
+    Ok(Attempt::Up { runner })
 }
 
 /// Stop a runner that never became healthy, then drop its row. Gone
@@ -371,12 +374,13 @@ fn stop_unhealthy(
     udid: &str,
     port: u16,
     child: &mut std::process::Child,
+    proc: &ProcIdentity,
     timeout_secs: u64,
 ) -> Result<(), AttemptError> {
     let pid = child.id();
     crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
     let reaped = child.try_wait();
-    forget_runner_row(ledger, udid);
+    forget_runner_row(ledger, udid, proc);
     reaped.map(drop).map_err(|error| AttemptError::NotReaped {
         pid,
         timeout_secs,
