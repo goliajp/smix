@@ -1,8 +1,9 @@
-//! Whether what names the field a fill tapped names another element too.
+//! Whether what names the field a fill tapped names another field too, or
+//! names no field and another element.
 //!
 //! The runner then goes by the place of the tap, and the place a driver
 //! aimed at is from before the keyboard came up, so the field is looked for
-//! once more. Nothing here accepts, refuses or words anything.
+//! once more. A field that shares its name with a caption alone keeps it. Nothing here accepts, refuses or words anything.
 
 use smix_runner_wire::typed::{Tapped, words_of};
 use smix_screen::{A11yNode, Role};

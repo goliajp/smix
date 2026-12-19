@@ -146,7 +146,9 @@ TypeScript `fill`, and their `inputText` given the id that was tapped, send only
 identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request. A
 fill refused because the focused field does not hold that place, or the
-request sent none, says `that name does not identify a single target`. On Android a fill fails with this code whether
+request sent none, says `that name does not identify a single target`; one
+whose request left the name out, because what matched is no field, says
+`smix does not read what matched as a field`. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
 through, the failure says what it did to the field. On iOS
 `--force-key-events` sends the keys anyway: the result is then not

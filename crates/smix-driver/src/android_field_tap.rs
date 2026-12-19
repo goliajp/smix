@@ -46,8 +46,9 @@ impl AndroidFieldTap {
 }
 
 impl AndroidDriver {
-    /// Tap `field` for focus. An element with no name, or whose name is
-    /// another element's too, is judged by its place, and it can move when
+    /// Tap `field` for focus. An element with no name, whose name another
+    /// field has too, or that is no field and has another element's name, is
+    /// judged by its place, and it can move when
     /// the keyboard comes up, so its place is read once more after the tap;
     /// when that reading does not find it, the place it was tapped at is kept
     /// and said to be that. Where the name, that reading's for an element

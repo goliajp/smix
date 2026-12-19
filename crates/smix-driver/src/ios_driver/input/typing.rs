@@ -223,8 +223,8 @@ impl IosDriver {
 
     /// Tap the field for focus and say what the request names as its
     /// target: what names the element, and where the touch went. An
-    /// element with no name, or whose name is another element's too, is
-    /// judged by its place, and it can move when the keyboard comes up, so
+    /// element with no name, whose name another field has too, or that is no
+    /// field and has another element's name, is judged by its place, and it can move when the keyboard comes up, so
     /// its place is read once more after the tap; when that reading does not
     /// find it, the place of the tap is sent and said to be that. A name that
     /// names no field and is another element's, in either reading, is not
