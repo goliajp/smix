@@ -2484,14 +2484,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`Stayed`) and the sentence `and_did_not_stay` are new and public.
 
 - **A read-back of a change the device finishes a moment later reads
-  until it is so, for up to 3 s.** `system-popup-action` listed the popups
+  until it is so, for up to 3 s** (not `sim terminate --signal`, which looks
+  for up to 15 s and then fails). `system-popup-action` listed the popups
   once after the press, read the popup it had pressed still in the list
   and answered `verified: false` about a popup that then left. It, `sim
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
   down` on Android, `sim settings` and `fill` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
-  last read, and `why` says `after looking for 3 s` (`sim terminate --signal`
-  looks for up to 15 s and fails the command instead). The same holds of
+  last read, and `why` says `after looking for 3 s`. The same holds of
   the MCP tools `smix_stop_app` (which said it read the list once) and
   `smix_fill`, of what an app reads after `sim accessibility` changed
   a switch, and of the orientation the iOS runner reads after `sim
