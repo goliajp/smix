@@ -41,6 +41,9 @@ object HitChain {
     /// sheet's panel sits below the container that holds it — a reader that
     /// stopped at the container's edge found only the scrim, and called a
     /// press of the sheet's button a miss.
+    ///
+    /// `virtual` is an element its parent View draws itself: no View stands
+    /// behind it, and the parent's own code decides what a touch on it does.
     data class Node(
         val id: String,
         val label: String,
@@ -49,6 +52,7 @@ object HitChain {
         val drawingOrder: Int = 0,
         val touch: Touch = Touch.TAKES,
         val clips: Boolean = true,
+        val virtual: Boolean = false,
     )
 
     /// `pkg` and `application` say whose window it is, so the probe's tree
@@ -76,7 +80,16 @@ object HitChain {
     /// not certain. `under` is every element whose bounds hold the point
     /// in any window, the touch's or not: an element covered by a sheet's
     /// scrim is not on the touch's path and is still on the screen there.
-    data class Found(val entries: List<Entry>, val under: List<Entry>, val uncertain: String? = null)
+    ///
+    /// `several` is the elements the touched View draws itself that hold the
+    /// point, when more than one does: a chart's paths overlap as rectangles
+    /// and not as shapes, and the chart alone knows which one was touched.
+    data class Found(
+        val entries: List<Entry>,
+        val under: List<Entry>,
+        val uncertain: String? = null,
+        val several: List<Entry> = emptyList(),
+    )
 
     /// The elements under `(px, py)` in the window a touch there is
     /// delivered to, innermost first. Empty when no window holds the point.
@@ -94,7 +107,7 @@ object HitChain {
         walk.collect(top.root)
         val under = mutableListOf<Entry>()
         windows.filter { it.bounds.contains(px, py) }.forEach { under(it.root, px, py, under) }
-        return Found(walk.path.asReversed() + walk.passed, under, walk.uncertain)
+        return Found(walk.path.asReversed() + walk.passed, under, walk.uncertain, walk.several)
     }
 
     private fun under(n: Node, px: Int, py: Int, into: MutableList<Entry>) {
@@ -120,6 +133,7 @@ object HitChain {
         val path = mutableListOf<Entry>()
         val passed = mutableListOf<Entry>()
         var uncertain: String? = null
+        var several: List<Entry> = emptyList()
 
         fun holds(n: Node): Boolean = n.bounds.contains(px, py) || (!n.clips && n.children.any(::holds))
 
@@ -162,7 +176,18 @@ object HitChain {
             // no semantics of its own — a consumer's polygon zones are boxes
             // over one, and it decides by the polygon which zone was meant.
             over.forEach(::addUnderPoint)
+            val drawn = over.filter { it.virtual }.flatMap { drawnAt(it, n) }
+            if (drawn.size > 1) several = drawn.map { it.entry() }
             pick?.let(::collect)
+        }
+
+        /// The named elements under the point that `host` draws, the ones
+        /// inside another in its place. One with no id that is as large as
+        /// the host stands for the whole of it, and is no second candidate.
+        private fun drawnAt(n: Node, host: Node): List<Node> {
+            val inside = n.children.filter(::holds).flatMap { drawnAt(it, host) }
+            val candidate = n.id.isNotEmpty() || (n.label.isNotEmpty() && n.bounds != host.bounds)
+            return inside.ifEmpty { if (candidate) listOf(n) else emptyList() }
         }
 
         private fun addUnderPoint(n: Node) {
@@ -210,6 +235,7 @@ object HitChain {
             val chain: List<Entry>,
             val under: List<Entry>,
             val uncertain: String? = null,
+            val several: List<Entry> = emptyList(),
         ) : Reading()
         data class Unreadable(val reader: Reader, val why: String) : Reading()
     }
@@ -234,7 +260,7 @@ object HitChain {
         }
     }
 
-    private fun found(reader: Reader, f: Found) = Reading.Read(reader, f.entries, f.under, f.uncertain)
+    private fun found(reader: Reader, f: Found) = Reading.Read(reader, f.entries, f.under, f.uncertain, f.several)
 
     /// The windows with the app's own read from its semantics probe.
     ///
@@ -276,6 +302,7 @@ object HitChain {
             children = nodesFromProbe(kids),
             touch = touchOf(o, view),
             clips = view,
+            virtual = o.optBoolean("virtual"),
         )
     }
 

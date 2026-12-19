@@ -14,15 +14,24 @@ import org.json.JSONObject
 /// `readerError` — never the other reader's chain in its place.
 ///
 /// `uncertain` says why the chain may not be where the touch went: a View
-/// whose own code decides was taken to keep it.
+/// whose own code decides was taken to keep it. `several` lists the
+/// elements one View draws itself that all hold the point, when there is
+/// more than one.
 internal fun JSONObject.withChain(landing: HitChain.Reading): JSONObject {
     val chain = when (landing) {
         is HitChain.Reading.Read -> landing.chain
         is HitChain.Reading.Unreadable ->
             return put("chain", JSONArray()).put("complete", false).put("readerError", landing.why)
     }
+    put("chain", entries(chain)).put("complete", true).put("reader", landing.reader.wire)
+    landing.uncertain?.let { put("uncertain", it) }
+    if (landing.several.isNotEmpty()) put("several", entries(landing.several))
+    return this
+}
+
+private fun entries(of: List<HitChain.Entry>): JSONArray {
     val arr = JSONArray()
-    for (e in chain) {
+    for (e in of) {
         arr.put(
             JSONObject()
                 .put("identifier", e.id)
@@ -37,7 +46,5 @@ internal fun JSONObject.withChain(landing: HitChain.Reading): JSONObject {
                 ),
         )
     }
-    put("chain", arr).put("complete", true).put("reader", landing.reader.wire)
-    landing.uncertain?.let { put("uncertain", it) }
-    return this
+    return arr
 }

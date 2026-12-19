@@ -73,7 +73,7 @@ fun virtualNode(info: VirtualInfo, parentLeft: Int, parentTop: Int, hostClip: Bo
         checked = info.checked,
         children = info.children.mapNotNull { virtualNode(it, layout.left, layout.top, hostClip) },
         touch = Touch.THROUGH,
-    )
+    )?.copy(virtual = true)
 }
 
 /**

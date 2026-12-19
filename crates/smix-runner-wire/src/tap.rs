@@ -111,6 +111,13 @@ pub struct TapAtCoordResult {
     /// taken to keep it, over something under it that would.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uncertain: Option<String>,
+    /// The elements holding the point that one View draws itself, when there
+    /// is more than one: a chart's paths overlap as rectangles and not as
+    /// shapes, and only the chart's own code knows which one a touch is on.
+    /// They are in `chain` too. Empty when there is no such choice, and from
+    /// a runner that does not tell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<HitChainEntry>,
     /// The tapped point in the display's pixels, as the runner turned the
     /// normalised coordinate back into one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

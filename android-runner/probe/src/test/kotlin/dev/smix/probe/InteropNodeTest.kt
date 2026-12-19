@@ -223,7 +223,7 @@ class InteropNodeTest {
     }
 
     @Test
-    fun `the wire has twenty-one fields`() {
+    fun `the wire has twenty-two fields`() {
         // A count, not "more than none". Sixteen is a fact about what the
         // host reads off this wire today; a field added or removed here
         // changes what every downstream reader sees, so it should cost one
@@ -241,7 +241,9 @@ class InteropNodeTest {
         // with no action was passed through to the zone under it.
         // Twenty-one since `selected` and `checked`: a flow could not ask
         // which tab is the selected one, and the probe said false for all.
-        assertEquals(21, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
+        // Twenty-two since `virtual`: elements a View draws itself overlap as
+        // rectangles, and only the View knows which one a touch was on.
+        assertEquals(22, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
     }
 }
 

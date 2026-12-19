@@ -3456,6 +3456,27 @@ If a flow asserted on something in one of those last two states, it was
 passing on a node that was not on screen; it will now fail. That is the
 intended change.
 
+### Elements a View draws itself
+
+A chart that draws its bars on a canvas has one View and no child Views.
+When it tells accessibility about its bars through an
+`AccessibilityNodeProvider` (`ExploreByTouchHelper` is one), the probe
+reports each bar under the chart: its id, label, text, rectangle, whether
+it is selected and, for one that can be checked, whether it is checked.
+Address a bar by its id, short or in full (`bar-1` or
+`com.example:id/bar-1`).
+
+- It takes Android 14 (API 34). On Android 13 these elements are not in the
+  probe's tree; `smix tree --reader a11y` lists them.
+- The content of a `WebView` is not reported, only the `WebView` itself.
+- **smix touches the centre of an element's rectangle.** The View decides
+  what was touched, and where its shapes are not rectangles (the curves of a
+  flow plot) the centre may be on another shape or on none. Assert what the
+  tap changed after such a tap.
+- When the centre is inside several of the elements one View draws, smix
+  cannot say which of them the touch was on. The tap goes in, and its result
+  is `verified: false` with a `why` that names them.
+
 ### Whether a touch would land
 
 `smix find` answers two questions now, because they are two facts:

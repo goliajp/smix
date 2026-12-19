@@ -6,7 +6,7 @@
 
 /// The first release whose probe source is the one in this tree. A probe
 /// from this release or later answers exactly as this smix expects.
-pub(crate) const PROBE_SOURCE_SINCE: &str = "26.16.0";
+pub(crate) const PROBE_SOURCE_SINCE: &str = "27.0.0";
 
 /// sha256 of the probe source that [`PROBE_SOURCE_SINCE`] names, as
 /// `scripts/dev/probe-source-since-is-current.py` computes it. That script
@@ -14,7 +14,7 @@ pub(crate) const PROBE_SOURCE_SINCE: &str = "26.16.0";
 /// above has to move to the version the change ships in.
 #[expect(dead_code, reason = "read by the gate script, not by smix")]
 pub(crate) const PROBE_SOURCE_DIGEST: &str =
-    "575e2b513b6c9f756411546d35e64a8eb963b9b792f6a9524f5789230d4a5974";
+    "f34103ccfc38ae82c07b198cfb33d6e37568cb5415e2f45cdc34275f51994dc1";
 
 /// What to say when the app's probe predates the probe source this smix
 /// reads, or `None`.

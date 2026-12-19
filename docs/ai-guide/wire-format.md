@@ -550,14 +550,17 @@ tap is `/double-tap-at-norm-coord`).
 `semantics`; absent means `accessibility`.
 
 Response: `{ ok, chain: [{ identifier, label, frame }], complete?,
-reader?, readerError?, x?, y?, latestDownOffsetMs?, earliestUpOffsetMs?,
-handlerWallMs? }`. `chain` is what was under the point, innermost first,
+reader?, readerError?, uncertain?, several?, x?, y?, latestDownOffsetMs?,
+earliestUpOffsetMs?, handlerWallMs? }`. `chain` is what was under the point, innermost first,
 read from the tree `aimedBy` named — `reader` says which. A runner that
 cannot read that tree answers with no chain and `readerError`, and never
 with the other tree's chain in its place: the host judges the tap
 against the tree it aimed from, and a chain from another is a verdict on
 some other aim. A runner with one tree (iOS) sends no `reader`, and its
-chain is its accessibility tree's. `x`/`y` are the point in the
+chain is its accessibility tree's. `uncertain` says why the touch may have
+gone elsewhere than `chain` says. `several` lists, in the shape of `chain`,
+the elements at the point that one View draws itself, when there is more
+than one: which of them was touched is the app's to decide. `x`/`y` are the point in the
 display's pixels. The three offsets come with a single touch and bound
 when it was down, measured from the handler's entry — bounds, not
 instants.

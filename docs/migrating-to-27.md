@@ -1169,6 +1169,16 @@ The iOS runner's `/set-orientation` answer gains `orientation` and
 builds the variant adds `saw: None`, and a pattern that names its fields
 adds `saw` or `..`.
 
+### A text search can find elements a View draws itself
+
+Once an Android app is rebuilt with the 27 probe, the bars of a chart and
+the parts of a system control such as `NumberPicker` are in the tree a flow
+reads, when the View describes them to accessibility (Android 14 and later).
+A `text:`, `label:` or `role:` selector that matched one element can match
+one of these as well, and an `assertNotVisible` can find one. Name the
+element with `id:`, or narrow the selector. An app that keeps its older
+probe reads as before.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers

@@ -162,3 +162,48 @@ fn a_hit_is_a_hit_whatever_the_runner_was_unsure_of() {
     let outcome = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect("hit");
     assert_eq!(outcome.verdict, ActVerdict::Confirmed);
 }
+
+// A chart draws its paths itself: their rectangles overlap at the point and
+// only the chart knows whose shape was touched.
+#[test]
+fn a_hit_on_one_of_several_elements_a_view_draws_names_them_and_is_not_a_verdict() {
+    let others = || {
+        let mut l = landed(with_field(), Some(TreeReader::Semantics));
+        l.chain.push(entry("flow-path-2", 0.0, 200.0, 900.0, 300.0));
+        l
+    };
+    let mut both = others();
+    both.several = vec![both.chain[0].clone(), both.chain[3].clone()];
+    let outcome =
+        landing_outcome(&field(), aimed_from(TreeReader::Semantics), &both).expect("no failure");
+    let ActVerdict::Unconfirmable(why) = outcome.verdict else {
+        panic!("expected unconfirmable, got {:?}", outcome.verdict);
+    };
+    assert!(
+        why.contains("compose_input") && why.contains("flow-path-2"),
+        "{why}"
+    );
+
+    // what was aimed at is not one of those the View draws: it was hit
+    let mut host = others();
+    host.several = vec![
+        host.chain[3].clone(),
+        entry("flow-path-3", 0.0, 0.0, 1.0, 1.0),
+    ];
+    for l in [others(), host] {
+        let outcome =
+            landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect("hit");
+        assert_eq!(outcome.verdict, ActVerdict::Confirmed);
+    }
+}
+
+#[test]
+fn a_miss_beside_several_elements_a_view_draws_is_still_a_miss() {
+    let mut l = landed(containers_only(), Some(TreeReader::Semantics));
+    l.several = vec![
+        entry("flow-path-1", 0.0, 0.0, 1.0, 1.0),
+        entry("flow-path-2", 0.0, 0.0, 1.0, 1.0),
+    ];
+    let err = landing_outcome(&field(), aimed_from(TreeReader::Semantics), &l).expect_err("miss");
+    assert_eq!(err.code, FailureCode::TapMissed, "{}", err.message);
+}

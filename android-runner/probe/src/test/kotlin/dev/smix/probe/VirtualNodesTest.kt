@@ -129,6 +129,13 @@ class VirtualNodesTest {
     }
 
     @Test
+    fun `a virtual node says on the wire that it is one, and a View does not`() {
+        val bar = node(VirtualInfo(resourceName = "bar", inParent = Bounds(0, 0, 10, 10)))!!
+        assertTrue(listOf(bar).toWireJson().contains("\"virtual\":true"))
+        assertFalse(listOf(bar.copy(virtual = false)).toWireJson().contains("virtual"))
+    }
+
+    @Test
     fun `virtual nodes lie under the host's child Views`() {
         val bar = node(VirtualInfo(resourceName = "bar", inParent = Bounds(0, 0, 10, 10)))!!
         val view = bar.copy(resourceId = "view")

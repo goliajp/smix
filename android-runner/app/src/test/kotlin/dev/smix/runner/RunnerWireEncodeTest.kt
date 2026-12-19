@@ -444,4 +444,16 @@ class KeyboardRoleTest {
         val guessed = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList(), "a View decides")
         assertEquals("a View decides", JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, guessed)).getString("uncertain"))
     }
+
+    @Test
+    fun theElementsOneViewDrawsAtThePointAreListedWhenThereIsMoreThanOne() {
+        val one = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList())
+        assertEquals(false, JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, one)).has("several"))
+        val paths = listOf("path-1", "path-2").map { HitChain.Entry(it, "", HitChain.Box(0, 0, 10, 10)) }
+        val two = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, paths, paths, several = paths)
+        for (body in listOf(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, two), RunnerWire.doubleTapBody(true, 1, 2, two), RunnerWire.longPressBody(true, 1, 2, 800L, two))) {
+            val several = JSONObject(body).getJSONArray("several")
+            assertEquals(listOf("path-1", "path-2"), (0 until several.length()).map { several.getJSONObject(it).getString("identifier") })
+        }
+    }
 }
