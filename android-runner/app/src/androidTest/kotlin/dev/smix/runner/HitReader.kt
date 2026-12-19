@@ -36,14 +36,13 @@ class HitReader(private val instrumentation: Instrumentation) {
             }
         }
         val answer = if (reader == HitChain.Reader.SEMANTICS && app != null) probeTree(app) else null
-        answer?.refused?.let { return HitChain.Reading.Unreadable(reader, it) }
-        val roots = answer?.roots?.let { HitChain.nodesFromProbe(JSONArray(it)) }
+        if (answer is ProbeTree.Refused) return HitChain.Reading.Unreadable(reader, answer.why)
+        val roots = (answer as? ProbeTree.Roots)?.let { HitChain.nodesFromProbe(JSONArray(it.json)) }
         return HitChain.read(reader, windows, px, py, app, roots, display)
     }
 
     /// The probe's answer for `app`, or null when it carries no probe. An
-    /// answer can be a refusal with its reason under `refused`, which is the
-    /// reason the host is told. Asked for the screen as it is now: a kept
+    /// answer can be a refusal with its reason, which the host is told. Asked for the screen as it is now: a kept
     /// reading, which a look may be given, is no tree to judge a touch by.
     private fun probeTree(app: String): ProbeTree? = try {
         ProbeCall.tree(instrumentation.context, app, Bundle().apply { putBoolean("fresh", true) })

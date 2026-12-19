@@ -11,25 +11,23 @@ class ProbeTreeAnswerTest {
 
     @Test
     fun noAppIsNotFoundAndSaysSo() {
-        val got = ProbeTreeAnswer.answer(null) { ProbeTree.of("[]", null) }
+        val got = ProbeTreeAnswer.answer(null) { ProbeTree.Roots("[]") }
         assertEquals("no app named: $got", 404, got.first)
         assertEquals("no app", JSONObject(got.second).getString("error"))
         assertTrue(why(got).isNotEmpty())
-        assertEquals(404, ProbeTreeAnswer.answer("") { ProbeTree.of("[]", null) }.first)
+        assertEquals(404, ProbeTreeAnswer.answer("") { ProbeTree.Roots("[]") }.first)
     }
 
     @Test
     fun aProbeThatAnsweredWithoutATreeIsUnavailable() {
-        val got = ProbeTreeAnswer.answer("dev.smix.fixture") { null }
+        val got = ProbeTreeAnswer.answer("dev.smix.fixture") { ProbeTree.of("dev.smix.fixture", null, null, null) }
         assertEquals("a probe with no tree: $got", 503, got.first)
         assertTrue(why(got), why(got).contains("dev.smix.fixture"))
     }
 
     @Test
     fun anAppWithoutAProbeIsNotFound() {
-        val got = ProbeTreeAnswer.answer("com.android.settings") {
-            throw IllegalArgumentException("Unknown authority com.android.settings.smixprobe")
-        }
+        val got = ProbeTreeAnswer.answer("com.android.settings") { ProbeTree.NoProbe }
         assertEquals("an app with no probe: $got", 404, got.first)
         assertTrue(why(got), why(got).contains("no smix probe"))
     }
@@ -44,59 +42,30 @@ class ProbeTreeAnswerTest {
     }
 
     @Test
-    fun whatTheAppsCodeThrewIsNamedWithoutItsMessage() {
-        val failed = ProbeTreeAnswer.answer("dev.smix.fixture") { throw IllegalStateException("field says hunter2") }
-        assertEquals(500, failed.first)
-        assertEquals("asking dev.smix.fixture's probe for its tree threw java.lang.IllegalStateException", why(failed))
-        val bad = ProbeTreeAnswer.answer("dev.smix.fixture") { throw IllegalArgumentException("field says hunter2") }
-        assertEquals(404 to "dev.smix.fixture carries no smix probe", bad.first to why(bad))
-        val none = ProbeTreeAnswer.answer("com.a") { throw IllegalArgumentException(ProbeTreeAnswer.noProvider("com.a")) }
-        assertEquals("com.a carries no smix probe (Unknown authority com.a.smixprobe)", why(none))
-    }
-
-    /// What the 503 says when the probe's `error` is `error`.
-    private fun refusedWith(error: String?): String {
-        val got = ProbeTreeAnswer.answer("com.a") { ProbeTree.of(null, error) }
-        assertEquals(503 to "no tree", got.first to JSONObject(got.second).getString("error"))
-        return why(got)
+    fun whatAnOlderProbeThrowsKeepsItsStatusAndLosesItsMessage() {
+        val said = "asking com.a's probe for its tree threw java.lang"
+        val bad = ProbeTreeAnswer.answer("com.a") { throw IllegalArgumentException("Unknown authority hunter2") }
+        assertEquals(404 to "$said.IllegalArgumentException", bad.first to why(bad))
+        assertEquals("probe failed", JSONObject(bad.second).getString("error"))
+        val failed = ProbeTreeAnswer.answer("com.a") { throw IllegalStateException("field says hunter2") }
+        assertEquals(500 to "$said.IllegalStateException", failed.first to why(failed))
     }
 
     @Test
-    fun theProbesOwnReasonIsPassedOnAsItIs() {
-        val own = listOf(
-            "smix probe refuses com.other: it answers the host app, its instrumentation, and adb, and this is none of them",
-            "the app's main thread did not take the probe's read in time, and the screen has changed since the last one it took",
-            "unknown method: tree",
-        )
-        for (text in own) {
-            assertEquals("com.a's probe answered without a tree: $text", refusedWith(text))
-            assertEquals(text, ProbeTree.of(null, text).refused)
+    fun onlyAReasonIsPassedOn() {
+        fun refused(reason: String?, error: String?): String {
+            val got = ProbeTreeAnswer.answer("com.a") { ProbeTree.of("com.a", null, reason, error) }
+            assertEquals(503 to "no tree", got.first to JSONObject(got.second).getString("error"))
+            return why(got)
         }
-        assertEquals("com.a's probe answered without a tree", refusedWith(null))
-    }
-
-    @Test
-    fun ofAnExceptionOnlyItsClassIsPassedOn() {
-        val bare = "the probe could not read the tree"
-        fun expect(want: String, thrown: String) {
-            assertEquals(want, ProbeTree.of(null, "$bare: $thrown").refused)
-            assertEquals("com.a's probe answered without a tree: $want", refusedWith("$bare: $thrown"))
-        }
-        expect("$bare: java.lang.IllegalStateException", IllegalStateException("hunter2").toString())
-        expect("$bare: java.lang.IllegalStateException", IllegalStateException().toString())
-        expect("$bare: java.lang.IllegalStateException", IllegalStateException("a: b\nhunter2\n\tat c.D").toString())
-        expect("$bare: android.content.res.Resources\$NotFoundException", "android.content.res.Resources\$NotFoundException: hunter2")
-        for (printed in listOf(
-            "hunter2", "", "password: hunter2", "jane.Doe: hunter2", "Password is hunter2",
-            "java.lang.IllegalStateException hunter2", "java.lang.IllegalStateException\nhunter2",
-            "hunter2: java.lang.IllegalStateException", "null",
-        )) {
-            expect(bare, object : RuntimeException() { override fun toString() = printed }.toString())
-        }
+        val words = "the probe could not read the tree: java.lang.IllegalStateException"
+        assertEquals("com.a's probe answered without a tree: $words", refused(words, words))
+        assertEquals("com.a's probe answered with an error", refused(null, "$words: field says hunter2"))
+        assertEquals("com.a's probe answered without a tree", refused(null, null))
     }
 
     @Test
     fun anEmptyScreenIsATreeNotARefusal() {
-        assertEquals(200 to "[]", ProbeTreeAnswer.answer("dev.smix.fixture") { ProbeTree.of("[]", null) })
+        assertEquals(200 to "[]", ProbeTreeAnswer.answer("dev.smix.fixture") { ProbeTree.of("dev.smix.fixture", "[]", null, null) })
     }
 }

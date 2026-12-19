@@ -16,7 +16,7 @@ pub(crate) const PROBE_SOURCE_SINCE: &str = "27.0.0";
 /// above has to move to the version the change ships in.
 #[expect(dead_code, reason = "read by the gate script, not by smix")]
 pub(crate) const PROBE_SOURCE_DIGEST: &str =
-    "1a177df44a328e938aeaad0881793b41fcd4207c4da9705a09befd70714c952d";
+    "8128ae459cbeea4381b2354fba60272747422684d6fd346d1996e0724115cf86";
 
 /// Says on stderr what the app's probe cannot do for this smix, each thing
 /// once a process: `library` is the release the probe was built from,

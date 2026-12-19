@@ -18,15 +18,20 @@ import android.os.Bundle
 /// this build", which is the ordinary case.
 object ProbeCall {
     fun call(ctx: Context, app: String, method: String, extras: Bundle? = null): Bundle? {
-        val uri = Uri.parse("content://$app.smixprobe")
-        val client = ctx.contentResolver.acquireUnstableContentProviderClient(uri)
-            ?: throw IllegalArgumentException(ProbeTreeAnswer.noProvider(app))
+        val client = client(ctx, app) ?: throw IllegalArgumentException("Unknown authority $app.smixprobe")
         return client.use { it.call(method, null, extras) }
     }
 
-    /// The tree `app`'s probe gives, or its reason for giving none.
-    fun tree(ctx: Context, app: String, extras: Bundle? = null): ProbeTree? =
-        call(ctx, app, "tree", extras)?.let { ProbeTree.of(it.getString("tree"), it.getString("error")) }
+    private fun client(ctx: Context, app: String) =
+        ctx.contentResolver.acquireUnstableContentProviderClient(Uri.parse("content://$app.smixprobe"))
+
+    /// The tree `app`'s probe gives, or why it gives none. Throws what the
+    /// system or an older probe throws when it is asked.
+    fun tree(ctx: Context, app: String, extras: Bundle? = null): ProbeTree {
+        val client = client(ctx, app) ?: return ProbeTree.NoProbe
+        val said = client.use { it.call("tree", null, extras) }
+        return ProbeTree.of(app, said?.getString("tree"), said?.getString("reason"), said?.getString("error"))
+    }
 
     /// What `app`'s probe says of itself, when `app` carries a probe
     /// that answers; null for no app, no probe, or one that refuses — what
