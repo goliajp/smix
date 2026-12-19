@@ -151,6 +151,12 @@
             android:name=".ScaleActivity"
             android:exported="true" />
         <activity
+            android:name=".VirtualActivity"
+            android:exported="true" />
+        <activity
+            android:name=".VirtualComposeActivity"
+            android:exported="true" />
+        <activity
             android:name=".PushActivity"
             android:exported="true" />
         <!-- What `sendPush` reaches: smix sends this broadcast from the

@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 
 /**
@@ -108,6 +109,7 @@ class SmixProbeProvider : ContentProvider() {
                     putString(KEY_VERSION, PROBE_WIRE_VERSION)
                     putString(KEY_LIBRARY, BuildConfig.SMIX_VERSION)
                     putInt(KEY_ROOTS, SemanticsProbe.rootCount())
+                    virtualNodesUnread(Build.VERSION.SDK_INT)?.let { putString(KEY_UNREAD, it) }
                 }
                 // Naming the method back is what lets a caller tell "this
                 // probe is older than you" from "this probe is broken".
@@ -170,6 +172,9 @@ class SmixProbeProvider : ContentProvider() {
         const val KEY_ERROR = "error"
         const val KEY_WINDOW_IDS = "windowIds"
         const val KEY_LIBRARY = "library"
+
+        /** What is on the screen and missing from the tree on this device, when something is. */
+        const val KEY_UNREAD = "unread"
 
         /**
          * How long a tree read waits for the app's main thread before

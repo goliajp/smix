@@ -136,7 +136,7 @@ fun isComposeOwned(className: String, composePackage: String): Boolean =
     className.startsWith("$composePackage.")
 
 /** Compose UI's package, read off a type the compiler resolves. */
-private fun composeUiPackage(): String = Modifier::class.java.name.substringBeforeLast('.')
+internal fun composeUiPackage(): String = Modifier::class.java.name.substringBeforeLast('.')
 
 private fun collectHolders(v: View, into: MutableList<ProbeNode>) {
     collectHosted(v, composeUiPackage(), into)
@@ -216,7 +216,7 @@ internal fun viewSubtree(v: View): ProbeNode? {
         enabled = v.isEnabled,
         selected = v.isSelected,
         checked = (v as? android.widget.Checkable)?.isChecked,
-        children = children,
+        children = hostChildren(virtualNodes(v, layout, clip), children),
         touch = Touch.ofView(v),
     )
 }

@@ -181,6 +181,13 @@ s.close()')"
     --min-bounds-compared 8 --prove-differences-exhibited --focus fixture_interop_input \
     || v10_fail "two-paths-agree FAILED on the interop screen"
 
+  log "v27: the two paths agree about elements a View draws itself"
+  for virtual_screen in .VirtualActivity .VirtualComposeActivity; do
+    python3 "$ROOT/scripts/dev/two-paths-agree.py" --device "$V10_DEVICE" \
+      --port "$V10_PORT" --activity "$virtual_screen" --min-both 8 --min-bounds-compared 8 \
+      || v10_fail "two-paths-agree FAILED on $virtual_screen"
+  done
+
   log "v10: the three that went red"
   run_gate the-three-that-went-red python3 "$ROOT/scripts/dev/the-three-that-went-red.py" \
     --device "$V10_DEVICE" --port "$V10_PORT" || v10_fail "$GATE_SAID"
