@@ -1043,17 +1043,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
-- **`smix runner up` on iOS refuses a port that is recorded for another
-  device's runner or port forward while that process is running, also when
-  nothing answers there.** It exits 1 with `cause: host` before a runner is
-  built or started, names the device, and says how to go on: another
-  `--runner-port`, or `smix runner down --device <UDID>` for the other one.
-  26.16.0 started a second runner there, and after that a command given the
-  port could stop neither. Two bring-ups started at the same moment on one port
-  no longer both stay.
-- **A port with two running runners recorded on it is refused with a command
-  for each.** The sentence names the port, the devices and their pids, and
-  `smix runner down --device <UDID>` for each in place of one general hint.
 - **A fill fails when the field settles on other text.** On iOS, 26
   `fill` exited 0 without reading the field. Android 26 failed when the
   text did not land. Both now fail when two consecutive reads agree on
@@ -1139,6 +1128,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`inputText`, `setText` and `inputSecret` fail as not found for a missing `ocrText:` or anchored target.** Before, the step could pass the unresolved target on to the typing operation. Now it types nothing.
 
 
+- **`smix runner up` on iOS refuses a port that is recorded for another
+  device's runner or port forward while that process is running, also when
+  nothing answers there.** It exits 1 with `cause: host` before a runner is
+  built or started, names the device, and says how to go on: another
+  `--runner-port`, or `smix runner down --device <UDID>` for the other one.
+  26.16.0 started a second runner there, and after that a command given the
+  port could stop neither. Two bring-ups started at the same moment on one port
+  no longer both stay.
+- **A port with two running runners recorded on it is refused with a command
+  for each.** The sentence names the port, the devices and their pids, and
+  `smix runner down --device <UDID>` for each in place of one general hint.
 - A failed `runner up` on iOS, `capsule up` or `runner cycle` that
   started something adds a line after its own words naming what it
   leaves: the simulator it booted (`Left on <udid>: the simulator this

@@ -1551,7 +1551,7 @@ matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
 (`SessionProbe::Gone` or `SessionProbe::Silent`); `ServedBy` is no longer
 `Copy`, so a value used twice is cloned. A port recorded for another device is
 `UpError::PortRecordedForAnother { port, device, what, pid, message }` when
-nothing was started and `AttemptError::PortRecordedForAnother` when the other
+no runner was started and `AttemptError::PortRecordedForAnother` when the other
 was recorded during the start; `cycle_device` cycles a device's own runner and
 ends in `CycleError::PortShared` or `CycleError::DeviceNotRecorded` when it
 cannot.
