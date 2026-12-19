@@ -2,7 +2,7 @@ use super::ExpectationFailure;
 use super::masked_selector::mask_selector;
 use smix_error::{
     fold_secret_case, mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask,
-    mask_typed,
+    mask_typed, mask_what_is_left,
 };
 use smix_runner_wire::typed::TypedRead;
 
@@ -68,6 +68,18 @@ impl ExpectationFailure {
         }
         self.mask_device_log(|said| mask(said, typed_text));
         self.mask_elements(|said| mask_field(said, typed_text));
+        self
+    }
+
+    /// This failure with what [`Self::without_secret`] and
+    /// [`Self::without_typed`] left of `secrets` masked in the message, the
+    /// hint, the suggestions and the device log
+    /// ([`mask_what_is_left`]). For a failure about to be printed or stored:
+    /// nothing may mask it afterwards.
+    #[must_use]
+    pub fn without_what_is_left<S: AsRef<str>>(mut self, secrets: &[S]) -> Self {
+        self.mask_sentences(|said| mask_what_is_left(said, secrets));
+        self.mask_device_log(|said| mask_what_is_left(said, secrets));
         self
     }
 

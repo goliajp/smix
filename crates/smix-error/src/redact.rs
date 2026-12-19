@@ -2,6 +2,9 @@
 
 use caseless::Caseless;
 
+mod left;
+pub use left::mask_what_is_left;
+
 /// What a secret is shown as.
 pub const MASK: &str = "***";
 
