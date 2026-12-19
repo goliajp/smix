@@ -1,3 +1,4 @@
+mod a_failed_bring_up_drops_its_own_row;
 mod a_port_recorded_for_another_device;
 mod a_refused_port_is_not_a_silent_one;
 mod a_settled_device_is_closed_by_its_own_rows;

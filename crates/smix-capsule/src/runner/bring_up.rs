@@ -119,7 +119,7 @@ fn one_bring_up(
             last_heartbeat = std::time::Instant::now();
         }
         if let Ok(Some(status)) = child.try_wait() {
-            forget_runner_row(ledger, udid);
+            forget_runner_row(ledger, udid, &proc);
             return Err(AttemptError::exited(&log, status, udid, target, || {
                 bundle
                     .zip(crate::launch_crash::reports_dir())
@@ -151,7 +151,7 @@ fn one_bring_up(
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    stop_unhealthy(ledger, udid, port, &mut child, timeout_secs)?;
+    stop_unhealthy(ledger, udid, port, &mut child, &proc, timeout_secs)?;
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
@@ -294,7 +294,7 @@ fn confirm_ready(
             None => {
                 crate::runner_stop::stop_recorded(udid, port, runner.pid)
                     .map_err(AttemptError::Stop)?;
-                forget_runner_row(ledger, udid);
+                forget_runner_row(ledger, udid, &runner);
                 return Err(AttemptError::NoCommonWire {
                     ours: smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
                     theirs,
@@ -311,7 +311,7 @@ fn confirm_ready(
         Some(v) => {
             crate::runner_stop::stop_recorded(udid, port, runner.pid)
                 .map_err(AttemptError::Stop)?;
-            forget_runner_row(ledger, udid);
+            forget_runner_row(ledger, udid, &runner);
             return Err(AttemptError::VersionMismatch {
                 cli: cli_version,
                 runner: v,
@@ -374,12 +374,13 @@ fn stop_unhealthy(
     udid: &str,
     port: u16,
     child: &mut std::process::Child,
+    proc: &ProcIdentity,
     timeout_secs: u64,
 ) -> Result<(), AttemptError> {
     let pid = child.id();
     crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
     let reaped = child.try_wait();
-    forget_runner_row(ledger, udid);
+    forget_runner_row(ledger, udid, proc);
     reaped.map(drop).map_err(|error| AttemptError::NotReaped {
         pid,
         timeout_secs,

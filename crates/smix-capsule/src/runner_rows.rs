@@ -304,37 +304,48 @@ pub(crate) fn forget_runner_lease(
         .map_err(|e| signing_still_recorded(udid, &e))
 }
 
-/// The runner is gone, so nothing should still say how it was signed.
-fn forget_build(leases: &LeaseDir, udid: &str) -> Result<(), String> {
-    build_record::write(leases, udid, None).map_err(|e| signing_still_recorded(udid, &e))
-}
-
 fn signing_still_recorded(udid: &str, why: &str) -> String {
     format!("the record of how the runner on {udid} was signed is still there: {why}")
 }
 
-/// Drop this device's runner row, and the record of how it was built,
-/// after a bring-up that did not finish. Reported rather than discarded:
-/// a stale row makes the next `up` believe a runner is already there. On
-/// stderr, because the caller is already returning why the bring-up failed.
-pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
-    if let Err(e) = take_back_runner_row(ledger, udid) {
+/// Drop the row of `started`, the runner of a bring-up that did not finish,
+/// and the record of how it was built. Another runner's row stays, and so
+/// does one that cannot be told to be its own. Reported rather than
+/// discarded: a stale row makes the next `up` believe a runner is already
+/// there. On stderr, because the caller is already returning why the
+/// bring-up failed.
+pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str, started: &ProcIdentity) {
+    if let Err(e) = take_back_runner_row(ledger, udid, started) {
         eprintln!("runner: {e}");
     }
 }
 
 /// [`forget_runner_row`], with what is still there handed back.
-pub(crate) fn take_back_runner_row(ledger: &LeaseDir, udid: &str) -> Result<(), String> {
-    let runner = Resource::Runner {
-        port: 0,
-        proc: store::identify_self(),
-        bundle: None,
-        log: None,
+pub(crate) fn take_back_runner_row(
+    ledger: &LeaseDir,
+    udid: &str,
+    started: &ProcIdentity,
+) -> Result<(), String> {
+    let own = |row: &Resource| match row {
+        Resource::Runner { proc, .. } => same_process(proc, started),
+        _ => false,
     };
-    let row = store::drop_resource_kind(ledger, udid, &runner)
-        .map_err(|e| format!("the ledger still holds a runner row for {udid}: {e}"));
+    let row = match store::retain_resources_if(
+        ledger,
+        udid,
+        |now| now.known_resources().any(own),
+        |row| !own(row),
+    ) {
+        Ok(false) => return Ok(()),
+        Ok(true) => Ok(()),
+        Err(e) => Err(format!(
+            "the ledger still holds a runner row for {udid}: {e}"
+        )),
+    };
+    let build = build_record::forget_for(ledger, udid, started)
+        .map_err(|e| signing_still_recorded(udid, &e));
     // asked even when the row stayed: the two are separate files
-    match (row, forget_build(ledger, udid)) {
+    match (row, build) {
         (Ok(()), build) => build,
         (Err(row), Ok(())) => Err(row),
         (Err(row), Err(build)) => Err(format!("{row}; {build}")),

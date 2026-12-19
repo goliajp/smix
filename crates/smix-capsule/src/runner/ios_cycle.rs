@@ -18,7 +18,8 @@ use smix_lease::ProcIdentity;
 /// is also invoked internally by the runner supervisor.
 ///
 /// Errors if no device's ledger records a runner on `port`; use
-/// `smix runner up` for a cold start.
+/// `smix runner up` for a cold start. Errors too, leaving it alone, when
+/// another command started a runner in its place before it was torn down.
 pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), CycleError> {
     cycle_with(
         &mut RealBringUp,
@@ -114,8 +115,8 @@ impl Cycled {
 
 /// Cycle `runner`, the one the decision was made about. When its device's
 /// ledger names another process by the time it has to be stopped, nothing is
-/// stopped or started. `said` is the build the calling
-/// command would start, when it is one that builds.
+/// stopped or started. `said` is the build the calling command would
+/// start, when it is one that builds.
 pub(crate) fn cycle_recorded(
     attempter: &mut dyn BringUpAttempter,
     leases: &smix_lease::store::LeaseDir,

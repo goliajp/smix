@@ -20,7 +20,7 @@ pub(super) fn record(
 ) -> Result<ProcIdentity, AttemptError> {
     let proc = record_runner_lease(ledger, udid, port, child.id(), bundle, log, target)
         .map_err(|e| AttemptError::Ledger(abandon(child, &e)))?;
-    let take_back = || take_back_runner_row(ledger, udid);
+    let take_back = || take_back_runner_row(ledger, udid, &proc);
     match gives_way(ledger, port, udid, RowKind::Runner, child, take_back) {
         Some(why) => Err(AttemptError::PortRecordedForAnother(why)),
         None => Ok(proc),
