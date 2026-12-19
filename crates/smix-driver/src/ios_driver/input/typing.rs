@@ -227,9 +227,9 @@ impl IosDriver {
     /// judged by its place, and it can move when the keyboard comes up, so
     /// its place is read once more after the tap; when that reading does not
     /// find it, the place of the tap is sent and said to be that. A name that
-    /// names no field and is another element's is not sent. A warning
-    /// of a missed tap is masked by `text`, what will be typed, empty for a
-    /// clear, and `ask`.
+    /// names no field and is another element's, in either reading, is not
+    /// sent. A warning of a missed tap is masked by `text`, what will be
+    /// typed, empty for a clear, and `ask`.
     async fn tap_before_typing(
         &self,
         field: &FieldSelection<'_>,
@@ -242,13 +242,11 @@ impl IosDriver {
         let (outcome, point, count) = self.tap_the_field(field, look_for).await?;
         crate::landing::warn_of_a_miss(&outcome, |why| crate::typed::unsaid(why, text, ask));
         let (shared, withheld) = (count.name_is_shared(), count.names_no_field());
-        let sent = |name: Option<Tapped>| name.filter(|_| withheld.is_none());
-        let named = sent(
-            outcome
-                .target
-                .as_ref()
-                .and_then(|target| Tapped::of(&target.identifier, &target.label, None)),
-        );
+        let named = outcome
+            .target
+            .as_ref()
+            .filter(|_| withheld.is_none())
+            .and_then(|target| Tapped::of(&target.identifier, &target.label, None));
         let place_tells = shared || named.is_none();
         let at = |point| match &named {
             Some(named) => named.clone().with_point(point),
@@ -260,32 +258,35 @@ impl IosDriver {
             return Ok(tapped);
         }
         match self.place_now(field, shared).await {
-            Some((now, point)) if named.is_none() => {
-                tapped.identity =
-                    Some(sent(now).unwrap_or_else(|| placed(point)).with_point(point));
+            Some((now, count, point)) if named.is_none() => {
+                tapped.withheld = withheld.or(count.names_no_field());
+                let now = now.filter(|_| tapped.withheld.is_none());
+                tapped.identity = Some(now.unwrap_or_else(|| placed(point)).with_point(point));
             }
-            Some((_, point)) => tapped.identity = Some(at(point)),
+            Some((.., point)) => tapped.identity = Some(at(point)),
             None => tapped.said = TappedSaid::NotFoundAgain,
         }
         Ok(tapped)
     }
 
-    /// What names the field in one more reading of the tree, and where it is
-    /// now: with `shared`, in the one field a wrapper holds, since the runner
-    /// asks whether the focused field holds the place. `None` when that
-    /// reading could not be made or does not place it.
+    /// What names the field in one more reading of the tree, who else goes by
+    /// that, and where the field is now: with `shared`, in the one field a
+    /// wrapper holds, since the runner asks whether the focused field holds
+    /// the place. `None` when that reading could not be made or does not
+    /// place it.
     async fn place_now(
         &self,
         field: &FieldSelection<'_>,
         shared: bool,
-    ) -> Option<(Option<Tapped>, [f64; 2])> {
+    ) -> Option<(Option<Tapped>, Count, [f64; 2])> {
         let tree = self.perceived_with_retry(field.include).await.ok()?.root;
         let (nx, ny) = resolve_to_norm_coord(&tree, field.target()).ok()?;
         let node = resolve_selector(&tree, field.target())?;
         let inside = shared.then(|| sole_field_centre(&tree, node)).flatten();
         let name = |s: &Option<String>| s.clone().unwrap_or_default();
         let named = Tapped::of(&name(&node.identifier), &name(&node.label), None);
-        Some((named, inside.unwrap_or([nx, ny])))
+        let count = Count::of(&tree, node, named.as_ref());
+        Some((named, count, inside.unwrap_or([nx, ny])))
     }
 
     /// Tap the field `selector` names for focus, a match that takes text

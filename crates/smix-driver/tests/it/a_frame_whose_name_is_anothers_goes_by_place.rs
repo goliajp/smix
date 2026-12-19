@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use smix_driver::{FocusJudged, Platform, TypedAsk, TypedRead};
 use smix_error::{Cause, FailureCode};
-use smix_screen::A11yNode;
-use smix_selector::{Selector, describe_selector};
+use smix_screen::{A11yNode, Role};
+use smix_selector::{Modifiers, Selector, describe_selector};
 use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::a_fill_whose_field_is_absent_types_nothing::{Runner, asked, count};
@@ -155,6 +155,17 @@ async fn the_refusal_tells_to_name_the_field() {
             input("two", "b", "Apples", [40.0, 400.0, 300.0, 40.0]),
         ]
     };
+    let wrapped = vec![
+        element("group", "a", "Pears", [40.0, 300.0, 300.0, 40.0], vec![]),
+        input("one", "", "", [60.0, 305.0, 260.0, 30.0]),
+        element(
+            "group",
+            "a",
+            "Apples",
+            [40.0, 400.0, 300.0, 40.0],
+            vec![input("two", "", "", [60.0, 405.0, 260.0, 30.0])],
+        ),
+    ];
     // android says the first takes text and the second does not
     let side = rows_with_the_input_at_the_side(300.0);
     let screens = [
@@ -162,6 +173,11 @@ async fn the_refusal_tells_to_name_the_field() {
         ("and the tap was in no field", side, A_FIELD_HAS_IT),
         ("a caption has the name", captioned("a"), NO_FIELD_HAS_IT),
         ("a caption has the label", captioned(""), NO_FIELD_HAS_IT),
+        (
+            "a wrapper of another field has it",
+            wrapped,
+            NO_FIELD_HAS_IT,
+        ),
     ];
     let selector = label("Pears");
     for platform in BOTH {
@@ -235,6 +251,55 @@ async fn the_frames_own_input_is_filled_where_it_is_now() {
                 } else {
                     says_only_the_place(platform, typed, [190.0, *y]);
                 }
+            }
+        }
+    }
+}
+
+/// The frame has no name until the second reading, which finds it with the
+/// name of the other row's input.
+#[tokio::test]
+async fn a_name_first_seen_after_the_tap_is_not_sent_when_it_is_anothers() {
+    let shows = |identifier: &str| {
+        let mut rows = rows(300.0);
+        let at = [40.0, 300.0, 300.0, 40.0];
+        rows[0] = element("cell", identifier, "", at, vec![]);
+        rows[0].role = Some(Role::Cell);
+        rows
+    };
+    let selector = Selector::Role {
+        role: Role::Cell,
+        name: None,
+        modifiers: Modifiers::default(),
+    };
+    for platform in BOTH {
+        for focus in ["one", "two"] {
+            let scene = Scene::still(platform, shows(""), focus).after_the_tap(shows("a"));
+            let (r, values) = runner_of(scene);
+            let filled = fill(platform, &r, &selector).await;
+            let values = values.lock().unwrap();
+            let after = after_the_tap(&r);
+            let first = route(platform, platform == Platform::Android);
+            says_only_the_place(platform, body(&after, first), [190.0, 320.0]);
+            assert_eq!(values.get("two"), None, "{platform:?} {focus}");
+            if focus == "one" {
+                let read = filled.unwrap_or_else(|e| panic!("{platform:?}: {}", e.message));
+                assert_eq!(read.focus_judged(), Some(FocusJudged::InBox));
+                assert_eq!(values["one"], "abcdef");
+                if platform == Platform::Android {
+                    let typed = body(&after, "/input-text");
+                    assert!(typed.get("tapped").is_none(), "{typed}");
+                    // the box of the very field that was cleared
+                    assert_eq!(
+                        typed["focusRect"],
+                        json!([0.15, 305.0 / 800.0, 0.65, 30.0 / 800.0])
+                    );
+                }
+            } else {
+                let e = filled.expect_err("the focus is in the other row");
+                assert!(e.message.contains(WAS), "{}", e.message);
+                assert_eq!(e.hint.as_deref(), Some(A_FIELD_HAS_IT));
+                assert_eq!(values.get("one"), None);
             }
         }
     }

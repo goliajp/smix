@@ -124,6 +124,24 @@ fn a_frame_whose_name_another_element_carries_names_no_field() {
             vec![frame(), field("", ""), caption()],
             Some(NameWithheld::NoFieldHasIt),
         ),
+        (
+            "a frame and a wrapper of another row's input",
+            vec![
+                frame(),
+                field("", ""),
+                el("cell", "a", "", vec![field("", "")]),
+            ],
+            Some(NameWithheld::NoFieldHasIt),
+        ),
+        (
+            "a frame and a search field holding another row's input",
+            vec![
+                frame(),
+                field("", ""),
+                el("searchField", "a", "", vec![field("", "")]),
+            ],
+            Some(NameWithheld::FieldHasIt),
+        ),
         ("a lone frame", vec![frame(), field("", "")], None),
         (
             "a field and a caption",

@@ -14,6 +14,7 @@ pub(crate) struct Count {
     /// field over another field not counted
     fields: usize,
     carriers: usize,
+    field_carries: bool,
     matched_holds_field: bool,
 }
 
@@ -21,8 +22,9 @@ pub(crate) struct Count {
 /// matched neither is a field nor holds one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NameWithheld {
-    /// one field goes by it
+    /// the one field that goes by it carries it itself, so it finds that field
     FieldHasIt,
+    /// no field goes by it, or one that only lies under an element with it
     NoFieldHasIt,
 }
 
@@ -51,14 +53,13 @@ impl Count {
     /// say it of another: the place of the tap alone is sent then. With two
     /// fields under the name the runner goes by place itself.
     pub(crate) fn names_no_field(self) -> Option<NameWithheld> {
-        if self.carriers < 2 || self.matched_holds_field {
+        if self.carriers < 2 || self.matched_holds_field || self.fields >= 2 {
             return None;
         }
-        match self.fields {
-            0 => Some(NameWithheld::NoFieldHasIt),
-            1 => Some(NameWithheld::FieldHasIt),
-            _ => None,
-        }
+        Some(match self.field_carries {
+            true => NameWithheld::FieldHasIt,
+            false => NameWithheld::NoFieldHasIt,
+        })
     }
 
     /// Whether a field was found at `n` or below it.
@@ -71,6 +72,7 @@ impl Count {
             below |= self.visit(child, name, named);
         }
         let field = takes_text(n);
+        self.field_carries |= field && carries;
         self.fields += usize::from(field && !below && named);
         field || below
     }

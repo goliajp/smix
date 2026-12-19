@@ -327,7 +327,7 @@ fn within(b: &Rect, [nx, ny]: [f64; 2]) -> bool {
 #[test]
 fn a_request_without_a_name_is_judged_by_its_place_alone() {
     let tree = screen(vec![
-        // a wrapper and a caption with no name, which no request can mean
+        // a group with no name, around the place of every row
         element("group", "", "", [0.0, 0.0, 400.0, 800.0], vec![]),
         input("one", "", "", [40.0, 100.0, 200.0, 40.0]),
         input("two", "", "", [40.0, 200.0, 200.0, 40.0]),

@@ -50,9 +50,10 @@ impl AndroidDriver {
     /// another element's too, is judged by its place, and it can move when
     /// the keyboard comes up, so its place is read once more after the tap;
     /// when that reading does not find it, the place it was tapped at is kept
-    /// and said to be that. Where the name names no field and is another
-    /// element's, the target is a box of no size at that place, with no name:
-    /// the element's own box can overlap the other one.
+    /// and said to be that. Where the name, that reading's for an element
+    /// that had none, names no field and is another element's, the target is
+    /// a box of no size at that place, with no name: the element's own box
+    /// can overlap the other one.
     pub(crate) async fn tap_text_field(
         &self,
         verb: &str,
@@ -66,18 +67,19 @@ impl AndroidDriver {
         let sent = self.runner().tap_at_norm_coord(nx, ny).await;
         self.told(&format!("{verb}: focus tap failed"), sent)
             .await?;
-        let (shared, withheld) = (aim.shared, aim.withheld);
-        let place_tells = shared || aim.identity.is_none();
+        let unnamed = aim.identity.is_none();
+        let place_tells = aim.shared || unnamed;
         let now = if place_tells {
             place_now(self, field.target(), field.include).await
         } else {
             None
         };
         let found = now.is_some();
-        let (point, rect, seen) = match now {
-            Some(now) => (now.point, now.rect, now.identity),
-            None => (aim.point, aim.rect, None),
+        let (point, rect, seen, seen_withheld) = match now {
+            Some(now) => (now.point, now.rect, now.identity, now.withheld),
+            None => (aim.point, aim.rect, None, None),
         };
+        let withheld = aim.withheld.or(seen_withheld.filter(|_| unnamed));
         let (rect, named) = match withheld {
             Some(_) => ((point.0, point.1, 0.0, 0.0), None),
             None => (rect, aim.identity.or(seen)),
@@ -91,7 +93,7 @@ impl AndroidDriver {
         Ok(AndroidFieldTap {
             rect,
             tapped,
-            shared,
+            shared: aim.shared || withheld.is_some(),
         })
     }
 
