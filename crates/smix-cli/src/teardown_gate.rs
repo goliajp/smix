@@ -58,7 +58,7 @@ pub fn held_by_another(held: &smix_lease::Held) -> Option<u32> {
 /// not read.
 pub fn unreadable_refusal(leases: &LeaseDir, id: &str, e: &LeaseError) -> String {
     smix_lease::holder::HolderUnreadable {
-        device: id.to_string(),
+        device: id.into(),
         why: e.to_string(),
         ledger: smix_lease::store::lease_path(leases, id).ok(),
         pid: match e {

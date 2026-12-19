@@ -1668,6 +1668,11 @@ Use `DownError::refused(device, why)` to construct a refusal from an optional
 with `error.for_device(serial)`. The refusal ends the rest of the plan for
 that device. Any problems from earlier steps appear before the refusal.
 
+`smix_lease::holder::HolderUnreadable::device` is a `holder::UnreadDevice`
+where it was a `String`: `Id(id)`, or `BehindPort { port, ledger }` for a holder
+looked up by a port. `"<id>".into()` makes the first, and its `Display` is the
+text the `String` held.
+
 ## Rust errors of a close
 
 `smix_capsule::reconcile::Outcome::Failed(String)` is now

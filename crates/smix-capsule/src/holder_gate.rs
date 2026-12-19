@@ -148,7 +148,7 @@ pub(crate) fn ios_forward_of(
 
 fn unreadable_device(leases: &LeaseDir, udid: &str, why: String) -> DownError {
     let unreadable = holder::HolderUnreadable {
-        device: udid.to_string(),
+        device: udid.into(),
         why,
         ledger: Some(leases.path().join(format!("{udid}.json"))),
         pid: None,
@@ -247,13 +247,10 @@ fn unreadable_port(leases: &LeaseDir, port: u16, mut why: String) -> holder::Hol
         }
     };
     holder::HolderUnreadable {
-        device: format!(
-            "the device behind port {port}{}",
-            broken
-                .as_ref()
-                .map(|id| format!(" (ledger {id})"))
-                .unwrap_or_default()
-        ),
+        device: holder::UnreadDevice::BehindPort {
+            port,
+            ledger: broken.clone(),
+        },
         why,
         ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),
         pid: None,

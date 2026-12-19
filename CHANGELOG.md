@@ -904,6 +904,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   else's run is on the device, or because whose it is could not be read.
   `reconcile::execute` stops at the first one; `execute_with` takes the
   close as a function.
+- **`smix_lease::holder::HolderUnreadable::device` is a `holder::UnreadDevice`**
+  (new: `Id`, or `BehindPort { port, ledger }`) where it was a `String`.
 - **`smix_lease::CleanupExecutor::execute` and `reconcile::execute` take the
   device whose ledger owes the closes, before the actions.** An
   implementation of the trait changes its signature; a runner is closed by
@@ -2183,6 +2185,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   device's runner.** It knew only its port, so once its own runner had ended
   and another device's was running there, it watched and restarted that one. It
   now ends, says whose port it is and sends nothing to it.
+- **The commands a refusal gives to look at a holder that could not be read can
+  be run as printed.** `smix runner down --runner-port <port>` said `smix status
+  --device the device behind port <port>`. It now gives the id of the ledger
+  that did not read, and `smix status` when none can be named. A path or an id
+  with a space in it is quoted.
 - **`smix run --parallel` and `--nodes` dropped `--app-log` and
   `--log-file` without a word**, for every kind of device, so
   `expect: signal` read no log at all. With `--parallel` each device's

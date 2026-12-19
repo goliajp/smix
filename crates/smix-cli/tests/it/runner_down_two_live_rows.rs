@@ -509,3 +509,51 @@ fn a_command_that_takes_a_device_leaves_the_other_runner_on_its_old_port() {
         "{said}"
     );
 }
+
+/// What a refusal prints to look by hand runs as it is printed, with the
+/// ledger that did not read named and with none to name.
+// red when the words for the device are put after `--device`
+#[test]
+fn the_commands_a_refused_port_gives_run_as_printed() {
+    let mut ran = Vec::new();
+    for named in [true, false] {
+        let host = super::a_device_change_is_read_back::Host::new("port-advice");
+        host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
+        std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
+        let (_, port) = a_workspace("port-advice-port");
+        let m = &host.machine;
+        if named {
+            std::fs::create_dir_all(m.join("leases")).expect("the ledgers");
+            let broken = m.join("leases").join(format!("{SIMULATOR}.json"));
+            std::fs::write(broken, "{not json").expect("break it");
+        } else {
+            std::fs::write(m.join("leases"), "no directory").expect("ledgers that do not list");
+        }
+        let out = host.run(&["runner", "down", "--runner-port", &port.to_string()]);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        assert!(said.contains("who holds the device behind port"), "{said}");
+        let (_, advice) = said.split_once("Check by hand: ").expect("the advice");
+        for command in advice.split('`').skip(1).step_by(2) {
+            let words: Vec<&str> = command.split(' ').collect();
+            let out = match words.as_slice() {
+                ["smix", args @ ..] => host.run(args),
+                _ => Command::new("/bin/sh")
+                    .args(["-c", command])
+                    .output()
+                    .expect("sh runs"),
+            };
+            // `smix status` ran and says the same ledger does not read
+            let looked = match words[0] {
+                "smix" => out.status.code() == Some(1) && text(&out).contains("could not be"),
+                _ => out.status.success(),
+            };
+            assert!(looked, "{command}: {}", text(&out));
+            ran.push(words[..words.len().min(3)].join(" "));
+        }
+    }
+    assert_eq!(ran.len(), 3, "{ran:?}");
+    assert_eq!(ran[0], "smix status --device");
+    assert!(ran[1].starts_with("cat "), "{ran:?}");
+    assert_eq!(ran[2], "smix status");
+}
