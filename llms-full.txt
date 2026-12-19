@@ -6665,7 +6665,16 @@ Address a bar by its id, short or in full (`bar-1` or
 - When the centre is inside several of the elements one View draws, smix
   cannot say which of them the touch was on. The tap goes in. `smix tap`
   answers `verified: false` with a `why` that names them; a flow's `tapOn`
-  passes and prints nothing about it, so assert what the tap changed.
+  passes and prints nothing about it, so assert what the tap changed. An
+  element that lists another one at that point inside it is not counted.
+- `verified: true` can be wrong where elements one View draws lie over each
+  other at the point tapped: when one of them could not be read, because its
+  provider gives no rectangle for the group it is in, or when one was taken
+  for a real child View that has the same id. Then smix sees one element
+  fewer there than the View draws, and the touch may have been on that one.
+- `verified: false` can also come from a tap on the View itself, when it has
+  the id of one of several elements it draws at its centre (or, where neither
+  has an id, the label).
 - That is told only for a tap judged from the probe's tree. Judged from the
   accessibility tree (an app with no probe), the same tap answers
   `verified: true`.
