@@ -142,7 +142,7 @@ the input field itself. Give each field its own identifier, and do
 not give a frame the identifier of another field; when fields
 share a name smix goes by the place of the tap, and text can still reach
 another row if the app moves the rows between the tap and the typing. Swift, Kotlin and
-TypeScript `fill`, and `inputText` given the id that was tapped, send only the
+TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request. A
 fill refused because the focused field does not hold that place, or the

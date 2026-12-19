@@ -1020,7 +1020,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   holds the point, on Android a focused field inside the bounds. When
   several fields share a name, it is the one whose frame holds the place
   of the tap: give each field an identifier of its own. Swift, Kotlin and
-  TypeScript `fill`, and `inputText` given the id that was tapped, send
+  TypeScript `fill`, and their `inputText` given the id that was tapped, send
   only the identifier: when the runner still sees several fields with it as
   the wait for the focus ends, it refuses the request. Every
   other look is made again for up to 6 s, and then `fill`, `clear`, flow
