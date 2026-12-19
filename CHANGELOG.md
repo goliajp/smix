@@ -1047,7 +1047,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   is then not verified, and text the field already held may remain. On
   Android the flag does not change the refusal. The answer of a 26 runner
   does not say where the focus was: it is read as not verified, and the
-  reason gives the commands that replace it.
+  warning gives the commands that replace it.
 - **`inputText` into words found by OCR or into an anchored place can fail
   where it typed before.** smix taps the place once and looks for it once
   more; when that second look fails or finds nothing, the point that was
@@ -2143,8 +2143,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   break as `\n`), and its first three or more characters, as they are, right
   before a `…`. A secret can still stay in part where the mask of another
   secret has already taken some of it, and the `STEP` lines, the step records
-  of `--debug-output` and an error about the flow or the command line itself
-  are not covered.
+  of `--debug-output` and some errors about the flow or the command line
+  itself are not covered.
 - **A runner's error body that is shortened says so.** A body without a
   `message` was cut at 200 characters without a sign; `…` stands after them
   now when more than white space was left off.

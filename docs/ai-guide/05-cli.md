@@ -371,8 +371,8 @@ see the focus there: the result is then `verified: false`, `focusJudged`
 is what its one look saw (`elsewhere`, `noFocusSeen` or
 `tappedNotSeen`), nothing is read after the keys, and `warning` says
 that text the field already held may remain. The answer of a 26.16 runner
-leaves `focusJudged` out; the result is then `verified: false` and `why`
-says to bring the runner up again.
+leaves `focusJudged` out; the result is then `verified: false` and
+`warning` gives the commands that replace the runner.
 The key is absent for `focused`. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 

@@ -588,8 +588,9 @@ more: the whole of it written the way Rust's `{:?}` prints it (`"` as `\"`,
 they are, right before a `…`. A secret can still stay in part where the mask
 of another secret has already taken some of it. The two are not hidden in the
 `STEP` lines, in the `step-<N>-<verb>.json` files of `--debug-output` and the
-`failure_message` of a step in its `run-summary.json`, or in an error about
-the flow or the command line itself, such as a value that is not a number.
+`failure_message` of a step in its `run-summary.json`, or in some errors
+about the flow or the command line itself, such as a value that is not a
+number.
 `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
@@ -3600,8 +3601,8 @@ see the focus there: the result is then `verified: false`, `focusJudged`
 is what its one look saw (`elsewhere`, `noFocusSeen` or
 `tappedNotSeen`), nothing is read after the keys, and `warning` says
 that text the field already held may remain. The answer of a 26.16 runner
-leaves `focusJudged` out; the result is then `verified: false` and `why`
-says to bring the runner up again.
+leaves `focusJudged` out; the result is then `verified: false` and
+`warning` gives the commands that replace the runner.
 The key is absent for `focused`. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 

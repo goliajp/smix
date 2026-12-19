@@ -414,8 +414,9 @@ more: the whole of it written the way Rust's `{:?}` prints it (`"` as `\"`,
 they are, right before a `…`. A secret can still stay in part where the mask
 of another secret has already taken some of it. The two are not hidden in the
 `STEP` lines, in the `step-<N>-<verb>.json` files of `--debug-output` and the
-`failure_message` of a step in its `run-summary.json`, or in an error about
-the flow or the command line itself, such as a value that is not a number.
+`failure_message` of a step in its `run-summary.json`, or in some errors
+about the flow or the command line itself, such as a value that is not a
+number.
 `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
