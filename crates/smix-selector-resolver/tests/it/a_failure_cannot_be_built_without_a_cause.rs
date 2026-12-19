@@ -326,7 +326,8 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         (named, spread),
         // 174: a fill refused where its request left the name out; the selector
         // named what is no field, which is the flow's
-        (1, 174),
+        // 175: the same, refused before the tap for a language SDK
+        (1, 175),
         "literals that name the cause, and that spread it"
     );
     assert!(

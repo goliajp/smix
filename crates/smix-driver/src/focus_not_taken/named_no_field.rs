@@ -20,7 +20,7 @@ pub(crate) fn named_no_field(
     tree: &A11yNode,
 ) -> ExpectationFailure {
     let said = if secret {
-        "the element".to_string()
+        "the selector".to_string()
     } else {
         describe_selector(asked)
     };
@@ -41,7 +41,7 @@ pub(crate) fn named_no_field(
         message: format!("fill: {said} {why}. Nothing was tapped or typed"),
         selector: (!secret).then(|| asked.clone()),
         hint: Some(HINT.into()),
-        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     };
     with_screen(init, (!secret).then_some(tree))
 }

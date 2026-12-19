@@ -84,7 +84,7 @@ final class AFillOfANameAnotherElementCarriesTests: XCTestCase {
 
     func testASecretFillIsRefusedWithoutItsSelectorOrTheScreen() async {
         let said = await assertRefused(twoRows, .label("Pears"), secret: true)
-        XCTAssertTrue(said.contains("fill: the element matched an element that is not a text field"), said)
+        XCTAssertTrue(said.contains("fill: the selector matched an element that is not a text field"), said)
         XCTAssertFalse(said.contains("Pears"), said)
         XCTAssertFalse(said.contains("Apples"), said)
     }

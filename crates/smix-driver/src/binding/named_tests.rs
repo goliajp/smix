@@ -93,7 +93,7 @@ fn a_secrets_refusal_shows_neither_the_selector_nor_the_screen() {
     let failure = fill_identifier(&screen(two_rows()), r#"{"label":"Pears"}"#, true).unwrap_err();
     let said = &failure.message;
     assert!(
-        said.contains("fill: the element matched an element that is not a text field"),
+        said.contains("fill: the selector matched an element that is not a text field"),
         "{said}"
     );
     assert!(

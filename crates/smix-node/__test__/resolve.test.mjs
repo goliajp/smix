@@ -44,7 +44,7 @@ test('index picks one identifier and preserves the full count and label set', ()
 const row = (role, identifier, label) => ({ rawType: role, role, identifier, label, enabled: true, selected: false, hasFocus: false, visible: true, bounds: { x: 0, y: 0, w: 10, h: 10 }, children: [] })
 const TWO_ROWS = JSON.stringify({
   ...JSON.parse(TREE),
-  children: [row('cell', 'a', 'Pears'), row('textField', '', ''), row('textField', 'a', 'Apples')],
+  children: [row('image', 'a', 'Pears'), row('textField', '', ''), row('textField', 'a', 'Apples')],
 })
 
 test('fillIdentifier throws an Error with code, cause and hint for a frame whose identifier another field has', () => {
@@ -65,7 +65,7 @@ test('fillIdentifier throws an Error with code, cause and hint for a frame whose
 
 test('fillIdentifier shows no selector and no screen for a secret', () => {
   assert.throws(() => fillIdentifier(TWO_ROWS, '{"label":"Pears"}', true), (e) => {
-    assert.match(e.message, /fill: the element matched an element/)
+    assert.match(e.message, /fill: the selector matched an element/)
     assert.doesNotMatch(e.message, /Pears|Apples/)
     return true
   })
