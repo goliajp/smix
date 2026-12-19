@@ -1921,9 +1921,10 @@ on the same port keeps its runner, its forward, its supervisor and its rows,
 with `--take-over` and `--include-unrecorded` too, and one line says the port
 was not asked because of it: on stdout, or on stderr with `--json`. `runner cycle --device` on such a port cycles nothing
 and exits 1, since what answers there may be the other device's runner.
-When another command started a runner on the device after `runner cycle` or
-`runner up --force` found the one to restart, that one is left alone, nothing
-is started, and the error (exit 1) names its process.
+When `runner cycle` or `runner up --force` has to stop the runner it was to
+restart, and another command's is recorded for the device before that one was
+stopped, the other is left alone, nothing is started, and the error (exit 1)
+names its process.
 A device with no recorded runner and no recorded forward stops nothing,
 rather than falling back to 22087. The exception is a port typed beside it
 with `--include-unrecorded`: the session of the runner on that port is
@@ -2214,7 +2215,8 @@ configure anything:
   `xcodebuild` again, so the runner comes back for `platform=iOS` under
   the same team and the same bundle ids; a `runner up --force` given a
   team or a prefix the record does not have is refused as above. `runner down` removes the
-  file with the runner, and so does a `runner up` that ends without one.
+  file with the runner, and so does a `runner up` that started one and ends
+  without it. A file written for another runner since then stays.
   The file names the runner process it was written for. An smix before
   27.0 knows nothing of the file: when one takes the runner down and
   brings another up, the file is still there and describes a runner that

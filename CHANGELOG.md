@@ -2230,12 +2230,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   supervisor that were both recorded before stay recorded while either of them
   runs, and an Android runner always does; when that runner has ended, the next
   command that takes the device still shuts down a device smix booted.
-- **A restart and a failed `runner up` leave alone a runner that another
-  command started on the same simulator or phone meanwhile.** `smix runner
-  cycle`, `smix runner up --force` and a supervisor could stop that one, and a
-  `runner up` that failed could drop its record, so `smix runner down` did not
-  find it. A restart that finds another runner there now stops and starts
-  nothing, names its process and exits 1. A supervisor whose new runner is not
+- **A restart no longer stops a runner that another command started on the same
+  simulator or phone before the restart had stopped the old one, and a failed
+  `runner up` no longer drops the record of another command's runner.** `smix
+  runner cycle`, `smix runner up --force` and a supervisor could stop that one,
+  and `smix runner down` did not find one whose record was dropped. A restart
+  that finds another runner recorded in place of the one it has to stop now
+  leaves it alone, starts nothing, names its process and exits 1. A supervisor whose new runner is not
   the recorded one any more stops the one it started, and ends.
 - **The commands a refusal gives to look at a holder that could not be read can
   be run as printed.** `smix runner down --runner-port <port>` said `smix status
