@@ -4349,8 +4349,7 @@ and the pids in `signalled`:
   "verb": "sim terminate", "before": null,
   "after": { "exits": [ { "pid": 2577, "reason": 2, "reasonName": "SIGNALED",
                           "status": 9, "importance": 100, "inFront": true } ] },
-  "verified": true, "why": null, "readOutcome": "matched", "lookedMs": 412,
-  "signalled": [2577] }
+  "verified": true, "why": null, "lookedMs": 412, "signalled": [2577] }
 ```
 
 It has no `readOnce`: nothing undoes a record the system has made. A

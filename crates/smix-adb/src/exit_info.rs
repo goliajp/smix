@@ -102,46 +102,6 @@ pub fn parse_exit_info(dump: &str) -> Result<Vec<ExitRecord>, String> {
         .collect()
 }
 
-impl crate::AdbClient {
-    /// `dumpsys activity exit-info <app>`, for [`parse_exit_info`].
-    ///
-    /// # Errors
-    ///
-    /// adb did not run the command, or it failed.
-    pub async fn exit_info_dump(&self, serial: &str, app: &str) -> Result<String, crate::AdbError> {
-        let app = crate::packages::shell_quoted(app);
-        self.shell(serial, &["dumpsys", "activity", "exit-info", &app])
-            .await
-    }
-
-    /// Send SIGKILL to `pid` from a root shell.
-    ///
-    /// # Errors
-    ///
-    /// adb did not run the command, or the device's `kill` failed.
-    pub async fn kill_as_root(&self, serial: &str, pid: u32) -> Result<(), crate::AdbError> {
-        self.shell(serial, &["su", "0", "kill", "-9", &pid.to_string()])
-            .await?;
-        Ok(())
-    }
-
-    /// Whether the device has a process with this pid.
-    ///
-    /// # Errors
-    ///
-    /// adb did not run the command, or it failed.
-    pub async fn pid_is_there(&self, serial: &str, pid: u32) -> Result<bool, crate::AdbError> {
-        let proc = format!("/proc/{pid}");
-        let said = self
-            .shell(
-                serial,
-                &["test", "-d", &proc, "&&", "echo", "up", "||", "true"],
-            )
-            .await?;
-        Ok(said.trim() == "up")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -94,6 +94,44 @@ impl crate::AdbClient {
         Ok(())
     }
 
+    /// `dumpsys activity exit-info <app>`, for [`crate::exit_info::parse_exit_info`].
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or it failed.
+    pub async fn exit_info_dump(&self, serial: &str, app: &str) -> Result<String, crate::AdbError> {
+        let app = shell_quoted(app);
+        self.shell(serial, &["dumpsys", "activity", "exit-info", &app])
+            .await
+    }
+
+    /// Send SIGKILL to `pid` from a root shell.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or the device's `kill` failed.
+    pub async fn kill_as_root(&self, serial: &str, pid: u32) -> Result<(), crate::AdbError> {
+        self.shell(serial, &["su", "0", "kill", "-9", &pid.to_string()])
+            .await?;
+        Ok(())
+    }
+
+    /// Whether the device has a process with this pid.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or it failed.
+    pub async fn pid_is_there(&self, serial: &str, pid: u32) -> Result<bool, crate::AdbError> {
+        let proc = format!("/proc/{pid}");
+        let said = self
+            .shell(
+                serial,
+                &["test", "-d", &proc, "&&", "echo", "up", "||", "true"],
+            )
+            .await?;
+        Ok(said.trim() == "up")
+    }
+
     /// Open a VIEW intent with the complete URL as one device-shell argument.
     pub async fn open_url(&self, serial: &str, url: &str) -> Result<(), crate::AdbError> {
         self.shell(
