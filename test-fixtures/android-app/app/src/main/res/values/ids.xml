@@ -98,6 +98,10 @@
     <item name="twin_mirror_a" type="id" />
     <item name="twin_mirror_b" type="id" />
     <item name="twin_low" type="id" />
+    <item name="twin_frame" type="id" />
+    <item name="twin_mirror_framed" type="id" />
+    <item name="twin_mirror_other" type="id" />
+    <item name="twin_deaf" type="id" />
     <item name="fixture_mv_mirror" type="id" />
     <item name="fixture_mv_above" type="id" />
     <item name="fixture_mv_below" type="id" />
