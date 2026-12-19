@@ -154,7 +154,6 @@ pub(crate) fn read_another_way(cmd: &crate::Cmd) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
 
     fn said(line: &str, env: &[(&str, &str)]) -> Option<&'static str> {
         let argv: Vec<String> = std::iter::once("smix")
@@ -166,7 +165,7 @@ mod tests {
                 .find(|(k, _)| *k == name)
                 .map(|(_, v)| v.to_string())
         };
-        match crate::Cli::try_parse_from(&argv) {
+        match crate::args::parsed::cli(&argv) {
             Ok(cli) => refusal(&argv, &env, None).or_else(|| read_another_way(&cli.cmd)),
             Err(e) => refusal(&argv, &env, Some(&e)),
         }
@@ -186,7 +185,7 @@ mod tests {
                     "`smix {}` → {:?}, clap: {:?}",
                     row.sample,
                     said(row.sample, &env),
-                    crate::Cli::try_parse_from(argv).err()
+                    crate::args::parsed::cli(argv).err()
                 ));
             }
         }

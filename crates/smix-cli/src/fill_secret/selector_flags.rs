@@ -113,7 +113,6 @@ fn looks_like_a_selector(a: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::rewrite;
-    use clap::Parser;
 
     fn argv(s: &str) -> Vec<String> {
         s.split(' ').map(str::to_string).collect()
@@ -178,7 +177,7 @@ mod tests {
     #[test]
     fn the_rewritten_line_parses() {
         let line = rewrite(argv("smix tap --text OK --device sim-a")).unwrap();
-        let cli = crate::Cli::try_parse_from(&line).expect("parses");
+        let cli = crate::args::parsed::cli(&line).expect("parses");
         assert!(
             matches!(cli.cmd, crate::Cmd::Tap(crate::TapArgs { ref selector, .. }) if selector == "text:OK")
         );

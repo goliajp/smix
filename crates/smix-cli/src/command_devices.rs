@@ -210,10 +210,9 @@ pub(crate) fn devices(cmd: &Cmd) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
 
     fn touches(args: &[&str], want: &Touches<'_>) {
-        let cli = crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
+        let cli = crate::args::parsed::cli(std::iter::once("smix").chain(args.iter().copied()))
             .unwrap_or_else(|e| panic!("{args:?}: {e}"));
         assert_eq!(&of(&cli.cmd), want, "{args:?}");
     }
@@ -352,7 +351,7 @@ mod tests {
             if let Some((_, extra)) = ONE_OF_SEVERAL.iter().find(|(p, _)| *p == path) {
                 line.extend(extra.iter().map(|s| s.to_string()));
             }
-            let said = match crate::Cli::try_parse_from(&line) {
+            let said = match crate::args::parsed::cli(&line) {
                 Ok(cli) => return Ok(cli),
                 Err(e) => e.to_string(),
             };
@@ -398,9 +397,6 @@ mod tests {
     #[test]
     fn the_device_a_command_names_is_the_one_the_scope_check_sees() {
         use clap::CommandFactory;
-        let _env = crate::act::tests::ENV_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
         let mut leaves = Vec::new();
         leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
         let mut unseen = Vec::new();

@@ -433,7 +433,6 @@ mod tests {
     /// at is one smix takes as written, its placeholders filled in.
     #[test]
     fn the_command_to_look_at_next_parses() {
-        use clap::Parser as _;
         let next = smix_runner_client::NO_ANSWER_NEXT;
         let quoted: Vec<&str> = next.split('`').skip(1).step_by(2).collect();
         assert_eq!(quoted.len(), 1, "{next}");
@@ -442,7 +441,7 @@ mod tests {
             .replace("<out.png>", "out.png");
         let words: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(words[0], "smix", "{line}");
-        let parsed = crate::args::Cli::try_parse_from(&words);
+        let parsed = crate::args::parsed::cli(&words);
         assert!(
             parsed.is_ok(),
             "`{line}`: {}",

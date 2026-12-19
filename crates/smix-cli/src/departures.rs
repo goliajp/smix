@@ -292,11 +292,9 @@ mod tests {
 
     #[test]
     fn the_device_verbs_compare_the_ledgers_first_and_the_others_do_not() {
-        use clap::Parser;
         let noticed = |args: &[&str]| {
-            let cli =
-                crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
-                    .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            let cli = crate::args::parsed::cli(std::iter::once("smix").chain(args.iter().copied()))
+                .unwrap_or_else(|e| panic!("{args:?}: {e}"));
             noticed_before(&cli.cmd)
         };
         for args in [
