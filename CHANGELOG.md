@@ -2084,6 +2084,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the element's type is still said. The warning of a fill's missed tap under
   `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A secret that
   holds a `"`, a `\` or a control character can stay visible inside a name.
+- **A runner's error body that is shortened says so.** A body without a
+  `message` was cut at 200 characters without a sign; `…` stands after them
+  now when more than white space was left off.
 - **A failure and a warning quote an element's identifier.** A missed, covered
   or moving tap said `id=form-submit-button`; it says
   `id="form-submit-button"` now, as a selector is written in the same

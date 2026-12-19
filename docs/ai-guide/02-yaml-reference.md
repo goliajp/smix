@@ -402,7 +402,9 @@ keyboard's suggestion strip). A secret shorter than four characters is
 masked only where no letter or digit stands next to it. A secret that holds
 a `"`, a `\` or a control character such as a line break can stay visible
 inside an element's name, a piece of it or the whole in its escaped form, so
-use a secret without them. `method: setText` and a target work as with
+use a secret without them. When another server answers on the runner's port
+with a page that repeats the request, the message quotes the page's first 200
+characters, and the beginning of a secret can stand at that cut. `method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
