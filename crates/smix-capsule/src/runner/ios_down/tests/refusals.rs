@@ -27,7 +27,15 @@ fn quietly(
             read_health: &|_| HealthRead::Refused,
             signal: &mut send,
         };
-        down_impl(leases, PORT, false, false, refusal, &mut probes)
+        down_impl(
+            leases,
+            Named::Port(PORT),
+            false,
+            false,
+            refusal,
+            &mut probes,
+        )
+        .map(|s| s.runner)
     };
     (result, sent)
 }

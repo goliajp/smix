@@ -9,8 +9,10 @@ use smix_lease::store::{self, LeaseDir, proc_row};
 use smix_lease::{Lease, Resource};
 
 mod forward_stop;
+mod on_port;
 pub(crate) use forward_stop::stop_forward_rows;
 pub use forward_stop::stop_forwards;
+pub use on_port::{Beside, OnPort, OtherRow, RowKind, UnreadLedger, live_on_port_except};
 
 /// Record the port forwarder this process just started, and give back
 /// the process the row names.
@@ -63,11 +65,21 @@ pub(crate) fn record_supervisor_lease(
 /// Stop a child this process just started and could not record, and say
 /// why in one sentence.
 pub(crate) fn abandon(child: &mut std::process::Child, why: &str) -> String {
-    let pid = child.id();
-    match child.kill().and_then(|()| child.wait()) {
-        Ok(_) => format!("{why}; pid {pid} was stopped rather than left unrecorded"),
-        Err(e) => format!("{why}; and pid {pid} could not be stopped: {e}"),
+    match end_started(child) {
+        Ok(()) => format!(
+            "{why}; pid {} was stopped rather than left unrecorded",
+            child.id()
+        ),
+        Err(e) => format!("{why}; and {e}"),
     }
+}
+
+fn end_started(child: &mut std::process::Child) -> Result<(), String> {
+    child
+        .kill()
+        .and_then(|()| child.wait())
+        .map(drop)
+        .map_err(|e| format!("pid {} could not be stopped: {e}", child.id()))
 }
 
 /// Record the runner in the device's lease ledger.
@@ -169,19 +181,31 @@ pub(crate) fn forward_entries_on(
         .map_err(|e| format!("list the device ledgers: {e}"))?;
     let mut on = Vec::new();
     for id in ids {
-        if let Some(lease) = store::read(leases, &id).map_err(|e| e.to_string())?
-            && let Some(row @ Resource::PortForward { local_port, .. }) = first_forward(&lease)
-            && *local_port == port
+        if let Some(entry) = forward_entry_of(leases, &id)?
+            && matches!(&entry.row, Resource::PortForward { local_port, .. } if *local_port == port)
         {
-            let row = row.clone();
-            on.push(ForwardEntry {
-                udid: id,
-                lease,
-                row,
-            });
+            on.push(entry);
         }
     }
     Ok(on)
+}
+
+/// The port forward `udid`'s ledger records, with the ledger it was read in.
+pub(crate) fn forward_entry_of(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<ForwardEntry>, String> {
+    let Some(lease) = store::read(leases, udid).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let Some(row) = first_forward(&lease).cloned() else {
+        return Ok(None);
+    };
+    Ok(Some(ForwardEntry {
+        udid: udid.to_string(),
+        lease,
+        row,
+    }))
 }
 
 pub(crate) fn same_lease(expected: &Lease, current: &Lease) -> bool {
@@ -238,16 +262,25 @@ fn signing_still_recorded(udid: &str, why: &str) -> String {
 /// a stale row makes the next `up` believe a runner is already there. On
 /// stderr, because the caller is already returning why the bring-up failed.
 pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
+    if let Err(e) = take_back_runner_row(ledger, udid) {
+        eprintln!("runner: {e}");
+    }
+}
+
+/// [`forget_runner_row`], with what is still there handed back.
+pub(crate) fn take_back_runner_row(ledger: &LeaseDir, udid: &str) -> Result<(), String> {
     let runner = Resource::Runner {
         port: 0,
         proc: store::identify_self(),
         bundle: None,
         log: None,
     };
-    if let Err(e) = store::drop_resource_kind(ledger, udid, &runner) {
-        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
-    }
-    if let Err(e) = forget_build(ledger, udid) {
-        eprintln!("runner: {e}");
+    let row = store::drop_resource_kind(ledger, udid, &runner)
+        .map_err(|e| format!("the ledger still holds a runner row for {udid}: {e}"));
+    // asked even when the row stayed: the two are separate files
+    match (row, forget_build(ledger, udid)) {
+        (Ok(()), build) => build,
+        (Err(row), Ok(())) => Err(row),
+        (Err(row), Err(build)) => Err(format!("{row}; {build}")),
     }
 }

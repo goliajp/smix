@@ -2,6 +2,9 @@ use super::*;
 use crate::holder_gate::{ios_forward_entries_gate, ios_forwards_on, ios_recorded_on};
 use crate::runner_rows::{ForwardEntry, same_runner_lease, stop_forward_rows};
 use crate::runner_state::RecordedRunner;
+pub(crate) use named::Named;
+use named::rows_of;
+pub use named::{Stopped, down_bound, down_device};
 use port::{PortProbes, finish_port};
 pub(crate) use recorded::down_recorded_with_stop;
 use recorded::stop_recorded_runner;
@@ -9,6 +12,7 @@ use smix_adb::wait::Deadline;
 use smix_lease::ProcIdentity;
 use smix_lease::store;
 
+mod named;
 mod port;
 mod recorded;
 mod unrecorded;
@@ -29,7 +33,7 @@ pub use unrecorded::{
 /// another session, and [`down_including_unrecorded`] is the sanctioned
 /// way through when it should go.
 pub fn down(port: u16) -> Result<(), DownError> {
-    down_with(port, false, false)
+    down_with(Named::Port(port), false, false)
 }
 
 /// [`down`], and also end any runner on the port the ledger has no
@@ -37,21 +41,21 @@ pub fn down(port: u16) -> Result<(), DownError> {
 /// `--include-unrecorded` is in a position to know the unrecorded
 /// session should go, so only the CLI's flag path calls this.
 pub fn down_including_unrecorded(port: u16) -> Result<(), DownError> {
-    down_with(port, true, false)
+    down_with(Named::Port(port), true, false)
 }
 
 /// [`down`], and also end a runner whose device a live process other
 /// than this one is driving. Only the CLI's `--take-over` calls it: the
 /// person who can see whose run it is decides it should end.
 pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), DownError> {
-    down_with(port, include_unrecorded, true)
+    down_with(Named::Port(port), include_unrecorded, true)
 }
 
-pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError> {
+pub(super) fn down_with(named: Named<'_>, consent: bool, take_over: bool) -> Result<(), DownError> {
     let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
     down_impl(
         &leases,
-        port,
+        named,
         consent,
         take_over,
         None,
@@ -64,39 +68,33 @@ pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(),
 /// each device. A refused device is left in place and the caller reports it.
 #[doc(hidden)]
 pub fn down_guarded(port: u16, refusal: &dyn Fn(&str) -> Option<String>) -> Result<(), DownError> {
-    down_recorded_with_stop(port, Some(refusal)).map(|_| ())
+    down_recorded_with_stop(Named::Port(port), Some(refusal)).map(|_| ())
 }
 
 pub(crate) type TargetRefusal<'a> = dyn Fn(&str) -> Option<String> + 'a;
 
 fn down_impl(
     leases: &smix_lease::store::LeaseDir,
-    port: u16,
+    named: Named<'_>,
     consent: bool,
     take_over: bool,
     refusal: Option<&TargetRefusal<'_>>,
     probes: &mut PortProbes<'_>,
-) -> Result<Option<(u32, i64)>, DownError> {
+) -> Result<Stopped, DownError> {
+    let rows = rows_of(leases, named, take_over, refusal.is_some())?;
     let targets = DownTargets {
         leases,
-        port,
+        port: rows.port,
         take_over,
         refusal,
         left_alone: std::cell::RefCell::new(None),
     };
     let mut problems = Vec::new();
-    let recorded = ios_recorded_on(leases, port)?;
-    let stopped = if let Some(recorded) = &recorded {
+    let stopped = if let Some(recorded) = &rows.recorded {
         stop_recorded_runner(&targets, recorded, &mut problems)
             .map(|start| start.map(|start| (recorded.proc.pid, start)))
     } else {
-        // keep the unguarded call's all-or-nothing holder check
-        let entries = if refusal.is_some() {
-            ios_forwards_on(leases, port)?
-        } else {
-            ios_forward_entries_gate(leases, port, take_over)?
-        };
-        entries
+        rows.forwards
             .iter()
             .try_for_each(|entry| {
                 report_forward_stop(targets.stop_forward_entry(entry), &mut problems)
@@ -117,19 +115,26 @@ fn down_impl(
     // after a problem, and then as a refusal, so nothing goes on past it
     if let Some((device, why)) = targets.left_alone.take() {
         return match problems.is_empty() {
-            true => Ok(None),
+            true => Ok(Stopped::on(rows.port, None)),
             false => Err(DownError::refused(Some(&device), why).after(&problems)),
         };
     }
+    let mut ended = Stopped::on(rows.port, stopped);
+    ended.beside = named::beside(leases, named, rows.port);
+    if let Some(why) = ended.port_not_asked() {
+        finish_problems(problems)?;
+        println!("runner down: {why}");
+        return Ok(ended);
+    }
     finish_port(
-        port,
+        rows.port,
         consent,
-        recorded.is_some(),
+        rows.recorded.is_some(),
         stopped.is_some(),
         problems,
         probes,
     )?;
-    Ok(stopped)
+    Ok(ended)
 }
 
 struct DownTargets<'a> {
@@ -297,6 +302,7 @@ mod tests {
     use super::*;
 
     mod refusals;
+    mod two_live_rows;
     use smix_lease::store::{LeaseDir, add_resource, read, set_holder};
     use smix_lease::{ProcIdentity, Resource};
     use std::cell::Cell;
@@ -535,7 +541,7 @@ mod tests {
         };
         down_impl(
             &leases,
-            port_number,
+            Named::Port(port_number),
             false,
             false,
             Some(&authorize),

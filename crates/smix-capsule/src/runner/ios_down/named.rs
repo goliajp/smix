@@ -1,0 +1,149 @@
+//! What a teardown was asked to stop, and the ledger rows it starts from.
+
+use super::*;
+use crate::holder_gate::{ios_forward_holder, ios_forward_of, ios_recorded_for};
+use crate::runner_rows::{Beside, live_on_port_except};
+use crate::shutdown_gate::StoppedByMe;
+use smix_lease::store::LeaseDir;
+
+/// How a teardown's caller named the runner.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Named<'a> {
+    /// The runner on this port, whichever device the ledgers say it drives.
+    Port(u16),
+    /// The runner this device's own ledger records.
+    Device(&'a str),
+}
+
+/// What a teardown ended, and whether its port was asked afterwards.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    port: u16,
+    /// The recorded runner that was interrupted: its pid and start time.
+    pub(crate) runner: Option<(u32, i64)>,
+    /// Who else the ledgers record on the port, when that is why it was not
+    /// asked.
+    pub(crate) beside: Option<Beside>,
+}
+
+impl Stopped {
+    pub(super) fn on(port: u16, runner: Option<(u32, i64)>) -> Self {
+        Stopped {
+            port,
+            runner,
+            beside: None,
+        }
+    }
+
+    /// Why the port was not asked whether it closed; `None` when it was.
+    #[must_use]
+    pub fn port_not_asked(&self) -> Option<String> {
+        self.beside.as_ref().map(|b| b.not_asked(self.port))
+    }
+
+    /// The runner this ended, for a shutdown's question whether a session
+    /// still drives the device.
+    #[must_use]
+    pub fn by_me(&self) -> StoppedByMe {
+        let mut stopped = StoppedByMe::default();
+        if let Some((pid, started)) = self.runner {
+            stopped.record(self.port, pid, started);
+        }
+        stopped
+    }
+}
+
+pub(super) struct Rows {
+    pub(super) port: u16,
+    pub(super) recorded: Option<RecordedRunner>,
+    /// The forwards recorded with no runner; not read when there is one.
+    pub(super) forwards: Vec<ForwardEntry>,
+}
+
+/// The rows of what was named. `guarded` is a caller that answers for each
+/// device itself; without one, every forward's holder is asked here, before
+/// any of them is stopped.
+pub(super) fn rows_of(
+    leases: &LeaseDir,
+    named: Named<'_>,
+    take_over: bool,
+    guarded: bool,
+) -> Result<Rows, DownError> {
+    let udid = match named {
+        Named::Port(port) => {
+            let recorded = ios_recorded_on(leases, port)?;
+            let forwards = match (&recorded, guarded) {
+                (Some(_), _) => Vec::new(),
+                (None, true) => ios_forwards_on(leases, port)?,
+                (None, false) => ios_forward_entries_gate(leases, port, take_over)?,
+            };
+            return Ok(Rows {
+                port,
+                recorded,
+                forwards,
+            });
+        }
+        Named::Device(udid) => udid,
+    };
+    if let Some(recorded) = ios_recorded_for(leases, udid)? {
+        return Ok(Rows {
+            port: recorded.state.port,
+            recorded: Some(recorded),
+            forwards: Vec::new(),
+        });
+    }
+    let Some((port, forward)) = ios_forward_of(leases, udid)? else {
+        return Err(DownError::refused(
+            Some(udid),
+            format!(
+                "the ledger no longer records a runner or a port forward for {udid} — nothing \
+                 was stopped. `smix status` shows which runners are up."
+            ),
+        ));
+    };
+    if !guarded {
+        ios_forward_holder(leases, port, udid, take_over)?;
+    }
+    Ok(Rows {
+        port,
+        recorded: None,
+        forwards: vec![forward],
+    })
+}
+
+/// The other device on the port of a teardown that named its own. The port
+/// cannot say then whether this one closed, and what answers there is not
+/// this teardown's to ask or end.
+pub(super) fn beside(leases: &LeaseDir, named: Named<'_>, port: u16) -> Option<Beside> {
+    match named {
+        Named::Port(_) => None,
+        Named::Device(udid) => live_on_port_except(leases, port, udid).first(),
+    }
+}
+
+/// [`down`] for the runner `udid`'s own ledger records, whatever else is
+/// recorded on its port.
+pub fn down_device(udid: &str, include_unrecorded: bool, take_over: bool) -> Result<(), DownError> {
+    down_with(Named::Device(udid), include_unrecorded, take_over)
+}
+
+/// The teardown of a caller that was given a device and a port together
+/// long before, a capsule's record or a bound session: the device's own rows
+/// where it has any. With none, the port is taken down as [`down`] does,
+/// unless it is another device's by now.
+pub fn down_bound(leases: &LeaseDir, udid: &str, port: u16) -> Result<Stopped, DownError> {
+    let has_row =
+        ios_recorded_for(leases, udid)?.is_some() || ios_forward_of(leases, udid)?.is_some();
+    let named = if has_row {
+        Named::Device(udid)
+    } else if let Some(other) = live_on_port_except(leases, port, udid).row() {
+        let mut nothing = Stopped::on(port, None);
+        nothing.beside = Some(Beside::Row(other.clone()));
+        return Ok(nothing);
+    } else {
+        Named::Port(port)
+    };
+    let mut send = signal;
+    let mut probes = PortProbes::live(&mut send);
+    down_impl(leases, named, false, false, None, &mut probes)
+}

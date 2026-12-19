@@ -2,13 +2,13 @@ use super::*;
 use smix_lease::Resource;
 
 pub(crate) fn down_recorded_with_stop(
-    port: u16,
+    named: Named<'_>,
     refusal: Option<&TargetRefusal<'_>>,
-) -> Result<Option<(u32, i64)>, DownError> {
+) -> Result<Stopped, DownError> {
     let leases = machine_leases().map_err(|why| DownError::refused(None, why))?;
     let mut send = signal;
     let mut probes = PortProbes::live(&mut send);
-    down_impl(&leases, port, false, false, refusal, &mut probes)
+    down_impl(&leases, named, false, false, refusal, &mut probes)
 }
 
 pub(super) fn stop_recorded_runner(

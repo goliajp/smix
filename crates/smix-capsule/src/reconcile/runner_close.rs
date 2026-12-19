@@ -1,5 +1,6 @@
 use super::*;
 use crate::holder_gate::DownError;
+use crate::runner::Stopped;
 
 /// Hand the runner to the teardown that already knows how to end an
 /// XCUITest session without a crash dialog.
@@ -38,11 +39,14 @@ pub(super) fn stop_runner(
         Some(why)
     };
     let result = crate::runner::down_recorded_with_stop(
-        port,
+        crate::runner::Named::Port(port),
         target_refusal.map(|_| &guarded as &TargetRefusal<'_>),
     );
     let how = match &result {
-        Ok(Some((pid, started))) => {
+        Ok(Stopped {
+            runner: Some((pid, started)),
+            ..
+        }) => {
             stopped.record(port, *pid, *started);
             "stopped SIGINT-first"
         }

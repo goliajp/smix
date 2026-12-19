@@ -89,7 +89,7 @@ pub(crate) fn cycle_recorded(
             // asked about: the cycle brings the same runner back on the
             // same device and port for whoever is driving it — the
             // supervisor does this in the middle of somebody's run.
-            down_with(cycle_port, false, true).map_err(CycleError::Down)?;
+            down_with(Named::Device(&udid), false, true).map_err(CycleError::Down)?;
             up_admitted(
                 attempter,
                 leases,

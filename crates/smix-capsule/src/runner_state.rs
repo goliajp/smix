@@ -125,12 +125,19 @@ pub(crate) fn find_recorded(
                 .iter()
                 .map(|r| format!("{} (pid {})", r.state.udid, r.state.pid))
                 .collect();
+            let stops: Vec<String> = found
+                .iter()
+                .map(|r| format!("`smix runner down --device {}`", r.state.udid))
+                .collect();
             Err(format!(
-                "the ledger has {} running runners on one port: {} — a port is held by \
-                 one process, so all but one of them is not listening on it. \
-                 `smix runner down --device <id>` the one that should not be there.",
+                "the ledger has {} running runners on port {}: {} — a port is held by one \
+                 process, so all but one of them is not listening on it, and smix does not pick \
+                 one. Each is stopped by its device, unless another run holds it, leaving the \
+                 others: {}.",
                 found.len(),
-                named.join(", ")
+                found[0].state.port,
+                named.join(", "),
+                stops.join(", ")
             ))
         }
     }

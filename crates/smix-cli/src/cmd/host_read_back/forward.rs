@@ -1,11 +1,12 @@
 //! The port forward a phone's runner is reached through, as `runner down`
 //! reads it before and after the stop.
 
+use super::runner::forward_still_recorded;
 use super::{Object, Runner, device};
+use crate::RunPlatform;
 use crate::outcome::{Verified, changes, fields};
 use smix_capsule::runner_rows::{forwards_on, recorded_forward};
 use smix_error::Cause;
-use smix_runner_wire::ReadValue;
 
 /// The port forward recorded for `id`, or with no device the one on
 /// `port`: its device and the pid its row names.
@@ -60,7 +61,7 @@ impl Forward {
 
     fn read_after(self, runner: Runner) -> crate::outcome::Outcome {
         let now = recorded(self.id.as_deref(), self.port).map(|now| now.map(|(_, pid)| pid));
-        let (after, verified) = gone(runner.host_side(), self.port, now);
+        let (after, verified) = gone(runner.host_side(RunPlatform::Ios), self.port, now);
         let was = self.was.as_ref().ok().and_then(|was| was.as_ref());
         let on = runner.id.as_deref().or(was.map(|(id, _)| id.as_str()));
         let result = changes::RUNNER_DOWN.done(on.and_then(device), verified);
@@ -91,13 +92,7 @@ fn gone(
         (Ok(_), Err(e)) => Verified::unread(format!(
             "whether a port forward is still recorded on port {port} could not be read: {e}"
         )),
-        (Ok(_), Ok(Some(pid))) => Verified::differs(
-            Cause::Smix,
-            ReadValue::of(pid.into()),
-            format!(
-                "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
-            ),
-        ),
+        (Ok(_), Ok(Some(pid))) => forward_still_recorded(port, pid),
         (Ok(seen), Ok(None)) => seen.into(),
     };
     (Some(after), verified)
@@ -107,7 +102,7 @@ fn gone(
 mod tests {
     use super::*;
     use serde_json::json;
-    use smix_runner_wire::ReadOutcome;
+    use smix_runner_wire::{ReadOutcome, ReadValue};
 
     fn runner_gone() -> (Option<Object>, Verified) {
         (

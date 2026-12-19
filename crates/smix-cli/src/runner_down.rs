@@ -174,6 +174,24 @@ pub(crate) fn unnamed_down_port(said: PortSaid) -> Result<(u16, Option<String>),
     }
 }
 
+/// The refusal of `--device` with `--include-unrecorded` and a typed port,
+/// when nothing is recorded for the device and the port is another's: the
+/// consent is for a runner no ledger knows, not for that one.
+fn another_s_port(device: &str, udid: &str, port: u16) -> Result<Option<String>, CliError> {
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+    let on = smix_capsule::runner_rows::live_on_port_except(&leases, port, udid);
+    Ok(on.row().map(|row| {
+        format!(
+            "no runner is recorded for {device}, and port {port} is recorded for {b}'s {what} \
+             (pid {pid}) — nothing was stopped. --include-unrecorded ends a runner no device is \
+             recorded for; {b}'s is stopped with smix runner down --device {b}.",
+            b = row.device,
+            what = row.what,
+            pid = row.pid
+        )
+    }))
+}
+
 pub(crate) async fn run(
     platform: Option<RunPlatform>,
     device: Option<String>,
@@ -200,29 +218,41 @@ pub(crate) async fn run(
         runner.stopped_on_android(&serial).await;
         return Ok(());
     }
-    let (id, port) = match device {
-        Some(d) => (
-            Some(crate::resolve_device(&d)?),
-            ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
-                .map_err(|named| CliError::said(Cause::Flow, named))?,
-        ),
+    let (id, recorded, port) = match device {
+        Some(d) => {
+            let udid = crate::resolve_device(&d)?;
+            let recorded = recorded_port(&d)?;
+            let port = ios_down_port(&d, recorded, port.typed(), include_unrecorded)
+                .map_err(|named| CliError::said(Cause::Flow, named))?;
+            if recorded.is_none()
+                && let Some(why) = another_s_port(&d, &udid, port)?
+            {
+                return Err(CliError::host(why));
+            }
+            (Some(udid), recorded, port)
+        }
         None => {
             let (port, from_the_variable) =
                 unnamed_down_port(port).map_err(|unnamed| CliError::said(Cause::Flow, unnamed))?;
             if let Some(note) = from_the_variable {
                 eprintln!("{note}");
             }
-            (None, port)
+            (None, None, port)
         }
     };
     let forward = Forward::before(id.as_deref(), port);
     let runner = Runner::before(id.as_deref(), Some(port));
-    let down = if take_over {
-        smix_capsule::runner::down_taking_over(port, include_unrecorded)
-    } else if include_unrecorded {
-        smix_capsule::runner::down_including_unrecorded(port)
-    } else {
-        smix_capsule::runner::down(port)
+    let down = match (&id, recorded) {
+        (Some(udid), Some(Recorded::Runner(_) | Recorded::ForwardOnly(_))) => {
+            smix_capsule::runner::down_device(udid, include_unrecorded, take_over)
+        }
+        (Some(_) | None, _) if take_over => {
+            smix_capsule::runner::down_taking_over(port, include_unrecorded)
+        }
+        (Some(_) | None, _) if include_unrecorded => {
+            smix_capsule::runner::down_including_unrecorded(port)
+        }
+        (Some(_) | None, _) => smix_capsule::runner::down(port),
     };
     match down {
         Ok(()) => {
