@@ -565,7 +565,9 @@ chain is its accessibility tree's. `uncertain` says why the touch may have
 gone elsewhere than `chain` says. `several` has a list for each View that
 draws more than one element at the point itself,
 `[[{ identifier, label, text, frame }]]`: which of them was touched is the
-app's to decide. It is absent when there is no such View, and whenever
+app's to decide. An element with no identifier, label or text is not listed,
+nor is one with no identifier that has exactly the View's rectangle, and one
+that holds a listed element gives way to it. It is absent when there is no such View, and whenever
 `reader` is not `semantics`. `x`/`y` are the point in the
 display's pixels. The three offsets come with a single touch and bound
 when it was down, measured from the handler's entry — bounds, not

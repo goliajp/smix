@@ -2313,7 +2313,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   several of them, the result of `smix tap` is `verified: false` and names
   them, because only the app knows which it acted on. A flow's `tapOn` passes
   there and says nothing of it, and a tap judged from the accessibility tree
-  (no probe, or API 33) is `verified: true`. System controls with such a
+  (no probe) is `verified: true`. System controls with such a
   provider (`NumberPicker`) list their parts too, so a search by text can find
   more than before. It takes API 34; on API 33 a command that reads the app
   through the probe says on stderr, once a run, that they are missing and what

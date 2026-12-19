@@ -3482,10 +3482,11 @@ Address a bar by its id, short or in full (`bar-1` or
   answers `verified: false` with a `why` that names them; a flow's `tapOn`
   passes and prints nothing about it, so assert what the tap changed.
 - That is told only for a tap judged from the probe's tree. Judged from the
-  accessibility tree (an app with no probe, Android 13), the same tap answers
+  accessibility tree (an app with no probe), the same tap answers
   `verified: true`.
 - An element that stands for the whole drawing counts as one of them, and
-  every tap on a bar then answers `verified: false`. It does not count when
+  every tap on a bar then answers `verified: false`, unless the bars are
+  listed inside it. It does not count when
   it has no id and its rectangle is exactly the View's: give it that
   rectangle and no id.
 
