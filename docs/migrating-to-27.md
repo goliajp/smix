@@ -1179,9 +1179,9 @@ A tap on a long iOS field puts the caret where the tap lands, often inside the
 text. Backward delete keys take only the text before the caret. 26.16.0 read
 the field's length (or used the length it had counted from earlier fills),
 sent that many backward delete keys plus four, and typed without reading the
-field back: on such a field the text after the caret stayed, the new text was
-typed in front of it, and `fill` answered `ok: true`; `clear` left the same
-text and answered `ok: true` too. Earlier 27.0 builds read the field after the
+field back: on such a field it could leave the text after the caret, type the
+new text in front of it, and have `fill` answer `ok: true`; `clear` could leave
+the same text and answer `ok: true` too. Earlier 27.0 builds read the field after the
 clear and failed the step with `field_not_empty`, with the text before the
 caret already deleted and nothing typed.
 

@@ -2197,9 +2197,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   still holds plus four, and only while the focus is still in the field that
   was cleared. 26.16.0 read the field's length once (or used the length it
   had counted from earlier fills), sent that many backward delete keys plus
-  four, and typed without reading the field back: on such a field the text
-  after the caret stayed, the new text was typed in front of it, and the fill
-  answered `ok: true`; a clear left the same text and answered `ok: true` too.
+  four, and typed without reading the field back: on such a field it could
+  leave the text after the caret, type the new text in front of it, and answer
+  `ok: true`; a clear could leave the same text and answer `ok: true` too.
 - **A declared secret is masked where it is an element's identifier too.** A
   field whose identifier mirrors what it holds put the secret in the
   `visibleElements` of a failure, and in what a refused or forced fill says
