@@ -17,8 +17,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   when none did). `when:` and `while:` conditions, `visible` and
   `notVisible` alike, look again for up to 3 s rather than take or skip a
   branch. `smix find` and the MCP `smix_find` do the same and can now fail
-  with `SCREEN_NOT_READ` where they answered `false`; a look that read the
-  app answers at once, as before. `neverVisible` and `stays` (`visible`,
+  with `SCREEN_NOT_READ` where they answered `false`, and so can the Rust
+  SDK's `App::find`, `find_one`, `find_all` and `find_norm_coord` where they
+  answered `false`, `None` or an empty list; `App::assert_enabled` fails
+  with it rather than `ELEMENT_NOT_FOUND`. A look that read the app answers
+  at once, as before. `neverVisible` and `stays` (`visible`,
   `notVisible`, `shown`) do not count such a look. An action with
   `until: { notVisible }` whose last look was not read fails with
   `SCREEN_NOT_READ` and says so. `optional: true` does not skip the code.

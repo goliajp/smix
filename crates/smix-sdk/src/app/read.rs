@@ -122,19 +122,56 @@ impl App {
         })
     }
 
+    /// The node `selector` names now, `None` when it is not on a screen
+    /// that was read. A screen without the app, such as an Android tree
+    /// read just after a launch that holds the status bar alone, is looked
+    /// at again for up to 3 s; a read screen is one look.
+    ///
+    /// # Errors
+    /// `SCREEN_NOT_READ` when no look in that time read the app's screen.
     pub async fn find_one(
         &self,
         selector: &Selector,
     ) -> Result<Option<A11yNode>, ExpectationFailure> {
-        self.driving()?.find_one(selector, None).await
+        smix_driver::absence::found_now(self.driving()?, selector).await
     }
 
+    /// Every node `selector` names now, about a screen that was read, as
+    /// [`Self::find_one`].
+    ///
+    /// # Errors
+    /// As [`Self::find_one`].
     pub async fn find_all(&self, selector: &Selector) -> Result<Vec<A11yNode>, ExpectationFailure> {
-        self.driving()?.find_all(selector, None).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| {
+                Ok(smix_selector_resolver::resolve_selector_all(tree, selector)
+                    .into_iter()
+                    .cloned()
+                    .collect())
+            },
+            || driver.find_all(selector, None),
+        )
+        .await
     }
 
+    /// Whether `selector` is on screen now, about a screen that was read,
+    /// as [`Self::find_one`]. A loop that looks again on its own asks
+    /// [`Self::look`], which answers each look as it came.
+    ///
+    /// # Errors
+    /// As [`Self::find_one`].
     pub async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
-        self.driving()?.find(selector, None).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| Ok(smix_selector_resolver::resolve_selector(tree, selector).is_some()),
+            || driver.find(selector, None),
+        )
+        .await
     }
 
     /// One look for `selector`, saying whether the screen it read held the

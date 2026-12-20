@@ -7,6 +7,7 @@ use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
 use super::{Adapter, RunError, not_yet_is_unseen, text_was_seen, was_seen};
 use crate::AppLike;
+use smix_driver::absence::Look;
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// `notVisible`: wait for the element to go. One that is not there as
@@ -81,7 +82,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     if matches!(sub, Selector::OcrText { .. }) {
                         continue;
                     }
-                    if not_yet_is_unseen(was_seen(self.app.find(sub).await))? {
+                    // one look each round: an unread screen is one more miss
+                    // of this wait, not a wait of its own
+                    let seen = self.app.look(sub).await.map(|l| l == Look::Seen);
+                    if not_yet_is_unseen(was_seen(seen))? {
                         return Ok(());
                     }
                 }

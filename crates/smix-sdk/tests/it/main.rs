@@ -7,6 +7,7 @@ mod a_fill_at_a_place_clears_first;
 mod a_fill_at_a_place_is_recorded_when_it_typed;
 mod a_fill_refused_after_its_clear_is_recorded;
 mod a_fill_returns_what_the_field_read;
+mod a_find_answers_about_a_read_screen;
 mod a_focused_fill_says_what_to_do;
 mod a_gesture_is_given_its_bound;
 mod a_hint_names_the_option_of_its_surface;

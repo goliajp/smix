@@ -90,17 +90,7 @@ impl Driver for AndroidDriver {
         selector: &Selector,
     ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
         let tree = self.tree(None).await?;
-        match resolve_to_norm_coord(&tree, selector) {
-            Ok(coord) => Ok(Some(coord)),
-            Err(HostResolveError::NotFound | HostResolveError::EmptyMatchedFrame) => Ok(None),
-            Err(HostResolveError::UnknownAppFrame) => Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: "AndroidDriver::find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)"
-                    .into(),
-                ..FailureInit::caused_by(smix_error::Cause::Unknown)
-            })),
-            Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
-        }
+        AndroidDriver::norm_coord_on(&tree, selector)
     }
 
     async fn find_text_by_ocr(

@@ -207,14 +207,25 @@ impl App {
     /// visible text" scenarios.
     ///
     /// Find a selector's centroid as viewport-normalized `(nx, ny)`.
-    /// Returns `None` when the selector resolves no node / empty frame.
+    /// Returns `None` when the selector resolves no node / empty frame on
+    /// a screen that was read, as [`Self::find_one`].
     /// An anchored point's anchor is not read here: it is read through
     /// `smix_driver::locate_for`.
+    ///
+    /// # Errors
+    /// `SCREEN_NOT_READ` as [`Self::find_one`].
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,
     ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        self.driving()?.find_norm_coord(selector).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| smix_driver::AndroidDriver::norm_coord_on(tree, selector),
+            || driver.find_norm_coord(selector),
+        )
+        .await
     }
 
     /// Eval JS against the app-side WKWebView bridge. Returns the JS

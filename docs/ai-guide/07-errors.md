@@ -311,7 +311,9 @@ answered, because the screen it read did not hold the app. It comes from
 `stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
 condition with `visible` or `notVisible`, an `until: { notVisible }` after
 an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
-and `smix_find`, and `toHaveCount(0)` in the SDKs.
+and `smix_find`, `toHaveCount(0)` in the SDKs, and the Rust SDK's
+`App::find`, `find_one`, `find_all`, `find_norm_coord` and
+`assert_enabled`.
 
 On Android the tree is every window on screen. For a moment after an app
 starts or changes activity the window list can hold no window of the app

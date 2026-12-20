@@ -1318,9 +1318,12 @@ notVisible }`, `neverVisible`, `stays`, `when:` and `while:` with
 `visible` or `notVisible`, `until: { notVisible }`, `smix wait-for
 --absent`, the MCP absence tools and the SDKs' `toHaveCount(0)`) no
 longer passes, or takes or skips a branch, on a tree that has no window of
-the app, or an application window the runner could not read. `smix find`
-and the MCP `smix_find` can now fail with `SCREEN_NOT_READ` where they
-answered `false`: a look at such a tree is made again for up to 3 s. A
+the app, or an application window the runner could not read. `smix find`,
+the MCP `smix_find` and the Rust SDK's `App::find`, `find_one`, `find_all`
+and `find_norm_coord` can now fail with `SCREEN_NOT_READ` where they
+answered not found (`false`, `None`, an empty list): a look at such a tree
+is made again for up to 3 s. `App::assert_enabled` fails with
+`SCREEN_NOT_READ` there rather than `ELEMENT_NOT_FOUND`. A
 look that read the app answers at once, as before. It looks
 again, and fails with the new code `SCREEN_NOT_READ` (`cause: device`)
 when its last look did not read the app (`neverVisible` and `stays`:

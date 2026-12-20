@@ -26,6 +26,11 @@ pub(crate) struct SilentMockApp {
     pub(crate) unread: Vec<String>,
     /// `tree` answers the status bar alone; it fails by default.
     pub(crate) tree_unread: bool,
+    /// After this many looks on a screen without the app, what is in
+    /// `unread` is seen; never by default.
+    pub(crate) read_after: Option<u32>,
+    /// The looks that read a screen without the app so far.
+    pub(crate) unread_looks: Mutex<u32>,
 }
 
 /// The status bar alone: a tree read right after a launch on Android.
@@ -171,12 +176,22 @@ impl AppLike for SilentMockApp {
         }))
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
+        if self.unread.contains(&smix_sdk::describe_selector(selector)) {
+            // as `App::find`: a screen without the app is looked at again
+            let absent = smix_driver::absence::now_with(selector, || self.look(selector)).await?;
+            return Ok(!absent);
+        }
         // nothing on screen by default, so a `when.visible` subflow is skipped
         Ok(self.shows("find", selector))
     }
     async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
         if self.unread.contains(&smix_sdk::describe_selector(selector)) {
             self.shows("look", selector);
+            let mut looks = self.unread_looks.lock().unwrap();
+            if self.read_after.is_some_and(|n| *looks >= n) {
+                return Ok(Look::Seen);
+            }
+            *looks += 1;
             return Ok(Look::missing_from(&status_bar_only()));
         }
         self.find(selector).await.map(Look::from_found)

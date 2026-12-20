@@ -101,3 +101,48 @@ async fn a_find_on_a_read_screen_answers_at_its_first_look() {
     assert_eq!(found, Ok(None));
     assert_eq!(trees, 1);
 }
+
+/// The chain `smix_assert_visible` waits for: an unread pass is one more
+/// miss of that wait, so the wait ends at its own bound, not 3 s later and
+/// not with `SCREEN_NOT_READ`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_for_a_chain_on_a_screen_not_read_ends_at_its_own_bound() {
+    let (_, layers) = chain();
+    let (app, asked) = android(&[("/tree", Answer::new("200 OK", STATUS_BAR_ONLY))]);
+    let bound = std::time::Duration::from_millis(500);
+    let began = std::time::Instant::now();
+    let Err(failed) = bounded::see_chain(&app, &layers, bound).await else {
+        panic!("seen on a screen without the app");
+    };
+    let took = began.elapsed();
+    assert!(
+        matches!(failed.chain, Some(smix_driver::chain::Ended::Missed { .. })),
+        "{}",
+        failed.said
+    );
+    assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+    let trees = asked
+        .lock()
+        .expect("log")
+        .iter()
+        .filter(|(p, _)| p == "/tree")
+        .count();
+    assert!(trees >= 2, "looked {trees} times");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_for_a_chain_over_an_unread_then_read_screen_sees_it() {
+    let (_, layers) = chain();
+    let (app, _) = android(&[
+        ("/tree", Answer::new("200 OK", STATUS_BAR_ONLY)),
+        ("/tree", Answer::new("200 OK", STATUS_BAR_ONLY)),
+        ("/tree", Answer::new("200 OK", THE_APP_WITH_THE_BANNER)),
+    ]);
+    let began = std::time::Instant::now();
+    let seen = bounded::see_chain(&app, &layers, std::time::Duration::from_secs(2))
+        .await
+        .map_err(|f| f.said)
+        .expect("seen once the app's window was read");
+    assert_eq!(seen.hit.layer, 1);
+    assert!(began.elapsed() < std::time::Duration::from_secs(2));
+}

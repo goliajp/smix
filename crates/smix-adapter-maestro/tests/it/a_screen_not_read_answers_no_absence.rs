@@ -280,3 +280,38 @@ async fn an_effect_meant_to_go_on_a_screen_not_read_is_not_known_to_have_gone() 
         other => panic!("an unread screen showed the effect: {other:?}"),
     }
 }
+
+const BANNER_OR_WORDS: &str = "- extendedWaitUntil:\n    visible:\n      fallback:\n        - id: banner\n        - ocrText: Welcome\n    timeout: 500\n";
+
+/// A wait for something to appear looks again on its own: a screen
+/// without the app is one more miss of it, not 3 s more and not an end.
+#[tokio::test(start_paused = true)]
+async fn a_wait_to_appear_on_a_screen_not_read_ends_at_its_own_bound() {
+    let app = unread_banner();
+    let began = tokio::time::Instant::now();
+    match Adapter::new(&app, base()).run(&flow(BANNER_OR_WORDS)).await {
+        Err(RunError::Sdk(f)) => assert_eq!(f.code, FailureCode::Timeout, "{}", f.message),
+        other => panic!("ended otherwise: {other:?}"),
+    }
+    let took = began.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(1),
+        "the wait of 500 ms took {took:?}"
+    );
+    assert!(*app.unread_looks.lock().unwrap() >= 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_to_appear_over_an_unread_then_read_screen_sees_it() {
+    let app = SilentMockApp {
+        read_after: Some(1),
+        ..unread_banner()
+    };
+    let began = tokio::time::Instant::now();
+    Adapter::new(&app, base())
+        .run(&flow(BANNER_OR_WORDS))
+        .await
+        .expect("seen once the app's window was read");
+    assert!(began.elapsed() < std::time::Duration::from_millis(500));
+    assert_eq!(*app.unread_looks.lock().unwrap(), 1);
+}

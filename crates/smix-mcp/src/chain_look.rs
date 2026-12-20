@@ -24,7 +24,8 @@ pub async fn first_visible_layer(
                 .find_by_text_ocr(needle, ocr_locales_of(layer))
                 .await
                 .map(|frame| frame.is_some()),
-            None => app.find(layer).await,
+            // one look a pass: the caller's own wait looks again
+            None => app.look(layer).await.map(|l| l == Look::Seen),
         }
         .map_err(|failure| LayerFailed { layer: i, failure })?;
         if seen {

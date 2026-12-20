@@ -209,10 +209,7 @@ pub async fn now<D: Driver + ?Sized>(
 }
 
 /// The node `selector` names now, or `None` when it is not on a screen that
-/// was read; a screen without the app is looked at again as in [`now_with`].
-/// One look on a read screen: on Android the one `/tree` that `find_one`
-/// reads, kept for its reading; elsewhere `find_one`, whose tree is one
-/// app's own.
+/// was read ([`answer_now`]).
 ///
 /// # Errors
 /// As [`now_with`].
@@ -220,27 +217,55 @@ pub async fn found_now<D: Driver + ?Sized>(
     driver: &D,
     selector: &Selector,
 ) -> Result<Option<A11yNode>, ExpectationFailure> {
-    let found = std::sync::Mutex::new(None);
+    answer_now(
+        driver,
+        selector,
+        |tree| Ok(smix_selector_resolver::resolve_selector(tree, selector).cloned()),
+        || driver.find_one(selector, None),
+    )
+    .await
+}
+
+/// What `answer` reads off the screen for `selector` now, about a screen
+/// that was read. On Android one `/tree`: when `selector` does not resolve
+/// on a tree without the app, the screen is looked at again as in
+/// [`now_with`], and the answer is the last read tree's. Elsewhere
+/// `elsewhere`, one look, whose tree is one app's own.
+///
+/// # Errors
+/// As [`now_with`], and the failures of `answer` and `elsewhere`.
+pub async fn answer_now<D, T, A, E, Fut>(
+    driver: &D,
+    selector: &Selector,
+    answer: A,
+    elsewhere: E,
+) -> Result<T, ExpectationFailure>
+where
+    D: Driver + ?Sized,
+    A: Fn(&A11yNode) -> Result<T, ExpectationFailure>,
+    E: FnOnce() -> Fut,
+    Fut: Future<Output = Result<T, ExpectationFailure>>,
+{
+    if !matches!(driver.platform(), crate::Platform::Android) {
+        return elsewhere().await;
+    }
+    let answered = std::sync::Mutex::new(None);
     let look = || async {
-        let (node, look) = match driver.platform() {
-            crate::Platform::Android => {
-                let tree = driver.tree(None).await?;
-                match smix_selector_resolver::resolve_selector(&tree, selector) {
-                    Some(n) => (Some(n.clone()), Look::Seen),
-                    None => (None, Look::missing_from(&tree)),
-                }
-            }
-            crate::Platform::Ios => {
-                let node = driver.find_one(selector, None).await?;
-                let look = Look::from_found(node.is_some());
-                (node, look)
-            }
+        let tree = driver.tree(None).await?;
+        let read = answer(&tree)?;
+        let look = if smix_selector_resolver::resolve_selector(&tree, selector).is_some() {
+            Look::Seen
+        } else {
+            Look::missing_from(&tree)
         };
-        *found.lock().expect("never poisoned") = node;
+        *answered.lock().expect("never poisoned") = Some(read);
         Ok(look)
     };
     now_with(selector, look).await?;
-    Ok(found.into_inner().expect("never poisoned"))
+    Ok(answered
+        .into_inner()
+        .expect("never poisoned")
+        .expect("the look that ended the wait answered"))
 }
 
 /// Unread looks: all of them, and the run of them the last look ended.
