@@ -11,8 +11,8 @@
 # Quickly is a sixth of smix's bound, which neither of those first reads
 # would have passed.
 #
-# Exit 0 at the second quick answer in a row, 1 when MAX_READS reads, none
-# begun after TIME_LIMIT_S seconds, did not bring one, 2 when smix's bound
+# Exit 0 at the second quick answer in a row, 1 when MAX_READS reads within
+# SIMCTL_LIST_LIMIT_S seconds (480) did not bring one, 2 when smix's bound
 # cannot be read from its source.
 #
 # Usage:
@@ -20,8 +20,8 @@
 #   scripts/dev/simctl-list-answers-in-time.sh --bound   # print smix's bound, in seconds
 #
 # SIMCTL_LIST_QUICK_S replaces the time a quick answer has, and
-# SIMCTL_LIST_LIMIT_S the time after which no read is begun, so the
-# self-test does not wait as long as a runner does.
+# SIMCTL_LIST_LIMIT_S the time at which the reads end, the one running
+# included, so the self-test does not wait as long as a runner does.
 
 set -u
 
@@ -39,6 +39,8 @@ if [ "${1:-}" = "--bound" ]; then
   exit 0
 fi
 
+. "$ROOT/scripts/lib/deadline.sh"
+
 quick="${SIMCTL_LIST_QUICK_S:-$((smix_bound / 6))}"
 limit="${SIMCTL_LIST_LIMIT_S:-480}"
 
@@ -54,11 +56,14 @@ SECONDS=0
 while [ "$n" -lt "$MAX_READS" ] && [ "$SECONDS" -lt "$limit" ]; do
   n=$((n + 1))
   echo "read $n: asking"
-  { time xcrun simctl list devices -j >/dev/null 2>&3; } 2>"$timing"
+  { time with_deadline "$((limit - SECONDS))" xcrun simctl list devices -j >/dev/null 2>&3; } 2>"$timing"
   rc=$?
   secs="$(tail -n 1 "$timing")"
   took="${took:+$took, }${secs} s"
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -eq "$DEADLINE_STATUS" ]; then
+    in_a_row=0
+    echo "read $n: had not answered after ${secs} s, at the ${limit} s the reads have together"
+  elif [ "$rc" -ne 0 ]; then
     in_a_row=0
     echo "read $n: exited $rc after ${secs} s, not an answer"
   elif awk -v s="$secs" -v q="$quick" 'BEGIN { exit !(s + 0 < q + 0) }'; then
@@ -73,5 +78,5 @@ while [ "$n" -lt "$MAX_READS" ] && [ "$SECONDS" -lt "$limit" ]; do
     echo "read $n: answered in ${secs} s, not quick (${quick} s or more)"
   fi
 done
-echo "xcrun simctl list devices -j did not answer in under ${quick} s twice in a row in $n reads over ${SECONDS} s (at most $MAX_READS reads, none begun after ${limit} s; reads took ${took}): the simulator service of this machine did not settle, and smix, which waits ${smix_bound} s for that list, could be refused by it"
+echo "xcrun simctl list devices -j did not answer in under ${quick} s twice in a row in $n reads over ${SECONDS} s (at most $MAX_READS reads, ${limit} s together; reads took ${took}): the simulator service of this machine did not settle, and smix, which waits ${smix_bound} s for that list, could be refused by it"
 exit 1

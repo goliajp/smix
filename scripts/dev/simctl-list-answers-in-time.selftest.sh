@@ -76,14 +76,21 @@ st_run 0.4 60 "0 0" "0 1" "0 0" "0 1" "0 0" "0 1" "0 0" "0 1" "0 0" "0 1" "0 0" 
 [ "$rc" = 1 ] || st_red "every other read failing: want exit 1, got $rc: $out"
 [ "$(st_count "$calls" '^simctl list devices -j$')" = 12 ] \
   || st_red "every other read failing: want exactly twelve reads, the stand-in saw: $calls"
-printf '%s\n' "$out" | grep -q "^xcrun simctl list devices -j did not answer in under 0.4 s twice in a row in 12 reads over [0-9]* s (at most 12 reads, none begun after 60 s; reads took [0-9.]* s, .*): the simulator service of this machine did not settle, and smix, which waits ${src_bound} s for that list, could be refused by it$" \
+printf '%s\n' "$out" | grep -q "^xcrun simctl list devices -j did not answer in under 0.4 s twice in a row in 12 reads over [0-9]* s (at most 12 reads, 60 s together; reads took [0-9.]* s, .*): the simulator service of this machine did not settle, and smix, which waits ${src_bound} s for that list, could be refused by it$" \
   || st_red "every other read failing: want the sentence that it did not settle, got: $out"
 
-# slow reads: no read is begun past the limit
-st_run 0.4 2 "1.2 0" "1.2 0" "0 0" "0 0"
-[ "$rc" = 1 ] || st_red "two slow reads past the limit: want exit 1, got $rc: $out"
+# a read that never answers is ended at the limit, and no read follows it
+began=$(date +%s)
+st_run 0.4 4 "1.5 0" "30 0" "0 0" "0 0"
+took_s=$(($(date +%s) - began))
+[ "$rc" = 1 ] || st_red "a read that does not answer: want exit 1, got $rc: $out"
 [ "$(st_count "$calls" '^simctl list devices -j$')" = 2 ] \
-  || st_red "two slow reads past the limit: want no third read, the stand-in saw: $calls"
+  || st_red "a read that does not answer: want no third read, the stand-in saw: $calls"
+[ "$(st_count "$out" '^read 2: had not answered after .* at the 4 s the reads have together$')" = 1 ] \
+  || st_red "a read that does not answer: want read 2 said to have been ended, got: $out"
+[ "$(st_count "$out" 'did not settle')" = 1 ] \
+  || st_red "a read that does not answer: want the sentence that it did not settle, got: $out"
+[ "$took_s" -lt 20 ] || st_red "a read that does not answer: the wait took $took_s s past a limit of 4 s"
 
 st_run "" "" "0 0" "0 0"
 [ "$rc" = 0 ] || st_red "nothing replaced, two quick answers: want exit 0, got $rc: $out"
