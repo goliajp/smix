@@ -141,14 +141,17 @@ was sent in that request. Check the focus named in the error and select
 the input field itself. Give each field its own identifier, and do
 not give a frame the identifier of another field; when fields
 share a name smix goes by the place of the tap, and text can still reach
-another row if the app moves the rows between the tap and the typing. Swift, Kotlin and
+another row if the app moves the rows between the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place. A field a list moved to another row, a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
 TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request. A
 fill refused because the focused field does not hold that place, or the
 request sent none, says `that name does not identify a single target`; one
 whose request left the name out, because what matched is no field, says
-`smix does not read what matched as a field`. On Android a fill fails with this code whether
+`smix does not read what matched as a field`. On Android a fill whose tap
+reached no field, after which the app put the focus in a field away from
+the place of the tap, says `reached no field` as soon as the focus stays
+there; name the field itself rather than the frame or caption around it. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
 through, the failure says what it did to the field. On iOS
 `--force-key-events` sends the keys anyway: the result is then not

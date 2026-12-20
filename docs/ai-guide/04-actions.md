@@ -375,7 +375,7 @@ already have: `tapOn` it, then the scalar form.
   before the refusal says what that clear did to the field. Give each field
   its own identifier, and do not give a frame the identifier of another field; when fields share a name smix goes by the place of the
   tap, and text can still reach another row if the app moves the rows between
-  the tap and the typing. Swift, Kotlin and
+  the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place. A field a list moved to another row, a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
   TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
   identifier: when the runner still sees several fields with it as the wait for
   the focus ends, it refuses the request. These SDKs' `fill` is refused before
@@ -385,6 +385,14 @@ already have: `tapOn` it, then the scalar form.
   it, the runner refuses instead. Give the field an identifier that nothing else carries and
   fill by it: one that a caption, a button or a frame carries too can be
   refused, also when the selector is that identifier.
+  On Android a tap that lands on a frame, a caption or an icon rather than
+  on a field, and makes the app focus a field that then moves away from the
+  place of the tap, is refused as well: smix does not take a field for the
+  one the tap was for only because the app focused it. When the focus comes
+  to such a field and stays there, the step fails at once and says the tap
+  reached no field; while the focus is still where it was before the tap,
+  smix waits as usual, so a frame that focuses its input a moment later
+  still fills. Name the field itself.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not

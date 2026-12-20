@@ -1118,6 +1118,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `clear_text_at` are gone.** They named a field by a point that no
   runner reads. Use `input_text_in` and `clear_text_in`, which name it by
   its box and what was tapped.
+- **For the library crates: `HttpRunnerClient::input_text_in`,
+  `set_text_in_tapped` and `clear_text_in` take one more argument,
+  `field_note`**, the number a fill's focus tap answered, and
+  `smix_runner_wire::typed::Tapped` has a new public field, `shared`, so a
+  struct literal of it outside the crate needs the field. Pass `None` and
+  `false` for what they did before.
 - **For the library crates: `ExpectationFailure` has a new public field,
   `advice_beside_key_events`**, so a struct literal of it outside the
   crate needs the field. It keeps the part of `hint` that is not about
@@ -2160,6 +2166,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An Android fill whose field the keyboard moves away from the place of the
+  tap is written, not refused after 6 s.** The runner notes the field under
+  the point of a fill's tap before the touch, and takes the focused field for
+  the one tapped when it is that field, still reading as it did and, in a list
+  of Views, at the same row and column, wherever it has moved. A form whose
+  fields scroll above the keyboard was filled when the runner looked before
+  the scroll and refused when it looked after it. A frame, a caption or an icon
+  whose tap makes the app focus a field away from the place of the tap is
+  still refused, and now as soon as the focus stays there, saying the tap
+  reached no field. The text can reach another row where a list gives the
+  focused field another row's data and the field reads as it did: see the
+  fill's notes in the actions guide.
+- **An Android fill looks for the focus without reading every window each
+  time.** A field that carries the name and holds the place of the tap, or the
+  field the tap noted, is taken with no walk of the windows; a refusal the look
+  before gave about the same field standing where it stood is given again
+  until the wait ends, and then walked once more; a walk reads the
+  application windows, the focused field's window and any window that takes
+  touches at the place of the tap, and the rest only when those leave the
+  answer open. On Android 14 and later the nodes are read fresh after one
+  clear of the cache.
 - **A declared secret is masked where it is an element's identifier too.** A
   field whose identifier mirrors what it holds put the secret in the
   `visibleElements` of a failure, and in what a refused or forced fill says

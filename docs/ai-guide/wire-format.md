@@ -251,7 +251,7 @@ it is attached and smix cannot read it. The two want different fixes.
 
 ### `POST /clear-text` (Android)
 
-Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, secret?: bool, clearBoundMs?: int }`
+Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, fieldNote?: int, secret?: bool, clearBoundMs?: int }`
 — the focused field is the target (the one inside `focusRect` when given);
 the host focuses it first. `tapped` and `focusBoundMs` are as for
 `/input-text` below. `secret: true` keeps the field's text out of the
@@ -316,7 +316,7 @@ still holds the focus, so a longer field survives it partly filled, and
 a caller that cannot tell the two apart cannot know which answer it got.
 One run of delete keys stops after 2.5 s.
 
-`tapped: { identifier?, label?, text?, point? }` names what the host tapped to
+`tapped: { identifier?, label?, text?, point?, shared? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in
 the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
@@ -326,7 +326,12 @@ and a key inside it the runner does not know is ignored. `point` is
 the field after the tap, as shares of the screen; `null` is the same as
 leaving it out, any other `point` that is not two numbers is a 400
 `bad_request`, and a runner that does
-not know the key goes by `focusRect`. With an
+not know the key goes by `focusRect`. `shared: true` says the host's tree
+gives the name to more than one element; `false`, `null` and leaving it out
+say not, and any other value is a 400 `bad_request`. It changes only the
+word a field kept by the place of the tap is answered with (`inBox`), and
+makes the runner count in every window when the windows it counts in first
+show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
@@ -345,6 +350,28 @@ is under none of them, the focused field is the target only when its own
 bounds hold the place of the tap: `tapped.point`, or the centre of
 `focusRect` without one. With neither, the answer is `focus_not_in_target`.
 
+`fieldNote: int` is the number the fill's `/tap-at-norm-coord` answered.
+When the runner holds that note and the focused field is the node the tap
+noted, the field is the target wherever the keyboard or the app has moved
+it, as long as it still has the identifier, label, class, hint and text it
+had at the tap (after this runner's own clear, the text the clear left)
+and, for a field of a View, the same row and column of the list it is in.
+It is kept as `in` when the field or an element around it carries what
+`tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
+field that carries none of the names is judged as without the note. A
+field of a View under a list that reports no row and column for it, a
+negative row or column, or another row or column is not kept this way. A
+Compose field is told by its own node, whose id changes when its slot is
+reused. A number the runner does not hold is ignored, and so is the key by
+an older runner. What this cannot tell apart: a list that scrolls in
+neither direction gives every row the row and column `(0, 0)`, a container
+of the app's own that reuses its views and reports no list gives no row and
+column at all, a row given other data at the same position keeps its place
+in the list, and a Compose field whose content the app replaces in place
+keeps its node; in each, a
+field that also moved off the place of the tap and reads as it did is kept,
+and the text goes into the row that is there now.
+
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
 request without the key waits 6000. A value outside that range, or
@@ -358,8 +385,16 @@ nothing is cleared and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
+
+`focusArrived: "afterTap"` says the fill's tap noted no field under its
+point, and the focus then came to a field other than the one that held it
+at the tap, that neither holds the place of the tap nor overlaps
+`focusRect`, and that was in the same place at the next look 50 ms later,
+where the rules above do not take it: the answer comes then, not at
+`focusBoundMs`. While the focus is still in
+the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -375,8 +410,8 @@ to a judgment about a focused field:
 
 | `focusJudged` | means |
 |---|---|
-| `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
-| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap |
+| `in` | the focused field is the element `tapped` names, inside it or drawn inside it; a field that carries the name, itself or through an element around it, and holds the place of the tap is `in` unless `tapped.shared` is sent |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap; or the focused field is the node that was under the tap (`fieldNote`), with `tapped.shared` or no `tapped` |
 
 The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
 not verified.
@@ -389,7 +424,7 @@ The first empty reading confirms the clear and carries `readOnce: true`.
 
 ### `POST /input-text` (Android)
 
-Body: `{ text: string, method?: "type" | "setText", focusRect?: [nx, ny, nw, nh], budgetMs?: number, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, tapped?: {…}, focusBoundMs?: int }`
+Body: `{ text: string, method?: "type" | "setText", focusRect?: [nx, ny, nw, nh], budgetMs?: number, reads?: string, secret?: bool, readIntervalMs?: int, readBoundMs?: int, tapped?: {…}, focusBoundMs?: int, fieldNote?: int }`
 
 Every answer about the field says, in `readOutcome`, what the reads
 after the keys found: `matched` (the field holds what it held before
@@ -450,7 +485,7 @@ way (`focus_moved`). The reads after a chunk that did not land report
 only `differs`, `still_changing` or `field_left`. All three keep to the
 same bound.
 
-`tapped: { identifier?, label?, text?, point? }` names what the host tapped to
+`tapped: { identifier?, label?, text?, point?, shared? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in
 the short form `/tree` gives (`email`, not `com.app:id/email`), `label`
 the content description, `text` the words of an element that is no
@@ -460,7 +495,12 @@ and a key inside it the runner does not know is ignored. `point` is
 the field after the tap, as shares of the screen; `null` is the same as
 leaving it out, any other `point` that is not two numbers is a 400
 `bad_request`, and a runner that does
-not know the key goes by `focusRect`. With an
+not know the key goes by `focusRect`. `shared: true` says the host's tree
+gives the name to more than one element; `false`, `null` and leaving it out
+say not, and any other value is a 400 `bad_request`. It changes only the
+word a field kept by the place of the tap is answered with (`inBox`), and
+makes the runner count in every window when the windows it counts in first
+show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
 A caller sends text only for an element its tree shows as no field; a field its tree gives a non-field role and no hint (an AutoCompleteTextView without one) is the known exception, and the runner never takes a field's own text for a name.
 
@@ -480,6 +520,28 @@ is under none of them, the focused field is the target only when its own
 bounds hold the place of the tap: `tapped.point`, or the centre of
 `focusRect` without one. With neither, the answer is `focus_not_in_target`.
 
+`fieldNote: int` is the number the fill's `/tap-at-norm-coord` answered.
+When the runner holds that note and the focused field is the node the tap
+noted, the field is the target wherever the keyboard or the app has moved
+it, as long as it still has the identifier, label, class, hint and text it
+had at the tap (after this runner's own clear, the text the clear left)
+and, for a field of a View, the same row and column of the list it is in.
+It is kept as `in` when the field or an element around it carries what
+`tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
+field that carries none of the names is judged as without the note. A
+field of a View under a list that reports no row and column for it, a
+negative row or column, or another row or column is not kept this way. A
+Compose field is told by its own node, whose id changes when its slot is
+reused. A number the runner does not hold is ignored, and so is the key by
+an older runner. What this cannot tell apart: a list that scrolls in
+neither direction gives every row the row and column `(0, 0)`, a container
+of the app's own that reuses its views and reports no list gives no row and
+column at all, a row given other data at the same position keeps its place
+in the list, and a Compose field whose content the app replaces in place
+keeps its node; in each, a
+field that also moved off the place of the tap and reads as it did is kept,
+and the text goes into the row that is there now.
+
 `focusBoundMs: int` is how long the runner waits for the focus to be seen
 in what was tapped, from 0 to 6000. It is required with `tapped`; a
 request without the key waits 6000. A value outside that range, or
@@ -493,8 +555,16 @@ nothing is cleared or typed and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
+
+`focusArrived: "afterTap"` says the fill's tap noted no field under its
+point, and the focus then came to a field other than the one that held it
+at the tap, that neither holds the place of the tap nor overlaps
+`focusRect`, and that was in the same place at the next look 50 ms later,
+where the rules above do not take it: the answer comes then, not at
+`focusBoundMs`. While the focus is still in
+the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -510,8 +580,8 @@ to a judgment about a focused field:
 
 | `focusJudged` | means |
 |---|---|
-| `in` | the focused field is the element `tapped` names, inside it or drawn inside it |
-| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap |
+| `in` | the focused field is the element `tapped` names, inside it or drawn inside it; a field that carries the name, itself or through an element around it, and holds the place of the tap is `in` unless `tapped.shared` is sent |
+| `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap; or the focused field is the node that was under the tap (`fieldNote`), with `tapped.shared` or no `tapped` |
 
 The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
 not verified.
@@ -613,10 +683,22 @@ one gesture. The Android runner does not read `doubleTap` (its double
 tap is `/double-tap-at-norm-coord`).
 `aimedBy` is the tree the point was aimed from, `accessibility` or
 `semantics`; absent means `accessibility`.
+`noteField: [nx, ny, nw, nh]` (Android) is sent by a fill's focus tap: the
+box of the field the tap is for, as shares of the screen like `focusRect`,
+and of no size for a fill at a place. Before the touch the runner takes,
+in the topmost window that takes touches at the point, the innermost node
+that takes text and whose bounds hold the point, and notes it when its
+bounds lie in that box (within one device-independent point) or, for a box
+of no size, hold the point. With two such nodes and neither inside the
+other, or none, it notes that no field was under the tap and which node had
+the focus then. It keeps one note, and answers its number as `fieldNote`,
+which the `/clear-text` and `/input-text` that follow send back. A
+`noteField` that is not four numbers is a 400 `bad_request`; an older
+runner ignores the key and answers no `fieldNote`.
 
 Response: `{ ok, chain: [{ identifier, label, frame }], complete?,
 reader?, readerError?, uncertain?, several?, x?, y?, latestDownOffsetMs?,
-earliestUpOffsetMs?, handlerWallMs? }`. `chain` is what was under the point, innermost first,
+earliestUpOffsetMs?, handlerWallMs?, fieldNote? }`. `chain` is what was under the point, innermost first,
 read from the tree `aimedBy` named — `reader` says which. A runner that
 cannot read that tree answers with no chain and `readerError`, and never
 with the other tree's chain in its place: the host judges the tap
