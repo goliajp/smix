@@ -1238,6 +1238,7 @@ with `(?s)` or `[\s\S]`. See "Text over several lines" in
 - `runFlow` with `when: { notVisible: ... }` (v1.0.24): inverse gate — enter only when the selector is NOT visible ("run the ceremony unless its end state is already on screen").
 - `runFlow` with `when: { platform: Android }`: a block for one platform in a flow written for both. The platform is checked first, so a block for the other platform never looks at the screen.
 - `when:` conditions combine with AND; `visible` and `notVisible` may appear together.
+- On Android a `visible` or `notVisible` condition (in `when:` or a `repeat`'s `while:`) whose look read a screen without the app looks again for up to 3 s, then fails the step with `SCREEN_NOT_READ` ([07-errors](07-errors.md#screen_not_read)): no branch is taken and the loop neither runs nor ends. A look that read the app answers at once.
 - `optional: true` on a `runFlow` or `repeat`: a failure on what the block checked (element not found, assertion failed, timeout, …) is reported as skipped with its own message. A failure of the machinery — the device or runner gone, a malformed flow — still fails the step, and so does a screen that did not hold the app (`SCREEN_NOT_READ`).
 - Skipped conditionals emit `STEP N: … → SKIPPED: <reason>` to stderr with the checked selector + evaluation outcome, so batch logs show WHY a gate short-circuited.
 - Step lines are printed as each step starts, so the last one in the log

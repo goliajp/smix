@@ -236,8 +236,8 @@ with such a step is refused before its first step.
 `assertNotVisible` waits up to 5 s for the element to leave. It passes
 on the first look that finds it absent on a screen that holds the app.
 On Android a look whose tree has no window of the app (as for a moment
-after a launch or an activity change) answers nothing; when no look
-read the app, the step fails with `SCREEN_NOT_READ`
+after a launch or an activity change) answers nothing; when the last
+look did not read the app, the step fails with `SCREEN_NOT_READ`
 ([07-errors](07-errors.md#screen_not_read)). On iOS an absence check
 fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once the app has
 been stopped or sent to the background: stop the app after the check, not
@@ -538,10 +538,11 @@ when that second look fails or finds nothing, the point that was tapped is
 the one checked. The text is typed only when the focused field's frame
 holds that place, on Android a focused field that takes text; otherwise the
 step fails and types nothing. On iOS `--force-key-events` sends the text
-even then, and the result is not verified. A step aimed at such a place
-replaces what the field holds: the field is emptied first, and only when it
-passes the same check, so a field that fails it is neither cleared nor
-written.
+even then, into whatever holds the focus, appends it without clearing
+anything, and the result is not verified. Otherwise a step aimed at such a
+place replaces what the field holds: the field is emptied first, and only
+when it passes the same check, so a field that fails it is neither cleared
+nor written.
 
 A typing step fails with `ASSERTION_FAILED` and cause `app` when the
 field settles on other text. With `inputText` or Android `setText`, set
@@ -1406,12 +1407,13 @@ with `(?s)` or `[\s\S]`. See "Text over several lines" in
 
 ## Conditional + optional patterns
 
-- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only.
+- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
 - `runFlow` with `when: { visible: ... }`: include a sub-flow only when a condition holds at runtime (e.g., "if Need Login is shown, run the login subflow").
 - `runFlow` with `when: { notVisible: ... }` (v1.0.24): inverse gate — enter only when the selector is NOT visible ("run the ceremony unless its end state is already on screen").
 - `runFlow` with `when: { platform: Android }`: a block for one platform in a flow written for both. The platform is checked first, so a block for the other platform never looks at the screen.
 - `when:` conditions combine with AND; `visible` and `notVisible` may appear together.
-- `optional: true` on a `runFlow` or `repeat`: a failure on what the block checked (element not found, assertion failed, timeout, …) is reported as skipped with its own message. A failure of the machinery — the device or runner gone, a malformed flow — still fails the step.
+- On Android a `visible` or `notVisible` condition (in `when:` or a `repeat`'s `while:`) whose look read a screen without the app looks again for up to 3 s, then fails the step with `SCREEN_NOT_READ` ([07-errors](07-errors.md#screen_not_read)): no branch is taken and the loop neither runs nor ends. A look that read the app answers at once.
+- `optional: true` on a `runFlow` or `repeat`: a failure on what the block checked (element not found, assertion failed, timeout, …) is reported as skipped with its own message. A failure of the machinery — the device or runner gone, a malformed flow — still fails the step, and so does a screen that did not hold the app (`SCREEN_NOT_READ`).
 - Skipped conditionals emit `STEP N: … → SKIPPED: <reason>` to stderr with the checked selector + evaluation outcome, so batch logs show WHY a gate short-circuited.
 - Step lines are printed as each step starts, so the last one in the log
   is the step that was in flight. A failure also names itself: the error
@@ -2642,10 +2644,12 @@ already have: `tapOn` it, then the scalar form.
   typed only when the focused field's frame holds that place, on Android a
   focused field that takes text. Otherwise the step fails with
   `ELEMENT_NOT_FOUND` and types nothing. On iOS `--force-key-events` sends
-  the text even then, and the result is not verified. The step replaces
-  what the field holds, as one aimed at a named field does: the field is
-  emptied first, and the clear goes only where the text would, so a field
-  that fails the check is neither cleared nor written. To add to what the
+  the text even then, into whatever holds the focus, adds it to what that
+  field holds without clearing anything, and the result is not verified.
+  Otherwise the step replaces what the field holds, as one aimed at a named
+  field does: the field is emptied first, and the clear goes only where the
+  text would, so a field that fails the check is neither cleared nor
+  written. To add to what the
   field holds, tap the place, then use the scalar form. With
   `method: setText` the same holds, on Android only.
 - iOS, typing into the existing focus: the runner types once some element holds
@@ -6537,18 +6541,22 @@ screenshot` separately if that is what you want.
 
 **`find` prints, `wait-for` asserts.** `smix find` writes
 `exists=<bool>` and exits 0 whichever it is, so a shell script has to
-read its output to branch. `smix wait-for` polls until the element is
+read its output to branch. On Android a look whose tree has no window of
+the app is no `false`: it is made again for up to 3 s, and `find` fails
+with `SCREEN_NOT_READ` when no look read the app. `smix wait-for` polls until the element is
 there and exits non-zero when the timeout passes, which is what lets it
 stand alone in a `&&` chain. `--absent` is the same command waiting for
 the opposite: it prints `gone <selector>` as soon as a look of the app's
 screen does not find the element, and fails if it is still there when
 time runs out. Use it for a spinner or a modal you need off the screen
 before the next step. On Android a look whose tree has no window of the
-app answers nothing; if no look read the app, it fails with
+app answers nothing; if the last look did not read the app, it fails with
 `SCREEN_NOT_READ`, never with `gone`. With `--json` a pass carries
 `applicationWindows`, how many application windows the deciding look
 read (`null` on iOS, whose tree is one app's own, and for an `ocrText:`
-selector), and `unreadLooks`, how many looks before it read no app. On
+selector), and `unreadLooks`, how many looks before it read no app (`0`
+for `ocrText:`, which reads the pixels); a failure carries `unreadLooks`
+too, under `TIMEOUT` and `SCREEN_NOT_READ` alike. On
 iOS `--absent` fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`
 once the app has been stopped. It can pass on a screen that has started
 and not yet drawn its content: wait for something of the new screen
@@ -7591,12 +7599,13 @@ two seconds on an Android emulator).
 
 ### SCREEN_NOT_READ
 
-**Trigger**: a check that something is *not* on screen could not be
+**Trigger**: a check whether something is on screen could not be
 answered, because the screen it read did not hold the app. It comes from
 `assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
-`stays: { notVisible }`, a `when: { notVisible }` condition,
-`smix wait-for --absent`, the MCP absence tools and `toHaveCount(0)` in
-the SDKs.
+`stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
+condition with `visible` or `notVisible`, an `until: { notVisible }` after
+an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+and `smix_find`, and `toHaveCount(0)` in the SDKs.
 
 On Android the tree is every window on screen. For a moment after an app
 starts or changes activity the window list can hold no window of the app
@@ -7610,7 +7619,8 @@ in this tree: only <windows>` or `<n> application window(s) could not be
 read`; a runner older than 27.0 does not say which kind of window it
 could not read, and then every unreadable window counts as possibly the
 app's. A failure of an absence wait carries `unreadLooks`, how many of
-its looks were not read.
+its looks were not read; a timeout of `smix wait-for --absent --json`
+carries it too.
 
 An absence check reads the accessibility tree, and it passes on a read
 screen that does not show the element yet. A Compose screen that has
@@ -7620,11 +7630,15 @@ content is drawn; to check that something is gone from a screen you have
 just opened, first wait for something of that screen (`assertVisible`,
 `smix wait-for`).
 
-`when: { notVisible }`, `repeat: { while: { notVisible } }` and
-`runScript` with `when:` look again for up to three seconds and then fail
-the step: no branch is taken and the script is neither run nor skipped.
-`neverVisible` and `stays: { notVisible }` do not count a look that was
-not read, and fail with this code when none of their looks was read.
+`when: { visible }` and `when: { notVisible }`, `repeat: { while: ... }`
+with either, `runScript` with `when:`, `smix find` and `smix_find` look
+again for up to three seconds and then fail: no branch is taken, the
+script is neither run nor skipped, and `find` prints no `exists=false`.
+A look that read the app answers at once, as before. `neverVisible` and
+`stays` do not count a look that was not read, and fail with this code
+when none of their looks was read. An action with `until: { notVisible }`
+whose last look was not read fails with this code, and its sentence says
+the screen was not read.
 `optional: true` does not skip it: it is not a verdict on the screen.
 
 On iOS the tree is one app's own tree and is always read; an absence
@@ -8237,7 +8251,9 @@ smix system-popup-action <popup-id> <button-id> --timeout-ms 2000
 ### "find looks once and takes no --timeout-ms"
 
 `smix find` answers what one look at the screen read, `exists=false`
-included, and exits 2 without asking the runner anything when it is given
+included (on Android a look at a screen without the app is made again for
+up to 3 s, then fails `SCREEN_NOT_READ`), and exits 2 without asking the
+runner anything when it is given
 `--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
 <selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
 look once, drop the flag.

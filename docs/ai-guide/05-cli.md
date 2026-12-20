@@ -3278,7 +3278,9 @@ screenshot` separately if that is what you want.
 
 **`find` prints, `wait-for` asserts.** `smix find` writes
 `exists=<bool>` and exits 0 whichever it is, so a shell script has to
-read its output to branch. `smix wait-for` polls until the element is
+read its output to branch. On Android a look whose tree has no window of
+the app is no `false`: it is made again for up to 3 s, and `find` fails
+with `SCREEN_NOT_READ` when no look read the app. `smix wait-for` polls until the element is
 there and exits non-zero when the timeout passes, which is what lets it
 stand alone in a `&&` chain. `--absent` is the same command waiting for
 the opposite: it prints `gone <selector>` as soon as a look of the app's
@@ -3289,7 +3291,9 @@ app answers nothing; if the last look did not read the app, it fails with
 `SCREEN_NOT_READ`, never with `gone`. With `--json` a pass carries
 `applicationWindows`, how many application windows the deciding look
 read (`null` on iOS, whose tree is one app's own, and for an `ocrText:`
-selector), and `unreadLooks`, how many looks before it read no app. On
+selector), and `unreadLooks`, how many looks before it read no app (`0`
+for `ocrText:`, which reads the pixels); a failure carries `unreadLooks`
+too, under `TIMEOUT` and `SCREEN_NOT_READ` alike. On
 iOS `--absent` fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`
 once the app has been stopped. It can pass on a screen that has started
 and not yet drawn its content: wait for something of the new screen

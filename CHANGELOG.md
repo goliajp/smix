@@ -14,10 +14,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   application window, or an application window the runner could not read,
   is no answer: the check looks again and fails with the new code
   `SCREEN_NOT_READ` when its last look did not read the app (a watch:
-  when none did). `when: { notVisible }`
-  conditions look again for up to 3 s. `neverVisible` and `stays` do not
-  count such a look. `smix wait-for --absent --json` carries
-  `applicationWindows` and `unreadLooks`; `smix tree` says on its first
+  when none did). `when:` and `while:` conditions, `visible` and
+  `notVisible` alike, look again for up to 3 s rather than take or skip a
+  branch. `smix find` and the MCP `smix_find` do the same and can now fail
+  with `SCREEN_NOT_READ` where they answered `false`; a look that read the
+  app answers at once, as before. `neverVisible` and `stays` (`visible`,
+  `notVisible`, `shown`) do not count such a look. An action with
+  `until: { notVisible }` whose last look was not read fails with
+  `SCREEN_NOT_READ` and says so. `optional: true` does not skip the code.
+  `smix wait-for --absent --json` carries `applicationWindows` and
+  `unreadLooks`, and a failure carries `unreadLooks`; `smix tree` says on its first
   line when the tree had no application window, and `tree --json` carries
   `applicationWindows`. The SDKs' `toHaveCount(0)` asks the new binding
   export `screen_unread`; in TypeScript an `App` given its own `resolver`

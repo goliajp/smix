@@ -1314,10 +1314,14 @@ such read and what was seen to undo it.
 ### An absence is judged only on a screen that holds the app
 
 On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {
-notVisible }`, `neverVisible`, `stays: { notVisible }`, `when: {
-notVisible }`, `smix wait-for --absent`, the MCP absence tools and the
-SDKs' `toHaveCount(0)`) no longer passes on a tree that has no window of
-the app, or an application window the runner could not read. It looks
+notVisible }`, `neverVisible`, `stays`, `when:` and `while:` with
+`visible` or `notVisible`, `until: { notVisible }`, `smix wait-for
+--absent`, the MCP absence tools and the SDKs' `toHaveCount(0)`) no
+longer passes, or takes or skips a branch, on a tree that has no window of
+the app, or an application window the runner could not read. `smix find`
+and the MCP `smix_find` can now fail with `SCREEN_NOT_READ` where they
+answered `false`: a look at such a tree is made again for up to 3 s. A
+look that read the app answers at once, as before. It looks
 again, and fails with the new code `SCREEN_NOT_READ` (`cause: device`)
 when its last look did not read the app (`neverVisible` and `stays`:
 when none did). A script that branches on failure codes adds
@@ -1326,7 +1330,7 @@ it; Swift `ExpectationFailure.Code.screenNotRead`, Kotlin
 members of the code sets.
 
 `smix wait-for --absent --json` carries `applicationWindows` and
-`unreadLooks` on a pass, `smix tree --json` carries `applicationWindows`
+`unreadLooks` on a pass and `unreadLooks` on a failure, `smix tree --json` carries `applicationWindows`
 beside `source`, and `smix tree` may begin with a `# no application
 window is in this tree: …` line, before the other notes. The MCP
 `smix_describe` answer may carry `unread` as its first field. The Android

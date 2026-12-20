@@ -305,12 +305,13 @@ two seconds on an Android emulator).
 
 ### SCREEN_NOT_READ
 
-**Trigger**: a check that something is *not* on screen could not be
+**Trigger**: a check whether something is on screen could not be
 answered, because the screen it read did not hold the app. It comes from
 `assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
-`stays: { notVisible }`, a `when: { notVisible }` condition,
-`smix wait-for --absent`, the MCP absence tools and `toHaveCount(0)` in
-the SDKs.
+`stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
+condition with `visible` or `notVisible`, an `until: { notVisible }` after
+an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+and `smix_find`, and `toHaveCount(0)` in the SDKs.
 
 On Android the tree is every window on screen. For a moment after an app
 starts or changes activity the window list can hold no window of the app
@@ -324,7 +325,8 @@ in this tree: only <windows>` or `<n> application window(s) could not be
 read`; a runner older than 27.0 does not say which kind of window it
 could not read, and then every unreadable window counts as possibly the
 app's. A failure of an absence wait carries `unreadLooks`, how many of
-its looks were not read.
+its looks were not read; a timeout of `smix wait-for --absent --json`
+carries it too.
 
 An absence check reads the accessibility tree, and it passes on a read
 screen that does not show the element yet. A Compose screen that has
@@ -334,11 +336,15 @@ content is drawn; to check that something is gone from a screen you have
 just opened, first wait for something of that screen (`assertVisible`,
 `smix wait-for`).
 
-`when: { notVisible }`, `repeat: { while: { notVisible } }` and
-`runScript` with `when:` look again for up to three seconds and then fail
-the step: no branch is taken and the script is neither run nor skipped.
-`neverVisible` and `stays: { notVisible }` do not count a look that was
-not read, and fail with this code when none of their looks was read.
+`when: { visible }` and `when: { notVisible }`, `repeat: { while: ... }`
+with either, `runScript` with `when:`, `smix find` and `smix_find` look
+again for up to three seconds and then fail: no branch is taken, the
+script is neither run nor skipped, and `find` prints no `exists=false`.
+A look that read the app answers at once, as before. `neverVisible` and
+`stays` do not count a look that was not read, and fail with this code
+when none of their looks was read. An action with `until: { notVisible }`
+whose last look was not read fails with this code, and its sentence says
+the screen was not read.
 `optional: true` does not skip it: it is not a verdict on the screen.
 
 On iOS the tree is one app's own tree and is always read; an absence
@@ -951,7 +957,9 @@ smix system-popup-action <popup-id> <button-id> --timeout-ms 2000
 ### "find looks once and takes no --timeout-ms"
 
 `smix find` answers what one look at the screen read, `exists=false`
-included, and exits 2 without asking the runner anything when it is given
+included (on Android a look at a screen without the app is made again for
+up to 3 s, then fails `SCREEN_NOT_READ`), and exits 2 without asking the
+runner anything when it is given
 `--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
 <selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
 look once, drop the flag.
