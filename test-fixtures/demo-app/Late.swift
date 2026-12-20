@@ -4,7 +4,7 @@ import UIKit
 /// reading when a tap that looks for one saw it and what it touched.
 ///
 /// Each start button brings its own subject `-late-ms <ms>` after the press
-/// (3000 without it):
+/// (3000 without it); what the press before brought is taken away first:
 /// - `late-start-button`: the button `late-button`
 /// - `late-start-text`: the text `late-text`, which counts taps
 /// - `late-start-twin`: at once a container named `late-twin`, and after the
@@ -17,6 +17,8 @@ import UIKit
 /// milliseconds since 1970: the clock the runner's log lines carry.
 final class LateController: UIViewController {
   private let delayMs = RewritingFieldsController.argument("-late-ms").flatMap(Int.init) ?? 3000
+  /// the start in force: what an earlier one still had to bring is dropped
+  private var press = 0
   private var counts: [String: Int] = [:]
   private let said = UILabel()
   private let asked = UILabel()
@@ -39,11 +41,11 @@ final class LateController: UIViewController {
 
     let column = UIStackView(arrangedSubviews: [
       said, asked, came,
-      start("button") { [unowned self] in after { self.pressable("late-button", counts: "button", in: self.button) } },
+      start("button", empties: button) { [unowned self] in after { self.pressable("late-button", counts: "button", in: self.button) } },
       button,
-      start("text") { [unowned self] in after { self.lateText() } },
+      start("text", empties: text) { [unowned self] in after { self.lateText() } },
       text,
-      start("twin") { [unowned self] in
+      start("twin", empties: twin) { [unowned self] in
         container()
         after { self.pressable("late-twin", counts: "twin", in: self.twin, width: 60) }
       },
@@ -76,11 +78,13 @@ final class LateController: UIViewController {
       .map { "\($0) \(counts[$0, default: 0])" }.joined(separator: ", ")
   }
 
-  private func start(_ what: String, _ go: @escaping () -> Void) -> UIButton {
+  private func start(_ what: String, empties row: UIView? = nil, _ go: @escaping () -> Void) -> UIButton {
     let start = UIButton(type: .system)
     start.setTitle("Start \(what)", for: .normal)
     start.accessibilityIdentifier = "late-start-\(what)"
     start.addAction(UIAction { [weak self] _ in
+      self?.press += 1
+      row?.subviews.forEach { $0.removeFromSuperview() }
       self?.asked.text = "asked \(Self.now())"
       self?.came.text = "came 0"
       go()
@@ -89,9 +93,11 @@ final class LateController: UIViewController {
   }
 
   private func after(_ bring: @escaping () -> Void) {
+    let press = self.press
     DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delayMs)) { [weak self] in
+      guard let self, self.press == press else { return }
       bring()
-      self?.came.text = "came \(Self.now())"
+      came.text = "came \(Self.now())"
     }
   }
 
@@ -125,27 +131,26 @@ final class LateController: UIViewController {
   }
 
   private func cover() {
+    covered.subviews.filter { !($0 is UIButton) }.forEach { $0.removeFromSuperview() }
+    let press = self.press
     let over = UIView()
     over.backgroundColor = .systemGray
     over.isAccessibilityElement = true
     over.accessibilityLabel = "cover"
     over.accessibilityIdentifier = "late-cover"
-    fill(covered, with: over, replacing: false)
+    fill(covered, with: over)
     UIView.animate(withDuration: Double(delayMs) / 1000, delay: 0, options: .curveLinear) {
       over.alpha = 0.3
     } completion: { [weak self] _ in
       over.removeFromSuperview()
-      self?.came.text = "came \(Self.now())"
+      guard let self, self.press == press else { return }
+      came.text = "came \(Self.now())"
     }
   }
 
   private func fill(
-    _ row: UIView, with inside: UIView, width: CGFloat? = nil, trailing: Bool = true,
-    replacing: Bool = true
+    _ row: UIView, with inside: UIView, width: CGFloat? = nil, trailing: Bool = true
   ) {
-    if replacing {
-      for old in row.subviews where type(of: old) == type(of: inside) { old.removeFromSuperview() }
-    }
     inside.translatesAutoresizingMaskIntoConstraints = false
     row.addSubview(inside)
     var pins = [
