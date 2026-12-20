@@ -283,10 +283,23 @@ and carry the same in the structured result:
 ```
 
 `verified` is true only when something was read after the act and read as
-asked; `why` is null then. `verified: false` is not a failure — the act
-went — but it is not to be taken as checked either: look with
-`smix_describe` or `smix_find` before building on it. A tool whose act
-failed answers with an error, never with `ok: false`.
+asked; `why` is null then. The structured result also carries
+`readOutcome`: `matched`, `differs` or `unread`, as on the CLI (see [the
+CLI guide](05-cli.md), "The result of a command that changes something").
+
+A reading that differs from what was asked is an error: a JSON-RPC error
+with code -32603 whose `data` holds `ok: false`, `cause`, `readOutcome:
+"differs"`, `verb` (the tool's name), `read` (the value read) and `why`.
+The one exception is a tap whose hit check is accepted by
+`SMIX_TAP_HIT_MISMATCH=warn`: it answers a result with `verified: false`,
+`readOutcome: "differs"`, `read`, and `allowedBy` naming the switch.
+
+`verified: false` with `readOutcome: "unread"` is not a failure — the act
+went and could not be read back — but it is not to be taken as checked
+either: look with `smix_describe` or `smix_find` before building on it.
+A reading still changing when the looking ended carries `lastReads`, the
+last two reads, older first. A tool whose act failed answers with an
+error, never with `ok: false` in a result.
 
 `smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
 again until they have an answer (the rows below say when), and their
@@ -318,10 +331,10 @@ and say in `after.read` where their read was made.
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
-| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
-| `smix_use` | the runner's port answers `/health` with a 200 | the port refuses the connection, answers another status, or gives nothing in time |
-| `smix_release` | the runner's port refuses a connection: nothing listens there | a runner still answers; or the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read |
+| `smix_launch_app` | the simulator lists the app among its running apps | the list could not be read. A list read without the app is an error |
+| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: an app listed at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; an app listed at the last read and not at the read before answers `verified: false` with `lastReads` |
+| `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
+| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |

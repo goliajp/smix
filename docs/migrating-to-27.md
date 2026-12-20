@@ -1622,6 +1622,18 @@ element being another one after the key, where the runner reports the
 keyboard state, and back by the runner seeing the title or the screen
 change after it; it takes a combination such as `shift+tab`.
 
+A reading that differs from what was asked is an error on these tools,
+JSON-RPC code -32603, whose `data` holds `ok: false`, `cause`,
+`readOutcome: "differs"`, `verb` (the tool), `read` and `why`. Read
+`data.read`, not the message. This covers `smix_launch_app` whose read
+list lacks the app, `smix_stop_app` whose app is listed at the last two
+reads, `smix_use` whose runner port refuses the connection, and
+`smix_release` whose runner still answers `/health`; a client that took
+these for `verified: false` results handles the error. A stop whose last
+two reads differ answers `verified: false` with `lastReads`. A tap whose
+hit check `SMIX_TAP_HIT_MISMATCH=warn` accepts stays a result, with
+`read` and `allowedBy`.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)

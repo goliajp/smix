@@ -231,6 +231,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   line on stderr; one whose default reads otherwise fails. See
   [the migration guide](docs/migrating-to-27.md#a-change-that-could-not-be-read-back-exits-0).
 
+- **On the MCP server a reading that differs is an error.** The tools
+  that change something answer a JSON-RPC error, code -32603, whose
+  `data` holds `ok: false`, `cause`, `readOutcome: "differs"`, `verb`
+  (the tool), `read` and `why`, where they answered a result with
+  `verified: false`: `smix_launch_app` whose read list lacks the app,
+  `smix_stop_app` whose app is listed at the last two reads, `smix_use`
+  whose port refuses the connection, `smix_release` whose runner still
+  answers `/health`. A tap accepted by `SMIX_TAP_HIT_MISMATCH=warn` is
+  still a result, with `read` and `allowedBy`. A result whose reading
+  still changed carries `lastReads`.
+
 - **At its bound a read-back is judged by its last two looks.** The
   same other value at both is `readOutcome: "differs"`; two different
   values are `unread` with `lastReads`, older first; one look, or a last
