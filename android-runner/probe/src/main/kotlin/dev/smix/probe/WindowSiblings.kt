@@ -69,6 +69,7 @@ internal object WindowSiblings {
             }
         }
         val out = mutableListOf<Drawn>()
+        val place by lazy { windowPlaceOf(window) }
         fun visit(v: View) {
             if (v.visibility != View.VISIBLE) return
             composeIndex[v]?.let {
@@ -80,7 +81,7 @@ internal object WindowSiblings {
                 return
             }
             if (v is ViewRootForTest || v.id in SYSTEM_BAR_BACKGROUNDS) return
-            viewSubtree(v)?.let { out.add(Drawn.Beside(it)) }
+            viewSubtree(v, place)?.let { out.add(Drawn.Beside(it)) }
         }
         visit(window)
         return out

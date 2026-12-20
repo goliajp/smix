@@ -257,7 +257,8 @@ object SemanticsProbe {
     fun dumpWireJson(): String {
         val compose = attached()
         val composed = compose.mapNotNull { root ->
-            val node = root.semanticsRoot().toProbeNode() ?: return@mapNotNull null
+            val window = root.view.rootView
+            val node = root.semanticsRoot().toProbeNode(window.width, window.height) ?: return@mapNotNull null
             // The Views this root hosts, each under the node that holds it
             // (see [HostedNesting]). `AndroidView` content has no semantics
             // node of its own, so it is reachable only from the View side —
@@ -302,12 +303,15 @@ object SemanticsProbe {
         return params.flags and passesThrough == 0
     }
 
-    /** Where a window's root paints opaquely on screen, or null if it does not. */
+    /**
+     * Where a window's root paints opaquely on screen, or null if it does not.
+     *
+     * Not the root's rectangle alone: under a pan the root is drawn partly
+     * above its window, and nothing is painted there.
+     */
     private fun opaqueFace(window: View): Bounds? {
         if (!window.isOpaque) return null
-        val at = IntArray(2)
-        window.getLocationOnScreen(at)
-        return Bounds(at[0], at[1], at[0] + window.width, at[1] + window.height)
+        return windowPlaceOf(window).rootFace()
     }
 
     /** The signal that was tried first, kept so its verdict can be re-checked. */

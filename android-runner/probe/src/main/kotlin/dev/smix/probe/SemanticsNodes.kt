@@ -6,8 +6,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 
-/** One placed semantics node, and the placed nodes below it. */
-internal fun SemanticsNode.toProbeNode(): ProbeNode? {
+/**
+ * One placed semantics node, and the placed nodes below it.
+ *
+ * [windowWidth] and [windowHeight] are the size of the window the node is
+ * in; where that window is comes from each node's own two positions.
+ */
+internal fun SemanticsNode.toProbeNode(windowWidth: Int, windowHeight: Int): ProbeNode? {
     // A node nobody has placed has no position, and reporting one means
     // inventing it. A `LazyColumn` composes rows ahead of the ones it
     // shows; `children` hands them over (it filters on attached and
@@ -33,6 +38,8 @@ internal fun SemanticsNode.toProbeNode(): ProbeNode? {
     // The window's origin on screen, from this node's own two positions.
     val inWindow = positionInWindow
     val clipped = boundsInWindow
+    val windowLeft = (origin.x - inWindow.x).toInt()
+    val windowTop = (origin.y - inWindow.y).toInt()
     val shown = visibleScreenRect(
         layoutOnScreen = layout,
         clippedInWindow = Bounds(
@@ -41,8 +48,7 @@ internal fun SemanticsNode.toProbeNode(): ProbeNode? {
             clipped.right.toInt(),
             clipped.bottom.toInt(),
         ),
-        windowLeftOnScreen = (origin.x - inWindow.x).toInt(),
-        windowTopOnScreen = (origin.y - inWindow.y).toInt(),
+        window = Bounds(windowLeft, windowTop, windowLeft + windowWidth, windowTop + windowHeight),
     )
     // What the node will accept, rather than what a toolkit says it is.
     // `isEditable` is a claim; taking SetText is a fact.
@@ -89,7 +95,7 @@ internal fun SemanticsNode.toProbeNode(): ProbeNode? {
             ?: selected?.takeUnless { isTab },
         visible = shown.right > shown.left && shown.bottom > shown.top,
         actions = actions,
-        children = children.mapNotNull { it.toProbeNode() },
+        children = children.mapNotNull { it.toProbeNode(windowWidth, windowHeight) },
         touch = Touch.ofCompose(Touch.hasPointerInput(layoutInfo)),
     )
 }

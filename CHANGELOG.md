@@ -2180,6 +2180,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **smix-probe sees all of a View while the keyboard has pushed the window
+  up.** With `adjustPan` the system moves the screen's content up when the
+  keyboard opens, and the probe reported every View as that much shorter
+  than it is: a field 118 pixels high as 37, and a label shorter than the
+  move as not on the screen at all, so a find by its id had no candidates.
+  The probe now places what shows of a View where the View is drawn, and
+  counts what the move pushed above the window as not shown; it does the
+  same for Compose nodes and for the area an opaque window covers. Apps
+  must be built with the new probe to get this. 26.16.0 has the fault:
+  while the keyboard has pushed the window up, short View elements are
+  "not there", so an absence check on one can pass though it is on the
+  screen.
 - **An Android fill whose field the keyboard moves away from the place of the
   tap is written, not refused after 6 s.** The runner notes the field under
   the point of a fill's tap before the touch, and takes the focused field for
