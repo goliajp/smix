@@ -912,7 +912,13 @@ the app and reported nothing at all.
 
 ### `GET /health`
 
-Response: `{ ok: true, version: string, uptime_ms: u64 }`
+Response: `{ ok: true, version: string, uptime_ms: u64, startedAtMs: u64 }`
+
+`startedAtMs` is when the runner's HTTP service began serving, in
+milliseconds since the epoch. A restart of the service inside the same
+process gives another value, where the uptime goes on counting; `smix
+runner cycle` reads it back by this field. A runner older than 27.0.0
+sends none.
 
 ## Error envelope
 

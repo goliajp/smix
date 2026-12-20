@@ -1500,8 +1500,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
     did not ask because another device is recorded on it or a ledger could
     not be read; an Android `runner down` also asks the
     device for the runner's process, `running`; a cycle carries the runner
-    process's `pid` and `startedAt` before and after, and a restart inside
-    the same process is `verified: false`). `runner install` reads the
+    process's `pid` and `startedAt` and the service's `startedAtMs` before
+    and after, and is read back by the start its runner's `/health` says,
+    so a restart inside the same process is verified too; the same start
+    at the last two looks of up to 8 s is `differs`, a look before that
+    read something else is `unread` with `lastReads`). `runner install` reads the
     version stamp, `runner uninstall` the package list, `capsule up` and
     `capsule down` the capsule's record and its runner's port, `record
     start` and `record stop` the ledger's recording row (`record stop`
@@ -1883,6 +1886,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and exit are as before. The Rust types changed with it (see Breaking).
 
 ### Added
+
+- **Both runners' `/health` say when their service began serving, as
+  `startedAtMs`** (milliseconds since the epoch). A restart of the service
+  inside the same process gives another value. Rust:
+  `smix_runner_wire::HealthResponse` has `started_at_ms: Option<u64>`,
+  `None` from a runner older than 27.0.0.
 
 - **smix-probe says the window each root is drawn in.** Each root of
   `/probe/tree` carries `windowFrame`, `[left, top, right, bottom]`: the
