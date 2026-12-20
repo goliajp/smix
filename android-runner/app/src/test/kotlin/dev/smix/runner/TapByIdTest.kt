@@ -103,11 +103,11 @@ class TapByIdTest {
     }
 
     @Test
-    fun the_limit_is_what_it_was_without_a_bound_and_moves_with_one() {
+    fun the_limit_counts_every_idle_wait_after_the_bound_and_moves_with_the_bound() {
         ask("""{"id":"go"}""") { button() }
-        assertEquals(8_075L, clock!!.limitMs)
+        assertEquals(29_575L, clock!!.limitMs)
         ask("""{"id":"go","lookBoundMs":4000}""") { button() }
-        assertEquals(10_575L, clock!!.limitMs)
+        assertEquals(32_075L, clock!!.limitMs)
     }
 
     @Test

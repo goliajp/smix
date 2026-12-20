@@ -15,6 +15,13 @@ object TapById {
     /** The longest a look waits for the screen to go idle before it walks the tree. */
     const val LOOK_IDLE_MS = 2_000L
 
+    /**
+     * The longest UiAutomator itself waits for the screen to go idle, once
+     * in finding an object and once more in clicking it: its Configurator's
+     * default, which the runner leaves as it is.
+     */
+    const val UIAUTOMATOR_IDLE_MS = 10_000L
+
     data class Request(val id: String, val lookBoundMs: Long?)
 
     /**

@@ -214,7 +214,7 @@ class SmixHttpServer(
                 // LONGEST WAIT /set-orientation: 14300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, two looks past it (one that first reads the rotation asked for, one that reads whether it stayed), ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
                 uri == "/set-orientation" && session.method == Method.POST ->
                     serveSetOrientation(session)
-                // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (1.5 s when it names none), one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the bound
+                // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (1.5 s when it names none), then on a screen that never goes idle the 2 s idle waits of the last two looks, 75 ms between them, UiAutomator's 10 s idle wait in the touch lookup and again in its click, and one look past the bound
                 uri == "/tap-by-id" && session.method == Method.POST -> serveTapById(session)
                 // LONGEST WAIT /double-tap-at-norm-coord: 650 ms — 150 ms between the taps and a 0.5 s idle wait
                 uri == "/double-tap-at-norm-coord" && session.method == Method.POST ->
