@@ -44,6 +44,9 @@ crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optio
 crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
 crates/smix-adb/src/avd_name.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
 crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
+crates/smix-capsule/src/runner/health.rs	.and_then(|(_, length)| length.trim().parse::<usize>().ok());	optional	a length that is no number is taken as one not sent: the whole body is read, as from a runner that sends none
+crates/smix-cli/src/cmd/host_read_back/runner.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
+crates/smix-cli/src/cmd/host_read_back/runner.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
 crates/smix-cli/src/footprint.rs	simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())	optional	a process whose arguments were not read is not taken for the launchd_sim, and a simulator with none has no memory in the list, shown as unknown
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
