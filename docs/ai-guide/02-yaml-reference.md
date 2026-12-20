@@ -742,7 +742,8 @@ the run (`window:` narrows it). `smix run` reads:
 - `--log-file <path>` (repeatable): a file tailed from the start of the run,
   such as a dev server's log. It need not exist yet. A path that is there
   and is not a regular file, such as a fifo, is refused before the run.
-- `--metro-log-url`: a Metro dev server, or a file (`file://<path>`). A
+- `--metro-log-url`: a Metro dev server, a file (`file://<path>`), or `-`,
+  the lines piped into the command, from the pipe's first byte. A
   `file://` path that is there and is not a regular file is refused before
   the run, as with `--log-file`.
 

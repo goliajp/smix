@@ -206,7 +206,7 @@ and `smix sim --json` are usage errors, exit 2.
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
 | `lookedMs` | How long a read-back that reads again took, in whole milliseconds (below). Absent from a result whose read-back reads once. |
-| `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, from `sim terminate --signal KILL`, and from `sim wake` and `sim lock`, which read once and do not say so yet. |
+| `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, and from `sim terminate --signal KILL`. |
 
 Some changes finish on the device after the call that asked for them has
 returned: a stopped app's process ends, a dismissed popup leaves the list,
@@ -269,9 +269,8 @@ above. The others answer at the first look that reads what was asked and
 say so with `readOnce: true` beside `verified`. Two were not read after a
 `verified: true`, and they too answer at the first look and say so:
 `window-size`, and `sim launch` with a runner up, where no launch was
-verified in the rounds read. `sim wake` and `sim lock` were read in part,
-not enough to say which of the two they need: they answer at the first
-look and do not say so yet. A result with `readOnce: true` says the state
+verified in the rounds read. `sim wake` and `sim lock` were read in part
+and say so as well. A result with `readOnce: true` says the state
 was so at that look and no more: read again when a later step depends on
 it. A cell with `—` is a read the platform does not make.
 
@@ -294,7 +293,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 | `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
 | `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
-| `sim wake / sim lock` | read once, not yet said | read once, not yet said | the screen timing out, a notification lighting it | read in part. iOS: a lock held at every look, the first 0.12 to 0.16 s after the answer, one every 0.2 s and the last at 4.9 s, in the 4 of 10 rounds that could be judged, with no control round. Android: a wake held for 9 s in 3 of 3 rounds, read every second; after `sim lock` the screen read `Asleep` or `Dozing` at every look of 10 rounds, the first 0.12 to 0.14 s after the answer, but the check also asked for a lock screen, which the emulator does not have, so those rounds were not judged. Whether the state is undone is not known, and these results do not carry `readOnce` yet |
+| `sim wake / sim lock` | read once | read once | the screen timing out, a notification lighting it | read in part. iOS: a lock held at every look, the first 0.12 to 0.16 s after the answer, one every 0.2 s and the last at 4.9 s, in the 4 of 10 rounds that could be judged, with no control round. Android: a wake held for 9 s in 3 of 3 rounds, read every second; after `sim lock` the screen read `Asleep` or `Dozing` at every look of 10 rounds, the first 0.12 to 0.14 s after the answer, but the check also asked for a lock screen, which the emulator does not have, so those rounds were not judged: a lock screen read up after `sim lock` was never seen. Whether the state is undone is not known |
 | `sim accessibility (app side)` | read once | read once | an app that reads the setting once and keeps it | what the app read did not change within 5 s in 10 of 10 rounds on each platform; the first look came 0.3 to 0.6 s after the answer on Android, with one every 0.2 s, and 1.1 to 2.0 s after it on iOS, with one every 1 to 2 s |
 | `press-key (focus)` | read once | — | the app moving the focus again | tab moved the focus in 10 of 10 rounds, return took it off the field in 10 of 10, and neither was undone within 2 s |
 
@@ -626,6 +625,7 @@ smix run [FLAGS] <FLOW.yaml>
 | `--nodes <PATH>` | — | (unset) | Distributed run across machines; see below |
 | `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device`. A physical iPhone or iPad is refused before the run (exit 2): smix has no way to read its log, and Console.app on this Mac does |
 | `--log-file <PATH>` | — | (none) | Tail this regular file as a source for `expect: signal` too (repeatable). It need not exist yet; a path that is there and is not a regular file (a fifo, a directory) is refused before the run (exit 2). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal. With `--parallel` each device's run reads its own app log and tails the same files; `--nodes` refuses `--log-file` (exit 2) |
+| `--metro-log-url <URL>` | — | (none) | One more source for `expect: signal`: `ws://` or `wss://` of a Metro dev server, `file://<path>`, or `-` (also `stdin://`) for the lines piped into this command (`bun run metro-tail \| smix run --metro-log-url - flow.yaml`). A pipe is read from its first byte, and a last line without a newline counts; a regular file (`< metro.log`) is tailed from its end, as `file://` is. The run ends when its flows end, whether the pipe is open or closed. Flows of one command, and retries, read the same input in turn: a line goes to the flow running when it comes, and is not read again. A terminal is not read, which is said on stderr; a closed or empty input has no lines. With `--host` the input is sent to the run on that machine. With `--parallel` the URL is given to each device's run, and `-` is refused (exit 2): several runs cannot each read one input. With `--nodes` it is given to each node, where a `127.0.0.1` is that node's own, and `-` and `file://` are refused (exit 2) |
 
 Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
@@ -930,6 +930,8 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
 - **Log sources**: `--app-log` is passed to every node, and each reads
   the app log of its own device. `--log-file` exits 2: the file is on this
   machine and every flow runs on another.
+  `--metro-log-url` goes to every node, except `-` and `file://`, which
+  exit 2 for the same reason.
 - **`--env`**: a bare `--env NAME` is set on each node from ssh's standard
   input, and the node's run reads it by its name, so its value is in no
   process list on either machine (in 26.16 it was given to every
@@ -1087,7 +1089,7 @@ smix sim register <ALIAS> --device emulator-<port> --kind emulator --avd <AVD>  
 smix sim boot --device <ALIAS>          # an Android emulator runs with no window on the desktop unless asked
 smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an iOS simulator, whose boot opens no window (exit 2, nothing is booted), on an emulator already running and on a phone (exit 1)
 smix sim boot --device <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
-smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of letters and digits) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down
+smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of up to 16 printable ASCII characters) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down. It goes to adb on its standard input and is in no argument list smix gives on this machine; given as `--unlock-pin <PIN>` it is in the list of the `smix` you typed, and from SMIX_UNLOCK_PIN it is in none. On the emulator it is an argument of the `input text` that types it, for less than a second, where adb's shell and the system can read it
 smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it; an emulator alias whose process is running while adb does not list it is waited for up to 30 s, then its process is ended (SIGTERM, then SIGKILL) only when this machine's ledger says smix started that very process (same pid, same start time) and no other live process holds the device; otherwise exit 1 naming the pid, nothing ended
 smix sim erase --device <ALIAS|UDID>    # wipe (reset content)
 smix sim repair --device <ALIAS|UDID>   # rebuild PosterBoard's store when PosterBoard cannot load it; a running simulator is shut down and booted again, refused unless smix booted it and nobody holds it

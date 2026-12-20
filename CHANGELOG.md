@@ -1915,8 +1915,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `hide-keyboard` right after the tap that raised the keyboard was followed
   by a keyboard read up in 10 of 10 rounds, six of them answered
   `verified: true`: read again there when a later step depends on it.
-  `sim wake` and `sim lock` read once and do not say it yet: they were read
-  in part, not enough to tell whether their state is undone.
+  `sim wake` and `sim lock` say it too: they were read in part, not enough
+  to tell whether their state is undone.
   The CLI guide's table lists each read, what can undo it and what was
   read. The Android runner's `/foreground`, `/hide-keyboard`, `/clear-text`
   and `/window-size`, and the iOS runner's `/hide-keyboard`, add
@@ -2191,6 +2191,30 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix run --metro-log-url -` reads what is piped into it.** No line of
+  a pipe was ever read: the input was opened anew every 100 ms and sought
+  in, which a pipe refuses, and every `expect: signal` reported a line
+  never seen. A pipe is now read from its first byte, once, across the
+  flows of the command; the run ends with its flows whether the pipe is
+  open or closed. A regular file given as input is tailed from its end, as
+  before. A terminal is not read, with a warning.
+- **A command no longer lets adb or simctl read its caller's input.** A
+  child was given smix's own standard input, and `adb shell` reads what it
+  is given to the end: a `while read` loop around a smix command lost its
+  other lines, and a run that reads a pipe would have lost its log.
+- **`smix run --parallel` and `--nodes` hand on `--metro-log-url`.** Both
+  left it out without a word, so `expect: signal` had no log to read. `-`
+  is refused with both and `file://` with `--nodes`, exit 2, by name: the
+  input and the file are this command's and this machine's.
+- **The PIN of `smix sim boot --unlock-pin` is in no argument list of adb.**
+  It was an argument of `adb shell input text`, which every process on this
+  machine could read while it ran. It now goes over adb's standard input.
+  On the emulator it is still an argument of the `input` that types it. A
+  password may hold any printable ASCII character, the space included, up
+  to 16 of them; it had to be letters and digits.
+- **`smix sim accessibility --device <d>` fails with `cause: device`, not
+  `smix`, when a setting and what an app reads of it disagree.** Both are
+  readings of the device. A runner whose read failed keeps its own cause.
 - **A value sent with `--host` or `run --nodes` is in no process list.**
   `--host` wrote the value of every variable it sends (`--text-env`,
   `--reads-env`, a bare `--env NAME` or `--child-env NAME`, and the
