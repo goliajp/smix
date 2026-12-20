@@ -97,10 +97,11 @@ pub const SCROLL_INTO_VIEW_MS: u64 = 30_000;
 /// How long iOS waits for those swipes to come to rest.
 pub const SCROLL_SETTLE_MS: u64 = 2_000;
 
-/// What `/tap-by-id` on Android adds to its look: the 2 s idle wait of a
-/// lookup begun just before the bound, a 75 ms pause and the touch lookup's
-/// 0.5 s idle wait.
-pub const ANDROID_TAP_AFTER_POLL_MS: u64 = 2_575;
+/// What `/tap-by-id` on Android adds to its look on a screen that never goes
+/// idle: the 2 s idle waits of the last two looks, a 75 ms pause between
+/// them, and UiAutomator's 10 s idle wait in the touch lookup and again in
+/// its click (`RouteLimits.tapById`, which adds the one look past the poll).
+pub const ANDROID_TAP_AFTER_POLL_MS: u64 = 24_075;
 
 /// How long `/tap` on iOS looks when the request names no bound.
 pub const TAP_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(3);

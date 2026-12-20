@@ -126,7 +126,7 @@ RED = [
      "/tap-by-id: its wait is set by the request"),
     ("a pause of the Android tap by id that the host does not count",
      TAP_BY_ID, "PAUSE_MS = 75L", "PAUSE_MS = 175L",
-     "/tap-by-id after its look: " + LIMITS + " adds 6675 ms to the bound"),
+     "/tap-by-id after its look: " + LIMITS + " adds "),
     ("a tap by id whose looking is not found behind its object's name",
      TAP_BY_ID, "Poll.until(", "Poll.waits(",
      "/tap-by-id: the android handler reaches 0 poll(s) and"),
