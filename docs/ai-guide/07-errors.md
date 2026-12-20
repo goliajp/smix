@@ -570,6 +570,13 @@ machine did not open, the sentence says why, and the phone was left alone.
 "the device registry <file> could not be read, so whether <device> is
 registered … is not known" is the same failure met while looking the device up.
 
+In the Rust SDK the question is asked by `App`, which puts its device
+control behind `smix_sdk::user_state::UserStateGuard`. A program that uses
+`AndroidDeviceControl` or `smix_sdk::devicectl_device::DevicectlClient`
+without an `App`, or the `smix_adb` client itself, is not asked and
+clears the phone when told to: put the control behind a `UserStateGuard`
+to be asked.
+
 It stays allowed until it is taken back, which the refusal says too. Once
 the app is off the phone, close it again:
 
