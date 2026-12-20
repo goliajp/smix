@@ -284,3 +284,21 @@ fn a_dump_that_cannot_be_read_at_the_last_look_is_not_an_app_behind_another() {
     let none = ended(Resumed::NoneResumed, Resumed::NoneResumed);
     assert!(matches!(none, NotListed::NotWithin(_)), "{none:?}");
 }
+
+/// A `ResumedActivity:` line with nothing after it said nothing at every
+/// look: the wait ends not judged at the limit, not without the app.
+#[test]
+fn an_empty_resumed_line_at_every_look_is_not_judged_at_the_limit() {
+    let began = Instant::now();
+    let clock = Paused::at(began);
+    let not = await_with(&clock, APP, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
+        Ok(Look {
+            resumed: resumed_in(exited(0, "  ResumedActivity:\n", ""))?,
+            windows: listed().windows,
+        })
+    })
+    .unwrap_err();
+    assert_eq!(clock.now() - began, WITHIN);
+    assert!(matches!(not, NotListed::NotJudged(_)), "{not:?}");
+    assert!(not.why().contains("names no component"), "{not:?}");
+}

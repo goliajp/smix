@@ -277,6 +277,20 @@ mod tests {
         );
     }
 
+    /// A `ResumedActivity:` line with nothing after it said nothing: the
+    /// opened notification is unread, not an app missing from the front.
+    #[test]
+    fn an_empty_resumed_line_leaves_the_opened_notification_unread() {
+        let empty = smix_adb::parse_resumed("  ResumedActivity:");
+        let (verified, after) = read(resumed(empty, Stayed::Never));
+        assert_eq!(
+            verified.read_outcome(),
+            smix_runner_wire::ReadOutcome::Unread,
+            "{verified:?}"
+        );
+        assert!(after["front"].is_null(), "{after:?}");
+    }
+
     #[test]
     fn a_notification_front_mismatch_keeps_the_package_and_cause() {
         const OTHER: &str = "com.example.other";

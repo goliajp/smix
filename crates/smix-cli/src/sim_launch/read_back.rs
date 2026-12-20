@@ -309,6 +309,19 @@ mod tests {
         assert_eq!(checked + 1, 7);
     }
 
+    /// A `ResumedActivity:` line with nothing after it said nothing: the
+    /// launch is unread, not an app missing from the front.
+    #[test]
+    fn an_empty_resumed_line_leaves_the_launch_unread() {
+        let empty = smix_adb::parse_resumed("  ResumedActivity:");
+        let not = twice(empty, Stayed::Never).unwrap_err();
+        assert_eq!(not.read_outcome(), ReadOutcome::Unread, "{not:?}");
+        assert!(
+            not.why().contains("names no component smix can read"),
+            "{not:?}"
+        );
+    }
+
     #[test]
     fn an_app_that_was_read_and_lost_is_said_with_what_is_read_now() {
         use ReadOutcome::{Differs, Unread};
