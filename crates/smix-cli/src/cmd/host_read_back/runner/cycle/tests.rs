@@ -116,6 +116,7 @@ fn the_start_from_before_after_a_look_that_read_another_is_not_yet_a_service_not
         why(&one).contains("no read before the last is known"),
         "{one:?}"
     );
+    assert!(!why(&one).contains("was not restarted"), "{one:?}");
 }
 
 #[test]

@@ -181,9 +181,13 @@ pub(crate) fn cycled(
                      from before it, so whether its service was restarted is not settled",
                     looked::at_two_looks(older.said(), start.said())
                 ),
-                AtDeadline::Same | AtDeadline::OneLook => format!(
+                AtDeadline::Same => format!(
                     "the runner on port {port} answers with the same start ({now}) as before \
                      the cycle: its service was not restarted"
+                ),
+                AtDeadline::OneLook => format!(
+                    "the runner on port {port} answered with the same start ({now}) as before \
+                     the cycle at the one look made after it"
                 ),
             },
             |a, b| a == b,
