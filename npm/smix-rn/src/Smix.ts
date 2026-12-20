@@ -23,7 +23,9 @@ export const appPath = (path: string): AppTarget => ({ kind: 'appPath', path })
  * through it (like the Swift / Kotlin SDKs through UniFFI). Inject `driver`,
  * `resolver`, `labelsResolver` or `fillResolver` for tests or a custom
  * transport — `smix.launchApp(bundleId('com.acme.app'))` alone is the golden
- * path. A caller who passes `resolver` and fills passes `fillResolver` too.
+ * path. A caller who passes `resolver` and fills passes `fillResolver` too;
+ * one who passes both resolvers and asks `toHaveCount(0)` passes
+ * `screenReading`, or the addon is loaded then.
  */
 export const Smix = {
   async launchApp(
@@ -44,7 +46,9 @@ export const Smix = {
     let labelsResolver = options?.labelsResolver
     let fillResolver = options?.fillResolver
     let screenReading = options?.screenReading
-    if (resolver === undefined || labelsResolver === undefined || screenReading === undefined) {
+    // the addon is loaded here only for a resolver not given; screen_unread
+    // alone is loaded when a count of zero first asks
+    if (resolver === undefined || labelsResolver === undefined) {
       const node = await loadNodeResolver()
       screenReading = screenReading ?? node.screenReading
       if (resolver === undefined) fillResolver = fillResolver ?? node.fillResolver

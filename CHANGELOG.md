@@ -20,7 +20,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `applicationWindows` and `unreadLooks`; `smix tree` says on its first
   line when the tree had no application window, and `tree --json` carries
   `applicationWindows`. The SDKs' `toHaveCount(0)` asks the new binding
-  export `screen_unread`. The Android runner reports
+  export `screen_unread`; in TypeScript an `App` given its own `resolver`
+  and `labelsResolver` and no `screenReading` loads the
+  `@goliapkg/smix-node` addon for it on its first count of zero, and only
+  then. The Android runner reports
   `unreadableApplicationWindows` on the `/tree` root. On iOS nothing
   changes: an absence check after the app was stopped fails with
   `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`, as before.

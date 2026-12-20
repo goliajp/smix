@@ -1666,9 +1666,12 @@ the field. `smix_error::FailureCode::ScreenNotRead` is a new variant; a
 
 The FFI and napi bindings export `screen_unread(tree_json)`
 (`screenUnread`): `null` when the tree read the app, else the sentence
-saying what it did not read. A TypeScript `App` built by hand passes it
-as its seventh argument, `screenReading` (the one `loadNodeResolver()`
-returns) for `toHaveCount(0)` to answer.
+saying what it did not read. A TypeScript `App` built by hand, or
+launched with its own `resolver` and `labelsResolver`, may pass it as
+`screenReading` (the seventh constructor argument; the one
+`loadNodeResolver()` returns). Without it the `@goliapkg/smix-node` addon
+is loaded on the first `toHaveCount(0)`, and that count fails where the
+addon has no build for the platform; nothing else loads the addon.
 
 ## Rust clients that check the identity of a runner
 

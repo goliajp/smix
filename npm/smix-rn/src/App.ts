@@ -4,6 +4,7 @@ import { Locator, POLL_INTERVAL_MS, SmixNotImplementedError, delay } from './Loc
 import type { NodeDriver, NodeSession, TypedRead } from './NodeDriver.js'
 import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { FillResolver, LabelsResolver, ScreenReading, SelectorResolver } from './SelectorResolver.js'
+import { addonScreenReading } from './loadNodeDriver.js'
 import type { SystemPopup } from './SystemPopup.js'
 import { TARGET_LOOK_USUAL_MS } from './targetLook.js'
 
@@ -64,10 +65,11 @@ export class App {
     },
     /** Wraps `fill_identifier`, backing `fill` alone; without it `fill` throws. */
     public readonly fillResolver?: FillResolver,
-    /** Wraps `screen_unread`, backing `toHaveCount(0)`; without it a zero count throws. */
-    public readonly screenReading: ScreenReading = async () => {
-      throw new Error('screenReading not configured; pass the one loadNodeResolver() returns to Smix.launchApp or App constructor')
-    },
+    /**
+     * Wraps `screen_unread`, backing `toHaveCount(0)` alone; without it the
+     * addon is loaded when a count of zero first asks.
+     */
+    public readonly screenReading: ScreenReading = addonScreenReading,
   ) {}
 
   // ---- act methods --------------------------------------------------

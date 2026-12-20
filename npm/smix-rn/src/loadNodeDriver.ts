@@ -44,3 +44,11 @@ export async function loadNodeResolver(): Promise<{
     screenReading: async treeJson => screenUnread(treeJson),
   }
 }
+
+/**
+ * The addon's `screen_unread`, loaded on its first call: an App given its
+ * own resolvers loads the addon only when a count of zero asks whether the
+ * screen it read held the app.
+ */
+export const addonScreenReading: ScreenReading = async treeJson =>
+  (await loadNodeResolver()).screenReading(treeJson)
