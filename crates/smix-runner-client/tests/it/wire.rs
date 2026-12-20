@@ -11,6 +11,8 @@ use smix_selector::{Modifiers, Pattern, Selector};
 use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use crate::plain_runner::{Answer, runner};
+
 fn text_sel(t: &str) -> Selector {
     Selector::Text {
         text: Pattern::text(t),
@@ -286,55 +288,47 @@ async fn tap_at_norm_coord_posts_nx_ny() {
     client.tap_at_norm_coord(0.5, 0.25).await.unwrap();
 }
 
+/// The answer of a runner that notes the field under a tap, and the one
+/// request it got.
+async fn noting(root: Option<[f64; 4]>, note: u64) -> (Option<u64>, serde_json::Value) {
+    let answer = serde_json::json!({"ok": true, "fieldNote": note}).to_string();
+    let (port, asked) = runner(
+        &[("/tap-at-norm-coord", Answer::new("200 OK", answer))],
+        Answer::new("404 Not Found", ""),
+    );
+    let landed = HttpRunnerClient::new(port)
+        .tap_at_norm_coord_noting(0.5, 0.25, [0.1, 0.2, 0.8, 0.05], root)
+        .await
+        .unwrap();
+    assert_eq!(asked.methods(), ["POST /tap-at-norm-coord"]);
+    let body = asked.lock().unwrap()[0].1.clone();
+    (landed.field_note, body)
+}
+
 /// A fill's tap asks for a note of the field in its box, and reads back the
 /// number the runner keeps it under.
 #[tokio::test]
 async fn tap_at_norm_coord_noting_posts_the_box_and_reads_the_number() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/tap-at-norm-coord"))
-        .and(body_json(serde_json::json!({
-            "nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05]
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": true, "fieldNote": 3
-        })))
-        .mount(&server)
-        .await;
-    let client = HttpRunnerClient::with_base(server.uri());
-    let landed = client
-        .tap_at_norm_coord_noting(0.5, 0.25, [0.1, 0.2, 0.8, 0.05], None)
-        .await
-        .unwrap();
-    assert_eq!(landed.field_note, Some(3));
+    let (number, body) = noting(None, 3).await;
+    assert_eq!(
+        body,
+        serde_json::json!({"nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05]})
+    );
+    assert_eq!(number, Some(3));
 }
 
 /// The root the field's box was measured from goes beside it.
 #[tokio::test]
 async fn tap_at_norm_coord_noting_posts_the_root_of_the_box() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/tap-at-norm-coord"))
-        .and(body_json(serde_json::json!({
+    let (number, body) = noting(Some([0.0, 0.05, 1.0, 0.9]), 4).await;
+    assert_eq!(
+        body,
+        serde_json::json!({
             "nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05],
             "noteRoot": [0.0, 0.05, 1.0, 0.9]
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": true, "fieldNote": 4
-        })))
-        .mount(&server)
-        .await;
-    let client = HttpRunnerClient::with_base(server.uri());
-    let landed = client
-        .tap_at_norm_coord_noting(
-            0.5,
-            0.25,
-            [0.1, 0.2, 0.8, 0.05],
-            Some([0.0, 0.05, 1.0, 0.9]),
-        )
-        .await
-        .unwrap();
-    assert_eq!(landed.field_note, Some(4));
+        })
+    );
+    assert_eq!(number, Some(4));
 }
 
 /// A burst names its count and cadence; an ordinary tap does not.
