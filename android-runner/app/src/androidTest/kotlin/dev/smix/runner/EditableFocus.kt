@@ -2,6 +2,7 @@ package dev.smix.runner
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /// The focused editable node, waited for rather than sampled.
 ///
@@ -39,8 +40,14 @@ internal fun SmixHttpServer.awaitEditableFocus(
     focusPx: IntArray? = null,
     tapped: FocusInTarget.Tapped? = null,
     accepted: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>? = null,
-): FocusInTarget.Waited<AccessibilityNodeInfo> =
-    FocusInTarget.waitFocus(budgetMs, { focusedTextNode(focusPx, tapped, accepted) })
+    fieldNote: Long? = null,
+): FocusInTarget.Waited<AccessibilityNodeInfo> {
+    val (w, h) = displaySize()
+    val held = fieldNotes.of(fieldNote)
+    val req = FocusLook.Request(tapped, FocusInTarget.placeOf(tapped?.point, w, h, focusPx), focusPx, accepted, lookNoteOf(held))
+    val memory = FocusLook.Memory<AccessibilityNodeInfo>()
+    return FocusInTarget.waitFocus(budgetMs, { leftMs -> focusedTextNode(focusPx, req, memory, held, leftMs) })
+}
 
 /// Whatever holds focus and can be typed into, asked two ways.
 ///
@@ -60,34 +67,36 @@ internal fun SmixHttpServer.awaitEditableFocus(
 /// With `tapped`, the focused field must be the element named, inside
 /// it or drawn inside it; the box is asked only when no node on screen
 /// carries what was tapped, and the place of the tap decides when more
-/// than one goes by the name. `accepted` is the field an earlier look of
-/// this request went on with.
+/// than one goes by the name. See [FocusLook] for the looks that need no
+/// walk, and [WalkScope] for the windows a walk takes.
 private fun SmixHttpServer.focusedTextNode(
     focusPx: IntArray?,
-    tapped: FocusInTarget.Tapped?,
-    accepted: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>?,
+    req: FocusLook.Request<AccessibilityNodeInfo>,
+    memory: FocusLook.Memory<AccessibilityNodeInfo>,
+    held: FieldNotes.Held?,
+    leftMs: Long,
 ): FocusInTarget.Look<AccessibilityNodeInfo> {
     val began = android.os.SystemClock.elapsedRealtime()
     var walkMs: Long? = null
     var walked: FocusInTarget.Carriers? = null
-    val (w, h) = displaySize()
     val focused = anyFocusedTextNode()
     val reads = FocusLook.Reads<AccessibilityNodeInfo>(
         node = { it.asNode() },
         chain = ::chainOf,
         carriers = {
             val from = android.os.SystemClock.elapsedRealtime()
-            carriersOf(it).also { c ->
+            carriersOf(it, focused?.windowId ?: -1, req.place).also { c ->
                 walkMs = android.os.SystemClock.elapsedRealtime() - from
                 walked = c
             }
         },
         box = { boxOf(it, focusPx) },
+        noted = { stillNoted(held, it) },
     )
-    val look = FocusLook.look(focused, tapped, FocusInTarget.placeOf(tapped?.point, w, h, focusPx), accepted, reads)
-    if (look.node == null) focused?.recycle()
+    val looked = FocusLook.look(focused, leftMs, req, memory, reads)
+    val look = looked.look
     val ms = android.os.SystemClock.elapsedRealtime() - began
-    android.util.Log.i(RouteLog.TAG, FocusLook.line(ms, walkMs, walked, look))
+    android.util.Log.i(RouteLog.TAG, FocusLook.line(ms, walkMs, walked, look, looked.why))
     return look
 }
 
@@ -125,13 +134,19 @@ private fun chainOf(focused: AccessibilityNodeInfo, t: FocusInTarget.Tapped): Li
     return chain
 }
 
-/// One walk of every window for the nodes that carry what was tapped,
-/// and how many fields go by it.
-private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped): FocusInTarget.Carriers {
+/// One walk for the nodes that carry what was tapped, and how many fields
+/// go by it: first the windows [WalkScope] scopes to the place, then, when
+/// that leaves the answer open, every window left.
+///
+/// On API 34 and above the cache is emptied once before the first root and
+/// every node is fetched fresh, as `/tree` reads them; before that each node
+/// is refreshed.
+private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped, focusedWindow: Int, place: FocusInTarget.Place?): FocusInTarget.Carriers {
     val tally = FocusTally(t)
+    val fresh = clearedForWalk(instrumentation.automation)
     fun walk(node: AccessibilityNodeInfo?) {
         if (node == null) return tally.missed()
-        node.refresh()
+        if (!fresh) node.refresh()
         tally.enter(node.asNode())
         for (i in 0 until node.childCount) walk(node.getChild(i))
         tally.leave()
@@ -139,7 +154,13 @@ private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped): FocusInTarget.Ca
     }
     val windows = instrumentation.automation.windows
     if (windows.isEmpty()) tally.missed()
-    for (window in windows) walk(window.root)
+    val byId = windows.associateBy { it.id }
+    val all = windows.map { WalkScope.Window(it.id, it.type == AccessibilityWindowInfo.TYPE_APPLICATION, HitReader.touchRects(it)) }
+    val scoped = WalkScope.windowsToWalk(all, focusedWindow, place)
+    for (window in scoped) walk(byId.getValue(window.id).root)
+    if (WalkScope.widens(tally.carriers(), t)) {
+        for (window in WalkScope.rest(all, scoped)) walk(byId.getValue(window.id).root)
+    }
     return tally.carriers()
 }
 

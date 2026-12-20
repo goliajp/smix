@@ -271,8 +271,9 @@ object RunnerWire {
         x: Int,
         y: Int,
         landing: HitChain.Reading,
+        fieldNote: Long? = null,
     ): String =
-        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing)
+        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing, fieldNote)
 
     fun decodeAimedBy(payload: String): HitChain.Reader =
         GestureWire.decodeAimedBy(payload)

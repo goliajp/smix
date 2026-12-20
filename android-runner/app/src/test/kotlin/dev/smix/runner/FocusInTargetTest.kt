@@ -145,4 +145,18 @@ class FocusInTargetTest {
             RunnerWire.decodeClearText("""{"focusBoundMs":300,"tapped":{"point":[0.5,0.5]}}""")
         }
     }
+
+    @Test
+    fun the_tapped_shared_is_a_boolean_or_absent() {
+        fun shared(inner: String) =
+            RunnerWire.decodeInputText("""{"text":"x","focusBoundMs":300,"tapped":{"identifier":"qty"$inner}}""").tapped!!.shared
+        assertEquals(true, shared(""","shared":true"""))
+        assertEquals(false, shared(""","shared":false"""))
+        assertEquals(false, shared(""))
+        assertEquals(false, shared(""","shared":null"""))
+        for (bad in listOf("1", "\"true\"", "[]")) {
+            val e = assertThrows(bad, IllegalArgumentException::class.java) { shared(""","shared":$bad""") }
+            assertEquals(true, e.message!!.startsWith("tapped.shared must be true or false"))
+        }
+    }
 }

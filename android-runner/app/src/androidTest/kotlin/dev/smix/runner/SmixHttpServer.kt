@@ -327,6 +327,8 @@ class SmixHttpServer(
 
     internal val sessions = SessionTable()
 
+    internal val fieldNotes = FieldNotes()
+
     // The body was already consumed at the top of `serve` — NanoHTTPD
     // can only parse it once, and it MUST be consumed there so the next
     // request on this keep-alive connection is not prefixed with it.

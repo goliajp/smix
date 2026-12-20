@@ -15,8 +15,18 @@ object FocusInTarget {
     /** A place as shares of the display's width and height, as `/tap-at-norm-coord` takes it. */
     data class Point(val nx: Double, val ny: Double)
 
-    /** What the host tapped, its three names never all null, and where, from a host that says it. */
-    data class Tapped(val identifier: String?, val label: String?, val text: String?, val point: Point? = null)
+    /**
+     * What the host tapped, its three names never all null, and where, from a
+     * host that says it. [shared] is the host's word that its own tree gives
+     * the name to more than one element.
+     */
+    data class Tapped(
+        val identifier: String?,
+        val label: String?,
+        val text: String?,
+        val point: Point? = null,
+        val shared: Boolean = false,
+    )
 
     /** The place of the tap, in screen pixels. */
     data class Place(val x: Int, val y: Int)
@@ -151,7 +161,12 @@ object FocusInTarget {
     fun tappedOf(req: org.json.JSONObject): Tapped? {
         val o = req.optJSONObject("tapped") ?: return null
         fun name(k: String): String? = if (o.has(k) && !o.isNull(k)) o.getString(k) else null
-        val t = Tapped(name("identifier"), name("label"), name("text"), pointOf(o))
+        val shared = when (val raw = o.opt("shared")) {
+            null, org.json.JSONObject.NULL -> false
+            is Boolean -> raw
+            else -> throw IllegalArgumentException("tapped.shared must be true or false, not $raw")
+        }
+        val t = Tapped(name("identifier"), name("label"), name("text"), pointOf(o), shared)
         if (t.identifier == null && t.label == null && t.text == null) {
             throw IllegalArgumentException("tapped names none of identifier, label and text")
         }
@@ -209,6 +224,8 @@ object FocusInTarget {
         val tappedTakesText: Boolean,
         val tappedSeen: Boolean = true,
         val shared: Shared? = null,
+        /** The tap reached no field and the focus came to this one after it, and stayed. */
+        val arrivedAfterTap: Boolean = false,
     )
 
     fun elsewhereOf(n: Node, tappedTakesText: Boolean, tappedSeen: Boolean = true, shared: Shared? = null): FocusElsewhere =
@@ -251,15 +268,19 @@ object FocusInTarget {
 
     data class Waited<T>(val last: Look<T>, val waitedMs: Long)
 
-    /** Look every 50 ms until a node is given or [boundMs] has passed. */
+    /**
+     * Look every 50 ms until a node is given, the focus is seen to have come
+     * after the tap to a field the tap did not reach, or [boundMs] has passed.
+     * [look] is given the milliseconds left when it began, 0 at the bound.
+     */
     fun <T> waitFocus(
         boundMs: Long,
-        look: () -> Look<T>,
+        look: (leftMs: Long) -> Look<T>,
         nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         pause: (Long) -> Unit = { Thread.sleep(it) },
     ): Waited<T> {
         val began = nowMs()
-        val last = Poll.until(boundMs, 50, { look() }, { it.node != null }, nowMs, pause)
+        val last = Poll.until(boundMs, 50, look, { it.node != null || it.elsewhere?.arrivedAfterTap == true }, nowMs, pause)
         return Waited(last, nowMs() - began)
     }
 

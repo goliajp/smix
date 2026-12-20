@@ -35,7 +35,7 @@ internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     val clock = routeClock("/clear-text")
     val focusBound = req.focusBoundMs ?: RouteLimits.FOCUS_SETTLE_MS
     val next = clock.stage("focus") {
-        FocusInTarget.next(awaitEditableFocus(clock.budget(focusBound), focusPx, req.tapped))
+        FocusInTarget.next(awaitEditableFocus(clock.budget(focusBound), focusPx, req.tapped, fieldNote = req.fieldNote))
     }
     // Nothing is sent, not even delete keys, unless the focus was judged to
     // be in the field, or a focused field was found for a caller that named none.
@@ -85,6 +85,7 @@ private fun SmixHttpServer.clearField(
         },
     )
     val rect = clearedRect(focused)
+    fieldNotes.afterClear(req.fieldNote, focused)
     focused.recycle()
     val body = if (clock.spent) {
         RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw(), rect)

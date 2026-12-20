@@ -125,10 +125,14 @@ class SharedNameTest {
             assertEquals(name, 1 to 0, asked.walks to asked.boxes)
             assertTrue(name, saw(did.body).endsWith("after 300ms; 2 fields carry the name that was tapped, $placeDecides"))
             assertEquals(name, true, JSONObject(did.body!!).getBoolean("sharedName"))
-            // the point inside the focused one keeps it, by its place
-            val kept = look(windows, pair.second, t.copy(point = at(225)))
+            // the point inside the focused one keeps it, by its place; the
+            // host says the name is shared, and the word says the place kept it
+            val keptAsked = Asked()
+            val kept = look(windows, pair.second, t.copy(point = at(225), shared = true), asked = keptAsked)
             assertEquals(name, "inBox", kept.judged)
             assertEquals(name, Did(1, 1, null), drive(kept))
+            // a chain that carries the name and holds the place needs no walk
+            assertEquals(name, 0, keptAsked.walks)
         }
     }
 
@@ -220,7 +224,8 @@ class SharedNameTest {
             assertEquals(0 to 0, did.typed to did.cleared)
             assertEquals(0, asked.boxes)
         }
-        assertEquals("inBox", look(windows, a, Tapped("qty", null, null), box).judged)
+        assertEquals("inBox", look(windows, a, Tapped("qty", null, null, shared = true), box).judged)
+        assertEquals("in", look(windows, a, Tapped("qty", null, null), box).judged)
     }
 
     @Test
@@ -231,20 +236,21 @@ class SharedNameTest {
         assertEquals(null, FocusInTarget.placeOf(null, WIDTH, HEIGHT, null))
         val a = field("com.app:id/qty", null, 100, 150)
         val b = field("com.app:id/qty", null, 200, 250)
-        assertEquals("inBox", look(listOf(root(a, b)), b, Tapped("qty", null, null, at(225)), box).judged)
+        assertEquals("inBox", look(listOf(root(a, b)), b, Tapped("qty", null, null, at(225), shared = true), box).judged)
         // the edge of a field is in it
-        assertEquals("inBox", look(listOf(root(a, b)), b, Tapped("qty", null, null, at(200))).judged)
+        assertEquals("inBox", look(listOf(root(a, b)), b, Tapped("qty", null, null, at(200), shared = true)).judged)
     }
 
     @Test
     fun the_field_that_was_accepted_is_read_back_without_being_counted_again() {
-        val t = Tapped("qty", null, null, at(125))
+        val t = Tapped("qty", null, null, at(125), shared = true)
         val a = field("com.app:id/qty", null, 100, 150)
         val b = field("com.app:id/qty", null, 200, 250)
         val first = Asked()
         val windows = listOf(root(a, b))
         val kept = look(windows, a, t, asked = first)
-        assertEquals(1, first.walks)
+        // it carries the name and holds the place: kept with no walk
+        assertEquals(0, first.walks)
         val accepted = FocusInTarget.Next.GoOn(a, kept.judged)
         // where it stands now, and the box and the name, are not asked for
         for (tapped in listOf(t, t.copy(point = at(700)), Tapped("gone", null, null), null)) {
@@ -278,7 +284,7 @@ class SharedNameTest {
         val none = look(listOf(root(field("com.app:id/qty", null, 100, 150))), null, Tapped("qty", null, null), asked = asked)
         assertEquals(FocusInTarget.Look<El>(null, null, null), none)
         assertEquals(0, asked.walks)
-        assertEquals("smix-runner: fill-focus-look ms=3 walkMs=- seen=noFocusSeen count=-", FocusLook.line(3, null, null, none))
+        assertEquals("smix-runner: fill-focus-look ms=3 walkMs=- seen=noFocusSeen count=- why=-", FocusLook.line(3, null, null, none))
     }
 
     @Test
@@ -292,9 +298,9 @@ class SharedNameTest {
             return FocusLook.line(9, 4, asked.walked, look)
         }
         val lines = listOf(
-            line(listOf(root(a), null)) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=in count=partial",
-            line(listOf(root(a))) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=in count=full",
-            line(listOf(root(a, b), null)) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=elsewhere count=partial",
+            line(listOf(root(a), null)) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=in count=partial why=-",
+            line(listOf(root(a))) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=in count=full why=-",
+            line(listOf(root(a, b), null)) to "smix-runner: fill-focus-look ms=9 walkMs=4 seen=elsewhere count=partial why=-",
         )
         for ((got, want) in lines) assertEquals(want, got)
         val gone = look(listOf(root(a)), a, Tapped("gone", null, null))

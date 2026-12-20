@@ -32,6 +32,8 @@ object TypedRequest {
         val readBoundMs: Long = TypedVerdict.READ_BOUND_MS,
         val tapped: FocusInTarget.Tapped? = null,
         val focusBoundMs: Long? = null,
+        /** The number the fill's tap answered for what it noted under its point. */
+        val fieldNote: Long? = null,
     )
 
     data class ClearText(
@@ -40,6 +42,7 @@ object TypedRequest {
         val focusBoundMs: Long?,
         val secret: Boolean,
         val clearBoundMs: Long,
+        val fieldNote: Long? = null,
     )
 
     fun decodeInputText(payload: String): InputText {
@@ -62,6 +65,7 @@ object TypedRequest {
             readBoundMs = req.optLong("readBoundMs", TypedVerdict.READ_BOUND_MS),
             tapped = tapped,
             focusBoundMs = FocusInTarget.focusBound(req.opt("focusBoundMs"), tapped != null, RouteLimits.FOCUS_SETTLE_MS),
+            fieldNote = FieldNote.numberOf(req),
         )
     }
 
@@ -77,6 +81,7 @@ object TypedRequest {
             FocusInTarget.focusBound(req.opt("focusBoundMs"), tapped != null, RouteLimits.FOCUS_SETTLE_MS),
             req.optBoolean("secret", false),
             minOf(req.optLong("clearBoundMs", RouteLimits.CLEAR_BOUND_MAX_MS), RouteLimits.CLEAR_BOUND_MAX_MS),
+            FieldNote.numberOf(req),
         )
     }
 
