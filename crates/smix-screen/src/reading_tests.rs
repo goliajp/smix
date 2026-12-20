@@ -101,6 +101,32 @@ fn the_launcher_and_a_probe_merged_tree_are_read() {
 }
 
 #[test]
+fn an_unreadable_application_window_the_probe_replaced_leaves_it_read() {
+    let probe = || {
+        tree(&format!(
+            r#"{{"rawType":"SemanticsRoots",{NODE},"children":[{INPUT}]}}"#
+        ))
+    };
+    for extra in [
+        r#","unreadableWindows":1,"unreadableApplicationWindows":1"#,
+        r#","unreadableWindows":1"#,
+    ] {
+        let accessibility = stack(extra, &[window("system", "com.android.systemui", CLOCK)]);
+        assert!(!reading_of(&accessibility).is_read(), "{extra}");
+        let merged = crate::beside_other_windows(accessibility, probe(), Some("dev.smix.fixture"));
+        assert_eq!(merged.children.len(), 2, "{extra}");
+        assert_eq!(
+            reading_of(&merged),
+            Reading::Read {
+                application_windows: Some(1)
+            },
+            "{extra}"
+        );
+        assert_eq!(unread_note(&merged), None, "{extra}");
+    }
+}
+
+#[test]
 fn only_an_unreadable_window_that_may_be_the_apps_leaves_it_unread() {
     let app = || window("application", "dev.smix.fixture", INPUT);
     let none_of_the_apps = stack(

@@ -80,6 +80,11 @@ pub fn beside_other_windows(
     });
     let at = place.unwrap_or(root.children.len());
     root.children.insert(at, app_tree);
+    // the probe read every window of the app's process, so an application
+    // window the reader could not read is no longer one that may hold it
+    if root.unreadable_windows.is_some() {
+        root.unreadable_application_windows = Some(0);
+    }
     root
 }
 
