@@ -132,3 +132,14 @@ fn only_an_unreadable_window_that_may_be_the_apps_leaves_it_unread() {
     let note = unread_note(&older_runner).expect("a note");
     assert!(note.contains("does not say"), "{note}");
 }
+
+#[test]
+fn a_description_of_a_tree_not_read_says_so_first() {
+    let d = crate::ScreenDescription {
+        unread: unread_note(&evidence()),
+        ..crate::ScreenDescription::default()
+    };
+    assert!(d.compact().starts_with("# no application window"), "{}", d.compact());
+    let json = serde_json::to_string(&d).expect("json");
+    assert!(json.starts_with(r#"{"unread":"no application window"#), "{json}");
+}

@@ -1,4 +1,5 @@
 mod a_bound_reaches_the_device;
+mod an_absence_on_a_screen_not_read_is_an_error;
 mod a_chain_has_one_walker;
 mod a_chain_is_walked_within_one_bound;
 mod a_chain_tap_then_screenshot;

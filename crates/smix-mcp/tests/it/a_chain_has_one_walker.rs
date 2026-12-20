@@ -123,7 +123,10 @@ fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
         }
     }
     assert_eq!(implementations, files.len());
-    assert_eq!(code.matches("chain::walked(").count(), 4);
+    // three walks that look for a layer; a chain's absence is decided where
+    // every absence is, over the same layers
+    assert_eq!(code.matches("chain::walked(").count(), 3);
+    assert_eq!(code.matches("absence::wait_with(").count(), 1);
     assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
     assert_eq!(code.matches("Failed::chain_failed(").count(), 4);
 }

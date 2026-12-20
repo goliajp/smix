@@ -115,6 +115,9 @@ impl crate::ScreenDescription {
     #[must_use]
     pub fn compact(&self) -> String {
         let mut out = String::new();
+        if let Some(note) = &self.unread {
+            out.push_str(&format!("# {note}\n"));
+        }
         if let Some(app) = &self.front_app {
             out.push_str(&format!("app {app}\n"));
         }
