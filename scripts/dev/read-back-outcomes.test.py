@@ -85,12 +85,13 @@ def drive(call: str, answers: dict[str, tuple[int, dict]], tree: dict | None = N
     full.pop("SMIX_E2E_EVIDENCE", None)
     out = subprocess.run(["bash", "-c", DRIVE + call], capture_output=True, text=True, env=full, timeout=60)
     assert out.returncode == 0, (call, out.stdout, out.stderr)
-    return {tag: verdict for _, tag, verdict, _ in
+    # each tag's verdict, then what its line says
+    return {tag: f"{verdict} {rest}" for _, tag, verdict, rest in
             (line.split(maxsplit=3) for line in out.stdout.splitlines() if line.startswith("C11 "))}
 
 
 def held(what: str, got: dict[str, str], want: dict[str, str]) -> None:
-    seen = {tag: got.get(tag) for tag in want}
+    seen = {tag: got[tag].split(" ", 1)[0] if tag in got else None for tag in want}
     assert seen == want, f"{what}: {seen}, not {want}"
 
 
@@ -137,18 +138,36 @@ def cycled() -> int:
     tag, fields, hard = "IOS-RUNNER-CYCLE", "IOS-RUNNER-CYCLE-FIELDS", "IOS-RUNNER-CYCLE-HARD"
     assert OLD_RUNNER in open(CYCLE).read(), f"smix no longer says `{OLD_RUNNER}`"
 
-    def said(outcome: str, before: tuple, after: tuple, why: str | None = None) -> dict:
+    def said(outcome: str, before: tuple, after: tuple, why: str | None = None, answers: bool = True) -> dict:
         one = {"pid": before[0], "startedAt": "a", "startedAtMs": before[1]}
-        two = {"pid": after[0], "startedAt": "a", "startedAtMs": after[1], "port": 4001, "answers": True}
+        two = {"pid": after[0], "startedAt": "a", "startedAtMs": after[1], "port": 4001, "answers": answers}
         made = differs(why or "x") if outcome == "differs" else answer(outcome, why)
         return {**made, "before": one, "after": two}
 
     again = (0, said("matched", (41, None), (42, 9)))
     old = f"the runner on port 4001 {OLD_RUNNER}: it is older than this smix"
+    back = ("the runner on port 4001 answered /health before the cycle and had not come back within the 8 s "
+            "bound, and its process (pid 41) still runs: it may still be restarting")
+    probed = ("the runner on port 4001 had not come back within the 8 s bound, and whether its process (pid 41) "
+              "still runs could not be read: EPERM")
+    ledger = ("the ledger could not be read before the cycle, so the runner there now cannot be told from the "
+              "one before: EIO")
+    for part in ("still runs: it may still be restarting", "still runs could not be read",
+                 "the ledger could not be read before the cycle"):
+        assert part in open(CYCLE).read(), f"smix no longer says `{part}`"
+    not_obtained = [
+        ("the service is not back and its process still runs", said("unread", (41, 1), (41, None), back, False), "FAIL"),
+        ("whether the process still runs was not read", said("unread", (41, 1), (41, None), probed, False), "FAIL"),
+        ("the ledger was not read before the cycle", said("unread", (41, None), (41, None), ledger), "PASS"),
+        ("the runner does not say its start", said("unread", (41, None), (41, None), old), "PASS"),
+    ]
+    for kind, first, two in not_obtained:
+        got = drive("ios_runner_cycle", {tag: (0, first), hard: again})
+        held(f"cycle, {kind}", got, {tag: "FAIL", fields: two, hard: "PASS"})
+        assert f"not obtained ({kind})" in got[tag], got[tag]
     cases = [
         ("another start", 0, said("matched", (41, 1), (41, 2)), "PASS", "PASS"),
         ("another process", 0, said("matched", (40, None), (41, None)), "PASS", "PASS"),
-        ("an older runner", 0, said("unread", (41, None), (41, None), old), "PASS", "PASS"),
         ("the same start", 1, said("differs", (41, 1), (41, 1)), "FAIL", "FAIL"),
         ("the same start, exit 0", 0, {**said("differs", (41, 1), (41, 1)), "ok": True}, "FAIL", "FAIL"),
         ("matched with nothing changed", 0, said("matched", (41, 1), (41, 1)), "FAIL", "PASS"),
@@ -158,11 +177,12 @@ def cycled() -> int:
     for what, rc, first, one, two in cases:
         got = drive("ios_runner_cycle", {tag: (rc, first), hard: again})
         held(f"cycle, {what}", got, {tag: one, fields: two, hard: "PASS"})
+    assert "not obtained" not in got[tag], got[tag]
     soft = (0, cases[0][2])
     lost = copy.deepcopy(again[1])
     lost["readOutcome"] = "unread"
     held("cycle of an ended runner", drive("ios_runner_cycle", {tag: soft, hard: (0, lost)}), {hard: "FAIL"})
-    return len(cases) + 1
+    return len(not_obtained) + len(cases) + 1
 
 
 def placeholders() -> int:
@@ -218,7 +238,7 @@ def returned() -> int:
 
 def main() -> int:
     ran = [never_read(), reconciled(), cycled(), placeholders(), turned(), returned()]
-    assert ran == [5, 13, 9, 9, 6, 4], ran
+    assert ran == [5, 13, 12, 9, 6, 4], ran
     print(f"read-back-outcomes.test: ok ({sum(ran)} answers)")
     return 0
 

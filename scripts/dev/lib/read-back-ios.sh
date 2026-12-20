@@ -233,17 +233,24 @@ ios_unread_and_books() {
 
 # ios_runner_cycle: `runner cycle` on the runner up and answering, then on
 # one whose process ended under it
+# The kind of an unread cycle, by what its why says; empty for any other answer.
+CYCLE_UNREAD='"" if r["ok"] is not True or r["readOutcome"] != "unread" else next((k for k, s in (
+  ("the service is not back and its process still runs", "still runs: it may still be restarting"),
+  ("whether the process still runs was not read", "still runs could not be read"),
+  ("the ledger was not read before the cycle", "ledger could not be read before the cycle"),
+  ("the runner does not say its start", "does not say when its service started")) if s in r["why"]), "")'
+
 ios_runner_cycle() {
-  local pid
+  local pid kind
   ask IOS-RUNNER-CYCLE 900 runner cycle --device "$UDID"
   # a cycle is read from the service's start in /health, another one than before, or from the ledger naming
-  # another process; only a runner that does not say its start can leave a restart in its process unread
+  # another process; an unread cycle was not obtained, and the run does not pass with it
   if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and r["verified"] is True and r["readOutcome"] == "matched" and r["why"] is None and (r["before"]["pid"], r["before"]["startedAt"], r["before"]["startedAtMs"]) != (r["after"]["pid"], r["after"]["startedAt"], r["after"]["startedAtMs"])'; then
     pass IOS-RUNNER-CYCLE "runner cycle: exit 0, matched, another start or another process than before, in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
-  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and r["verified"] is False and r["readOutcome"] == "unread" and r["before"]["startedAtMs"] is None and r["after"]["startedAtMs"] is None and "does not say when its service started" in r["why"]'; then
-    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, unread, from a runner that does not say its start :: $(said IOS-RUNNER-CYCLE)"
+  elif [ "$RC" = 0 ] && kind="$(field IOS-RUNNER-CYCLE "$CYCLE_UNREAD")" && [ -n "$kind" ]; then
+    flunk IOS-RUNNER-CYCLE "runner cycle: exit 0, not obtained ($kind) :: $(said IOS-RUNNER-CYCLE)"
   else
-    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither matched with another start or process nor unread from a runner that does not say its start :: $(said IOS-RUNNER-CYCLE)"
+    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is not matched with another start or process, nor an unread of a kind named :: $(said IOS-RUNNER-CYCLE)"
   fi
   holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers, and readOutcome is matched or, where it says no start, unread" \
     'r["after"]["port"] == int(a) and r["after"]["answers"] is True and r["readOutcome"] in (("matched",) if r["after"]["startedAtMs"] else ("matched", "unread"))' "$IOS_PORT"
