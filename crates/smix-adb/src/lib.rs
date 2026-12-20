@@ -32,6 +32,7 @@ mod emulator_start;
 pub mod environment;
 pub mod exit_info;
 pub mod forwarding;
+pub mod front;
 mod launch;
 mod launcher;
 mod launcher_lookup;
