@@ -24,7 +24,13 @@ fn run_in(dir: &Path) -> ! {
         ("A".to_string(), vec!["a.yaml".to_string()]),
         ("B".to_string(), vec!["b.yaml".to_string()]),
     ];
-    let code = run_parallel(&dir.join("child"), &shards, &[], true);
+    let code = run_parallel(
+        &dir.join("child"),
+        &shards,
+        &[],
+        ("SMIX_RUN_METRO_LOG".into(), "{}".into()),
+        true,
+    );
     panic!("run_parallel returned {code} with a stdout that cannot be written")
 }
 
