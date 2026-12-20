@@ -6,7 +6,8 @@
 //!
 //! The `ssh` here is a stand-in that writes down the arguments it was given
 //! and runs the line in a real shell, each of sh, bash, zsh and dash, with
-//! its standard input; `bench-lock` is a stand-in too, which writes down its
+//! its standard input and none of this machine's variables but `HOME` and
+//! `PATH`, so a value the command over there has is one that was sent; `bench-lock` is a stand-in too, which writes down its
 //! own arguments and runs the command. Every check that a value is in no
 //! argument list stands beside one that the command over there got it.
 
@@ -71,8 +72,9 @@ impl Far {
                  d='{calls}'; n=$(ls \"$d\" | wc -l | tr -d ' ')\n\
                  for a in \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/ssh-$n\"\n\
                  line=$(printf '%s' \"$4\" | sed 's#/usr/local/bin/bench-lock#{lock}#g')\n\
-                 if [ -n \"$STAND_IN_CUT\" ]; then head -c \"$STAND_IN_CUT\" | {shell} -c \"$line\"; exit $?; fi\n\
-                 exec {shell} -c \"$line\"\n",
+                 there() {{ env -i \"HOME=$HOME\" \"PATH=$PATH\" {shell} \"$@\"; }}\n\
+                 if [ -n \"$STAND_IN_CUT\" ]; then head -c \"$STAND_IN_CUT\" | there -c \"$line\"; exit $?; fi\n\
+                 there -c \"$line\"\n",
                 calls = far.at("calls").display(),
                 lock = far.at("bin/bench-lock").display(),
                 shell = shell.display(),
@@ -149,6 +151,24 @@ impl Far {
     }
 }
 
+/// The names [`FILL`] sends, with `SMIX_R64_PROBE`, and those [`LAUNCH`] sends.
+const FILL_SENDS: [&str; 3] = ["QA_TEXT", "QA_READS", "SMIX_R64_PROBE"];
+const LAUNCH_SENDS: [&str; 4] = ["QA_CHILD", "QA_EMPTY", "QA_DOLLAR", "SMIX_R64_PROBE"];
+
+const LAUNCH: [&str; 11] = [
+    "sim",
+    "launch",
+    "--app",
+    "com.example.app",
+    "--device",
+    "far-device",
+    "--child-env",
+    "QA_CHILD",
+    "--child-env",
+    "QA_EMPTY",
+    "--child-env=QA_DOLLAR",
+];
+
 const FILL: [&str; 9] = [
     "fill",
     "id:pw",
@@ -161,10 +181,16 @@ const FILL: [&str; 9] = [
     "--json",
 ];
 
-/// No value of [`VALUES`] (but the empty one) is in any argument list, and
-/// the main ssh call and the lock name them.
-fn in_no_argument_list(far: &Far, tag: &str) {
-    let argvs = far.argvs();
+/// No value of [`VALUES`] (but the empty one) is in any argument list, the
+/// command's own over there included, and the main ssh call names the
+/// variables `sends` once.
+fn in_no_argument_list(far: &Far, tag: &str, sends: &[&str]) {
+    let mut argvs = far.argvs();
+    let there = far.seen("argv").expect("the command over there ran");
+    argvs.push((
+        "the command over there".into(),
+        there.split(|b| *b == 0).map(<[u8]>::to_vec).collect(),
+    ));
     let ssh_calls = argvs.iter().filter(|(n, _)| n.starts_with("ssh-")).count();
     assert!(
         ssh_calls >= 2,
@@ -182,7 +208,10 @@ fn in_no_argument_list(far: &Far, tag: &str) {
                     String::from_utf8_lossy(arg)
                 );
             }
-            if contains(arg, b"export QA_TEXT=") && contains(arg, b"export SMIX_R64_PROBE=") {
+            if sends
+                .iter()
+                .all(|k| contains(arg, format!("export {k}=").as_bytes()))
+            {
                 named += 1;
             }
         }
@@ -197,10 +226,18 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
-/// The command over there got every value as it is here.
-fn every_value_arrived(far: &Far, tag: &str) {
+/// The command over there got each value `sends` names as it is here, and
+/// none of the others: it has no variable of this machine's but those sent.
+fn every_value_arrived(far: &Far, tag: &str, sends: &[&str]) {
     let mut arrived = 0;
-    for (k, v) in VALUES {
+    for (k, _) in VALUES.iter().filter(|(k, _)| !sends.contains(k)) {
+        assert_eq!(
+            far.seen(&format!("unset-{k}")).as_deref(),
+            Some(&b"unset\n"[..]),
+            "{tag}: {k} was not sent and is set there"
+        );
+    }
+    for (k, v) in VALUES.iter().filter(|(k, _)| sends.contains(k)) {
         assert_eq!(
             far.seen(&format!("unset-{k}")),
             None,
@@ -214,7 +251,7 @@ fn every_value_arrived(far: &Far, tag: &str) {
         );
         arrived += 1;
     }
-    assert_eq!(arrived, VALUES.len());
+    assert_eq!(arrived, sends.len());
 }
 
 fn finished_within(mut child: std::process::Child, limit: Duration, tag: &str) -> Output {
@@ -233,31 +270,39 @@ fn finished_within(mut child: std::process::Child, limit: Duration, tag: &str) -
 fn values_go_ahead_of_binary_input_in_every_shell() {
     let input: Vec<u8> = (0..300_000u32).map(|i| (i * 7 + i / 251) as u8).collect();
     let shells = shells();
+    let mut runs = 0;
     for shell in &shells {
-        let tag = shell.display().to_string();
-        let far = Far::new(shell);
-        let (mut c, _m) = far.smix("binary", &FILL);
-        let mut child = c
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("smix starts");
-        child
-            .stdin
-            .take()
-            .expect("a pipe")
-            .write_all(&input)
-            .expect("smix takes its input");
-        let out = finished_within(child, Duration::from_secs(60), &tag);
-        assert_eq!(out.status.code(), Some(0), "{tag}: {}", text(&out));
-        every_value_arrived(&far, &tag);
-        assert!(
-            far.seen("stdin") == Some(input.clone()),
-            "{tag}: the input over there is not the input given here"
-        );
-        in_no_argument_list(&far, &tag);
+        for (line, sends) in [
+            (&FILL[..], &FILL_SENDS[..]),
+            (&LAUNCH[..], &LAUNCH_SENDS[..]),
+        ] {
+            let tag = format!("{} {}", shell.display(), line[0]);
+            let far = Far::new(shell);
+            let (mut c, _m) = far.smix("binary", line);
+            let mut child = c
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("smix starts");
+            child
+                .stdin
+                .take()
+                .expect("a pipe")
+                .write_all(&input)
+                .expect("smix takes its input");
+            let out = finished_within(child, Duration::from_secs(60), &tag);
+            assert_eq!(out.status.code(), Some(0), "{tag}: {}", text(&out));
+            every_value_arrived(&far, &tag, sends);
+            assert!(
+                far.seen("stdin") == Some(input.clone()),
+                "{tag}: the input over there is not the input given here"
+            );
+            in_no_argument_list(&far, &tag, sends);
+            runs += 1;
+        }
     }
+    assert_eq!(runs, shells.len() * 2);
 }
 
 #[test]
@@ -286,9 +331,9 @@ fn an_empty_or_closed_input_reaches_the_command_empty() {
         drop(child.stdin.take());
         let out = finished_within(child, Duration::from_secs(60), tag);
         assert_eq!(out.status.code(), Some(0), "{tag}: {}", text(&out));
-        every_value_arrived(&far, tag);
+        every_value_arrived(&far, tag, &FILL_SENDS);
         assert_eq!(far.seen("stdin"), Some(Vec::new()), "{tag}");
-        in_no_argument_list(&far, tag);
+        in_no_argument_list(&far, tag, &FILL_SENDS);
     }
 }
 
@@ -308,9 +353,9 @@ fn an_input_that_stays_open_does_not_hold_smix_once_the_command_ended() {
     let out = finished_within(child, Duration::from_secs(60), "open");
     drop(open);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    every_value_arrived(&far, "open");
+    every_value_arrived(&far, "open", &FILL_SENDS);
     assert_eq!(far.seen("stdin"), None, "the command read no input");
-    in_no_argument_list(&far, "open");
+    in_no_argument_list(&far, "open", &FILL_SENDS);
 }
 
 #[test]
@@ -350,13 +395,13 @@ fn input_from_a_terminal_reaches_the_command() {
     let out = finished_within(child, Duration::from_secs(60), "terminal");
     drop(master);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    every_value_arrived(&far, "terminal");
+    every_value_arrived(&far, "terminal", &FILL_SENDS);
     assert_eq!(
         far.seen("stdin")
             .map(|b| String::from_utf8_lossy(&b).into_owned()),
         Some("typed at a terminal\n".to_owned())
     );
-    in_no_argument_list(&far, "terminal");
+    in_no_argument_list(&far, "terminal", &FILL_SENDS);
 }
 
 #[test]

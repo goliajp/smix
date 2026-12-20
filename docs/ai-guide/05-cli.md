@@ -1010,7 +1010,10 @@ smix lease status --scope qa --host build-mac
   terminal, an empty or closed input); one that ends without reading it
   ends smix here too. A value typed on the command line (`--env
   NAME=VALUE`, `--text`) is in that line on both machines, as it is in
-  this one's. A name the shell over there cannot set (`my-key`) is
+  this one's. Three settings are meant to be read there and are in it on
+  purpose: the project part of `SMIX_OWNER` in the lock's key, the
+  `SMIX_LEASE_HOLDER` (or `SMIX_OWNER`) a boot's lock note names, both
+  shown by `bench-lock status`, and `SMIX_HOST_SMIX`, the program run. A name the shell over there cannot set (`my-key`) is
   refused before anything is sent (exit 2). When the values do not
   arrive whole, the command is not run there: exit 255 and
   `--host: the values sent ahead of standard input did not arrive whole`
