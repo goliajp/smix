@@ -37,6 +37,11 @@ impl BackPressed {
     pub fn seen(&self) -> Result<(), Unverified> {
         match self.settled_by.as_deref() {
             Some("titleChanged" | "screenChanged") => Ok(()),
+            // the runner watched until its deadline and nothing changed
+            Some("gaveUp") => Err(Unverified::unread(
+                "the runner saw no change until its deadline passed after the back press \
+                 (gaveUp), so a press that went nowhere cannot be told from nothing to go back to",
+            )),
             Some(other) => Err(Unverified::unread(format!(
                 "the runner did not see the screen change after the back press: it settled by {other}"
             ))),
@@ -88,7 +93,7 @@ mod tests {
             assert_eq!(seen(Some(word)), Ok(()), "{word}");
         }
         let mut unseen = 0;
-        for word in ["noIdentity", "sustainedAbsence", "gaveUp", "anything else"] {
+        for word in ["noIdentity", "sustainedAbsence", "anything else"] {
             let why = seen(Some(word)).expect_err(word);
             assert_eq!(
                 why.why(),
@@ -99,10 +104,21 @@ mod tests {
             );
             unseen += 1;
         }
-        assert_eq!(unseen, 4);
+        assert_eq!(unseen, 3);
         assert_eq!(
             seen(None).expect_err("not said").why(),
             "the runner did not say what it saw after the back press"
+        );
+    }
+
+    #[test]
+    fn a_back_press_that_gave_up_says_what_it_cannot_tell_apart() {
+        let not = seen(Some("gaveUp")).expect_err("nothing was seen to change");
+        assert_eq!(not.whose(), None);
+        assert_eq!(
+            not.why(),
+            "the runner saw no change until its deadline passed after the back press (gaveUp), \
+             so a press that went nowhere cannot be told from nothing to go back to"
         );
     }
 }

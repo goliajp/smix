@@ -250,6 +250,12 @@ pub(crate) enum Cmd {
     /// refused with the whole list. `back` is the flow's `back`: system
     /// back on Android, the navigation bar's back on iOS, and it fails
     /// when nothing went back.
+    ///
+    /// On an iPhone or iPad tab, return and shift+tab are read until the
+    /// focus moves; a focus that did not move is no failure of the key, whose
+    /// effect is the app's, and the result says what stayed focused. A back
+    /// whose runner saw no change until its deadline (`gaveUp`) cannot tell
+    /// a press that went nowhere from nothing to go back to.
     PressKey(PressKeyArgs),
     /// Swipe once across the middle of the screen. `--direction` is the
     /// way the finger moves — `up` drags the content up, so what is below

@@ -79,6 +79,24 @@ pub(crate) fn exit(ran: ExitCode) -> ExitCode {
     EXIT_ASKED.exit(ran)
 }
 
+/// Every command that reads nothing back says so in its help, in the words
+/// its result gives.
+pub(crate) fn with_read_backs_said(cli: clap::Command) -> clap::Command {
+    changes::ALL
+        .iter()
+        .fold(cli, |cli, row| match changes::help_of(&row.readback) {
+            Some(said) => said_at(cli, &row.verb.split(' ').collect::<Vec<_>>(), said),
+            None => cli,
+        })
+}
+
+fn said_at(cmd: clap::Command, path: &[&str], said: String) -> clap::Command {
+    match path {
+        [] => cmd.after_help(said),
+        [name, rest @ ..] => cmd.mut_subcommand(name, |sub| said_at(sub, rest, said)),
+    }
+}
+
 /// `cli` with `--json` on every leaf command that does not declare one, [`NO_JSON`] excepted.
 pub(crate) fn with_json_everywhere(cli: clap::Command) -> clap::Command {
     fn walk(cmd: clap::Command, path: &str) -> clap::Command {
@@ -397,6 +415,40 @@ mod tests {
         }
         // a group of commands is not a command
         assert_eq!(jsons(leaf(&after, "sim")), 0);
+    }
+
+    #[test]
+    fn the_help_of_a_command_that_reads_nothing_back_says_so() {
+        use changes::Readback;
+        use clap::CommandFactory;
+        let mut cli = with_read_backs_said(crate::Cli::command());
+        let (mut none, mut part, mut silent) = (0, 0, 0);
+        for row in changes::ALL {
+            let leaf = row.verb.split(' ').fold(&mut cli, |at, name| {
+                at.find_subcommand_mut(name)
+                    .unwrap_or_else(|| panic!("no `{name}` of `{}`", row.verb))
+            });
+            let help = leaf.render_help().to_string();
+            let says = |start: &str, why: &str| help.contains(&format!("{start}: {why}."));
+            let nothing = "Nothing is read back, so the result says verified: false";
+            let not_all = "Not every use is read back; one that is not says verified: false";
+            match row.readback {
+                Readback::Unread(why) => {
+                    assert!(says(nothing, why), "smix {}: {help}", row.verb);
+                    none += 1;
+                }
+                Readback::InPart(why) => {
+                    assert!(says(not_all, why), "smix {}: {help}", row.verb);
+                    part += 1;
+                }
+                Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => {
+                    assert!(!help.contains("says verified: false"), "{help}");
+                    silent += 1;
+                }
+            }
+        }
+        assert!(none > 0 && part > 0 && silent > 0, "{none} {part} {silent}");
+        assert_eq!(none + part + silent, changes::ALL.len());
     }
 
     #[test]

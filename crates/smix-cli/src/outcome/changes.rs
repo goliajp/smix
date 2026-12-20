@@ -99,6 +99,20 @@ impl ReadInPart {
     }
 }
 
+/// What the help of a command that reads nothing back, or not always, says
+/// of its result.
+pub(crate) fn help_of(readback: &Readback) -> Option<String> {
+    match readback {
+        Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => None,
+        Readback::Unread(why) => Some(format!(
+            "Nothing is read back, so the result says verified: false: {why}."
+        )),
+        Readback::InPart(why) => Some(format!(
+            "Not every use is read back; one that is not says verified: false: {why}."
+        )),
+    }
+}
+
 /// One command of [`ALL`].
 #[allow(
     dead_code,
