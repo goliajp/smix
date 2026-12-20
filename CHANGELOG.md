@@ -6,6 +6,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **An absence check on Android passes only on a screen that holds the
+  app.** For a moment after a launch or an activity change the tree can
+  hold no window of the app, only the status bar, and `assertNotVisible`,
+  `smix wait-for --absent` and every other absence check passed on it
+  while the element was on screen. Now a look whose tree has no
+  application window, or an application window the runner could not read,
+  is no answer: the check looks again and fails with the new code
+  `SCREEN_NOT_READ` when no look read the app. `when: { notVisible }`
+  conditions look again for up to 3 s. `neverVisible` and `stays` do not
+  count such a look. `smix wait-for --absent --json` carries
+  `applicationWindows` and `unreadLooks`; `smix tree` says on its first
+  line when the tree had no application window, and `tree --json` carries
+  `applicationWindows`. The SDKs' `toHaveCount(0)` asks the new binding
+  export `screen_unread`. The Android runner reports
+  `unreadableApplicationWindows` on the `/tree` root. On iOS nothing
+  changes: an absence check after the app was stopped fails with
+  `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`, as before.
+
 - **A flow, or the SDK, that clears an app on a physical device needs
   `smix sim allow-destructive` first, as `sim uninstall` and `sim clear-data`
   do.** `clearState` on a registered phone ran `pm clear`, and a forced

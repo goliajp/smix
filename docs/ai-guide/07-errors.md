@@ -319,10 +319,20 @@ elements in it, and until 27.0 an absence check passed on it while the
 element was on screen. Now a look whose tree has no application window,
 or an application window the runner could not read, is no answer: the
 check looks again, and fails with this code when the screen was still
-not read at its end. The message says which: `the screen had no
-application window to read, only <windows>` or `<n> application
-window(s) on screen could not be read`. A failure of an absence wait
-carries `unreadLooks`, how many of its looks were not read.
+not read at its end. The message says which: `no application window is
+in this tree: only <windows>` or `<n> application window(s) could not be
+read`; a runner older than 27.0 does not say which kind of window it
+could not read, and then every unreadable window counts as possibly the
+app's. A failure of an absence wait carries `unreadLooks`, how many of
+its looks were not read.
+
+An absence check reads the accessibility tree, and it passes on a read
+screen that does not show the element yet. A Compose screen that has
+started but has not drawn its content is such a screen: its window is
+there and holds nothing. So an absence check can pass just before the new
+content is drawn; to check that something is gone from a screen you have
+just opened, first wait for something of that screen (`assertVisible`,
+`smix wait-for`).
 
 `when: { notVisible }`, `repeat: { while: { notVisible } }` and
 `runScript` with `when:` look again for up to three seconds and then fail

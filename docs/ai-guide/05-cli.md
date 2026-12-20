@@ -3281,9 +3281,21 @@ screenshot` separately if that is what you want.
 read its output to branch. `smix wait-for` polls until the element is
 there and exits non-zero when the timeout passes, which is what lets it
 stand alone in a `&&` chain. `--absent` is the same command waiting for
-the opposite: it returns as soon as the element is gone, and fails if it
-is still there when time runs out. Use it for a spinner or a modal you
-need off the screen before the next step.
+the opposite: it prints `gone <selector>` as soon as a look of the app's
+screen does not find the element, and fails if it is still there when
+time runs out. Use it for a spinner or a modal you need off the screen
+before the next step. On Android a look whose tree has no window of the
+app answers nothing; if no look read the app, it fails with
+`SCREEN_NOT_READ`, never with `gone`. With `--json` a pass carries
+`applicationWindows`, how many application windows the deciding look
+read (`null` on iOS, whose tree is one app's own, and for an `ocrText:`
+selector), and `unreadLooks`, how many looks before it read no app. On
+iOS `--absent` fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`
+once the app has been stopped. It can pass on a screen that has started
+and not yet drawn its content: wait for something of the new screen
+first. `smix tree` puts `# no application window is in this tree: …` on
+its first line when the tree it read holds none, and `smix tree --json`
+carries `applicationWindows` beside `source`.
 
 **`swipe` is one gesture, `scroll` stops at something.** `smix scroll`
 takes a selector and keeps going until that element is **wholly** on

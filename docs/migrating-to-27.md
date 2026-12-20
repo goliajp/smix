@@ -1290,6 +1290,26 @@ tap on a field is one to read again: the keyboard was up at the first read
 after the answer in every such round. The CLI guide's table names each
 such read and what was seen to undo it.
 
+### An absence is judged only on a screen that holds the app
+
+On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {
+notVisible }`, `neverVisible`, `stays: { notVisible }`, `when: {
+notVisible }`, `smix wait-for --absent`, the MCP absence tools and the
+SDKs' `toHaveCount(0)`) no longer passes on a tree that has no window of
+the app, or an application window the runner could not read. It looks
+again, and fails with the new code `SCREEN_NOT_READ` (`cause: device`)
+when no look read the app. A script that branches on failure codes adds
+it; Swift `ExpectationFailure.Code.screenNotRead`, Kotlin
+`FailureCode.SCREEN_NOT_READ` and TypeScript `'SCREEN_NOT_READ'` are new
+members of the code sets.
+
+`smix wait-for --absent --json` carries `applicationWindows` and
+`unreadLooks` on a pass, `smix tree --json` carries `applicationWindows`
+beside `source`, and `smix tree` may begin with a `# no application
+window is in this tree: …` line, before the other notes. The MCP
+`smix_describe` answer may carry `unread` as its first field. The Android
+runner's `/tree` root gains `unreadableApplicationWindows`.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A
@@ -1608,6 +1628,26 @@ Use
 `smix_driver::locate_for(places, target, look_for)` in place of
 `smix_driver::locate`. For drag, both ends share one lookup, and the
 centre of the visible part of a clipped tree element is used.
+
+## Rust: absence
+
+`smix_driver::Driver` has a provided method `look(selector)`, which answers
+`smix_driver::absence::Look`; `wait_for_not_visible` waits through
+`smix_driver::absence::wait`, the one place that decides an element is
+gone. `AppLike` has the provided methods `look` and `absent`. New fields,
+each `None` where there is nothing to say:
+`smix_screen::A11yNode::unreadable_application_windows`,
+`ScreenFacts::application_windows`, `ScreenDescription::unread`,
+`ExpectationFailure::unread_looks`. A struct literal of any of them adds
+the field. `smix_error::FailureCode::ScreenNotRead` is a new variant; a
+`match` over `FailureCode` adds an arm. `smix_screen::reading_of` and
+`unread_note` say whether a tree read the app.
+
+The FFI and napi bindings export `screen_unread(tree_json)`
+(`screenUnread`): `null` when the tree read the app, else the sentence
+saying what it did not read. A TypeScript `App` built by hand passes it
+as its seventh argument, `screenReading` (the one `loadNodeResolver()`
+returns) for `toHaveCount(0)` to answer.
 
 ## Rust clients that check the identity of a runner
 
