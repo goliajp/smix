@@ -335,6 +335,14 @@ pub struct A11yNode {
     /// them is the app's fault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_windows: Option<u32>,
+    /// On a tree's root: how many of the unreadable windows are an app's.
+    ///
+    /// Only an application window can hold the app's elements, so only
+    /// one of those leaves "is it absent" unanswered. `None` from a runner
+    /// that does not say, which leaves every unreadable window possibly
+    /// the app's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreadable_application_windows: Option<u32>,
     /// Child nodes in stable DFS pre-order.
     #[serde(default)]
     pub children: Vec<A11yNode>,

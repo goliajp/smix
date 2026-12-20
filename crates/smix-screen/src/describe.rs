@@ -61,6 +61,10 @@ pub struct ScreenDescription {
     pub summary: String,
     /// Wall-clock capture timestamp (Unix epoch milliseconds).
     pub captured_at: f64,
+    /// What the tree it was taken from did not read ([`crate::unread_note`]):
+    /// when set, an element missing from `elements` may still be on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
 }
 
 /// Collect up to `limit` visible+enabled nodes a reader could name (DFS

@@ -143,6 +143,7 @@ impl AppLike for MockApp {
                 hittable: None,
                 window: None,
                 unreadable_windows: None,
+                unreadable_application_windows: None,
                 raw_type: "other".into(),
                 element_type_raw: 1,
                 role: None,

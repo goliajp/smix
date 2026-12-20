@@ -40,6 +40,7 @@ fn mk(label: Option<String>, b: Rect, children: Vec<A11yNode>) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
         children,
     }
 }

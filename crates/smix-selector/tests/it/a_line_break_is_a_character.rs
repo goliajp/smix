@@ -16,6 +16,7 @@ fn labelled(label: &str) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
         raw_type: "staticText".into(),
         element_type_raw: 48,
         role: None,

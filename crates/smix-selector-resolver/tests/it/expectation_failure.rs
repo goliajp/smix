@@ -36,6 +36,7 @@ fn failure_code_serde_screaming_snake_case() {
         (FailureCode::AppNotInForeground, "\"APP_NOT_IN_FOREGROUND\""),
         (FailureCode::SimulatorNotBooted, "\"SIMULATOR_NOT_BOOTED\""),
         (FailureCode::DriverError, "\"DRIVER_ERROR\""),
+        (FailureCode::ScreenNotRead, "\"SCREEN_NOT_READ\""),
     ];
     for (c, expected) in codes {
         let json = serde_json::to_string(&c).expect("serialize");
@@ -352,6 +353,7 @@ fn facts_like_a_consumers_android_failure() -> smix_screen::ScreenFacts {
             },
         ],
         unreadable: 1,
+        application_windows: Some(1),
     }
 }
 

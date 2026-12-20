@@ -24,6 +24,7 @@ fn leaf(id: &str, label: &str, y: f64) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
         raw_type: "button".into(),
         element_type_raw: 9,
         role: Some(NodeRole::Button),

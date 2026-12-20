@@ -16,6 +16,9 @@ pub struct ScreenFacts {
     pub windows: Vec<WindowInfo>,
     /// Windows the reader could not read.
     pub unreadable: u32,
+    /// How many application windows the tree held; `None` for a tree
+    /// that is not a window stack.
+    pub application_windows: Option<u32>,
 }
 
 /// The screen, as a failure should describe it.
@@ -38,6 +41,7 @@ pub fn screen_facts(tree: &A11yNode, limit: usize) -> ScreenFacts {
             .collect(),
         windows,
         unreadable: tree.unreadable_windows.unwrap_or(0),
+        application_windows: crate::application_windows(tree),
     }
 }
 
