@@ -88,45 +88,45 @@ pub fn probe_checked(recorded: &ProcIdentity) -> Result<HolderProbe, ProcUnreada
 }
 
 /// A command line as a ledger keeps and shows it: the values of `--env`
-/// (an app's environment, often an account and its password) and of
-/// `--unlock-pin` left out. Ledgers are files any session on the machine
-/// reads, and `smix status` prints them.
+/// and `--child-env` (an app's environment, often an account and its
+/// password) keep their names only, and `--unlock-pin` and, for `fill`,
+/// `--text` and `--reads` (what is typed and what the field should read)
+/// are left out. Ledgers are files any session on the machine reads, and
+/// `smix status` prints them.
 #[must_use]
 pub fn redacted(cmd: &str) -> String {
+    let fill = cmd.split(' ').any(|w| w == "fill");
+    let named = |flag: &str| flag == "--env" || flag == "--child-env";
+    let hidden =
+        |flag: &str| flag == "--unlock-pin" || (fill && (flag == "--text" || flag == "--reads"));
+    let name_of = |v: &str| {
+        v.split_once('=')
+            .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…"))
+    };
     let mut out: Vec<String> = Vec::new();
-    let mut next_is = None::<&str>;
+    // the word after a flag above: whether its name is kept
+    let mut next = None::<bool>;
     for w in cmd.split(' ') {
-        match next_is.take() {
-            Some("--env") => {
-                out.push(
-                    w.split_once('=')
-                        .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…")),
-                );
+        if let Some(keep_name) = next.take() {
+            out.push(if keep_name { name_of(w) } else { "…".into() });
+            continue;
+        }
+        if let Some((flag, v)) = w.split_once('=').filter(|(f, _)| f.starts_with("--")) {
+            if named(flag) {
+                out.push(format!("{flag}={}", name_of(v)));
                 continue;
             }
-            Some(_) => {
-                out.push("…".into());
+            if hidden(flag) {
+                out.push(format!("{flag}=…"));
                 continue;
             }
-            None => {}
         }
-        if w == "--env" || w == "--unlock-pin" {
-            next_is = Some(if w == "--env" {
-                "--env"
-            } else {
-                "--unlock-pin"
-            });
-            out.push(w.into());
-        } else if let Some(v) = w.strip_prefix("--env=") {
-            out.push(
-                v.split_once('=')
-                    .map_or_else(|| "--env=…".into(), |(k, _)| format!("--env={k}=…")),
-            );
-        } else if w.starts_with("--unlock-pin=") {
-            out.push("--unlock-pin=…".into());
-        } else {
-            out.push(w.into());
+        if named(w) {
+            next = Some(true);
+        } else if hidden(w) {
+            next = Some(false);
         }
+        out.push(w.into());
     }
     out.join(" ")
 }

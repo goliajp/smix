@@ -2207,6 +2207,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   name, where it gave the value. `--reads-env` is now sent with `--host`
   as `--text-env` is; before, the command over there did not find it.
 
+- **A ledger keeps no value of `--child-env` or of what `fill` types.**
+  A device ledger records the command line that holds the device, and
+  `smix status`, `smix lease`, `smix down` and `smix cleanup` show it. The
+  values of `--child-env NAME=VALUE`, and of `--text` and `--reads` on a
+  `fill`, were kept and shown as typed; now it is `--child-env NAME=…` and
+  `--text …`, as it was for `--env` and `--unlock-pin`. A ledger written with one is rewritten without it the
+  first time it is read.
+
 - **smix-probe sees all of a View while the keyboard has pushed the window
   up.** With `adjustPan` the system moves the screen's content up when the
   keyboard opens, and the probe reported every View as that much shorter

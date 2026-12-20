@@ -15,6 +15,19 @@ fn a_ledger_keeps_no_secret_a_command_line_carried() {
         redacted("smix tap --device x text:Env"),
         "smix tap --device x text:Env"
     );
+    assert_eq!(
+        redacted("smix sim launch com.x --device d --child-env API_TOKEN=t0k --child-env=B=2"),
+        "smix sim launch com.x --device d --child-env API_TOKEN=… --child-env=B=…"
+    );
+    assert_eq!(
+        redacted("smix fill id:pw --text hunter2 --reads=hunter2 --text-env QA_PW --device d"),
+        "smix fill id:pw --text … --reads=… --text-env QA_PW --device d"
+    );
+    // on a selector verb `--text` names what is tapped, not a secret
+    assert_eq!(
+        redacted("smix tap --text OK --device d"),
+        "smix tap --text OK --device d"
+    );
 }
 
 #[test]
