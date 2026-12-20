@@ -4,6 +4,7 @@
 
 use async_trait::async_trait;
 use smix_adapter_maestro::AppLike;
+use smix_driver::absence::{Gone, Look};
 use smix_sdk::{ExpectationFailure, KeyName, Selector, SwipeDirection};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -21,6 +22,16 @@ pub(crate) struct SilentMockApp {
     pub(crate) calls: Mutex<Vec<String>>,
     /// What `terminate` says when the stop was not read back.
     pub(crate) stop_not_read: Option<String>,
+    /// Looked for, by `describe_selector`, on a screen without the app.
+    pub(crate) unread: Vec<String>,
+}
+
+/// The status bar alone: a tree read right after a launch on Android.
+fn status_bar_only() -> smix_sdk::A11yNode {
+    serde_json::from_str(
+        r#"{"rawType":"android.view.WindowRoot","bounds":{"x":0,"y":0,"w":1080,"h":2400},"enabled":true,"selected":false,"hasFocus":false,"visible":true,"unreadableWindows":0,"children":[{"rawType":"android.widget.FrameLayout","bounds":{"x":0,"y":0,"w":1080,"h":132},"enabled":true,"selected":false,"hasFocus":false,"visible":true,"window":{"kind":"system","package":"com.android.systemui"},"children":[]}]}"#,
+    )
+    .expect("the tree parses")
 }
 
 impl SilentMockApp {
@@ -160,6 +171,27 @@ impl AppLike for SilentMockApp {
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         // nothing on screen by default, so a `when.visible` subflow is skipped
         Ok(self.shows("find", selector))
+    }
+    async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
+        if self.unread.contains(&smix_sdk::describe_selector(selector)) {
+            self.shows("look", selector);
+            return Ok(Look::missing_from(&status_bar_only()));
+        }
+        self.find(selector).await.map(Look::from_found)
+    }
+    async fn absent(&self, selector: &Selector, bound: Duration) -> Result<Gone, ExpectationFailure> {
+        if self.unread.contains(&smix_sdk::describe_selector(selector)) {
+            return smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await;
+        }
+        let first_read_look = !self.find(selector).await?;
+        if !first_read_look {
+            self.wait_for_not_visible(selector, bound).await?;
+        }
+        Ok(Gone {
+            first_read_look,
+            application_windows: None,
+            unread_looks: 0,
+        })
     }
     async fn launch(&self, _: &str) -> Result<(), ExpectationFailure> {
         Ok(())

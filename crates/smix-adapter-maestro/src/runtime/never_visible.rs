@@ -1,6 +1,7 @@
 //! `neverVisible`: the inner steps run, and beside them a watch keeps
 //! asking whether the element is on screen.
 
+use smix_driver::absence::Look;
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
 use super::{Adapter, RunError, RunStepReport, summarize_step_verb};
@@ -10,8 +11,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// `neverVisible`: run the inner steps, and beside them keep asking
     /// whether the element is on screen. `selector` arrives desugared.
     ///
-    /// The question is `AppLike::find` — the one `assertNotVisible`
-    /// asks — so the two verbs cannot disagree about the same screen.
+    /// The question is `AppLike::look` — the one `assertNotVisible`
+    /// asks — so the two verbs cannot disagree about the same screen. A
+    /// look at a screen without the app is no look.
     /// There is no sleep between looks: the device's answer is the
     /// interval. `yield_now` is not a sleep; it is what lets the inner
     /// steps run when an answer comes back without the future ever
@@ -44,12 +46,18 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let watch = async {
             let mut watch = crate::watch::Watch::default();
             let mut screen = None;
+            let mut unread = None;
             loop {
                 asked.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-                let answer = app.find(&target).await;
+                let answer = app.look(&target).await;
                 let at = began.elapsed();
                 match answer {
-                    Ok(visible) => {
+                    Ok(Look::Unread(u)) => {
+                        watch.read_nothing();
+                        unread = Some(u);
+                    }
+                    Ok(look) => {
+                        let visible = look == Look::Seen;
                         let (step, verb) = running.lock().expect("never poisoned").clone();
                         watch.looked(at, visible, step, &verb);
                         if watch.has_seen() {
@@ -68,7 +76,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 tokio::task::yield_now().await;
             }
             stopped.store(true, std::sync::atomic::Ordering::Release);
-            (watch, screen)
+            (watch, screen, unread)
         };
         let inner = async {
             let mut outcome = Ok(());
@@ -99,7 +107,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             finished.store(true, std::sync::atomic::Ordering::Release);
             outcome
         };
-        let ((watch, screen), inner) = tokio::join!(watch, inner);
+        let ((watch, screen, unread), inner) = tokio::join!(watch, inner);
         let span = began.elapsed();
         let what = smix_sdk::describe_selector(&target);
         let verdict = watch.verdict(span);
@@ -182,11 +190,19 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 selector: Some(target.clone()),
                 ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
+            crate::watch::Verdict::NeverRead { unread: n } => {
+                let u = unread.expect("an unread look is kept with its screen");
+                let mut f = smix_driver::absence::not_read_failure(&target, &u, n, span.as_millis());
+                f.message = format!("neverVisible: none of its looks read the app's screen: {}", f.message);
+                f.unread_looks = Some(n);
+                Err(RunError::Sdk(f))
+            }
             crate::watch::Verdict::Clear {
                 looks,
                 failed,
                 longest_gap,
                 span,
+                unread,
             } => {
                 let failed = if failed == 0 {
                     String::new()
@@ -196,8 +212,13 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if failed == 1 { "" } else { "s" }
                     )
                 };
+                let unread = if unread == 0 {
+                    String::new()
+                } else {
+                    format!(" ({unread} more read a screen without the app and did not count)")
+                };
                 warnings.push(format!(
-                    "neverVisible {what}: not seen — watched {looks} times over {} ms, longest gap {} ms{failed}",
+                    "neverVisible {what}: not seen — watched {looks} times over {} ms, longest gap {} ms{failed}{unread}",
                     span.as_millis(),
                     longest_gap.as_millis()
                 ));

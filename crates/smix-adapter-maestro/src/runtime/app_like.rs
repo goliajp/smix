@@ -1,6 +1,7 @@
 //! The part of the SDK's `App` a flow drives, as a trait tests can stand in for.
 
 use super::*;
+use smix_driver::absence::{Gone, Look};
 
 /// What typing into a field read back, or the failure it is.
 pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
@@ -113,6 +114,16 @@ pub trait AppLike: Send + Sync {
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Boolean visibility probe. Mirrors [`App::find`].
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure>;
+    /// One look that says whether the screen it read held the app. Mirrors
+    /// [`App::look`]; the default is a [`Self::find`] whose miss is read.
+    async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
+        self.find(selector).await.map(Look::from_found)
+    }
+    /// Wait until `selector` is not on a screen that was read. Mirrors
+    /// [`App::absent`]; the default waits on [`Self::look`].
+    async fn absent(&self, selector: &Selector, bound: Duration) -> Result<Gone, ExpectationFailure> {
+        smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await
+    }
     /// Launch the app by bundle id. Mirrors [`App::launch`].
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
     /// Mirrors [`App::terminate`]: `Ok(Some(note))` is a stop not read back.

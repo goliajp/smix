@@ -137,6 +137,15 @@ impl App {
         self.driving()?.find(selector, None).await
     }
 
+    /// One look for `selector`, saying whether the screen it read held the
+    /// app: what every check that something is absent is built on.
+    pub async fn look(
+        &self,
+        selector: &Selector,
+    ) -> Result<smix_driver::absence::Look, ExpectationFailure> {
+        self.driving()?.look(selector).await
+    }
+
     pub async fn system_popups(&self) -> Result<Vec<SystemPopup>, ExpectationFailure> {
         self.driving()?.system_popups(None).await
     }

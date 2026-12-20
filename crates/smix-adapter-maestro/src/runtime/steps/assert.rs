@@ -112,7 +112,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // confirmation-dialog dismiss animations take 200-700ms, and
                 // a bare one-shot assert_not_visible races them.
                 self.app
-                    .wait_for_not_visible(&desugared, smix_driver::TargetLook::usual())
+                    .absent(&desugared, smix_driver::TargetLook::usual())
                     .await?;
                 Ok(RunStepReport::Ok)
             }

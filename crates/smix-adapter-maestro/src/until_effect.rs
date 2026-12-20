@@ -125,6 +125,7 @@ pub(crate) fn not_seen(
     waited_ms: u64,
     times: u32,
     moved: bool,
+    unread: Option<&str>,
 ) -> ExpectationFailure {
     let what = smix_sdk::describe_selector(until);
     let effect = if visible {
@@ -132,12 +133,16 @@ pub(crate) fn not_seen(
     } else {
         format!("{what} go")
     };
-    let why = if moved {
+    let why = if let Some(said) = unread {
+        format!("the screen was not read at the end, so whether it went is not known: {said}")
+    } else if moved {
         "its target moved or left after it was done, so the action landed but its effect did \
          not come in that time (a slower screen needs a longer `within` or more `retries`; a \
          different screen means the action did something else)"
+            .to_string()
     } else {
         "the target is still where it was, so the action landed and the screen did not change"
+            .to_string()
     };
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::AssertionFailed),

@@ -19,18 +19,18 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         timeout: Duration,
         warnings: &mut Vec<String>,
     ) -> Result<(), RunError> {
-        if !self.app.find(selector).await.map_err(RunError::Sdk)? {
+        let gone = self
+            .app
+            .absent(selector, timeout)
+            .await
+            .map_err(RunError::Sdk)?;
+        if gone.first_read_look {
             warnings.push(format!(
                 "extendedWaitUntil: {} was not on screen when the wait began, so this step waited for nothing. If it stands in for a pause, wait for what the pause is for instead: an element appearing (`visible:`), the screen settling (`waitForAnimationToEnd`), or a line in the app's log (`expect: {{ signal: ... }}`).",
                 smix_sdk::describe_selector(selector)
             ));
-            return Ok(());
         }
-        self.app
-            .wait_for_not_visible(selector, timeout)
-            .await
-            .map(|_| ())
-            .map_err(RunError::Sdk)
+        Ok(())
     }
 
     /// extendedWaitUntil visible with OCR + Fallback dispatch: the tree

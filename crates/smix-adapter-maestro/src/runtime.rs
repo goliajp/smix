@@ -122,6 +122,7 @@ fn launch_fresh_app_path_from_env(bundle_id: &str) -> Option<String> {
 
 // AppLike trait + blanket impl for smix_sdk::App
 
+mod absent;
 mod bounds;
 mod environment;
 mod fallback_report;

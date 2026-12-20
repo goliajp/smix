@@ -8,6 +8,7 @@
 
 use std::time::{Duration, Instant};
 
+use smix_driver::absence::{Look, Unread};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
 
 use super::{Adapter, RunError, RunStepReport, annotate_timeout_error, summarize_step_verb};
@@ -51,20 +52,24 @@ async fn read_shown<A: AppLike + ?Sized>(
     })
 }
 
+/// One reading, or a `notVisible` look at a screen without the app.
 async fn read<A: AppLike + ?Sized>(
     app: &A,
     condition: &Condition,
-) -> Result<Reading, ExpectationFailure> {
+) -> Result<Result<Reading, Box<Unread>>, ExpectationFailure> {
     match condition {
-        Condition::Visible(s) => Ok(Reading {
+        Condition::Visible(s) => Ok(Ok(Reading {
             holds: app.find(s).await?,
             said: "was not on screen".into(),
+        })),
+        Condition::NotVisible(s) => Ok(match app.look(s).await? {
+            Look::Unread(u) => Err(u),
+            look => Ok(Reading {
+                holds: look != Look::Seen,
+                said: "was on screen".into(),
+            }),
         }),
-        Condition::NotVisible(s) => Ok(Reading {
-            holds: !app.find(s).await?,
-            said: "was on screen".into(),
-        }),
-        Condition::Shown(s) => read_shown(app, s).await,
+        Condition::Shown(s) => read_shown(app, s).await.map(Ok),
     }
 }
 
@@ -143,12 +148,17 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let watch = async {
             let mut watch = Watch::default();
             let mut broke = None;
+            let mut unread = None;
             loop {
                 asked.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
                 let answer = read(app, &condition).await;
                 let at = began.elapsed();
                 match answer {
-                    Ok(r) => {
+                    Ok(Err(u)) => {
+                        watch.read_nothing();
+                        unread = Some(u);
+                    }
+                    Ok(Ok(r)) => {
                         let (step, verb) = running.lock().expect("never poisoned").clone();
                         watch.looked(at, !r.holds, step, &verb);
                         if !r.holds {
@@ -165,9 +175,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 tokio::task::yield_now().await;
             }
             stopped.store(true, std::sync::atomic::Ordering::Release);
-            (watch, broke)
+            (watch, broke, unread)
         };
-        let ((watch, broke), inner) = match span {
+        let ((watch, broke, unread), inner) = match span {
             Span::For(ms) => {
                 let timer = async {
                     tokio::time::sleep(Duration::from_millis(*ms)).await;
@@ -266,11 +276,28 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 selector: Some(condition.selector().clone()),
                 ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
+            Verdict::NeverRead { unread: n } => {
+                let u = unread.expect("an unread look is kept with its screen");
+                let mut f = smix_driver::absence::not_read_failure(
+                    condition.selector(),
+                    &u,
+                    n,
+                    span_took.as_millis(),
+                );
+                f.message = format!(
+                    "stays {} {over}: none of its looks read the app's screen: {}",
+                    condition.key(),
+                    f.message
+                );
+                f.unread_looks = Some(n);
+                Err(RunError::Sdk(f))
+            }
             Verdict::Clear {
                 looks,
                 failed,
                 longest_gap,
                 span,
+                unread,
             } => {
                 let failed = if failed == 0 {
                     String::new()
@@ -279,6 +306,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         " ({failed} more attempt{} did not come back)",
                         if failed == 1 { "" } else { "s" }
                     )
+                };
+                let failed = if unread == 0 {
+                    failed
+                } else {
+                    format!("{failed} ({unread} more read a screen without the app and did not count)")
                 };
                 warnings.push(format!(
                     "stays {} {what}: held at {looks} looks over {} ms, longest gap {} ms{failed}",

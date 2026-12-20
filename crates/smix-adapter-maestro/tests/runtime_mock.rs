@@ -754,6 +754,23 @@ impl AppLike for MockApp {
         }
         Ok(())
     }
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        let key = smix_sdk::describe_selector(selector);
+        let fails = self.assert_not_visible_failures.lock().unwrap().contains_key(&key);
+        let first_read_look = !fails && !self.find(selector).await?;
+        if !first_read_look {
+            self.wait_for_not_visible(selector, bound).await?;
+        }
+        Ok(smix_driver::absence::Gone {
+            first_read_look,
+            application_windows: None,
+            unread_looks: 0,
+        })
+    }
     async fn wait_for_not_visible(
         &self,
         selector: &Selector,
@@ -1904,11 +1921,10 @@ async fn mock_run_assert_not_visible_pass() {
         .await
         .expect("assertNotVisible PASS (mock returns Ok)");
     assert!(matches!(report.steps[0], RunStepReport::Ok));
+    // one look that read the screen and found nothing ends it
     let calls = app.calls();
     assert_eq!(calls.len(), 1);
-    // Adapter dispatches assertNotVisible through wait_for_not_visible
-    // (5s implicit timeout) to match maestro CLI's settle-then-check semantics.
-    assert!(matches!(calls[0], MockCall::WaitForNotVisible(_, _)));
+    assert!(matches!(calls[0], MockCall::Find(_)));
 }
 
 #[tokio::test]

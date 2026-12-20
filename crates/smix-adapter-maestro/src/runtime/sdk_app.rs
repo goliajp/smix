@@ -91,6 +91,19 @@ impl AppLike for App {
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         App::find(self, selector).await
     }
+    async fn look(
+        &self,
+        selector: &Selector,
+    ) -> Result<smix_driver::absence::Look, ExpectationFailure> {
+        App::look(self, selector).await
+    }
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        App::absent(self, selector, bound).await
+    }
     async fn launch(&self, bundle_id: &str) -> Done {
         App::launch(self, bundle_id).await
     }

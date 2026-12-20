@@ -36,6 +36,12 @@ pub(crate) enum Verdict {
         /// What the last one said.
         last_error: String,
     },
+    /// Every look that came back read a screen without the app, so it
+    /// answered nothing about the element.
+    NeverRead {
+        /// How many such looks there were.
+        unread: u32,
+    },
     /// Looked, and never saw it.
     Clear {
         /// Answers that came back.
@@ -48,6 +54,8 @@ pub(crate) enum Verdict {
         longest_gap: Duration,
         /// How long the span was.
         span: Duration,
+        /// Looks that read a screen without the app: not looks.
+        unread: u32,
     },
 }
 
@@ -60,6 +68,7 @@ pub(crate) struct Watch {
     longest_gap: Duration,
     seen: Option<Sighting>,
     last_error: Option<String>,
+    unread: u32,
 }
 
 impl Watch {
@@ -85,6 +94,12 @@ impl Watch {
         self.last_error = Some(why);
     }
 
+    /// One look came back from a screen without the app: it is not a
+    /// look, and the gap it fell in stays open.
+    pub fn read_nothing(&mut self) {
+        self.unread += 1;
+    }
+
     /// Whether the element has been seen. Once it has, the verdict is
     /// settled and further looks change nothing.
     pub fn has_seen(&self) -> bool {
@@ -95,6 +110,11 @@ impl Watch {
     pub fn verdict(&self, span: Duration) -> Verdict {
         if let Some(s) = &self.seen {
             return Verdict::Seen(s.clone());
+        }
+        if self.looks == 0 && self.unread > 0 {
+            return Verdict::NeverRead {
+                unread: self.unread,
+            };
         }
         if self.looks == 0 {
             return Verdict::NeverLooked {
@@ -108,6 +128,7 @@ impl Watch {
             failed: self.failed,
             longest_gap: self.longest_gap.max(tail),
             span,
+            unread: self.unread,
         }
     }
 }
@@ -171,6 +192,28 @@ mod tests {
                 last_error: "runner still gone".into()
             }
         );
+    }
+
+    #[test]
+    fn a_look_at_a_screen_without_the_app_is_no_look() {
+        let mut w = Watch::default();
+        w.read_nothing();
+        w.read_nothing();
+        assert_eq!(w.verdict(ms(100)), Verdict::NeverRead { unread: 2 });
+        w.looked(ms(300), false, 1, "tapOn");
+        w.read_nothing();
+        match w.verdict(ms(400)) {
+            Verdict::Clear {
+                looks,
+                unread,
+                longest_gap,
+                ..
+            } => {
+                assert_eq!((looks, unread), (1, 3));
+                assert_eq!(longest_gap, ms(300), "the unread looks left the gap open");
+            }
+            other => panic!("expected Clear, got {other:?}"),
+        }
     }
 
     #[test]
