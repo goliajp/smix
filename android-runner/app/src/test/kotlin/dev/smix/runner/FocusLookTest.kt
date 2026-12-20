@@ -7,7 +7,6 @@ package dev.smix.runner
 import dev.smix.runner.FocusInTarget.Next
 import dev.smix.runner.FocusInTarget.Place
 import dev.smix.runner.FocusInTarget.Tapped
-import dev.smix.runner.FocusLook.Note
 import dev.smix.runner.FocusLook.Why
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -81,7 +80,7 @@ class FocusLookTest {
         memory: FocusLook.Memory<El> = FocusLook.Memory(),
         leftMs: Long = 1_000,
         accepted: Next.GoOn<El>? = null,
-        note: Note<El>? = null,
+        note: El? = null,
         box: IntArray? = null,
     ): FocusLook.Looked<El> = FocusLook.look(focused, leftMs, FocusLook.Request(t, place, box, accepted, note), memory, s.reads)
 
@@ -199,20 +198,58 @@ class FocusLookTest {
         val t = Tapped("email", null, null, shared = false)
         // the place was where the field stood at the tap
         val p = place(125)
-        assertEquals("in", look(s, panned, t, p, note = Note.Field(panned)).look.judged)
-        assertEquals("inBox", look(s, panned, t.copy(shared = true), p, note = Note.Field(panned)).look.judged)
-        assertEquals("inBox", look(s, bare, null, p, note = Note.Field(bare)).look.judged)
-        assertEquals(Why.NOTE, look(s, bare, null, p, note = Note.Field(bare)).why)
+        assertEquals("in", look(s, panned, t, p, note = panned).look.judged)
+        assertEquals("inBox", look(s, panned, t.copy(shared = true), p, note = panned).look.judged)
+        assertEquals("inBox", look(s, bare, null, p, note = bare).look.judged)
+        assertEquals(Why.NOTE, look(s, bare, null, p, note = bare).why)
         assertEquals(0, s.walks)
         // a chain that does not carry the name: the note decides nothing
-        val nameless = look(s, bare, t, p, note = Note.Field(bare))
+        val nameless = look(s, bare, t, p, note = bare)
         assertEquals(1, s.walks)
         assertEquals(Why.WALK, nameless.why)
         assertNull(nameless.look.node)
         // a node that fails a guard is judged as without a note
         s.walks = 0
         val failed = Screen(listOf(root(panned, twin)), noted = { false })
-        assertEquals(look(failed, panned, t, p).look, look(failed, panned, t, p, note = Note.Field(panned)).look)
+        assertEquals(look(failed, panned, t, p).look, look(failed, panned, t, p, note = panned).look)
+    }
+
+    /**
+     * A noted field that still holds the place of the tap is kept by the
+     * place, with the word the note would give, and the note's reads are
+     * never made; one that moved is kept by the note.
+     */
+    @Test
+    fun a_noted_field_that_stays_put_is_kept_by_the_place_and_never_reads_the_note() {
+        val email = field("com.app:id/email", null, 100, 150)
+        val inner = field(null, null, 110, 140)
+        val wrapper = view(null, "Email", null, 100, 150, inner)
+        val bare = field(null, null, 300, 350)
+        val windows = listOf(root(email, wrapper, bare))
+        val byId = Tapped("email", null, null)
+        val byLabel = Tapped(null, "Email", null)
+        // focused, tapped, place, word, why
+        val rows = listOf(
+            listOf(email, byId, place(125), "in", Why.PLACE),
+            listOf(email, byId.copy(shared = true), place(125), "inBox", Why.PLACE),
+            listOf(inner, byLabel, place(125), "in", Why.PLACE),
+            listOf(email, byId, place(700), "in", Why.NOTE),
+            listOf(email, byId.copy(shared = true), place(700), "inBox", Why.NOTE),
+            listOf(bare, null, place(700), "inBox", Why.NOTE),
+        )
+        var reads = 0
+        val s = Screen(windows, noted = { reads++; true })
+        for ((focused, t, p, word, why) in rows) {
+            focused as El
+            reads = 0
+            val l = look(s, focused, t as Tapped?, p as Place, note = focused)
+            assertEquals("$focused $t $p", word, l.look.judged)
+            assertEquals("$focused $t $p", why, l.why)
+            assertEquals("$focused $t $p", if (why == Why.PLACE) 0 else 1, reads)
+            // the place rule's answer is the one a look with no note gives
+            if (why == Why.PLACE) assertEquals("$focused $t $p", look(Screen(windows), focused, t, p).look, l.look)
+        }
+        assertEquals(0, s.walks)
     }
 
     @Test
@@ -237,7 +274,7 @@ class FocusLookTest {
             val plain = Screen(windows)
             val noted = Screen(windows)
             val without = look(plain, focused, t, p)
-            val with = look(noted, focused, t, p, note = Note.Field(noteOn))
+            val with = look(noted, focused, t, p, note = noteOn)
             assertEquals("$focused $t", without, with)
             assertEquals("$focused $t", plain.walks, noted.walks)
             compared++

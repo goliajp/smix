@@ -28,31 +28,23 @@ object FocusLook {
         val noted: (T) -> Boolean = { false },
     )
 
-    /** What the tap of this request noted under its point. */
-    sealed class Note<out T> {
-        /** The field the tap reached, the one the host resolved. */
-        data class Field<T>(val node: T) : Note<T>()
-
-        /** No one field was under the point; [focusedBefore] held the focus at that moment. */
-        data class NoField<T>(val focusedBefore: T?) : Note<T>()
-    }
-
     /**
      * What one request asks of every look. [accepted] is the field an earlier
-     * look of the request went on with; [box] is the host's box in pixels.
+     * look of the request went on with; [box] is the host's box in pixels;
+     * [noted] is the field the tap of this request reached, null when the tap
+     * noted none.
      */
     class Request<T>(
         val tapped: Tapped?,
         val place: FocusInTarget.Place?,
         val box: IntArray? = null,
         val accepted: FocusInTarget.Next.GoOn<T>? = null,
-        val note: Note<T>? = null,
+        val noted: T? = null,
     )
 
     /** What the looks of one request keep from one look to the next. */
     class Memory<T> {
         internal var refused: Judged<T>? = null
-        internal var arrived: Pair<T, Node>? = null
     }
 
     /** A look that walked and was refused: the node, where it stood, and whether its chain carried the name. */
@@ -68,23 +60,10 @@ object FocusLook {
      * [leftMs] of the request's bound left.
      */
     fun <T : Any> look(focused: T?, leftMs: Long, req: Request<T>, memory: Memory<T>, reads: Reads<T>): Looked<T> {
-        if (focused == null) {
-            memory.arrived = null
-            return Looked(Look(null, null, null), Why.WALK)
-        }
+        if (focused == null) return Looked(Look(null, null, null), Why.WALK)
         val accepted = req.accepted
         if (accepted != null && focused == accepted.node) return Looked(Look(focused, accepted.judged, null), Why.AGAIN)
-        val at = reads.node(focused)
-        val arrived = arrivedAfterTap(focused, at, req)
-        val second = arrived && memory.arrived?.let { (n, was) -> n == focused && sameBounds(was, at) } == true
-        memory.arrived = if (arrived) focused to at else null
-        val judged = judge(focused, at, leftMs, req, memory, reads)
-        val elsewhere = judged.look.elsewhere
-        // a refusal only comes sooner; a yes is never made here
-        if (second && judged.look.node == null && elsewhere != null) {
-            return Looked(Look(null, null, elsewhere.copy(arrivedAfterTap = true)), judged.why)
-        }
-        return judged
+        return judge(focused, reads.node(focused), leftMs, req, memory, reads)
     }
 
     /** [look] for a request that sends no box and no note, alone: as the first look of it. */
@@ -98,18 +77,18 @@ object FocusLook {
 
     private fun <T : Any> judge(focused: T, at: Node, leftMs: Long, req: Request<T>, memory: Memory<T>, reads: Reads<T>): Looked<T> {
         val t = req.tapped
-        val note = req.note
+        val place = req.place
         val chain by lazy { t?.let { reads.chain(focused, it) } ?: emptyList() }
         val carries by lazy { t != null && chainCarries(chain, t) }
-        if (note is Note.Field && focused == note.node && reads.noted(focused)) {
-            if (t == null) return Looked(Look(focused, "inBox", null), Why.NOTE)
-            if (carries) return Looked(Look(focused, wordOf(t), null), Why.NOTE)
-        }
-        if (t == null) return Looked(FocusInTarget.lookAt(focused, at, null, req.place) { reads.box(focused) }, Why.WALK)
-        val place = req.place
-        if (carries && place != null && RunnerWire.nodeHoldsPoint(at.left, at.top, at.right, at.bottom, place.x, place.y)) {
+        // the place first: where it holds, the note would give the same word,
+        // and a field that stays put never pays the note's reads
+        if (t != null && carries && place != null && RunnerWire.nodeHoldsPoint(at.left, at.top, at.right, at.bottom, place.x, place.y)) {
             return Looked(Look(focused, wordOf(t), null), Why.PLACE)
         }
+        if (req.noted != null && focused == req.noted && (t == null || carries) && reads.noted(focused)) {
+            return Looked(Look(focused, if (t == null) "inBox" else wordOf(t), null), Why.NOTE)
+        }
+        if (t == null) return Looked(FocusInTarget.lookAt(focused, at, null, place) { reads.box(focused) }, Why.WALK)
         val last = memory.refused
         if (leftMs > 0 && last != null && last.node == focused && sameBounds(last.at, at) && last.chainCarries == carries) {
             return Looked(last.look, Why.SAME)
@@ -128,19 +107,6 @@ object FocusLook {
 
     private fun sameBounds(a: Node, b: Node): Boolean =
         a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
-
-    /**
-     * The tap reached no field, and the focus is now in a node that did not
-     * hold it at the tap, neither at the place nor over the box.
-     */
-    private fun <T : Any> arrivedAfterTap(focused: T, at: Node, req: Request<T>): Boolean {
-        val note = req.note as? Note.NoField ?: return false
-        if (focused == note.focusedBefore) return false
-        val place = req.place
-        if (place != null && RunnerWire.nodeHoldsPoint(at.left, at.top, at.right, at.bottom, place.x, place.y)) return false
-        val box = req.box
-        return box == null || !RunnerWire.boxesOverlap(at.left, at.top, at.right, at.bottom, box[0], box[1], box[2], box[3])
-    }
 
     /** The word of [look]; `-` for a field kept without being judged, the request having named nothing. */
     fun word(look: Look<*>): String {

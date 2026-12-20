@@ -224,8 +224,6 @@ object FocusInTarget {
         val tappedTakesText: Boolean,
         val tappedSeen: Boolean = true,
         val shared: Shared? = null,
-        /** The tap reached no field and the focus came to this one after it, and stayed. */
-        val arrivedAfterTap: Boolean = false,
     )
 
     fun elsewhereOf(n: Node, tappedTakesText: Boolean, tappedSeen: Boolean = true, shared: Shared? = null): FocusElsewhere =
@@ -269,9 +267,8 @@ object FocusInTarget {
     data class Waited<T>(val last: Look<T>, val waitedMs: Long)
 
     /**
-     * Look every 50 ms until a node is given, the focus is seen to have come
-     * after the tap to a field the tap did not reach, or [boundMs] has passed.
-     * [look] is given the milliseconds left when it began, 0 at the bound.
+     * Look every 50 ms until a node is given or [boundMs] has passed. [look]
+     * is given the milliseconds left when it began, 0 at the bound.
      */
     fun <T> waitFocus(
         boundMs: Long,
@@ -280,7 +277,7 @@ object FocusInTarget {
         pause: (Long) -> Unit = { Thread.sleep(it) },
     ): Waited<T> {
         val began = nowMs()
-        val last = Poll.until(boundMs, 50, look, { it.node != null || it.elsewhere?.arrivedAfterTap == true }, nowMs, pause)
+        val last = Poll.until(boundMs, 50, look, { it.node != null }, nowMs, pause)
         return Waited(last, nowMs() - began)
     }
 

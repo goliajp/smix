@@ -11,7 +11,7 @@ use smix_error::FailureCode;
 use crate::a_fill_whose_field_is_absent_types_nothing::{asked, count, text};
 use crate::a_shared_name_is_looked_for_again::{fill, label};
 use crate::shared_name_runner::{Scene, element, input, runner_of};
-use crate::text_tap_fixture::{driver, field, id, ok, refused, screen, stand_in};
+use crate::text_tap_fixture::{driver, field, id, screen, stand_in};
 
 const TAP: &str = "/tap-at-norm-coord";
 const TYPING: [&str; 2] = ["/clear-text", "/input-text"];
@@ -224,47 +224,4 @@ async fn a_twin_the_keyboard_panned_after_the_second_reading_is_kept_by_the_note
         // the target the clear left is sent with the same note
         assert_eq!(sent[0]["fieldNote"], json!(1), "{route}");
     }
-}
-
-#[tokio::test]
-async fn a_focus_that_came_after_a_tap_that_reached_no_field_says_so() {
-    let view = screen(vec![field(None)]);
-    let mut body = refused(true);
-    body["focusArrived"] = "afterTap".into();
-    let r = stand_in(&view, &field(None), &[("/input-text", ok(body))]);
-    let e = driver(Platform::Android, &r)
-        .fill_for(
-            &id("email"),
-            "abcdef",
-            &TypedAsk::default(),
-            None,
-            false,
-            Duration::ZERO,
-        )
-        .await
-        .expect_err("refused");
-    assert_eq!(e.code, FailureCode::ElementNotFound);
-    assert!(e.message.contains("reached no field"), "{}", e.message);
-    assert!(e.message.contains("Nothing was typed"), "{}", e.message);
-    assert!(
-        e.hint
-            .as_deref()
-            .unwrap_or_default()
-            .contains("name the field itself"),
-        "{e:?}"
-    );
-    // the same refusal without the word is told as before
-    let r = stand_in(&view, &field(None), &[("/input-text", ok(refused(true)))]);
-    let e = driver(Platform::Android, &r)
-        .fill_for(
-            &id("email"),
-            "abcdef",
-            &TypedAsk::default(),
-            None,
-            false,
-            Duration::ZERO,
-        )
-        .await
-        .expect_err("refused");
-    assert!(!e.message.contains("reached no field"), "{}", e.message);
 }

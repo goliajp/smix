@@ -1,16 +1,13 @@
 // The looks of one request's wait for the focus, on a stand-in clock: how
-// many of them walk the windows, and when a focus that came after a tap that
-// reached no field is refused before the bound.
+// many of them walk the windows, and that a tap that reached no field waits
+// for the focus as long as any other.
 
 package dev.smix.runner
 
 import dev.smix.runner.FocusInTarget.Next
 import dev.smix.runner.FocusInTarget.Place
 import dev.smix.runner.FocusInTarget.Tapped
-import dev.smix.runner.FocusLook.Note
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,13 +24,13 @@ class FocusWaitTest {
         place: Place?,
         focusAt: (Long) -> El?,
         screenAt: (Long) -> List<El>,
-        note: Note<El>? = null,
+        noted: El? = null,
         box: IntArray? = null,
     ): Waited {
         var now = 0L
         var looks = 0
         val s = Screen(screenAt(0))
-        val req = FocusLook.Request(t, place, box, null, note)
+        val req = FocusLook.Request(t, place, box, null, noted)
         val memory = FocusLook.Memory<El>()
         val w = FocusInTarget.waitFocus(boundMs, { left ->
             looks++
@@ -84,62 +81,30 @@ class FocusWaitTest {
         assertTrue(w.next is Next.Refuse)
     }
 
-    // A tap that reached no field: the wrapper's caption was under the point.
-    private val focusedBefore = field("com.app:id/name", null, 600, 650)
+    // A tap that reached no field: the wrapper's caption was under the point,
+    // and the app focuses the wrapper's input once its animation ends.
+    private val before = field("com.app:id/name", null, 600, 650)
     private val input = field(null, null, 120, 160)
     private val wrapper = view(null, "Email", null, 100, 200, input)
     private val other = field("com.app:id/notes", null, 400, 450)
     private val emailTap = Tapped(null, "Email", null)
     private val caption = Place(50, 105)
     private val wrapperBox = intArrayOf(0, 100, 100, 200)
-    private fun screen(): List<El> = listOf(root(wrapper, other, focusedBefore))
 
-    private fun afterTap(boundMs: Long, focusAt: (Long) -> El?, note: Note<El>? = Note.NoField(focusedBefore)) =
-        wait(boundMs, emailTap, caption, focusAt, { screen() }, note, wrapperBox)
-
-    @Test
-    fun a_focus_that_came_after_the_tap_elsewhere_and_stayed_is_refused_at_the_second_look() {
-        val w = afterTap(6_000, { other })
-        val refused = w.next as Next.Refuse
-        assertTrue(refused.elsewhere.arrivedAfterTap)
-        assertEquals(2, w.looks)
-        assertEquals(50, w.waitedMs)
-        val body = JSONObject(AfterFocus.refusal(refused).body)
-        assertEquals("focus_not_in_target", body.getString("error"))
-        assertEquals("afterTap", body.getString("focusArrived"))
-        assertTrue(body.getString("saw"), body.getString("saw").endsWith("; the tap reached no field, and the focus came to this one after it"))
-    }
+    private fun afterTap(focusAt: (Long) -> El?) =
+        wait(6_000, emailTap, caption, focusAt, { listOf(root(wrapper, other, before)) }, null, wrapperBox)
 
     @Test
     fun the_focus_where_it_was_before_the_tap_waits_and_the_wrapper_input_is_taken() {
-        // (a) the field focused before the tap keeps the focus, the app focuses the wrapper's input at 300 ms
-        val a = afterTap(6_000, { if (it >= 300) input else focusedBefore })
-        assertEquals(Next.GoOn(input, "in"), a.next)
-        assertEquals(7, a.looks)
-        // (b) the focus passes through another field for one look first
-        val b = afterTap(6_000, { if (it >= 300) input else if (it >= 250) other else focusedBefore })
-        assertEquals(Next.GoOn(input, "in"), b.next)
-        // still where it was before the tap until the bound: refused at the bound, never early
-        val still = afterTap(450, { focusedBefore })
-        val refused = still.next as Next.Refuse
-        assertFalse(refused.elsewhere.arrivedAfterTap)
-        assertEquals(10, still.looks)
+        val w = afterTap { if (it >= 300) input else before }
+        assertEquals(Next.GoOn(input, "in"), w.next)
+        assertEquals(7, w.looks)
     }
 
     @Test
-    fun what_is_never_answered_early() {
-        // no note asked for
-        assertEquals(10, afterTap(450, { other }, note = null).looks)
-        // a field noted under the tap
-        assertEquals(10, afterTap(450, { other }, note = Note.Field(input)).looks)
-        // a node at the place (the swap: a field came to where the button was)
-        val atPlace = field(null, null, 100, 110)
-        val swap = wait(450, emailTap, caption, { atPlace }, { listOf(root(view(null, "Email", null, 300, 350), atPlace)) }, Note.NoField(focusedBefore), intArrayOf(0, 300, 100, 350))
-        assertFalse((swap.next as? Next.Refuse)?.elsewhere?.arrivedAfterTap == true)
-        // bounds that changed between the two looks
-        val sliding = { t: Long -> field("com.app:id/notes", null, 400 + t.toInt(), 450 + t.toInt(), key = "notes") }
-        val slid = wait(450, emailTap, caption, sliding, { listOf(root(wrapper, sliding(it), focusedBefore)) }, Note.NoField(focusedBefore), wrapperBox)
-        assertFalse((slid.next as Next.Refuse).elsewhere.arrivedAfterTap)
-        assertEquals(10, slid.looks)
+    fun the_focus_in_another_field_for_several_looks_waits_and_the_wrapper_input_is_taken() {
+        val w = afterTap { if (it >= 300) input else if (it >= 100) other else before }
+        assertEquals(Next.GoOn(input, "in"), w.next)
+        assertEquals(7, w.looks)
     }
 }

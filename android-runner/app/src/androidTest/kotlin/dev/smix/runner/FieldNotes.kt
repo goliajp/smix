@@ -5,21 +5,16 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 /// The one note the runner keeps of what a fill's tap reached, under its
 /// number. A later tap that asks for a note replaces it; a number the runner
-/// does not hold is read as no note.
+/// does not hold, or a tap that noted no field, is read as no note.
 class FieldNotes {
-    sealed class Held {
-        /// The field under the tap, and what it read then.
-        class Field(val node: AccessibilityNodeInfo, var seen: FieldNote.Seen) : Held()
-
-        /// No one field under the tap; the node that held the focus then.
-        class NoField(val focusedBefore: AccessibilityNodeInfo?) : Held()
-    }
+    /// The field under the tap, and what it read then.
+    class Held(val node: AccessibilityNodeInfo, var seen: FieldNote.Seen)
 
     private var number = 0L
     private var held: Held? = null
 
     @Synchronized
-    fun keep(h: Held): Long {
+    fun keep(h: Held?): Long {
         number += 1
         held = h
         return number
@@ -31,7 +26,7 @@ class FieldNotes {
     /// After this runner's own clear of [cleared], the noted field reads what the clear left.
     @Synchronized
     fun afterClear(n: Long?, cleared: AccessibilityNodeInfo) {
-        val field = of(n) as? Held.Field ?: return
+        val field = of(n) ?: return
         if (field.node != cleared || !cleared.refresh()) return
         field.seen = field.seen.copy(text = FieldText.held(cleared.text, cleared.isShowingHintText))
     }
@@ -41,17 +36,14 @@ class FieldNotes {
 /// innermost node that takes text in the topmost window whose touchable area
 /// holds the point, descending only into children whose bounds hold it. It
 /// is noted when it lies in the host's box [boxPx] within [slack]; otherwise
-/// the note says no field, with the node that held the focus at that moment.
-internal fun SmixHttpServer.noteFieldAt(x: Int, y: Int, boxPx: IntArray, slack: Int): FieldNotes.Held {
+/// nothing is noted, and the looks wait as they do with no note.
+internal fun SmixHttpServer.noteFieldAt(x: Int, y: Int, boxPx: IntArray, slack: Int): FieldNotes.Held? {
     val windows = instrumentation.automation.windows.map { FieldNote.Window(it.layer, HitReader.touchRects(it), it) }
     val top = FieldNote.topmost(windows, x, y)?.ref
     val root = top?.root
     val chosen = root?.let { underPoint(it, x, y) }?.let { FieldNote.innermost(it) }
-    if (chosen != null && FieldNote.inHostBox(chosen.bounds, boxPx, slack, x, y)) {
-        return FieldNotes.Held.Field(chosen.ref, seenOf(chosen.ref))
-    }
-    val focused = instrumentation.automation.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-    return FieldNotes.Held.NoField(focused)
+    if (chosen == null || !FieldNote.inHostBox(chosen.bounds, boxPx, slack, x, y)) return null
+    return FieldNotes.Held(chosen.ref, seenOf(chosen.ref))
 }
 
 /// [n] and those of its descendants whose bounds hold the point, each refreshed.
@@ -98,14 +90,7 @@ private fun positionOf(n: AccessibilityNodeInfo): FieldNote.Position {
 
 /// Whether [focused] is still the node [held] noted, by every guard.
 internal fun stillNoted(held: FieldNotes.Held?, focused: AccessibilityNodeInfo): Boolean {
-    val field = held as? FieldNotes.Held.Field ?: return false
+    val field = held ?: return false
     if (field.node != focused || !focused.refresh()) return false
     return FieldNote.same(field.seen, seenOf(focused))
-}
-
-/// The note as a look takes it.
-internal fun lookNoteOf(held: FieldNotes.Held?): FocusLook.Note<AccessibilityNodeInfo>? = when (held) {
-    is FieldNotes.Held.Field -> FocusLook.Note.Field(held.node)
-    is FieldNotes.Held.NoField -> FocusLook.Note.NoField(held.focusedBefore)
-    null -> null
 }

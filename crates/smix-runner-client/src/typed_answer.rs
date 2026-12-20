@@ -71,10 +71,6 @@ pub struct TypedAnswer {
     /// and the place of the tap did not choose the focused one.
     #[serde(default)]
     pub shared_name: Option<bool>,
-    /// `afterTap` when the tap reached no field and the focus came after it
-    /// to a field that is not where the tap was.
-    #[serde(default)]
-    pub focus_arrived: Option<String>,
     /// How many chunks of the text had gone out when typing stopped.
     #[serde(default)]
     pub chunks_sent: Option<u32>,

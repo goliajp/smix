@@ -44,7 +44,7 @@ internal fun SmixHttpServer.awaitEditableFocus(
 ): FocusInTarget.Waited<AccessibilityNodeInfo> {
     val (w, h) = displaySize()
     val held = fieldNotes.of(fieldNote)
-    val req = FocusLook.Request(tapped, FocusInTarget.placeOf(tapped?.point, w, h, focusPx), focusPx, accepted, lookNoteOf(held))
+    val req = FocusLook.Request(tapped, FocusInTarget.placeOf(tapped?.point, w, h, focusPx), focusPx, accepted, held?.node)
     val memory = FocusLook.Memory<AccessibilityNodeInfo>()
     return FocusInTarget.waitFocus(budgetMs, { leftMs -> focusedTextNode(focusPx, req, memory, held, leftMs) })
 }

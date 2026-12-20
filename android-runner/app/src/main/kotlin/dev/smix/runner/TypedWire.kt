@@ -129,8 +129,6 @@ object TypedWire {
      * Where the focus is, when it is not in what was tapped: never any text
      * the node holds. `tappedSeen` is written only as false, and
      * `sharedName` only as true, for a name that more than one goes by.
-     * `focusArrived` is `afterTap` when the tap reached no field and the
-     * focus came after it to one that is not where the tap was.
      */
     fun focusNotInTargetBody(e: FocusInTarget.FocusElsewhere, waitedMs: Long): String {
         val not = if (e.tappedSeen) "not in what was tapped" else "and no element on the screen carries what was tapped"
@@ -141,13 +139,11 @@ object TypedWire {
             .put("tappedTakesText", e.tappedTakesText)
             .putOpt("tappedSeen", if (e.tappedSeen) null else false)
             .putOpt("sharedName", if (e.shared == null) null else true)
-            .putOpt("focusArrived", if (e.arrivedAfterTap) "afterTap" else null)
             .put("waitedMs", waitedMs)
             .put(
                 "saw",
                 "the focus is in ${e.className}" + (if (e.identifier.isEmpty()) "" else " ${e.identifier}") +
-                    " at ${e.frame}, $not, after ${waitedMs}ms" + (e.shared?.let(::sharedSaw) ?: "") +
-                    (if (e.arrivedAfterTap) "; the tap reached no field, and the focus came to this one after it" else ""),
+                    " at ${e.frame}, $not, after ${waitedMs}ms" + (e.shared?.let(::sharedSaw) ?: ""),
             )
             .toString()
     }
