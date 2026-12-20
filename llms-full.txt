@@ -3464,24 +3464,33 @@ and `smix sim --json` are usage errors, exit 2.
 
 ```json
 {
-  "ok": true,
+  "ok": false,
+  "cause": "device",
   "device": { "id": "emulator-5554", "kind": "emulator" },
   "verb": "window-size",
   "before": null,
   "after": { "widthDp": 800, "heightDp": 600 },
   "verified": false,
-  "why": "the window was asked to be 1024x768 dp and reads back at 800x600 dp: the app or the system kept it at another size"
+  "why": "the window was asked to be 1024x768 dp and reads back at 800x600 dp: the app or the system kept it at another size",
+  "readOutcome": "differs",
+  "read": { "widthDp": 800, "heightDp": 600 }
 }
 ```
 
 | Field | What it says |
 |---|---|
-| `ok` | The command did what it was asked. False exactly when the exit code is not 0. |
+| `ok` | The command did what it was asked and nothing it read back differs from that. False exactly when the exit code is not 0. |
+| `cause` | Present when `ok` is false: whose failure it is. For a reading that differs, the cause of whoever answered otherwise (the device, the app). |
 | `device` | `id` and `kind` (`simulator`, `emulator`, `physical-ios`, `physical-android`) of the device named with `--device`. A command addressed by `--runner-port` or `SMIX_RUNNER_PORT` alone names the device whose runner this machine recorded as started on that port (by `smix runner up`) and still running. `null` when the command acts on no device, when no such record names exactly one device for the port (a runner started some other way), and when nothing on this machine tells the device's kind. |
 | `verb` | The command, as `sim permission`. |
 | `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. A command that reads back a setting it wrote itself names in `after.read` where it read it (below). |
 | `verified` | `after` was read back and is what was asked for. |
-| `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
+| `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. A sentence for a person: a program reads `readOutcome`, `read`, `lastReads`, `misses` and `cause`, never the words of `why`. |
+| `readOutcome` | What the read-back came to: `matched` (read as asked; `verified` is true), `differs` (read, and another value than the one asked for), `unread` (no reading that can be judged: nothing was read, or what was read still changed when the looking ended). |
+| `lastReads` | On an `unread` whose reading still changed when the looking ended: the last two reads, older first. Absent from every other result. On a result with one value it is at the top; on a result that lists `misses` it is on the row that was still changing and never at the top. |
+| `read` | On a `differs`: the value read, in the command's own form (a word, `true` / `false`, a number, an object, `{"chars": n}` for a field whose text is not shown). Absent otherwise. |
+| `allowedBy` | On a `differs` that a switch accepts: the switch, as `SMIX_TAP_HIT_MISMATCH=warn`. The result is then `ok: true`, exit 0, with `read` beside it. |
+| `misses` | On a command that sets several settings at once (`sim settings`, `sim accessibility`, `sim locale`, and the default settings of `sim boot` and of `runner up` on iOS): one row for each setting that did not read as asked, a list of one row for one miss. Each row has the keys `setting`, `asked`, `read`, `readOutcome`, `cause`, `why`, in that order, and `lastReads` on a row that was still changing. `setting` and `asked` are `null` on a row that belongs to no one setting; `read` is `null` where nothing was read; `cause` is `null` on an `unread` row, except a row whose read failed between smix and its runner, which names whose that failure is. A result holding a `differs` row and an `unread` row is `differs`; the top-level `read` and `cause` come from the same row, the first that differs, and the top-level `cause` is the one all `differs` rows share where they share one. A caller that routes on the cause reads the rows. |
 | `lookedMs` | How long a read-back that reads again took, in whole milliseconds (below). Absent from a result whose read-back reads once. |
 | `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, and from `sim terminate --signal KILL`. |
 
@@ -3491,7 +3500,12 @@ an app comes in front. A read-back of such a change reads again, with a
 0.1 s rest between two reads and none before the first, until it reads
 what was asked for or 3 s have passed. It then answers `verified: false`
 with what it last read, and `why` says `after looking until the 3 s bound`
-(once for each setting, where a command sets several). The sentence names
+(once for each setting, where a command sets several). At the bound the
+last two looks decide: the same other value at both is `differs`; two
+different values are `unread`, with both in `lastReads`, older first; a
+single look, or a last look with no read before it, is `unread` without
+`lastReads`, and `why` says that whether it still changes is not known.
+The sentence names
 the bound, not the time taken, so it is the same on every run. The time
 is in `lookedMs`: from the start of the first read to the end of the last,
 on every result of a read-back that reads again, whichever way the looking
@@ -3660,10 +3674,19 @@ in a row differ. Two reads in a row of the same other value are the
 answer, and `why` says `<setting> was set to <value> and reads <read>, and
 read the same at two looks in a row`.
 
-`verified: false` with `ok: true` and exit 0 means the command acted and
-could not confirm the result: accept that, or check with a read of your
-own. Without `--json`, a change that is read back and was not verified adds
-one line, `  not verified: <why>`.
+A read-back comes to one of three outcomes, in `readOutcome`:
+
+- `matched`: the change reads as asked. `verified: true`, exit 0.
+- `differs`: the change was read and reads otherwise. The command fails:
+  exit 1, `ok: false`, `cause` naming whoever answered otherwise and `read`
+  the value read. Without `--json` it prints `error: <why>` on stderr. A
+  switch that accepts the difference (`SMIX_TAP_HIT_MISMATCH=warn` for a
+  tap) leaves it `ok: true` and exit 0, names itself in `allowedBy`, and
+  keeps `read`.
+- `unread`: no reading could be judged. `verified: false`, `ok: true` and
+  exit 0: the command acted and could not confirm the result. Accept that,
+  or check with a read of your own. Without `--json` it adds one line,
+  `  not verified: <why>`.
 
 `verified: true` says what the read-back read, and no more. Where a command
 reads back the thing it wrote itself, the answer does not say that an app
@@ -3716,7 +3739,7 @@ still says the runner reads the device as asked.
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
-| `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
+| `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size read at the last two looks fails the command (exit 1, `cause: device`, `read` the size); two different sizes are `unread` with `lastReads`, exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
 | `press-key` for tab, return and shift+tab on an iPhone or iPad whose runner reports the keyboard state | the focused element, read again after the key every 0.1 s until it is another element than before it or 3 s have passed (`lookedMs` says how long), is another element: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is still the same at the bound (`the focused element is the same before and after the key (<the element, or "nothing is focused">), after looking until the 3 s bound; what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`, as the device reports it; `after.hardwareKeyboardSet`: `true` when a keyboard was set on for this simulator through `smix sim settings` on this machine, the one thing a hardware key is sent by; `after.sentAs`: `hardware key` or `software keyboard` |
 | `press-key <key>` on an iPhone or iPad for every other key, and every combination but shift+tab | nothing: these keys have no effect the focused element shows, so the result answers at once, waits for nothing and has no `lookedMs`. `verified` is false and `why` names the kind of key: `an arrow key has no read-back: it may move a caret, a selection or nothing`; `a delete key has no read-back: it may remove a character, a selection or nothing`; `a space key has no read-back: it may type a space, press the focused control or nothing`; `an escape key has no read-back: it may dismiss something, cancel an edit or nothing`; `a device button has no read-back: it acts on the device and not on the focused element` (home, lock, volume up, volume down); `a key pressed with modifiers held has no read-back: it may run a key command of the app, move the focus or nothing`. The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere | `before.focused` where the runner reports the keyboard state; `after.sentAs` |
@@ -3741,7 +3764,7 @@ installed, removed, launched or stopped there is `verified: false` with
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `sim boot` | **iOS simulator**: simctl's device list, read after smix's own calls on the device (its registered locale, this machine's default settings), says `Booted`. Another state is `verified: false` naming it, `booted: <udid>` is still printed and the exit code is 0. **Android emulator**: the device, asked again after smix's own calls on it (the unlock, the default settings), answers as booted with the boot id it had when it came up, and `dumpsys power` and `dumpsys window` each answered with their own dump while that boot id held, before smix's own calls. When it does not answer as that boot, the command fails (exit 1) and `booted:` is not printed. A boot that held while `dumpsys power` or `dumpsys window` had not answered when its 180 s ran out is `verified: false` naming the service that did not answer, `booted:` is still printed and the exit code is 0 | Android: `after.bootId`; `after.avdUnread` when the emulator was found running and its console did not name its AVD (why, also said on stderr); `processNotRecorded` beside the result's own fields (string, only when present) when the emulator smix started could not be recorded in the device ledger by its process, naming the device and why; it is in a failed boot's result too, and stderr says it once as `warning: …` |
+| `sim boot` | **iOS simulator**: simctl's device list, read after smix's own calls on the device (its registered locale, this machine's default settings), says `Booted`. Another state fails the command, `cause: device`, `read` the state. **Android emulator**: the device, asked again after smix's own calls on it (the unlock, the default settings), answers as booted with the boot id it had when it came up, and `dumpsys power` and `dumpsys window` each answered with their own dump while that boot id held, before smix's own calls. When it does not answer as that boot, the command fails (exit 1) and `booted:` is not printed. A boot that held while `dumpsys power` or `dumpsys window` had not answered when its 180 s ran out is `verified: false` naming the service that did not answer, `booted:` is still printed and the exit code is 0 This machine's default settings (`sim settings --default`) are held to the rule `sim settings` follows: a default that reads otherwise fails the boot (exit 1) with every default that missed in `misses`; defaults that could not be read back, none reading otherwise, leave the boot as the device read it, are listed in `misses`, and one line `settings: <id>: <why> (not read back)` goes to stderr. | Android: `after.bootId`; `after.avdUnread` when the emulator was found running and its console did not name its AVD (why, also said on stderr); `processNotRecorded` beside the result's own fields (string, only when present) when the emulator smix started could not be recorded in the device ledger by its process, naming the device and why; it is in a failed boot's result too, and stderr says it once as `warning: …` |
 | `sim shutdown` | simctl's list no longer says the simulator is `Booted`; adb no longer lists the emulator. A device already off is true. False with what was read instead: `simctl's device list was not read: …`, `simctl no longer lists <udid>, so whether it is running was not read`, `adb's device list was not read: …`, or that the tool still lists it as running. **An emulator ended by its process** (its process is running, adb lists no device for it after a 30 s wait, and this machine's ledger says smix started that process): the process is gone and adb does not list the serial; false with `pid <n> is still running` or `adb lists <serial>` | an emulator ended by its process: `after.endedBy` (`"process"`), `after.pid`, `after.snapshotSaved` (`false`) |
 | `sim create` | `--ios`: simctl lists the new UDID. `--android`: the AVD's own `.ini` file is in the AVD home (without it the command fails) | `--android`: `after.avd`, `after.file`, and `device` is `null`, since an AVD is not a device until it runs |
 | `sim delete` | a simulator: simctl no longer lists it. An AVD: its `.ini` file is gone from the AVD home, and `device` is `null` | — |
@@ -3841,8 +3864,8 @@ nothing, so there is nothing to read back`.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none, `{ "device", "unread" }` when the ledger did not read after the failure; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
-| `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
+| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health`. On iOS, a simulator the command boots takes this machine's default settings by the rule of `sim boot`: one that reads otherwise fails the command, ones not read back are listed in `misses` with the line on stderr | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none, `{ "device", "unread" }` when the ledger did not read after the failure; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
+| `runner cycle` | as `runner up`, and the runner's `/health` says another start of its service (`startedAtMs`) than before the cycle, or, where it does not say, the ledger names another runner process (pid or start time). A runner restarted inside the same process is told by its start alone. The port is looked at for up to 8 s (the 5 s a restart in place keeps it closed, and the 3 s bound). The same start as before at the last two looks is `differs`: the service was not restarted. A look before the last that read something else (no answer, or another start) is `unread` with `lastReads`; one look after the cycle is `unread`. A runner that does not say its start (older than 27.0.0) in the same process, and a port still silent at the bound while the process recorded before the cycle still runs, are `unread` | `before.pid`, `before.startedAt`, `before.startedAtMs`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt`, `after.startedAtMs` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. With `--device` on iOS, a port the ledgers also record for another device's runner or port forward that is still running is not asked, since an answer there would not be this runner's: the runner is stopped and its row dropped, the command exits 0, `after.answers` is `null`, and `verified: false` with a `why` that names the other device. The same when another device's ledger could not be read. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer, or was not asked (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
 | `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
@@ -3855,7 +3878,7 @@ nothing, so there is nothing to read back`.
 | `lease renew` | the scope's file names this holder, its `lastSeen` is no earlier than the time this renewal wrote, and `until` is the one given when one was | as `lease acquire` |
 | `lease release` | `--scope`: the holder is neither the scope's holder nor in its queue. `--device`: the ledger holds no claim | `--scope`: `after.holder`, `after.queued`. `--device`: `after.claimed` |
 | `lease claim` | the ledger holds a claim with the reason given. For a device smix booted no claim is written (it is answered for already): `verified: false` saying so | `after.claimed`, `after.reason` |
-| `lease reconcile` | the ledger, judged again, is free: nothing is owed and nobody holds it. False when closes are still owed, when a live process holds the device, and when a runner left serving is recorded for the next command to adopt | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed |
+| `lease reconcile` | the ledger, judged again, is free or adoptable: nothing is owed, nobody holds the device, and what is left is for the next command to take (a runner left serving, and what serves it). False when closes are still owed and when a live process holds the device. A verified result lists in `kept` each row the ledger still has, in its order, as `{ device, kind, pid, port, startedAtMs, why }`: `kind` as the ledger spells it; `pid` the process the row names while it is still that process, else `null`; `port` the port of this machine the row holds, else `null`; `startedAtMs` what that runner's `/health` says of its start (`null` for a runner whose process ended, whose port another device's ledger also records, or that does not say, and for every other kind); `why` one of `a runner left serving, for the next command to adopt`, `serves the runner that was left`, `a record of the device's state, not something to close`. A free ledger with no rows has `kept: []`; a result that is not verified has no `kept` | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed; `kept` |
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found; beside the result's own fields, also with `--dry-run`, `optInsNotCarried` and `refusalsNotCarried` (see *Physical devices*) |
 | `down` | no ledger is left that a second `smix down` would still have to settle. Devices held by another live process or protected by a scope are left alone | `after.ledgers`: the ones still open; `after.held`: the ones left to their process or scope holder |
@@ -3928,7 +3951,7 @@ A code means the same thing from every `smix` command:
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From `smix run`: a physical device not opted in to what the flows do (`cause: flow`), or whose opt-in could not be read (`cause: host`); a device the registry could no longer be read for when a flow began, that is neither an `emulator-*` serial nor a UDID `simctl` lists, or one `simctl` had to be asked about and did not answer for (`cause: host`, nothing sent to it). From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From `smix run`: a physical device not opted in to what the flows do (`cause: flow`), or whose opt-in could not be read (`cause: host`); a device the registry could no longer be read for when a flow began, that is neither an `emulator-*` serial nor a UDID `simctl` lists, or one `simctl` had to be asked about and did not answer for (`cause: host`, nothing sent to it). From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed From every command that changes something: the change was read back as another value than the one asked for (`readOutcome: "differs"`), unless a switch accepted it (`allowedBy`); a change that could not be read back is exit 0 |
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
@@ -4381,7 +4404,7 @@ smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns onc
 smix sim erase --device <ALIAS|UDID>    # wipe (reset content)
 smix sim repair --device <ALIAS|UDID>   # rebuild PosterBoard's store when PosterBoard cannot load it; a running simulator is shut down and booted again, refused unless smix booted it and nobody holds it
 smix sim screenshot --device <ALIAS|UDID> <out.png>   # simulator → simctl, Android → adb, physical iPhone → devicectl (Xcode 27) or the runner (Xcode <= 26, must be up); a foldable simulator is photographed on its lit screen
-smix sim posture --device <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator only (iPhone Duo); no window, no permission; returns once the posture's screen is lit, or after 15 s without it as "not verified", exit 0; open and half-open light the same screen, so on a simulator already unfolded the posture is sent and not read back
+smix sim posture --device <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator only (iPhone Duo); no window, no permission; returns once the posture's screen is lit; a screen still unlit at the last two looks of 15 s fails it (exit 1); open and half-open light the same screen, so on a simulator already unfolded the posture is sent and not read back
 smix sim launch --device <ALIAS|UDID> --app <bundle-id>   # every kind; --child-env is a simulator facility and is refused elsewhere
 smix sim terminate --device <ALIAS|UDID> --app <bundle-id>   # every kind but a physical iPhone (devicectl stops by pid, not by bundle id)
 smix sim terminate --device <ALIAS|SERIAL> --app <package> --signal KILL   # Android emulator with a root shell only; SIGKILL to the app's main process, in front or not, and the exit record the system made of it is printed (see below)
@@ -4389,11 +4412,11 @@ smix sim install --device <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinst
 smix sim uninstall --device <ALIAS|UDID> --app <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
 smix sim clear-data --device <ALIAS|UDID|SERIAL> --app <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
 smix sim openurl --device <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
-smix sim settings --device <ALIAS|UDID|SERIAL> appearance=light|dark   # simulator and emulator; read back after it is set, and another value read is "not verified", exit 0; no runner needed (every setting: see `smix sim settings` below)
+smix sim settings --device <ALIAS|UDID|SERIAL> appearance=light|dark   # simulator and emulator; read back after it is set, and another value read fails it (exit 1); no runner needed (every setting: see `smix sim settings` below)
 smix sim accessibility --device <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # the accessibility rows of `sim settings`; simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
 smix sim locale --device <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings` language (and region, when the tag has one) in one word: `ja-JP`; works on a shut-down simulator, which boots with it; --reboot restarts a running simulator so every app reads it, and does not restart it when the locale does not read back as asked
-smix sim navigation --device <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed, or after 10 s without that as "not verified", exit 0; no runner needed
-smix sim orientation --device <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`; a turn that was sent and does not read back as asked prints `was sent <orientation>` and "not verified", exit 0
+smix sim navigation --device <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed, and a setting or bar still unchanged at the last two looks of 10 s fails it (exit 1); no runner needed
+smix sim orientation --device <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`; a turn that was sent and reads back otherwise fails it (exit 1); one whose reading still changed at the bound prints `was sent <orientation>` and "not verified", exit 0
 smix sim keychain-reset --device <ALIAS|UDID>   # simulator only
 smix sim allow-destructive --device <ALIAS|UDID>   # physical devices only; once, not per command; holds until revoked
 smix sim revoke-destructive --device <ALIAS|UDID>   # take that back, for every alias of the device; succeeds when there was nothing to take back
@@ -4703,9 +4726,11 @@ sent; a disagreement is an error, not a success.
 ### A device's user settings (`smix sim settings`)
 
 Tests that check an app still works under any user setting change them on
-a running simulator or emulator and read them back. A setting that does not
-read as asked is reported, not failed: the command exits 0, prints
-`  not verified: <why>`, and with `--json` says `"verified": false`:
+a running simulator or emulator and read them back. A setting that reads
+back as another value fails the command (exit 1, `cause` and `read`, every
+setting that missed in `misses`); one that could not be read back is
+reported, not failed: the command exits 0, prints `  not verified: <why>`,
+and with `--json` says `"verified": false`:
 
 ```bash
 smix sim settings --device qa-iphone                              # every setting, as read
@@ -4788,10 +4813,11 @@ smix sim settings --default language=en region=US        # what every boot here 
   without it), and not kept as a `--default`: no runner is up at boot to
   read it.
 - **Read back**: after a change every setting is read again; one that does
-  not read as asked is named in `not verified: …` (`why` with `--json`)
-  and the command still exits 0, so a script that needs the setting reads
-  `verified`. A write that could not be sent, or a read that could not be
-  made, still fails the command. On Android each change
+  not read as asked is named in `why`, with a row in `misses`. One that
+  reads another value fails the command (exit 1); one that could not be
+  read back, or was still changing at the bound, leaves it at exit 0 with
+  `  not verified: …`, so a script that needs the setting reads
+  `verified`. A write that could not be sent still fails the command. On Android each change
   reaches running apps at once. On iOS an app reads its language and region
   when it starts: `--app <id> --relaunch` stops and launches it again.
 - **`--app <id>`** also says what that app sees: a language it set for
@@ -4834,9 +4860,10 @@ Things worth knowing before you rely on them:
 - **`permission` reads the device back** after a change: grant reads
   `granted`, revoke `denied` (the user declined and is not asked again),
   reset `not asked` (the app's next request prompts, for retesting a first
-  launch). A state that does not read as asked is not a failure: the
-  command exits 0, prints `  not verified: <why>` with the state read, and
-  with `--json` says `"verified": false`. An Android revoke marks
+  launch). A state that reads as another one fails the command (exit 1,
+  `read` the state); one that could not be read is not a failure: the
+  command exits 0, prints `  not verified: <why>`, and with `--json` says
+  `"verified": false`. An Android revoke marks
   the permission declined-for-good, as iOS keeps a decline; a reset clears
   that mark. On a simulator `location` and `location-always` are written
   and not read back, and the text says `not read back: <why>`.
@@ -4852,10 +4879,11 @@ Things worth knowing before you rely on them:
   permission; a simulator has nothing to set for it` on a simulator.
 - **`wake` turns the screen on. It does not unlock.** A device with a passcode
   keeps its keyguard, and nothing here gets past it. A screen that does not
-  read as on within 2 s is reported as not verified, exit 0.
+  read as on within 2 s fails the command (exit 1) when it reads off at
+  the last two looks; a screen still changing then is not verified, exit 0.
 - **`stay-awake` writes a device setting**, so it outlives the run that set it.
   `off` is how it goes back. It is read back, and a value that reads
-  otherwise is reported as not verified, exit 0. `on` is `svc power stayon
+  otherwise fails the command (exit 1). `on` is `svc power stayon
   true` and `off` is `svc power stayon false`: Android writes the setting
   `stay_on_while_plugged_in` itself, 0 for off and for on a mask of every
   kind of power (read as 15 on an emulator). A device that had the setting at
@@ -4863,14 +4891,15 @@ Things worth knowing before you rely on them:
   write it with `adb shell settings put global stay_on_while_plugged_in 1`.
 - **`lock`** on a device whose screen does not read as off and locked
   within 5 s (a simulator: whose lock state does not read locked) prints
-  `was told to sleep` (a simulator: `was sent the lock button`) and is
-  reported as not verified, exit 0.
+  `was told to sleep` (a simulator: `was sent the lock button`) and fails
+  (exit 1); a lock state that could not be read is reported as not
+  verified, exit 0.
 - **`permission` on Android reads the app's state back.** `pm` can exit 0 and
   change nothing — Android keeps a permission it granted on its own (flag
   `REVOKE_WHEN_REQUESTED`, as with `local-network` for an app that targets a
   release older than Android 17) — so the result is `verified: false` with
   the device's own line when the state did not change, and the command
-  exits 0. `local-network` is `ACCESS_LOCAL_NETWORK`, Android only.
+  fails (exit 1). `local-network` is `ACCESS_LOCAL_NETWORK`, Android only.
 - **`log` reads the logcat of an Android emulator or of a physical Android
   device registered with `smix sim register --kind physical-android`.** A
   phone that is plugged in and not registered is refused, as `sim resolve`
@@ -4894,8 +4923,8 @@ Things worth knowing before you rely on them:
   top when the screen is upright. Without `--secondary` the app in front takes
   the other side. `--ratio` is the primary's share: the divider is dragged
   there and settles where the device lets it, which on a stock tablet is 1/3,
-  1/2 or 2/3; a divider that settled more than 0.05 away is reported as not
-  verified (exit 0), as is a screen that did not split or did not leave the
+  1/2 or 2/3; a divider that settled more than 0.05 away fails the command
+  (exit 1), as does a screen that did not split or did not leave the
   split, and the printed line gives each app's window size in dp either way. That size is
   what an app that lays itself out by window size sees: a 1280x800 dp tablet
   split at 1/3 gives the primary 417x800 dp. `--exit` leaves one app over the
@@ -6427,7 +6456,7 @@ smix drag id:weather_widget point:50%,12%             # press, hold 500 ms, move
 smix drag point:62%,62% point:42%,37% --hold-ms 500 --duration-ms 800 --release-ms 300
 smix hover id:settings_row                 # Android: a mouse pointer rests on the element (hover style shows)
 smix hover --away                          # …and leaves the app
-smix window-size 839x768 --app com.example # Android desktop window: resize to 839x768 dp, read it back; another size read back is "not verified", exit 0
+smix window-size 839x768 --app com.example # Android desktop window: resize to 839x768 dp, read it back; another size read back fails it (exit 1)
 smix window-size compact                   # …or a named size: compact / medium / expanded
 smix hide-keyboard
 smix rotate-crown 1                        # Apple Watch / Vision Pro: one full turn of the Digital Crown
@@ -9566,10 +9595,23 @@ and carry the same in the structured result:
 ```
 
 `verified` is true only when something was read after the act and read as
-asked; `why` is null then. `verified: false` is not a failure — the act
-went — but it is not to be taken as checked either: look with
-`smix_describe` or `smix_find` before building on it. A tool whose act
-failed answers with an error, never with `ok: false`.
+asked; `why` is null then. The structured result also carries
+`readOutcome`: `matched`, `differs` or `unread`, as on the CLI (see [the
+CLI guide](05-cli.md), "The result of a command that changes something").
+
+A reading that differs from what was asked is an error: a JSON-RPC error
+with code -32603 whose `data` holds `ok: false`, `cause`, `readOutcome:
+"differs"`, `verb` (the tool's name), `read` (the value read) and `why`.
+The one exception is a tap whose hit check is accepted by
+`SMIX_TAP_HIT_MISMATCH=warn`: it answers a result with `verified: false`,
+`readOutcome: "differs"`, `read`, and `allowedBy` naming the switch.
+
+`verified: false` with `readOutcome: "unread"` is not a failure — the act
+went and could not be read back — but it is not to be taken as checked
+either: look with `smix_describe` or `smix_find` before building on it.
+A reading still changing when the looking ended carries `lastReads`, the
+last two reads, older first. A tool whose act failed answers with an
+error, never with `ok: false` in a result.
 
 `smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
 again until they have an answer (the rows below say when), and their
@@ -9601,10 +9643,10 @@ and say in `after.read` where their read was made.
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
-| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
-| `smix_use` | the runner's port answers `/health` with a 200 | the port refuses the connection, answers another status, or gives nothing in time |
-| `smix_release` | the runner's port refuses a connection: nothing listens there | a runner still answers; or the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read |
+| `smix_launch_app` | the simulator lists the app among its running apps | the list could not be read. A list read without the app is an error |
+| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: an app listed at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; an app listed at the last read and not at the read before answers `verified: false` with `lastReads` |
+| `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
+| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
@@ -10702,17 +10744,21 @@ in front at one look and not watched after.
 ### `POST /window-size` (Android)
 
 Body: `{ widthDp: number, heightDp: number, package?: string }`
-Response: `{ ok: bool, widthDp, heightDp, package }`
+Response: `{ ok: bool, widthDp, heightDp, package, previous? }`
 
 `ok` is whether the app's window reads back at the size asked for; the
 size given is the one it reads back at. An `ok: true` carries
 `readOnce: true`: the window was read at that size at one look and not
-watched after.
+watched after. `previous` is the window at the look before the last,
+`{ widthDp, heightDp, sameBounds }`, `sameBounds` saying whether its pixel
+bounds were the last look's; it is absent where that look read no window.
+The host judges a window that did not stay by these two looks, and from a
+runner that sends no `previous` it cannot: the result is `unread`.
 
 ### `POST /set-orientation`
 
 Body: `{ orientation: "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight" }`
-Response (iOS): `{ ok: bool, orientation?: string, read?: string }`
+Response (iOS): `{ ok: bool, orientation?: string, read?: string, previousRead?: string }`
 
 The iOS runner sets `XCUIDevice.shared.orientation` and reads it back until
 it is the one asked for, for up to 3 s; the last read started after that
@@ -10722,10 +10768,15 @@ device reported, in the same names (plus `faceUp`, `faceDown`, `unknown`);
 value the route has just set, not the app's layout. When nothing was read
 (XCUITest raised, or the platform has no orientation) both `orientation`
 and `read` are absent and the answer is `{ ok: false }`. A runner older
-than 27.0.0 sends neither; the host requires neither.
+than 27.0.0 sends neither; the host requires neither. `previousRead` is
+what the device reported at the read before the last, absent where the
+last read was the only one.
 
-The Android runner answers `{ ok, status, orientation, rotation }`, and
-on `ok: false` `error: "rotation_did_not_take"` and `saw`.
+The Android runner answers `{ ok, status, orientation, rotation,
+previousRotation? }`, and on `ok: false` `error: "rotation_did_not_take"`
+and `saw`. `rotation` is the display's rotation at the last look, in
+quarter turns from its natural axis, and `previousRotation` the one at
+the look before, absent where there was none.
 
 ### `GET /system-popups`
 
@@ -10755,7 +10806,13 @@ the app and reported nothing at all.
 
 ### `GET /health`
 
-Response: `{ ok: true, version: string, uptime_ms: u64 }`
+Response: `{ ok: true, version: string, uptime_ms: u64, startedAtMs: u64 }`
+
+`startedAtMs` is when the runner's HTTP service began serving, in
+milliseconds since the epoch. A restart of the service inside the same
+process gives another value, where the uptime goes on counting; `smix
+runner cycle` reads it back by this field. A runner older than 27.0.0
+sends none.
 
 ## Error envelope
 
