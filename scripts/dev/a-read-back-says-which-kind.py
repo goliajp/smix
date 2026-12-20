@@ -9,8 +9,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import NamedTuple
 
-from _read_back_deadline import (DEADLINES, JUDGED_CLASSES, check_deadline, check_site_deadline,
-                                 judges_two, looks_again)
+from _read_back_deadline import DEADLINES, JUDGED_CLASSES, check_deadline, check_site_deadline, looks_again
 from _read_back_ledger import LEDGER, read_ledger
 from _rust_production import balanced, strip_comments, without_test_items
 
@@ -62,7 +61,7 @@ class Site(NamedTuple):
     number: int
     classification: str
     looks_again: bool
-    judges_two: bool
+    constructor_call: str
 
     @property
     def key(self):
@@ -148,7 +147,7 @@ def provisional_class(name, whose):
 
 def scan_sites(path, raw, source, stats, problems):
     lines = raw.splitlines()
-    again, two = looks_again(source), judges_two(source)
+    again = looks_again(source)
     for hit in SITE.finditer(source):
         owner, name = hit[0].split("::")
         if owner == "Self" and path != MCP_READ_BACK:
@@ -178,7 +177,7 @@ def scan_sites(path, raw, source, stats, problems):
             if whose == "carried" and re.search(r"\bCause::Unknown\b", cause):
                 problems.append(f"{location}: a carried cause expression contains Cause::Unknown")
         yield Site(path, constructor, whose, read, lines[number - 1].strip(),
-                   number, provisional_class(name, whose), again(hit.start()), two(hit.start()))
+                   number, provisional_class(name, whose), again(hit.start()), hit[0])
 
 
 def outcome_read(source, hit, matches_macros):

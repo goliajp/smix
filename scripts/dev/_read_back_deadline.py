@@ -11,7 +11,7 @@ DEADLINES = ("one-look", "two-valued", "compares")
 JUDGED_CLASSES = ("D", "by-ending")
 LOOKS_AGAIN = re.compile(r"\bsleep\s*\(|\b(?:until|until_for|until_it_stays|until_settled"
                          r"|until_kept_or_settled)\s*\(")
-JUDGES_TWO = re.compile(r"\bUnverified::(?:at_the_deadline|as_it_ended)\s*\(")
+JUDGES_TWO = re.compile(r"\b(?:Unverified|Self)::(?:at_the_deadline|as_it_ended)\b")
 PINNED_BY = re.compile(r"\btest: (\w+)$")
 
 
@@ -27,14 +27,6 @@ def looks_again(source):
         return any(LOOKS_AGAIN.search(source, start, end) or calls.search(source, start, end)
                    for start, end in around)
     return at
-
-
-def judges_two(source):
-    """Whether the function around a place holds its last look against the one before."""
-    bodies = [body for name in re.finditer(r"\bfn\s+\w+", source)
-              for body in body_after(source, name.end())]
-    return lambda place: any(JUDGES_TWO.search(source, start, end)
-                             for start, end in bodies if start <= place < end)
 
 
 def body_after(source, name_end):
@@ -64,9 +56,10 @@ def check_site_deadline(site, row, problems):
     if row.deadline == "one-look" and site.looks_again:
         problems.append(f"{site.location}: {row.location} says one-look and the function "
                         "looks again")
-    if row.deadline == "compares" and not site.judges_two and not PINNED_BY.search(row.reason):
-        problems.append(f"{site.location}: {row.location} says compares and the function does not "
-                        "hold two looks against each other: end the sentence with test: <name>")
+    judged = JUDGES_TWO.match(site.constructor_call)
+    if row.deadline == "compares" and not judged and not PINNED_BY.search(row.reason):
+        problems.append(f"{site.location}: {row.location} says compares and the site is no "
+                        "at_the_deadline or as_it_ended: end the sentence with test: <name>")
 
 
 def names_a_test(root, name):

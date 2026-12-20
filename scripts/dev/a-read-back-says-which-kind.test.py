@@ -225,10 +225,9 @@ def deadlines(case):
     case.expect(1, shown, **in_function("sleep(pause).await;", deadline="compares"))
     case.expect(0, "2 compares", **in_function("sleep(pause).await;", deadline="compares",
                                                reason="It differed; test: it_changes"))
-    case.expect(0, "3 compares", lines=("fn reads_it() {", DIFFERS, ENDED, "}"),
+    case.expect(1, shown, lines=("fn reads_it() {", DIFFERS, ENDED, "}"),
                 rows=(differs(deadline="compares"), ended(path=CLI)))
-    case.expect(1, shown, lines=("fn reads_it() {", DIFFERS, "}", "fn other() {", ENDED, "}"),
-                rows=(differs(deadline="compares"), ended(path=CLI)))
+    case.expect(0, "2 compares", lines=("fn reads_it() {", ENDED, "}"), rows=(ended(path=CLI),))
     case.expect(1, "no test is named gone_since", **in_function(
         deadline="compares", reason="It differed; test: gone_since"))
     settle = ("async fn settle() {", "tokio::time::sleep(pause).await;", "}")
