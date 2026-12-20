@@ -309,5 +309,6 @@ pub(super) fn placed(point: [f64; 2]) -> Tapped {
         label: None,
         text: None,
         point: Some(point),
+        shared: false,
     }
 }

@@ -19,6 +19,9 @@ pub(crate) type FocusRect = (f64, f64, f64, f64);
 pub(crate) struct FieldAim {
     pub(crate) point: (f64, f64),
     pub(crate) rect: FocusRect,
+    /// the box of the field the tap is for: the one field a wrapper holds,
+    /// else the element itself
+    pub(crate) field_box: FocusRect,
     pub(crate) identity: Option<Tapped>,
     /// what names the element names another one too
     pub(crate) shared: bool,
@@ -36,18 +39,13 @@ struct FieldGeometry {
 
 impl FieldGeometry {
     fn rect(&self) -> FocusRect {
-        let (frame, bounds) = (&self.screen, &self.bounds);
-        (
-            (bounds.x - frame.x) / frame.w,
-            (bounds.y - frame.y) / frame.h,
-            bounds.w / frame.w,
-            bounds.h / frame.h,
-        )
+        normalised(&self.screen, &self.bounds)
     }
 
     /// The aim at `point`, or in the one field a wrapper holds.
     fn aim(self, point: (f64, f64)) -> FieldAim {
         let frame = &self.screen;
+        let field_box = normalised(frame, self.child.as_ref().unwrap_or(&self.bounds));
         let point = self.child.map_or(point, |field| {
             (
                 (field.x + field.w / 2.0 - frame.x) / frame.w,
@@ -57,11 +55,21 @@ impl FieldGeometry {
         FieldAim {
             point,
             rect: self.rect(),
+            field_box,
             identity: self.identity,
             shared: self.count.name_is_shared(),
             withheld: self.count.names_no_field(),
         }
     }
+}
+
+fn normalised(frame: &Rect, bounds: &Rect) -> FocusRect {
+    (
+        (bounds.x - frame.x) / frame.w,
+        (bounds.y - frame.y) / frame.h,
+        bounds.w / frame.w,
+        bounds.h / frame.h,
+    )
 }
 
 /// Where a tap would be aimed in one more reading of the tree, and what names

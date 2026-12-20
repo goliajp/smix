@@ -57,6 +57,11 @@ pub(crate) struct Scene {
     pub(crate) focus: [&'static str; 2],
     pub(crate) values: Vec<(&'static str, &'static str)>,
     pub(crate) says_cleared_rect: bool,
+    /// what is on the screen once the host has read it once after the tap:
+    /// the keyboard pans the rows after the host's second reading
+    pub(crate) pan: Option<Vec<A11yNode>>,
+    /// the runner notes the field under a fill's tap, as the Android one does
+    pub(crate) notes: bool,
 }
 
 impl Scene {
@@ -68,7 +73,20 @@ impl Scene {
             focus: [focus; 2],
             values: vec![],
             says_cleared_rect: true,
+            pan: None,
+            notes: false,
         }
+    }
+
+    /// The rows move to `shows` after the host's first reading after the tap.
+    pub(crate) fn pans_after_the_reading(mut self, shows: Vec<A11yNode>) -> Self {
+        self.pan = Some(shows);
+        self
+    }
+
+    pub(crate) fn noting(mut self) -> Self {
+        self.notes = true;
+        self
     }
 
     pub(crate) fn after_the_tap(mut self, shows: Vec<A11yNode>) -> Self {
@@ -84,6 +102,9 @@ struct Stage {
     scene: Scene,
     phase: usize,
     values: Values,
+    panned: bool,
+    /// the number of the last note and the field it noted, if one
+    note: (u64, Option<String>),
 }
 
 pub(crate) fn runner_of(scene: Scene) -> (Runner, Values) {
@@ -96,6 +117,8 @@ pub(crate) fn runner_of(scene: Scene) -> (Runner, Values) {
         scene,
         phase: 0,
         values: values.clone(),
+        panned: false,
+        note: (0, None),
     });
     let runner = runner_that(move |path, body, _| stage.lock().unwrap().answer(path, body));
     (runner, values)
@@ -103,7 +126,11 @@ pub(crate) fn runner_of(scene: Scene) -> (Runner, Values) {
 
 impl Stage {
     fn tree(&self) -> A11yNode {
-        let mut tree = screen(self.scene.shows[self.phase].clone());
+        let shows = match (&self.scene.pan, self.panned) {
+            (Some(pan), true) => pan.clone(),
+            _ => self.scene.shows[self.phase].clone(),
+        };
+        let mut tree = screen(shows);
         self.put_values(&mut tree);
         tree
     }
@@ -126,12 +153,22 @@ impl Stage {
 
     fn answer(&mut self, path: &str, body: &Value) -> Answer {
         match path {
-            "/tree" => Answer::new("200 OK", serde_json::to_string(&self.tree()).unwrap()),
+            "/tree" => {
+                let tree = serde_json::to_string(&self.tree()).unwrap();
+                self.panned |= self.phase >= 1;
+                Answer::new("200 OK", tree)
+            }
             "/display" => ok(json!({"width": 400, "height": 800, "pixelsPerPoint": 1.0})),
             "/tap-at-norm-coord" => {
                 let chain = self.under(&body["nx"], &body["ny"]);
+                let mut answer = json!({"ok": true, "complete": true, "chain": chain});
+                if self.scene.notes && !body["noteField"].is_null() {
+                    let noted = self.field_under(body);
+                    self.note = (self.note.0 + 1, noted);
+                    answer["fieldNote"] = self.note.0.into();
+                }
                 self.phase = 1;
-                ok(json!({"ok": true, "complete": true, "chain": chain}))
+                ok(answer)
             }
             "/fill" | "/input-text" | "/clear" | "/clear-text" => self.typed(path, body),
             _ => Answer::new("404 Not Found", ""),
@@ -155,10 +192,68 @@ impl Stage {
         all
     }
 
+    /// The innermost field under the tapped point whose bounds lie in the
+    /// box the tap names, within a pixel, or none.
+    fn field_under(&self, body: &Value) -> Option<String> {
+        let at = [body["nx"].as_f64().unwrap(), body["ny"].as_f64().unwrap()];
+        let [x, y, w, h]: [f64; 4] = serde_json::from_value(body["noteField"].clone()).unwrap();
+        let tree = self.tree();
+        let mut under = Vec::new();
+        walk(&tree, &mut Vec::new(), &mut |n, _| {
+            let inner = n.children.iter().any(|c| has_field(c) && holds(c, at));
+            if n.role.is_some_and(Role::takes_text) && holds(n, at) && !inner {
+                under.push(n);
+            }
+        });
+        let [n] = under.as_slice() else { return None };
+        let b = n.bounds;
+        let inside = if w == 0.0 && h == 0.0 {
+            true
+        } else {
+            b.x >= x * 400.0 - 1.0
+                && b.y >= y * 800.0 - 1.0
+                && b.x + b.w <= (x + w) * 400.0 + 1.0
+                && b.y + b.h <= (y + h) * 800.0 + 1.0
+        };
+        inside.then(|| n.title.clone()).flatten()
+    }
+
+    /// The word the note gives `focus`, when the request sends the number of
+    /// a note that holds it: as the Android runner keeps the noted field
+    /// wherever it moved.
+    fn by_note(&self, tree: &A11yNode, focus: &str, body: &Value) -> Option<&'static str> {
+        let (number, noted) = &self.note;
+        if body["fieldNote"].as_u64() != Some(*number) || noted.as_deref() != Some(focus) {
+            return None;
+        }
+        let tapped = &body["tapped"];
+        if tapped["identifier"].is_null() && tapped["label"].is_null() && tapped["text"].is_null() {
+            return Some("inBox");
+        }
+        let carries = |n: &A11yNode| match tapped["identifier"].as_str() {
+            Some(id) => n.identifier.as_deref() == Some(id),
+            None => n.identifier.is_none() && n.label.as_deref() == tapped["label"].as_str(),
+        };
+        let mut carried = false;
+        walk(tree, &mut Vec::new(), &mut |n, above| {
+            carried |= n.title.as_deref() == Some(focus)
+                && (carries(n) || above.iter().any(|a| carries(a)));
+        });
+        carried.then_some(if tapped["shared"] == true {
+            "inBox"
+        } else {
+            "in"
+        })
+    }
+
     fn typed(&mut self, path: &str, body: &Value) -> Answer {
         let tree = self.tree();
         let focus = self.scene.focus[self.phase.max(1) - 1];
-        let word = match judge(self.scene.platform, &tree, focus, body) {
+        let judged = match self.by_note(&tree, focus, body) {
+            Some(word) => Ok(word),
+            None => judge(self.scene.platform, &tree, focus, body),
+        };
+        let word = match judged {
             Ok(word) => word,
             Err(refused) => {
                 let mut refusal = json!({"ok": false, "error": "focus_not_in_target",

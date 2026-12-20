@@ -366,8 +366,17 @@ fn tapped_names_only_what_it_has_and_words_skip_fields() {
         r#"{"identifier":"email","label":"Email"}"#
     );
     assert_eq!(
-        serde_json::to_string(&named.with_point([0.5, 0.25])).unwrap(),
+        serde_json::to_string(&named.clone().with_point([0.5, 0.25])).unwrap(),
         r#"{"identifier":"email","label":"Email","point":[0.5,0.25]}"#
+    );
+    // shared is said only when true
+    assert_eq!(
+        serde_json::to_string(&named.clone().shared(false)).unwrap(),
+        r#"{"identifier":"email","label":"Email"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&named.shared(true)).unwrap(),
+        r#"{"identifier":"email","label":"Email","shared":true}"#
     );
     let mut none = Vec::new();
     for role in smix_screen::Role::ALL {

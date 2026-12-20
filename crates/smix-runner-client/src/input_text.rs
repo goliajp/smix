@@ -196,6 +196,9 @@ impl HttpRunnerClient {
     /// A box and not a point: the caller can name the layout around a
     /// field, whose centre can sit on a label, so what identifies the
     /// field is lying inside what was named.
+    ///
+    /// `field_note` is the number the focus tap answered for what it noted
+    /// under its point, sent back so the runner can know that field again.
     pub async fn input_text_in(
         &self,
         text: &str,
@@ -203,6 +206,7 @@ impl HttpRunnerClient {
         ask: &TypedAsk,
         bounds: &ReadBounds,
         tapped: Option<&Tapped>,
+        field_note: Option<u64>,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = InRect {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
@@ -212,7 +216,7 @@ impl HttpRunnerClient {
             Method::Type,
             field,
             bounds,
-            AskKeys::of(ask, tapped, bounds.focus),
+            AskKeys::of(ask, tapped, bounds.focus).noted(field_note),
             true,
         )
         .await
@@ -249,10 +253,12 @@ impl HttpRunnerClient {
         ask: &TypedAsk,
         bounds: &ReadBounds,
     ) -> Result<TypedAnswer, RunnerTransportError> {
-        self.set_text_in_tapped(text, rect, ask, bounds, None).await
+        self.set_text_in_tapped(text, rect, ask, bounds, None, None)
+            .await
     }
 
-    /// Set text in the field named by its box and the element tapped.
+    /// Set text in the field named by its box and the element tapped, with
+    /// the number of the focus tap's note as [`Self::input_text_in`] sends it.
     pub async fn set_text_in_tapped(
         &self,
         text: &str,
@@ -260,6 +266,7 @@ impl HttpRunnerClient {
         ask: &TypedAsk,
         bounds: &ReadBounds,
         tapped: Option<&Tapped>,
+        field_note: Option<u64>,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         let field = InRect {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
@@ -269,7 +276,7 @@ impl HttpRunnerClient {
             Method::SetText,
             field,
             bounds,
-            AskKeys::of(ask, tapped, bounds.focus),
+            AskKeys::of(ask, tapped, bounds.focus).noted(field_note),
             true,
         )
         .await
@@ -298,6 +305,18 @@ mod tests {
             serde_json::json!({"text": "ab", "budgetMs": 15_500, "method": "type", "focusRect": [0.5, 0.25, 0.2, 0.1],
                 "readIntervalMs": 100, "readBoundMs": 3000, "clearBoundMs": 2000})
         );
+    }
+
+    #[test]
+    fn the_number_of_the_taps_note_is_sent_only_when_there_is_one() {
+        let keys = |n| {
+            serde_json::to_value(
+                AskKeys::of(&TypedAsk::default(), None, ReadBounds::OF_THE_TABLE.focus).noted(n),
+            )
+            .unwrap()
+        };
+        assert_eq!(keys(Some(4))["fieldNote"], serde_json::json!(4));
+        assert_eq!(keys(None).get("fieldNote"), None);
     }
 
     #[test]

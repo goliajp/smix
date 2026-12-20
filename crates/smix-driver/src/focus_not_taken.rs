@@ -227,6 +227,9 @@ fn refused_sentence(
         return failure(asked, answer.saw.as_deref().unwrap_or_default(), now, done);
     }
     let saw = where_focus_was(answer);
+    if answer.focus_arrived.as_deref() == Some(FOCUS_ARRIVED_AFTER_TAP) {
+        return reached_no_field(verb, asked, &saw, now);
+    }
     if answer.shared_name == Some(true) {
         return name_is_anothers_too(verb, asked, &saw, now);
     }
@@ -257,6 +260,37 @@ fn refused_sentence(
         selector: Some(asked.clone()),
         hint: Some(hint.into()),
         ..FailureInit::caused_by(cause)
+    };
+    with_screen(init, now)
+}
+
+/// The runner's word for a focus that came after a tap that reached no field.
+const FOCUS_ARRIVED_AFTER_TAP: &str = "afterTap";
+
+/// The tap reached no field, and the app put the focus after it in a field
+/// that is not where the tap was: a frame or a caption whose tap makes the
+/// app focus a field, and that field had moved.
+fn reached_no_field(
+    verb: &str,
+    asked: &Selector,
+    saw: &str,
+    now: Option<&A11yNode>,
+) -> ExpectationFailure {
+    let init = FailureInit {
+        code: Some(FailureCode::ElementNotFound),
+        message: format!(
+            "{verb}: tapping {} reached no field; the app then put the keyboard focus in a \
+             field that is not where the tap was: {saw}. Nothing was {}",
+            describe_selector(asked),
+            done_by(verb)
+        ),
+        selector: Some(asked.clone()),
+        hint: Some(
+            "name the field itself (its id, or role: textField with the same words), not the \
+             frame or caption around it"
+                .into(),
+        ),
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     };
     with_screen(init, now)
 }

@@ -71,6 +71,10 @@ pub struct TypedAnswer {
     /// and the place of the tap did not choose the focused one.
     #[serde(default)]
     pub shared_name: Option<bool>,
+    /// `afterTap` when the tap reached no field and the focus came after it
+    /// to a field that is not where the tap was.
+    #[serde(default)]
+    pub focus_arrived: Option<String>,
     /// How many chunks of the text had gone out when typing stopped.
     #[serde(default)]
     pub chunks_sent: Option<u32>,
@@ -118,6 +122,9 @@ pub(crate) struct AskKeys<'a> {
     tapped: Option<&'a smix_runner_wire::typed::Tapped>,
     #[serde(rename = "focusBoundMs", skip_serializing_if = "Option::is_none")]
     focus_bound_ms: Option<u64>,
+    /// the number the tap that focused the field answered for what it noted
+    #[serde(rename = "fieldNote", skip_serializing_if = "Option::is_none")]
+    field_note: Option<u64>,
     /// a header, not a key of the body
     #[serde(skip)]
     key_events: bool,
@@ -134,8 +141,15 @@ impl<'a> AskKeys<'a> {
             secret: ask.secret,
             tapped,
             focus_bound_ms: tapped.map(|_| crate::paced_fill::whole_ms(focus)),
+            field_note: None,
             key_events: ask.key_events,
         }
+    }
+
+    /// The same keys, sending back the number a tap answered for what it
+    /// noted under its point.
+    pub(crate) fn noted(self, field_note: Option<u64>) -> Self {
+        AskKeys { field_note, ..self }
     }
 
     /// Whether the caller said the text is a secret.

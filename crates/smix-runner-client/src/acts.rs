@@ -65,8 +65,18 @@ impl HttpRunnerClient {
         hold_ms: Option<u32>,
         aimed_by: Option<TreeReader>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
-        self.tap_request(nx, ny, times, interval_ms, hold_ms, aimed_by, None, false)
-            .await
+        self.tap_request(
+            nx,
+            ny,
+            times,
+            interval_ms,
+            hold_ms,
+            aimed_by,
+            None,
+            false,
+            None,
+        )
+        .await
     }
 
     /// [`Self::tap_at_norm_coord_aimed`], naming the element aimed at.
@@ -90,8 +100,18 @@ impl HttpRunnerClient {
         aimed_by: Option<TreeReader>,
         target: Option<&TapTarget>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
-        self.tap_request(nx, ny, times, interval_ms, hold_ms, aimed_by, target, false)
-            .await
+        self.tap_request(
+            nx,
+            ny,
+            times,
+            interval_ms,
+            hold_ms,
+            aimed_by,
+            target,
+            false,
+            None,
+        )
+        .await
     }
 
     /// A double tap on the iOS runner's tap route: two touches in one
@@ -103,7 +123,22 @@ impl HttpRunnerClient {
         ny: f64,
         aimed_by: Option<TreeReader>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
-        self.tap_request(nx, ny, 2, None, None, aimed_by, None, true)
+        self.tap_request(nx, ny, 2, None, None, aimed_by, None, true, None)
+            .await
+    }
+
+    /// `POST /tap-at-norm-coord` for a fill's focus tap: the Android runner
+    /// notes the field under the point that lies in `note_field`, the
+    /// field's box as `[nx, ny, nw, nh]` (of no size for a fill at a place),
+    /// and answers with the number of that note in
+    /// [`TapAtCoordResult::field_note`].
+    pub async fn tap_at_norm_coord_noting(
+        &self,
+        nx: f64,
+        ny: f64,
+        note_field: [f64; 4],
+    ) -> Result<TapAtCoordResult, RunnerTransportError> {
+        self.tap_request(nx, ny, 1, None, None, None, None, false, Some(note_field))
             .await
     }
 
@@ -121,6 +156,7 @@ impl HttpRunnerClient {
         aimed_by: Option<TreeReader>,
         aimed_at: Option<&TapTarget>,
         double_tap: bool,
+        note_field: Option<[f64; 4]>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
@@ -143,6 +179,8 @@ impl HttpRunnerClient {
             hold_ms: Option<u32>,
             #[serde(skip_serializing_if = "std::ops::Not::not")]
             double_tap: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            note_field: Option<[f64; 4]>,
         }
         #[derive(Deserialize)]
         struct Resp {
@@ -168,6 +206,7 @@ impl HttpRunnerClient {
                     interval_ms,
                     hold_ms,
                     double_tap,
+                    note_field,
                 },
                 None,
                 crate::route_limits::wait_for_request(

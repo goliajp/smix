@@ -177,6 +177,8 @@ async fn on_android_the_clear_and_the_typing_name_the_same_field() {
     for (_, body) in &asked.lock().unwrap()[1..] {
         assert_eq!(body["tapped"], json!({"identifier": "email"}));
         assert_eq!(body.get("focusRect"), None);
+        // the caller made the tap, so there is no note to send back
+        assert_eq!(body.get("fieldNote"), None);
     }
 
     fill(&d, "ghi").await.expect("filled again");

@@ -21,6 +21,9 @@ pub(crate) struct AndroidFieldTap {
     /// what names the field names another element too, so the runner goes by
     /// the place it is given
     shared: bool,
+    /// the number the runner answered the focus tap with for what it noted
+    /// under the point, sent back with each typing request
+    pub(crate) field_note: Option<u64>,
 }
 
 impl AndroidFieldTap {
@@ -41,6 +44,7 @@ impl AndroidFieldTap {
                 ..self.tapped
             },
             shared: true,
+            field_note: self.field_note,
         })
     }
 }
@@ -65,8 +69,13 @@ impl AndroidDriver {
             .await
             .map_err(|e| field.say_failure(e))?;
         let (nx, ny) = aim.point;
-        let sent = self.runner().tap_at_norm_coord(nx, ny).await;
-        self.told(&format!("{verb}: focus tap failed"), sent)
+        let (bx, by, bw, bh) = aim.field_box;
+        let sent = self
+            .runner()
+            .tap_at_norm_coord_noting(nx, ny, [bx, by, bw, bh])
+            .await;
+        let landed = self
+            .told(&format!("{verb}: focus tap failed"), sent)
             .await?;
         let unnamed = aim.identity.is_none();
         let place_tells = aim.shared || unnamed;
@@ -76,16 +85,22 @@ impl AndroidDriver {
             None
         };
         let found = now.is_some();
-        let (point, rect, seen, seen_withheld) = match now {
-            Some(now) => (now.point, now.rect, now.identity, now.withheld),
-            None => (aim.point, aim.rect, None, None),
+        let (point, rect, seen, seen_withheld, seen_shared) = match now {
+            Some(now) => (now.point, now.rect, now.identity, now.withheld, now.shared),
+            None => (aim.point, aim.rect, None, None, false),
+        };
+        // the reading the name came from says whether its name is shared
+        let name_shared = if aim.identity.is_some() {
+            aim.shared
+        } else {
+            seen_shared
         };
         let withheld = aim.withheld.or(seen_withheld.filter(|_| unnamed));
         let (rect, named) = match withheld {
             Some(_) => ((point.0, point.1, 0.0, 0.0), None),
             None => (rect, aim.identity.or(seen)),
         };
-        let identity = named.map(|named| named.with_point([point.0, point.1]));
+        let identity = named.map(|named| named.with_point([point.0, point.1]).shared(name_shared));
         let mut tapped = TappedField::after_tap(crate::Platform::Android, identity).await;
         tapped.withheld = withheld;
         if place_tells && !found {
@@ -95,6 +110,7 @@ impl AndroidDriver {
             rect,
             tapped,
             shared: aim.shared || withheld.is_some(),
+            field_note: landed.field_note,
         })
     }
 
@@ -117,13 +133,15 @@ impl AndroidDriver {
             self.told(&typing, input_text_fits(text, &TYPED, None))
                 .await?;
         }
-        if tap == crate::PlaceTap::Make {
-            crate::Driver::tap_at_norm_coord(self, nx, ny).await?;
-        }
+        let field_note = match tap {
+            crate::PlaceTap::Make => self.tap_at_point_noting(nx, ny).await?,
+            crate::PlaceTap::Made => None,
+        };
         let at = AndroidFieldTap {
             rect: (nx, ny, 0.0, 0.0),
             tapped: TappedField::after_tap(crate::Platform::Android, None).await,
             shared: false,
+            field_note,
         };
         let (read, _) = self.enter_after_tap(&field, text, &at, &how).await?;
         Ok(read)

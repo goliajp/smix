@@ -80,10 +80,13 @@ async fn a_row_the_keyboard_moved_is_filled_by_where_it_is_now() {
         let after = after_the_tap(&r);
         assert_eq!(count(&after, "/tree"), 1, "{after:?}");
         let sent = body(&after, route(platform, false));
-        assert_eq!(
-            sent["tapped"],
-            json!({"identifier": "quantity", "label": "Pears", "point": point(190.0, 380.0)})
-        );
+        let mut tapped =
+            json!({"identifier": "quantity", "label": "Pears", "point": point(190.0, 380.0)});
+        // the Android runner is told the name is shared; the iOS one is not
+        if platform == Platform::Android {
+            tapped["shared"] = json!(true);
+        }
+        assert_eq!(sent["tapped"], tapped);
         if platform == Platform::Android {
             assert_eq!(
                 sent["focusRect"],
@@ -192,9 +195,14 @@ async fn the_place_sent_for_a_wrapper_is_the_field_it_holds() {
                 .unwrap_or_else(|e| panic!("{platform:?}: {}", e.message));
             assert_eq!(values.lock().unwrap()["two"], "abcdef");
             let after = after_the_tap(&r);
+            let mut tapped =
+                json!({"identifier": "row", "label": "Pears", "point": point(320.0, y)});
+            if platform == Platform::Android {
+                tapped["shared"] = json!(true);
+            }
             assert_eq!(
                 body(&after, route(platform, false))["tapped"],
-                json!({"identifier": "row", "label": "Pears", "point": point(320.0, y)}),
+                tapped,
                 "{platform:?}"
             );
         }

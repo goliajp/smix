@@ -144,6 +144,12 @@ pub struct Tapped {
     /// Where the element is, normalised 0..1 as a tap on a coordinate takes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point: Option<[f64; 2]>,
+    /// The host's tree gives the name to more than one element. The Android
+    /// runner then says `inBox` of a field kept by the place, and counts in
+    /// every window when it sees fewer than two fields by the name. Left out
+    /// when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
 }
 
 impl Tapped {
@@ -156,6 +162,7 @@ impl Tapped {
             label: some(label),
             text: words.and_then(some),
             point: None,
+            shared: false,
         };
         (tapped.identifier.is_some() || tapped.label.is_some() || tapped.text.is_some())
             .then_some(tapped)
@@ -168,6 +175,12 @@ impl Tapped {
             point: Some(point),
             ..self
         }
+    }
+
+    /// The same element, said to share its name or not.
+    #[must_use]
+    pub fn shared(self, shared: bool) -> Self {
+        Tapped { shared, ..self }
     }
 }
 

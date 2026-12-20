@@ -214,7 +214,8 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
     // Android clear and fill now use the same call to tap before typing
     // the binding's fill reads what the runner is, then fills in one request or
     // clears and types in two
-    assert_eq!((read, handed_back), (66, 19));
+    // an Android fill at a place makes its own tap, which asks for a note
+    assert_eq!((read, handed_back), (67, 19));
 }
 
 /// Runner errors put into a result as words, where the call they came from

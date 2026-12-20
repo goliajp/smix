@@ -25,6 +25,22 @@ impl AndroidDriver {
         .await
     }
 
+    /// [`Self::tap_at_point`] for a fill at a place: the runner notes the
+    /// field under the point, and the number of that note is returned.
+    pub(crate) async fn tap_at_point_noting(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<Option<u64>, ExpectationFailure> {
+        self.before_point_touch(nx, ny).await?;
+        let sent = self
+            .runner()
+            .tap_at_norm_coord_noting(nx, ny, [nx, ny, 0.0, 0.0])
+            .await;
+        let landed = self.told("tap_at_norm_coord", sent).await?;
+        Ok(landed.field_note)
+    }
+
     pub(crate) async fn tap_at_point(
         &self,
         nx: f64,

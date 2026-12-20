@@ -113,6 +113,7 @@ mod tests {
             label: None,
             text: None,
             point: Some([0.5, 0.25]),
+            shared: false,
         });
         let mut walked = 0;
         for identity in [&named, &placed, &None] {

@@ -161,13 +161,27 @@ impl AndroidDriver {
             (Entry::Type, None) => runner.input_text(text, how.ask, &TYPED, None).await,
             (Entry::Type, Some(at)) => {
                 runner
-                    .input_text_in(text, at.rect, how.ask, &TYPED, at.tapped.identity.as_ref())
+                    .input_text_in(
+                        text,
+                        at.rect,
+                        how.ask,
+                        &TYPED,
+                        at.tapped.identity.as_ref(),
+                        at.field_note,
+                    )
                     .await
             }
             (Entry::Set, None) => runner.set_text(text, how.ask, &TYPED).await,
             (Entry::Set, Some(at)) => {
                 runner
-                    .set_text_in_tapped(text, at.rect, how.ask, &TYPED, at.tapped.identity.as_ref())
+                    .set_text_in_tapped(
+                        text,
+                        at.rect,
+                        how.ask,
+                        &TYPED,
+                        at.tapped.identity.as_ref(),
+                        at.field_note,
+                    )
                     .await
             }
         }
@@ -248,7 +262,13 @@ impl AndroidDriver {
         let done = match at {
             Some(at) => {
                 self.runner()
-                    .clear_text_in(at.rect, ask, &TYPED, at.tapped.identity.as_ref())
+                    .clear_text_in(
+                        at.rect,
+                        ask,
+                        &TYPED,
+                        at.tapped.identity.as_ref(),
+                        at.field_note,
+                    )
                     .await
             }
             // nothing was tapped, so no field is said to have refused the focus
