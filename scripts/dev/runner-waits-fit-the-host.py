@@ -36,8 +36,11 @@ This gate holds the three against each other:
 - what `/tap-by-id` waits for once its look is over is the same on both
   sides, though the request sets the look: the Android runner's is the one
   its `RouteLimits.tapById` adds to the bound, and the iOS runner stops
-  swiping an element into view by the table's number. While the iOS runner
-  has no number yet the clean line says so;
+  swiping an element into view, and waiting for it to rest, by the table's
+  numbers. A swipe limit that is not set, or is marked as not measured, is
+  red;
+- what a tap looks for when the request names no bound is the same in the
+  table and on iOS, and on Android no longer than the table's;
 - the parts `/clear-text`'s wait is built from are named on both sides
   and equal pair by pair, so a part changed on one side is named as the
   part, not only as a total that moved.
@@ -75,6 +78,7 @@ ROUTE_LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 STAYS_RULE = ANDROID_MAIN + "/StaysRule.kt"
 TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS + "/ScrollIntoView.swift"
+LOOK = IOS + "/TargetLook.swift"
 
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
@@ -251,46 +255,71 @@ def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
     return equal, problems
 
 
-def after_the_look(root: str) -> tuple[str, list[str]]:
-    """What the iOS runner's swiping stops by, in words, and what differs
-    between the table's part after a tap by id's look and the runners'."""
-    for rel in (SCROLL, TAP_BY_ID):
-        if not os.path.isfile(os.path.join(root, rel)):
-            return "", [f"/tap-by-id after its look: {rel} is missing"]
+def swift_number(root: str, rel: str, name: str) -> int | str | None:
+    """`static let name: Int = n` read to the end of its line: the number,
+    "nil", or None when it is written any other way or not once."""
+    found = re.findall(
+        rf"^\s*(?:public )?static let {name}: Int\?? = (nil|\d[\d_]*)[ \t]*$", code_only(read(root, rel)), re.M
+    )
+    if len(found) != 1:
+        return None
+    return "nil" if found[0] == "nil" else int(found[0].replace("_", ""))
+
+
+def tap_parts(root: str) -> list[str]:
+    """What differs between the table's numbers for a tap and the runners'."""
+    gone = [rel for rel in (SCROLL, LOOK, TAP_BY_ID) if not os.path.isfile(os.path.join(root, rel))]
+    if gone:
+        return [f"tap parts: {', '.join(gone)} missing"]
     table_text = read(root, TABLE)
     host = table_consts(table_text)
-    missing = [n for n in ("SCROLL_INTO_VIEW_MS", "ANDROID_TAP_AFTER_POLL_MS") if n not in host]
+    spans = r"\bpub const ([A-Z_]+): Duration = Duration::from_secs\(([\d\s+]+)\);"
+    for name, secs in re.findall(spans, code_only(without_test_items(table_text))):
+        host[name] = 1000 * sum(int(s) for s in secs.split("+"))
+    wanted = ("SCROLL_INTO_VIEW_MS", "SCROLL_SETTLE_MS", "ANDROID_TAP_AFTER_POLL_MS", "ANDROID_LOOK_MS",
+              "TAP_LOOK_WITHOUT_A_BOUND", "TAP_BY_ID_LOOK_WITHOUT_A_BOUND")
+    missing = [n for n in wanted if n not in host]
     if missing:
-        return "", [f"/tap-by-id after its look: {', '.join(missing)} missing from {TABLE}"]
+        return [f"tap parts: {', '.join(missing)} could not be read from {TABLE}"]
     problems: list[str] = []
 
+    if re.search(r"NOT MEASURED[^\n]*\n(?:///[^\n]*\n)*pub const SCROLL_INTO_VIEW_MS\b", table_text):
+        problems.append(f"tap parts: SCROLL_INTO_VIEW_MS of {TABLE} is marked NOT MEASURED")
+    for rel, names, part in (
+        (SCROLL, ("limitMs",), "SCROLL_INTO_VIEW_MS"),
+        (SCROLL, ("settleMs",), "SCROLL_SETTLE_MS"),
+        (LOOK, ("unboundedTapMs",), "TAP_LOOK_WITHOUT_A_BOUND"),
+        (LOOK, ("unboundedButtonMs", "unboundedAnyMs"), "TAP_BY_ID_LOOK_WITHOUT_A_BOUND"),
+    ):
+        said = [swift_number(root, rel, n) for n in names]
+        what = " + ".join(names)
+        if None in said:
+            problems.append(f"tap parts: {what} of {rel} could not be read")
+        elif "nil" in said:
+            problems.append(f"tap parts: {what} of {rel} is not set (nil)")
+        elif sum(said) != host[part]:
+            problems.append(f"tap parts: {rel} has {what} = {sum(said)} and {TABLE} has {part} = {host[part]}")
+
+    names = {f"TapById.{n}": v for n, v in kotlin_consts(read(root, TAP_BY_ID)).items()}
+    unbounded, most = names.get("TapById.LOOK_BOUND_MS"), host["TAP_BY_ID_LOOK_WITHOUT_A_BOUND"]
+    if unbounded is None:
+        problems.append(f"tap parts: LOOK_BOUND_MS of {TAP_BY_ID} could not be read")
+    elif unbounded > most:
+        problems.append(
+            f"tap parts: {TAP_BY_ID} looks for {unbounded} ms without a bound and {TABLE} allows "
+            f"TAP_BY_ID_LOOK_WITHOUT_A_BOUND = {most}"
+        )
     limits_text = code_only(read(root, ROUTE_LIMITS))
-    names = kotlin_consts(limits_text)
-    names |= {f"TapById.{n}": v for n, v in kotlin_consts(read(root, TAP_BY_ID)).items()}
+    names |= kotlin_consts(limits_text)
     added = re.search(r"fun tapById\(boundMs: Long\): Long = boundMs \+ ([^\n]+)", limits_text)
     terms = [t.strip() for t in added.group(1).split("+")] if added else []
     worth = [int(t[:-1].replace("_", "")) if re.fullmatch(r"[\d_]+L", t) else names.get(t) for t in terms]
+    after = host["ANDROID_TAP_AFTER_POLL_MS"] + host["ANDROID_LOOK_MS"]
     if not worth or None in worth:
-        problems.append(f"/tap-by-id after its look: {ROUTE_LIMITS} tapById could not be read")
-    elif sum(worth) != host["ANDROID_TAP_AFTER_POLL_MS"] + look_ms(table_text):
-        problems.append(
-            f"/tap-by-id after its look: {ROUTE_LIMITS} adds {sum(worth)} ms to the bound and {TABLE} "
-            f"says {host['ANDROID_TAP_AFTER_POLL_MS']} and one look of {look_ms(table_text)}"
-        )
-
-    stop = re.search(r"static let limitMs: Int\?? = (nil|[\d_]+)", code_only(read(root, SCROLL)))
-    if not stop:
-        problems.append(f"/tap-by-id after its look: limitMs of {SCROLL} could not be read")
-        return "", problems
-    if stop.group(1) == "nil":
-        return f"not set yet (the table allows {host['SCROLL_INTO_VIEW_MS']} ms)", problems
-    ios = int(stop.group(1).replace("_", ""))
-    if ios != host["SCROLL_INTO_VIEW_MS"]:
-        problems.append(
-            f"/tap-by-id after its look: {SCROLL} swipes for {ios} ms and {TABLE} has "
-            f"SCROLL_INTO_VIEW_MS = {host['SCROLL_INTO_VIEW_MS']}"
-        )
-    return f"{ios} ms", problems
+        problems.append(f"tap parts: {ROUTE_LIMITS} tapById could not be read")
+    elif sum(worth) != after:
+        problems.append(f"tap parts: {ROUTE_LIMITS} adds {sum(worth)} ms to the bound and {TABLE} says {after}")
+    return problems
 
 
 def host_calls(root: str) -> dict[str, str]:
@@ -371,7 +400,7 @@ def judge(root: str) -> list[str]:
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
     problems += parts(read(root, TABLE), limits_text)[1]
-    problems += after_the_look(root)[1]
+    problems += tap_parts(root)
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):
@@ -442,8 +471,7 @@ def main() -> int:
     equal, _ = parts(read(args.root, TABLE), read(args.root, ROUTE_LIMITS))
     print(
         f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table "
-        f"the host waits by; clear-text parts: {equal} pairs equal; "
-        f"swipes into view on ios: {after_the_look(args.root)[0]}"
+        f"the host waits by; clear-text parts: {equal} pairs equal"
     )
     return 0
 

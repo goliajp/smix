@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """What `runner-waits-fit-the-host.py` must answer. Each case copies the
 real files, changes one thing, and the gate must name it; the unchanged
-copy must be clean."""
+copy must be clean. A swipe limit that is not measured yet is red in the
+real files, so the copy is given one."""
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +35,9 @@ LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 STAYS = ANDROID_MAIN + "/StaysRule.kt"
 TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS_DIR + "/ScrollIntoView.swift"
+LOOK = IOS_DIR + "/TargetLook.swift"
+
+SWIPES = "public static let limitMs: Int? = "
 
 # (name, file, old, new, what the verdict must mention)
 RED = [
@@ -126,19 +131,40 @@ RED = [
      "/tap-by-id: its wait is set by the request"),
     ("a pause of the Android tap by id that the host does not count",
      TAP_BY_ID, "PAUSE_MS = 75L", "PAUSE_MS = 175L",
-     "/tap-by-id after its look: " + LIMITS + " adds "),
+     "tap parts: " + LIMITS + " adds "),
     ("a tap by id whose looking is not found behind its object's name",
      TAP_BY_ID, "Poll.until(", "Poll.waits(",
      "/tap-by-id: the android handler reaches 0 poll(s) and"),
     ("an Android tap by id whose limit is written another way",
      LIMITS, "fun tapById(boundMs: Long): Long = boundMs +", "fun tapById(boundMs: Long): Long = more(boundMs) +",
      "tapById could not be read"),
+    ("swipes into view with no limit",
+     SCROLL, SWIPES + "42_000", SWIPES + "nil",
+     "tap parts: limitMs of " + SCROLL + " is not set (nil)"),
+    ("a limit of the swipes into view that nobody measured",
+     TABLE, "pub const SCROLL_INTO_VIEW_MS", "/// NOT MEASURED: a placeholder\n/// for now.\npub const SCROLL_INTO_VIEW_MS",
+     "tap parts: SCROLL_INTO_VIEW_MS of " + TABLE + " is marked NOT MEASURED"),
+    ("swipes into view that go on for twice what is read first",
+     SCROLL, SWIPES + "42_000", SWIPES + "42_000 * 2",
+     "tap parts: limitMs of " + SCROLL + " could not be read"),
     ("swipes into view that go on longer than the host allows",
-     SCROLL, "static let limitMs: Int? =", "static let limitMs: Int? = 999_000 //",
-     "swipes for 999000 ms and " + TABLE + " has SCROLL_INTO_VIEW_MS"),
-    ("swipes into view whose limit is not there",
-     SCROLL, "static let limitMs", "static let someMs",
-     "limitMs of " + SCROLL + " could not be read"),
+     SCROLL, SWIPES + "42_000", SWIPES + "43_000",
+     "has limitMs = 43000 and " + TABLE + " has SCROLL_INTO_VIEW_MS = 42000"),
+    ("a settle after the swipes longer than the host allows",
+     SCROLL, "settleMs: Int = 2000", "settleMs: Int = 2500",
+     "has settleMs = 2500 and " + TABLE + " has SCROLL_SETTLE_MS = 2000"),
+    ("a longer wait for a button when no bound is sent",
+     LOOK, "unboundedButtonMs: Int = 2000", "unboundedButtonMs: Int = 2500",
+     "has unboundedButtonMs + unboundedAnyMs = 5500 and " + TABLE),
+    ("a longer wait for any element when no bound is sent",
+     LOOK, "unboundedAnyMs: Int = 3000", "unboundedAnyMs: Int = 3600",
+     "has unboundedButtonMs + unboundedAnyMs = 5600 and " + TABLE),
+    ("a longer wait of /tap when no bound is sent",
+     LOOK, "unboundedTapMs: Int = 3000", "unboundedTapMs: Int = 3500",
+     "has unboundedTapMs = 3500 and " + TABLE + " has TAP_LOOK_WITHOUT_A_BOUND = 3000"),
+    ("an Android tap by id that looks longer without a bound than the host waits",
+     TAP_BY_ID, "LOOK_BOUND_MS = 1_500L", "LOOK_BOUND_MS = 5_500L",
+     "looks for 5500 ms without a bound and " + TABLE),
 ]
 
 WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
@@ -189,6 +215,21 @@ EVERY = {"a reading that finds no routes", "a table whose rows cannot be read", 
 problems: list[str] = []
 
 
+def measured(root: str) -> None:
+    """Give the copy a swipe limit of 42 s on both sides, whatever it has."""
+    for rel, changes in (
+        (SCROLL, [(re.escape(SWIPES) + r"[^\n]*", SWIPES + "42_000")]),
+        (TABLE, [(r"(SCROLL_INTO_VIEW_MS: u64 = )[^;]+;", r"\g<1>42_000;"), (r"NOT MEASURED", "Measured")]),
+    ):
+        path = os.path.join(root, rel)
+        text = open(path).read()
+        for old, new in changes:
+            text, n = re.subn(old, new, text)
+            if n != 1 and old != "NOT MEASURED":
+                problems.append(f"the swipe limit of {rel} is written another way: {old!r} occurs {n} times")
+        open(path, "w").write(text)
+
+
 def tree() -> str:
     t = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.dirname(os.path.join(t, TABLE)), exist_ok=True)
@@ -196,6 +237,7 @@ def tree() -> str:
     for d in (IOS_DIR, ANDROID_DIR, ANDROID_MAIN):
         shutil.copytree(os.path.join(ROOT, d), os.path.join(t, d))
     shutil.copytree(os.path.join(ROOT, HOST_DIR), os.path.join(t, HOST_DIR), dirs_exist_ok=True)
+    measured(t)
     return t
 
 
@@ -293,4 +335,4 @@ if problems:
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES) + len(TEST_ITEM_FIRST) + 1} changes are each judged")
+print(f"runner-waits-fit-the-host.test: clean — the real files with a swipe limit pass and {len(RED) + len(TOGETHER) + len(MOVES) + len(TEST_ITEM_FIRST) + 1} changes are each judged")
