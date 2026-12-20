@@ -12,7 +12,7 @@
 use super::a_check_that_does_not_hold_is_a_failure::ROSTER;
 use super::a_device_change_is_read_back::Host;
 use super::a_scope_is_taken_in_turn::text;
-use super::federation_junit::{FAILED, asked, run_on_nodes_with, ssh};
+use super::federation_junit::{FAILED, asked, run_on_nodes_with, sent_to, ssh};
 use super::only_a_runner_that_never_answered_is_exit_6::flow;
 
 const IPHONES: [&str; 2] = ["00000000-00000000005A1E03", "00000000-00000000005A1E04"];
@@ -130,10 +130,11 @@ fn each_node_is_given_the_metro_url() {
     assert_eq!(out.status.code(), Some(3), "{}", text(&out));
     let asked = asked(&host);
     for node in ["near ", "also-near "] {
-        let given = asked
-            .iter()
-            .filter(|c| c.starts_with(node) && c.contains(METRO[0]) && c.contains(METRO[1]));
-        assert_eq!(given.count(), 1, "{node}: {asked:?}");
+        let runs = asked.iter().filter(|c| c.starts_with(node)).count();
+        assert_eq!(runs, 1, "{node}: {asked:?}");
+        let sent = sent_to(&host, node.trim_end());
+        assert!(sent.contains(METRO[1]), "{node}: {sent}");
+        assert!(!asked.concat().contains(METRO[1]), "{asked:?}");
     }
 }
 
@@ -196,10 +197,11 @@ fn each_node_is_given_what_the_configuration_file_says() {
         assert_eq!(out.status.code(), Some(3), "{}", text(&out));
         let asked = asked(&host);
         for node in ["near ", "also-near "] {
-            let line = asked.iter().find(|c| c.starts_with(node)).expect("asked");
-            assert!(line.contains(&format!("--metro-log-url={url}")), "{line}");
-            assert!(line.contains("--metro-log-allow=^let pass"), "{line}");
-            assert_eq!(line.matches("--metro-log-url").count(), 1, "{line}");
+            let sent = sent_to(&host, node.trim_end());
+            assert!(sent.contains(&format!("\"url\":\"{url}\"")), "{sent}");
+            assert!(sent.contains("\"allowlist\":[\"^let pass\"]"), "{sent}");
+            // a URL can hold a token, and the line is in two process lists
+            assert!(!asked.concat().contains("ws://"), "{node}: {asked:?}");
         }
     }
 }
@@ -243,5 +245,24 @@ fn a_source_in_the_configuration_file_is_refused_where_the_flag_is() {
             said.contains(".smix/config.yaml: `metroLog.uri` is not a key of it"),
             "{line:?}: {said}"
         );
+    }
+}
+
+/// A refusal before the first flow still answers for each of them.
+#[test]
+fn a_broken_configuration_file_answers_for_every_flow_with_json() {
+    let host = Host::new("metro-file-json");
+    let flows = [flow(&host), host.at("second.yaml")];
+    with_config(&host, "metroLog: { uri: x }\n");
+    let out = host.run(&["run", "--json", "--platform", "ios", &flows[0], &flows[1]]);
+    assert_eq!(out.status.code(), Some(USAGE), "{}", text(&out));
+    let said: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("an object a line"))
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    for (one, flow) in said.iter().zip(&flows) {
+        assert_eq!(one["flow"], flow.as_str(), "{one}");
+        assert_eq!(one["cause"], "flow", "{one}");
     }
 }

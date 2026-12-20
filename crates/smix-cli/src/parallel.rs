@@ -87,6 +87,7 @@ pub fn run_parallel(
     exe: &std::path::Path,
     shards: &[(String, Vec<String>)],
     passthrough: &[String],
+    (name, value): (String, std::ffi::OsString),
     json_lines: bool,
 ) -> u8 {
     let mut running = Vec::new();
@@ -98,7 +99,7 @@ pub fn run_parallel(
         let argv = child_argv(flows, udid, passthrough);
         eprintln!("smix run --parallel: sim {udid} ← {} flow(s)", flows.len());
         let mut command = std::process::Command::new(exe);
-        command.args(&argv);
+        command.args(&argv).env(&name, &value);
         if json_lines {
             command.stdout(std::process::Stdio::piped());
         }

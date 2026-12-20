@@ -32,6 +32,7 @@ fn args(flow: PathBuf, port: u16) -> FlowArgs {
         format: OutputFormat::Human,
         auto_activate: false,
         metro_log_url: None,
+        metro_log_allowlist: Vec::new(),
         app_log: false,
         log_files: Vec::new(),
         await_signal: None,

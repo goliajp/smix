@@ -20,7 +20,7 @@ pub(super) const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\
 pub(super) fn ssh(host: &Host, document: &str, exit: u8) {
     let printed = host.at("near.xml");
     std::fs::write(&printed, document).expect("write a node's document");
-    let calls = host.at("ssh-calls");
+    let (calls, input) = (host.at("ssh-calls"), host.at("ssh-input"));
     let bin = host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     executable(
@@ -32,7 +32,7 @@ pub(super) fn ssh(host: &Host, document: &str, exit: u8) {
              *'test -f'*) exit 0;;\n\
              lost*) exit 255;;\n\
              *--json*) echo 'asked for --json' >&2; exit 9;;\n\
-             *--junit) cat '{printed}'; exit {exit};;\n\
+             *--junit) cat > '{input}'-\"$3\"; cat '{printed}'; exit {exit};;\n\
              *) echo 'asked for no format' >&2; exit 9;;\n\
              esac\n"
         ),
@@ -48,6 +48,22 @@ pub(super) fn asked(host: &Host) -> Vec<String> {
         .filter(|call| !call.contains("test -f"))
         .map(str::to_string)
         .collect()
+}
+
+/// The values the node at `node` was sent on ssh's input, one a line.
+pub(super) fn sent_to(host: &Host, node: &str) -> String {
+    let input = std::fs::read_to_string(host.at(&format!("ssh-input-{node}")))
+        .expect("the node was asked to run its flows");
+    let value = |line: &str| -> String {
+        let bytes = line
+            .split('\\')
+            .skip(1)
+            .map(|o| u8::from_str_radix(o, 8).expect("three octal digits"))
+            .collect();
+        String::from_utf8(bytes).expect("what was sent is text")
+    };
+    let values: Vec<String> = input.lines().take_while(|l| *l != ".").map(value).collect();
+    values.join("\n")
 }
 
 fn run_on_nodes(host: &Host, roster: &str) -> std::process::Output {

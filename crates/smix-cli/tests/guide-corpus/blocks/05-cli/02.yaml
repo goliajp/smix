@@ -1,0 +1,13 @@
+nodes:
+  - name: studio
+    host: localhost
+    repo: /Users/me/workspace/smix
+    devices:
+      - { device: sim-smix-02, platform: ios }
+    runnerPort: 22097        # optional; forwarded as --runner-port
+  - name: mini
+    host: mini
+    repo: /Users/me/workspace/smix
+    devices:
+      - { device: sim-smix-001, platform: ios }
+      - { device: sim-smix-android-01, platform: android }

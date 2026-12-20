@@ -139,7 +139,8 @@ pub(crate) struct RunArgs {
     /// Prepend an implicit `expect.signal { regex, timeoutMs }`
     /// step at the START of the flow, blocking until the regex is
     /// observed in the metro log tail. Symmetric to
-    /// `--await-signal`. Requires `--metro-log-url` also set.
+    /// `--await-signal`. Needs a log source (`--metro-log-url`,
+    /// `metroLog.url`, `--log-file` or `--app-log`).
     /// Useful when a visual/perf gate prelaunches the app and must
     /// wait for a bootstrap-ready signal before the flow starts.
     #[arg(long = "gate-signal")]
@@ -159,10 +160,6 @@ pub(crate) struct RunArgs {
     /// `-` (also `stdin://`) for the lines piped into this command
     #[arg(long = "metro-log-url")]
     pub(crate) metro_log_url: Option<String>,
-    /// One pattern of the allowlist, as a run started by `smix run` is
-    /// given what that one read in its `.smix/config.yaml`
-    #[arg(long = "metro-log-allow", hide = true)]
-    pub(crate) metro_log_allow: Vec<String>,
     /// Signal sources for `expect: { signal }`: the app's log, log files
     #[command(flatten)]
     pub(crate) log_sources: log_sources::LogSources,

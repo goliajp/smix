@@ -113,6 +113,8 @@ fn every_stand_in_is_one_that_leaves_with_its_test() {
     }
     assert!(serving > 15, "{serving} stand-ins were found");
     let joined_by_their_tests = [
+        // writes into the log a run reads
+        ("a_log_piped_into_a_run_is_read.rs", (0, 1)),
         ("a_reader_that_left.rs", (0, 1)),
         ("an_emulator_adb_does_not_list.rs", (0, 1)),
         // the peer of the socket that holds a port

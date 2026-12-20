@@ -1050,6 +1050,23 @@ with both kinds, a `role: textField` selector now matches both and the first
 in tree order wins, and `assertNotVisible: {role: textField}` fails where only
 a multi-line field is shown. Pick the field with `id:` or `index:`.
 
+### A configuration file that cannot be read stops `smix run`
+
+`smix run` reads `metroLog` in `.smix/config.yaml`, which nothing read
+before. A file that is not YAML was taken as no file, its `switches` too,
+and the run went on without them. It is refused before the run now (exit
+2), also when nothing in it is about the Metro log:
+
+```
+error: smix run: <dir>/.smix/config.yaml: not valid YAML: <what the parser says, with the line>
+```
+
+So are an unknown key in `metroLog`, a value of another type and a pattern
+that does not compile, each by its name. `--metro-log-url -` is refused with
+`--parallel` and `--nodes`, and `file://` with `--nodes` (exit 2); the flag
+was dropped without a word there. With `--host`, `-` is refused when
+standard input is a file or a terminal. Pipe the new lines in.
+
 ### A fill names the field it types into
 
 In 26 a fill or clear could act on another field and still report success.

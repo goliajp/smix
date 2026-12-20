@@ -120,13 +120,13 @@ pub(crate) async fn run_nodes(
         passthrough.push("--debug-output".into());
         passthrough.push(federation::FED_ARTIFACT_DIR.into());
     }
-    let (flags, by_name) = env_flags(&env);
+    let (flags, mut by_name) = env_flags(&env);
+    by_name.push(metro.handed());
     passthrough.extend(flags);
     // what a node reads by name goes on ssh's standard input, not its line
     let sent = crate::values_ahead::Sent::of(by_name)
         .map_err(|why| said(Cause::Flow, format!("smix run --nodes --env: {why}")))?;
     passthrough.extend(log_sources.flags());
-    passthrough.extend(metro.flags());
     let passthrough: Vec<String> = passthrough
         .iter()
         .map(|t| federation::shell_quote(t))
@@ -276,7 +276,6 @@ pub(crate) async fn run_parallel(
     // each child reads its own device's app log, flow by flow, and
     // refuses a device it cannot read before it runs
     passthrough.extend(log_sources.flags());
-    passthrough.extend(metro.flags());
     // each child answers for its flows, one object a line, and this
     // process hands the lines on: it adds no object of its own
     let json = crate::outcome::json();
@@ -286,7 +285,7 @@ pub(crate) async fn run_parallel(
     }
     let exe = std::env::current_exe()
         .map_err(|e| CliError::host(format!("cannot find smix binary: {e}")))?;
-    let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
+    let code = parallel::run_parallel(&exe, &shards, &passthrough, metro.handed(), json);
     Ok(std::process::ExitCode::from(code))
 }
 

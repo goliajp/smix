@@ -2211,7 +2211,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `allowlist` the lines `expectLogClean` lets pass. An unknown key, a wrong
   type, a pattern that does not compile and a file that is not YAML are
   refused before the run (exit 2). `Rust API:` `FlowArgs` has
-  `metro_log_allowlist`.
+  `metro_log_allowlist`. A run started with `--host`, `--nodes` or
+  `--parallel` is handed what the file here says, never on a command line,
+  and reads no such file of its own.
 - **The fixture registry is named by its flag.** The guide and the failure of
   a `fixture:` step said `fixturesRegistry` in the configuration file, which
   nothing reads: it is `--fixture-registry <PATH>`.

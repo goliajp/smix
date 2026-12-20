@@ -88,11 +88,11 @@ pub(crate) enum SimAction {
         /// Wait up to this many milliseconds for room when the machine has none.
         #[arg(long = "wait-ms", default_value_t = 0)]
         wait_ms: u64,
+        // a password may begin with a dash, and a refusal would print it
         /// An Android emulator's lock-screen PIN (or a password of printable
         /// ASCII characters), entered with no window once it is up so that
         /// apps can start. `SMIX_UNLOCK_PIN` is the default, and keeps it out
         /// of this command's own line. Never written down.
-        // a password may begin with a dash, and a refusal would print it
         #[arg(long, allow_hyphen_values = true)]
         unlock_pin: Option<Unsaid>,
     },

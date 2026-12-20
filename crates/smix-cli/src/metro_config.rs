@@ -3,14 +3,18 @@
 //! `expectLogClean` lets pass.
 //!
 //! The block is read by the command that was typed. A run on another
-//! machine, or one of several, is given what was read here on its command
-//! line: the file is not there, or is another project's.
+//! machine, or one of several, is handed what was read here: the file is
+//! not there, or is another project's. It goes by name, in [`HANDED`],
+//! since a URL can hold a token and a command line is in the process list.
 
 use std::path::Path;
 
 const FILE: &str = ".smix/config.yaml";
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+/// Set by `smix run` for the runs it starts, and by nobody else.
+pub(crate) const HANDED: &str = "SMIX_RUN_METRO_LOG";
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MetroLog {
     pub(crate) url: Option<String>,
     pub(crate) allowlist: Vec<String>,
@@ -18,26 +22,41 @@ pub(crate) struct MetroLog {
 }
 
 impl MetroLog {
-    /// The flags, and the file of the project this command runs in for what
-    /// they leave out. `Err` is the sentence the command is refused with.
-    pub(crate) fn resolve(url: Option<String>, allowlist: Vec<String>) -> Result<Self, String> {
+    /// The flag, and for what it leaves out the file of the project this
+    /// command runs in. A run started by another is handed what that one
+    /// resolved and reads no file: the one it would find is the node's own
+    /// checkout's, or the home directory's over ssh. `Err` is the sentence
+    /// the command is refused with.
+    pub(crate) fn resolve(flag: Option<String>) -> Result<Self, String> {
+        let typed = Self {
+            url: flag,
+            ..Self::default()
+        };
+        if let Ok(text) = std::env::var(HANDED) {
+            let handed = serde_json::from_str(&text).map_err(|e| format!("{HANDED}: {e}"))?;
+            return Ok(typed.or(handed));
+        }
         let here = std::env::current_dir().ok();
         let root = here.and_then(|cwd| smix_capsule::runner::workspace_root(&cwd));
         let file = match root {
             Some(root) => read(&root.join(FILE))?,
             None => Self::default(),
         };
-        Ok(file.under(url, allowlist))
+        Ok(typed.or(file))
     }
 
-    fn under(self, url: Option<String>, allowlist: Vec<String>) -> Self {
+    fn or(self, next: Self) -> Self {
         Self {
-            from_file: url.is_none() && self.url.is_some(),
-            url: url.or(self.url),
-            allowlist: if allowlist.is_empty() {
-                self.allowlist
+            from_file: if self.url.is_some() {
+                self.from_file
             } else {
-                allowlist
+                next.from_file
+            },
+            url: self.url.or(next.url),
+            allowlist: if self.allowlist.is_empty() {
+                next.allowlist
+            } else {
+                self.allowlist
             },
         }
     }
@@ -51,12 +70,11 @@ impl MetroLog {
         }
     }
 
-    /// The flags that give another run the same.
-    pub(crate) fn flags(&self) -> Vec<String> {
-        let url = self.url.iter().map(|u| format!("--metro-log-url={u}"));
-        let allowed = self.allowlist.iter();
-        url.chain(allowed.map(|p| format!("--metro-log-allow={p}")))
-            .collect()
+    /// The variable that gives another run the same, also when that is
+    /// nothing: without it that run would look for a file of its own.
+    pub(crate) fn handed(&self) -> (String, std::ffi::OsString) {
+        let text = serde_json::to_string(self).expect("strings and a flag are JSON");
+        (HANDED.to_owned(), text.into())
     }
 }
 
@@ -89,6 +107,7 @@ fn of(text: &str) -> Result<MetroLog, String> {
                     format!("`metroLog.url` must be a string, not {}", kind(value))
                 })?;
                 out.url = Some(url.to_owned());
+                out.from_file = true;
             }
             "allowlist" => out.allowlist = patterns(value)?,
             other => {
@@ -145,21 +164,21 @@ mod tests {
         let text = "switches: { autoOcrFallback: true }\n\
                     metroLog:\n  url: ws://file/hot\n  allowlist: ['^noise', 'b c']\n";
         let file = of(text).unwrap();
-        let alone = file.clone().under(None, vec![]);
-        assert_eq!(alone.url.as_deref(), Some("ws://file/hot"));
-        assert_eq!(alone.named(), "metroLog.url of .smix/config.yaml");
-        assert_eq!(
-            alone.flags(),
-            [
-                "--metro-log-url=ws://file/hot",
-                "--metro-log-allow=^noise",
-                "--metro-log-allow=b c"
-            ]
-        );
-        let flagged = file.under(Some("-".into()), vec!["x".into()]);
-        assert_eq!(flagged.url.as_deref(), Some("-"));
-        assert_eq!(flagged.allowlist, ["x"]);
-        assert_eq!(flagged.named(), "--metro-log-url");
+        assert_eq!(file.url.as_deref(), Some("ws://file/hot"));
+        assert_eq!(file.allowlist, ["^noise", "b c"]);
+        assert_eq!(file.named(), "metroLog.url of .smix/config.yaml");
+        let typed = MetroLog {
+            url: Some("-".into()),
+            ..MetroLog::default()
+        };
+        let both = typed.or(file.clone());
+        assert_eq!(both.url.as_deref(), Some("-"));
+        assert_eq!(both.allowlist, ["^noise", "b c"]);
+        assert_eq!(both.named(), "--metro-log-url");
+        // a run handed this says the same of where it stands
+        let (_, text) = file.handed();
+        let there: MetroLog = serde_json::from_str(text.to_str().unwrap()).unwrap();
+        assert_eq!(there, file);
         for none in ["", "switches: {}\n", "# nothing\n"] {
             assert_eq!(of(none).unwrap(), MetroLog::default(), "{none:?}");
         }

@@ -313,6 +313,8 @@ fn a_simulator_command_leaves_the_caller_s_input_alone() {
     let lines = [
         &["sim", "boot", "--device", SIMULATOR][..],
         &["sim", "openurl", "--device", SIMULATOR, "x://y"],
+        &["sim", "log", "--device", SIMULATOR],
+        &["sim", "orientation", "--device", SIMULATOR],
     ];
     for line in lines {
         let mut run = s
@@ -377,8 +379,10 @@ fn over_there(tag: &str, line: impl Fn(&Stage, &str) -> Command) {
     let bin = s.host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     let home = s.host.dir.path().join("far-home");
-    // a project of its own, with no configuration file
-    std::fs::create_dir_all(home.join(".smix")).expect("the temp dir is writable");
+    // a project of its own, whose file is not this run's
+    let theirs = home.join(".smix");
+    std::fs::create_dir_all(&theirs).expect("the temp dir is writable");
+    std::fs::write(theirs.join("config.yaml"), "metroLog: { uri: theirs }\n").expect("write");
     // what is asked of the other machine, done by a shell of this one in a
     // home of its own
     executable(
