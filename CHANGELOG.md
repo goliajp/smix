@@ -2205,12 +2205,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the text before the caret, and a tap on a long field leaves the caret where
   it lands. The text after the caret stayed: earlier 27.0 builds then refused
   the fill or clear with `field_not_empty` after the text before the caret was
-  already deleted. When the field still holds text half a second after the
-  first clear and reads shorter than before it, the second clear now sends
-  forward delete keys after its backward ones, as many of each as the field
-  still holds plus four; the forward keys go out only when the field is read
-  again after the backward ones and the focus is still in the field that was
-  cleared. 26.16.0 read the field's length once (or used the length it
+  already deleted. When the fill or clear tapped a point (words read off the
+  screen, an anchored place, a point, or the centre of the field it names),
+  and the field still holds text half a second after a clear and reads
+  shorter than before that clear, the runner now taps again at the same place
+  in the field, placed in the frame the field has at that read, and then
+  sends as many backward delete keys as the field still holds plus four. The
+  tap goes only while the focus is still in the field that was cleared and
+  only inside its frame, and it repeats while each clear leaves the field
+  shorter, until `clearBoundMs` has passed since the first clear. A field the
+  first clear empties gets the same keys as before; a fill or clear that
+  tapped no point is cleared once more with backward delete keys only, as
+  before. The `fill-clear-end` line of the runner log counts these taps as
+  `retaps=`. 26.16.0 read the field's length once (or used the length it
   had counted from earlier fills), sent that many backward delete keys plus
   four, and typed without reading the field back: on such a field it could
   leave the text after the caret, type the new text in front of it, and answer

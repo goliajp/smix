@@ -1186,16 +1186,20 @@ the same text and answer `ok: true` too. Earlier 27.0 builds read the field afte
 clear and failed the step with `field_not_empty`, with the text before the
 caret already deleted and nothing typed.
 
-In 27.0 the runner reads the field again after the first clear. When it is
-still the field that was cleared and still holds the focus, still holds text
-half a second later, and is shorter than before the clear, the second clear
-sends backward and then forward delete keys, as many of each as the field
-still holds plus four, and the field ends empty. Before the forward keys
-it reads the focus again; when the backward keys moved it out of that field,
-no forward key is sent and the clear ends with the answer it gives when the
-focus has left the field. A field the first clear
-empties gets the same keys as in 26. A field the first clear did not shorten
-is cleared once more with backward delete keys only.
+In 27.0 the runner reads the field again after the first clear. When the
+step tapped a point (words read off the screen, an anchored place, a point,
+or the centre of the field it names), and the field is still the one that
+was cleared and still holds the focus, still holds text half a second later,
+and is shorter than before the clear, the runner taps again at the same
+place in the field, placed where the field is at that moment, and sends as
+many backward delete keys as the field still holds plus four. The rest of
+the text starts where the field starts after the first clear, so that tap
+puts the caret further back in it, mostly at its end. The tap goes only
+inside the field's frame, and it repeats while each clear leaves the field
+shorter, until `clearBoundMs` has passed since the first clear. A field the
+first clear empties gets the same keys as in 26. A field the first clear did
+not shorten, and a step that tapped no point, is cleared once more with
+backward delete keys only.
 
 ### Rust and binding calls return readings
 

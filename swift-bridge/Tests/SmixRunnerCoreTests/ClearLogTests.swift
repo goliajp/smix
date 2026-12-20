@@ -43,7 +43,7 @@ final class ClearLogTests: XCTestCase {
       "smix-runner: fill-clear-read req=7 n=2 ms=610 present=true type=textField same=true value=missing decision=lookAgain",
       "smix-runner: fill-clear-read req=7 n=3 ms=720 present=true type=textField same=false value=not-a-string decision=lookAgain",
       "smix-runner: fill-clear-read req=7 n=4 ms=2010 present=false type=- same=false value=missing decision=residue",
-      "smix-runner: fill-clear-end req=7 route=clear reads=4 clears=2 first=text result=not-read forward=false",
+      "smix-runner: fill-clear-end req=7 route=clear reads=4 clears=2 first=text result=not-read retaps=0",
     ])
     XCTAssertFalse(lines.joined().contains("zq-marker"))
     a.clears = nil
@@ -59,7 +59,7 @@ final class ClearLogTests: XCTestCase {
     let lines = FillSequence.logLines(a, route: .fill, request: 1)
     XCTAssertEqual(lines.filter { $0.contains("fill-clear-read") }.count, 3)
     XCTAssertEqual(a.clearReads.map(\.ms), [0, 100, 200])
-    XCTAssertEqual(lines.last, "smix-runner: fill-clear-end req=1 route=fill reads=3 clears=1 first=text result=empty-pair forward=false")
+    XCTAssertEqual(lines.last, "smix-runner: fill-clear-end req=1 route=fill reads=3 clears=1 first=text result=empty-pair retaps=0")
   }
 
   private func end(_ held: String, _ set: (FillStandIn) -> Void = { _ in }) async -> String {
@@ -90,15 +90,15 @@ final class ClearLogTests: XCTestCase {
       await end("zq") { s in s.readOverride = { $0 == 0 ? nil : .absent } },
     ]
     XCTAssertEqual(ends, [
-      "1 first=text result=empty-pair forward=false",
-      "1 first=text result=empty-string forward=false",
-      "0 first=empty result=empty-string forward=false",
-      "1 first=no-string result=blind forward=false",
-      "1 first=absent result=blind forward=false",
-      "0 first=text result=sendFailed forward=false",
-      "1 first=text result=empty-placeholder forward=false",
-      "2 first=text result=residue forward=false",
-      "1 first=text result=not-read forward=false",
+      "1 first=text result=empty-pair retaps=0",
+      "1 first=text result=empty-string retaps=0",
+      "0 first=empty result=empty-string retaps=0",
+      "1 first=no-string result=blind retaps=0",
+      "1 first=absent result=blind retaps=0",
+      "0 first=text result=sendFailed retaps=0",
+      "1 first=text result=empty-placeholder retaps=0",
+      "2 first=text result=residue retaps=0",
+      "1 first=text result=not-read retaps=0",
     ])
   }
 }

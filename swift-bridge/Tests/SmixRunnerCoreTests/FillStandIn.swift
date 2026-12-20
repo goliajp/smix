@@ -16,9 +16,12 @@ final class FillStandIn {
   var frame: [Double] = [0, 100, 300, 40]
   /// what a delete run leaves of the field's text
   var deleteTakes: (String, Int) -> String = { text, n in String(text.dropLast(n)) }
-  /// characters after the caret; a backward run takes only what is before
-  /// them and a forward run only them
+  /// characters after the caret; a delete run takes only what is before them
   var afterCaret = 0
+  /// the app's frame
+  var appFrame: [Double] = [0, 0, 400, 800]
+  /// the characters after the caret that the nth tap (from 1) leaves
+  var tapLeaves: (Int) -> Int = { _ in 0 }
   var deletesFail = false
   var textFails = false
   /// the delete run, counted from 1, from which deletes take
@@ -40,6 +43,10 @@ final class FillStandIn {
   var reads = 0
   var looks = 0
   var deleteRuns = 0
+  var appFrameReads = 0
+  /// when each tap and each delete run came
+  var tapTimes: [TimeInterval] = []
+  var deleteTimes: [TimeInterval] = []
   var textSends = 0
   var sleeps = 0
   var slept: TimeInterval = 0
@@ -106,8 +113,18 @@ final class FillStandIn {
         return self.lookScript(self.looks)
           ?? FocusInTarget.Look(seen: .inTarget, read: self.fieldRead, readByQuery: true)
       },
-      sendDeletes: { n, key in
-        self.log.append(key == .forward ? "forward(\(n))" : "deletes(\(n))")
+      appFrame: {
+        self.appFrameReads += 1
+        return self.appFrame
+      },
+      tap: { p in
+        self.log.append("tap(\(p.map { String(format: "%.2f", $0) }.joined(separator: ",")))")
+        self.tapTimes.append(self.t)
+        self.afterCaret = min(self.value.count, self.tapLeaves(self.tapTimes.count))
+      },
+      sendDeletes: { n in
+        self.log.append("deletes(\(n))")
+        self.deleteTimes.append(self.t)
         if self.deleteRuns == 0 {
           self.readsBeforeFirstDelete = self.reads
           self.sleepsBeforeFirstDelete = self.sleeps
@@ -119,12 +136,7 @@ final class FillStandIn {
           self.other = String(other.dropLast(n))
         } else if self.deleteRuns >= self.deletesTakeFrom {
           let tail = String(self.value.suffix(self.afterCaret))
-          if key == .forward {
-            self.afterCaret = max(0, self.afterCaret - n)
-            self.value = String(self.value.dropLast(tail.count)) + tail.dropFirst(n)
-          } else {
-            self.value = self.deleteTakes(String(self.value.dropLast(tail.count)), n) + tail
-          }
+          self.value = self.deleteTakes(String(self.value.dropLast(tail.count)), n) + tail
         }
       },
       sendText: { text in

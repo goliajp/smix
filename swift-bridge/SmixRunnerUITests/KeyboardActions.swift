@@ -93,10 +93,9 @@ private func smixActivated(
       Data("smix-runner: \(span) matched field not read: \(error.localizedDescription)\n".utf8))
     return .notRead(error.localizedDescription)
   }
-  let rect = { (f: CGRect) in [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init) }
   let activated = FillTargetPolicy.Activated(
-    identifier: snap.identifier, label: snap.label, frame: rect(snap.frame),
-    appFrame: rect(smixAppFrame(app)))
+    identifier: snap.identifier, label: snap.label, frame: smixRect(snap.frame),
+    appFrame: smixRect(smixAppFrame(app)))
   if !element.hasFocus { smixActivate(element) }
   return place(activated)
 }
@@ -274,10 +273,12 @@ func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence
   FillSequence.Steps(
     read: { smixReadFocusedField(app) },
     look: { tapped in await smixLookForFocus(app, tapped) },
-    sendDeletes: { count, way in
-      let key = way == .forward ? XCUIKeyboardKey.forwardDelete : XCUIKeyboardKey.delete
-      try await DaemonKeyboard.shared.sendString(String(repeating: key.rawValue, count: count), typingFrequency: 200)
-    },
+    appFrame: { smixGuarded("fill-app-frame") { smixRect(smixAppFrame(app)) } ?? [] },
+    tap: { p in _ = await smixTapAtCoordinate(
+      on: app, nx: p[0], ny: p[1], times: 1, intervalMs: 0, holdMs: TouchTimeline.defaultHoldMs,
+      doubleTap: false, aimedAt: nil, entryMs: Date().timeIntervalSince1970 * 1000) },
+    sendDeletes: { n in try await DaemonKeyboard.shared.sendString(
+      String(repeating: XCUIKeyboardKey.delete.rawValue, count: n), typingFrequency: 200) },
     sendText: { text in
       try await DaemonKeyboard.shared.sendString(text, typingFrequency: typingFrequency)
     },
@@ -285,15 +286,17 @@ func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence
     now: { ProcessInfo.processInfo.systemUptime })
 }
 
+/// `[x, y, width, height]`
+private func smixRect(_ f: CGRect) -> [Double] { [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init) }
+
 private func smixNotAString(_ value: Any?) -> Bool { value != nil && !(value is String) }
 
 /// The attributes of a snapshot node, by its public properties.
 func smixRawField(_ snap: XCUIElementSnapshot) -> TextLanded.RawField {
-  let f = snap.frame
   let value = snap.value
   return TextLanded.RawField(
     typeNumber: snap.elementType.rawValue, identifier: snap.identifier, label: snap.label,
-    frame: [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init),
+    frame: smixRect(snap.frame),
     value: value as? String, placeholder: snap.placeholderValue,
     valueNotString: smixNotAString(value))
 }
@@ -323,10 +326,7 @@ let smixSnapshotReader = FocusInTarget.Reader(
   identifier: { ($0 as? XCUIElementSnapshot)?.identifier ?? "" },
   label: { ($0 as? XCUIElementSnapshot)?.label ?? "" },
   typeNumber: { ($0 as? XCUIElementSnapshot)?.elementType.rawValue ?? 1 },
-  frame: { node in
-    guard let f = (node as? XCUIElementSnapshot)?.frame else { return [0, 0, 0, 0] }
-    return [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init)
-  },
+  frame: { node in (node as? XCUIElementSnapshot).map { smixRect($0.frame) } ?? [0, 0, 0, 0] },
   children: { (($0 as? NSObject)?.value(forKey: "children") as? [AnyObject]) ?? [] },
   value: { ($0 as? XCUIElementSnapshot)?.value as? String },
   placeholder: { ($0 as? XCUIElementSnapshot)?.placeholderValue },
@@ -356,10 +356,7 @@ func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) as
         return snapshot
       })
     look = smixGuarded("fill-focus-look") {
-      let at = tapped.point.flatMap { p -> [Double]? in
-        let f = smixAppFrame(app)
-        return FocusInTarget.place(p, in: [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init))
-      }
+      let at = tapped.point.flatMap { FocusInTarget.place($0, in: smixRect(smixAppFrame(app))) }
       return FocusInTarget.lookByQuery(tapped: tapped, at: at, queries, smixSnapshotReader)
     } ?? FocusInTarget.notMade(.guardCaught)
     // the walk of the snapshot is the last thing a look does

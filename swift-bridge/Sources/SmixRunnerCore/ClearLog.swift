@@ -62,7 +62,7 @@ extension FillSequence {
     return reads + [
       "smix-runner: fill-clear-end req=\(request) route=\(route.word) reads=\(a.clearReads.count) "
         + "clears=\(clears) first=\(first.rawValue) result=\(result.rawValue) "
-        + "forward=\(a.forwardSent)"
+        + "retaps=\(a.retaps)"
     ]
   }
 }
@@ -87,6 +87,7 @@ extension FillSequence.ClearStep {
     switch self {
     case .empty: return "empty"
     case .clearAgain: return "clearAgain"
+    case .tapAgain: return "tapAgain"
     case .lookAgain: return "lookAgain"
     case .residue: return "residue"
     }

@@ -37,6 +37,7 @@ final class FillSequenceTests: XCTestCase {
       switch got {
       case .empty: word = "empty"
       case .clearAgain(let n): word = "clearAgain(\(n))"
+      case .tapAgain(_, let n): word = "tapAgain(\(n))"
       case .lookAgain: word = "lookAgain"
       case .residue: word = "residue"
       }

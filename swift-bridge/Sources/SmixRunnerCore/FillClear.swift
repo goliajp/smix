@@ -1,24 +1,40 @@
 import Foundation
 
 extension FillSequence {
-  public enum ClearStep: Equatable, Sendable { case empty, clearAgain(deletes: Int), lookAgain, residue }
+  public enum ClearStep: Equatable, Sendable {
+    case empty, clearAgain(deletes: Int), lookAgain, residue
+    /// tap `at`, normalised to the app's frame as `/tap-at-norm-coord` takes
+    /// it, then send `deletes` backward delete keys
+    case tapAgain(at: [Double], deletes: Int)
+  }
 
-  /// Which way a delete key takes: `backward` the character before the
-  /// caret, `forward` the one after it.
-  public enum DeleteKey: Equatable, Sendable { case backward, forward }
+  /// How long after a delete run the field is read for the next one. A
+  /// re-tap therefore comes at least this long after the tap before it,
+  /// longer than the double-tap interval (about 0.35 s), so no separate wait
+  /// keeps the two taps apart; a pair taken as a double tap would select a
+  /// word, and the delete after it takes the word, which counts as progress.
+  public static let nextRunAfter: TimeInterval = 0.5
 
-  /// The runs of the second clear, each `deletes` keys long. A backward run
-  /// takes only what stands before the caret, and the tap puts the caret where
-  /// it lands: a field the first run made shorter but left holding text had
-  /// its caret inside the text, and the rest stands after it, so a forward run
-  /// follows. The backward run stays first for a rest before the caret: a first
-  /// run whose keys were partly lost, or a character one key does not take
-  /// whole. A field the first run left as long as it was gets the backward run
-  /// alone.
-  public static func secondRuns(firstLength: Int, lastLength: Int, deletes: Int)
-    -> [(count: Int, key: DeleteKey)]
-  {
-    lastLength < firstLength ? [(deletes, .backward), (deletes, .forward)] : [(deletes, .backward)]
+  /// Where a clear taps again before its next backward run; nil: it does
+  /// not. Backward delete keys take only the text before the caret, and a
+  /// fill that tapped a place in the field put the caret where the tap
+  /// landed, often inside the text. What a run leaves is the text that stood
+  /// after the caret, now at the start of the field, so the place tapped
+  /// before lies further on in it: a tap there puts the caret back after
+  /// some or all of the rest. `ownTap` is that place in the field's frame
+  /// (0...1 each way) as it was at the tap; the point is that place in the
+  /// frame the field has now, and only inside it. Only after a run that
+  /// made the field shorter (`lengthBefore` is its length before the run),
+  /// by length alone, which is all a secure field gives.
+  public static func retapAt(
+    ownTap: [Double]?, last: String?, sameField: Bool, lengthBefore: Int, frame: [Double],
+    sinceRun: TimeInterval
+  ) -> [Double]? {
+    guard let ownTap, sameField, let last, !last.isEmpty, last.count < lengthBefore,
+      sinceRun >= nextRunAfter, let at = FocusInTarget.place(ownTap, in: frame),
+      FocusInTarget.holds(frame, at)
+    else { return nil }
+    return at
   }
 
   /// One read of the clear's poll; the first branch that holds wins.
@@ -31,21 +47,69 @@ extension FillSequence {
     if sameField && noStringTwice { return .empty }
     if sameField, let last, last.isEmpty || last == placeholder { return .empty }
     if sinceFirst >= bound { return .residue }
-    if sameField, let last, clearsSent == 1 && sinceFirst >= 0.5 {
+    if sameField, let last, clearsSent == 1 && sinceFirst >= nextRunAfter {
       return .clearAgain(deletes: last.count + 4)
     }
     return .lookAgain
   }
 
+  /// The point a fill tapped, normalised to the app's frame, and the frame of
+  /// the field that held the focus at the look after it.
+  struct OwnTap {
+    var point: [Double]
+    var fieldFrame: [Double]
+
+    /// The point in the field's frame (0...1 each way inside it), placed in
+    /// `appFrame` as a tap places it; nil for a frame of no size.
+    func inField(_ appFrame: [Double]) -> [Double]? {
+      FocusInTarget.place(point, in: appFrame).flatMap { FocusInTarget.normalised($0, in: fieldFrame) }
+    }
+  }
+
+  /// When a clear taps again: the request's own tap, when the last delete run
+  /// ended and how long the field was before it.
+  struct Retap {
+    let own: OwnTap?
+    var runEnded: TimeInterval
+    var lengthBefore: Int
+    /// read at the first read that may tap again, and not otherwise
+    var appFrame: [Double]?
+
+    init(own: OwnTap?, runEnded: TimeInterval, lengthBefore: Int) {
+      (self.own, self.runEnded, self.lengthBefore) = (own, runEnded, lengthBefore)
+    }
+
+    /// `decided`, or a tap again in its place when it would send another run
+    /// or look again and `retapAt` gives a point.
+    mutating func step(
+      _ decided: ClearStep, _ r: TextLanded.Read, sameField: Bool, at: TimeInterval, _ s: Steps
+    ) async -> ClearStep {
+      guard decided == .lookAgain || decided.isClearAgain, let own, let rest = r.raw?.count,
+        rest < lengthBefore, at - runEnded >= nextRunAfter
+      else { return decided }
+      if appFrame == nil { appFrame = await s.appFrame() }
+      let app = appFrame ?? []
+      guard
+        let point = retapAt(
+          ownTap: own.inField(app), last: r.raw, sameField: sameField, lengthBefore: lengthBefore,
+          frame: r.frame, sinceRun: at - runEnded),
+        let n = FocusInTarget.normalised(point, in: app)
+      else { return decided }
+      return .tapAgain(at: n, deletes: rest + 4)
+    }
+  }
+
   /// Step 3. true: the field was read empty, or gave no String twice after its
   /// text was deleted; false: it could not be read and four deletes were sent
-  /// blind; nil: the answer is in `a`, type nothing.
+  /// blind; nil: the answer is in `a`, type nothing. `ownTap`: nil when this
+  /// request tapped no point.
   static func clearStep(
-    _ ask: Ask, _ s: Steps, _ first: TextLanded.Read, _ a: inout Answer, notReadEmpty: Bool
+    _ ask: Ask, _ s: Steps, _ first: TextLanded.Read, ownTap: OwnTap?, _ a: inout Answer,
+    notReadEmpty: Bool
   ) async -> Bool? {
     a.firstForm = FirstForm(first)
     guard first.present, let raw = first.raw else {
-      guard await sent({ try await s.sendDeletes(4, .backward) }, &a) else { return nil }
+      guard await sent({ try await s.sendDeletes(4) }, &a) else { return nil }
       a.clears = 1
       a.clearResult = .blind
       return false
@@ -55,19 +119,22 @@ extension FillSequence {
       a.clearResult = .emptyString
       return true
     }
-    guard await sent({ try await s.sendDeletes(raw.count + 4, .backward) }, &a) else { return nil }
+    guard await sent({ try await s.sendDeletes(raw.count + 4) }, &a) else { return nil }
     var (clearsSent, previousGaveNone) = (1, false)
     a.clears = clearsSent
     let firstClearEnded = s.now()
+    var again = Retap(own: ownTap, runEnded: firstClearEnded, lengthBefore: raw.count)
     while true {
       let r = await s.read()
-      let sinceFirst = s.now() - firstClearEnded
+      let at = s.now()
+      let sinceFirst = at - firstClearEnded
       let sameField = TextLanded.sameForClear(first, r)
       let gaveNone = sameField && r.givesNoString
-      let step = clearDecide(
+      let decided = clearDecide(
         last: r.raw, placeholder: r.placeholder, sameField: sameField,
         noStringTwice: gaveNone && previousGaveNone, clearsSent: clearsSent,
         sinceFirst: sinceFirst, bound: ask.clearBound)
+      let step = await again.step(decided, r, sameField: sameField, at: at, s)
       previousGaveNone = gaveNone
       let read = ClearRead(r, same: sameField, sinceFirst: sinceFirst, decision: step)
       a.clearReads.append(read)
@@ -79,23 +146,15 @@ extension FillSequence {
       case .residue:
         remained(r, sameField: sameField, &a, notReadEmpty: notReadEmpty)
         return nil
-      case .clearAgain(let deletes):
-        let runs = secondRuns(firstLength: raw.count, lastLength: r.raw?.count ?? raw.count, deletes: deletes)
-        for run in runs {
-          // the backward run can move the focus: forward keys go only into the cleared field
-          if run.key == .forward {
-            let now = await s.read()
-            guard TextLanded.sameForClear(first, now) else {
-              a.clears = 2
-              remained(now, sameField: false, &a, notReadEmpty: notReadEmpty)
-              return nil
-            }
-          }
-          guard await sent({ try await s.sendDeletes(run.count, run.key) }, &a) else { return nil }
+      case .clearAgain(let deletes), .tapAgain(_, let deletes):
+        if case .tapAgain(let point, _) = step {
+          await s.tap(point)
+          a.retaps += 1
         }
-        a.forwardSent = runs.contains { $0.key == .forward }
-        clearsSent = 2
+        guard await sent({ try await s.sendDeletes(deletes) }, &a) else { return nil }
+        clearsSent += 1
         a.clears = clearsSent
+        (again.runEnded, again.lengthBefore) = (s.now(), r.raw?.count ?? again.lengthBefore)
         await s.sleep(ask.readInterval)
       case .lookAgain:
         await s.sleep(ask.readInterval)
@@ -125,5 +184,12 @@ extension FillSequence {
       a.clearResult = .sendFailed
       return false
     }
+  }
+}
+
+extension FillSequence.ClearStep {
+  var isClearAgain: Bool {
+    if case .clearAgain = self { return true }
+    return false
   }
 }

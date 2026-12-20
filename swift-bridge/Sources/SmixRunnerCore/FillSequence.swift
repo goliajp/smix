@@ -10,19 +10,27 @@ public enum FillSequence {
     /// One look at the app: where the focus is relative to `tapped`, and the
     /// read of the focused element. Called only for a request that carries `tapped`.
     public var look: (FocusInTarget.Tapped) async -> FocusInTarget.Look
-    public var sendDeletes: (Int, DeleteKey) async throws -> Void
+    /// the app's frame, `[x, y, width, height]` in the space the reads' frames are in
+    public var appFrame: () async -> [Double]
+    /// one tap at a point normalised to the app's frame, as `/tap-at-norm-coord` takes it
+    public var tap: ([Double]) async -> Void
+    /// backward delete keys
+    public var sendDeletes: (Int) async throws -> Void
     public var sendText: (String) async throws -> Void
     public var sleep: (TimeInterval) async -> Void
     public var now: () -> TimeInterval
     public init(
       read: @escaping () async -> TextLanded.Read,
       look: @escaping (FocusInTarget.Tapped) async -> FocusInTarget.Look,
-      sendDeletes: @escaping (Int, DeleteKey) async throws -> Void,
+      appFrame: @escaping () async -> [Double], tap: @escaping ([Double]) async -> Void,
+      sendDeletes: @escaping (Int) async throws -> Void,
       sendText: @escaping (String) async throws -> Void,
       sleep: @escaping (TimeInterval) async -> Void, now: @escaping () -> TimeInterval
     ) {
       self.read = read
       self.look = look
+      self.appFrame = appFrame
+      self.tap = tap
       self.sendDeletes = sendDeletes
       self.sendText = sendText
       self.sleep = sleep
@@ -65,14 +73,16 @@ public enum FillSequence {
   public static func fill(_ ask: Ask, _ s: Steps) async -> Answer {
     var a = Answer(ask)
     let first: TextLanded.Read
+    let ownTap: OwnTap?
     switch await begin(ask, s, &a) {
     case .stop: return a
     case .forced: return await forced(ask, s, deletes: ask.clearFirst, text: true, a)
-    case .go(let read): first = read
+    case .go(let read, let tap): (first, ownTap) = (read, tap)
     }
     var emptied = false
     if ask.clearFirst {
-      guard let done = await clearStep(ask, s, first, &a, notReadEmpty: true) else { return a }
+      guard let done = await clearStep(ask, s, first, ownTap: ownTap, &a, notReadEmpty: true)
+      else { return a }
       emptied = done
     }
     do { try await s.sendText(ask.text) } catch {
@@ -94,12 +104,14 @@ public enum FillSequence {
     var a = Answer(ask)
     a.typedLength = nil
     let first: TextLanded.Read
+    let ownTap: OwnTap?
     switch await begin(ask, s, &a) {
     case .stop: return a
     case .forced: return await forced(ask, s, deletes: true, text: false, a)
-    case .go(let read): first = read
+    case .go(let read, let tap): (first, ownTap) = (read, tap)
     }
-    guard let emptied = await clearStep(ask, s, first, &a, notReadEmpty: false) else { return a }
+    guard let emptied = await clearStep(ask, s, first, ownTap: ownTap, &a, notReadEmpty: false)
+    else { return a }
     if emptied {
       a.kind = .cleared
       a.heldLength = 0
@@ -110,8 +122,9 @@ public enum FillSequence {
   }
 
   private enum Began {
-    /// the read before the keys
-    case go(TextLanded.Read)
+    /// the read before the keys, and the point this request tapped: nil
+    /// without one
+    case go(TextLanded.Read, ownTap: OwnTap?)
     /// the answer is written; nothing is sent
     case stop
     /// key events asked for and the one look did not see the focus in the target
@@ -123,7 +136,7 @@ public enum FillSequence {
   /// look waits until `focusBound` and is then refused, unless key events
   /// were asked for, which take one look and go on whatever it says.
   private static func begin(_ ask: Ask, _ s: Steps, _ a: inout Answer) async -> Began {
-    guard let tapped = ask.tapped else { return .go(took(await s.read(), &a)) }
+    guard let tapped = ask.tapped else { return .go(took(await s.read(), &a), ownTap: nil) }
     let began = s.now()
     while true {
       let lookBegan = s.now()
@@ -131,7 +144,8 @@ public enum FillSequence {
       a.focusJudged = l.seen.word
       a.lookNotMade = l.notMade
       switch l.seen {
-      case .inTarget, .inBox: return .go(took(l.read, &a))
+      case .inTarget, .inBox:
+        return .go(took(l.read, &a), ownTap: tapped.point.map { OwnTap(point: $0, fieldFrame: l.read.frame) })
       case .elsewhere, .tappedNotSeen, .noFocusSeen: break
       }
       if ask.keyEvents {
@@ -163,7 +177,7 @@ public enum FillSequence {
   {
     var a = start
     if deletes {
-      guard await sent({ try await s.sendDeletes(4, .backward) }, &a) else { return a }
+      guard await sent({ try await s.sendDeletes(4) }, &a) else { return a }
       a.clears = 1
     }
     if text {

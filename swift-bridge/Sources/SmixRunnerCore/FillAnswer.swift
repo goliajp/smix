@@ -30,8 +30,8 @@ extension FillSequence {
     public var firstForm: FirstForm?
     public var clearResult: ClearResult?
     public var clearReads: [ClearRead] = []
-    /// the second clear sent a forward run after its backward one
-    public var forwardSent = false
+    /// taps a clear sent again at the place the request tapped, before a backward run
+    public var retaps = 0
     public var focusJudged: String?
     /// why the last look could not be made; nil when it was
     public var lookNotMade: FocusInTarget.LookNotMade?
