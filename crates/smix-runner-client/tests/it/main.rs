@@ -8,6 +8,7 @@ mod a_runner_error_is_read_to_the_end;
 mod a_runner_names_its_own_device;
 mod a_runner_that_answered_health_answered;
 mod a_slow_route_is_waited_for;
+mod a_tap_says_how_long_to_look;
 mod a_tapped_field_is_named_to_the_runner;
 mod a_tree_that_says_where_it_came_from;
 mod a_wait_that_is_told_not_asked;

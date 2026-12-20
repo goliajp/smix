@@ -59,7 +59,10 @@ use thiserror::Error;
 
 pub mod bring_up;
 mod tap;
-pub use tap::{DrawnElement, HitChainEntry, PressResult, TapAtCoordResult, TreeReader};
+pub use tap::{
+    BroughtIntoView, DrawnElement, HitChainEntry, PressResult, TapAtCoordResult, TapByIdAnswer,
+    TreeReader,
+};
 mod diagnostic;
 mod popups;
 mod read_outcome;

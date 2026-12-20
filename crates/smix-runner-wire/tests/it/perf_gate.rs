@@ -103,6 +103,7 @@ fn perf_gate_tap_request_encode_under_2us() {
             modifiers: Modifiers::default(),
         },
         mode: TapMode::Resolve,
+        look_bound_ms: None,
     };
     let ns = measure_ns(
         || {
