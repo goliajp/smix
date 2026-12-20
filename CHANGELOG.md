@@ -184,9 +184,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   3 s, in place of a fixed 0.2 s wait, and answers `{ok, orientation,
   read}`. A step whose device reported another orientation fails, naming
   it, with cause `device`; it read nothing and passed in 26. `smix sim
-  orientation` answers such a turn as a read that did not match: exit 0,
-  `verified: false`, the reported orientation in `after.orientation`
-  (a result that passes prints no cause). The read is of the device's
+  orientation` answers such a turn by its last two reads: the same other
+  orientation at both fails it, exit 1, with the orientation in `read`;
+  reads still changing, or a single read, are `verified: false`, exit 0,
+  with the orientation last reported in `after.orientation`. The read is of the device's
   orientation, not the app's layout, so an app that only lays out portrait
   still passes. Wire: `orientation` and `read` are new on the iOS answer;
   the host reads `read` as optional, and an older runner's answer reads as
@@ -220,7 +221,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   came to: `matched`, `differs` or `unread`. A `differs` exits 1 with
   `ok: false`, the `cause` of whoever answered otherwise and the value
   read in `read`; without `--json` the command prints `error: <why>` on
-  stderr. An `unread` exits 0 with `verified: false`. A switch that
+  stderr. An `unread` exits 0 with `verified: false`. Against 26: the
+  commands that already failed on a disagreement (`sim settings`, `sim
+  accessibility`, `sim locale`, `sim permission`, `sim lock`, `sim wake`,
+  `sim stay-awake`, `sim navigation`, `sim split`, `sim posture`, `sim
+  orientation` on Android or a foldable, `window-size`) still exit 1 when
+  the value is read otherwise, and now exit 0 where nothing could be
+  judged; the commands that read their change back for the first time in
+  27 (listed under Changed) exit 1 when it reads otherwise, where 26
+  exited 0 without reading. A switch that
   accepts a difference (`SMIX_TAP_HIT_MISMATCH=warn`) keeps the result
   `ok: true`, names itself in `allowedBy` and keeps `read`. `sim
   settings`, `sim accessibility`, `sim locale` and the default settings
@@ -1468,12 +1477,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
     not verified); `swipe`, `pinch`, `rotate-crown`, `drag`, `hover` and
     every key but `back` say `verified: false` and why nothing can be
     read. A command addressed by runner port alone names the device whose
-    runner this machine recorded on that port. A change read back as
-    another value fails the command, exit 1, as in 26; a change whose
-    read-back could not be judged is `ok: true` with `verified: false` and
-    exits 0.
-  - **The `sim` commands that change a device print the same result, and a
-    change that does not read as asked no longer fails.** `sim boot`,
+    runner this machine recorded on that port. How a result that differs
+    or could not be judged ends is in the Breaking entry "A reading that
+    differs fails its command".
+  - **The `sim` commands that change a device print the same result.** `sim boot`,
     `shutdown`, `create`, `delete`, `install`, `uninstall`, `launch`,
     `terminate`, `repair`, `register`, `unregister`, `allow-destructive`
     and `notification tap` read the device list, the package list, the
@@ -1485,13 +1492,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `accessibility`, `locale`, `permission`, `lock`, `wake`, `stay-awake`,
     `navigation`, `split`, `reverse`, `orientation`, `posture` and
     `keyboard --full-access` carry what was read in `before` and `after`.
-    Where 26 exited 1 because the read disagreed — a setting, a locale, a
-    permission, a lock, a wake, stay-awake, the navigation mode, a split,
-    a posture, an orientation on Android or a foldable — 27 still exits 1
-    when the value is read otherwise, and exits 0 with `verified: false`,
-    printing `  not verified: <why>`, when it could not be read or still
-    changed at the bound; a script that used the exit code as proof that
-    the change took reads `verified`. `sim locale --reboot` does not reboot a simulator whose
+    The exit code of a read that disagrees or could not be judged is in
+    the Breaking entry "A reading that differs fails its command"; a
+    script that used exit 0 as proof that the change took reads
+    `verified`. `sim locale --reboot` does not reboot a simulator whose
     locale does not read as asked. `sim permission` on Android refuses a
     permission only iOS has (exit 2), where 26 sent nothing and exited 0.
     On a simulator it refuses `bluetooth`, `health`, `faceid` and
@@ -1509,7 +1513,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
     and says the device is still running. An emulator is asked once more
     for its boot id before the line, and one that no longer answers as the
     boot that came up fails the command. A simulator whose last read is not
-    `Booted` prints the line, exits 0 and is `verified: false`. An emulator
+    `Booted` fails the command, exit 1, with the state in `read`. An emulator
     found running and not yet booted is waited for, up to 180 s.
   - **An Android `sim boot` is `verified: true` only once the system
     services answer.** While the emulator holds its boot, `dumpsys power`
@@ -2875,7 +2879,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   resumed app), answer `verified: true` only when the state was read as
   asked at every look for 0.5 s on end, so each takes about 0.5 s longer
   when it is verified. An app read as running or resumed and then not is
-  `verified: false`, exit 0, with a `why` that names both readings (`… and
+  judged by the last two looks: not running or resumed at both fails the
+  command, exit 1; a state still changing is `verified: false`, exit 0.
+  Either way `why` names both readings (`… and
   it did not stay so for 0.5 s on end (once in the 3 s it was looked for):
   …`). `fill` and the MCP tool `smix_fill` answer `verified: true` at the
   second read in a row that reads the text typed, 0.1 s after the first:
@@ -2889,7 +2895,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   emulator and on an iPhone or iPad that does not fold it now answers
   `verified: true` only when the orientation was read as asked at every
   look for 0.5 s on end, so a verified turn takes at least 0.5 s. An
-  orientation read and lost is `verified: false`, exit 0, and `why` names
+  orientation read and lost fails the command, exit 1, when the last two
+  looks read the same other orientation, and is `verified: false`, exit
+  0, when they differ; `why` names
   what was read and what is read now: on iOS `the runner read the device
   as portrait and it did not stay so for 0.5 s on end (once in the 3 s it
   was looked for): it now reads the device as landscapeRight`, on Android

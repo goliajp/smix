@@ -1627,8 +1627,9 @@ change after it; it takes a combination such as `shift+tab`.
 
 A reading that differs from what was asked is an error on these tools,
 JSON-RPC code -32603, whose `data` holds `ok: false`, `cause`,
-`readOutcome: "differs"`, `verb` (the tool), `read` and `why`. Read
-`data.read`, not the message. This covers `smix_launch_app` whose read
+`readOutcome: "differs"`, `verb` (the tool), `read` and `why`;
+`smix_fill`'s `data` has `code`, `before` and `after` in place of `why`.
+Read `data.read`, not the message. This covers `smix_launch_app` whose read
 list lacks the app, `smix_stop_app` whose app is listed at the last two
 reads, `smix_use` whose runner port refuses the connection, and
 `smix_release` whose runner still answers `/health`; a client that took

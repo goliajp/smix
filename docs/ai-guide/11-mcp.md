@@ -290,7 +290,11 @@ CLI guide](05-cli.md), "The result of a command that changes something").
 A reading that differs from what was asked is an error: a JSON-RPC error
 with code -32603 whose `data` holds `ok: false`, `cause`, `readOutcome:
 "differs"`, `verb` (the tool's name), `read` (the value read) and `why`.
-The one exception is a tap whose hit check is accepted by
+`smix_fill` is the exception in its keys: its `data` has `ok`, `cause`,
+`readOutcome`, `verb`, `read`, `code`, `before` and `after` (and
+`focusJudged` when the focus was judged; `ok`, `cause`, `verb`, `code`
+and `focus` when the runner refused to type), and no `why`; the reason is
+in the error's message. The one exception to the error is a tap whose hit check is accepted by
 `SMIX_TAP_HIT_MISMATCH=warn`: it answers a result with `verified: false`,
 `readOutcome: "differs"`, `read`, and `allowedBy` naming the switch.
 
