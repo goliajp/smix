@@ -223,3 +223,6 @@ impl TapAtCoordResult {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
