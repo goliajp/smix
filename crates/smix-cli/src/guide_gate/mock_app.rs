@@ -1,4 +1,5 @@
 use super::*;
+use smix_driver::absence::Gone;
 
 #[async_trait::async_trait]
 impl AppLike for MockApp {
@@ -259,10 +260,18 @@ impl AppLike for MockApp {
     }
     async fn wait_for_not_visible(
         &self,
-        _selector: &Selector,
-        _timeout: Duration,
+        _: &Selector,
+        _: Duration,
     ) -> Result<(), ExpectationFailure> {
         Ok(())
+    }
+    async fn absent(&self, _: &Selector, _: Duration) -> Result<Gone, ExpectationFailure> {
+        let (first_read_look, application_windows, unread_looks) = (false, None, 0);
+        Ok(Gone {
+            first_read_look,
+            application_windows,
+            unread_looks,
+        })
     }
     async fn assert_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())

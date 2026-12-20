@@ -47,7 +47,14 @@ pub async fn cmd_wait_for(
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
             if seen != absent {
-                ended();
+                if absent && crate::outcome::json() {
+                    let mut read = wait_fields(false, waited());
+                    // pixels are a reading, of no window
+                    read.insert("applicationWindows".into(), serde_json::Value::Null);
+                    crate::outcome::print_read(true, &read);
+                } else {
+                    ended();
+                }
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
@@ -57,14 +64,34 @@ pub async fn cmd_wait_for(
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
-    // Both arms report a timeout the same way. The waits are opposites
-    // but the failure is not: in either case the screen did not reach
-    // the state the caller asked for within the budget.
-    let outcome = if absent {
-        d.wait_for_not_visible(&selector, timeout).await
-    } else {
-        d.wait_for(&selector, timeout, None).await.map(|_| ())
-    };
+    if absent {
+        return match smix_driver::absence::wait(d.as_ref(), &selector, timeout).await {
+            Ok(gone) => {
+                if crate::outcome::json() {
+                    let mut read = wait_fields(false, waited());
+                    read.insert("applicationWindows".into(), gone.application_windows.into());
+                    read.insert("unreadLooks".into(), gone.unread_looks.into());
+                    crate::outcome::print_read(true, &read);
+                }
+                println!("gone {selector_str}");
+                Ok(())
+            }
+            // a screen without the app answers nothing about the element:
+            // said as itself, never as a timeout that found it
+            Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => Err(ActError::prompt(e)),
+            Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
+            Err(e) => {
+                let mut err = timed_out(selector_str);
+                if let ActError::Timeout { read, .. } = &mut err {
+                    read.insert("unreadLooks".into(), e.unread_looks.unwrap_or(0).into());
+                }
+                Err(err)
+            }
+        };
+    }
+    // A timeout is reported the same way for either wait: the screen did
+    // not reach the state the caller asked for within the budget.
+    let outcome = d.wait_for(&selector, timeout, None).await.map(|_| ());
     match outcome {
         Ok(()) => {
             ended();

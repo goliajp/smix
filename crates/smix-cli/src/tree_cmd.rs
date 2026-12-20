@@ -46,6 +46,8 @@ pub async fn cmd_tree(
         struct Read<'a> {
             #[serde(flatten)]
             tree: &'a smix_runner_client::PerceivedTree,
+            /// `null` for a tree that is not a window stack
+            application_windows: Option<u32>,
             units_per_point: serde_json::Value,
         }
         impl crate::outcome::Fields for Read<'_> {}
@@ -54,6 +56,7 @@ pub async fn cmd_tree(
             true,
             &Read {
                 tree: &perceived,
+                application_windows: smix_screen::application_windows(&perceived.root),
                 units_per_point,
             },
         );
@@ -62,9 +65,20 @@ pub async fn cmd_tree(
         // the way out is an Android dependency: on iOS the note is noise.
         // Nor is it the story when the system's window is in front.
         crate::tree_note::centres_off_screen_hidden(&mut perceived.root);
+        // a tree without the app's window says so first, in place of the
+        // reader's caveat: what is missing is the app, not a dialog of it
+        let unread = (reader != TreeReader::Probe)
+            .then(|| smix_screen::unread_note(&perceived.root))
+            .flatten();
+        if let Some(note) = &unread {
+            println!("# {note}");
+        }
         if let Some(front) = crate::tree_note::system_in_front(&perceived.root, device) {
             println!("# {front}");
-        } else if !ios && let Some(caveat) = perceived.caveat() {
+        } else if unread.is_none()
+            && !ios
+            && let Some(caveat) = perceived.caveat()
+        {
             println!("# {caveat}");
         }
         print_tree_outline(&perceived.root, 0);
