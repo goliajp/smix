@@ -2208,8 +2208,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   already deleted. When the field still holds text half a second after the
   first clear and reads shorter than before it, the second clear now sends
   forward delete keys after its backward ones, as many of each as the field
-  still holds plus four, and only while the focus is still in the field that
-  was cleared. 26.16.0 read the field's length once (or used the length it
+  still holds plus four; the forward keys go out only when the field is read
+  again after the backward ones and the focus is still in the field that was
+  cleared. 26.16.0 read the field's length once (or used the length it
   had counted from earlier fills), sent that many backward delete keys plus
   four, and typed without reading the field back: on such a field it could
   leave the text after the caret, type the new text in front of it, and answer

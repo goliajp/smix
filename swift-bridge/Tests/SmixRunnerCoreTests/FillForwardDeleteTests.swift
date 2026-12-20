@@ -114,6 +114,27 @@ final class FillForwardDeleteTests: XCTestCase {
     XCTAssertEqual(rows, 12)
   }
 
+  func testNoForwardRunGoesWhereTheBackwardRunMovedTheFocus() async {
+    for op in Op.allCases {
+      let s = FillStandIn("keep-me-zq")
+      s.afterCaret = 5
+      var backwardRuns = 0
+      s.deleteTakes = { [unowned s] text, n in
+        backwardRuns += 1
+        if backwardRuns == 2 { s.other = "zq-other" }
+        return String(text.dropLast(n))
+      }
+      let a = await run(op, s)
+      XCTAssertEqual(keys(s), ["deletes(14)", "deletes(9)"], "\(op)")
+      XCTAssertEqual(s.log.suffix(2), ["deletes(9)", "read"], "\(op)")
+      XCTAssertEqual(s.other, "zq-other", "\(op)")
+      XCTAssertEqual(s.textSends, 0, "\(op)")
+      XCTAssertFalse(a.forwardSent, "\(op)")
+      XCTAssertEqual(a.clears, 2, "\(op)")
+      XCTAssertEqual(a.clearResult, .notRead, "\(op)")
+    }
+  }
+
   // a secure field's read gives one mark per character: the lengths decide as in any field
   func testASecureFieldIsClearedBothWaysByItsLengths() async {
     for op in Op.allCases {

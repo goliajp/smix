@@ -82,6 +82,15 @@ extension FillSequence {
       case .clearAgain(let deletes):
         let runs = secondRuns(firstLength: raw.count, lastLength: r.raw?.count ?? raw.count, deletes: deletes)
         for run in runs {
+          // the backward run can move the focus: forward keys go only into the cleared field
+          if run.key == .forward {
+            let now = await s.read()
+            guard TextLanded.sameForClear(first, now) else {
+              a.clears = 2
+              remained(now, sameField: false, &a, notReadEmpty: notReadEmpty)
+              return nil
+            }
+          }
           guard await sent({ try await s.sendDeletes(run.count, run.key) }, &a) else { return nil }
         }
         a.forwardSent = runs.contains { $0.key == .forward }

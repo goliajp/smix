@@ -1190,7 +1190,10 @@ In 27.0 the runner reads the field again after the first clear. When it is
 still the field that was cleared and still holds the focus, still holds text
 half a second later, and is shorter than before the clear, the second clear
 sends backward and then forward delete keys, as many of each as the field
-still holds plus four, and the field ends empty. A field the first clear
+still holds plus four, and the field ends empty. Before the forward keys
+it reads the focus again; when the backward keys moved it out of that field,
+no forward key is sent and the clear ends with the answer it gives when the
+focus has left the field. A field the first clear
 empties gets the same keys as in 26. A field the first clear did not shorten
 is cleared once more with backward delete keys only.
 
