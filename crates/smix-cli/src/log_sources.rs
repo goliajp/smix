@@ -100,6 +100,11 @@ impl LogSources {
     }
 }
 
+/// `--metro-log-url` reading this process's own standard input.
+pub(crate) fn is_own_input(url: &str) -> bool {
+    url == "-" || url.starts_with("stdin://")
+}
+
 /// `--metro-log-url file://<path>` naming what is there and is not a
 /// regular file, refused as `--log-file` is: a fifo nobody writes to held
 /// the run open after it had answered. `-` and `stdin://` read this

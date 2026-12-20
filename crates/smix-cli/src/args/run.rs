@@ -155,7 +155,8 @@ pub(crate) struct RunArgs {
     #[arg(long = "expect-log-clean", default_value_t = false)]
     pub(crate) expect_log_clean: bool,
     /// Metro log source URL, overrides `.smix/config.yaml` `metroLog.url`:
-    /// `ws://127.0.0.1:8081/logs` for expo/metro, or `file:///path/to/log`
+    /// `ws://127.0.0.1:8081/logs` for expo/metro, `file:///path/to/log`, or
+    /// `-` (also `stdin://`) for the lines piped into this command
     #[arg(long = "metro-log-url")]
     pub(crate) metro_log_url: Option<String>,
     /// Signal sources for `expect: { signal }`: the app's log, log files

@@ -85,17 +85,22 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
 
     // Every log source feeds one tail, which `expect.signal` reads. The
     // sources are stopped, and a log program waited for, before the
-    // session closes; the metro url source stops when its handle drops,
-    // since its connect runs outside any join.
+    // session closes; a metro url source stops when its handle drops,
+    // since its connect runs outside any join. Standard input is among
+    // the sources waited for: the next flow reads on where this one stopped.
     let tail = smix_metro_log::MetroLogTail::new();
     let any_source = args.metro_log_url.is_some() || args.app_log || !args.log_files.is_empty();
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());
     }
-    let sources = start_sources(&args, &bundle_id, &tail).await;
-    let _subscriber_guard = args
-        .metro_log_url
-        .as_deref()
+    let mut sources = start_sources(&args, &bundle_id, &tail).await;
+    let metro_url = args.metro_log_url.as_deref();
+    let from_stdin = metro_url.is_some_and(|url| url == "-" || url.starts_with("stdin://"));
+    if from_stdin {
+        sources.extend(smix_metro_log::StdinSubscriber::start(tail.clone()));
+    }
+    let _subscriber_guard = metro_url
+        .filter(|_| !from_stdin)
         .and_then(|url| metro_source(url, tail.clone()));
 
     // Race the flow
@@ -188,14 +193,6 @@ fn metro_source(
     } else if url.starts_with("ws://") || url.starts_with("wss://") {
         Some(smix_metro_log::WebSocketSubscriber::start(
             url.to_string(),
-            tail,
-        ))
-    } else if url == "-" || url.starts_with("stdin://") {
-        // Consumer pipes metro log lines to stdin (e.g.
-        // `bun run metro-tail | smix run --metro-log-url -`).
-        // Uses the same FileTailSubscriber but polls /dev/stdin.
-        Some(smix_metro_log::FileTailSubscriber::start(
-            std::path::PathBuf::from("/dev/stdin"),
             tail,
         ))
     } else {

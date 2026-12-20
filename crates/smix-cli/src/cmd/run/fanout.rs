@@ -29,8 +29,13 @@ pub(crate) async fn run_nodes(
     retry: u32,
     junit: bool,
     log_sources: LogSources,
+    metro_log_url: Option<String>,
     nodes_path: &Path,
 ) -> Result<ExitCode, CliError> {
+    if let Some(why) = metro_log_url.as_deref().and_then(metro_not_for_nodes) {
+        crate::outcome::failure::say(Cause::Flow, &format!("error: smix run --nodes {why}"));
+        return Ok(ExitCode::from(2));
+    }
     if !log_sources.log_files.is_empty() {
         // a usage error: the file is on this machine and every leaf runs on another
         crate::outcome::failure::say(
@@ -120,6 +125,7 @@ pub(crate) async fn run_nodes(
     let sent = crate::values_ahead::Sent::of(by_name)
         .map_err(|why| said(Cause::Flow, format!("smix run --nodes --env: {why}")))?;
     passthrough.extend(log_sources.flags());
+    passthrough.extend(metro_flags(metro_log_url));
     let passthrough: Vec<String> = passthrough
         .iter()
         .map(|t| federation::shell_quote(t))
@@ -177,9 +183,23 @@ pub(crate) async fn run_parallel(
     fail_fast: bool,
     retry: u32,
     log_sources: LogSources,
+    metro_log_url: Option<String>,
     all_devices: Vec<String>,
     sim_count: usize,
 ) -> Result<ExitCode, CliError> {
+    if metro_log_url
+        .as_deref()
+        .is_some_and(crate::log_sources::is_own_input)
+    {
+        crate::outcome::failure::say(
+            Cause::Flow,
+            "error: smix run --parallel --metro-log-url -: each device's run is a process of \
+             its own, and what one of them reads of this command's input the others do not \
+             get; write the log to a file and give --metro-log-url file://<path>, which every \
+             one of them tails",
+        );
+        return Ok(ExitCode::from(2));
+    }
     let devices = &all_devices[..sim_count];
     let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();
     let buckets = parallel::shard_flows(flow_strs.len(), sim_count);
@@ -251,6 +271,7 @@ pub(crate) async fn run_parallel(
     // each child reads its own device's app log, flow by flow, and
     // refuses a device it cannot read before it runs
     passthrough.extend(log_sources.flags());
+    passthrough.extend(metro_flags(metro_log_url));
     // each child answers for its flows, one object a line, and this
     // process hands the lines on: it adds no object of its own
     let json = crate::outcome::json();
@@ -262,6 +283,28 @@ pub(crate) async fn run_parallel(
         .map_err(|e| CliError::host(format!("cannot find smix binary: {e}")))?;
     let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
     Ok(std::process::ExitCode::from(code))
+}
+
+/// Why the source `url` names is not there for a run on another machine.
+fn metro_not_for_nodes(url: &str) -> Option<&'static str> {
+    if crate::log_sources::is_own_input(url) {
+        Some(
+            "--metro-log-url -: what is piped into this command is not sent to the nodes, \
+             where every flow runs; run the flows here to read it",
+        )
+    } else if url.starts_with("file://") {
+        Some(
+            "--metro-log-url file://: the file is tailed by the run that reads it, and with \
+             --nodes every flow runs on another machine, where this path names nothing of \
+             this machine's; run the flows here to tail it",
+        )
+    } else {
+        None
+    }
+}
+
+fn metro_flags(url: Option<String>) -> Vec<String> {
+    url.map_or_else(Vec::new, |url| vec!["--metro-log-url".into(), url])
 }
 
 /// `--env` for a run started from this one. A value this process holds

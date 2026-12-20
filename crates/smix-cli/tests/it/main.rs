@@ -65,6 +65,7 @@ mod a_lease_settles_its_own_runner;
 mod a_ledger_settled_or_a_recording_started_is_read_back;
 mod a_line_that_names_no_command_fails_in_json;
 mod a_log_file_that_is_no_regular_file_is_refused_before_the_run;
+mod a_log_piped_into_a_run_is_read;
 mod a_migration_brings_no_opt_in;
 mod a_phone_is_asked_before_it_is_cleared;
 mod a_phone_is_never_the_default_device;

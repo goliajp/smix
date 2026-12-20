@@ -54,6 +54,13 @@ pub(crate) async fn run_sequential(
     sw_launch_reinstall: smix_capsule::runner::ResolvedSwitch,
     warn_if_env: impl Fn(&smix_capsule::runner::ResolvedSwitch, &str, &str),
 ) -> Result<ExitCode, CliError> {
+    // before the first adb or simctl, which would read the caller's pipe
+    if metro_log_url
+        .as_deref()
+        .is_some_and(log_sources::is_own_input)
+    {
+        smix_metro_log::stdin::take();
+    }
     // The verbose flag sets SMIX_LOG=debug for this process
     // only. tracing_subscriber (initialized in whichever binary
     // set it up) will pick it up.

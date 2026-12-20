@@ -115,6 +115,7 @@ pub(crate) async fn run(
             retry,
             junit,
             log_sources,
+            metro_log_url,
             nodes_path,
         )
         .await;
@@ -158,6 +159,7 @@ pub(crate) async fn run(
             fail_fast,
             retry,
             log_sources,
+            metro_log_url,
             all_devices,
             sim_count,
         )
