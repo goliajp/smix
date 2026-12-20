@@ -86,9 +86,9 @@ async fn window_listed(
 /// What `readThrough` says of the runner's window list.
 pub(crate) const RUNNER_WINDOW_LIST: &str = "the runner's window list";
 
-/// The runner's window list, waited on until it has the app, with how
-/// long the wait looked; a read that failed has no time, as in
-/// [`looked::apart`].
+/// The runner's window list, waited on until it has the app, with how long
+/// the wait looked: every ending of it has the time, also one that judged
+/// nothing. Only a look that failed has none, as in [`looked::last_two`].
 async fn window_list_says(
     id: &str,
     app: &str,
@@ -111,13 +111,34 @@ async fn window_list_says(
             return (Err(not), None);
         }
     };
+    let no_window_of_it = matches!(
+        listed,
+        Err(NotListed::Elsewhere(_) | NotListed::NotWithin(_))
+    );
+    match waited_says(listed, took) {
+        (Err(not), took) if no_window_of_it => {
+            let not = not_in_front(&AdbClient::new(), id, app, not).await;
+            (Err(not), took)
+        }
+        said => said,
+    }
+}
+
+/// What the wait for the app's window came to, and the time it looked.
+fn waited_says(
+    listed: Result<(), NotListed>,
+    took: std::time::Duration,
+) -> (
+    Result<&'static str, Unverified>,
+    Option<std::time::Duration>,
+) {
     match listed {
         Ok(()) => (Ok(RUNNER_WINDOW_LIST), Some(took)),
         Err(NotListed::Unread(why)) => (Err(Unverified::unread(why)), None),
+        Err(NotListed::NotJudged(why)) => (Err(Unverified::unread(why)), Some(took)),
         Err(NotListed::SystemInFront(why)) => (Err(system_in_front(why)), Some(took)),
         Err(NotListed::Elsewhere(why) | NotListed::NotWithin(why)) => {
-            let not = not_in_front(&AdbClient::new(), id, app, no_window(why)).await;
-            (Err(not), Some(took))
+            (Err(no_window(why)), Some(took))
         }
     }
 }
@@ -332,6 +353,38 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 4);
+    }
+
+    /// A wait that ran its whole time says how long it looked, whatever it
+    /// came to; a look that failed ended it and has no time.
+    #[test]
+    fn a_wait_that_ran_out_says_how_long_it_looked_and_a_failed_look_does_not() {
+        use ReadOutcome::{Differs, Unread};
+        let took = std::time::Duration::from_secs(20);
+        let words = || "why".to_string();
+        let mut checked = 0;
+        for (not, outcome, time) in [
+            (NotListed::Unread(words()), Unread, None),
+            (NotListed::NotJudged(words()), Unread, Some(took)),
+            (NotListed::SystemInFront(words()), Differs, Some(took)),
+            (NotListed::Elsewhere(words()), Differs, Some(took)),
+            (NotListed::NotWithin(words()), Differs, Some(took)),
+        ] {
+            let (said, looked) = waited_says(Err(not.clone()), took);
+            let said = said.unwrap_err();
+            assert_eq!(
+                (said.read_outcome(), said.why()),
+                (outcome, "why"),
+                "{not:?}"
+            );
+            assert_eq!(looked, time, "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 5);
+        assert_eq!(
+            waited_says(Ok(()), took),
+            (Ok(RUNNER_WINDOW_LIST), Some(took))
+        );
     }
 
     #[test]

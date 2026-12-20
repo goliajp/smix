@@ -8,8 +8,10 @@
 
 use std::time::{Duration, Instant};
 
+use smix_adb::Resumed;
+
 use crate::android_bring_back::{Clock, Deadline, SystemClock};
-use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
+use crate::android_foreground::{Screen, Step, Window, describe, next_step, parse_windows};
 use crate::runner_android::{NoBody, get_body};
 
 /// How long the app's window may take to be listed: the same ceiling a
@@ -52,16 +54,50 @@ pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), NotListed>
             "activity",
             "activities",
         ]));
-        Ok(Screen {
+        Ok(Look {
             resumed: resumed_in(dump)?,
             windows,
         })
     })
 }
 
-/// The package `adb shell dumpsys activity activities` names as resumed;
-/// `None` only when the dump was read and names none.
-fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Option<String>, String> {
+/// One look: what the activity manager said of the app in front, beside the
+/// windows the runner listed.
+struct Look {
+    resumed: Resumed,
+    windows: Vec<Window>,
+}
+
+impl Look {
+    fn screen(self) -> (Screen, Option<&'static str>) {
+        let (package, unnamed) = match self.resumed {
+            Resumed::Named { package, .. } => (Some(package), None),
+            Resumed::NoneResumed => (None, None),
+            Resumed::EmptyDump => (None, Some("the activity manager gave an empty dump")),
+            Resumed::NoLine => (
+                None,
+                Some("the activity manager gave a dump with no `ResumedActivity:` line"),
+            ),
+            Resumed::Unparsed => (
+                None,
+                Some(
+                    "the activity manager gave a `ResumedActivity:` line that names no \
+                     component smix can read",
+                ),
+            ),
+        };
+        let screen = Screen {
+            resumed: package,
+            windows: self.windows,
+        };
+        (screen, unnamed)
+    }
+}
+
+/// What `adb shell dumpsys activity activities` says is resumed. A dump
+/// that came and cannot be read is said as that, apart from one that names
+/// no activity.
+fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Resumed, String> {
     const UNREAD: &str = "so which app is resumed was not read";
     let out = dump.map_err(|e| format!("adb shell dumpsys activity activities: {e}, {UNREAD}"))?;
     if !out.status.success() {
@@ -71,14 +107,19 @@ fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Option<Stri
         ));
     }
     let dump = String::from_utf8_lossy(&out.stdout);
-    Ok(smix_adb::parse_resumed_activity(&dump).map(|(package, _)| package))
+    Ok(smix_adb::parse_resumed(&dump))
 }
 
 /// What stopped the wait for an Android app's window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotListed {
-    /// The runner's window list or the activity manager could not be read.
+    /// The runner's window list or the activity manager could not be read,
+    /// which ended the wait at that look.
     Unread(String),
+    /// The wait ran out and its last looks do not say what is in front: two
+    /// read different things, there was time for one only, or the last could
+    /// not be read for the app that is resumed.
+    NotJudged(String),
     /// Another app stayed resumed.
     Elsewhere(String),
     /// No readable window of the requested app appeared before the deadline.
@@ -92,6 +133,7 @@ impl NotListed {
     pub fn why(&self) -> &str {
         match self {
             Self::Unread(why)
+            | Self::NotJudged(why)
             | Self::Elsewhere(why)
             | Self::NotWithin(why)
             | Self::SystemInFront(why) => why,
@@ -105,14 +147,14 @@ fn await_with(
     within: Duration,
     look_again: Duration,
     elsewhere_for: Duration,
-    mut read: impl FnMut() -> Result<Screen, String>,
+    mut read: impl FnMut() -> Result<Look, String>,
 ) -> Result<(), NotListed> {
     let deadline = Deadline::after(clock, within);
     let mut elsewhere: Option<(Instant, String)> = None;
     let mut previous: Option<(NotListed, String)> = None;
     loop {
         let looked = clock.now();
-        let screen = read().map_err(NotListed::Unread)?;
+        let (screen, unnamed) = read().map_err(NotListed::Unread)?.screen();
         let step = next_step(&screen, Some(app), false);
         if step == Step::Ready {
             return Ok(());
@@ -136,7 +178,7 @@ fn await_with(
                 describe(&screen.windows)
             )));
         }
-        let now = not_listed(app, &step, &screen, within);
+        let now = not_listed(app, &step, (&screen, unnamed), within);
         if deadline.passed_by(looked) {
             return Err(at_the_deadline(now, previous));
         }
@@ -147,7 +189,23 @@ fn await_with(
 
 /// What one look that did not find the window read: the variant it ends the
 /// wait with when the look before read the same, and the words for it.
-fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> (NotListed, String) {
+/// `unnamed` is why the resumed app could not be read; a look that turns on
+/// it read nothing to judge.
+fn not_listed(
+    app: &str,
+    step: &Step,
+    (screen, unnamed): (&Screen, Option<&str>),
+    within: Duration,
+) -> (NotListed, String) {
+    if let (Step::BringForward { .. }, Some(unnamed)) = (step, unnamed) {
+        let why = format!(
+            "whether {app} is in front was not read within {}s of the launch: {unnamed} \
+             (windows: {})",
+            within.as_secs(),
+            describe(&screen.windows)
+        );
+        return (NotListed::NotJudged(why), unnamed.to_string());
+    }
     let instead = match step {
         Step::BringForward { was, .. } => match was {
             Some(other) => format!("the platform says {other} is resumed"),
@@ -183,9 +241,9 @@ fn at_the_deadline(
     match previous {
         Some((_, before)) if before == instead => now,
         Some((_, before)) => {
-            NotListed::Unread(format!("{}; at the look before, {before}", now.why()))
+            NotListed::NotJudged(format!("{}; at the look before, {before}", now.why()))
         }
-        None => NotListed::Unread(format!(
+        None => NotListed::NotJudged(format!(
             "{}; there was time for one look, so whether it still changes is not known",
             now.why()
         )),

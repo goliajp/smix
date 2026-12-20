@@ -35,6 +35,20 @@ fn elsewhere() -> Screen {
     screen
 }
 
+/// A look at `screen`, whose dump was read whatever it names.
+fn look(screen: Screen) -> Look {
+    Look {
+        resumed: match screen.resumed {
+            Some(package) => Resumed::Named {
+                package,
+                activity: ".Main".into(),
+            },
+            None => Resumed::NoneResumed,
+        },
+        windows: screen.windows,
+    }
+}
+
 fn exited(code: i32, stdout: &str, stderr: &str) -> std::io::Result<std::process::Output> {
     use std::os::unix::process::ExitStatusExt;
     Ok(std::process::Output {
@@ -49,7 +63,9 @@ fn exited(code: i32, stdout: &str, stderr: &str) -> std::io::Result<std::process
 fn waited(mut read: impl FnMut() -> Result<Screen, String>) -> (Result<(), NotListed>, Duration) {
     let began = Instant::now();
     let clock = Paused::at(began);
-    let waited = await_with(&clock, APP, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, &mut read);
+    let waited = await_with(&clock, APP, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
+        read().map(look)
+    });
     (waited, clock.now() - began)
 }
 
@@ -92,7 +108,10 @@ fn another_app_resumed_when_the_time_is_up_is_named() {
     let clock = Paused::at(Instant::now());
     let long = Duration::from_secs(5);
     let two_looks = |read: fn() -> Screen| {
-        await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || Ok(read())).unwrap_err()
+        await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
+            Ok(look(read()))
+        })
+        .unwrap_err()
     };
     let other = two_looks(elsewhere);
     assert!(matches!(other, NotListed::NotWithin(_)), "{other:?}");
@@ -147,8 +166,17 @@ fn a_read_that_failed_ends_the_wait_with_what_failed() {
 #[test]
 fn a_dump_that_was_not_read_is_not_a_dump_naming_nothing() {
     let named = "  ResumedActivity: ActivityRecord{27c287f u0 dev.smix.fixture/.Main t12}\n";
-    assert_eq!(resumed_in(exited(0, named, "")), Ok(Some(APP.to_string())));
-    assert_eq!(resumed_in(exited(0, "mFocusedApp=null\n", "")), Ok(None));
+    let read = |dump| resumed_in(exited(0, dump, ""));
+    assert_eq!(
+        read(named),
+        Ok(Resumed::Named {
+            package: APP.into(),
+            activity: ".Main".into()
+        })
+    );
+    assert_eq!(read("  ResumedActivity: null\n"), Ok(Resumed::NoneResumed));
+    assert_eq!(read(""), Ok(Resumed::EmptyDump));
+    assert_eq!(read("mFocusedApp=null\n"), Ok(Resumed::NoLine));
     let failed = resumed_in(exited(1, "", "error: device offline\n")).unwrap_err();
     assert!(
         failed.contains("device offline") && failed.contains("was not read"),
@@ -185,14 +213,14 @@ fn a_screen_read_two_ways_at_the_last_two_looks_is_not_judged() {
     let mut reads = 0;
     let not = await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
         reads += 1;
-        Ok(if reads == 1 {
+        Ok(look(if reads == 1 {
             elsewhere()
         } else {
             launcher_only()
-        })
+        }))
     })
     .unwrap_err();
-    assert!(matches!(not, NotListed::Unread(_)), "{not:?}");
+    assert!(matches!(not, NotListed::NotJudged(_)), "{not:?}");
     let why = not.why();
     assert!(why.contains("it never appeared"), "{why}");
     assert!(
@@ -200,8 +228,53 @@ fn a_screen_read_two_ways_at_the_last_two_looks_is_not_judged() {
         "{why}"
     );
     let once = await_with(&clock, APP, Duration::ZERO, LOOK_AGAIN, long, || {
-        Ok(elsewhere())
+        Ok(look(elsewhere()))
     })
     .unwrap_err();
-    assert!(matches!(once, NotListed::Unread(_)), "{once:?}");
+    assert!(matches!(once, NotListed::NotJudged(_)), "{once:?}");
+}
+
+/// A dump that cannot be read says nothing of the app in front, however
+/// often it comes; one that names no activity does.
+#[test]
+fn a_dump_that_cannot_be_read_at_the_last_look_is_not_an_app_behind_another() {
+    let clock = Paused::at(Instant::now());
+    let long = Duration::from_secs(5);
+    let ended = |first: Resumed, then: Resumed| {
+        let mut first = Some(first);
+        await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
+            Ok(Look {
+                resumed: first.take().unwrap_or_else(|| then.clone()),
+                windows: listed().windows,
+            })
+        })
+        .unwrap_err()
+    };
+    let mut checked = 0;
+    for (resumed, said) in [
+        (Resumed::EmptyDump, "gave an empty dump"),
+        (
+            Resumed::NoLine,
+            "gave a dump with no `ResumedActivity:` line",
+        ),
+        (
+            Resumed::Unparsed,
+            "gave a `ResumedActivity:` line that names no component",
+        ),
+    ] {
+        for first in [resumed.clone(), Resumed::NoneResumed] {
+            let not = ended(first, resumed.clone());
+            assert!(matches!(not, NotListed::NotJudged(_)), "{not:?}");
+            assert!(not.why().contains(said), "{not:?}");
+            assert!(not.why().contains("was not read"), "{not:?}");
+            checked += 1;
+        }
+        let not = ended(resumed, Resumed::NoneResumed);
+        assert!(matches!(not, NotListed::NotJudged(_)), "{not:?}");
+        assert!(not.why().contains(said), "{not:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 9);
+    let none = ended(Resumed::NoneResumed, Resumed::NoneResumed);
+    assert!(matches!(none, NotListed::NotWithin(_)), "{none:?}");
 }
