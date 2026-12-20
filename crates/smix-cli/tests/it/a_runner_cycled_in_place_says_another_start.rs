@@ -14,29 +14,46 @@ const CYCLED: &str = "0E0E0E0E-1111-2222-3333-555555555555";
 const FIRST: u64 = 1_765_500_000_000;
 const LATER: u64 = 1_765_500_009_000;
 
-/// A runner whose `/health` says it started at [`FIRST`], and from the
-/// `stale + 1`th read after a `/soft-cycle` on, at `then`.
-fn a_runner_that_says_its_start(then: u64, stale: u32) -> u16 {
+/// What a runner makes of one request.
+enum Says {
+    /// A 200 whose `/health` body says this start.
+    Started(u64),
+    /// The same, with the connection closed inside the body.
+    CutShort(u64),
+    /// The connection is closed unanswered.
+    Nothing,
+}
+
+/// A runner that started at [`FIRST`], and says `then(n)` to the n-th
+/// request after a `/soft-cycle`, counted from one.
+fn a_runner_that(then: impl Fn(u32) -> Says + Send + 'static) -> u16 {
     serving(move |incoming| {
-        let mut reads_since_the_cycle: Option<u32> = None;
+        let mut since_the_cycle: Option<u32> = None;
         for mut stream in incoming {
             let mut line = String::new();
             BufReader::new(&*stream)
                 .read_line(&mut line)
                 .expect("a request line");
+            let says = match &mut since_the_cycle {
+                Some(requests) => {
+                    *requests += 1;
+                    then(*requests)
+                }
+                None => Says::Started(FIRST),
+            };
             if line.starts_with("POST /soft-cycle") {
-                reads_since_the_cycle = Some(0);
-            } else if let Some(reads) = &mut reads_since_the_cycle {
-                *reads += 1;
+                since_the_cycle = Some(0);
             }
-            let started = match reads_since_the_cycle {
-                Some(reads) if reads > stale => then,
-                Some(_) | None => FIRST,
+            let (started, cut) = match says {
+                Says::Started(ms) => (ms, false),
+                Says::CutShort(ms) => (ms, true),
+                Says::Nothing => continue,
             };
             let body = format!(r#"{{"ok":true,"startedAtMs":{started}}}"#);
+            let sent = if cut { &body[..5] } else { body.as_str() };
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
                 body.len()
             )
             .expect("answer");
@@ -71,7 +88,7 @@ fn cycled(label: &str, port: u16) -> serde_json::Value {
 fn another_start_in_the_same_process_is_a_cycle_read_back() {
     let said = cycled(
         "cycle-another-start",
-        a_runner_that_says_its_start(LATER, 0),
+        a_runner_that(|_| Says::Started(LATER)),
     );
     read_back(&said, Ok(()));
     assert_eq!(said["readOutcome"], "matched", "{said}");
@@ -83,14 +100,15 @@ fn another_start_in_the_same_process_is_a_cycle_read_back() {
 /// for the port, and the first look.
 #[test]
 fn the_old_service_still_answering_at_the_first_look_is_looked_past() {
-    let said = cycled("cycle-late-start", a_runner_that_says_its_start(LATER, 2));
+    let port = a_runner_that(|request| Says::Started(if request > 2 { LATER } else { FIRST }));
+    let said = cycled("cycle-late-start", port);
     read_back(&said, Ok(()));
     assert_eq!(said["after"]["startedAtMs"], LATER, "{said}");
 }
 
 #[test]
 fn the_same_start_is_a_service_that_was_not_restarted() {
-    let said = cycled("cycle-same-start", a_runner_that_says_its_start(FIRST, 0));
+    let said = cycled("cycle-same-start", a_runner_that(|_| Says::Started(FIRST)));
     assert_eq!(said["readOutcome"], "differs", "{said}");
     read_back(
         &said,
@@ -100,7 +118,37 @@ fn the_same_start_is_a_service_that_was_not_restarted() {
     );
     assert_eq!(said["after"]["startedAtMs"], FIRST, "{said}");
     assert!(
-        said["lookedMs"].as_u64().is_some_and(|ms| ms >= 3000),
+        said["lookedMs"].as_u64().is_some_and(|ms| ms >= 8000),
         "the start was not looked for until the bound: {said}"
     );
+}
+
+/// The old service answers the cycle's own wait for the port, and nothing
+/// answers from then on: the service may still be restarting, and nothing
+/// was read that says it is not.
+#[test]
+fn a_service_that_has_not_come_back_is_not_said_to_have_failed() {
+    let port = a_runner_that(|request| match request {
+        1 => Says::Started(FIRST),
+        _ => Says::Nothing,
+    });
+    let said = cycled("cycle-not-back", port);
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    read_back(&said, Err("had not come back within the 8 s bound"));
+    assert_eq!(said["after"]["answers"], false, "{said}");
+    assert!(
+        said["lookedMs"].as_u64().is_some_and(|ms| ms >= 8000),
+        "the service was not looked for until the bound: {said}"
+    );
+}
+
+#[test]
+fn an_answer_cut_short_is_asked_for_again() {
+    let port = a_runner_that(|request| match request {
+        1 | 2 => Says::CutShort(LATER),
+        _ => Says::Started(LATER),
+    });
+    let said = cycled("cycle-cut-short", port);
+    read_back(&said, Ok(()));
+    assert_eq!(said["after"]["startedAtMs"], LATER, "{said}");
 }

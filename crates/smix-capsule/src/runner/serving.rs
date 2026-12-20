@@ -142,6 +142,11 @@ pub fn decide_already_serving(
     }
 }
 
+/// How long an iOS runner restarting in place waits for the requests it is
+/// still answering, its port closed, before it listens again: the default
+/// of `restartGraceSeconds` in its `runServerLoop`.
+pub const SOFT_CYCLE_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Probe a live runner for the in-process soft-cycle and report the
 /// outcome. `POST /soft-cycle` asks the surviving XCUITest host to bounce
 /// its FlyingFox server (via the in-process restart signal) and rebind

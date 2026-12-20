@@ -36,21 +36,49 @@ pub fn read_health(port: u16) -> HealthRead {
     }
 }
 
-/// The whole of one `GET /health`: `None` when the port gave no 200, and
-/// only `ok` set for a body that is not the extended one.
-pub fn health_detail(port: u16) -> Option<HealthResponse> {
-    let (ok, response) = read_health_bytes(port, 4096).ok()?;
-    if !ok {
-        return None;
+/// What one `GET /health` said, body included.
+#[derive(Debug, Clone)]
+pub enum HealthDetail {
+    /// The port gave no 200.
+    NoAnswer,
+    /// A 200 that ended before the length it declared: what the body would
+    /// have said is not known.
+    CutShort,
+    /// The whole body, with only `ok` set where it is not the extended one.
+    Said(Box<HealthResponse>),
+}
+
+/// The whole of one `GET /health`.
+pub fn health_detail(port: u16) -> HealthDetail {
+    let Ok((true, response)) = read_health_bytes(port, 4096) else {
+        return HealthDetail::NoAnswer;
+    };
+    let Some(body) = whole_body(&response) else {
+        return HealthDetail::CutShort;
+    };
+    HealthDetail::Said(Box::new(serde_json::from_slice(body).unwrap_or(
+        HealthResponse {
+            ok: true,
+            ..Default::default()
+        },
+    )))
+}
+
+/// The body of `response`, or `None` when less of it arrived than its
+/// `Content-Length`: the header and the body are two writes of the runner,
+/// and a read that ended between them looks like an empty body.
+fn whole_body(response: &[u8]) -> Option<&[u8]> {
+    let end = response.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let body = &response[end + 4..];
+    let declared = String::from_utf8_lossy(&response[..end])
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, length)| length.trim().parse::<usize>().ok());
+    match declared {
+        Some(length) => body.get(..length),
+        None => Some(body),
     }
-    let body = response
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map_or(&[][..], |i| &response[i + 4..]);
-    Some(serde_json::from_slice(body).unwrap_or(HealthResponse {
-        ok: true,
-        ..Default::default()
-    }))
 }
 
 /// Read `runnerVersion` from the `GET /health` body. Returns
@@ -242,7 +270,7 @@ pub fn probe_session_for(port: u16, bundle: Option<&str>) -> SessionProbe {
 /// How long `/health` may take to answer.
 const HEALTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// `GET /health`, in the shape the three health readers above want.
+/// `GET /health`, in the shape the health readers above want.
 fn read_health_bytes(port: u16, cap: usize) -> Result<(bool, Vec<u8>), ()> {
     read_get(port, "/health", &[], cap, HEALTH_TIMEOUT)
         .map(|(status, body)| (status == 200, body))

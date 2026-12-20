@@ -2,13 +2,15 @@
 
 use super::{Object, device};
 use crate::outcome::{Verified, changes, fields, looked};
-use smix_capsule::runner::HealthRead;
+use smix_capsule::runner::{HealthDetail, HealthRead, SOFT_CYCLE_GRACE};
 use smix_capsule::runner_state::{Lookup, find};
 use smix_driver::looked::Unverified;
 use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use smix_runner_wire::ReadValue;
+use std::convert::Infallible;
+use std::time::Duration;
 
 /// What a port's `/health` puts in a result: `true` for a 200, `false`
 /// for a refused connection, nothing for an answer that settles neither.
@@ -83,11 +85,20 @@ pub(crate) fn serving(
     (Some(after), verified)
 }
 
+/// How long a cycled runner's port is looked at for another start. A
+/// restart in place closes the port a moment after the cycle was answered
+/// and opens it when the grace is over, so the looking covers the grace and
+/// then as long as any other change is given.
+const CYCLE_BOUND: Duration =
+    Duration::from_secs(SOFT_CYCLE_GRACE.as_secs() + looked::BOUND.as_secs());
+
 /// What a port's `/health` said of when the service behind it started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Start {
     /// The port gave no 200.
     Silent,
+    /// A 200 whose body did not arrive whole.
+    CutShort,
     /// A 200 that does not say.
     Unsaid,
     /// In milliseconds since the epoch.
@@ -96,16 +107,16 @@ pub(crate) enum Start {
 
 impl Start {
     fn read(port: u16) -> Self {
-        match smix_capsule::runner::health_detail(port).map(|health| health.started_at_ms) {
-            None => Self::Silent,
-            Some(None) => Self::Unsaid,
-            Some(Some(ms)) => Self::At(ms),
+        match smix_capsule::runner::health_detail(port) {
+            HealthDetail::NoAnswer => Self::Silent,
+            HealthDetail::CutShort => Self::CutShort,
+            HealthDetail::Said(health) => health.started_at_ms.map_or(Self::Unsaid, Self::At),
         }
     }
 
     fn ms(self) -> Option<u64> {
         match self {
-            Self::Silent | Self::Unsaid => None,
+            Self::Silent | Self::CutShort | Self::Unsaid => None,
             Self::At(ms) => Some(ms),
         }
     }
@@ -113,7 +124,20 @@ impl Start {
     /// Whether another look can still read something else after a cycle of
     /// the runner that said `before`.
     fn may_still_change(self, before: Self) -> bool {
-        self == Self::Silent || (self == before && self.ms().is_some())
+        match self {
+            Self::Silent | Self::CutShort => true,
+            Self::Unsaid => false,
+            Self::At(_) => self == before,
+        }
+    }
+
+    /// What `look` says of a runner that was cycled after it said `before`,
+    /// looked at until it can say nothing else or [`CYCLE_BOUND`] has passed.
+    async fn after_a_cycle(before: Self, look: impl Fn() -> Self) -> looked::Looked<Self> {
+        let look = || std::future::ready(Ok::<_, Infallible>(look()));
+        let Ok(looked) =
+            looked::until_for(CYCLE_BOUND, look, |start| !start.may_still_change(before)).await;
+        looked
     }
 }
 
@@ -152,7 +176,20 @@ pub(crate) fn cycled(
             .as_ref()
             .is_some_and(|now| was.pid != now.pid || was.started_at != now.started_at)
     };
+    let in_place = matches!(&was, Ok(Some(was)) if process.is_some() && !another(was));
     let verified = match (verified.split(), before, start) {
+        // the port is closed while a restart in place waits for the requests
+        // it is still answering, which can be longer than the grace
+        (Err(_), Start::CutShort | Start::Unsaid | Start::At(_), Start::Silent)
+            if in_place && port == asked =>
+        {
+            Verified::unread(format!(
+                "the runner on port {port} answered /health before the cycle and its process is \
+                 the same one, and its service had not come back within the {} s bound: it may \
+                 still be restarting",
+                CYCLE_BOUND.as_secs()
+            ))
+        }
         (Err(kept), _, _) => kept.into(),
         (Ok(_), Start::At(was), Start::At(now)) if was == now => Verified::differs(
             Cause::Host,
@@ -168,6 +205,10 @@ pub(crate) fn cycled(
             (Err(e), _, _) => Verified::unread(format!(
                 "the ledger could not be read before the cycle, so the runner there now \
                  cannot be told from the one before: {e}"
+            )),
+            (Ok(_), Start::CutShort, _) | (Ok(_), _, Start::CutShort) => Verified::unread(format!(
+                "an answer of /health on port {port} was cut short, so when the runner's service \
+                 started could not be read both before and after the cycle"
             )),
             (Ok(_), Start::Silent, Start::At(_)) => Verified::unread(format!(
                 "/health on port {port} gave no answer before the cycle, so the start the \
@@ -309,12 +350,16 @@ pub(crate) struct Cycle {
 }
 
 impl Cycle {
-    pub(crate) fn before(id: Option<&str>, port: u16) -> Self {
+    pub(crate) async fn before(id: Option<&str>, port: u16) -> Self {
         let recorded = row(id, Some(port));
         // the cycle refuses a port it finds no runner recorded on, or
         // another device's too, and such a port is sent nothing
         let start = match &recorded {
-            Ok(Some((id, _, _))) if only_one_on(port, id) => Start::read(port),
+            Ok(Some((id, _, _))) if only_one_on(port, id) => {
+                let look = || std::future::ready(Ok::<_, Infallible>(Start::read(port)));
+                let Ok(looked) = looked::until(look, |start| *start != Start::CutShort).await;
+                looked.read
+            }
             Ok(Some(_) | None) | Err(_) => Start::Silent,
         };
         Self {
@@ -345,10 +390,7 @@ impl Cycle {
             .ok()
             .and_then(Option::as_ref)
             .map_or(self.port, |(port, _)| *port);
-        // the service closes its port a moment after it has answered the
-        // cycle, so the first look can still reach the one from before
-        let look = || std::future::ready(Ok::<_, std::convert::Infallible>(Start::read(port)));
-        let Ok(looked) = looked::until(look, |start| !start.may_still_change(self.start)).await;
+        let looked = Start::after_a_cycle(self.start, || Start::read(port)).await;
         let (after, verified) = cycled(self.port, self.was, self.start, now, looked.read);
         let result = changes::RUNNER_CYCLE.done(on, verified);
         let result = match before {

@@ -92,12 +92,16 @@ fn a_runner_that_does_not_say_its_start_leaves_a_cycle_in_its_process_unread() {
     let older = "the runner on port 22087 does not say when its service started: it is older \
                  than this smix, so a restart inside the same process cannot be told from none";
     let silent = "/health on port 22087 gave no answer before the cycle";
+    let cut = "an answer of /health on port 22087 was cut short";
     let cases = [
         (Start::Unsaid, Start::At(2000), older),
         (Start::At(1000), Start::Unsaid, older),
         (Start::Unsaid, Start::Unsaid, older),
         (Start::Silent, Start::Unsaid, older),
         (Start::Silent, Start::At(2000), silent),
+        (Start::CutShort, Start::At(2000), cut),
+        (Start::At(1000), Start::CutShort, cut),
+        (Start::Unsaid, Start::CutShort, cut),
     ];
     for (before, start, want) in cases {
         let (after, verified) = a_cycle(before, (41, FIRST), start);
@@ -137,6 +141,50 @@ fn a_cycle_after_which_the_ledger_or_the_port_lacks_the_runner_is_not_one() {
     assert!(read(gone.0)["pid"].is_null());
 }
 
+/// A port that closed under a cycle in place may open again later: only a
+/// runner in another process, or one that was silent before, is one that
+/// did not come up.
+#[test]
+fn a_service_not_back_within_the_bound_is_unread_where_it_answered_before() {
+    for before in [Start::At(1000), Start::Unsaid, Start::CutShort] {
+        let (after, verified) = a_cycle(before, (41, FIRST), Start::Silent);
+        assert!(
+            matches!(verified, Verified::Unread(_)),
+            "{before:?}: {verified:?}"
+        );
+        assert!(
+            why(&verified).contains("had not come back within the 8 s bound"),
+            "{verified:?}"
+        );
+        assert_eq!(after["answers"], false);
+        let (_, verified) = a_cycle(before, (57, LATER), Start::Silent);
+        assert!(
+            matches!(verified, Verified::Differs(_)),
+            "{before:?}: {verified:?}"
+        );
+    }
+    let (_, verified) = a_cycle(Start::Silent, (41, FIRST), Start::Silent);
+    assert!(matches!(verified, Verified::Differs(_)), "{verified:?}");
+}
+
+/// The port as a restart in place leaves it: the old service for a moment,
+/// nothing for the grace and a little more, then the new one.
+#[tokio::test(start_paused = true)]
+async fn a_cycled_runner_is_looked_at_until_past_its_restart_grace() {
+    let began = tokio::time::Instant::now();
+    let back = SOFT_CYCLE_GRACE + Duration::from_secs(1);
+    let look = || match began.elapsed() {
+        at if at < Duration::from_millis(200) => Start::At(1000),
+        at if at < back => Start::Silent,
+        _ => Start::At(2000),
+    };
+    let looked = Start::after_a_cycle(Start::At(1000), look).await;
+    assert_eq!(looked.read, Start::At(2000), "after {:?}", looked.took);
+    let looked = Start::after_a_cycle(Start::At(1000), || Start::Silent).await;
+    assert_eq!(looked.read, Start::Silent);
+    assert!(looked.took >= CYCLE_BOUND, "{:?}", looked.took);
+}
+
 #[test]
 fn a_cycle_is_looked_at_again_only_while_another_look_can_tell_more() {
     let again = [
@@ -144,6 +192,8 @@ fn a_cycle_is_looked_at_again_only_while_another_look_can_tell_more() {
         (Start::At(1000), Start::Silent),
         (Start::Unsaid, Start::Silent),
         (Start::Silent, Start::Silent),
+        (Start::At(1000), Start::CutShort),
+        (Start::Unsaid, Start::CutShort),
     ];
     let settled = [
         (Start::At(1000), Start::At(2000)),
