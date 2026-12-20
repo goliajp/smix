@@ -34,8 +34,8 @@ pub(crate) fn credential(
         Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::said(
             smix_error::Cause::Flow,
             format!(
-                "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
-                 digits; what was given is not, and is not shown here"
+                "the unlock credential (--unlock-pin or {ENV}) must be 1–16 printable ASCII \
+                 characters; what was given is not, and is not shown here"
             ),
         )),
         given => Ok(given),
@@ -111,15 +111,11 @@ mod tests {
             credential("emulator-6554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
             Some("1357".into())
         );
-        let bad = credential(
-            "emulator-6554",
-            DeviceKind::Emulator,
-            Some("13 57;x".into()),
-        );
+        let bad = credential("emulator-6554", DeviceKind::Emulator, Some("13\t57".into()));
         let bad = bad.unwrap_err();
         assert_eq!(bad.whose(), smix_error::Cause::Flow);
         let why = bad.to_string();
-        assert!(why.contains("1–16 ASCII letters"), "{why}");
-        assert!(!why.contains("13 57"), "{why}");
+        assert!(why.contains("1–16 printable ASCII"), "{why}");
+        assert!(!why.contains("13\t57"), "{why}");
     }
 }

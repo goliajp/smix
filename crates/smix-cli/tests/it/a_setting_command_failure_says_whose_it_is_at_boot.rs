@@ -40,12 +40,12 @@ fn a_boot_shutdown_or_erase_that_is_refused_says_whose_failure_it_is() {
                 "--device",
                 EMULATOR,
                 "--unlock-pin",
-                "13 57;x",
+                "13\t57",
             ],
             "",
             "flow",
-            "the unlock credential (--unlock-pin or SMIX_UNLOCK_PIN) must be 1–16 ASCII \
-             letters or digits; what was given is not, and is not shown here",
+            "the unlock credential (--unlock-pin or SMIX_UNLOCK_PIN) must be 1–16 \
+             printable ASCII characters; what was given is not, and is not shown here",
         ),
         row(
             "boot_cold.rs:boot_refusal, a cold boot of an emulator that is running",

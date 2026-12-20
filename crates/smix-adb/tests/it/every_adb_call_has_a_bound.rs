@@ -17,7 +17,7 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "the reap of an `adb version` just killed, and xattr, not adb",
     ),
     ("bounded.rs", 1, "the reap of a child just killed"),
-    ("client/run.rs", 1, "inside `tokio::time::timeout`"),
+    ("client/run.rs", 2, "inside one `tokio::time::timeout`"),
     ("recording.rs", 1, "inside `tokio::time::timeout`"),
 ];
 

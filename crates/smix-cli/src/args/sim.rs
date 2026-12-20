@@ -88,9 +88,10 @@ pub(crate) enum SimAction {
         /// Wait up to this many milliseconds for room when the machine has none.
         #[arg(long = "wait-ms", default_value_t = 0)]
         wait_ms: u64,
-        /// An Android emulator's lock-screen PIN (or a password of letters
-        /// and digits), entered with no window once it is up so that apps
-        /// can start. `SMIX_UNLOCK_PIN` is the default. Never written down.
+        /// An Android emulator's lock-screen PIN (or a password of printable
+        /// ASCII characters), entered with no window once it is up so that
+        /// apps can start. `SMIX_UNLOCK_PIN` is the default, and keeps it out
+        /// of this command's own line. Never written down.
         #[arg(long)]
         unlock_pin: Option<Unsaid>,
     },

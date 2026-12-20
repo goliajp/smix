@@ -10,6 +10,60 @@ fn as_run(subcommand: &str, args: &[&str]) -> String {
     full
 }
 
+/// What adb printed, or the error its exit status is.
+fn captured(
+    serial: Option<&str>,
+    subcommand: &str,
+    args: &[&str],
+    output: &std::process::Output,
+) -> Result<(String, String), AdbError> {
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    if !output.status.success() {
+        let stderr = if subcommand == "uninstall" && !stdout.trim().is_empty() {
+            if stderr.trim().is_empty() {
+                stdout
+            } else {
+                format!("{}\nstdout: {}", stderr.trim_end(), stdout.trim_end())
+            }
+        } else {
+            stderr
+        };
+        return Err(AdbError::NonZeroExit {
+            subcommand: as_run(subcommand, args),
+            serial: serial.map(str::to_owned),
+            code: output.status.code().unwrap_or(-1),
+            stderr,
+        });
+    }
+    Ok((stdout, stderr))
+}
+
+/// Run `cmd` with `input` on its standard input, closed after it.
+async fn output_fed(cmd: &mut Command, input: &[u8]) -> io::Result<std::process::Output> {
+    use tokio::io::AsyncWriteExt;
+    let mut child = cmd
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let pipe = child.stdin.take();
+    let write = async move {
+        match pipe {
+            Some(mut pipe) => pipe.write_all(input).await,
+            None => Err(io::Error::other("adb's standard input was not piped")),
+        }
+    };
+    // an adb that fails before it reads closes the pipe, and its exit
+    // status and stderr say why; the broken pipe does not
+    let (written, output) = tokio::join!(write, child.wait_with_output());
+    let output = output?;
+    if output.status.success() {
+        written?;
+    }
+    Ok(output)
+}
+
 impl AdbClient {
     /// Default constructor — uses the adb [`adb_path`] resolves.
     #[must_use]
@@ -33,6 +87,9 @@ impl AdbClient {
         };
         // A command abandoned at its time limit does not outlive it.
         c.kill_on_drop(true);
+        // `adb shell` reads the input it is given to its end: a script's
+        // `while read` loop around smix lost its other lines to it
+        c.stdin(std::process::Stdio::null());
         c
     }
 
@@ -50,6 +107,17 @@ impl AdbClient {
         subcommand: &str,
         args: &[&str],
     ) -> Result<std::process::Output, AdbError> {
+        self.run_fed(serial, subcommand, args, None).await
+    }
+
+    /// [`Self::run_output`] with `fed` as adb's standard input.
+    async fn run_fed(
+        &self,
+        serial: Option<&str>,
+        subcommand: &str,
+        args: &[&str],
+        fed: Option<&[u8]>,
+    ) -> Result<std::process::Output, AdbError> {
         self.usable()?;
         let mut cmd = self.cmd();
         if let Some(s) = serial {
@@ -64,7 +132,13 @@ impl AdbClient {
         }
         let limit = command_limit(subcommand);
         let _span = smix_timing::span_with(|| format!("spawn adb {subcommand} {}", args.join(" ")));
-        tokio::time::timeout(limit, cmd.output())
+        let output = async {
+            match fed {
+                Some(input) => output_fed(&mut cmd, input).await,
+                None => cmd.output().await,
+            }
+        };
+        tokio::time::timeout(limit, output)
             .await
             .map_err(|_| AdbError::TimedOut {
                 subcommand: as_run(subcommand, args),
@@ -87,26 +161,21 @@ impl AdbClient {
         args: &[&str],
     ) -> Result<(String, String), AdbError> {
         let output = self.run_output(serial, subcommand, args).await?;
-        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-        if !output.status.success() {
-            let stderr = if subcommand == "uninstall" && !stdout.trim().is_empty() {
-                if stderr.trim().is_empty() {
-                    stdout
-                } else {
-                    format!("{}\nstdout: {}", stderr.trim_end(), stdout.trim_end())
-                }
-            } else {
-                stderr
-            };
-            return Err(AdbError::NonZeroExit {
-                subcommand: as_run(subcommand, args),
-                serial: serial.map(str::to_owned),
-                code: output.status.code().unwrap_or(-1),
-                stderr,
-            });
-        }
-        Ok((stdout, stderr))
+        captured(serial, subcommand, args, &output)
+    }
+
+    /// `adb -s <serial> shell <script>` with `input` as the script's
+    /// standard input: a value that must not stand in adb's argument list
+    /// goes there, and the script reads it.
+    pub(crate) async fn shell_fed(
+        &self,
+        serial: &str,
+        script: &str,
+        input: &[u8],
+    ) -> Result<String, AdbError> {
+        let (serial, args) = (Some(serial), [script]);
+        let output = self.run_fed(serial, "shell", &args, Some(input)).await?;
+        Ok(captured(serial, "shell", &args, &output)?.0)
     }
 
     /// `adb devices -l` — list all attached devices/emulators.

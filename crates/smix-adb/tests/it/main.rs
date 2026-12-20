@@ -1,4 +1,5 @@
 mod a_cold_boot_skips_the_snapshot;
+mod a_credential_is_in_no_command_line;
 mod a_device_still_starting_is_not_an_app_without_a_launcher;
 mod a_silent_service_is_named_when_the_boot_time_runs_out;
 mod an_avd_name_asked_through_the_client_ends_at_its_bound;

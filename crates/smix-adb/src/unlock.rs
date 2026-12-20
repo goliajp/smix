@@ -57,11 +57,25 @@ pub fn keyguard_showing(dumpsys_window: &str) -> Option<bool> {
         })
 }
 
-/// Whether `input text` types `credential` as it is: 1–16 ASCII letters
-/// or digits. Anything else would be read by the shell or by `input`.
+/// Types each line it reads, up to an empty one: the credential comes on
+/// the script's standard input and stands in no argument list on the host.
+/// `input` gets an input of its own, or it could read the lines after it.
+const TYPE_LINES: &str =
+    "while IFS= read -r t && [ -n \"$t\" ]; do input text \"$t\" </dev/null || exit $?; done";
+
+/// Whether `credential` can be typed as it is: 1–16 printable ASCII
+/// characters, the space included, which is what a lock-screen password
+/// may hold.
 #[must_use]
 pub fn typeable_credential(credential: &str) -> bool {
-    (1..=16).contains(&credential.len()) && credential.chars().all(|c| c.is_ascii_alphanumeric())
+    (1..=16).contains(&credential.len())
+        && credential.chars().all(|c| c == ' ' || c.is_ascii_graphic())
+}
+
+/// `credential` as the lines [`TYPE_LINES`] reads. `input text` types a
+/// space for `%s`, so the two characters go in different lines.
+fn lines_to_type(credential: &str) -> String {
+    format!("{}\n\n", credential.replace("%s", "%\ns"))
 }
 
 /// What [`AdbClient::unlock_user`] found.
@@ -96,7 +110,7 @@ pub enum UnlockError {
     NeedsCredentialAgain { serial: String, credential: String },
     #[error(
         "{serial} is locked by a pattern, which smix cannot enter; a PIN or a password \
-         of letters and digits can be"
+         of printable ASCII characters can be"
     )]
     Pattern { serial: String },
     #[error(
@@ -221,8 +235,8 @@ impl AdbClient {
             });
         };
         self.raise_bouncer(serial).await?;
-        // the error of a failed `input text` names its arguments
-        self.shell(serial, &["input", "text", credential])
+        // what `input` says when it fails can quote what it was given
+        self.shell_fed(serial, TYPE_LINES, lines_to_type(credential).as_bytes())
             .await
             .map_err(|e| UnlockError::Typing {
                 serial: serial_s(),
@@ -323,7 +337,10 @@ mod tests {
         assert_eq!(credential_type("User State:\n  User 0\n"), None);
         assert!(typeable_credential("1357"));
         assert!(typeable_credential("abc123"));
-        for refused in ["", "12 34", "1;reboot", "$(id)", "12345678901234567"] {
+        for typed in ["12 34", "1;reboot", "$(id)", "it's \"a\" \\ %s"] {
+            assert!(typeable_credential(typed), "{typed:?}");
+        }
+        for refused in ["", "12345678901234567", "12\n34", "a\tb", "pässwort"] {
             assert!(!typeable_credential(refused), "{refused:?}");
         }
     }
