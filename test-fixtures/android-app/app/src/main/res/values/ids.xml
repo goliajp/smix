@@ -112,4 +112,7 @@
     <item name="fixture_hand_over_next_launch" type="id" />
     <item name="fixture_start_sticky" type="id" />
     <item name="fixture_submit_count" type="id" />
+    <item name="rc_field" type="id" />
+    <item name="rc_mirror" type="id" />
+    <item name="rc_switch" type="id" />
 </resources>
