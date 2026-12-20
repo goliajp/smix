@@ -62,9 +62,9 @@ pub fn application_windows(tree: &A11yNode) -> Option<u32> {
 /// How much of the screen `tree` read.
 ///
 /// A tree that is not a window stack is one app's own tree and is read.
-/// A stack with no application window (the root's own included) is not.
 /// A stack with an unreadable window is not, unless the runner says none
-/// of the unreadable ones is an application window.
+/// of the unreadable ones is an application window; nor is a stack with no
+/// application window (the root's own included).
 #[must_use]
 pub fn reading_of(tree: &A11yNode) -> Reading {
     let Some(apps) = application_windows(tree) else {
@@ -72,13 +72,15 @@ pub fn reading_of(tree: &A11yNode) -> Reading {
             application_windows: None,
         };
     };
-    if apps == 0 && !is_application(tree) {
-        return Reading::NoApplicationWindow;
-    }
+    // an unreadable window that may be the app's is said first: with no
+    // window of the app read, it is where the app's window is
     let all = tree.unreadable_windows.unwrap_or(0);
     let application = tree.unreadable_application_windows;
     if all > 0 && application.is_none_or(|n| n > 0) {
         return Reading::Unreadable { application, all };
+    }
+    if apps == 0 && !is_application(tree) {
+        return Reading::NoApplicationWindow;
     }
     Reading::Read {
         application_windows: Some(apps),

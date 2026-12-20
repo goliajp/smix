@@ -52,6 +52,35 @@ fn a_window_root_with_no_window_has_no_application_window() {
 }
 
 #[test]
+fn a_window_root_whose_every_window_was_unreadable_is_not_read() {
+    assert_eq!(
+        reading_of(&stack(r#","unreadableWindows":2"#, &[])),
+        Reading::Unreadable {
+            application: None,
+            all: 2
+        }
+    );
+    assert_eq!(
+        reading_of(&stack(
+            r#","unreadableWindows":2,"unreadableApplicationWindows":1"#,
+            &[]
+        )),
+        Reading::Unreadable {
+            application: Some(1),
+            all: 2
+        }
+    );
+    // none of them the app's: there is no application window to read
+    assert_eq!(
+        reading_of(&stack(
+            r#","unreadableWindows":1,"unreadableApplicationWindows":0"#,
+            &[]
+        )),
+        Reading::NoApplicationWindow
+    );
+}
+
+#[test]
 fn a_tree_that_is_not_a_window_stack_is_read() {
     let ios = tree(&format!(
         r#"{{"rawType":"application","identifier":"dev.smix.fixture",{NODE},"children":[{CLOCK}]}}"#
