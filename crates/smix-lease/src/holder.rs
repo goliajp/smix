@@ -124,11 +124,15 @@ pub(crate) fn redacted_args<'a>(args: impl Iterator<Item = &'a str> + Clone) -> 
             .filter(|_| w.contains(' '))
             .filter(|f| named(f) || *f == "--unlock-pin" || w.contains("fill "))
             .filter_map(|f| {
-                let after = w.find(f)? + f.len();
-                w[after..].starts_with([' ', '=']).then_some(after)
+                w.match_indices(f)
+                    .map(|(at, _)| at + f.len())
+                    .find(|after| w[*after..].starts_with([' ', '=']))
             })
             .min();
-        if let Some(after) = cut.filter(|_| !w.starts_with("--")) {
+        // a flag with its value in one argument is the next branch's
+        let is_one =
+            flags_of_values().any(|f| w.strip_prefix(f).is_some_and(|v| v.starts_with('=')));
+        if let Some(after) = cut.filter(|_| !is_one) {
             out.push(format!("{} …", &w[..after]));
             continue;
         }

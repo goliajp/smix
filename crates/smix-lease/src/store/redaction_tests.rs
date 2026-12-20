@@ -70,6 +70,16 @@ fn a_value_with_spaces_is_left_out_whole() {
         line(&["sh", "-c", script]),
         "sh -c smix lease acquire qa; smix sim boot --unlock-pin …"
     );
+    // a longer flag before it, and an argument that begins with a flag
+    let script = "smix fill id:u --text-env QA_USER; smix fill id:p --text 'abc XYZ'";
+    assert_eq!(
+        line(&["sh", "-c", script]),
+        "sh -c smix fill id:u --text-env QA_USER; smix fill id:p --text …"
+    );
+    assert_eq!(
+        line(&["su", "--command=smix sim boot --unlock-pin 'abc XYZ'"]),
+        "su --command=smix sim boot --unlock-pin …"
+    );
     // a ledger's line is redacted again as it is written
     assert_eq!(super::redacted(&line(&boot)), line(&boot));
 }
