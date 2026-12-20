@@ -16,9 +16,9 @@ extension FillSequence {
       (self.field, self.covers) = (field, covers)
     }
 
-    /// The look made of the app's windows.
-    public init(field: [Double]?, windows: [Window]) {
-      self.init(field: field, covers: windows.compactMap(\.cover))
+    /// The look made of the app's windows; `app` is the app's frame.
+    public init(field: [Double]?, app: [Double], windows: [Window]) {
+      self.init(field: field, covers: windows.flatMap { $0.covers(app: app) })
     }
 
     /// One window of the app's snapshot.
@@ -35,15 +35,19 @@ extension FillSequence {
         (self.frame, self.holdsFocus, self.keyboard, self.frames) = (frame, holdsFocus, keyboard, frames)
       }
 
-      /// What of this window a tap must not go into. The keyboard's window
-      /// spans the screen and draws only the keyboard and the bar above its
-      /// keys, so it covers that much (`KeyboardExtent`); any other window
-      /// but the focused field's covers all of its frame.
-      var cover: [Double]? {
-        guard !holdsFocus else { return nil }
-        guard let keyboard, let k = rect(keyboard), let w = rect(frame) else { return frame }
+      /// What of this window a tap must not go into. A keyboard in it covers
+      /// itself and the bar above its keys (`KeyboardExtent`), in whichever
+      /// window it hangs. A window that holds no focus covers all of its
+      /// frame, except one with a keyboard that spans the app's height: that
+      /// one draws only the keyboard. A keyboard's window shorter than the
+      /// app may be the bar and the keys alone, whose top `KeyboardExtent`
+      /// cannot see.
+      func covers(app: [Double]) -> [[Double]] {
+        guard let keyboard, let k = rect(keyboard), let w = rect(frame) else { return holdsFocus ? [] : [frame] }
         let top = KeyboardExtent.top(keyboard: k, window: w, frames: frames.compactMap(rect))
-        return [k.minX, top, k.width, k.maxY - top].map(Double.init)
+        let keys = [k.minX, top, k.width, k.maxY - top].map(Double.init)
+        guard !holdsFocus, let a = rect(app), w.height < a.height else { return [keys] }
+        return [keys, frame]
       }
     }
 

@@ -14,6 +14,21 @@ final class FillRetapCoverTests: XCTestCase {
     frame: [0, 0, 400, 800], holdsFocus: false, keyboard: [0, 610, 400, 190],
     frames: [[0, 0, 400, 800], [0, 566, 400, 234], [0, 610, 400, 190], [10, 620, 30, 40]])
 
+  /// the keyboard's window reported as the bar and the keys alone: its frame
+  /// and their container are one, so no frame inside it reaches above the keys
+  private static let barAndKeysWindow = FillSequence.RetapLook.Window(
+    frame: [0, 566, 400, 234], holdsFocus: false, keyboard: [0, 610, 400, 190],
+    frames: [[0, 566, 400, 234], [0, 566, 400, 234], [0, 610, 400, 190], [10, 620, 30, 40]])
+
+  /// the keyboard hanging in the window that holds the focused field
+  private static let focusedKeyboardWindow = FillSequence.RetapLook.Window(
+    frame: [0, 0, 400, 800], holdsFocus: true, keyboard: [0, 610, 400, 190],
+    frames: [[0, 0, 400, 800], [0, 566, 400, 234], [0, 610, 400, 190], [10, 620, 30, 40]])
+
+  private static let keyboardShapes: [(String, FillSequence.RetapLook.Window)] = [
+    ("spanning", keyboardWindow), ("bar and keys", barAndKeysWindow), ("focused", focusedKeyboardWindow),
+  ]
+
   private func run(_ op: Op, _ s: FillStandIn, point: [Double]) async -> FillSequence.Answer {
     let tapped = FocusInTarget.Tapped(identifier: "email", label: nil, point: point)
     switch op {
@@ -32,12 +47,12 @@ final class FillRetapCoverTests: XCTestCase {
   }
 
   /// field frames whose place (0.8, 0.5) lies under the keys, under the bar
-  /// above them, and under an alert's window
-  private static let coveredRows: [(String, [Double], [FillSequence.RetapLook.Window])] = [
-    ("keys", [0, 600, 300, 40], [keyboardWindow]),
-    ("bar", [0, 560, 300, 40], [keyboardWindow]),
-    ("alert", [0, 100, 300, 40], [.init(frame: [200, 80, 150, 100], holdsFocus: false)]),
-  ]
+  /// above them, with each shape of the keyboard's window, and under an
+  /// alert's window
+  private static let coveredRows: [(String, [Double], [FillSequence.RetapLook.Window])] =
+    keyboardShapes.flatMap { shape, w in
+      [("keys \(shape)", [0, 600, 300, 40], [w]), ("bar \(shape)", [0, 560, 300, 40], [w])]
+    } + [("alert", [0, 100, 300, 40], [.init(frame: [200, 80, 150, 100], holdsFocus: false)])]
 
   func testNoTapGoesWhereTheKeyboardOrAnotherWindowCoversThePlace() async {
     var rows = 0
@@ -62,36 +77,38 @@ final class FillRetapCoverTests: XCTestCase {
         rows += 1
       }
     }
-    XCTAssertEqual(rows, 6)
+    XCTAssertEqual(rows, 14)
   }
 
   func testATapGoesWhereTheKeyboardLeavesThePlaceFree() async {
     var rows = 0
     for op in Op.allCases {
-      // above the bar, and just above it
-      for frame: [Double] in [[0, 100, 300, 40], [0, 520, 300, 40]] {
-        let s = FillStandIn("keep-me-zq")
-        s.afterCaret = 5
-        s.frame = frame
-        s.windows = [Self.keyboardWindow]
-        let a = await run(op, s, point: [0.6, (frame[1] + 20) / 800])
-        let row = "\(op) \(frame)"
-        XCTAssertEqual(
-          keys(s), ["deletes(14)", "tap(0.60,\(String(format: "%.2f", (frame[1] + 20) / 800)))", "deletes(9)"], row)
-        XCTAssertEqual(a.kind, op == .fill ? .matched : .cleared, row)
-        XCTAssertEqual(s.value, op == .fill ? "ada" : "", row)
-        XCTAssertEqual(a.retaps, 1, row)
-        XCTAssertEqual(s.retapLooks, 1, row)
-        XCTAssertFalse(decisions(op, a).contains("covered"), row)
-        rows += 1
+      // above the bar, and just above it, with each shape of the keyboard's window
+      for (shape, w) in Self.keyboardShapes {
+        for frame: [Double] in [[0, 100, 300, 40], [0, 520, 300, 40]] {
+          let s = FillStandIn("keep-me-zq")
+          s.afterCaret = 5
+          s.frame = frame
+          s.windows = [w]
+          let a = await run(op, s, point: [0.6, (frame[1] + 20) / 800])
+          let row = "\(op) \(shape) \(frame)"
+          XCTAssertEqual(
+            keys(s), ["deletes(14)", "tap(0.60,\(String(format: "%.2f", (frame[1] + 20) / 800)))", "deletes(9)"], row)
+          XCTAssertEqual(a.kind, op == .fill ? .matched : .cleared, row)
+          XCTAssertEqual(s.value, op == .fill ? "ada" : "", row)
+          XCTAssertEqual(a.retaps, 1, row)
+          XCTAssertEqual(s.retapLooks, 1, row)
+          XCTAssertFalse(decisions(op, a).contains("covered"), row)
+          rows += 1
+        }
       }
     }
-    XCTAssertEqual(rows, 4)
+    XCTAssertEqual(rows, 12)
   }
 
   func testWhatAWindowCovers() {
     let look = FillSequence.RetapLook(
-      field: [0, 100, 300, 40],
+      field: [0, 100, 300, 40], app: [0, 0, 400, 800],
       windows: [
         .init(frame: [0, 0, 400, 800], holdsFocus: true), Self.keyboardWindow,
         .init(frame: [200, 80, 150, 100], holdsFocus: false),
@@ -102,5 +119,9 @@ final class FillRetapCoverTests: XCTestCase {
     XCTAssertFalse(look.covered([5, 565]))
     XCTAssertTrue(look.covered([200, 120]))
     XCTAssertFalse(look.covered([199, 120]))
+    let app: [Double] = [0, 0, 400, 800]
+    XCTAssertEqual(Self.barAndKeysWindow.covers(app: app), [[0, 610, 400, 190], [0, 566, 400, 234]])
+    XCTAssertEqual(Self.focusedKeyboardWindow.covers(app: app), [[0, 566, 400, 234]])
+    XCTAssertEqual(FillSequence.RetapLook.Window(frame: app, holdsFocus: true).covers(app: app), [])
   }
 }

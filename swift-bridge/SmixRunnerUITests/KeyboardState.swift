@@ -81,6 +81,6 @@ func smixRetapLook(_ app: XCUIApplication) -> FillSequence.RetapLook {
         frame: r.frame(w), holdsFocus: focused != nil, keyboard: keyboard.map(r.frame),
         frames: keyboard == nil ? [] : nodes.map(r.frame))
     }
-    return FillSequence.RetapLook(field: field, windows: windows)
+    return FillSequence.RetapLook(field: field, app: r.frame(snap as AnyObject), windows: windows)
   } ?? FillSequence.RetapLook(field: nil, covers: [])
 }

@@ -129,7 +129,7 @@ final class FillStandIn {
         self.retapLooks += 1
         let focused = self.other == nil ? self.frame : Self.otherRead("").frame
         let app = FillSequence.RetapLook.Window(frame: self.appFrame, holdsFocus: true)
-        return FillSequence.RetapLook(field: focused, windows: [app] + self.windows)
+        return FillSequence.RetapLook(field: focused, app: self.appFrame, windows: [app] + self.windows)
       },
       sendDeletes: { n in
         self.log.append("deletes(\(n))")
