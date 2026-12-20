@@ -141,6 +141,12 @@ export declare function resolveSelectorCount(treeJson: string, selectorJson: str
  */
 export declare function resolveSelectorLabels(treeJson: string, selectorJson: string): Array<string>
 
+/**
+ * What a tree did not read of the app, or `null` when it read it: a count
+ * of zero on a tree that did not read it says nothing about the screen.
+ */
+export declare function screenUnread(treeJson: string): string | null
+
 /** What the runner could verify after typing. */
 export interface TypedRead {
   readOutcome: string

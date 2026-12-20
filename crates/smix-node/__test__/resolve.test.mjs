@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert'
-import { fillIdentifier, resolveSelector, resolveSelectorCount, resolveSelectorLabels } from '../index.js'
+import { fillIdentifier, resolveSelector, resolveSelectorCount, resolveSelectorLabels, screenUnread } from '../index.js'
 
 const TREE = JSON.stringify({
   rawType: 'application',
@@ -77,4 +77,19 @@ test('fillIdentifier gives the first identifier, an empty one, or null for a mis
   assert.strictEqual(fillIdentifier(TWO_ROWS, '{"role":"textField"}', false), '')
   assert.strictEqual(fillIdentifier(TWO_ROWS, '{"id":"b"}', false), null)
   assert.throws(() => fillIdentifier('not json', '{}', false), /^Error: invalid tree JSON/)
+})
+
+test('screenUnread says what a tree without the app did not read, and null for a read one', () => {
+  const node = { enabled: true, selected: false, hasFocus: false, visible: true, bounds: { x: 0, y: 0, w: 1080, h: 2400 } }
+  const statusBarOnly = JSON.stringify({
+    rawType: 'android.view.WindowRoot', ...node, unreadableWindows: 0,
+    children: [{
+      rawType: 'android.widget.FrameLayout', ...node,
+      window: { kind: 'system', package: 'com.android.systemui', focused: false },
+      children: [],
+    }],
+  })
+  assert.match(screenUnread(statusBarOnly), /only com\.android\.systemui \(system\)/)
+  assert.strictEqual(screenUnread(TREE), null)
+  assert.throws(() => screenUnread('not json'), /invalid tree JSON/)
 })

@@ -1974,6 +1974,14 @@ public func resolveSelectorLabels(treeJson: String, selectorJson: String)throws 
     )
 })
 }
+public func screenUnread(treeJson: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_screen_unread(
+        FfiConverterString.lower(treeJson),uniffiCallStatus
+    )
+})
+}
 /**
  * The identifier a fill of `selector_json` on the screen `tree_json` taps
  * and fills by: the first match's, empty when that match has none. `None`
@@ -2017,6 +2025,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_func_resolve_selector_labels() != 22287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_smix_ffi_checksum_func_screen_unread() != 42420) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_func_fill_identifier() != 41145) {

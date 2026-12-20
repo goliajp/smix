@@ -6,6 +6,7 @@ mod rejection;
 mod resolve;
 pub use resolve::{
     fill_identifier, resolve_selector, resolve_selector_count, resolve_selector_labels,
+    screen_unread,
 };
 mod touch;
 mod typed_read;

@@ -19,6 +19,13 @@ pub fn resolve_selector(tree_json: String, selector_json: String) -> napi::Resul
         .identifiers())
 }
 
+/// What a tree did not read of the app, or `null` when it read it: a count
+/// of zero on a tree that did not read it says nothing about the screen.
+#[napi]
+pub fn screen_unread(tree_json: String) -> napi::Result<Option<String>> {
+    smix_selector_resolver::json::screen_unread(&tree_json).map_err(query_err)
+}
+
 /// Count selector matches against a tree (ignores index modifiers, matching
 /// Playwright "match all" semantics).
 #[napi]

@@ -15,6 +15,16 @@ pub enum QueryError {
     Selector(#[source] serde_json::Error),
 }
 
+/// What a tree did not read of the app ([`smix_screen::unread_note`]):
+/// `Some` when a count of zero on it says nothing about the screen.
+///
+/// # Errors
+/// [`QueryError::Tree`] when `tree` cannot be decoded.
+pub fn screen_unread(tree: &str) -> Result<Option<String>, QueryError> {
+    let tree: A11yNode = serde_json::from_str(tree).map_err(QueryError::Tree)?;
+    Ok(smix_screen::unread_note(&tree))
+}
+
 /// A decoded tree and selector for identifier, count and label queries.
 pub struct Query {
     tree: A11yNode,

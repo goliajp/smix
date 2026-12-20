@@ -689,6 +689,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_smix_ffi_checksum_func_resolve_selector_labels(
     ): Int
+    external fun uniffi_smix_ffi_checksum_func_screen_unread(
+    ): Int
     external fun uniffi_smix_ffi_checksum_func_fill_identifier(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_cancel(
@@ -808,6 +810,8 @@ internal object UniffiLib {
     external fun uniffi_smix_ffi_fn_func_resolve_selector_count(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_smix_ffi_fn_func_resolve_selector_labels(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_screen_unread(`treeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_smix_ffi_fn_func_fill_identifier(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,`secret`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -937,6 +941,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_func_resolve_selector_labels() and 0xFFFF) != 22287) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_smix_ffi_checksum_func_screen_unread() and 0xFFFF) != 42420) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 41145) {
@@ -3216,6 +3223,18 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         
         FfiConverterString.lower(`treeJson`),
         FfiConverterString.lower(`selectorJson`),_status)
+}
+    )
+    }
+    
+
+    @Throws(FfiException::class) fun `screenUnread`(`treeJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_screen_unread(
+    
+        
+        FfiConverterString.lower(`treeJson`),_status)
 }
     )
     }
