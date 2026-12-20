@@ -80,4 +80,6 @@ enum class FailureCode {
     @SerialName("CAPTURE_BACKPRESSURE") CAPTURE_BACKPRESSURE,
     /** The app has no window in front, so its elements cannot be read: another app or the home screen is there. Distinct from app-not-running: nothing crashed, and the fix is to bring it back (launchApp, or tap the notification that opens it). */
     @SerialName("APP_NOT_IN_FOREGROUND") APP_NOT_IN_FOREGROUND,
+    /** An absence could not be judged: the tree read held no application window, or an application window that could not be read, so a target missing from it may still be on screen. Not a verdict on the screen: look again once the app's window is back. */
+    @SerialName("SCREEN_NOT_READ") SCREEN_NOT_READ,
 }

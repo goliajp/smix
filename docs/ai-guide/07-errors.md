@@ -68,7 +68,7 @@ Codes fall into two kinds, and `smix run --json` says which in
 
 | judges the screen (`true`) | smix could not look (`false`) |
 |---|---|
-| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` |
+| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` `SCREEN_NOT_READ` |
 
 The first kind is an answer about the app; the second is about the
 machinery between you and it. A flow treats them differently:
@@ -115,7 +115,7 @@ A command that checks the screen against something the caller supplied fails whe
 | `app` | the app did not behave as the flow expects: an element is missing, disabled, covered, or the app is not running | `NOT_VISIBLE` `NOT_ENABLED` `ASSERTION_FAILED` `APP_NOT_RUNNING` `TAP_MISSED` |
 | `server` | the app's backend answered wrong, late, or without the data | none |
 | `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
-| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
+| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `SCREEN_NOT_READ` |
 | `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
 | `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which. Outside a step, a command says `unknown` only where another program or the system ended in failure and gave words with nothing to branch on (a tool that exited non-zero, a runner's status with no reason) | `TIMEOUT` |
 
@@ -302,6 +302,45 @@ two seconds on an Android emulator).
   only brings it forward), or tap the notification that opens it.
 - A notification banner is not the app's: `tapOn` and `assertVisible`
   find it among the system windows.
+
+### SCREEN_NOT_READ
+
+**Trigger**: a check that something is *not* on screen could not be
+answered, because the screen it read did not hold the app. It comes from
+`assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
+`stays: { notVisible }`, a `when: { notVisible }` condition,
+`smix wait-for --absent`, the MCP absence tools and `toHaveCount(0)` in
+the SDKs.
+
+On Android the tree is every window on screen. For a moment after an app
+starts or changes activity the window list can hold no window of the app
+at all, only the status bar; a tree read then has none of the app's
+elements in it, and until 27.0 an absence check passed on it while the
+element was on screen. Now a look whose tree has no application window,
+or an application window the runner could not read, is no answer: the
+check looks again, and fails with this code when the screen was still
+not read at its end. The message says which: `the screen had no
+application window to read, only <windows>` or `<n> application
+window(s) on screen could not be read`. A failure of an absence wait
+carries `unreadLooks`, how many of its looks were not read.
+
+`when: { notVisible }`, `repeat: { while: { notVisible } }` and
+`runScript` with `when:` look again for up to three seconds and then fail
+the step: no branch is taken and the script is neither run nor skipped.
+`neverVisible` and `stays: { notVisible }` do not count a look that was
+not read, and fail with this code when none of their looks was read.
+`optional: true` does not skip it: it is not a verdict on the screen.
+
+On iOS the tree is one app's own tree and is always read; an absence
+check there fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once
+the app has been stopped or sent to the background, never with this code.
+
+**Fix**:
+- Usually it clears on its own: the app's window comes back within a
+  second. If it does not, the device is locked or showing only system
+  windows; `smix tree` says so on its first line.
+- Wait for something of the screen you expect before checking that
+  something else is gone.
 
 ### SIMULATOR_NOT_BOOTED
 
