@@ -69,8 +69,8 @@ pub fn health_detail(port: u16) -> HealthDetail {
 /// and a read that ended between them looks like an empty body.
 fn whole_body(response: &[u8]) -> Option<&[u8]> {
     let end = response.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let body = &response[end + 4..];
-    let declared = String::from_utf8_lossy(&response[..end])
+    let (head, body) = response.split_at_checked(end + 4)?;
+    let declared = String::from_utf8_lossy(head)
         .lines()
         .filter_map(|line| line.split_once(':'))
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))

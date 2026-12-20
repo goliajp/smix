@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 51
+COUNT = 52
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -85,6 +85,9 @@ PLACES = [
      "how long a signalled supervisor takes to exit"),
     ("crates/smix-capsule/src/runner/ios_down/tests/refusals.rs", "Deadline::after(std::time::Duration::from_secs(5))",
      "how long a teardown fixture waits to read its child's identity after exec"),
+    ("crates/smix-capsule/src/runner/serving.rs", "pub const SOFT_CYCLE_GRACE",
+     "how long an iOS runner restarting in place waits for the requests it is still answering; "
+     "a test holds it to the runner's own restartGraceSeconds"),
     ("crates/smix-capsule/src/runner_stop.rs", "if gone_within(pid, Duration::from_secs(5)",
      "how long a signalled runner takes to exit"),
     ("crates/smix-cli/src/act.rs", "--timeout-ms 5000",
