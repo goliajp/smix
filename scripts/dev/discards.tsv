@@ -45,8 +45,8 @@ crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optio
 crates/smix-adb/src/avd_name.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
 crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
 crates/smix-capsule/src/runner/health.rs	.and_then(|(_, length)| length.trim().parse::<usize>().ok());	optional	a length that is no number is taken as one not sent: the whole body is read, as from a runner that sends none
-crates/smix-cli/src/cmd/host_read_back/runner.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
-crates/smix-cli/src/cmd/host_read_back/runner.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
+crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
+crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
 crates/smix-cli/src/footprint.rs	simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())	optional	a process whose arguments were not read is not taken for the launchd_sim, and a simulator with none has no memory in the list, shown as unknown
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
@@ -334,7 +334,7 @@ crates/smix-cli/src/cmd/host_read_back/runner.rs	running.as_ref().ok().map(|(now
 crates/smix-cli/src/cmd/host_read_back.rs	for id in leases.device_ids().ok()? {	optional	device_on names a device only when the ledgers say which; unreadable ledgers leave device null, which the result prints as such
 crates/smix-cli/src/cmd/host_read_back.rs	let recorded = runner::recorded_runner(&leases, &id).ok()?;	optional	device_on names a device only when the ledgers say which; an unreadable ledger leaves device null, which the result prints as such
 crates/smix-cli/src/cmd/host_read_back.rs	let leases = smix_capsule::runner::machine_leases().ok()?;	optional	device_on names a device only when the ledgers say which; with no machine directory device is null, which the result prints as such
-crates/smix-cli/src/cmd/host_read_back/runner.rs	let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);	optional	the pid and start time are copied for after; the failed read is kept in now and becomes the reason of verified: false in serving
+crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);	optional	the pid and start time are copied for after; the failed read is kept in now and becomes the reason of verified: false in serving
 crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
 crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
