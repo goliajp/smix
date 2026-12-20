@@ -3,7 +3,7 @@
 use super::{Object, device, leases, row, serving, still_runs};
 use crate::outcome::{Verified, changes, fields, looked};
 use smix_capsule::runner::{HealthDetail, SOFT_CYCLE_GRACE};
-use smix_driver::looked::Unverified;
+use smix_driver::looked::{AtDeadline, Unverified};
 use smix_error::Cause;
 use smix_lease::ProcIdentity;
 use smix_runner_wire::ReadValue;
@@ -43,6 +43,24 @@ impl Start {
         match self {
             Self::Silent | Self::CutShort | Self::Unsaid => None,
             Self::At(ms) => Some(ms),
+        }
+    }
+
+    fn value(&self) -> ReadValue {
+        match self {
+            Self::Silent => ReadValue::word("silent"),
+            Self::CutShort => ReadValue::word("cut short"),
+            Self::Unsaid => ReadValue::word("unsaid"),
+            Self::At(ms) => ReadValue::of((*ms).into()),
+        }
+    }
+
+    fn said(self) -> String {
+        match self {
+            Self::Silent => "no answer".into(),
+            Self::CutShort => "an answer cut short".into(),
+            Self::Unsaid => "an answer without a start".into(),
+            Self::At(ms) => format!("the start {ms}"),
         }
     }
 
@@ -153,14 +171,24 @@ pub(crate) fn cycled(
     };
     let verified = match (verified.split(), before, start) {
         (Err(kept), _, _) => not_back.unwrap_or_else(|| kept.into()),
-        (Ok(_), Start::At(was), Start::At(now)) if was == now => Verified::differs(
+        (Ok(_), Start::At(was), Start::At(now)) if was == now => Unverified::at_the_deadline(
+            (&start, looked.previous.as_ref()),
             Cause::Host,
-            ReadValue::of(now.into()),
-            format!(
-                "the runner on port {port} answers with the same start ({now}) as before the \
-                 cycle: its service was not restarted"
-            ),
-        ),
+            Start::value,
+            |at| match at {
+                AtDeadline::Changed(older) => format!(
+                    "/health on port {port} read {} after the cycle, the last being the start \
+                     from before it, so whether its service was restarted is not settled",
+                    looked::at_two_looks(older.said(), start.said())
+                ),
+                AtDeadline::Same | AtDeadline::OneLook => format!(
+                    "the runner on port {port} answers with the same start ({now}) as before \
+                     the cycle: its service was not restarted"
+                ),
+            },
+            |a, b| a == b,
+        )
+        .into(),
         (Ok(seen), Start::At(_), Start::At(_)) => seen.into(),
         (Ok(seen), _, _) => match (was, before, start) {
             (Ok(Some(was)), _, _) if another(&was) => seen.into(),

@@ -5,10 +5,16 @@ use serde_json::json;
 const FIRST: &str = "Thu Aug  6 10:00:00 2026";
 const LATER: &str = "Thu Aug  6 10:05:00 2026";
 
-/// The looking that ended with `start`.
+/// The looking that read `start` at its last two looks.
 fn read_last(start: Start) -> looked::Looked<Start> {
+    read_after(Some(start), start)
+}
+
+/// The looking that read `previous` at the look before its last, `start`.
+fn read_after(previous: Option<Start>, start: Start) -> looked::Looked<Start> {
     looked::Looked {
         read: start,
+        previous,
         took: Duration::ZERO,
     }
 }
@@ -64,6 +70,52 @@ fn a_cycle_is_told_by_the_start_the_runner_says_whatever_its_process() {
         not_asked,
     );
     assert_eq!(verified, Verified::read_in_a_test());
+}
+
+#[test]
+fn the_start_from_before_after_a_look_that_read_another_is_not_yet_a_service_not_restarted() {
+    let was = || Ok(Some(process(41, FIRST)));
+    let now = || Ok(Some((22087, process(41, FIRST))));
+    let at = |previous| {
+        let looked = read_after(previous, Start::At(1000));
+        cycled(22087, was(), Start::At(1000), now(), looked, not_asked).1
+    };
+    let cases = [
+        (Start::Silent, "no answer", ReadValue::word("silent")),
+        (
+            Start::CutShort,
+            "an answer cut short",
+            ReadValue::word("cut short"),
+        ),
+        (
+            Start::At(3000),
+            "the start 3000",
+            ReadValue::of(3000.into()),
+        ),
+    ];
+    for (older, said, value) in cases {
+        let verified = at(Some(older));
+        assert!(
+            matches!(verified, Verified::Unread(_)),
+            "{older:?}: {verified:?}"
+        );
+        assert_eq!(
+            why(&verified),
+            format!(
+                "/health on port 22087 read {said} at one look and the start 1000 at the next \
+                 after the cycle, the last being the start from before it, so whether its \
+                 service was restarted is not settled"
+            ),
+        );
+        let reads = verified.last_reads().expect("both reads");
+        assert_eq!(reads, &[value, ReadValue::of(1000.into())]);
+    }
+    assert!(matches!(at(Some(Start::At(1000))), Verified::Differs(_)));
+    let one = at(None);
+    assert!(
+        why(&one).contains("no read before the last is known"),
+        "{one:?}"
+    );
 }
 
 #[test]
