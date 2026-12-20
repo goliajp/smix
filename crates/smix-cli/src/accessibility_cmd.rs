@@ -188,6 +188,8 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     Ok(())
 }
 
+/// A read that failed names its own cause; without one, the setting and what
+/// an app reads of it disagree, and both were read off the device.
 fn read_only_said(
     id: &str,
     missed: &[Miss],
@@ -197,7 +199,7 @@ fn read_only_said(
         return Ok(());
     }
     Err(crate::CliError::said(
-        runner_cause.unwrap_or(Cause::Smix),
+        runner_cause.unwrap_or(Cause::Device),
         format!("{id}: {}", miss::words(missed)),
     ))
 }
@@ -289,7 +291,7 @@ mod tests {
     use app::AppDisagreement;
 
     #[test]
-    fn a_read_only_failure_keeps_its_existing_cause_and_order() {
+    fn two_readings_of_the_device_that_disagree_are_the_device_s() {
         assert!(read_only_said("U", &[], None).is_ok());
         let difference = Miss::beside(Unverified::differs(
             Cause::Device,
@@ -303,7 +305,7 @@ mod tests {
             (
                 vec![difference.clone()],
                 None,
-                Cause::Smix,
+                Cause::Device,
                 "U: screen reader is on and an app reads it off",
             ),
             (
