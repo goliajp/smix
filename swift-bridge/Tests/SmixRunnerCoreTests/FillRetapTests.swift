@@ -91,7 +91,7 @@ final class FillRetapTests: XCTestCase {
         XCTAssertGreaterThan(FillSequence.nextRunAfter, 0.35)
         XCTAssertTrue(end(op, a).hasSuffix("clears=2 first=text result=empty-string retaps=1"), end(op, a))
         XCTAssertTrue(
-          FillSequence.logLines(a, route: .fill, request: 1).contains { $0.hasSuffix("decision=tapAgain") }, row)
+          FillSequence.logLines(a, route: .fill, request: 1).contains { $0.contains("decision=tapAgain cover=none point=[") }, row)
         rows += 1
       }
     }

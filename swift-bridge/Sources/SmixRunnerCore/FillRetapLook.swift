@@ -18,7 +18,7 @@ extension FillSequence {
 
     /// The look made of the app's windows; `app` is the app's frame.
     public init(field: [Double]?, app: [Double], windows: [Window]) {
-      self.init(field: field, covers: windows.flatMap { $0.covers(app: app) })
+      self.init(field: field, covers: windows.flatMap { $0.covers(app: app, field: field) })
     }
 
     /// One window of the app's snapshot.
@@ -35,25 +35,50 @@ extension FillSequence {
         (self.frame, self.holdsFocus, self.keyboard, self.frames) = (frame, holdsFocus, keyboard, frames)
       }
 
-      /// What of this window a tap must not go into. A keyboard in it covers
-      /// itself and the bar above its keys (`KeyboardExtent`), in whichever
-      /// window it hangs. A window that holds no focus covers all of its
-      /// frame, except one with a keyboard that spans the app's height: that
-      /// one draws only the keyboard. A keyboard's window shorter than the
-      /// app may be the bar and the keys alone, whose top `KeyboardExtent`
-      /// cannot see.
-      func covers(app: [Double]) -> [[Double]] {
-        guard let keyboard, let k = rect(keyboard), let w = rect(frame) else { return holdsFocus ? [] : [frame] }
-        let top = KeyboardExtent.top(keyboard: k, window: w, frames: frames.compactMap(rect))
-        let keys = [k.minX, top, k.width, k.maxY - top].map(Double.init)
-        guard !holdsFocus, let a = rect(app), w.height < a.height else { return [keys] }
-        return [keys, frame]
+      /// What of this window a tap must not go into: its keyboard with the
+      /// bar on the keys' upper edge (`barTop`), and all of the window when
+      /// it holds no focus and is shorter than the app, as an alert's window
+      /// is. A window that spans the app draws more than it shows: on an
+      /// iOS 27 simulator the app's window, a window holding only the input
+      /// view's host and the keyboard's own window all span the screen, so
+      /// such a window covers nothing beyond its keyboard.
+      func covers(app: [Double], field: [Double]? = nil) -> [[Double]] {
+        var out: [[Double]] = []
+        if let keyboard, let k = rect(keyboard) {
+          let top = barTop(keyboard: k, field: field.flatMap(rect))
+          out.append([k.minX, top, k.width, k.maxY - top].map(Double.init))
+        }
+        if !holdsFocus, let w = rect(frame), let a = rect(app), w.height < a.height { out.append(frame) }
+        return out
+      }
+
+      /// The top of the bar drawn on the keys: the highest frame of this
+      /// window that is about as wide as the keyboard, starts above its keys
+      /// by no more than their own height and reaches down to their upper
+      /// edge. A frame that holds the whole focused field is the app's
+      /// content, not a bar. Measured on an iOS 27 simulator with the keys
+      /// from y=590: the bar's container starts at 573 over a text field,
+      /// at 546 over a password field and at 505 over a web page's field.
+      func barTop(keyboard k: CGRect, field: CGRect?) -> CGFloat {
+        frames.compactMap(rect)
+          .filter { f in
+            f.minX <= k.minX + 1 && f.maxX >= k.maxX - 1 && f.maxY >= k.minY - 1
+              && f.minY < k.minY && k.minY - f.minY <= k.height
+              && !(field.map(f.contains) ?? false)
+          }
+          .map(\.minY)
+          .reduce(k.minY, min)
       }
     }
 
     /// Whether `point`, in the space of the frames, lies in any cover.
     public func covered(_ point: [Double]) -> Bool {
-      covers.contains { FocusInTarget.holds($0, point) }
+      cover(holding: point) != nil
+    }
+
+    /// The first cover `point` lies in.
+    public func cover(holding point: [Double]) -> [Double]? {
+      covers.first { FocusInTarget.holds($0, point) }
     }
   }
 }

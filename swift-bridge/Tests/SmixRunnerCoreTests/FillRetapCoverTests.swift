@@ -43,7 +43,7 @@ final class FillRetapCoverTests: XCTestCase {
 
   private func decisions(_ op: Op, _ a: FillSequence.Answer) -> [String] {
     FillSequence.logLines(a, route: op == .fill ? .fill : .clear, request: 1)
-      .compactMap { $0.components(separatedBy: "decision=").dropFirst().first }
+      .compactMap { $0.components(separatedBy: "decision=").dropFirst().first?.components(separatedBy: " ").first }
   }
 
   /// field frames whose place (0.8, 0.5) lies under the keys, under the bar
@@ -72,6 +72,11 @@ final class FillRetapCoverTests: XCTestCase {
         XCTAssertEqual(s.retapLooks, 1, row)
         XCTAssertEqual(decisions(op, a).filter { $0 == "covered" }.count, 1, row)
         XCTAssertFalse(decisions(op, a).contains("tapAgain"), row)
+        let point = String(format: "%.1f", frame[1] + 20)
+        XCTAssertEqual(
+          FillSequence.logLines(a, route: .fill, request: 1).filter {
+            $0.contains("decision=covered cover=[") && $0.hasSuffix(",\(point)]")
+          }.count, 1, row)
         XCTAssertTrue(
           FillSequence.logLines(a, route: .fill, request: 1).last?.hasSuffix("result=residue retaps=0") == true, row)
         rows += 1
@@ -99,6 +104,10 @@ final class FillRetapCoverTests: XCTestCase {
           XCTAssertEqual(a.retaps, 1, row)
           XCTAssertEqual(s.retapLooks, 1, row)
           XCTAssertFalse(decisions(op, a).contains("covered"), row)
+          XCTAssertEqual(
+            FillSequence.logLines(a, route: .fill, request: 1).filter {
+              $0.contains("decision=tapAgain cover=none point=[")
+            }.count, 1, row)
           rows += 1
         }
       }
@@ -120,8 +129,84 @@ final class FillRetapCoverTests: XCTestCase {
     XCTAssertTrue(look.covered([200, 120]))
     XCTAssertFalse(look.covered([199, 120]))
     let app: [Double] = [0, 0, 400, 800]
-    XCTAssertEqual(Self.barAndKeysWindow.covers(app: app), [[0, 610, 400, 190], [0, 566, 400, 234]])
+    XCTAssertEqual(Self.barAndKeysWindow.covers(app: app), [[0, 566, 400, 234], [0, 566, 400, 234]])
     XCTAssertEqual(Self.focusedKeyboardWindow.covers(app: app), [[0, 566, 400, 234]])
     XCTAssertEqual(FillSequence.RetapLook.Window(frame: app, holdsFocus: true).covers(app: app), [])
+  }
+
+  /// Frames read on an iOS 27 simulator (402x874) with the keyboard up: the
+  /// app's window, a window holding only the input view's host and the
+  /// keyboard's own window all span the screen; the keys run from y=590 and
+  /// the bar's container from 573 over a text field (nf_other, long_area),
+  /// from 546 over a password field and from 505 over a web page's field.
+  private static let deviceApp: [Double] = [0, 0, 402, 874]
+  private static let inputHostWindow = FillSequence.RetapLook.Window(frame: deviceApp, holdsFocus: false)
+  private static func deviceKeyboardWindow(barTop: Double, holdsFocus: Bool = false)
+    -> FillSequence.RetapLook.Window
+  {
+    .init(
+      frame: deviceApp, holdsFocus: holdsFocus, keyboard: [0, 590, 402, 226],
+      frames: [
+        deviceApp, deviceApp, [0, barTop, 402, 874 - barTop], [0, 590, 402, 226], [0, 590, 402, 284],
+        [8.5, 805.7, 68.1, 68.7],
+      ])
+  }
+  /// (row, field frame, top of the bar's container)
+  private static let deviceFields: [(String, [Double], Double)] = [
+    ("nf_other", [16, 323.3, 370, 36], 573), ("long_area", [20, 82, 320, 121], 573),
+    ("live-password", [16, 348.7, 370, 44], 546), ("web_area", [20, 149.1, 362, 36], 505),
+  ]
+
+  func testOnTheDeviceGeometryOnlyTheKeysAndTheBarCover() {
+    var rows = 0
+    for (name, field, barTop) in Self.deviceFields {
+      let kbWindow = Self.deviceKeyboardWindow(barTop: barTop)
+      // the keyboard in its own window, and hanging in the focused one under
+      // a content container from below the navigation bar to the bottom
+      let shapes: [(String, [FillSequence.RetapLook.Window])] = [
+        ("own window", [.init(frame: Self.deviceApp, holdsFocus: true), Self.inputHostWindow, kbWindow]),
+        (
+          "focused window",
+          [
+            {
+              var w = Self.deviceKeyboardWindow(barTop: barTop, holdsFocus: true)
+              w.frames.append([0, 62, 402, 812])
+              return w
+            }(), Self.inputHostWindow,
+          ]
+        ),
+      ]
+      for (shape, windows) in shapes {
+        let look = FillSequence.RetapLook(field: field, app: Self.deviceApp, windows: windows)
+        let row = "\(name) \(shape)"
+        let x = field[0] + field[2] * 0.8
+        XCTAssertNil(look.cover(holding: [x, field[1] + field[3] / 2]), row)
+        XCTAssertEqual(look.cover(holding: [x, 700]), [0, barTop, 402, 816 - barTop], row)
+        XCTAssertEqual(look.cover(holding: [x, (barTop + 590) / 2]), [0, barTop, 402, 816 - barTop], row)
+        XCTAssertNil(look.cover(holding: [x, barTop - 1]), row)
+        rows += 1
+      }
+    }
+    XCTAssertEqual(rows, 8)
+  }
+
+  func testOnTheDeviceGeometryATapGoesToAFieldAtTheTop() async {
+    var rows = 0
+    for op in Op.allCases {
+      let s = FillStandIn("keep-me-zq")
+      s.afterCaret = 5
+      s.appFrame = Self.deviceApp
+      s.frame = [16, 323.3, 370, 36]
+      s.windows = [Self.inputHostWindow, Self.deviceKeyboardWindow(barTop: 573)]
+      let a = await run(op, s, point: [0.6, 341.3 / 874])
+      XCTAssertEqual(keys(s), ["deletes(14)", "tap(0.60,0.39)", "deletes(9)"], "\(op)")
+      XCTAssertEqual(a.retaps, 1, "\(op)")
+      XCTAssertEqual(
+        FillSequence.logLines(a, route: .fill, request: 1).filter {
+          $0.hasSuffix("decision=tapAgain cover=none point=[241.2,341.3]")
+        }.count, 1, "\(op)")
+      rows += 1
+    }
+    XCTAssertEqual(rows, 2)
   }
 }

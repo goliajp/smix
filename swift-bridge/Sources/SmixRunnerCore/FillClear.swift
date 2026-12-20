@@ -84,14 +84,15 @@ extension FillSequence {
     /// `decided`, or a tap again in its place when it would send another run
     /// or look again, `retapAt` gives a point, and the look before the tap
     /// finds that point in the focused field's frame and under no keyboard
-    /// or other window. `covered`: the look found it under one, and the
+    /// or other window. `looked`: the point the look judged and the cover
+    /// it lies in, nil when it lies in none; when that cover is there the
     /// clear goes on with `decided`.
     mutating func step(
       _ decided: ClearStep, _ r: TextLanded.Read, sameField: Bool, at: TimeInterval, _ s: Steps
-    ) async -> (step: ClearStep, covered: Bool) {
+    ) async -> (step: ClearStep, looked: RetapJudged?) {
       guard !covered, decided == .lookAgain || decided.isClearAgain, let own,
         let rest = r.raw?.count, rest < lengthBefore, at - runEnded >= nextRunAfter
-      else { return (decided, false) }
+      else { return (decided, nil) }
       if appFrame == nil { appFrame = await s.appFrame() }
       let app = appFrame ?? []
       let ownInField = own.inField(app)
@@ -99,16 +100,17 @@ extension FillSequence {
         retapAt(
           ownTap: ownInField, last: r.raw, sameField: sameField, lengthBefore: lengthBefore,
           frame: r.frame, sinceRun: at - runEnded) != nil
-      else { return (decided, false) }
+      else { return (decided, nil) }
       let look = await s.retapLook()
       guard let field = look.field, let ownInField, let point = FocusInTarget.place(ownInField, in: field),
         FocusInTarget.holds(field, point), let n = FocusInTarget.normalised(point, in: app)
-      else { return (decided, false) }
-      if look.covered(point) {
+      else { return (decided, nil) }
+      let judged = RetapJudged(point: point, cover: look.cover(holding: point))
+      if judged.cover != nil {
         covered = true
-        return (decided, true)
+        return (decided, judged)
       }
-      return (.tapAgain(at: n, deletes: rest + 4), false)
+      return (.tapAgain(at: n, deletes: rest + 4), judged)
     }
   }
 
@@ -147,9 +149,9 @@ extension FillSequence {
         last: r.raw, placeholder: r.placeholder, sameField: sameField,
         noStringTwice: gaveNone && previousGaveNone, clearsSent: clearsSent,
         sinceFirst: sinceFirst, bound: ask.clearBound)
-      let (step, covered) = await again.step(decided, r, sameField: sameField, at: at, s)
+      let (step, looked) = await again.step(decided, r, sameField: sameField, at: at, s)
       previousGaveNone = gaveNone
-      let read = ClearRead(r, same: sameField, sinceFirst: sinceFirst, decision: step, covered: covered)
+      let read = ClearRead(r, same: sameField, sinceFirst: sinceFirst, decision: step, looked: looked)
       a.clearReads.append(read)
       switch step {
       case .empty:
