@@ -29,7 +29,7 @@ const TAKEN: [(&str, usize); 50] = [
     ("smix-adapter-maestro/src/runtime/steps/tap.rs", 3),
     ("smix-adapter-maestro/src/runtime/typed_into_mask.rs", 1),
     ("smix-adapter-maestro/src/runtime/video.rs", 1),
-    ("smix-adapter-maestro/src/until_effect.rs", 1),
+    ("smix-adapter-maestro/src/until_effect.rs", 2),
     ("smix-cli/src/act/read_back.rs", 1),
     ("smix-cli/src/notification_cmd/opened.rs", 2),
     ("smix-cli/src/sim_launch/read_back.rs", 7),
