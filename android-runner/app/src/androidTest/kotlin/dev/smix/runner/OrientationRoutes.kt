@@ -34,7 +34,7 @@ internal fun SmixHttpServer.serveSetOrientation(session: IHTTPSession): Response
     val rotation = held?.last ?: -1
     val stayed = held?.stayed == true
     val saw = if (stayed) null else Orientation.didNotTakeSaw(
-        rotation, want, device.currentPackageName,
+        held?.last, want, device.currentPackageName,
         Orientation.requestedOf(shellOutput("dumpsys window displays", 2000)), held?.left ?: 0, held?.before,
     )
     val body = RunnerWire.setOrientationBody(stayed, orientation, rotation, saw, held?.before)

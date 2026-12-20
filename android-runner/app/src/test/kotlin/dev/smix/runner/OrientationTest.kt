@@ -99,8 +99,16 @@ class OrientationTest {
         assertEquals("rotation_did_not_take", body.getString("error"))
         assertEquals(saw, body.getString("saw"))
         // a display that never read as asked keeps the earlier sentence
-        val never = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1)
+        val never = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1, before = 0)
         assertTrue(never, never.startsWith("the display stayed at rotation 0 (asked for 1)"))
+    }
+
+    @Test
+    fun aDisplayLookedAtOnceOrNotAtAllIsNotSaidToHaveStayed() {
+        val once = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1)
+        assertTrue(once, once.startsWith("the display read rotation 0 at its only look (asked for 1)"))
+        val none = Orientation.didNotTakeSaw(null, 1, "com.example.app", -1)
+        assertTrue(none, none.startsWith("no look at the display's rotation finished (asked for 1)"))
     }
 
     @Test
