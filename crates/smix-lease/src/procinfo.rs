@@ -70,6 +70,7 @@ use text::lstart;
 use text::{arg_list, start_text};
 
 /// The arguments as one line, without the values a ledger never keeps.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 fn shown(args: &[String]) -> String {
     crate::holder::redacted_args(args.iter().map(String::as_str))
 }
