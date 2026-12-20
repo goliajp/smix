@@ -2198,6 +2198,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   flows of the command; the run ends with its flows whether the pipe is
   open or closed. A regular file given as input is tailed from its end, as
   before. A terminal is not read, with a warning.
+- **A ledger leaves out the whole of a value with spaces in it.** The
+  values of `--env` and `--child-env` are kept out of the ledger and of
+  what `smix status` prints, but only their first word was.
 - **A command no longer lets adb or simctl read its caller's input.** A
   child was given smix's own standard input, and `adb shell` reads what it
   is given to the end: a `while read` loop around a smix command lost its
@@ -2753,8 +2756,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   - `sim notification list` and `sim notification tap` (`/tree`);
   - `sim accessibility` without a setting (`/accessibility`), which said
     `"smix"` for every failed read of what an app reads and now takes the
-    cause from the runner's error (`"smix"` stays for reads that answered
-    and disagree).
+    cause from the runner's error.
 
   The reads of `/coordinate-space`, `/record/poll` and `/probe?app=` have no
   caller whose failure carries the error's cause, a `/probe` read that
