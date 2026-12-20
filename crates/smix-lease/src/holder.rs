@@ -118,6 +118,20 @@ pub(crate) fn redacted_args<'a>(args: impl Iterator<Item = &'a str> + Clone) -> 
             out.push(if keep_name { name_of(w) } else { "…".into() });
             continue;
         }
+        // a whole command line in one argument (`sh -c '…'`): where a value
+        // in it ends is for that shell to say, so the rest goes with it
+        let cut = flags_of_values()
+            .filter(|_| w.contains(' '))
+            .filter(|f| named(f) || *f == "--unlock-pin" || w.contains("fill "))
+            .filter_map(|f| {
+                let after = w.find(f)? + f.len();
+                w[after..].starts_with([' ', '=']).then_some(after)
+            })
+            .min();
+        if let Some(after) = cut.filter(|_| !w.starts_with("--")) {
+            out.push(format!("{} …", &w[..after]));
+            continue;
+        }
         if let Some((flag, v)) = w.split_once('=').filter(|(f, _)| f.starts_with("--")) {
             if named(flag) {
                 out.push(format!("{flag}={}", name_of(v)));
@@ -136,6 +150,10 @@ pub(crate) fn redacted_args<'a>(args: impl Iterator<Item = &'a str> + Clone) -> 
         out.push(w.into());
     }
     out.join(" ")
+}
+
+fn flags_of_values() -> impl Iterator<Item = &'static str> {
+    ["--env", "--child-env", "--unlock-pin", "--text", "--reads"].into_iter()
 }
 
 /// Who a recorded holder is now.

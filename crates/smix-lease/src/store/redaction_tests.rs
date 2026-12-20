@@ -65,6 +65,11 @@ fn a_value_with_spaces_is_left_out_whole() {
         line(&["smix", "run", "--env", "PW=a b c", "x.yaml"]),
         "smix run --env PW=… x.yaml"
     );
+    let script = "smix lease acquire qa; smix sim boot --unlock-pin 'abc XYZ'";
+    assert_eq!(
+        line(&["sh", "-c", script]),
+        "sh -c smix lease acquire qa; smix sim boot --unlock-pin …"
+    );
     // a ledger's line is redacted again as it is written
     assert_eq!(super::redacted(&line(&boot)), line(&boot));
 }
