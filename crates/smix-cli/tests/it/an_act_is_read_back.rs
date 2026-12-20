@@ -200,8 +200,6 @@ fn the_back_key_is_read_back() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// What the Android runner answers a resize with: the size the window reads
-/// back at in dp, and whether that is, to the pixel, the size it set.
 /// What the Android runner answers to a resize: a window it did not find
 /// staying is at the same bounds at its last two looks.
 pub(super) fn window(ok: bool, width: u32, height: u32) -> Answer {

@@ -111,6 +111,11 @@ fn read_back(read: Resized, same_dp: Result<(), String>) -> Verified {
     let previous = previous.map(|Earlier { size, .. }| size);
     let words = |at: AtDeadline<'_, WindowSize>| match at {
         AtDeadline::Same | AtDeadline::OneLook => why.clone(),
+        // the runner says only whether the bounds were the same, not what they were
+        AtDeadline::Changed(older) if *older == got => format!(
+            "{why}; at its last two looks the runner read the window at two pixel bounds that \
+             both round to {got}"
+        ),
         AtDeadline::Changed(older) => format!(
             "{why}; the runner read the window {}",
             looked::at_two_looks(older, got)
@@ -280,5 +285,14 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 4);
+        let rounded = not(asked, earlier(asked, false));
+        assert_eq!(
+            rounded.why(),
+            Some(
+                "the window reads back at the size asked for in dp, and the runner, which \
+                 compares in pixels, found it at another size; at its last two looks the runner \
+                 read the window at two pixel bounds that both round to 800x600 dp"
+            )
+        );
     }
 }
