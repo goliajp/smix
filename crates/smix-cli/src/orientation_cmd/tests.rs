@@ -437,16 +437,18 @@ fn a_runner_s_two_different_reads_of_its_turn_are_still_turning() {
         assert_eq!(once.last_reads(), None, "{once:?}");
         assert!(
             once.why()
-                .is_some_and(|why| why.contains("the look before the last read none")),
+                .is_some_and(|why| why.contains("no read before the last is known")),
             "{once:?}"
         );
         checked += 1;
     }
     assert_eq!(checked, 2);
-    let (_, none) = not(rotated(None, None, "w"));
+    let saw = "no look at the display's rotation finished (asked for 1); \
+               com.example.app does not fix the orientation (requested -1)";
+    let (_, none) = not(rotated(None, None, saw));
     assert_eq!(
         none.why(),
-        Some("the turn was made and the display's rotation was not read: w")
+        Some(format!("the turn was made and the display's rotation was not read: {saw}").as_str())
     );
 }
 

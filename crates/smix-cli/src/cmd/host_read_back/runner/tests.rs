@@ -164,7 +164,7 @@ fn an_android_runner_is_down_when_the_device_has_no_process_of_it() {
     // still there at the only look there was: it may be ending
     let (after, verified) = stopped_on_android("emulator-5998", host(), Ok((true, None)));
     assert_eq!(verified.read_outcome(), ReadOutcome::Unread);
-    assert!(why(&verified).contains("the look before the last read none"));
+    assert!(why(&verified).contains("no read before the last is known"));
     assert_eq!(read(after)["running"], true);
 
     // what the host's side found wrong is said first

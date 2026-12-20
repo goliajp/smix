@@ -60,7 +60,8 @@ pub enum AtDeadline<'a, T> {
     Same,
     /// The look before the last read this, and the last something else.
     Changed(&'a T),
-    /// No look before the last read a value.
+    /// No read before the last is known: there was one look, the look before
+    /// read no value, or whoever looked did not say what it read.
     OneLook,
 }
 
@@ -150,7 +151,7 @@ impl Unverified {
                 value_of(last),
             ),
             None => Self::unread(format!(
-                "{} (the look before the last read none, so whether it still changes is not known)",
+                "{} (no read before the last is known, so whether it still changes is not known)",
                 words(AtDeadline::OneLook)
             )),
         }
@@ -242,7 +243,7 @@ mod tests {
     use super::*;
 
     const ONCE: &str =
-        "(the look before the last read none, so whether it still changes is not known)";
+        "(no read before the last is known, so whether it still changes is not known)";
 
     fn said(at: AtDeadline<'_, &str>) -> String {
         match at {
