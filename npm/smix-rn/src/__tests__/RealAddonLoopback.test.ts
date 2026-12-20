@@ -199,9 +199,9 @@ function screenOf(...children: unknown[]) {
 describe('a fill resolved by the addon', () => {
   const captionThenField = screenOf(element('staticText', 'a', 'Email'), element('textField', 'a', ''))
 
-  const lookAndTap = [
-    ['/tree?hollow=@probe', ''],
-    ['/probe/tree', ''],
+  // one look asks for both at once, so either can arrive first
+  const look = [['/probe/tree', ''], ['/tree?hollow=@probe', '']]
+  const tap = [
     ['/tap-by-id', '{"id":"a"}'],
     ['/health', ''],
   ]
@@ -210,7 +210,7 @@ describe('a fill resolved by the addon', () => {
     [
       'ios',
       [
-        ...lookAndTap,
+        ...tap,
         [
           '/fill',
           '{"selector":{"focused":true},"text":"hello","clearFirst":true,"typingFrequency":10,"readIntervalMs":100,"readBoundMs":3000,"clearBoundMs":2000,"tapped":{"identifier":"a"},"focusBoundMs":6000}',
@@ -220,7 +220,7 @@ describe('a fill resolved by the addon', () => {
     [
       'android',
       [
-        ...lookAndTap,
+        ...tap,
         ['/clear-text', '{"clearBoundMs":2000,"tapped":{"identifier":"a"},"focusBoundMs":6000}'],
         [
           '/input-text',
@@ -235,7 +235,8 @@ describe('a fill resolved by the addon', () => {
       const app = await Smix.launchApp(bundleId('com.acme.app'), { driver })
       wire.asked.length = 0
       await app.fill(Selector.id('a'), 'hello')
-      expect(wire.asked).toEqual(requests)
+      expect(wire.asked.slice(0, 2).sort()).toEqual(look)
+      expect(wire.asked.slice(2)).toEqual(requests)
     } finally {
       await wire.close()
     }
@@ -258,7 +259,7 @@ describe('a fill resolved by the addon', () => {
           hint: 'give the text field an identifier that no other element carries, and fill by that identifier',
           message: expect.stringContaining('Nothing was tapped or typed'),
         })
-        expect(wire.asked.map(([url]) => url)).toEqual(['/tree?hollow=@probe', '/probe/tree'])
+        expect(wire.asked.sort()).toEqual(look)
       }
     } finally {
       await wire.close()
