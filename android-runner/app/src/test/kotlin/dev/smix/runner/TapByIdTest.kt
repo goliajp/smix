@@ -1,0 +1,114 @@
+// /tap-by-id on a clock the test moves: how often it looks, which way it
+// clicks, and what the request gets back.
+
+package dev.smix.runner
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TapByIdTest {
+    private var now = 10_000L
+    private var clock: RouteClock? = null
+    private val did = mutableListOf<String>()
+
+    /** [node] gets the number of the look, from 1; each look takes [lookMs]. */
+    private fun ask(
+        body: String,
+        lookMs: Long = 20,
+        touchable: Boolean = false,
+        node: (Int) -> TapById.Node? = { null },
+    ): TapById.Answer {
+        var looks = 0
+        return TapById.answerTapById(
+            body,
+            "dev.smix.fixture",
+            clock = { limit -> RouteClock(limit) { now }.also { clock = it } },
+            node = { did += "look"; now += lookMs; node(++looks) },
+            touchTarget = { did += "touch-lookup"; now += 30; if (touchable) ({ did += "touch" }) else null },
+            nowMs = { now },
+            pause = { now += it },
+        )
+    }
+
+    private fun button(runs: Boolean = true) = TapById.Node("dev.smix.fixture:id/go") { did += "click"; now += 5; runs }
+
+    private fun answered(a: TapById.Answer): JSONObject {
+        assertEquals(a.body, 200, a.status)
+        return JSONObject(a.body)
+    }
+
+    private val atOnce = """{"id":"go","lookBoundMs":0}"""
+
+    @Test
+    fun a_bound_of_zero_looks_once_and_clicks_by_the_action() {
+        val a = ask(atOnce, touchable = true) { button() }
+        assertEquals(listOf("look", "click"), did)
+        val said = answered(a)
+        assertEquals(listOf(true, "a11y", 20), listOf("ok", "path", "lookedMs").map(said::get))
+        assertEquals("qualified", a.match)
+        assertEquals("poll=25", clock!!.stagesText())
+    }
+
+    @Test
+    fun an_action_that_is_ready_at_the_second_look_is_clicked_there_once() {
+        val said = answered(ask("""{"id":"go"}""", touchable = true) { if (it < 2) TapById.Node(null, null) else button() })
+        assertEquals(listOf("look", "look", "click"), did)
+        assertEquals(listOf("a11y", 115), listOf("path", "lookedMs").map(said::get))
+    }
+
+    @Test
+    fun a_view_without_the_action_is_touched_after_one_lookup() {
+        val a = ask(atOnce, touchable = true) { TapById.Node(null, null) }
+        assertEquals(listOf("look", "touch-lookup", "touch"), did)
+        val said = answered(a)
+        assertEquals(listOf(true, "touch", true, false), listOf("ok", "path", "saw_node", "saw_action_click").map(said::get))
+        assertEquals("walk", a.match)
+        assertEquals("poll=20 touch=30", clock!!.stagesText())
+    }
+
+    @Test
+    fun nothing_there_at_zero_is_one_look_and_one_touch_lookup() {
+        val a = ask(atOnce)
+        assertEquals(listOf("look", "touch-lookup"), did)
+        val said = answered(a)
+        assertEquals(listOf(false, "none", 50), listOf("ok", "path", "lookedMs").map(said::get))
+        assertEquals("miss", a.match)
+    }
+
+    @Test
+    fun a_look_begun_before_the_bound_is_followed_by_one_more() {
+        // the second look begins at 975 ms and ends at 1875
+        answered(ask("""{"id":"go","lookBoundMs":1000}""", lookMs = 900))
+        assertEquals(listOf("look", "look", "look", "touch-lookup"), did)
+    }
+
+    @Test
+    fun an_action_that_did_not_run_is_asked_again_and_touched_only_after_the_last_look() {
+        answered(ask("""{"id":"go","lookBoundMs":50}""", touchable = true) { button(runs = false) })
+        assertEquals(listOf("look", "click", "look", "click", "touch-lookup", "touch"), did)
+    }
+
+    @Test
+    fun the_limit_is_what_it_was_without_a_bound_and_moves_with_one() {
+        ask("""{"id":"go"}""") { button() }
+        assertEquals(8_075L, clock!!.limitMs)
+        ask("""{"id":"go","lookBoundMs":4000}""") { button() }
+        assertEquals(10_575L, clock!!.limitMs)
+    }
+
+    @Test
+    fun a_bound_that_is_no_whole_number_of_milliseconds_is_a_400_and_nothing_is_looked_for() {
+        for (raw in listOf("-1", "1.5", "true", "\"700\"")) {
+            val a = ask("""{"id":"go","lookBoundMs":$raw}""", touchable = true) { button() }
+            assertEquals(raw, 400, a.status)
+            val said = JSONObject(a.body)
+            assertEquals("bad_request", said.getString("error"))
+            assertTrue(a.body, said.getString("message").startsWith("lookBoundMs must be a whole number"))
+            assertNull(a.match)
+        }
+        assertEquals(emptyList<String>(), did)
+    }
+}

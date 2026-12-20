@@ -161,12 +161,14 @@ internal object GestureWire {
         path: String,
         sawNode: Boolean,
         sawActionClick: Boolean,
+        lookedMs: Long,
     ): String = JSONObject()
         .put("ok", ok)
         .put("id", id)
         .put("path", path)
         .put("saw_node", sawNode)
         .put("saw_action_click", sawActionClick)
+        .put("lookedMs", lookedMs)
         .toString()
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()

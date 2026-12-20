@@ -214,7 +214,7 @@ class SmixHttpServer(
                 // LONGEST WAIT /set-orientation: 14300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, two looks past it (one that first reads the rotation asked for, one that reads whether it stayed), ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
                 uri == "/set-orientation" && session.method == Method.POST ->
                     serveSetOrientation(session)
-                // LONGEST WAIT /tap-by-id: 8075 ms — the 1.5 s poll, one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the poll
+                // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (1.5 s when it names none), one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the bound
                 uri == "/tap-by-id" && session.method == Method.POST -> serveTapById(session)
                 // LONGEST WAIT /double-tap-at-norm-coord: 650 ms — 150 ms between the taps and a 0.5 s idle wait
                 uri == "/double-tap-at-norm-coord" && session.method == Method.POST ->
@@ -295,13 +295,15 @@ class SmixHttpServer(
     }
 
     /// A route's clock, kept where the request's log line can read it.
-    internal fun routeClock(path: String): RouteClock =
-        RouteClock(RouteLimits.of(path)).also { RouteLog.current.set(it) }
+    internal fun routeClock(path: String): RouteClock = routeClock(RouteLimits.of(path))
+
+    /// The same for a route whose limit comes from its request.
+    internal fun routeClock(limitMs: Long): RouteClock =
+        RouteClock(limitMs).also { RouteLog.current.set(it) }
 
     /// A clock with no limit, for a route that has none and still says
     /// where its time went, in its log line and its stages header.
-    internal fun stageTimer(): RouteClock =
-        RouteClock(Long.MAX_VALUE).also { RouteLog.current.set(it) }
+    internal fun stageTimer(): RouteClock = routeClock(Long.MAX_VALUE)
 
     /// Wait until the screen has sent no accessibility event for `ms`, as
     /// stage `idle` of this request's clock.

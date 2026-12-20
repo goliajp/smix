@@ -105,7 +105,9 @@ class RunnerWireDecodeTest {
 
     @Test
     fun tapByIdDecodesId() {
-        assertEquals("submit-btn", RunnerWire.decodeTapById("""{"id":"submit-btn"}"""))
+        assertEquals(TapById.Request("submit-btn", null), RunnerWire.decodeTapById("""{"id":"submit-btn"}"""))
+        assertEquals(TapById.Request("submit-btn", 0), RunnerWire.decodeTapById("""{"id":"submit-btn","lookBoundMs":0}"""))
+        assertEquals(TapById.Request("submit-btn", 700), RunnerWire.decodeTapById("""{"id":"submit-btn","lookBoundMs":700}"""))
     }
 
     @Test

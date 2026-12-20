@@ -1,0 +1,110 @@
+// The looking and the one click of /tap-by-id.
+//
+// The wait follows Poll's rule: a "not yet" ends it only when the look that
+// gave it began at or after the bound, so a bound of zero is one whole look.
+// The touch lookup belongs to the last look and is made once, after it.
+
+package dev.smix.runner
+
+object TapById {
+    /** How long a request that names no bound is looked for. */
+    const val LOOK_BOUND_MS = 1_500L
+
+    const val PAUSE_MS = 75L
+
+    data class Request(val id: String, val lookBoundMs: Long?)
+
+    /**
+     * An accessibility node that carries the id. [spelling] is the one the
+     * framework's lookup hit, null when the walk found it; [click] performs
+     * the node's click action and says whether it ran, null when the node
+     * has no such action yet.
+     */
+    class Node(val spelling: String?, val click: (() -> Boolean)?)
+
+    data class Tapped(
+        /** `a11y`, `touch` or `none`. */
+        val path: String,
+        val sawNode: Boolean,
+        val sawActionClick: Boolean,
+        /** The last spelling the framework's lookup hit. */
+        val spelling: String?,
+        /** From the first look's start to the end of the last lookup, without the click. */
+        val lookedMs: Long,
+    ) {
+        val ok: Boolean get() = path != "none"
+    }
+
+    data class Answer(val status: Int, val body: String, val match: String? = null)
+
+    /** [touchTarget] looks once and returns the gesture on what it found. */
+    fun lookThenClick(
+        boundMs: Long,
+        clock: RouteClock,
+        node: () -> Node?,
+        touchTarget: () -> (() -> Unit)?,
+        nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+        pause: (Long) -> Unit = { Thread.sleep(it) },
+    ): Tapped {
+        val began = nowMs()
+        var lookedMs = 0L
+        var sawNode = false
+        var sawActionClick = false
+        var spelling: String? = null
+        val clicked = clock.timed("poll") {
+            Poll.until(
+                boundMs,
+                PAUSE_MS,
+                look = {
+                    val seen = node()
+                    lookedMs = nowMs() - began
+                    if (seen != null) sawNode = true
+                    if (seen?.click != null) sawActionClick = true
+                    seen?.spelling?.let { spelling = it }
+                    seen?.click?.invoke() == true
+                },
+                done = { it },
+                nowMs = nowMs,
+                pause = pause,
+            )
+        }
+        if (clicked) return Tapped("a11y", sawNode, sawActionClick, spelling, lookedMs)
+        val touched = clock.timed("touch") {
+            val target = touchTarget()
+            lookedMs = nowMs() - began
+            target?.invoke()
+            target != null
+        }
+        return Tapped(if (touched) "touch" else "none", sawNode, sawActionClick, spelling, lookedMs)
+    }
+
+    /** A refused request is answered before the first look. */
+    fun answerTapById(
+        payload: String,
+        targetPackage: String?,
+        clock: (limitMs: Long) -> RouteClock,
+        node: (id: String) -> Node?,
+        touchTarget: (id: String) -> (() -> Unit)?,
+        nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+        pause: (Long) -> Unit = { Thread.sleep(it) },
+    ): Answer {
+        val req = when (val d = TypedRequest.decoded(payload, RunnerWire::decodeTapById)) {
+            is TypedRequest.Decoded.Ok -> d.req
+            is TypedRequest.Decoded.BadRequest -> return Answer(d.status, d.body)
+        }
+        val boundMs = req.lookBoundMs ?: LOOK_BOUND_MS
+        val tapped = lookThenClick(
+            boundMs,
+            clock(RouteLimits.tapById(boundMs)),
+            { node(req.id) },
+            { touchTarget(req.id) },
+            nowMs,
+            pause,
+        )
+        // "miss" is distinct from "walk": the walk answering is a
+        // different fact from nothing answering at all.
+        val match = if (tapped.sawNode) RunnerWire.viewIdMatchKind(tapped.spelling, req.id, targetPackage) else "miss"
+        val body = RunnerWire.tapByIdBody(tapped.ok, req.id, tapped.path, tapped.sawNode, tapped.sawActionClick, tapped.lookedMs)
+        return Answer(200, body, match)
+    }
+}
