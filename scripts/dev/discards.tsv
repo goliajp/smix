@@ -140,6 +140,7 @@ crates/smix-cli/src/cmd/sim_io.rs	.ok();	optional	a devicectl that cannot list i
 crates/smix-cli/src/cmd/sim_app.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
 crates/smix-cli/src/cmd/sim_app.rs	let before = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
 crates/smix-cli/src/cmd/sim_registry.rs	let resolved = view.resolve_ref(&device).ok();	optional	resolve_device above already succeeded; this second resolve only names where the answer came from
+crates/smix-cli/src/metro_config.rs	let here = std::env::current_dir().ok();	optional	.smix/config.yaml is optional; with no working directory there is no project file to read and the run goes by its flags
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-adb/src/system_ui.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
