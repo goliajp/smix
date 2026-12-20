@@ -76,17 +76,25 @@ fn row(identifier: &str) -> Value {
 fn a_wait_that_ran_out_is_one_failure_with_what_it_read_in_it() {
     let m = machine("wait-ran-out");
     let mut walked = 0;
-    // (the flag, the element waited for, `found` when the wait ran out)
-    let cases: [(&[&str], &str, bool); 2] =
-        [(&[], "id:row_9", false), (&["--absent"], "id:row_1", true)];
-    for (flag, selector, found) in cases {
+    // (the flag, the element waited for, `found` when the wait ran out, and
+    // the command's own keys: an absence says how many looks were unread)
+    let cases: [(&[&str], &str, bool, &[&str]); 2] = [
+        (&[], "id:row_9", false, &["found", "waitedMs"]),
+        (
+            &["--absent"],
+            "id:row_1",
+            true,
+            &["found", "waitedMs", "unreadLooks"],
+        ),
+    ];
+    for (flag, selector, found, own) in cases {
         let (port, _) = android_runner(&[("/tree", android_screen(json!([row("row_1")])))]);
         let mut args = vec!["wait-for", selector, "--timeout-ms", "300"];
         args.extend(flag);
         args.extend(["--platform", "android"]);
         let (code, said) = asked(&m, &args, port);
         assert_eq!(code, Some(1), "{said}");
-        is_a_failure_with(&said, &["found", "waitedMs"]);
+        is_a_failure_with(&said, own);
         assert_eq!(said["verb"], "wait-for", "{said}");
         assert_eq!(said["cause"], "unknown", "{said}");
         assert_eq!(said["code"], "TIMEOUT", "{said}");
