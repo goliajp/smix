@@ -40,6 +40,15 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
         say(Cause::Flow, &format!("error: --host: {why}"));
         return ExitCode::from(2);
     }
+    // a value of these never stands in the line ssh is given: they go on
+    // its standard input, ahead of the caller's own
+    let sent = match crate::values_ahead::Sent::of(forwarded_env(argv)) {
+        Ok(sent) => sent,
+        Err(why) => {
+            say(Cause::Flow, &format!("error: --host: {why}"));
+            return ExitCode::from(2);
+        }
+    };
     let base = format!(".cache/smix-host/{}", stage_id());
     let staged = match stage(&host_files::of(cmd), &base) {
         Ok(s) => s,
@@ -48,7 +57,7 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let code = send_and_run(host, cli, (command, argv), &base, &staged);
+    let code = send_and_run(host, cli, (command, argv), &base, (&staged, &sent));
     bring_back(host, &staged);
     let rm = ssh(host).arg(format!("rm -rf \"$HOME/{base}\"")).status();
     if let Some(note) = cleanup_note(host, &base, rm) {
@@ -62,7 +71,7 @@ fn send_and_run(
     cli: &crate::Cli,
     (command, argv): (&str, &[String]),
     base: &str,
-    staged: &[Staged],
+    (staged, sent): (&[Staged], &crate::values_ahead::Sent),
 ) -> ExitCode {
     let mut dirs: Vec<String> = staged
         .iter()
@@ -95,10 +104,9 @@ fn send_and_run(
         }
     }
     let args = rewrite(argv, staged);
-    let env = forwarded_env(&args);
     let key = compose::Caller::key_here();
-    let script = compose::for_line(cli, command, (args, key), &env, base);
-    match relay(host, ssh(host).arg(script), staged) {
+    let script = compose::for_line(cli, command, (args, key), sent, base);
+    match relay(host, ssh(host).arg(script), staged, sent.bytes()) {
         Ok(relay::Relayed {
             unwritable: Some(gone),
             ..
@@ -171,18 +179,29 @@ pub(super) fn said_here(line: &str, swaps: &[(String, String)]) -> String {
 /// `SMIX_*` settings that mean the same on the other machine, and each
 /// variable a bare `--env KEY` names, so its value travels as the
 /// variable and not on the command line. Paths of this one and
-/// `SMIX_HOST` itself stay here.
-fn forwarded_env(args: &[String]) -> Vec<(String, String)> {
+/// `SMIX_HOST` itself stay here; so does a `SMIX_*` name no shell can
+/// export, which no setting has.
+fn forwarded_env(args: &[String]) -> Vec<(String, std::ffi::OsString)> {
     let named = bare_env_names(args);
-    std::env::vars()
-        .filter(|(k, _)| keeps(k) || named.contains(k))
-        .collect()
+    let mut out: Vec<(String, std::ffi::OsString)> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v)))
+        .filter(|(k, _)| keeps(k) && crate::values_ahead::is_name(k))
+        .collect();
+    for name in named {
+        if out.iter().all(|(k, _)| *k != name)
+            && let Some(v) = std::env::var_os(&name)
+        {
+            out.push((name, v));
+        }
+    }
+    out
 }
 
 /// The variables a command takes a value from by name: `--env KEY` and
-/// `--child-env KEY` without a value, and every `--text-env VAR`.
+/// `--child-env KEY` without a value, and every `--text-env VAR` and
+/// `--reads-env VAR`.
 fn bare_env_names(args: &[String]) -> Vec<String> {
-    const NAMING: [&str; 3] = ["--env", "--child-env", "--text-env"];
+    const NAMING: [&str; 4] = ["--env", "--child-env", "--text-env", "--reads-env"];
     let mut out = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -256,6 +275,8 @@ mod tests {
         assert_eq!(bare_env_names(&fill), ["QA_PASSWORD"]);
         let fill = ["fill", "--text-env=QA_PASSWORD"].map(String::from);
         assert_eq!(bare_env_names(&fill), ["QA_PASSWORD"]);
+        let fill = ["fill", "--text-env", "QA_NAME", "--reads-env", "QA_READS"].map(String::from);
+        assert_eq!(bare_env_names(&fill), ["QA_NAME", "QA_READS"]);
         assert!(!keeps("SMIX_MACHINE_DIR"));
         assert!(!keeps("SMIX_SIMS_JSON"));
         assert!(!keeps("SMIX_WORKSPACE"));

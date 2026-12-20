@@ -2191,6 +2191,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A value sent with `--host` or `run --nodes` is in no process list.**
+  `--host` wrote the value of every variable it sends (`--text-env`,
+  `--reads-env`, a bare `--env NAME` or `--child-env NAME`, and the
+  `SMIX_*` settings) into the line given to ssh, and `run --nodes` gave
+  each node a bare `--env NAME` as `--env NAME=VALUE`: the values stood in
+  the process list of both machines while the command ran, in every
+  version before 27.0.0. They now go on ssh's standard input, ahead of
+  the caller's own input, which the command over there still gets byte for
+  byte; the line holds their names only. Values that do not arrive whole
+  run nothing there (exit 255, and a sentence on stderr says so). A name
+  the shell over there cannot set is refused before anything is sent
+  (exit 2). A node's run under `--nodes` no longer reads this run's input.
+  `run --parallel` passes a bare `--env NAME` to each device's run by its
+  name, where it gave the value. `--reads-env` is now sent with `--host`
+  as `--text-env` is; before, the command over there did not find it.
+
 - **smix-probe sees all of a View while the keyboard has pushed the window
   up.** With `adjustPan` the system moves the screen's content up when the
   keyboard opens, and the probe reported every View as that much shorter

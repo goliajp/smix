@@ -64,14 +64,14 @@ pub(super) fn for_line(
     cli: &crate::Cli,
     command: &str,
     (args, key): (Vec<String>, Option<String>),
-    env: &[(String, String)],
+    sent: &crate::values_ahead::Sent,
     base: &str,
 ) -> String {
     script(
         &cli.cmd,
         command,
         args,
-        env,
+        sent,
         base,
         &Caller::said(key, cli.owner.as_deref()),
     )
@@ -83,7 +83,7 @@ fn script(
     cmd: &crate::Cmd,
     command: &str,
     args: Vec<String>,
-    env: &[(String, String)],
+    sent: &crate::values_ahead::Sent,
     base: &str,
     caller: &Caller,
 ) -> String {
@@ -121,7 +121,7 @@ fn script(
     let step = command.replace(' ', "-");
     remote_script(
         &args,
-        env,
+        sent,
         (&caller.key(&step), &until),
         &prelude,
         drives,
@@ -148,7 +148,7 @@ mod tests {
             &cli.cmd,
             &command,
             super::super::rewrite(&argv, &[]),
-            &[],
+            &crate::values_ahead::Sent::default(),
             ".cache/smix-host/1",
             caller,
         )
@@ -335,7 +335,13 @@ mod tests {
             let command = crate::outcome::command_path(&matches).0;
             let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");
             let args = super::super::rewrite(&argv, &[]);
-            let script = for_line(&cli, &command, (args, None), &[], ".cache/smix-host/1");
+            let script = for_line(
+                &cli,
+                &command,
+                (args, None),
+                &crate::values_ahead::Sent::default(),
+                ".cache/smix-host/1",
+            );
             let locks = locks(&script);
             assert_eq!(locks.len(), 1, "{script}");
             locks[0].split(' ').nth(2).expect("a key").to_owned()

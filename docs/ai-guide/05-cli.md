@@ -930,6 +930,13 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
 - **Log sources**: `--app-log` is passed to every node, and each reads
   the app log of its own device. `--log-file` exits 2: the file is on this
   machine and every flow runs on another.
+- **`--env`**: a bare `--env NAME` is set on each node from ssh's standard
+  input, and the node's run reads it by its name, so its value is in no
+  process list on either machine (before 27.0.0 it was given to every
+  node as `--env NAME=VALUE`). A pair typed as `--env NAME=VALUE` is
+  passed as typed. A node's run gets no other input. With `--parallel`,
+  each device's run inherits this one's environment and is given a bare
+  `--env NAME` the same way.
 
 ### Running smix on another Mac over ssh
 
@@ -993,6 +1000,23 @@ smix lease status --scope qa --host build-mac
   there, against the `SMIX_LEASE_HOLDER` sent along. `SMIX_*` settings are
   sent, except those naming a path here (`SMIX_MACHINE_DIR`,
   `SMIX_SIMS_JSON`, …) and `SMIX_HOST` itself.
+- **Values stay off both process lists.** The variables a command reads
+  by name (`--text-env`, `--reads-env`, a bare `--env NAME` or
+  `--child-env NAME`) and the `SMIX_*` settings above are set over there
+  from ssh's standard input, ahead of the caller's own input: the line
+  ssh is given, which any process on either machine can read while the
+  command runs, names them and holds none of their values. The command
+  still gets the caller's input byte for byte (a file, a pipe, a
+  terminal, an empty or closed input); one that ends without reading it
+  ends smix here too. A value typed on the command line (`--env
+  NAME=VALUE`, `--text`) is in that line on both machines, as it is in
+  this one's. A name the shell over there cannot set (`my-key`) is
+  refused before anything is sent (exit 2). When the values do not
+  arrive whole, the command is not run there: exit 255 and
+  `--host: the values sent ahead of standard input did not arrive whole`
+  on stderr. Before 27.0.0 every one of these values was written into
+  the line given to ssh, and stood in the process list of both machines
+  while the command ran.
 - **bench-lock.** On a machine with `/usr/local/bin/bench-lock`, a command
   that drives a device runs under `bench-lock heavy`, so a benchmark there
   is not run over. A command that drives none, or only waits (`lease

@@ -42,18 +42,27 @@ impl Relayed {
 
 /// Run `cmd`, passing its output on line by line with each staged path
 /// said as the path it was given here: a caller reads `wrote shot.png`, not
-/// where the file sat on the other machine.
-pub(super) fn relay(host: &str, cmd: &mut Command, staged: &[Staged]) -> std::io::Result<Relayed> {
+/// where the file sat on the other machine. Its standard input is `ahead`
+/// and then this process's own input, byte for byte.
+pub(super) fn relay(
+    host: &str,
+    cmd: &mut Command,
+    staged: &[Staged],
+    ahead: Vec<u8>,
+) -> std::io::Result<Relayed> {
     use std::io::{BufRead, Write};
     let swaps: Vec<(String, String)> = staged
         .iter()
         .map(|s| (s.remote.clone(), s.local.display().to_string()))
         .collect();
     let mut child = cmd
-        .stdin(Stdio::inherit())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let Some(to) = child.stdin.take() {
+        feed(ahead, to);
+    }
     let remote_pid = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
     let said_pid = remote_pid.clone();
     let hold = crate::outcome::json();
@@ -117,6 +126,22 @@ pub(super) fn relay(host: &str, cmd: &mut Command, staged: &[Staged]) -> std::io
         held,
         unwritable,
     })
+}
+
+/// Write `ahead` to ssh's input, then this process's own input as it
+/// comes, and close it at the end of this one's. Not waited for: a command
+/// over there that ends without reading its input ends ssh, and this
+/// process goes on while the thread still waits on an input that stays
+/// open (a terminal, a pipe nobody closes); a write after ssh has gone
+/// fails and ends the thread.
+fn feed(ahead: Vec<u8>, mut to: std::process::ChildStdin) {
+    use std::io::Write;
+    std::thread::spawn(move || {
+        if to.write_all(&ahead).is_err() {
+            return;
+        }
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut to);
+    });
 }
 
 /// Stop the command over there, when its pid was said, and the ssh this

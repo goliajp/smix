@@ -136,6 +136,7 @@ mod a_target_is_waited_for_when_the_caller_says;
 mod a_team_is_for_a_physical_iphone;
 mod a_turn_is_read_until_it_stays;
 mod a_value_read_once_and_lost_is_not_verified;
+mod a_value_sent_with_host_is_in_no_command_line;
 mod a_value_typed_for_another_kind_of_device_is_a_usage_error;
 mod a_verified_result_is_built_from_a_read;
 mod a_window_is_not_resized_where_there_is_none;

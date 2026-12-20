@@ -114,10 +114,11 @@ pub(crate) async fn run_nodes(
         passthrough.push("--debug-output".into());
         passthrough.push(federation::FED_ARTIFACT_DIR.into());
     }
-    for (k, v) in &env {
-        passthrough.push("--env".into());
-        passthrough.push(format!("{k}={v}"));
-    }
+    let (flags, by_name) = env_flags(&env);
+    passthrough.extend(flags);
+    // what a node reads by name goes on ssh's standard input, not its line
+    let sent = crate::values_ahead::Sent::of(by_name)
+        .map_err(|why| said(Cause::Flow, format!("smix run --nodes --env: {why}")))?;
     passthrough.extend(log_sources.flags());
     let passthrough: Vec<String> = passthrough
         .iter()
@@ -131,7 +132,7 @@ pub(crate) async fn run_nodes(
             &node_specs,
             &assignments,
             &flow_strs,
-            &passthrough,
+            (&passthrough, &sent),
             debug_output.as_deref(),
         )
         .map_err(not_merged)?;
@@ -142,7 +143,7 @@ pub(crate) async fn run_nodes(
         &node_specs,
         &assignments,
         &flow_strs,
-        &passthrough,
+        (&passthrough, &sent),
         debug_output.as_deref(),
     )
     .map_err(not_merged)?;
@@ -244,10 +245,9 @@ pub(crate) async fn run_parallel(
         passthrough.push("--debug-output".into());
         passthrough.push(d.display().to_string());
     }
-    for (k, v) in &env {
-        passthrough.push("--env".into());
-        passthrough.push(format!("{k}={v}"));
-    }
+    // a child inherits this process's variables, so one read by name
+    // stays by name
+    passthrough.extend(env_flags(&env).0);
     // each child reads its own device's app log, flow by flow, and
     // refuses a device it cannot read before it runs
     passthrough.extend(log_sources.flags());
@@ -262,6 +262,26 @@ pub(crate) async fn run_parallel(
         .map_err(|e| CliError::host(format!("cannot find smix binary: {e}")))?;
     let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
     Ok(std::process::ExitCode::from(code))
+}
+
+/// `--env` for a run started from this one. A value this process holds
+/// under the same name, as a bare `--env KEY` gives it, is passed as
+/// `--env KEY`, and returned with its name for a run on another machine to
+/// be sent; a value typed on the line as `KEY=VALUE` is passed as typed.
+fn env_flags(env: &[(String, String)]) -> (Vec<String>, Vec<(String, std::ffi::OsString)>) {
+    let mut flags = Vec::new();
+    let mut by_name = Vec::new();
+    for (k, v) in env {
+        flags.push("--env".to_owned());
+        match std::env::var_os(k) {
+            Some(own) if own == v.as_str() => {
+                flags.push(k.clone());
+                by_name.push((k.clone(), own));
+            }
+            _ => flags.push(format!("{k}={v}")),
+        }
+    }
+    (flags, by_name)
 }
 
 fn said(cause: Cause, said: String) -> CliError {
@@ -279,4 +299,25 @@ fn not_merged(e: federation::FederationRunError) -> CliError {
         E::Report(_) => Cause::Smix,
     };
     CliError::said(cause, e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A child started for `--parallel` inherits this process's variables,
+    /// and a run on a node is sent them on ssh's input: a value read by
+    /// name stays a name on the line; one typed on the line stays typed.
+    #[test]
+    fn a_value_read_by_name_goes_by_its_name() {
+        let path = std::env::var("PATH").expect("PATH is set in tests");
+        let env = [
+            ("PATH".to_owned(), path.clone()),
+            ("QA_TYPED".to_owned(), "typed".to_owned()),
+        ];
+        let (flags, by_name) = env_flags(&env);
+        assert_eq!(flags, ["--env", "PATH", "--env", "QA_TYPED=typed"]);
+        assert!(!flags.iter().any(|f| f.contains(&path)), "{flags:?}");
+        assert_eq!(by_name, [("PATH".to_owned(), path.into())]);
+    }
 }

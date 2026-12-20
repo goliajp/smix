@@ -369,6 +369,28 @@ device. A single named permission can still be granted, revoked or reset with
 `clearLocation` also needs opt-in, even if the running flow set the simulated
 location earlier.
 
+### Values sent with `--host` and `run --nodes` go on ssh's input
+
+Before 27.0.0, `--host` wrote the value of each variable it sends
+(`--text-env`, `--reads-env`, a bare `--env NAME` or `--child-env NAME`,
+every `SMIX_*` setting) into the line given to ssh, and `run --nodes`
+gave each node a bare `--env NAME` as `--env NAME=VALUE`, so the values
+could be read from the process list of both machines. Now they go on
+ssh's standard input ahead of the caller's own, and the shell over there
+sets them before anything else runs. What to look at:
+
+- A shell startup file over there that reads standard input (a
+  `.zshenv`, or a `.bashrc` that bash runs for ssh) would read the values
+  instead of the caller's input. Nothing smix runs there reads it before
+  they are set.
+- A variable named with something other than letters, digits and `_`
+  (`--text-env qa-pass`) is refused with `--host` and `--nodes` before
+  anything is sent (exit 2): no shell can set it. Rename it.
+- A node's run under `--nodes` gets no input from this run.
+- To keep a value out of every process list, name a variable; a value
+  typed as `--env NAME=VALUE` or `--text` is in the command line, on both
+  machines with `--host`.
+
 ### `--json` output
 
 Every command takes `--json` except `sim exec`, `runner forward`, `runner

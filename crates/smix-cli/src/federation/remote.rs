@@ -52,7 +52,13 @@ pub fn remote_argv(
     device: &NodeDevice,
     passthrough: &[String],
 ) -> Vec<String> {
-    remote_argv_as(node, flows, device, passthrough, RemoteFormat::Json)
+    remote_argv_as(
+        node,
+        flows,
+        device,
+        (passthrough, &crate::values_ahead::Sent::default()),
+        RemoteFormat::Json,
+    )
 }
 
 /// What a node's smix is asked to print on stdout for its flows.
@@ -65,13 +71,16 @@ pub enum RemoteFormat {
 }
 
 /// The argv a node's smix runs for its flows, with the format flag
-/// `format` names in place of `--json`.
+/// `format` names in place of `--json`. The variables `sent` names are read
+/// off ssh's standard input first, where [`Sent::bytes`] puts their values.
+///
+/// [`Sent::bytes`]: crate::values_ahead::Sent::bytes
 #[must_use]
 pub fn remote_argv_as(
     node: &NodeSpec,
     flows: &[String],
     device: &NodeDevice,
-    passthrough: &[String],
+    (passthrough, sent): (&[String], &crate::values_ahead::Sent),
     format: RemoteFormat,
 ) -> Vec<String> {
     let flag = match format {
@@ -90,7 +99,8 @@ pub fn remote_argv_as(
         &with_platform,
     );
     let remote = format!(
-        "cd {} && target/release/smix {} {flag}",
+        "{}cd {} && target/release/smix {} {flag}",
+        sent.reader("smix run --nodes"),
         shell_quote(&node.repo),
         smix_argv.join(" ")
     );
