@@ -62,9 +62,9 @@ extension SmixRunnerServer {
         } catch {
           return TapByIdRoute.badRequest(reason: "failed to read body: \(error)")
         }
-        let req: TapByIdRoute.TapByIdRequest
+        let id: String
         do {
-          req = try TapByIdRoute.decode(body)
+          id = try TapByIdRoute.decodeId(body)
         } catch {
           return TapByIdRoute.badRequest(reason: "\(error)")
         }
@@ -72,14 +72,14 @@ extension SmixRunnerServer {
           fallback: HittableRoute.response(
             .unknown(why: "the request context was lost before the element was looked at"))
         ) {
-          HittableRoute.response(await hittableHandler(req.id))
+          HittableRoute.response(await hittableHandler(id))
         }
       }
     }
 
     if let tapByIdHandler {
       // OK MEANS: injected — the touch was dispatched at the element with that identifier, or there was no such element.
-      // LONGEST WAIT /tap-by-id: 7000 ms — existence waits of 2 s and 3 s, and the 2 s scroll settle
+      // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (5 s when absent: 2 s for a button, 3 s for anything else), then the swipes into view and their settle of 2 s
       await server.appendRoute("POST /tap-by-id") { request in
         let body: Data
         do {
@@ -96,10 +96,9 @@ extension SmixRunnerServer {
           return TapByIdRoute.badRequest(reason: "\(error)")
         }
         return await Self.contextGuardedResponse(request: request,
-          fallback: TapByIdRoute.success(ok: false)
+          fallback: TapByIdRoute.response(.init(ok: false))
         ) {
-          let ok = await tapByIdHandler(req.id)
-          return TapByIdRoute.success(ok: ok)
+          TapByIdRoute.response(await tapByIdHandler(req.id, req.lookBoundMs))
         }
       }
     }

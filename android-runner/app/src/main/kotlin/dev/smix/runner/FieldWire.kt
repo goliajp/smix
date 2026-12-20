@@ -14,6 +14,11 @@ internal object FieldWire {
         add("dev.smix.runner.test:id/$shortId")
     }
 
+    /// Both spellings of a short id, the bare one and `<any package>:id/<short>`,
+    /// as one pattern over the whole resource name.
+    fun viewIdPattern(shortId: String): java.util.regex.Pattern =
+        Regex("(?:.*:id/)?${Regex.escape(shortId)}").toPattern()
+
     /// Which spelling found the node: `matched` is the candidate the
     /// framework lookup hit, null when the walk took over. The strict
     /// lookup and the walk return the same node, so without this a

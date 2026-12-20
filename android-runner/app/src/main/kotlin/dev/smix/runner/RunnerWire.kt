@@ -77,8 +77,20 @@ object RunnerWire {
     fun decodeSetOrientation(payload: String): String =
         JSONObject(payload).getString("orientation")
 
-    fun decodeTapById(payload: String): String =
-        JSONObject(payload).getString("id")
+    /// `lookBoundMs` is how long new looks for the id go on being made:
+    /// absent leaves the route's own bound, zero is one look.
+    fun decodeTapById(payload: String): TapById.Request {
+        val req = JSONObject(payload)
+        val bound = when (val raw = req.opt("lookBoundMs")) {
+            null -> null
+            is Int -> raw.toLong().takeIf { it >= 0 } ?: throw lookBoundRefused(raw)
+            else -> throw lookBoundRefused(raw)
+        }
+        return TapById.Request(req.getString("id"), bound)
+    }
+
+    private fun lookBoundRefused(raw: Any) =
+        IllegalArgumentException("lookBoundMs must be a whole number of milliseconds from 0 to ${Int.MAX_VALUE}, not $raw")
 
     data class LongPressReq(val nx: Double, val ny: Double, val durationMs: Long)
 
@@ -332,8 +344,9 @@ object RunnerWire {
         path: String,
         sawNode: Boolean,
         sawActionClick: Boolean,
+        lookedMs: Long,
     ): String =
-        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick)
+        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick, lookedMs)
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String =
         GestureWire.doubleTapBody(ok, x, y, landing)
@@ -406,6 +419,9 @@ object RunnerWire {
 
     fun viewIdCandidates(shortId: String, targetPackage: String?): List<String> =
         FieldWire.viewIdCandidates(shortId, targetPackage)
+
+    fun viewIdPattern(shortId: String): java.util.regex.Pattern =
+        FieldWire.viewIdPattern(shortId)
 
     fun viewIdMatchKind(matched: String?, shortId: String, targetPackage: String?): String =
         FieldWire.viewIdMatchKind(matched, shortId, targetPackage)

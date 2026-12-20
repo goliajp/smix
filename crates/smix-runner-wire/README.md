@@ -23,6 +23,7 @@ let req = TapRequest {
         modifiers: Modifiers::default(),
     },
     mode: TapMode::Resolve,
+    look_bound_ms: Some(5_000),
 };
 let body = serde_json::to_string(&req).unwrap();
 assert!(body.contains("\"mode\":\"resolve\""));

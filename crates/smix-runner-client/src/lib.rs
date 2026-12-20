@@ -196,16 +196,17 @@ impl OcrFrame {
 // should depend on smix-runner-wire directly.
 
 pub use smix_runner_wire::{
-    DiagnosticDumpResponse, FindRequest, FindResponse, HealthProcessInfo, HealthResponse,
-    HealthTestHostInfo, IncludeScope, KeyboardStages, PressResult, RecordEventsResponse,
-    RecordedEvent, RunnerIncludeOpts, RunnerKeyboardResult, SessionAppLifecycleRequest,
-    SessionAppLifecycleResponse, SessionCloseAllResponse, SessionCloseRequest,
-    SessionCloseResponse, SessionListResponse, SessionOpenRequest, SessionOpenResponse,
-    SessionRelaunchAppRequest, SessionRelaunchAppResponse, SessionRenewActivationRequest,
-    SessionRenewActivationResponse, SessionSummary, SimHealthWireState,
-    SubprocessRecord as WireSubprocessRecord, SystemPopup, SystemPopupActionRequest,
-    SystemPopupActionResponse, SystemPopupButton, SystemPopupsResponse, TapAtCoordResult,
-    TapAtNormCoordRequest, TapMode, TapRequest, TapResult, TapStages,
+    BroughtIntoView, DiagnosticDumpResponse, FindRequest, FindResponse, HealthProcessInfo,
+    HealthResponse, HealthTestHostInfo, IncludeScope, KeyboardStages, PressResult,
+    RecordEventsResponse, RecordedEvent, RunnerIncludeOpts, RunnerKeyboardResult,
+    SessionAppLifecycleRequest, SessionAppLifecycleResponse, SessionCloseAllResponse,
+    SessionCloseRequest, SessionCloseResponse, SessionListResponse, SessionOpenRequest,
+    SessionOpenResponse, SessionRelaunchAppRequest, SessionRelaunchAppResponse,
+    SessionRenewActivationRequest, SessionRenewActivationResponse, SessionSummary,
+    SimHealthWireState, SubprocessRecord as WireSubprocessRecord, SystemPopup,
+    SystemPopupActionRequest, SystemPopupActionResponse, SystemPopupButton, SystemPopupsResponse,
+    TapAtCoordResult, TapAtNormCoordRequest, TapByIdAnswer, TapMode, TapRequest, TapResult,
+    TapStages,
 };
 
 // -------------------- Transport retry constants -------------------------

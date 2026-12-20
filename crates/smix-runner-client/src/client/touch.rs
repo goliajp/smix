@@ -1,5 +1,9 @@
 use crate::*;
 
+fn in_ms(bound: Duration) -> u64 {
+    u64::try_from(bound.as_millis()).unwrap_or(u64::MAX)
+}
+
 impl HttpRunnerClient {
     /// `POST /system-popup-action`. Tap a button
     /// on a previously enumerated popup. `popup_id` and `button_id` are
@@ -59,13 +63,48 @@ impl HttpRunnerClient {
         mode: TapMode,
         include: Option<IncludeScope>,
     ) -> Result<TapResult, RunnerTransportError> {
+        self.tap_looking(selector, mode, include, None).await
+    }
+
+    /// [`Self::tap`], told how long to go on making new looks for the
+    /// target (`lookBoundMs`). The last look begins at or after the bound
+    /// and runs whole, so zero is one look.
+    pub async fn tap_within(
+        &self,
+        selector: &Selector,
+        mode: TapMode,
+        include: Option<IncludeScope>,
+        look_bound: Duration,
+    ) -> Result<TapResult, RunnerTransportError> {
+        self.tap_looking(selector, mode, include, Some(look_bound))
+            .await
+    }
+
+    async fn tap_looking(
+        &self,
+        selector: &Selector,
+        mode: TapMode,
+        include: Option<IncludeScope>,
+        look_bound: Option<Duration>,
+    ) -> Result<TapResult, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             selector: &'a Selector,
             mode: TapMode,
+            #[serde(rename = "lookBoundMs", skip_serializing_if = "Option::is_none")]
+            look_bound_ms: Option<u64>,
         }
-        self.json_post("/tap", &Req { selector, mode }, include)
-            .await
+        let wait = route_limits::wait_for_request(
+            "/tap",
+            route_limits::tap_longest(look_bound.unwrap_or(route_limits::TAP_LOOK_WITHOUT_A_BOUND)),
+            self.auto_activate,
+        )?;
+        let req = Req {
+            selector,
+            mode,
+            look_bound_ms: look_bound.map(in_ms),
+        };
+        self.json_post_within("/tap", &req, include, wait).await
     }
 
     /// `POST /tap-by-id` — `XCUIElement.tap()` via the XCTest
@@ -77,16 +116,43 @@ impl HttpRunnerClient {
     /// surfaced through `smixGuarded`). Parallel to
     /// `tap_at_norm_coord`; the existing `/tap` envelope stays untouched.
     pub async fn tap_by_id(&self, id: &str) -> Result<bool, RunnerTransportError> {
+        Ok(self.tap_by_id_looking(id, None).await?.ok)
+    }
+
+    /// [`Self::tap_by_id`], told how long to go on making new looks for the
+    /// element (`lookBoundMs`), with what the runner says of its look. The
+    /// last look begins at or after the bound and runs whole, so zero is
+    /// one look. Bringing the element into view comes after the bound.
+    pub async fn tap_by_id_within(
+        &self,
+        id: &str,
+        look_bound: Duration,
+    ) -> Result<TapByIdAnswer, RunnerTransportError> {
+        self.tap_by_id_looking(id, Some(look_bound)).await
+    }
+
+    async fn tap_by_id_looking(
+        &self,
+        id: &str,
+        look_bound: Option<Duration>,
+    ) -> Result<TapByIdAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             id: &'a str,
+            #[serde(rename = "lookBoundMs", skip_serializing_if = "Option::is_none")]
+            look_bound_ms: Option<u64>,
         }
-        #[derive(Deserialize)]
-        struct Resp {
-            ok: bool,
-        }
-        let resp: Resp = self.json_post("/tap-by-id", &Req { id }, None).await?;
-        Ok(resp.ok)
+        let look = look_bound.unwrap_or(route_limits::TAP_BY_ID_LOOK_WITHOUT_A_BOUND);
+        let wait = route_limits::wait_for_request(
+            "/tap-by-id",
+            route_limits::tap_by_id_longest(look),
+            self.auto_activate,
+        )?;
+        let req = Req {
+            id,
+            look_bound_ms: look_bound.map(in_ms),
+        };
+        self.json_post_within("/tap-by-id", &req, None, wait).await
     }
 
     /// `POST /find-text-by-ocr` — Apple Vision OCR over the

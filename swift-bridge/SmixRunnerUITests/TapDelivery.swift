@@ -153,95 +153,23 @@ func smixHittable(on app: XCUIApplication, identifier: String) -> HittableRoute.
   return answer ?? .unknown(why: "XCUITest raised while hit-testing \(identifier)")
 }
 
-func smixTapById(on app: XCUIApplication, identifier: String) async -> Bool {
-  // Resolve element + swipe-scroll into view + compute the
-  // post-scroll frame center. All XCUI ops sit inside smixGuarded
-  // (main-thread + NSException trampoline). The actual tap dispatch
-  // runs outside via the IOHID daemonProxy synthesize path so SwiftUI
-  // bindings fire on iOS 17+ (XCUI coordinate-anchored tap dispatches
-  // without firing Button onTap closures for non-modal Buttons —
+func smixTapById(
+  on app: XCUIApplication, identifier: String, lookBoundMs: Int?, method: TargetLook.Method
+) async -> TapByIdRoute.Answer {
+  // The tap goes out via the IOHID daemonProxy synthesize path, outside the
+  // guards, so SwiftUI bindings fire on iOS 17+ (XCUI coordinate-anchored tap
+  // dispatches without firing Button onTap closures for non-modal Buttons —
   // observed ground truth: big29 visible after swipe-scroll
   // + Button[0.50,0.50] synthesize logged, but @State lastTapped
   // stays nil).
-  var cx: CGFloat = 0
-  var cy: CGFloat = 0
+  let record = TapByIdRecord()
+  let found = smixReachableById(app, identifier, lookBoundMs: lookBoundMs, method: method)
+  record.lookEnded()
+  guard let found else { return record.answer(ok: false) }
+  var at = CGPoint.zero
   var byIdLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
   let setupOk: Bool? = smixGuarded("tap-by-id-setup") {
-    // Resolve by a11y identifier. Try button-typed first (fast path),
-    // then fall back to descendants-any when the id sits on a non-Button
-    // (Text, View container, etc).
-    guard let resolved = smixReachableById(app, identifier) else { return false }
-    // Off-screen scroll-into-view via swipe on ancestor ScrollView.
-    // XCUIElement.tap() / coordinate.tap don't auto-scroll SwiftUI
-    // ScrollView contents — surface as "Activation point invalid, no
-    // suggested hit points". Walk all ScrollViews, swipe in the
-    // direction that brings the element's frame inside the
-    // scroll-view's frame, retry hittability via a fresh predicate
-    // query (subscript-anchored `app.buttons[id]` caches its snapshot
-    // across the swipe and reports stale isHittable=false even after
-    // the element is visually scrolled into view). Max 8 swipe-rounds.
-    var current = resolved
-    // a television brings an element into view by focusing it,
-    // which the activation does; there is nothing to swipe
-    if smixCanSwipe && !current.isHittable {
-      var attempts = 0
-      while !current.isHittable && attempts < 8 {
-        let elFrame = current.frame
-        var scrolledOne = false
-        for sv in app.scrollViews.allElementsBoundByIndex {
-          guard sv.exists else { continue }
-          let svFrame = sv.frame
-          if elFrame.midX > svFrame.maxX {
-            smixSwipe(sv, .left)
-          } else if elFrame.midX < svFrame.minX {
-            smixSwipe(sv, .right)
-          } else if elFrame.midY > svFrame.maxY {
-            smixSwipe(sv, .up)
-          } else if elFrame.midY < svFrame.minY {
-            smixSwipe(sv, .down)
-          } else {
-            continue
-          }
-          scrolledOne = true
-          // Re-query with a fresh predicate-based descendants query;
-          // subscript queries can return stale-snapshotted elements.
-          current = app.descendants(matching: .any)
-            .matching(smixPredicate(for: .id(identifier)))
-            .firstMatch
-          if current.isHittable { break }
-        }
-        if !scrolledOne { break }
-        attempts += 1
-      }
-      guard current.isHittable else { return false }
-      // XCUIElement.swipeLeft / .swipeUp etc carry inertial momentum;
-      // the scroll continues briefly after the gesture call returns.
-      // A fixed `Thread.sleep(1.2)` would cover deceleration before
-      // snapshotting, but this uses a responsive snapshot-frame
-      // stability poll instead: snapshot midX every 100ms, declare
-      // settled after 2 consecutive snapshots with |Δ midX| < 0.5
-      // (sub-pixel). 2.0s upper bound — slightly above the 1.2s
-      // observed worst case, to absorb slow scrolls.
-      // Fast scrolls settle in ~300-500ms; we no longer pay the
-      // fixed 1.2s tax on the off-screen path.
-      // iOS scrollView deceleration is monotonic ease-out (no bounce
-      // outside over-scroll edge cases), so 2 stable polls suffice.
-      var prevX: CGFloat? = nil
-      var stableTicks = 0
-      let settleStart = Date()
-      while Date().timeIntervalSince(settleStart) < 2.0 {
-        Thread.sleep(forTimeInterval: 0.1)
-        guard let tickSnap = try? current.snapshot() else { break }
-        let tickX = tickSnap.frame.origin.x + tickSnap.frame.size.width * 0.5
-        if let p = prevX, abs(tickX - p) < 0.5 {
-          stableTicks += 1
-          if stableTicks >= 2 { break }
-        } else {
-          stableTicks = 0
-        }
-        prevX = tickX
-      }
-    }
+    guard let onScreen = smixBroughtIntoView(app, found, identifier, record) else { return false }
     // Snapshot the element for a fresh ground-truth frame — `.frame`
     // on a live XCUIElement caches the pre-scroll bounds even after
     // a predicate re-query, and `.coordinate(...).screenPoint` is
@@ -250,20 +178,105 @@ func smixTapById(on app: XCUIApplication, identifier: String) async -> Bool {
     // returned.
     let snap: XCUIElementSnapshot
     do {
-      snap = try current.snapshot()
+      snap = try onScreen.snapshot()
     } catch {
       FileHandle.standardError.write(
         Data("smix-runner: tap-by-id: snapshot error: \(error)\n".utf8))
       return false
     }
-    let f = snap.frame
-    cx = f.origin.x + f.size.width * 0.5
-    cy = f.origin.y + f.size.height * 0.5
+    at = CGPoint(x: snap.frame.midX, y: snap.frame.midY)
     byIdLayout = smixLayout(of: app)
     return true
   }
-  guard setupOk == true else { return false }
-  let byIdDelivery = smixDelivery(of: CGPoint(x: cx, y: cy), layout: byIdLayout)
+  guard setupOk == true else { return record.answer(ok: false) }
+  return record.answer(ok: await smixTouchById(at, layout: byIdLayout))
+}
+
+/// `found` where a touch reaches it, swiped onto the screen if it has to be;
+/// nil when the swipes did not bring it there.
+///
+/// XCUIElement.tap() / coordinate.tap don't auto-scroll SwiftUI
+/// ScrollView contents — surface as "Activation point invalid, no
+/// suggested hit points". Walk all ScrollViews, swipe in the
+/// direction that brings the element's frame inside the
+/// scroll-view's frame, retry hittability via a fresh predicate
+/// query (subscript-anchored `app.buttons[id]` caches its snapshot
+/// across the swipe and reports stale isHittable=false even after
+/// the element is visually scrolled into view).
+private func smixBroughtIntoView(
+  _ app: XCUIApplication, _ found: XCUIElement, _ identifier: String, _ record: TapByIdRecord
+) -> XCUIElement? {
+  // a television brings an element into view by focusing it,
+  // which the activation does; there is nothing to swipe
+  guard smixCanSwipe && !found.isHittable else { return found }
+  var current = found
+  var target = CGRect.zero
+  let reached = ScrollIntoView.run(
+    record: record,
+    reached: { current.isHittable },
+    views: {
+      target = current.frame
+      return app.scrollViews.allElementsBoundByIndex
+    },
+    towards: { (view: XCUIElement) in
+      guard view.exists, let direction = smixDirection(to: target, from: view.frame) else { return nil }
+      return {
+        smixSwipe(view, direction)
+        // Re-query with a fresh predicate-based descendants query;
+        // subscript queries can return stale-snapshotted elements.
+        current = app.descendants(matching: .any)
+          .matching(smixPredicate(for: .id(identifier)))
+          .firstMatch
+      }
+    })
+  guard reached else { return nil }
+  record.settleBegan()
+  smixSettle(current, record)
+  record.settleEnded()
+  return current
+}
+
+private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDirection? {
+  if target.midX > view.maxX { return .left }
+  if target.midX < view.minX { return .right }
+  if target.midY > view.maxY { return .up }
+  if target.midY < view.minY { return .down }
+  return nil
+}
+
+/// Wait out the glide after the last swipe.
+///
+/// XCUIElement.swipeLeft / .swipeUp etc carry inertial momentum;
+/// the scroll continues briefly after the gesture call returns.
+/// A fixed `Thread.sleep(1.2)` would cover deceleration before
+/// snapshotting, but this uses a responsive snapshot-frame
+/// stability poll instead: snapshot midX every 100ms, declare
+/// settled after 2 consecutive snapshots with |Δ midX| < 0.5
+/// (sub-pixel). The upper bound (`ScrollIntoView.settleMs`) is slightly above the 1.2s
+/// observed worst case, to absorb slow scrolls.
+/// Fast scrolls settle in ~300-500ms; we no longer pay the
+/// fixed 1.2s tax on the off-screen path.
+/// iOS scrollView deceleration is monotonic ease-out (no bounce
+/// outside over-scroll edge cases), so 2 stable polls suffice.
+private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord) {
+  var prevX: CGFloat? = nil
+  var stableTicks = 0
+  while !record.settleSpent {
+    Thread.sleep(forTimeInterval: 0.1)
+    guard let tickSnap = try? element.snapshot() else { break }
+    let tickX = tickSnap.frame.origin.x + tickSnap.frame.size.width * 0.5
+    if let p = prevX, abs(tickX - p) < 0.5 {
+      stableTicks += 1
+      if stableTicks >= 2 { break }
+    } else {
+      stableTicks = 0
+    }
+    prevX = tickX
+  }
+}
+
+private func smixTouchById(_ at: CGPoint, layout: SmixLayout) async -> Bool {
+  let byIdDelivery = smixDelivery(of: at, layout: layout)
   guard let record = SmixEventRecord(orientation: byIdDelivery.orientation, displayID: byIdDelivery.displayID) else {
     FileHandle.standardError.write(
       Data("smix-runner: tap-by-id: XCSynthesizedEventRecord unavailable\n".utf8))

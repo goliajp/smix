@@ -257,17 +257,18 @@ class RunnerWireEncodeTest {
 
     @Test
     fun tapByIdOkTrueShape() {
-        val obj = JSONObject(RunnerWire.tapByIdBody(true, "submit-btn", "a11y", true, true))
+        val obj = JSONObject(RunnerWire.tapByIdBody(true, "submit-btn", "a11y", true, true, 140))
         assertTrue(obj.getBoolean("ok"))
         assertEquals("submit-btn", obj.getString("id"))
         assertEquals("a11y", obj.getString("path"))
         assertTrue(obj.getBoolean("saw_node"))
         assertTrue(obj.getBoolean("saw_action_click"))
+        assertEquals(140L, obj.getLong("lookedMs"))
     }
 
     @Test
     fun tapByIdOkFalseOnMiss() {
-        val obj = JSONObject(RunnerWire.tapByIdBody(false, "ghost", "none", false, false))
+        val obj = JSONObject(RunnerWire.tapByIdBody(false, "ghost", "none", false, false, 1_600))
         assertFalse(obj.getBoolean("ok"))
         assertEquals("none", obj.getString("path"))
     }

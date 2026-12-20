@@ -27,6 +27,37 @@ pub struct PressResult {
     pub handler_wall_ms: u64,
 }
 
+/// The swipes that brought a target into view, from `POST /tap-by-id`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct BroughtIntoView {
+    /// Passes over every scroll view.
+    pub rounds: u64,
+    /// Swipes sent, over all rounds.
+    pub swipes: u64,
+    /// How long they took.
+    pub ms: u64,
+}
+
+/// `POST /tap-by-id` response.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct TapByIdAnswer {
+    /// Whether the element was found and touched.
+    pub ok: bool,
+    /// How long the runner looked for the element. Absent when the runner
+    /// did not report it, which says nothing about whether it looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked_ms: Option<u64>,
+    /// Present when the element had to be brought into view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<BroughtIntoView>,
+    /// How long the screen took to settle after those swipes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settle_ms: Option<u64>,
+}
+
 /// One named element containing the tapped point.
 ///
 /// Named only: the same point sits inside dozens of anonymous
@@ -192,3 +223,6 @@ impl TapAtCoordResult {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

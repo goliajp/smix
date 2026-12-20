@@ -8,7 +8,7 @@ extension SmixRunnerServer {
     snapshotHandler: @escaping SnapshotHandler
   ) async {
     // OK MEANS: injected — the touch was dispatched at the element that matched; whether the app reacted is the caller's next assertion.
-    // LONGEST WAIT /tap: 3000 ms — waitForExistence(3 s); the daemon touch has no bound, the host ends it
+    // LONGEST WAIT /tap: from the request — lookBoundMs (3 s when absent); the daemon touch has no bound, the host ends it
     await server.appendRoute("POST /tap") { request in
       let body: Data
       do {

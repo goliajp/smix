@@ -33,6 +33,14 @@ This gate holds the three against each other:
   budget, and on a loaded emulator one look has taken seconds. The runner's
   statement is the total, and so is the limit it keeps to itself
   (`RouteLimits`), for every route that keeps one;
+- what `/tap-by-id` waits for once its look is over is the same on both
+  sides, though the request sets the look: the Android runner's is the one
+  its `RouteLimits.tapById` adds to the bound, and the iOS runner stops
+  swiping an element into view, and waiting for it to rest, by the table's
+  numbers. A swipe limit that is not set, or is marked as not measured, is
+  red;
+- what a tap looks for when the request names no bound is the same in the
+  table and on iOS, and on Android no longer than the table's;
 - the parts `/clear-text`'s wait is built from are named on both sides
   and equal pair by pair, so a part changed on one side is named as the
   part, not only as a total that moved.
@@ -68,6 +76,9 @@ BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 ROUTE_LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 STAYS_RULE = ANDROID_MAIN + "/StaysRule.kt"
+TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
+SCROLL = IOS + "/ScrollIntoView.swift"
+LOOK = IOS + "/TargetLook.swift"
 
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
@@ -165,6 +176,17 @@ def android_polls(root, entries):
         if path.name != "Poll.kt":
             for k, v in kotlin_functions(code_only(path.read_text())).items():
                 funcs.setdefault(k, v)
+                # two objects can each have a function of one name
+                funcs[f"{path.stem}.{k}"] = v
+
+    def called(f: str) -> list[str]:
+        """The functions `f` calls, the ones of a named object or of its own first."""
+        own = f.rpartition(".")[0]
+        names = []
+        for of, name in re.findall(r"\b(?:([A-Z]\w*)\.)?([a-z]\w*)\s*\(", funcs[f]):
+            whole = f"{of or own}.{name}"
+            names.append(whole if whole in funcs else name)
+        return [n for n in names if n in funcs]
 
     at_once = frozenset(
         name for name, ms in kotlin_consts(read(root, STAYS_RULE)).items()
@@ -179,7 +201,7 @@ def android_polls(root, entries):
             if f in seen or f not in funcs:
                 continue
             seen.add(f)
-            todo += [g for g in re.findall(r"\b([a-z]\w*)\s*\(", funcs[f]) if g in funcs]
+            todo += called(f)
         return seen
 
     out: dict[str, int] = {}
@@ -231,6 +253,73 @@ def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
     if not problems and equal != 5:
         problems.append(f"clear-text parts: {equal} pairs compared, wanted 5")
     return equal, problems
+
+
+def swift_number(root: str, rel: str, name: str) -> int | str | None:
+    """`static let name: Int = n` read to the end of its line: the number,
+    "nil", or None when it is written any other way or not once."""
+    found = re.findall(
+        rf"^\s*(?:public )?static let {name}: Int\?? = (nil|\d[\d_]*)[ \t]*$", code_only(read(root, rel)), re.M
+    )
+    if len(found) != 1:
+        return None
+    return "nil" if found[0] == "nil" else int(found[0].replace("_", ""))
+
+
+def tap_parts(root: str) -> list[str]:
+    """What differs between the table's numbers for a tap and the runners'."""
+    gone = [rel for rel in (SCROLL, LOOK, TAP_BY_ID) if not os.path.isfile(os.path.join(root, rel))]
+    if gone:
+        return [f"tap parts: {', '.join(gone)} missing"]
+    table_text = read(root, TABLE)
+    host = table_consts(table_text)
+    spans = r"\bpub const ([A-Z_]+): Duration = Duration::from_secs\(([\d\s+]+)\);"
+    for name, secs in re.findall(spans, code_only(without_test_items(table_text))):
+        host[name] = 1000 * sum(int(s) for s in secs.split("+"))
+    wanted = ("SCROLL_INTO_VIEW_MS", "SCROLL_SETTLE_MS", "ANDROID_TAP_AFTER_POLL_MS", "ANDROID_LOOK_MS",
+              "TAP_LOOK_WITHOUT_A_BOUND", "TAP_BY_ID_LOOK_WITHOUT_A_BOUND")
+    missing = [n for n in wanted if n not in host]
+    if missing:
+        return [f"tap parts: {', '.join(missing)} could not be read from {TABLE}"]
+    problems: list[str] = []
+
+    if re.search(r"NOT MEASURED[^\n]*\n(?:///[^\n]*\n)*pub const SCROLL_INTO_VIEW_MS\b", table_text):
+        problems.append(f"tap parts: SCROLL_INTO_VIEW_MS of {TABLE} is marked NOT MEASURED")
+    for rel, names, part in (
+        (SCROLL, ("limitMs",), "SCROLL_INTO_VIEW_MS"),
+        (SCROLL, ("settleMs",), "SCROLL_SETTLE_MS"),
+        (LOOK, ("unboundedTapMs",), "TAP_LOOK_WITHOUT_A_BOUND"),
+        (LOOK, ("unboundedButtonMs", "unboundedAnyMs"), "TAP_BY_ID_LOOK_WITHOUT_A_BOUND"),
+    ):
+        said = [swift_number(root, rel, n) for n in names]
+        what = " + ".join(names)
+        if None in said:
+            problems.append(f"tap parts: {what} of {rel} could not be read")
+        elif "nil" in said:
+            problems.append(f"tap parts: {what} of {rel} is not set (nil)")
+        elif sum(said) != host[part]:
+            problems.append(f"tap parts: {rel} has {what} = {sum(said)} and {TABLE} has {part} = {host[part]}")
+
+    names = {f"TapById.{n}": v for n, v in kotlin_consts(read(root, TAP_BY_ID)).items()}
+    unbounded, most = names.get("TapById.LOOK_BOUND_MS"), host["TAP_BY_ID_LOOK_WITHOUT_A_BOUND"]
+    if unbounded is None:
+        problems.append(f"tap parts: LOOK_BOUND_MS of {TAP_BY_ID} could not be read")
+    elif unbounded > most:
+        problems.append(
+            f"tap parts: {TAP_BY_ID} looks for {unbounded} ms without a bound and {TABLE} allows "
+            f"TAP_BY_ID_LOOK_WITHOUT_A_BOUND = {most}"
+        )
+    limits_text = code_only(read(root, ROUTE_LIMITS))
+    names |= kotlin_consts(limits_text)
+    added = re.search(r"fun tapById\(boundMs: Long\): Long = boundMs \+ ([^\n]+)", limits_text)
+    terms = [t.strip() for t in added.group(1).split("+")] if added else []
+    worth = [int(t[:-1].replace("_", "")) if re.fullmatch(r"[\d_]+L", t) else names.get(t) for t in terms]
+    after = host["ANDROID_TAP_AFTER_POLL_MS"] + host["ANDROID_LOOK_MS"]
+    if not worth or None in worth:
+        problems.append(f"tap parts: {ROUTE_LIMITS} tapById could not be read")
+    elif sum(worth) != after:
+        problems.append(f"tap parts: {ROUTE_LIMITS} adds {sum(worth)} ms to the bound and {TABLE} says {after}")
+    return problems
 
 
 def host_calls(root: str) -> dict[str, str]:
@@ -311,6 +400,7 @@ def judge(root: str) -> list[str]:
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
     problems += parts(read(root, TABLE), limits_text)[1]
+    problems += tap_parts(root)
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):

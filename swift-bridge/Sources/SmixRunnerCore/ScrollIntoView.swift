@@ -1,0 +1,87 @@
+import Foundation
+
+/// The swipes that bring an element off the screen onto it.
+public enum ScrollIntoView {
+  /// One round swipes every scroll view the element lies outside of.
+  public static let maxRounds = 8
+
+  // NOT SETTLED: SCROLL_INTO_VIEW_MS, how long new swipes go on being sent. nil
+  // is no limit but the rounds. It is to be twice the `scroll.ms` a device
+  // reads on a target that takes all the rounds.
+  public static let limitMs: Int? = nil
+
+  /// The longest wait for the glide after the last swipe to end.
+  public static let settleMs: Int = 2000
+
+  /// Swipe until `reached` or until the rounds or the time are used up;
+  /// whether it was reached. `towards` is the swipe a view needs, nil when the
+  /// element is not outside it. The limit is read before each swipe and not
+  /// each round, since one round can be several swipes.
+  public static func run<View>(
+    limitMs: Int? = ScrollIntoView.limitMs, record: TapByIdRecord,
+    reached: () -> Bool, views: () -> [View], towards: (View) -> (() -> Void)?
+  ) -> Bool {
+    record.scrollBegan()
+    defer { record.scrollEnded() }
+    rounds: while !reached() && record.rounds < maxRounds {
+      var swiped = false
+      for view in views() {
+        guard let swipe = towards(view) else { continue }
+        if let limitMs, record.scrollMs >= limitMs { break rounds }
+        record.swipe(opensRound: !swiped)
+        swiped = true
+        swipe()
+        if reached() { break }
+      }
+      if !swiped { break }
+    }
+    return reached()
+  }
+}
+
+/// What a tap by id did and for how long, kept outside the block XCUITest can
+/// raise out of: a tap that fails half way still says what it had done.
+public final class TapByIdRecord {
+  private let now: () -> Date
+  private var looked: Span
+  private var scroll: Span?
+  private var settle: Span?
+  private(set) var rounds = 0
+  private var swipes = 0
+
+  private struct Span {
+    let began: Date
+    var ended: Date?
+    func ms(_ now: Date) -> Int {
+      Int(((ended ?? now).timeIntervalSince(began) * 1000).rounded())
+    }
+  }
+
+  /// The looking begins when the record is made.
+  public init(now: @escaping () -> Date = TargetLook.Clock.steadyNow()) {
+    self.now = now
+    looked = Span(began: now())
+  }
+
+  public func lookEnded() { looked.ended = now() }
+  public func settleBegan() { settle = Span(began: now()) }
+  public func settleEnded() { settle?.ended = now() }
+  /// Whether the settle has had `ScrollIntoView.settleMs`.
+  public var settleSpent: Bool { (settle?.ms(now()) ?? 0) >= ScrollIntoView.settleMs }
+
+  func scrollBegan() { scroll = Span(began: now()) }
+  func scrollEnded() { scroll?.ended = now() }
+  func swipe(opensRound: Bool) {
+    swipes += 1
+    if opensRound { rounds += 1 }
+  }
+  var scrollMs: Int { scroll?.ms(now()) ?? 0 }
+
+  public func answer(ok: Bool) -> TapByIdRoute.Answer {
+    let at = now()
+    return TapByIdRoute.Answer(
+      ok: ok, lookedMs: looked.ms(at),
+      scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: $0.ms(at)) },
+      settleMs: settle?.ms(at))
+  }
+}

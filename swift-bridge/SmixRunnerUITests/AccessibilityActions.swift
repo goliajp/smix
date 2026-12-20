@@ -33,15 +33,10 @@ extension SmixRunnerUITests {
     let query = app.descendants(matching: .any).matching(predicate)
     let element0: XCUIElement? = seeThrough ? nil : query.firstMatch
     let tBeforeWait = Date()
-    // Short-circuit on cached-snapshot exists. Instrumentation
-    // attributed ~1072 ms (99.98%) of resolve_ms to
-    // waitForExistence — XCUITest's polling cycle has a
-    // ~1s minimum even when the element is already in the live tree
-    // (Settings → "General" row). Try the synchronous `.exists`
-    // (single snapshot read) first; only fall back to the slow
-    // waitForExistence path when the element is genuinely not yet
-    // rendered (e.g., mid-navigation, animation still landing).
-    //
+    if let element0,
+       !smixAppears(element0, of: query, name: req.selector.raw, lookBoundMs: req.lookBoundMs) {
+      return .notFound
+    }
     // Every XCUITest access is wrapped in the ObjC trampoline span
     // (`smixGuarded`). Any state transition — an overlay rendering or
     // dismissing, a reload, an animation settling — can make an
@@ -67,11 +62,6 @@ extension SmixRunnerUITests {
           return SmixRunnerServer.TapOutcome.notFound
         }
         element = legacy
-        if !element.exists {
-          guard element.waitForExistence(timeout: 3) else {
-            return SmixRunnerServer.TapOutcome.notFound
-          }
-        }
       }
       let tAfterWait = Date()
       // `.isHittable` does not gate the see-through path. For an

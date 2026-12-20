@@ -30,12 +30,19 @@ object RouteLimits {
         "/back" to 11_500L,
         "/hide-keyboard" to 6_500L,
         "/set-orientation" to 14_300L,
-        "/tap-by-id" to 8_075L,
         "/clear-text" to CLEAR_TEXT_MS,
         "/foreground" to 7_500L,
         "/window-size" to 6_000L,
         "/window-bounds" to 2_000L,
     )
+
+    /**
+     * /tap-by-id for a request that is looked for [boundMs], on a screen that
+     * never goes idle: the bound, the idle wait of a look begun just before
+     * it ends, one pause, the idle wait of the look begun after it, those of
+     * the touch lookup and of its click, and one look past the bound.
+     */
+    fun tapById(boundMs: Long): Long = boundMs + TapById.LOOK_IDLE_MS + TapById.PAUSE_MS + TapById.LOOK_IDLE_MS + TapById.UIAUTOMATOR_IDLE_MS + TapById.UIAUTOMATOR_IDLE_MS + LOOK_MS
 
     fun of(path: String): Long =
         MS[path] ?: throw IllegalArgumentException("no route limit for $path")

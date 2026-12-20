@@ -54,6 +54,11 @@ pub struct TapRequest {
     pub selector: Selector,
     /// Resolve-only vs resolve-and-tap discriminator.
     pub mode: TapMode,
+    /// How long the runner goes on making new looks for the target, in
+    /// milliseconds; 0 is one look. Absent, the runner waits as it did
+    /// before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_bound_ms: Option<u64>,
 }
 
 /// `POST /tap-at-norm-coord` request body.

@@ -23,6 +23,7 @@ fn sample_tap_request() -> TapRequest {
             modifiers: Modifiers::default(),
         },
         mode: TapMode::Resolve,
+        look_bound_ms: None,
     }
 }
 

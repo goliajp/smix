@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use super::{
-    ANDROID_LOOK_MS, Longest, PER_TOUCH_MS, ROUTES, Req, Route, SERVER_HANDLER_TIMEOUT_MS,
+    ANDROID_LOOK_MS, ANDROID_TAP_AFTER_POLL_MS, IOS_TAP_LOOK_PAST_BOUND_MS, Longest, PER_TOUCH_MS,
+    ROUTES, Req, Route, SCROLL_INTO_VIEW_MS, SCROLL_SETTLE_MS, SERVER_HANDLER_TIMEOUT_MS,
     XCUI_APP_CALL_MS, XCUI_STALL_MS,
 };
 use crate::REQUEST_TIMEOUT;
@@ -31,8 +32,10 @@ pub(super) fn longest_with(r: &Route, from_request: Duration, activates: bool) -
         Longest::Ms(n) => Duration::from_millis(n),
         Longest::FromRequest => from_request,
     };
-    let ios = r.ios.map(|l| own(l) + ios_extra(r, activates));
-    let android = r.android.map(|l| own(l) + android_extra(r));
+    let ios = r
+        .ios
+        .map(|l| own(l).saturating_add(ios_extra(r, activates)));
+    let android = r.android.map(|l| own(l).saturating_add(android_extra(r)));
     ios.into_iter().chain(android).max()
 }
 
@@ -110,7 +113,56 @@ pub fn burst_longest(times: u32, interval_ms: u32, hold_ms: u32) -> Duration {
     Duration::from_millis(span.saturating_add(500))
 }
 
+/// A tap's longest wait: its look, and how far that can go past its bound.
+pub fn tap_longest(look_bound: Duration) -> Duration {
+    look_bound.saturating_add(Duration::from_millis(IOS_TAP_LOOK_PAST_BOUND_MS))
+}
+
+/// A tap by id's longest wait: its look, then on the slower runner what
+/// comes after the bound.
+pub fn tap_by_id_longest(look_bound: Duration) -> Duration {
+    let ios = IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
+    look_bound.saturating_add(Duration::from_millis(ios.max(ANDROID_TAP_AFTER_POLL_MS)))
+}
+
 /// The plain wait, for a route with nothing of its own.
 pub fn plain_wait() -> Duration {
     REQUEST_TIMEOUT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOOK: Duration = Duration::from_millis(700);
+
+    #[test]
+    fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
+        let after = Duration::from_millis(2_244 + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS);
+        let stall = Duration::from_millis(XCUI_STALL_MS);
+        let wait = |activates| {
+            wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), activates).expect("fits")
+        };
+        assert_eq!(wait(false), LOOK + after + stall + ANSWER_MARGIN);
+        assert_eq!(
+            wait(true) - wait(false),
+            Duration::from_millis(XCUI_APP_CALL_MS)
+        );
+    }
+
+    #[test]
+    fn the_android_tail_of_a_tap_by_id_is_inside_the_wait() {
+        let android = LOOK + Duration::from_millis(ANDROID_TAP_AFTER_POLL_MS + ANDROID_LOOK_MS);
+        let wait = wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), false).expect("fits");
+        assert!(wait >= android + ANSWER_MARGIN, "{wait:?}");
+    }
+
+    #[test]
+    fn a_tap_is_waited_for_through_its_look_what_goes_past_it_and_one_stall() {
+        let stall = Duration::from_millis(XCUI_STALL_MS);
+        assert_eq!(
+            wait_for_request("/tap", tap_longest(LOOK), false).expect("fits"),
+            LOOK + Duration::from_millis(2_244) + stall + ANSWER_MARGIN
+        );
+    }
 }
