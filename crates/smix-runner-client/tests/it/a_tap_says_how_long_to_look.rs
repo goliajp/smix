@@ -114,13 +114,13 @@ async fn a_bound_the_runner_would_cut_off_is_refused_unsent() {
         .tap_by_id_within("x", bound)
         .await
         .expect_err("too long");
+    // a second short of the limit, which only the time an ios look takes past
+    // its bound fills
+    let bound = Duration::from_millis(SERVER_HANDLER_TIMEOUT_MS)
+        - Duration::from_secs(1)
+        - wait_for_request("/tap", Duration::ZERO, false).expect("fits");
     let by_selector = client
-        .tap_within(
-            &ok(),
-            TapMode::Resolve,
-            None,
-            Duration::from_millis(SERVER_HANDLER_TIMEOUT_MS),
-        )
+        .tap_within(&ok(), TapMode::Resolve, None, bound)
         .await
         .expect_err("too long");
     for err in [by_id, by_selector] {
