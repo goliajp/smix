@@ -76,6 +76,11 @@ fn a_metro_log_file_that_is_no_regular_file_is_refused_too() {
         )),
         "{said}"
     );
+    let json = run(&host, &["--metro-log-url", &url, "--json"]);
+    assert_eq!(json.status.code(), Some(USAGE), "{}", text(&json));
+    let answer = object(&json, "run --metro-log-url on no regular file");
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["cause"], "flow", "{answer}");
     let good = host.at("metro.log");
     std::fs::write(&good, "").unwrap();
     let out = run(&host, &["--metro-log-url", &format!("file://{good}")]);
