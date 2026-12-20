@@ -92,7 +92,6 @@ crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_js
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(true.into())	(None, Some(_)) => Verified::differs(	one-look	the ledger still holds a claim after the release
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	.done(device(udid), Verified::unread(why))	-	The device was already held by its boot. No claim was written, a candidate for a matched result later.
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	true-by-design	-	-	Verified::unread(	-	The runner remains recorded for adoption. No resource was closed, so a successful reconcile can keep it. Other candidates: claim_not_needed, Denied with a live holder, --dry-run, and smix_release with nothing bound.
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	The live holder leaves nothing to reconcile, a candidate for a matched result later.
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of("held".into())	Verified::differs(	one-look	the command that took the device (pid {}) has exited and something it recorded is still in use or cannot be read; nothing was settled
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.len().into())	Verified::differs(	one-look	{} close(s) are still owed

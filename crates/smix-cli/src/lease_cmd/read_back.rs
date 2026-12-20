@@ -3,11 +3,13 @@
 
 use super::*;
 use crate::cmd::host_read_back::{Object, device, rehearsed};
-use crate::outcome::{Verified, changes, fields};
+use crate::outcome::{Outcome, Verified, changes, fields};
 use smix_error::Cause;
 use smix_lease::Resource;
-use smix_runner_wire::ReadValue;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 
+mod kept;
+use kept::Kept;
 mod migration;
 pub(super) use migration::migrated;
 
@@ -98,26 +100,25 @@ pub(super) fn released(leases: &LeaseDir, udid: &str) {
         .print();
 }
 
-/// What a ledger's verdict, taken again after `lease reconcile`, says.
-pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Verified) {
-    let admission = match judged {
-        Ok(admission) => admission,
+/// What a ledger's verdict, taken again after `lease reconcile` with the
+/// rows it left, says. The rows are there only beside a verdict that reads
+/// as asked: in any other case nothing says the ledger was settled.
+fn settled(
+    judged: Result<(Admission, Vec<Kept>), String>,
+) -> (Option<Object>, Verified, Option<Vec<Kept>>) {
+    let (admission, rows) = match judged {
+        Ok(judged) => judged,
         Err(e) => {
             return (
                 None,
                 Verified::unread(format!("the ledger could not be read afterwards: {e}")),
+                None,
             );
         }
     };
     let (word, owed, verified) = match &admission {
         Admission::Granted => ("free", 0, Verified::read_as_asked(&admission)),
-        Admission::Adoptable => (
-            "adoptable",
-            0,
-            Verified::unread(
-                "a runner left serving is recorded, for the next command to adopt; nothing was closed",
-            ),
-        ),
+        Admission::Adoptable => ("adoptable", 0, Verified::read_as_asked(&admission)),
         Admission::Denied(c) if c.holder_alive => (
             "held",
             0,
@@ -149,20 +150,42 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
             ),
         ),
     };
-    (Some(fields!({ "ledger": word, "owed": owed })), verified)
+    let kept = (verified.read_outcome() == ReadOutcome::Matched).then_some(rows);
+    let after = fields!({ "ledger": word, "owed": owed });
+    (Some(after), verified, kept)
 }
 
 /// `lease reconcile` ran to its end on `udid`.
 pub(super) fn reconciled(leases: &LeaseDir, udid: &str) {
     let judged = store::collect_facts(leases, udid)
-        .map(|facts| smix_lease::assess(&facts))
+        .map(|facts| {
+            let admission = smix_lease::assess(&facts);
+            let rows = match &facts.existing {
+                Some(held) if admission == Admission::Adoptable => kept::rows(leases, &held.lease),
+                Some(_) | None => Vec::new(),
+            };
+            (admission, rows)
+        })
         .map_err(|e| e.to_string());
-    let (after, verified) = settled(judged);
+    let (after, verified, kept) = settled(judged);
+    reconcile_result(udid, after.as_ref(), verified, kept).print();
+}
+
+fn reconcile_result(
+    udid: &str,
+    after: Option<&Object>,
+    verified: Verified,
+    kept: Option<Vec<Kept>>,
+) -> Outcome {
     // each case's text says what was and was not closed
     let result = changes::LEASE_RECONCILE
         .done(device(udid), verified)
-        .noted();
-    result.after_read(after.as_ref()).print();
+        .noted()
+        .after_read(after);
+    match kept {
+        Some(kept) => result.with(&fields!({ "kept": kept })),
+        None => result,
+    }
 }
 
 /// What `lease prune` deleted, to look for again.
@@ -283,17 +306,89 @@ mod tests {
         assert!(why(&verified).contains("not JSON"));
     }
 
+    fn runner_and_boot() -> Vec<Kept> {
+        let row = |kind: &str, why| Kept {
+            device: "A".into(),
+            kind: kind.into(),
+            pid: None,
+            port: None,
+            started_at_ms: None,
+            why,
+        };
+        vec![
+            Kept {
+                pid: Some(41),
+                port: Some(22087),
+                started_at_ms: Some(1_765_500_000_000),
+                ..row(
+                    "runner",
+                    "a runner left serving, for the next command to adopt",
+                )
+            },
+            row(
+                "booted",
+                "a record of the device's state, not something to close",
+            ),
+        ]
+    }
+
+    /// What `lease reconcile --json` prints for the ledger judged so.
+    fn printed(judged: Result<(Admission, Vec<Kept>), String>) -> String {
+        let (after, verified, kept) = settled(judged);
+        serde_json::to_string(&reconcile_result("A", after.as_ref(), verified, kept))
+            .expect("a result serializes")
+    }
+
     #[test]
-    fn a_reconcile_is_verified_only_by_a_ledger_that_owes_nothing() {
-        let (after, verified) = settled(Ok(Admission::Granted));
-        assert_eq!(verified, Verified::read_in_a_test());
-        assert_eq!(read(after), json!({ "ledger": "free", "owed": 0 }));
-        let (after, verified) = settled(Ok(Admission::Adoptable));
-        assert!(why(&verified).contains("nothing was closed"));
-        assert_eq!(read(after)["ledger"], "adoptable");
-        let (after, verified) = settled(Err("EIO".into()));
-        assert!(after.is_none());
-        assert!(why(&verified).contains("EIO"));
+    fn a_runner_left_serving_is_verified_and_listed_with_why() {
+        let said = printed(Ok((Admission::Adoptable, runner_and_boot())));
+        assert!(
+            said.contains(
+                r#""after":{"ledger":"adoptable","owed":0},"verified":true,"why":null,"readOutcome":"matched""#
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                r#""kept":[{"device":"A","kind":"runner","pid":41,"port":22087,"startedAtMs":1765500000000,"why":"a runner left serving, for the next command to adopt"},{"device":"A","kind":"booted","pid":null,"port":null,"startedAtMs":null,"why":"a record of the device's state, not something to close"}]"#
+            ),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_free_ledger_kept_nothing() {
+        let said = printed(Ok((Admission::Granted, Vec::new())));
+        assert!(
+            said.contains(r#""after":{"ledger":"free","owed":0},"verified":true"#),
+            "{said}"
+        );
+        assert!(said.contains(r#""kept":[]"#), "{said}");
+    }
+
+    #[test]
+    fn a_device_still_held_lists_nothing_as_kept() {
+        let held = Admission::Denied(smix_lease::Contention {
+            holder: smix_lease::ProcIdentity {
+                pid: 41,
+                started_at: "Thu Aug  6 10:00:00 2026".into(),
+                cmd: "smix run a.yaml".into(),
+            },
+            acquired_at: "2026-08-06T10:00:00Z".into(),
+            holder_alive: true,
+        });
+        let said = printed(Ok((held, runner_and_boot())));
+        assert!(said.contains(r#""verified":false"#), "{said}");
+        assert!(said.contains("pid 41 holds the device"), "{said}");
+        assert!(!said.contains(r#""kept""#), "{said}");
+    }
+
+    #[test]
+    fn a_ledger_that_could_not_be_read_lists_nothing_as_kept() {
+        let said = printed(Err("EIO".into()));
+        assert!(said.contains(r#""after":null,"verified":false"#), "{said}");
+        assert!(said.contains("EIO"), "{said}");
+        assert!(!said.contains(r#""kept""#), "{said}");
     }
 
     #[test]

@@ -12,7 +12,7 @@ use super::a_device_change_is_read_back::{Host, done, read_back};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::host_state_is_read_back::a_process_that_has_ended;
+use super::host_state_is_read_back::{a_process_that_has_ended, result_with};
 use serde_json::{Value, json};
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
@@ -50,6 +50,13 @@ fn a_run_that_ended(host: &Host) -> (LeaseDir, PathBuf) {
     (leases, file)
 }
 
+/// The result of a reconcile that settled the ledger, which lists what it
+/// kept.
+fn reconciled(host: &Host) -> Value {
+    let args = ["lease", "reconcile", "--device", SIMULATOR];
+    result_with(host.command(&args), "lease reconcile", &["kept"])
+}
+
 /// What an ended run left is closed and the ledger judged again: free,
 /// and gone from the machine directory.
 #[test]
@@ -57,7 +64,7 @@ fn a_reconcile_judges_the_ledger_again_after_its_closes() {
     let host = Host::new("reconcile");
     host.xcrun(&simulator(&host));
     let (leases, file) = a_run_that_ended(&host);
-    let said = done(&host, &["lease", "reconcile", "--device", SIMULATOR]);
+    let said = reconciled(&host);
     assert_eq!(said["device"], device(), "{said}");
     read_back(&said, Ok(()));
     assert_eq!(
@@ -65,6 +72,7 @@ fn a_reconcile_judges_the_ledger_again_after_its_closes() {
         json!({ "ledger": "free", "owed": 0 }),
         "{said}"
     );
+    assert_eq!(said["kept"], json!([]), "{said}");
     assert!(!file.exists(), "a settled ledger is still at {file:?}");
     assert!(
         smix_lease::store::read(&leases, SIMULATOR).is_ok_and(|ledger| ledger.is_none()),
@@ -106,7 +114,7 @@ fn a_settled_ledger_takes_the_record_of_its_runner_s_build_with_it() {
     build_record::write(&leases, SIMULATOR, Some(&signed)).expect("a build record");
     let record = build_record::path(&leases, SIMULATOR).expect("where the record is kept");
     assert!(record.is_file(), "no build record at {}", record.display());
-    let said = done(&host, &["lease", "reconcile", "--device", SIMULATOR]);
+    let said = reconciled(&host);
     read_back(&said, Ok(()));
     assert!(!file.exists(), "a settled ledger is still at {file:?}");
     assert!(
