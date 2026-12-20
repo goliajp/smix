@@ -2174,8 +2174,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   fields scroll above the keyboard was filled when the runner looked before
   the scroll and refused when it looked after it. A frame, a caption or an icon
   whose tap makes the app focus a field away from the place of the tap is
-  still refused, and now as soon as the focus stays there, saying the tap
-  reached no field. The text can reach another row where a list gives the
+  still refused. The text can reach another row where a list gives the
   focused field another row's data and the field reads as it did: see the
   fill's notes in the actions guide.
 - **An Android fill looks for the focus without reading every window each

@@ -329,7 +329,8 @@ leaving it out, any other `point` that is not two numbers is a 400
 not know the key goes by `focusRect`. `shared: true` says the host's tree
 gives the name to more than one element; `false`, `null` and leaving it out
 say not, and any other value is a 400 `bad_request`. It changes only the
-word a field kept by the place of the tap is answered with (`inBox`), and
+word a field kept by the place of the tap, or by the note of the tap
+(`fieldNote`), is answered with (`inBox`), and
 makes the runner count in every window when the windows it counts in first
 show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -355,7 +356,8 @@ When the runner holds that note and the focused field is the node the tap
 noted, the field is the target wherever the keyboard or the app has moved
 it, as long as it still has the identifier, label, class, hint and text it
 had at the tap (after this runner's own clear, the text the clear left)
-and, for a field of a View, the same row and column of the list it is in.
+and, for a field of a View, the same row and column of the list it is in
+(only the nearest list's row and column are compared, not those of a list around it).
 It is kept as `in` when the field or an element around it carries what
 `tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
 field that carries none of the names is judged as without the note. A
@@ -385,16 +387,8 @@ nothing is cleared and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
-
-`focusArrived: "afterTap"` says the fill's tap noted no field under its
-point, and the focus then came to a field other than the one that held it
-at the tap, that neither holds the place of the tap nor overlaps
-`focusRect`, and that was in the same place at the next look 50 ms later,
-where the rules above do not take it: the answer comes then, not at
-`focusBoundMs`. While the focus is still in
-the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -498,7 +492,8 @@ leaving it out, any other `point` that is not two numbers is a 400
 not know the key goes by `focusRect`. `shared: true` says the host's tree
 gives the name to more than one element; `false`, `null` and leaving it out
 say not, and any other value is a 400 `bad_request`. It changes only the
-word a field kept by the place of the tap is answered with (`inBox`), and
+word a field kept by the place of the tap, or by the note of the tap
+(`fieldNote`), is answered with (`inBox`), and
 makes the runner count in every window when the windows it counts in first
 show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -525,7 +520,8 @@ When the runner holds that note and the focused field is the node the tap
 noted, the field is the target wherever the keyboard or the app has moved
 it, as long as it still has the identifier, label, class, hint and text it
 had at the tap (after this runner's own clear, the text the clear left)
-and, for a field of a View, the same row and column of the list it is in.
+and, for a field of a View, the same row and column of the list it is in
+(only the nearest list's row and column are compared, not those of a list around it).
 It is kept as `in` when the field or an element around it carries what
 `tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
 field that carries none of the names is judged as without the note. A
@@ -555,16 +551,8 @@ nothing is cleared or typed and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
-
-`focusArrived: "afterTap"` says the fill's tap noted no field under its
-point, and the focus then came to a field other than the one that held it
-at the tap, that neither holds the place of the tap nor overlaps
-`focusRect`, and that was in the same place at the next look 50 ms later,
-where the rules above do not take it: the answer comes then, not at
-`focusBoundMs`. While the focus is still in
-the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -690,8 +678,9 @@ in the topmost window that takes touches at the point, the innermost node
 that takes text and whose bounds hold the point, and notes it when its
 bounds lie in that box (within one device-independent point) or, for a box
 of no size, hold the point. With two such nodes and neither inside the
-other, or none, it notes that no field was under the tap and which node had
-the focus then. It keeps one note, and answers its number as `fieldNote`,
+other, none, or one whose bounds are outside that box, it notes no field,
+and the `/clear-text` and `/input-text` that follow wait for the focus as
+without a note. It keeps one note, and answers its number as `fieldNote`,
 which the `/clear-text` and `/input-text` that follow send back. A
 `noteField` that is not four numbers is a 400 `bad_request`; an older
 runner ignores the key and answers no `fieldNote`.

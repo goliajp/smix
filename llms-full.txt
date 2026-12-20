@@ -2665,7 +2665,7 @@ already have: `tapOn` it, then the scalar form.
   before the refusal says what that clear did to the field. Give each field
   its own identifier, and do not give a frame the identifier of another field; when fields share a name smix goes by the place of the
   tap, and text can still reach another row if the app moves the rows between
-  the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row, a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
+  the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row (only the row and column of the nearest list around the field are compared), a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
   TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
   identifier: when the runner still sees several fields with it as the wait for
   the focus ends, it refuses the request. These SDKs' `fill` is refused before
@@ -2678,11 +2678,7 @@ already have: `tapOn` it, then the scalar form.
   On Android a tap that lands on a frame, a caption or an icon rather than
   on a field, and makes the app focus a field that then moves away from the
   place of the tap, is refused as well: smix does not take a field for the
-  one the tap was for only because the app focused it. When the focus comes
-  to such a field and stays there, the step fails at once and says the tap
-  reached no field; while the focus is still where it was before the tap,
-  smix waits as usual, so a frame that focuses its input a moment later
-  still fills. Name the field itself.
+  one the tap was for only because the app focused it. Name the field itself.
 - iOS, `--force-key-events`: the runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. The result is then not
@@ -7431,17 +7427,14 @@ was sent in that request. Check the focus named in the error and select
 the input field itself. Give each field its own identifier, and do
 not give a frame the identifier of another field; when fields
 share a name smix goes by the place of the tap, and text can still reach
-another row if the app moves the rows between the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row, a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
+another row if the app moves the rows between the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row (only the row and column of the nearest list around the field are compared), a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
 TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
 identifier: when the runner still sees several fields with it as the wait for
 the focus ends, it refuses the request. A
 fill refused because the focused field does not hold that place, or the
 request sent none, says `that name does not identify a single target`; one
 whose request left the name out, because what matched is no field, says
-`smix does not read what matched as a field`. On Android a fill whose tap
-reached no field, after which the app put the focus in a field away from
-the place of the tap, says `reached no field` as soon as the focus stays
-there; name the field itself rather than the frame or caption around it. On Android a fill fails with this code whether
+`smix does not read what matched as a field`. On Android a fill fails with this code whether
 the clear or the typing after it was refused; when the clear went
 through, the failure says what it did to the field. On iOS
 `--force-key-events` sends the keys anyway: the result is then not
@@ -10108,7 +10101,8 @@ leaving it out, any other `point` that is not two numbers is a 400
 not know the key goes by `focusRect`. `shared: true` says the host's tree
 gives the name to more than one element; `false`, `null` and leaving it out
 say not, and any other value is a 400 `bad_request`. It changes only the
-word a field kept by the place of the tap is answered with (`inBox`), and
+word a field kept by the place of the tap, or by the note of the tap
+(`fieldNote`), is answered with (`inBox`), and
 makes the runner count in every window when the windows it counts in first
 show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -10134,7 +10128,8 @@ When the runner holds that note and the focused field is the node the tap
 noted, the field is the target wherever the keyboard or the app has moved
 it, as long as it still has the identifier, label, class, hint and text it
 had at the tap (after this runner's own clear, the text the clear left)
-and, for a field of a View, the same row and column of the list it is in.
+and, for a field of a View, the same row and column of the list it is in
+(only the nearest list's row and column are compared, not those of a list around it).
 It is kept as `in` when the field or an element around it carries what
 `tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
 field that carries none of the names is judged as without the note. A
@@ -10164,16 +10159,8 @@ nothing is cleared and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
-
-`focusArrived: "afterTap"` says the fill's tap noted no field under its
-point, and the focus then came to a field other than the one that held it
-at the tap, that neither holds the place of the tap nor overlaps
-`focusRect`, and that was in the same place at the next look 50 ms later,
-where the rules above do not take it: the answer comes then, not at
-`focusBoundMs`. While the focus is still in
-the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -10277,7 +10264,8 @@ leaving it out, any other `point` that is not two numbers is a 400
 not know the key goes by `focusRect`. `shared: true` says the host's tree
 gives the name to more than one element; `false`, `null` and leaving it out
 say not, and any other value is a 400 `bad_request`. It changes only the
-word a field kept by the place of the tap is answered with (`inBox`), and
+word a field kept by the place of the tap, or by the note of the tap
+(`fieldNote`), is answered with (`inBox`), and
 makes the runner count in every window when the windows it counts in first
 show fewer than two fields by the name. With an
 identifier, label and text are compared only when no element on screen has that identifier.
@@ -10304,7 +10292,8 @@ When the runner holds that note and the focused field is the node the tap
 noted, the field is the target wherever the keyboard or the app has moved
 it, as long as it still has the identifier, label, class, hint and text it
 had at the tap (after this runner's own clear, the text the clear left)
-and, for a field of a View, the same row and column of the list it is in.
+and, for a field of a View, the same row and column of the list it is in
+(only the nearest list's row and column are compared, not those of a list around it).
 It is kept as `in` when the field or an element around it carries what
 `tapped` names, as `inBox` with `tapped.shared` or with no `tapped`; a
 field that carries none of the names is judged as without the note. A
@@ -10334,16 +10323,8 @@ nothing is cleared or typed and the answer is 200:
 ```
 { ok: false, error: "focus_not_in_target",
   focused: { identifier: "<short resource id or empty>", type: "<class name>", frame: [x, y, width, height] },
-  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, focusArrived?: "afterTap", waitedMs: int, saw: "<where the focus is; never any text it holds>" }
+  tappedTakesText: bool, tappedSeen?: false, sharedName?: true, waitedMs: int, saw: "<where the focus is; never any text it holds>" }
 ```
-
-`focusArrived: "afterTap"` says the fill's tap noted no field under its
-point, and the focus then came to a field other than the one that held it
-at the tap, that neither holds the place of the tap nor overlaps
-`focusRect`, and that was in the same place at the next look 50 ms later,
-where the rules above do not take it: the answer comes then, not at
-`focusBoundMs`. While the focus is still in
-the field that held it at the tap, the runner waits as for any other look.
 
 `tappedSeen: false` says that no element on screen carries what `tapped`
 names; the key is absent otherwise. `sharedName: true` says that more than
@@ -10469,8 +10450,9 @@ in the topmost window that takes touches at the point, the innermost node
 that takes text and whose bounds hold the point, and notes it when its
 bounds lie in that box (within one device-independent point) or, for a box
 of no size, hold the point. With two such nodes and neither inside the
-other, or none, it notes that no field was under the tap and which node had
-the focus then. It keeps one note, and answers its number as `fieldNote`,
+other, none, or one whose bounds are outside that box, it notes no field,
+and the `/clear-text` and `/input-text` that follow wait for the focus as
+without a note. It keeps one note, and answers its number as `fieldNote`,
 which the `/clear-text` and `/input-text` that follow send back. A
 `noteField` that is not four numbers is a 400 `bad_request`; an older
 runner ignores the key and answers no `fieldNote`.
