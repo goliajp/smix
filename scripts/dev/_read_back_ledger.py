@@ -12,6 +12,7 @@ class Row(NamedTuple):
     whose: str
     read: str
     line: str
+    deadline: str
     reason: str
     number: int
 
@@ -33,7 +34,7 @@ def read_ledger(root, problems):
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 7 or any(not field.strip() for field in fields):
-            problems.append(f"{LEDGER}:{number}: expected seven nonempty TSV columns")
+        if len(fields) != 8 or any(not field.strip() for field in fields):
+            problems.append(f"{LEDGER}:{number}: expected eight nonempty TSV columns")
         else:
             yield Row(*fields, number)

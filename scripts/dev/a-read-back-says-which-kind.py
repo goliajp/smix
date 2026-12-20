@@ -9,6 +9,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import NamedTuple
 
+from _read_back_deadline import DEADLINES, JUDGED_CLASSES, check_deadline, looks_again
 from _read_back_ledger import LEDGER, read_ledger
 from _rust_production import balanced, strip_comments, without_test_items
 
@@ -31,8 +32,9 @@ CONSTRUCTOR_FILES = (*DEFINITION_FILES, MCP_READ_BACK)
 CONSTRUCTORS = {
     "unread": "unread", "still_changing": "unread", "read_failed": "unread",
     "differs": "differs", "differs_allowed_by": "allowed", "as_it_ended": "as-ended",
+    "at_the_deadline": "as-ended",
 }
-UNREAD_CLASSES = ("R", "by-design", "failed", "true-by-design", "passes-on", "temporary")
+UNREAD_CLASSES = ("R", "by-design", "failed", "true-by-design", "passes-on")
 VALUE_CLASSES = {"differs": ("D", "carried"), "allowed": ("allowed",), "as-ended": ("by-ending",)}
 CLASSES = {"unread": UNREAD_CLASSES, **VALUE_CLASSES}
 CAUSES = ("smix", "app", "host", "device", "server", "flow", "carried")
@@ -46,7 +48,7 @@ READ = re.compile(rf"{QUALIFIED}ReadValue::(\w+)\s*\(")
 STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"', re.S)
 FROM = re.compile(r"from ([^\s:]+)::((?:\w+::)?\w+)")
 ARG_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])\x27|[([{,]', re.S)
-HEADER = ("# file\tconstructor\tclass\twhose\tread\tsource line, trimmed\t"
+HEADER = ("# file\tconstructor\tclass\twhose\tread\tsource line, trimmed\tat the deadline\t"
           "what the sentence says (checked by scripts/dev/a-read-back-says-which-kind.py)")
 
 
@@ -58,6 +60,7 @@ class Site(NamedTuple):
     line: str
     number: int
     classification: str
+    looks_again: bool
 
     @property
     def key(self):
@@ -68,7 +71,9 @@ class Site(NamedTuple):
         return f"{self.path}:{self.number}"
 
     def tsv(self):
-        return "\t".join((*self[:2], self.classification, self.whose, self.read, self.line, ""))
+        judged = self.classification in JUDGED_CLASSES
+        return "\t".join((*self[:2], self.classification, self.whose, self.read, self.line,
+                          "" if judged else "-", ""))
 
 
 def production(source):
@@ -141,6 +146,7 @@ def provisional_class(name, whose):
 
 def scan_sites(path, raw, source, stats, problems):
     lines = raw.splitlines()
+    again = looks_again(source)
     for hit in SITE.finditer(source):
         owner, name = hit[0].split("::")
         if owner == "Self" and path != MCP_READ_BACK:
@@ -165,10 +171,12 @@ def scan_sites(path, raw, source, stats, problems):
                 continue
             cause = args[cause_index]
             whose, read = cause_word(cause), args[cause_index + 1]
+            if constructor == "as-ended":
+                read = re.sub(r"^\|[^|]*\| ", "", read)
             if whose == "carried" and re.search(r"\bCause::Unknown\b", cause):
                 problems.append(f"{location}: a carried cause expression contains Cause::Unknown")
         yield Site(path, constructor, whose, read, lines[number - 1].strip(),
-                   number, provisional_class(name, whose))
+                   number, provisional_class(name, whose), again(hit.start()))
 
 
 def outcome_read(source, hit, matches_macros):
@@ -297,8 +305,7 @@ def check_row(root, row, problems):
         valid = row.whose in CAUSES[:-1] or re.fullmatch(r"code:\w+", row.whose)
     if not valid:
         problems.append(f"{row.location}: class {row.classification} cannot have cause {row.whose}")
-    if row.classification == "temporary" and not re.match(r"until \S+:", row.reason):
-        problems.append(f"{row.location}: temporary needs until <step>:")
+    check_deadline(root, row, problems)
 
 
 def check_value(root, site, row, stats, problems):
@@ -363,6 +370,9 @@ def compare(root, sites, rows, stats, problems):
             if row is None:
                 problems.append(f"{site.location}: site has no row ({site.constructor}, {site.whose}): "
                                 f"{site.line}")
+            if row and row.deadline == "one-look" and site.looks_again:
+                problems.append(f"{site.location}: {row.location} says one-look and the function "
+                                "looks again")
             if site.constructor != "unread":
                 count_cause(site.location, site.whose, mapping, stats, problems)
                 check_value(root, site, row, stats, problems)
@@ -406,10 +416,11 @@ def report(root, sites, rows, stats, problems):
     print(f"read-backs: {len(sites)} sites: {unread} unread ({unread_counts}), {other_counts}")
     if not sites or unread + sum(classes[name] for name in value_classes) != len(sites):
         problems.append(f"read-backs: row totals do not account for {len(sites)} sites")
-    print(f"temporary: {classes['temporary']}")
-    for row in rows:
-        if row.classification == "temporary":
-            print(f"  {row.path}: {row.line} {row.reason}")
+    deadlines = Counter(row.deadline for row in rows if row.classification in JUDGED_CLASSES)
+    print("at the deadline: " + ", ".join(f"{deadlines[name]} {name}" for name in DEADLINES))
+    for name in ("two-valued", "compares"):
+        if not deadlines[name]:
+            problems.append(f"at the deadline: 0 {name}")
 
 
 def check(root, sites, stats, problems):

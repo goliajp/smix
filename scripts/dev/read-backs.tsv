@@ -1,242 +1,236 @@
-# file	constructor	class	whose	read	source line, trimmed	what the sentence says (checked by scripts/dev/a-read-back-says-which-kind.py)
-crates/smix-adapter-maestro/src/runtime/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::read	Some(value) => Unverified::differs(whose, value.clone(), why),	from crates/smix-target/src/environment.rs::whose
-crates/smix-adapter-maestro/src/runtime/environment.rs	unread	passes-on	-	-	None => Unverified::unread(why),	Retain the setting's read-back explanation when no value is available.
-crates/smix-adapter-maestro/src/runtime/environment.rs	unread	passes-on	-	-	(ReadOutcome::Unread, _) | (ReadOutcome::Differs, None) => Some(Unverified::unread(why)),	Retain the target's explanation of an unread setting.
-crates/smix-adapter-maestro/src/runtime/environment.rs	unread	by-design	-	-	not_verified: Some(Unverified::unread(launch_argument(setting))),	A locale or time zone given to an iOS launch is written nowhere on the simulator.
-crates/smix-cli/src/accessibility_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app}))	Miss::beside(Unverified::differs(	The value the app reports differs from the system's accessibility setting.
-crates/smix-cli/src/accessibility_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app}))	Unverified::differs(	After the wait, the app reports a value different from the system's setting.
-crates/smix-cli/src/accessibility_cmd.rs	unread	R	-	-	missed.extend(unread.map(|why| Miss::beside(Unverified::unread(why))));	The runner could not be reached to read what the app sees.
-crates/smix-cli/src/accessibility_cmd/app.rs	unread	failed	-	-	missed.push(Miss::read_failed(cause, words));	The runner answered with an error or took the request without an answer.
-crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	the screen could not be read after the keyboard was told to go: {}
-crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	The keyboard remained visible at the end of the wait.
-crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	The key did not produce a readable change of focus.
-crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	A device button or back pressed as a key has no read-back, with or without a keyboard state.
-crates/smix-cli/src/act/commands.rs	unread	R	-	-	Verified::from(Unverified::still_changing(why, older, newer))	The field kept changing until the bound and both readings are reported.
-crates/smix-cli/src/act/commands.rs	unread	R	-	-	None => Verified::unread(why),	The runner did not obtain a judgeable field reading and explains why.
-crates/smix-cli/src/act/clear.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Verified::unread(why),	The runner did not obtain a judgeable reading of the emptied field and explains why.
-crates/smix-cli/src/act/popups.rs	differs	D	device	ReadValue::flag(true)	verified = Verified::differs(smix_error::Cause::Device, ReadValue::flag(true), why);	The popup was read gone after the press and was listed again within 0.5 s.
-crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	The landing check found a missed target, accepted under the explicit warning switch.
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	The landing check could not establish where the touch landed.
-crates/smix-cli/src/act/read_back.rs	unread	by-design	-	-	Verified::unread(	OCR found a text frame without an element in the accessibility tree.
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the popups could not be listed before the button was pressed, so the popup's leaving cannot be told: {}
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	the popups could not be listed after the button was pressed: {}
-crates/smix-cli/src/act/read_back.rs	unread	R	-	-	None => Verified::unread(format!(	{pressed} was not in the list read before the press, so its leaving cannot be told
-crates/smix-cli/src/act/read_back.rs	differs	D	device	ReadValue::flag(true)	Some((_, title)) if titled(Some(title), &after) => Verified::differs(	a popup titled {title:?} is still listed after {pressed} was pressed,
-crates/smix-cli/src/act/tap_look.rs	unread	by-design	-	-	.done(super::acted_on(), super::Verified::unread(unresolved))	An OCR text frame supplies a point without a resolved element.
-crates/smix-cli/src/app_data_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"paths": left}))	Some(Ok(left)) => Verified::differs(	The sandbox still contains paths after the clear.
-crates/smix-cli/src/app_data_cmd.rs	unread	R	-	-	Some(Err(e)) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
-crates/smix-cli/src/boot_said.rs	unread	failed	-	-	.done(device, Verified::unread(why.clone()))	The boot failed before a successful read-back could be reported.
-crates/smix-cli/src/boot_said.rs	unread	R	-	-	Verified::unread(format!(	a held boot's system service did not answer before the boot's time ran out: {}
-crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread("--dry-run changes nothing, so there is nothing to read back")	A dry run changes nothing. The false result may be reconsidered separately.
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the stamp in {at} could not be read: {e}")),	the stamp in {at} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(other.as_str().into())	Some(other) => Verified::differs(	{at} holds the stamp {other:?}, which is not this smix's
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	None => Verified::differs(	{at} holds no stamp after the install
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	whether the runner's package is still on {serial} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	the runner's package is still listed on {serial}
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	the capsule's record could not be read before the change, so its runner's port was never asked: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the capsule's record could not be read: {e}")),	the capsule's record could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(true, None, _) => Verified::differs(	no capsule is recorded for the device
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(at.into())	(true, Some(at), _) if Some(at) != port => Verified::differs(	the capsule's record names runner port {at}, not the one asked for
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	(true, Some(at), Some(HealthRead::Refused) | None) => Verified::differs(	nothing answered /health on port {at}
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("port {at} did not answer /health: {why}"))	port {at} did not answer /health: {why}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(false, Some(_), _) => Verified::differs(	the capsule's record is still there
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(true.into())	(false, None, Some(HealthRead::Answers)) => Verified::differs(	something still answers /health on the capsule's runner port
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	(false, None, Some(HealthRead::Inconclusive(why))) => Verified::unread(format!(	whether anything still listens on the capsule's runner port could not be told: {why}
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	the ledgers could not be read after the sweep: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(left.open))	Verified::differs(	The sweep left one or more ledgers open.
-crates/smix-cli/src/cmd/host_read_back/forward.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	whether a port forward is still recorded on port {port} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back/left.rs	unread	failed	-	-	.done(device(id), Verified::unread(why.clone()))	Runner startup failed. Any runner left behind is reported separately.
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	the ledger could not be read after the runner came up: {e}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(port.is_some().into())	None => Verified::differs(	the ledger records no runner for the device after one came up on port {asked}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(port.into())	Some(port) if port != asked => Verified::differs(	the ledger records the runner on port {port}, not on {asked}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	host	ReadValue::of(up.into())	Some(port) if !up => Verified::differs(	nothing answered /health on port {port} after the runner came up
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Err(e), _) => Verified::unread(format!(	the ledger could not be read before the cycle, so the runner there now cannot be told from the one before: {e}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::unread(	the ledger recorded no runner process before the cycle to tell the one there now from
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	the ledger names the same runner process as before the cycle (pid {}, started {}): the runner was restarted inside it, and neither the ledger nor /health carries anything such a restart changes, so it could not be told from no restart
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	the ledger could not be read after the runner was stopped: {e}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(row.is_some().into())	(Some(still), _) => Verified::differs(	the ledger still records a runner on port {still} after it was stopped
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	host	ReadValue::of(true.into())	(None, Some((port, HealthRead::Answers))) => Verified::differs(	something still answers /health on port {port} after the runner was stopped
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(None, Some((port, HealthRead::Inconclusive(why)))) => Verified::unread(format!(	whether anything still listens on port {port} could not be told: {why}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	whether the runner's process still runs on {serial} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	device	ReadValue::of(true.into())	(Ok(_), Ok(true)) => Verified::differs(	the runner's process is still running on {serial} after it was stopped,
-crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Verified::Matched(_), Some(e)) => Verified::unread(format!(	the ledger could not be read before the runner was stopped, so the port it recorded was never asked: {e}
-crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	host	ReadValue::of(true.into())	Verified::differs(Cause::Host, ReadValue::of(true.into()), said),	the process recorded for {id} (pid {pid}) still runs
-crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	Verified::unread(format!(	whether the process recorded for {id} (pid {pid}) still runs could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	(after, Verified::unread(said))	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
-crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	smix	ReadValue::of(pid.into())	Verified::differs(	the ledger still records a port forward on port {port} (pid {pid}) after the stop
-crates/smix-cli/src/cmd/machine/read_back.rs	unread	R	-	-	Verified::unread(format!(	what is left could not be read after the cleanup: {e}
-crates/smix-cli/src/cmd/machine/read_back.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	{n} thing(s) a second cleanup would still close are left
-crates/smix-cli/src/cmd/machine/read_back.rs	unread	failed	-	-	.done(None, Verified::unread(why.clone()))	Cleanup failed. Settings left over are listed when their ledgers were readable.
-crates/smix-cli/src/cmd/sim_settings.rs	unread	R	-	-	Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::unread(why)),	The fold operation could not read the panel state.
-crates/smix-cli/src/cmd/sim_settings.rs	differs	D	device	ReadValue::of(json!({"lit": lit}))	Unverified::differs(Cause::Device, ReadValue::of(json!({"lit": lit})), why)	The device reports panels lit in a different posture.
-crates/smix-cli/src/drag_cmd.rs	unread	by-design	-	-	Verified::unread("the press went to a place, not to a resolved element")	A coordinate press has no resolved element to read back.
-crates/smix-cli/src/drag_cmd.rs	unread	by-design	-	-	.done(acted_on(), Verified::unread(unresolved))	The app decides where a point drag is dropped.
-crates/smix-cli/src/emulator_away.rs	differs	D	host	ReadValue::flag(true)	(Ok(true), _) => Verified::differs(	pid {pid} is still running
-crates/smix-cli/src/emulator_away.rs	differs	D	device	ReadValue::flag(true)	(_, Ok(true)) => Verified::differs(	adb lists {serial}
-crates/smix-cli/src/emulator_away.rs	unread	R	-	-	(Err(e), _) => Verified::unread(e.clone()),	The emulator process could not be read to determine whether it was gone.
-crates/smix-cli/src/emulator_away.rs	unread	R	-	-	(_, Err(e)) => Verified::unread(format!("adb's device list was not read: {e}")),	adb's device list was not read: {e}
-crates/smix-cli/src/keyboard_cmd.rs	differs	D	device	ReadValue::of(read.into())	Verified::differs(	full keyboard access was written {} and reads {}
-crates/smix-cli/src/keyboard_cmd.rs	unread	R	-	-	Verified::unread(format!(	full keyboard access could not be read after it was written: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	the ledger could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(false.into())	(Some(_), None) => Verified::differs(	the ledger holds no claim after one was written
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!({"reason": reason}))	(Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => Verified::differs(	the ledger's claim gives the reason \"{reason}\", not the one asked for; the ledger's claim gives no reason, not the one asked for
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(true.into())	(None, Some(_)) => Verified::differs(	the ledger still holds a claim after the release
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	.done(device(udid), Verified::unread(why))	The device was already held by its boot. No claim was written, a candidate for a matched result later.
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	the ledger could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	true-by-design	-	-	Verified::unread(	The runner remains recorded for adoption. No resource was closed, so a successful reconcile can keep it. Other candidates: claim_not_needed, Denied with a live holder, --dry-run, and smix_release with nothing bound.
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!(	The live holder leaves nothing to reconcile, a candidate for a matched result later.
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of("held".into())	Verified::differs(	the command that took the device (pid {}) has exited and something it recorded is still in use or cannot be read; nothing was settled
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.len().into())	Verified::differs(	{} close(s) are still owed
-crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledgers could not be read afterwards: {e}")),	the ledgers could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(still))	Verified::differs(	{} of the {} ledger(s) deleted are still listed
-crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(ended.into())	Verified::differs(	{ended} runner row(s) whose process has ended are still in a ledger they were deleted from
-crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	{id}'s ledger could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	the registry could not be read afterwards: {e}
-crates/smix-cli/src/lease_cmd/read_back/migration.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	{n} of the {} thing(s) moved are not in this machine's books
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::unread(why)),	The simulator did not report the lock state after pressing the button.
-crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	The simulator still reported unlocked after pressing the button.
-crates/smix-cli/src/lock_cmd.rs	differs	D	device	from crates/smix-cli/src/lock_cmd.rs::still_up_said	StillUp::Reads(r, read) => Unverified::differs(	{r} 5 s after being put to sleep
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	StillUp::Unreported(r) => Unverified::unread(format!("{r} 5 s after being put to sleep")),	{r} 5 s after being put to sleep
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	break Unverified::unread(format!(	the screen could not be read after being put to sleep: {e}
-crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::word(match w { Wakefulness::Asleep => "Asleep", Wakefulness::Dozing => "Dozing", Wakefulness::Awake => "Awake", })	Ok(Some(w)) => Verified::differs(	the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said mWakefulness={w:?}
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Ok(None) => Verified::unread(format!(	the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said nothing it could read
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Err(e) => Verified::unread(format!(	the screen could not be read after the wake key: {e}
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Verified::unread(format!(	stay_on_while_plugged_in could not be read after being set {}: {e}
-crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::of(json!({"stayAwake": other}))	Some(other) => Verified::differs(	Android reports a stay-awake value different from the one written.
-crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	None => Verified::unread(why),	Android did not report a recognized stay-awake value.
-crates/smix-cli/src/navigation_cmd.rs	unread	R	-	-	Some(NotSwitched::Unread(why)) => (crate::outcome::Verified::unread(why.clone()), None),	The navigation setting or bar could not be read.
-crates/smix-cli/src/navigation_cmd.rs	differs	D	device	ReadValue::of(json!({"navigation": setting.as_str(), "barPx": bar_px}))	Unverified::differs(	The navigation setting or observed bar differs after waiting.
-crates/smix-cli/src/notification_cmd/opened.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"front": front}))	Some(front) => Verified::differs(	The app was initially resumed and another package became resumed afterwards.
-crates/smix-cli/src/notification_cmd/opened.rs	unread	temporary	-	-	None => Verified::unread(words),	until N2: the read cannot tell no line from nothing resumed.
-crates/smix-cli/src/notification_cmd/opened.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"front": front}))	Verified::differs(	the notification was touched and left the shade, and adb dumpsys activity says {front} is resumed, not {app},
-crates/smix-cli/src/notification_cmd/opened.rs	unread	temporary	-	-	Verified::unread(looked::for_the_bound(format_args!(	until N2: the read cannot tell no line from nothing resumed.
-crates/smix-cli/src/notification_cmd/opened.rs	unread	R	-	-	Verified::unread(format!(	the notification was touched and left the shade; the read of the app in front failed: {e}
-crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNot(Unverified::unread(why));	The posture tool did not read the orientation after the request.
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	The posture tool reports a different orientation.
-crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	The caller's reason describes why the orientation could not be read.
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::flag(false)	Verified::differs(	the turn was made and the display's rotation reads otherwise: {saw}
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),	The runner initially read the requested turn and then read another orientation.
-crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	None => (None, Verified::unread(why)),	The runner's final orientation could not be mapped to a supported turn.
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now.as_wire())	Verified::differs(	asked for {} and the runner {}
-crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	The verb's own reason explains why the command has no read-back.
-crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	The verb's own reason explains why this route has no read-back.
-crates/smix-cli/src/outcome/result.rs	unread	failed	-	-	self.verified = Verified::unread(stated(why));	A failed result carries the failure's explanation without claiming verification.
-crates/smix-cli/src/permission_cmd/said.rs	differs	D	device	from crates/smix-cli/src/permission_cmd/said.rs::verdict	Verified::differs(	{app} {permission} was set to {want}, and {detail}
-crates/smix-cli/src/permission_cmd/said.rs	differs	D	device	ReadValue::word(got.clone())	let verified = Verified::differs(Cause::Device, ReadValue::word(got.clone()), why);	The permission read back in a different state than requested.
-crates/smix-cli/src/permission_cmd/said.rs	unread	R	-	-	(Ok(None), None) => (None, Verified::unread(unread())),	No permission state was read after the change.
-crates/smix-cli/src/permission_cmd/said.rs	unread	R	-	-	Verified::unread(format!("{permission} could not be read back: {e}")),	{permission} could not be read back: {e}
-crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	the ledger could not be read afterwards: {e}
-crates/smix-cli/src/record_cmd/read_back.rs	differs	D	host	ReadValue::of(true.into())	Some((pid, Ok(true))) => Verified::differs(	the recorder (pid {pid}) is still running after it was stopped
-crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	Some((pid, Err(why))) => Verified::unread(format!(	whether the recorder (pid {pid}) still runs could not be read: {why}
-crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::flag(true)	) => Verified::differs(	the ledger still holds a recording row
-crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::of((*path).into())	(Some(_), Recording::Live { path, .. }) => Verified::differs(	the ledger's recording writes to {path}, not the file asked for
-crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::flag(false)	(Some(_), Recording::None) => Verified::differs(	the ledger holds no recording row
-crates/smix-cli/src/record_cmd/read_back.rs	differs	D	host	ReadValue::of(false.into())	(Some(_), Recording::LeftBehind { pid, .. }) => Verified::differs(	the recorder the ledger names (pid {pid}) is not running
-crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	(Some(_), Recording::Unverifiable { pid, why, .. }) => Verified::unread(format!(	whether the recorder (pid {pid}) is running could not be read: {why}
-crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(false)	Verified::differs(	the registry has no {alias} when read again
-crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(device.id.as_str().into())	Verified::differs(	the registry has {alias} as {}
-crates/smix-cli/src/registry_said.rs	unread	R	-	-	.done(None, Verified::unread(unread))	the registry could not be read afterwards: {e}
-crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => verified = Verified::unread(unread),	The registry could not be read after writing the device's consent.
-crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	the registry could not be read afterwards: {e}
-crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	the registry still refuses them on {alias}
-crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	the registry could not be read afterwards: {e}
-crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	the registry still allows them on {}
-crates/smix-cli/src/registry_said.rs	unread	R	-	-	let unread = Verified::unread(unread);	the registry could not be read afterwards: {e}
-crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(true)	Some((still, _)) => Verified::differs(	the registry still has {alias} as {}
-crates/smix-cli/src/reverse_cmd.rs	unread	R	-	-	return Verified::unread(format!("adb reverse --list could not be read: {e}"));	adb reverse --list could not be read: {e}
-crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"devicePort": port, "hostPort": read}))	(Asked::Open { host_port }, Some(read)) => Verified::differs(	adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}
-crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::flag(false)	(Asked::Open { .. }, None) => Verified::differs(	adb reverse --list does not show tcp:{port}
-crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::flag(true)	(Asked::Close, Some(read)) => Verified::differs(	adb reverse --list still shows tcp:{port} -> tcp:{read}
-crates/smix-cli/src/scope_lease/read_back.rs	unread	R	-	-	Verified::unread(format!(	the scope's file could not be read afterwards: {e}
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::flag(false)	Verified::differs(	the scope's file names no holder
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(hold.holder.as_str().into())	Verified::differs(	the scope's file names {} as its holder, not {holder}
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(now.last_seen.as_str().into())	(false, _) => Verified::differs(	the scope's file has lastSeen {}, not the {} this renewal wrote or a later one
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!({"until": until}))	(true, until) if with_until && *until != wrote.until => Verified::differs(	the scope's file has until `{until}`, not the one this renewal wrote; the scope's file has no until after this renewal wrote one
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(holder.into())	Verified::differs(	the scope's file still names {holder} as its holder
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(queued.into())	Verified::differs(	{holder} is still in the scope's queue
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(scope.devices))	Verified::differs(	The scope still covers a different device set.
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(scope.require_holder.into())	Verified::differs(	the scope's file has requireHolder {}
-crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(true.into())	Verified::differs(	{name} is still among this machine's scopes
-crates/smix-cli/src/settings_cmd/app.rs	differs	D	device	ReadValue::word(own.clone())	Unverified::differs(	{app} sets its own language ({own}), so it does not see {}
-crates/smix-cli/src/settings_cmd/miss.rs	unread	passes-on	-	-	..Self::beside(Unverified::unread(why))	Keep the transport failure's reason in the unread miss row.
-crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	ReadValue::of(json!({"set": read.map(Value::json), "reported": reported}))	Unverified::as_it_ended(	{asked} and the device still reports one connected,
-crates/smix-cli/src/settings_cmd/read_back.rs	differs	D	device	ReadValue::of(json!({"set": got.json(), "reported": reported}))	Unverified::differs(	The keyboard record reads as asked, but the device reports a different hardware state.
-crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	Unverified::unread(why)	The keyboard record reads as asked, but the device's report could not be read.
-crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	ReadValue::of(got.json())	(Some(got), _, Some(note)) => Unverified::as_it_ended(	{asked}, and {note},
-crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	ReadValue::of(got.json())	(Some(got), _, None) => Unverified::as_it_ended(	{asked} and reads {},
-crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	ReadValue::of(json!({"set": null, "reported": reported}))	(None, Some(why), _) if reported.is_some() => Unverified::as_it_ended(	{asked} and was not read back: {why},
-crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	(None, Some(why), _) => Unverified::unread(format!("{asked} and was not read back: {why}")),	{asked} and was not read back: {why}
-crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	(None, None, _) => Unverified::unread(format!("{asked} and reads nothing")),	{asked} and reads nothing
-crates/smix-cli/src/settings_cmd/result.rs	differs	carried	carried	from crates/smix-cli/src/settings_cmd/result.rs::top	Verified::differs(whose, value, miss::words(missed))	from crates/smix-cli/src/settings_cmd/result.rs::top
-crates/smix-cli/src/settings_cmd/result.rs	unread	passes-on	-	-	Verified::unread(miss::words(missed))	Join the reasons for every unread setting in the original order.
-crates/smix-cli/src/settings_cmd/result.rs	differs	D	smix	ReadValue::of(serde_json::json!(read))	let verified = Verified::differs(	the defaults file reads back different from what was written
-crates/smix-cli/src/settings_cmd/result.rs	unread	R	-	-	Verified::unread(format!("the defaults file could not be read back: {e}")),	the defaults file could not be read back: {e}
-crates/smix-cli/src/sim_delete.rs	unread	R	-	-	return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());	neither ANDROID_AVD_HOME nor HOME is set
-crates/smix-cli/src/sim_delete.rs	differs	D	host	ReadValue::flag(there)	Verified::differs(	{} is still there
-crates/smix-cli/src/sim_launch/read_back.rs	unread	by-design	-	-	let not = Unverified::unread(crate::sim_read_back::NO_PHONE_READ);	The physical iOS device has no read-back path for this launch.
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	let not = Unverified::unread(format!(	whether a runner is up for the device could not be read: {e}
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(Unverified::unread(format!(	the wait for the app's window ended early: {e}
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	NotListed::Unread(why) => Unverified::unread(why),	The runner's windows or the activity manager could not be read.
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Ok((Err(NotListed::Unread(why)), _)) => (Err(Unverified::unread(why)), None),	The runner's windows or the activity manager could not be read.
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::flag(false)	NotListed::Elsewhere(why) | NotListed::NotWithin(why) => Unverified::differs(	The runner's window list and foreground activity did not show the target app.
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	System UI held focus, with no readable target window.
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Lost(lost))) => Err(Unverified::differs(	{app} had a process on {id} ({LIST}); it has none
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok((_, looked::Stayed::Never)) => Err(Unverified::differs(	{app} has no process on {id} ({LIST}),
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(e) => Err(Unverified::unread(format!("the read back failed: {e}"))),	the read back failed: {e}
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	resumed.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	the read back failed: {e}
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Lost(lost), Resumed::Named { package, .. }) => Err(Unverified::differs(	{package} is resumed
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Lost(lost), Resumed::NoneResumed) => Err(Unverified::differs(	it names no resumed activity
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	(Stayed::Lost(lost), Resumed::NoLine | Resumed::Unparsed) => Err(Unverified::unread(	it names no resumed activity
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": package}))	(Stayed::Never, Resumed::Named { package, .. }) => Err(Unverified::differs(	adb dumpsys activity says {package} is resumed, not {app} {UNREAD},
-crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::of(json!({"resumed": null}))	(Stayed::Never, Resumed::NoneResumed) => Err(Unverified::differs(	The activity manager explicitly reported no resumed activity.
-crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(Unverified::unread(never_none()))	No resumed activity line could be read or parsed.
-crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::flag(is)	Ok(is) => Verified::differs(Cause::Device, ReadValue::flag(is), differs()),	The app or its process read back in the opposite state.
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
-crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => return Verified::unread(NO_PHONE_READ),	The physical iOS device has no app installation read-back path.
-crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => (Verified::unread(NO_PHONE_READ), None),	The physical iOS device has no app process read-back path.
-crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::word(state.clone())	Ok(Some(state)) => Verified::differs(	simctl says {udid} is {state}
-crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::of(json!({"listed": false}))	Ok(None) => Verified::differs(	simctl does not list {udid}
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	the read back failed: {e}
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	.map_err(|e| Unverified::unread(format!("the package list was not read before it: {e}")))?;	the package list was not read before it: {e}
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	let after = after.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	the read back failed: {e}
-crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::flag(false)	[] => Err(Unverified::differs(	pm list packages -f shows every package in the same place as before the install
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	many => Err(Unverified::unread(format!(	Several installed package paths moved, so the new package cannot be identified.
-crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	let bundle = bundle_id_of(app_path).map_err(Unverified::unread)?;	The app bundle identifier could not be read.
-crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => Err(Unverified::unread(NO_PHONE_READ)),	The physical iOS device has no app installation read-back path.
-crates/smix-cli/src/sim_repair.rs	unread	R	-	-	verified: Verified::unread(format!(	the store PosterBoard could not load was removed and {udid} is shut down: PosterBoard writes the new one at the next boot, and until then there is no store to read
-crates/smix-cli/src/sim_repair.rs	differs	D	device	ReadValue::flag(true)	Some(left) => repaired(Verified::differs(	the store was removed and a poster configuration is still there: {left}
-crates/smix-cli/src/sim_shutdown.rs	differs	D	device	smix_runner_wire::ReadValue::flag(true)	Ok(true) => Verified::differs(	{tool} still lists {udid} as running
-crates/smix-cli/src/sim_shutdown.rs	unread	R	-	-	Err(read) => Verified::unread(read),	The device's running state could not be read after shutdown.
-crates/smix-cli/src/sim_split.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(	{serial} did not split into {primary} | {other}: Android 12L or later with a large screen is needed, and both apps must be resizable
-crates/smix-cli/src/sim_split.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(	{serial} is no longer split
-crates/smix-cli/src/sim_split.rs	differs	D	device	ReadValue::of(json!({"primaryShare": (got * 100.0).round() / 100.0}))	Some(ratio) if (got - ratio).abs() > RATIO_SLACK => Verified::differs(	the divider stopped at {got:.2} of the screen, not {ratio:.2}: this device lets it stop only at certain points (1/3, 1/2 and 2/3 on a stock tablet); the screen is left split as printed above
-crates/smix-cli/src/sim_split.rs	unread	R	-	-	Ok(Err(Unverified::unread(format!(	the divider on {serial} was still moving {}s after the drag
-crates/smix-cli/src/sim_split/leave.rs	differs	D	device	ReadValue::flag(true)	Unverified::differs(	{serial} is still split, {pkg} not filling it
-crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/window_cmd.rs::read	(Err(why), _) => Verified::differs(Cause::Device, read, why),	The host compared the dp dimensions and read a different size.
-crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/window_cmd.rs::read	(Ok(()), Some(false)) => Verified::differs(	the window reads back at the size asked for in dp, and the runner, which compares in pixels, found it at another size
-crates/smix-cli/src/window_cmd.rs	unread	R	-	-	(Ok(()), None) => Verified::unread(	the runner did not say whether the window it read is, in pixels, the size it set
-crates/smix-driver/src/key_read.rs	unread	R	-	-	Some(other) => Err(Unverified::unread(format!(	the runner did not see the screen change after the back press: it settled by {other}
-crates/smix-driver/src/key_read.rs	unread	R	-	-	None => Err(Unverified::unread(	the runner did not say what it saw after the back press
-crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	a field reads other text than was typed or was to be read
-crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	A chain fell through to a point, without an element for a landing check.
-crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	Nothing was bound to release. A matched result may cover such no-op releases later.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))	A swipe names no target to read back.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	A point identifies no resolved element.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),	A missed press fails earlier. No app reaction is read back.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::DRAG)))	The app decides where a drag lands.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(stayed),	The key left focus without a readable change.
-crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	The key has no readable focus result on this platform.
-crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	the touch missed: {what}
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	The landing check could not establish where the touch landed.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	The field still changed at the bound and the last two readings are known.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	The runner did not report a judgeable reading of the field.
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	(Err(e), _) => Self::unread(format!(	the simulator's running apps could not be read: {e}
-crates/smix-mcp/src/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	(Ok(false), true) => Self::differs(	{bundle} is not among the simulator's running apps after the launch
-crates/smix-mcp/src/read_back.rs	differs	D	device	ReadValue::flag(true)	(Ok(true), false) => Self::differs(	{bundle} is still among the simulator's running apps
-crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(false)	(HealthRead::Refused, true) => Self::differs(	nothing answers /health on port {port} after the runner was brought up
-crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRead::Answers, false) => Self::differs(	a runner still answers /health on port {port} after it was taken down
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	/health on port {port} gave no answer to go on after the runner was brought up: {why}
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), false) => Self::unread(format!(	port {port} was not refused after the runner was taken down, so it cannot be said to be gone: {why}
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(why) => Self::unread(why),	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
-crates/smix-target/src/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::set_and_read	ReadBack::differs(failure.cause(), read, failure.to_string())	from crates/smix-target/src/environment/failure.rs::PutFailure::cause
-crates/smix-target/src/environment.rs	unread	R	-	-	ReadBack::unread(PutFailure::from(not).to_string())	The setting was written, but a read command failed or its state could not be parsed.
+# file	constructor	class	whose	read	source line, trimmed	at the deadline	what the sentence says (checked by scripts/dev/a-read-back-says-which-kind.py)
+crates/smix-adapter-maestro/src/runtime/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::read	Some(value) => Unverified::differs(whose, value.clone(), why),	-	from crates/smix-target/src/environment.rs::whose
+crates/smix-adapter-maestro/src/runtime/environment.rs	unread	passes-on	-	-	None => Unverified::unread(why),	-	Retain the setting's read-back explanation when no value is available.
+crates/smix-adapter-maestro/src/runtime/environment.rs	unread	passes-on	-	-	(ReadOutcome::Unread, _) | (ReadOutcome::Differs, None) => Some(Unverified::unread(why)),	-	Retain the target's explanation of an unread setting.
+crates/smix-adapter-maestro/src/runtime/environment.rs	unread	by-design	-	-	not_verified: Some(Unverified::unread(launch_argument(setting))),	-	A locale or time zone given to an iOS launch is written nowhere on the simulator.
+crates/smix-cli/src/accessibility_cmd.rs	unread	R	-	-	missed.extend(unread.map(|why| Miss::beside(Unverified::unread(why))));	-	The runner could not be reached to read what the app sees.
+crates/smix-cli/src/accessibility_cmd/app.rs	unread	failed	-	-	missed.push(Miss::read_failed(cause, words));	-	The runner answered with an error or took the request without an answer.
+crates/smix-cli/src/accessibility_cmd/app.rs	differs	D	device	from crates/smix-cli/src/accessibility_cmd/app.rs::AppDisagreement::value	Miss::beside(Unverified::differs(	one-look	The listing's one look at the app reads another value than the system's accessibility setting.
+crates/smix-cli/src/accessibility_cmd/app.rs	as-ended	by-ending	device	from crates/smix-cli/src/accessibility_cmd/app.rs::AppDisagreement::value	let not = Unverified::at_the_deadline(	compares	After the wait, the app reports a value different from the system's setting; each switch is held by its own two looks.
+crates/smix-cli/src/act/clear.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Verified::unread(why),	-	The runner did not obtain a judgeable reading of the emptied field and explains why.
+crates/smix-cli/src/act/commands.rs	unread	R	-	-	Verified::from(Unverified::still_changing(why, older, newer))	-	The field kept changing until the bound and both readings are reported.
+crates/smix-cli/src/act/commands.rs	unread	R	-	-	None => Verified::unread(why),	-	The runner did not obtain a judgeable field reading and explains why.
+crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	-	the screen could not be read after the keyboard was told to go: {}
+crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	two-valued	The keyboard remained visible at the end of the wait; test: a_keyboard_that_never_leaves_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	-	A device button or back pressed as a key has no read-back, with or without a keyboard state.
+crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	-	The key did not produce a readable change of focus.
+crates/smix-cli/src/act/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(why) => Unverified::differs_allowed_by(	-	The landing check found a missed target, accepted under the explicit warning switch.
+crates/smix-cli/src/act/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Verified::unread(why.clone()),	-	The landing check could not establish where the touch landed.
+crates/smix-cli/src/act/read_back.rs	unread	by-design	-	-	Verified::unread(	-	OCR found a text frame without an element in the accessibility tree.
+crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the popups could not be listed before the button was pressed, so the popup's leaving cannot be told: {}
+crates/smix-cli/src/act/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the popups could not be listed after the button was pressed: {}
+crates/smix-cli/src/act/read_back.rs	unread	R	-	-	None => Verified::unread(format!(	-	{pressed} was not in the list read before the press, so its leaving cannot be told
+crates/smix-cli/src/act/read_back.rs	as-ended	by-ending	device	ReadValue::flag(*listed)	Unverified::at_the_deadline(	two-valued	a popup titled {title:?} is still listed after {pressed} was pressed, or is listed again after it was read gone; test: a_popup_still_listed_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/act/tap_look.rs	unread	by-design	-	-	.done(super::acted_on(), super::Verified::unread(unresolved))	-	An OCR text frame supplies a point without a resolved element.
+crates/smix-cli/src/app_data_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"paths": left}))	Some(Ok(left)) => Verified::differs(	one-look	The sandbox still contains paths after the clear.
+crates/smix-cli/src/app_data_cmd.rs	unread	R	-	-	Some(Err(e)) => Verified::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-cli/src/boot_said.rs	unread	R	-	-	Verified::unread(format!(	-	a held boot's system service did not answer before the boot's time ran out: {}
+crates/smix-cli/src/boot_said.rs	unread	failed	-	-	.done(device, Verified::unread(why.clone()))	-	The boot failed before a successful read-back could be reported.
+crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread("--dry-run changes nothing, so there is nothing to read back")	-	A dry run changes nothing. The false result may be reconsidered separately.
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the stamp in {at} could not be read: {e}")),	-	the stamp in {at} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(other.as_str().into())	Some(other) => Verified::differs(	one-look	{at} holds the stamp {other:?}, which is not this smix's
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	None => Verified::differs(	one-look	{at} holds no stamp after the install
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	whether the runner's package is still on {serial} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	one-look	the runner's package is still listed on {serial}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the capsule's record could not be read before the change, so its runner's port was never asked: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the capsule's record could not be read: {e}")),	-	the capsule's record could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(true, None, _) => Verified::differs(	one-look	no capsule is recorded for the device
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(at.into())	(true, Some(at), _) if Some(at) != port => Verified::differs(	one-look	the capsule's record names runner port {at}, not the one asked for
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	(true, Some(at), Some(HealthRead::Refused) | None) => Verified::differs(	one-look	nothing answered /health on port {at}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("port {at} did not answer /health: {why}"))	-	port {at} did not answer /health: {why}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(false, Some(_), _) => Verified::differs(	one-look	the capsule's record is still there
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(true.into())	(false, None, Some(HealthRead::Answers)) => Verified::differs(	one-look	something still answers /health on the capsule's runner port
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	(false, None, Some(HealthRead::Inconclusive(why))) => Verified::unread(format!(	-	whether anything still listens on the capsule's runner port could not be told: {why}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the ledgers could not be read after the sweep: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(left.open))	Verified::differs(	one-look	The sweep left one or more ledgers open.
+crates/smix-cli/src/cmd/host_read_back/forward.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	-	whether a port forward is still recorded on port {port} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back/left.rs	unread	failed	-	-	.done(device(id), Verified::unread(why.clone()))	-	Runner startup failed. Any runner left behind is reported separately.
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	-	the ledger could not be read after the runner came up: {e}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(port.is_some().into())	None => Verified::differs(	one-look	the ledger records no runner for the device after one came up on port {asked}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(port.into())	Some(port) if port != asked => Verified::differs(	one-look	the ledger records the runner on port {port}, not on {asked}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	host	ReadValue::of(up.into())	Some(port) if !up => Verified::differs(	one-look	nothing answered /health on port {port} after the runner came up
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Err(e), _) => Verified::unread(format!(	-	the ledger could not be read before the cycle, so the runner there now cannot be told from the one before: {e}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::unread(	-	the ledger recorded no runner process before the cycle to tell the one there now from
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	-	the ledger names the same runner process as before the cycle (pid {}, started {}): the runner was restarted inside it, and neither the ledger nor /health carries anything such a restart changes, so it could not be told from no restart
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	Verified::unread(format!(	-	the ledger could not be read after the runner was stopped: {e}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	smix	ReadValue::of(row.is_some().into())	(Some(still), _) => Verified::differs(	one-look	the ledger still records a runner on port {still} after it was stopped
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	host	ReadValue::of(true.into())	(None, Some((port, HealthRead::Answers))) => Verified::differs(	one-look	something still answers /health on port {port} after the runner was stopped
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(None, Some((port, HealthRead::Inconclusive(why)))) => Verified::unread(format!(	-	whether anything still listens on port {port} could not be told: {why}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Ok(_), Err(e)) => Verified::unread(format!(	-	whether the runner's process still runs on {serial} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back/runner.rs	differs	D	device	ReadValue::of(true.into())	(Ok(_), Ok(true)) => Verified::differs(	two-valued	the runner's process is still running on {serial} after it was stopped; test: a_runner_still_running_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/cmd/host_read_back/runner.rs	unread	R	-	-	(Verified::Matched(_), Some(e)) => Verified::unread(format!(	-	the ledger could not be read before the runner was stopped, so the port it recorded was never asked: {e}
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	host	ReadValue::of(true.into())	Verified::differs(Cause::Host, ReadValue::of(true.into()), said),	one-look	the process recorded for {id} (pid {pid}) still runs
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	Verified::unread(format!(	-	whether the process recorded for {id} (pid {pid}) still runs could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	unread	R	-	-	(after, Verified::unread(said))	-	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
+crates/smix-cli/src/cmd/host_read_back/runner/by_device.rs	differs	D	smix	ReadValue::of(pid.into())	Verified::differs(	one-look	the ledger still records a port forward on port {port} (pid {pid}) after the stop
+crates/smix-cli/src/cmd/machine/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	what is left could not be read after the cleanup: {e}
+crates/smix-cli/src/cmd/machine/read_back.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	one-look	{n} thing(s) a second cleanup would still close are left
+crates/smix-cli/src/cmd/machine/read_back.rs	unread	failed	-	-	.done(None, Verified::unread(why.clone()))	-	Cleanup failed. Settings left over are listed when their ledgers were readable.
+crates/smix-cli/src/cmd/sim_settings.rs	unread	R	-	-	Unverified::still_changing(why, lit(&older), lit(&newer)).into(),	-	devicectl read different panels lit at the last two looks.
+crates/smix-cli/src/cmd/sim_settings.rs	unread	R	-	-	Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::unread(why)),	-	The fold operation could not read the panel state.
+crates/smix-cli/src/cmd/sim_settings.rs	differs	D	device	from crates/smix-cli/src/cmd/sim_settings.rs::lit	Unverified::differs(Cause::Device, lit(screens), why)	compares	The device reports the same other panels lit at the last two looks.
+crates/smix-cli/src/drag_cmd.rs	unread	by-design	-	-	Verified::unread("the press went to a place, not to a resolved element")	-	A coordinate press has no resolved element to read back.
+crates/smix-cli/src/drag_cmd.rs	unread	by-design	-	-	.done(acted_on(), Verified::unread(unresolved))	-	The app decides where a point drag is dropped.
+crates/smix-cli/src/emulator_away.rs	differs	D	host	ReadValue::flag(true)	(Ok(true), _) => Verified::differs(	one-look	pid {pid} is still running
+crates/smix-cli/src/emulator_away.rs	differs	D	device	ReadValue::flag(true)	(_, Ok(true)) => Verified::differs(	one-look	adb lists {serial}
+crates/smix-cli/src/emulator_away.rs	unread	R	-	-	(Err(e), _) => Verified::unread(e.clone()),	-	The emulator process could not be read to determine whether it was gone.
+crates/smix-cli/src/emulator_away.rs	unread	R	-	-	(_, Err(e)) => Verified::unread(format!("adb's device list was not read: {e}")),	-	adb's device list was not read: {e}
+crates/smix-cli/src/front.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The dump names no activity smix can read, so it says nothing of the app in front.
+crates/smix-cli/src/front.rs	as-ended	by-ending	code:AppNotInForeground	ReadValue::of(json!({ key: package(resumed) }))	Unverified::at_the_deadline(	compares	{app} was not the app adb dumpsys activity says is resumed.
+crates/smix-cli/src/front.rs	unread	R	-	-	Ok(false) => Unverified::unread(format!(	-	pidof found no process named {app}, which does not tell an app that ended from one whose process has another name
+crates/smix-cli/src/front.rs	unread	R	-	-	Err(e) => Unverified::unread(format!(	-	whether {app} has a process was not read: {e}
+crates/smix-cli/src/keyboard_cmd.rs	differs	D	device	ReadValue::of(read.into())	Verified::differs(	one-look	full keyboard access was written {} and reads {}
+crates/smix-cli/src/keyboard_cmd.rs	unread	R	-	-	Verified::unread(format!(	-	full keyboard access could not be read after it was written: {e}
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(false.into())	(Some(_), None) => Verified::differs(	one-look	the ledger holds no claim after one was written
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!({"reason": reason}))	(Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => Verified::differs(	one-look	the ledger's claim gives the reason \"{reason}\", not the one asked for; the ledger's claim gives no reason, not the one asked for
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(true.into())	(None, Some(_)) => Verified::differs(	one-look	the ledger still holds a claim after the release
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	.done(device(udid), Verified::unread(why))	-	The device was already held by its boot. No claim was written, a candidate for a matched result later.
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	true-by-design	-	-	Verified::unread(	-	The runner remains recorded for adoption. No resource was closed, so a successful reconcile can keep it. Other candidates: claim_not_needed, Denied with a live holder, --dry-run, and smix_release with nothing bound.
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	The live holder leaves nothing to reconcile, a candidate for a matched result later.
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of("held".into())	Verified::differs(	one-look	the command that took the device (pid {}) has exited and something it recorded is still in use or cannot be read; nothing was settled
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.len().into())	Verified::differs(	one-look	{} close(s) are still owed
+crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledgers could not be read afterwards: {e}")),	-	the ledgers could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(still))	Verified::differs(	one-look	{} of the {} ledger(s) deleted are still listed
+crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(ended.into())	Verified::differs(	one-look	{ended} runner row(s) whose process has ended are still in a ledger they were deleted from
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	-	{id}'s ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	-	the registry could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/migration.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	one-look	{n} of the {} thing(s) moved are not in this machine's books
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::unread(why)),	-	The simulator did not report the lock state after pressing the button.
+crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	two-valued	The simulator still reported unlocked after pressing the button; test: a_simulator_s_lock_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	return Unverified::unread(format!("{reason} {AFTER}"));	-	dumpsys power and the keyguard said nothing of the screen or the lock after the device was put to sleep.
+crates/smix-cli/src/lock_cmd.rs	as-ended	by-ending	device	from crates/smix-cli/src/lock_cmd.rs::not_asleep	Unverified::at_the_deadline(	compares	{reason} 5 s after being put to sleep
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	break Unverified::unread(format!(	-	the screen could not be read after being put to sleep: {e}
+crates/smix-cli/src/lock_cmd.rs	as-ended	by-ending	device	ReadValue::word(wakefulness_word(*w))	Ok(Some(w)) => Unverified::at_the_deadline(	compares	the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said mWakefulness={w:?}
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Ok(None) => Verified::unread(said("nothing it could read")),	-	the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said nothing it could read
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Err(e) => Verified::unread(format!(	-	the screen could not be read after the wake key: {e}
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	Verified::unread(format!(	-	stay_on_while_plugged_in could not be read after being set {}: {e}
+crates/smix-cli/src/lock_cmd.rs	differs	D	device	ReadValue::of(json!({"stayAwake": other}))	Some(other) => Verified::differs(	one-look	Android reports a stay-awake value different from the one written.
+crates/smix-cli/src/lock_cmd.rs	unread	R	-	-	None => Verified::unread(why),	-	Android did not report a recognized stay-awake value.
+crates/smix-cli/src/navigation_cmd.rs	unread	R	-	-	Some(NotSwitched::Unread(why)) => (crate::outcome::Verified::unread(why.clone()), None),	-	The navigation setting or bar could not be read.
+crates/smix-cli/src/navigation_cmd.rs	unread	R	-	-	Unverified::still_changing(	-	The setting or the bar read differently at the last two looks.
+crates/smix-cli/src/navigation_cmd.rs	differs	D	device	from crates/smix-cli/src/navigation_cmd.rs::setting_and_bar	Unverified::differs(Cause::Device, setting_and_bar((setting, bar_px)), why)	compares	The navigation setting or the bar is not as asked, the same at the last two looks.
+crates/smix-cli/src/notification_cmd/opened.rs	unread	R	-	-	Verified::unread(format!(	-	the notification was touched and left the shade; the read of the app in front failed: {e}
+crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNot(Unverified::unread(why));	-	The posture tool did not read the orientation after the request.
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	compares	The posture tool reports the same other orientation at its last two looks.
+crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))	-	The posture tool read two orientations at the last two looks.
+crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	-	The caller's reason describes why the orientation could not be read.
+crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::flag(false)	Verified::differs(	one-look	the turn was made and the display's rotation reads otherwise: {saw}
+crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The runner's final orientation could not be mapped to a supported turn.
+crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(facing_named(said))	Unverified::at_the_deadline(	compares	asked for {} and the runner {}
+crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why the command has no read-back.
+crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why this route has no read-back.
+crates/smix-cli/src/outcome/result.rs	unread	failed	-	-	self.verified = Verified::unread(stated(why));	-	A failed result carries the failure's explanation without claiming verification.
+crates/smix-cli/src/permission_cmd/said.rs	differs	D	device	from crates/smix-cli/src/permission_cmd/said.rs::verdict	Verified::differs(	one-look	{app} {permission} was set to {want}, and {detail}
+crates/smix-cli/src/permission_cmd/said.rs	differs	D	device	ReadValue::word(got.clone())	let verified = Verified::differs(Cause::Device, ReadValue::word(got.clone()), why);	one-look	The permission read back in a different state than requested.
+crates/smix-cli/src/permission_cmd/said.rs	unread	R	-	-	(Ok(None), None) => (None, Verified::unread(unread())),	-	No permission state was read after the change.
+crates/smix-cli/src/permission_cmd/said.rs	unread	R	-	-	Verified::unread(format!("{permission} could not be read back: {e}")),	-	{permission} could not be read back: {e}
+crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
+crates/smix-cli/src/record_cmd/read_back.rs	differs	D	host	ReadValue::of(true.into())	Some((pid, Ok(true))) => Verified::differs(	one-look	the recorder (pid {pid}) is still running after it was stopped
+crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	Some((pid, Err(why))) => Verified::unread(format!(	-	whether the recorder (pid {pid}) still runs could not be read: {why}
+crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::flag(true)	) => Verified::differs(	one-look	the ledger still holds a recording row
+crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::of((*path).into())	(Some(_), Recording::Live { path, .. }) => Verified::differs(	one-look	the ledger's recording writes to {path}, not the file asked for
+crates/smix-cli/src/record_cmd/read_back.rs	differs	D	smix	ReadValue::flag(false)	(Some(_), Recording::None) => Verified::differs(	one-look	the ledger holds no recording row
+crates/smix-cli/src/record_cmd/read_back.rs	differs	D	host	ReadValue::of(false.into())	(Some(_), Recording::LeftBehind { pid, .. }) => Verified::differs(	one-look	the recorder the ledger names (pid {pid}) is not running
+crates/smix-cli/src/record_cmd/read_back.rs	unread	R	-	-	(Some(_), Recording::Unverifiable { pid, why, .. }) => Verified::unread(format!(	-	whether the recorder (pid {pid}) is running could not be read: {why}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(false)	Verified::differs(	one-look	the registry has no {alias} when read again
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	.done(None, Verified::unread(unread))	-	the registry could not be read afterwards: {e}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(device.id.as_str().into())	Verified::differs(	one-look	the registry has {alias} as {}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => verified = Verified::unread(unread),	-	The registry could not be read after writing the device's consent.
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	-	the registry could not be read afterwards: {e}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	one-look	the registry still refuses them on {alias}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::of(allowed.into())	Verified::differs(	one-look	the registry still allows them on {}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	Err(unread) => return (None, Verified::unread(unread), None),	-	the registry could not be read afterwards: {e}
+crates/smix-cli/src/registry_said.rs	unread	R	-	-	let unread = Verified::unread(unread);	-	the registry could not be read afterwards: {e}
+crates/smix-cli/src/registry_said.rs	differs	D	smix	ReadValue::flag(true)	Some((still, _)) => Verified::differs(	one-look	the registry still has {alias} as {}
+crates/smix-cli/src/reverse_cmd.rs	unread	R	-	-	return Verified::unread(format!("adb reverse --list could not be read: {e}"));	-	adb reverse --list could not be read: {e}
+crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"devicePort": port, "hostPort": read}))	(Asked::Open { host_port }, Some(read)) => Verified::differs(	one-look	adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}
+crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::flag(false)	(Asked::Open { .. }, None) => Verified::differs(	one-look	adb reverse --list does not show tcp:{port}
+crates/smix-cli/src/reverse_cmd.rs	differs	D	device	ReadValue::flag(true)	(Asked::Close, Some(read)) => Verified::differs(	one-look	adb reverse --list still shows tcp:{port} -> tcp:{read}
+crates/smix-cli/src/scope_lease/read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the scope's file could not be read afterwards: {e}
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::flag(false)	Verified::differs(	one-look	the scope's file names no holder
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(hold.holder.as_str().into())	Verified::differs(	one-look	the scope's file names {} as its holder, not {holder}
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(now.last_seen.as_str().into())	(false, _) => Verified::differs(	one-look	the scope's file has lastSeen {}, not the {} this renewal wrote or a later one
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!({"until": until}))	(true, until) if with_until && *until != wrote.until => Verified::differs(	one-look	the scope's file has until `{until}`, not the one this renewal wrote; the scope's file has no until after this renewal wrote one
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(holder.into())	Verified::differs(	one-look	the scope's file still names {holder} as its holder
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(queued.into())	Verified::differs(	one-look	{holder} is still in the scope's queue
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(scope.devices))	Verified::differs(	one-look	The scope still covers a different device set.
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(scope.require_holder.into())	Verified::differs(	one-look	the scope's file has requireHolder {}
+crates/smix-cli/src/scope_lease/read_back.rs	differs	D	smix	ReadValue::of(true.into())	Verified::differs(	one-look	{name} is still among this machine's scopes
+crates/smix-cli/src/settings_cmd/app.rs	differs	D	device	ReadValue::word(own)	Unverified::differs(	one-look	{tool} reads {own} as the language the system keeps for {app}, so {app} does not see {}
+crates/smix-cli/src/settings_cmd/miss.rs	unread	passes-on	-	-	..Self::beside(Unverified::unread(why))	-	Keep the transport failure's reason in the unread miss row.
+crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	Unverified::unread(words)	-	The keyboard record reads as asked, but the device's report could not be read.
+crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	ReadValue::of(read.json())	Unverified::as_it_ended(	compares	{asked} and reads {read},
+crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	(None, Some(why), _) => Unverified::unread(format!("{asked} and was not read back: {why}")),	-	{asked} and was not read back: {why}
+crates/smix-cli/src/settings_cmd/read_back.rs	unread	R	-	-	(None, None, _) => Unverified::unread(format!("{asked} and reads nothing")),	-	{asked} and reads nothing
+crates/smix-cli/src/settings_cmd/read_back.rs	differs	D	device	from crates/smix-cli/src/settings_cmd/read_back.rs::set_and_reported	looked::Ended::Settled | looked::Ended::Answered => Unverified::differs(	one-look	The keyboard the device reports connected is not as asked, and the looking ended before its bound.
+crates/smix-cli/src/settings_cmd/read_back.rs	as-ended	by-ending	device	from crates/smix-cli/src/settings_cmd/read_back.rs::set_and_reported	looked::Ended::Bound => Unverified::at_the_deadline(	compares	The keyboard the device reports connected is not as asked at the bound.
+crates/smix-cli/src/settings_cmd/result.rs	differs	carried	carried	from crates/smix-cli/src/settings_cmd/result.rs::top	Verified::differs(whose, value, miss::words(missed))	-	from crates/smix-cli/src/settings_cmd/result.rs::top
+crates/smix-cli/src/settings_cmd/result.rs	unread	passes-on	-	-	Verified::unread(miss::words(missed))	-	Join the reasons for every unread setting in the original order.
+crates/smix-cli/src/settings_cmd/result.rs	differs	D	smix	ReadValue::of(serde_json::json!(read))	let verified = Verified::differs(	one-look	the defaults file reads back different from what was written
+crates/smix-cli/src/settings_cmd/result.rs	unread	R	-	-	Verified::unread(format!("the defaults file could not be read back: {e}")),	-	the defaults file could not be read back: {e}
+crates/smix-cli/src/sim_delete.rs	unread	R	-	-	return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());	-	neither ANDROID_AVD_HOME nor HOME is set
+crates/smix-cli/src/sim_delete.rs	differs	D	host	ReadValue::flag(there)	Verified::differs(	one-look	{} is still there
+crates/smix-cli/src/sim_launch/read_back.rs	unread	by-design	-	-	let not = Unverified::unread(crate::sim_read_back::NO_PHONE_READ);	-	The physical iOS device has no read-back path for this launch.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	let not = Unverified::unread(format!(	-	whether a runner is up for the device could not be read: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	let not = Unverified::unread(format!("the wait for the app's window ended early: {e}"));	-	the wait for the app's window ended early: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	Err(NotListed::Unread(why)) => (Err(Unverified::unread(why)), None),	-	The runner's windows or the activity manager could not be read.
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	device	ReadValue::flag(false)	Unverified::differs(Cause::Device, ReadValue::flag(false), why)	compares	System UI held focus, with no readable target window.
+crates/smix-cli/src/sim_launch/read_back.rs	differs	D	code:AppNotInForeground	ReadValue::flag(false)	Unverified::differs(	compares	The runner's window list and the resumed activity did not show the target app, the same at the last two looks.
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	read.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	-	the read back failed: {e}
+crates/smix-cli/src/sim_launch/read_back.rs	as-ended	by-ending	code:AppNotRunning	ReadValue::flag(*is)	looked::Stayed::Lost(_) | looked::Stayed::Never => Err(Unverified::at_the_deadline(	two-valued	{app} has no process on {id} ({LIST}), or had one and it did not stay; test: a_process_never_listed_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/sim_launch/read_back.rs	unread	R	-	-	read.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	-	the read back failed: {e}
+crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::flag(is)	Ok(is) => Verified::differs(Cause::Device, ReadValue::flag(is), differs()),	one-look	The app or its process read back in the opposite state.
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => return Verified::unread(NO_PHONE_READ),	-	The physical iOS device has no app installation read-back path.
+crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => (Verified::unread(NO_PHONE_READ), None),	-	The physical iOS device has no app process read-back path.
+crates/smix-cli/src/sim_read_back.rs	as-ended	by-ending	device	ReadValue::flag(*is)	Ok((is, previous)) => Unverified::at_the_deadline(	two-valued	A stopped app's process is still there, or an uninstalled app still listed; test: a_stopped_app_s_process_reads_the_same_at_its_last_two_looks
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::word(state.clone())	Ok(Some(state)) => Verified::differs(	one-look	simctl says {udid} is {state}
+crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::of(json!({"listed": false}))	Ok(None) => Verified::differs(	one-look	simctl does not list {udid}
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	Err(e) => Verified::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	.map_err(|e| Unverified::unread(format!("the package list was not read before it: {e}")))?;	-	the package list was not read before it: {e}
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	let after = after.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;	-	the read back failed: {e}
+crates/smix-cli/src/sim_read_back.rs	differs	D	device	ReadValue::flag(false)	[] => Err(Unverified::differs(	one-look	pm list packages -f shows every package in the same place as before the install
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	many => Err(Unverified::unread(format!(	-	Several installed package paths moved, so the new package cannot be identified.
+crates/smix-cli/src/sim_read_back.rs	unread	R	-	-	let bundle = bundle_id_of(app_path).map_err(Unverified::unread)?;	-	The app bundle identifier could not be read.
+crates/smix-cli/src/sim_read_back.rs	unread	by-design	-	-	DeviceKind::PhysicalIos => Err(Unverified::unread(NO_PHONE_READ)),	-	The physical iOS device has no app installation read-back path.
+crates/smix-cli/src/sim_repair.rs	unread	R	-	-	verified: Verified::unread(format!(	-	the store PosterBoard could not load was removed and {udid} is shut down: PosterBoard writes the new one at the next boot, and until then there is no store to read
+crates/smix-cli/src/sim_repair.rs	differs	D	device	ReadValue::flag(true)	Some(left) => repaired(Verified::differs(	one-look	the store was removed and a poster configuration is still there: {left}
+crates/smix-cli/src/sim_shutdown.rs	differs	D	device	smix_runner_wire::ReadValue::flag(true)	Ok(true) => Verified::differs(	one-look	{tool} still lists {udid} as running
+crates/smix-cli/src/sim_shutdown.rs	unread	R	-	-	Err(read) => Verified::unread(read),	-	The device's running state could not be read after shutdown.
+crates/smix-cli/src/sim_split.rs	differs	D	device	from crates/smix-cli/src/sim_split/settle.rs::arrangement	Unverified::differs(	compares	{serial} is no longer split as asked: it reads {}
+crates/smix-cli/src/sim_split.rs	differs	D	device	ReadValue::of(json!({"primaryShare": (got * 100.0).round() / 100.0}))	Some(ratio) if (got - ratio).abs() > RATIO_SLACK => Verified::differs(	compares	the divider stopped at {got:.2} of the screen, not {ratio:.2}: this device lets it stop only at certain points (1/3, 1/2 and 2/3 on a stock tablet); the screen is left split as printed above
+crates/smix-cli/src/sim_split/leave.rs	as-ended	by-ending	device	from crates/smix-cli/src/sim_split/leave.rs::split_or_kept	Unverified::at_the_deadline(	compares	{pkg} does not fill the screen of {serial}: still split, or not split and not over the whole screen
+crates/smix-cli/src/sim_split/settle.rs	as-ended	by-ending	device	from crates/smix-cli/src/sim_split/settle.rs::arrangement	Unverified::at_the_deadline(	compares	The device did not split as asked; the screen reads {arrangement}.
+crates/smix-cli/src/sim_split/settle.rs	unread	R	-	-	return Ok(Err(Unverified::still_changing(	-	the divider on {serial} was still moving {}s after the drag
+crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/window_cmd.rs::read	(Err(why), _) => Verified::differs(Cause::Device, read, why),	one-look	The host compared the dp dimensions and read a different size.
+crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/window_cmd.rs::read	(Ok(()), Some(false)) => Verified::differs(	one-look	the window reads back at the size asked for in dp, and the runner, which compares in pixels, found it at another size
+crates/smix-cli/src/window_cmd.rs	unread	R	-	-	(Ok(()), None) => Verified::unread(	-	the runner did not say whether the window it read is, in pixels, the size it set
+crates/smix-driver/src/key_read.rs	unread	R	-	-	Some("gaveUp") => Err(Unverified::unread(	-	the runner saw no change until its deadline passed after the back press (gaveUp)
+crates/smix-driver/src/key_read.rs	unread	R	-	-	Some(other) => Err(Unverified::unread(format!(	-	the runner did not see the screen change after the back press: it settled by {other}
+crates/smix-driver/src/key_read.rs	unread	R	-	-	None => Err(Unverified::unread(	-	the runner did not say what it saw after the back press
+crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	one-look	a field reads other text than was typed or was to be read
+crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	-	A chain fell through to a point, without an element for a landing check.
+crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))	-	A swipe names no target to read back.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	-	A point identifies no resolved element.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),	-	A missed press fails earlier. No app reaction is read back.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::DRAG)))	-	The app decides where a drag lands.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(stayed),	-	The key left focus without a readable change.
+crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	-	The key has no readable focus result on this platform.
+crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	-	the touch missed: {what}
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	-	The landing check could not establish where the touch landed.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	-	The field still changed at the bound and the last two readings are known.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	-	The runner did not report a judgeable reading of the field.
+crates/smix-mcp/src/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok(false) => Self::differs(	one-look	{bundle} is not among the simulator's running apps after the launch
+crates/smix-mcp/src/read_back.rs	as-ended	by-ending	device	ReadValue::flag(*running)	Ok((running, previous)) => Unverified::at_the_deadline(	two-valued	{bundle} is still among the simulator's running apps; test: a_stopped_app_still_listed_reads_the_same_at_its_last_two_looks
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Self::unread(format!(	-	the simulator's running apps could not be read: {e}
+crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(false)	(HealthRead::Refused, true) => Self::differs(	one-look	nothing answers /health on port {port} after the runner was brought up
+crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRead::Answers, false) => Self::differs(	one-look	a runner still answers /health on port {port} after it was taken down
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	-	/health on port {port} gave no answer to go on after the runner was brought up: {why}
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), false) => Self::unread(format!(	-	port {port} was not refused after the runner was taken down, so it cannot be said to be gone: {why}
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(why) => Self::unread(why),	-	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
+crates/smix-target/src/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::set_and_read	ReadBack::differs(failure.cause(), read, failure.to_string())	-	from crates/smix-target/src/environment/failure.rs::PutFailure::cause
+crates/smix-target/src/environment.rs	unread	R	-	-	ReadBack::unread(PutFailure::from(not).to_string())	-	The setting was written, but a read command failed or its state could not be parsed.

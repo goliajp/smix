@@ -18,6 +18,8 @@ TYPED = "crates/smix-runner-wire/src/typed.rs"
 CLI = "crates/smix-cli/src/reads.rs"
 EXTRA = "crates/smix-sdk/src/source.rs"
 CAUSE = "crates/smix-error/src/cause.rs"
+DEADLINE = "crates/smix-target/src/deadline.rs"
+PINS = "crates/smix-cli/tests/it/pins.rs"
 LEDGER = "scripts/dev/read-backs.tsv"
 UNREAD = 'Verified::unread("no read");'
 FLAG = "ReadValue::flag(true)"
@@ -40,20 +42,37 @@ MAPPING = """impl FailureCode {
 }"""
 
 
+ENDED = ("Unverified::at_the_deadline((&last, previous), Cause::App, |last| ReadValue::word(last), "
+         "|at| said(at), |a, b| a == b);")
+
+
 def row(line, constructor="unread", classification="R", whose="-", read="-", *,
-        path=CLI, reason="A documented reading"):
-    return "\t".join((path, constructor, classification, whose, read, line, reason))
+        path=CLI, deadline="-", reason="A documented reading"):
+    return "\t".join((path, constructor, classification, whose, read, line, deadline, reason))
 
 
-def differs(line=DIFFERS, whose="device", read=FLAG, *, classification="D", reason="It differed"):
-    return row(line, "differs", classification, whose, read, reason=reason)
+def differs(line=DIFFERS, whose="device", read=FLAG, *, classification="D", deadline=None,
+            reason="It differed"):
+    judged = deadline or ("one-look" if classification == "D" else "-")
+    return row(line, "differs", classification, whose, read, deadline=judged, reason=reason)
+
+
+def pinned(test="it_reads_the_same"):
+    return differs(deadline="two-valued", reason=f"It differed; test: {test}")
+
+
+def ended(deadline="compares"):
+    return row(ENDED, "as-ended", "by-ending", "app", "ReadValue::word(last)", path=DEADLINE,
+               deadline=deadline)
 
 
 BASE = {
     **DEFS,
     CLI: f"fn reads() {{\n{UNREAD}\n{DIFFERS}\n}}",
     CAUSE: MAPPING,
-    LEDGER: row(UNREAD) + "\n" + differs(),
+    DEADLINE: f"fn judged() {{\n{ENDED}\n}}",
+    PINS: "fn it_reads_the_same() {}",
+    LEDGER: "\n".join((row(UNREAD), pinned(), ended())),
 }
 
 
@@ -61,7 +80,7 @@ class Fixture:
     def __init__(self, root):
         self.root = root
         self.assertions = 0
-        for script in (GATE, "_read_back_ledger.py", "_rust_production.py"):
+        for script in (GATE, "_read_back_deadline.py", "_read_back_ledger.py", "_rust_production.py"):
             destination = root / "scripts/dev" / script
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(DEV / script, destination)
@@ -96,7 +115,7 @@ class Fixture:
 
 
 def ledger_keys(case):
-    case.expect(0, "read-backs: 2 sites:")
+    case.expect(0, "read-backs: 3 sites:", "at the deadline: 0 one-look, 1 two-valued, 1 compares")
     case.expect(1, f"{CLI}:5: site has no row", lines=("Unverified::unread(other);",))
     case.expect(1, "row has no site", "Verified::unread(gone);", rows=(row("Verified::unread(gone);"),))
     changed = f"Verified::differs(Cause::Device, {FLAG}, words);"
@@ -109,7 +128,7 @@ def ledger_keys(case):
     case.expect(1, f"{CLI}:5: site has no row (differs, app)", "row has no site (differs, device)",
                 lines=(split, f'    Cause::App, {FLAG}, "x");'), rows=(differs(split),))
     case.expect(1, "constructor unread disagrees with class D",
-                files={LEDGER: row(UNREAD, classification="D") + "\n" + differs()})
+                files={LEDGER: "\n".join((row(UNREAD, classification="D"), pinned(), ended()))})
     unknown = DIFFERS.replace("Device", "Unknown")
     case.expect(1, "cause unknown resolves to forbidden unknown",
                 lines=(unknown,), rows=(differs(unknown, "unknown"),))
@@ -151,7 +170,7 @@ def causes(case):
         case.expect(status, message, lines=(call,), rows=(differs(call, f"code:{name}"),), files=files)
 
     via_code("AppNotInForeground", 0, "device 2", None)
-    via_code("AppNotInForeground", 0, "app 1, host 0, device 1",
+    via_code("AppNotInForeground", 0, "app 2, host 0, device 1",
              {CAUSE: MAPPING.replace("Cause::Device", "Cause::App")})
     via_code("AppNotInForeground", 0, "device 2", {
         CAUSE: MAPPING + "\n" + MAPPING.replace("impl FailureCode", "impl Irrelevant"),
@@ -187,13 +206,36 @@ def causes(case):
                 files={EXTRA: methods})
 
     temporary = 'Verified::unread("temporarily unread");'
-    reason = "until N2: the reading lacks a state"
-    case.expect(0, "temporary: 1", reason, lines=(temporary,),
-                rows=(row(temporary, classification="temporary", reason=reason),))
-    case.expect(1, "constructor differs disagrees with class temporary", lines=(DIFFERS,),
-                rows=(differs(classification="temporary", reason=reason),))
-    case.expect(1, "temporary needs until", lines=(temporary,),
-                rows=(row(temporary, classification="temporary"),))
+    case.expect(1, "constructor unread disagrees with class temporary", lines=(temporary,),
+                rows=(row(temporary, classification="temporary", reason="until later: no state"),))
+
+
+def deadlines(case):
+    def in_function(*body, deadline="one-look", after=()):
+        return {"lines": ("async fn reads_it() {", *body, DIFFERS, "}", *after),
+                "rows": (differs(deadline=deadline),)}
+
+    again = "and the function looks again"
+    case.expect(1, again, **in_function("tokio::time::sleep(pause).await;"))
+    case.expect(0, "1 one-look, 1 two-valued", **in_function("pause();"))
+    case.expect(0, "2 compares", **in_function("sleep(pause).await;", deadline="compares"))
+    settle = ("async fn settle() {", "tokio::time::sleep(pause).await;", "}")
+    case.expect(1, again, **in_function("settle().await;", after=settle))
+    case.expect(0, "1 one-look", lines=(DIFFERS, *settle), rows=(differs(),))
+    case.expect(1, again, **in_function("looked::until_it_stays(look, asked).await;"))
+
+    def base(*rows):
+        return {LEDGER: "\n".join((row(UNREAD), *rows))}
+
+    case.expect(1, "no test is named gone_since", files=base(pinned("gone_since"), ended()))
+    case.expect(1, "two-valued ends its sentence with test:",
+                files=base(differs(deadline="two-valued"), ended()))
+    case.expect(1, "at the deadline needs one of", files=base(differs(deadline="-"), ended()))
+    case.expect(1, "is not one-look", "at the deadline: 0 compares",
+                files=base(pinned(), ended("one-look")))
+    case.expect(1, "at the deadline: 0 two-valued", files=base(differs(), ended()))
+    case.expect(1, "class R has no deadline to judge at", files={
+        LEDGER: "\n".join((row(UNREAD, deadline="compares"), pinned(), ended()))})
 
 
 def values(case):
@@ -259,11 +301,11 @@ def constructor_shapes(case):
     case.expect(1, "site has no row", files=mcp)
     case.expect(0, "handed on as a function: 0", lines=(self_mapped,))
     still = 'Unverified::still_changing("x", older, newer);'
-    case.expect(0, "3 sites", lines=(still,), rows=(row(still),))
+    case.expect(0, "4 sites", lines=(still,), rows=(row(still),))
 
     extra_hit = 'Verified::differs(Cause::Unknown, ReadValue::word(why), "x");'
-    case.expect(0, "read-backs: 2 sites:", lines=("#[cfg(test)]", "mod test_fixture {", extra_hit, "}"))
-    case.expect(0, row(UNREAD).rsplit("\t", 1)[0], differs().rsplit("\t", 1)[0], mode=("--list",))
+    case.expect(0, "read-backs: 3 sites:", lines=("#[cfg(test)]", "mod test_fixture {", extra_hit, "}"))
+    case.expect(0, row(UNREAD).rsplit("\t", 1)[0], differs().rsplit("\t", 2)[0], mode=("--list",))
     case.expect(1, "must be called at the site", lines=("x.map(Unverified::differs);",), mode=("--list",))
     case.expect(1, "0 read-back sites to list", omit=tuple(BASE), mode=("--list",))
 
@@ -274,9 +316,10 @@ def main():
         ledger_keys(case)
         variants(case)
         causes(case)
+        deadlines(case)
         values(case)
         constructor_shapes(case)
-        expected = 70
+        expected = 80
         if case.assertions != expected:
             raise AssertionError(f"executed {case.assertions} cases, expected {expected}")
         print(f"read-back gate self-test: {case.assertions} assertions passed")
