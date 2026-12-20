@@ -31,6 +31,8 @@ HOST_DIR = "crates/smix-runner-client/src"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 STAYS = ANDROID_MAIN + "/StaysRule.kt"
+TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
+SCROLL = IOS_DIR + "/ScrollIntoView.swift"
 
 # (name, file, old, new, what the verdict must mention)
 RED = [
@@ -68,8 +70,8 @@ RED = [
      "crates/smix-runner-client/src/hide_keyboard.rs", '"/hide-keyboard",\n', '"/hide-keyboard-now",\n',
      "the host calls /hide-keyboard-now"),
     ("a route that states its wait twice",
-     IOS_DIR, "// LONGEST WAIT /tap: 3000 ms", "// LONGEST WAIT /tap: 3000 ms\n    // LONGEST WAIT /tap: 3000 ms",
-     "/tap states its longest wait twice"),
+     IOS_DIR, "// LONGEST WAIT /tree: 8000 ms", "// LONGEST WAIT /tree: 8000 ms\n    // LONGEST WAIT /tree: 8000 ms",
+     "/tree states its longest wait twice"),
     ("the iOS server keeps FlyingFox's own limit",
      IOS_DIR, "handlerTimeoutSeconds: TimeInterval = 600", "handlerTimeoutSeconds: TimeInterval = 15",
      "the iOS server lets a handler run 15 s"),
@@ -119,6 +121,24 @@ RED = [
     ("a part the runner no longer names",
      LIMITS, "    const val LOOK_MS = 4_000L\n", "",
      "clear-text parts: LOOK_MS is missing from " + LIMITS),
+    ("a tap sent with the plain wait",
+     "crates/smix-runner-client/src/client/touch.rs", '.json_post_within("/tap-by-id"', '.json_post("/tap-by-id"',
+     "/tap-by-id: its wait is set by the request"),
+    ("a pause of the Android tap by id that the host does not count",
+     TAP_BY_ID, "PAUSE_MS = 75L", "PAUSE_MS = 175L",
+     "/tap-by-id after its look: " + LIMITS + " adds 6675 ms to the bound"),
+    ("a tap by id whose looking is not found behind its object's name",
+     TAP_BY_ID, "Poll.until(", "Poll.waits(",
+     "/tap-by-id: the android handler reaches 0 poll(s) and"),
+    ("an Android tap by id whose limit is written another way",
+     LIMITS, "fun tapById(boundMs: Long): Long = boundMs +", "fun tapById(boundMs: Long): Long = more(boundMs) +",
+     "tapById could not be read"),
+    ("swipes into view that go on longer than the host allows",
+     SCROLL, "static let limitMs: Int? =", "static let limitMs: Int? = 999_000 //",
+     "swipes for 999000 ms and " + TABLE + " has SCROLL_INTO_VIEW_MS"),
+    ("swipes into view whose limit is not there",
+     SCROLL, "static let limitMs", "static let someMs",
+     "limitMs of " + SCROLL + " could not be read"),
 ]
 
 WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
