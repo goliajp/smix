@@ -2242,10 +2242,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tap goes only while the focus is still in the field that was cleared and
   only inside its frame, and it repeats while each clear leaves the field
   shorter, until `clearBoundMs` has passed since the first clear. The tap
-  goes only where neither the keyboard, the bar above its keys included, nor
-  another window of the app shorter than the app covers that place, read in
-  the same look as the field's frame. The keyboard covers that much whichever
-  window it hangs in; a container of the app that holds the whole field is
+  goes only where neither the keyboard, the bar above its keys and the row
+  of Emoji and dictation keys under them included, nor another window of
+  the app shorter than the app covers that place, read in the same look as
+  the field's frame. The keyboard covers that much whichever window it
+  hangs in; a container of the app that holds the whole field is
   never taken for the bar. A window that spans the app, such as the one
   holding the keyboard's input view, covers nothing beyond its keyboard. A
   covered place gets no tap and no later tap in that fill or clear: the

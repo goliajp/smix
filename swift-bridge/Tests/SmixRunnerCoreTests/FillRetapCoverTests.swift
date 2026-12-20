@@ -148,7 +148,7 @@ final class FillRetapCoverTests: XCTestCase {
       frame: deviceApp, holdsFocus: holdsFocus, keyboard: [0, 590, 402, 226],
       frames: [
         deviceApp, deviceApp, [0, barTop, 402, 874 - barTop], [0, 590, 402, 226], [0, 590, 402, 284],
-        [8.5, 805.7, 68.1, 68.7],
+        [8.5, 805.7, 68.1, 68.7], [325.4, 805.4, 68.1, 68.7],
       ])
   }
   /// (row, field frame, top of the bar's container)
@@ -181,8 +181,8 @@ final class FillRetapCoverTests: XCTestCase {
         let row = "\(name) \(shape)"
         let x = field[0] + field[2] * 0.8
         XCTAssertNil(look.cover(holding: [x, field[1] + field[3] / 2]), row)
-        XCTAssertEqual(look.cover(holding: [x, 700]), [0, barTop, 402, 816 - barTop], row)
-        XCTAssertEqual(look.cover(holding: [x, (barTop + 590) / 2]), [0, barTop, 402, 816 - barTop], row)
+        XCTAssertEqual(look.cover(holding: [x, 700]), [0, barTop, 402, 874 - barTop], row)
+        XCTAssertEqual(look.cover(holding: [x, (barTop + 590) / 2]), [0, barTop, 402, 874 - barTop], row)
         XCTAssertNil(look.cover(holding: [x, barTop - 1]), row)
         rows += 1
       }
@@ -204,6 +204,61 @@ final class FillRetapCoverTests: XCTestCase {
       XCTAssertEqual(
         FillSequence.logLines(a, route: .fill, request: 1).filter {
           $0.hasSuffix("decision=tapAgain cover=none point=[241.2,341.3]")
+        }.count, 1, "\(op)")
+      rows += 1
+    }
+    XCTAssertEqual(rows, 2)
+  }
+
+  /// The keyboard's own window as read with the field mv_below lying behind
+  /// the keyboard: the bar's containers from 573 hold that field whole, the
+  /// keys run from 590 to 816 and the row with the Emoji and dictation keys
+  /// sits in their container down to 874.
+  private static let keyboardBehindField: [Double] = [20, 577, 362, 36]
+  private static let deviceKeyboardOwnWindow = FillSequence.RetapLook.Window(
+    frame: deviceApp, holdsFocus: false, keyboard: [0, 590, 402, 226],
+    frames: [
+      deviceApp, deviceApp, [0, 573, 402, 301], [0, 573, 402, 302], [0, 573, 402, 302], [0, 573, 402, 302],
+      [0, 590, 402, 226], [0, 590, 402, 226], [0, 590, 402, 284],
+      [8.477, 805.699, 68.085, 68.735], [8.477, 805.699, 0, 0],
+      [325.437, 805.366, 68.085, 68.735], [325.437, 805.366, 0, 0],
+    ])
+  private static let deviceInputHostWindow = FillSequence.RetapLook.Window(
+    frame: deviceApp, holdsFocus: false, keyboard: nil,
+    frames: [deviceApp, deviceApp, deviceApp, [0, 573, 402, 301], [0, 573, 402, 301]])
+
+  func testOnTheDeviceGeometryTheBarOverAFieldBehindTheKeysAndTheKeysUnderThemCover() {
+    let look = FillSequence.RetapLook(
+      field: Self.keyboardBehindField, app: Self.deviceApp,
+      windows: [
+        .init(frame: Self.deviceApp, holdsFocus: true), Self.deviceInputHostWindow, Self.deviceKeyboardOwnWindow,
+      ])
+    XCTAssertEqual(look.covers, [[0, 573, 402, 302]])
+    let points: [(String, [Double])] = [
+      ("mv_below in the bar", [20 + 362 * 0.2, 584]), ("Emoji key", [8.477 + 34, 805.699 + 34]),
+      ("dictation key", [325.437 + 34, 805.366 + 34]), ("below the keys", [200, 830]),
+    ]
+    for (row, point) in points {
+      XCTAssertEqual(look.cover(holding: point), [0, 573, 402, 302], row)
+    }
+    XCTAssertEqual(points.count, 4)
+    XCTAssertNil(look.cover(holding: [100, 572]))
+  }
+
+  func testOnTheDeviceGeometryATapGoesNotIntoTheBarOverAFieldBehindTheKeys() async {
+    var rows = 0
+    for op in Op.allCases {
+      let s = FillStandIn("keep-me-zq")
+      s.afterCaret = 5
+      s.appFrame = Self.deviceApp
+      s.frame = Self.keyboardBehindField
+      s.windows = [Self.deviceInputHostWindow, Self.deviceKeyboardOwnWindow]
+      let a = await run(op, s, point: [0.2, 584 / 874])
+      XCTAssertEqual(keys(s), ["deletes(14)", "deletes(9)"], "\(op)")
+      XCTAssertEqual(a.retaps, 0, "\(op)")
+      XCTAssertEqual(
+        FillSequence.logLines(a, route: .fill, request: 1).filter {
+          $0.contains("decision=covered cover=[0.0,573.0,402.0,302.0]")
         }.count, 1, "\(op)")
       rows += 1
     }
