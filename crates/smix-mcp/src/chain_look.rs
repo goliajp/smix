@@ -5,7 +5,7 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use smix_driver::absence::{self, Look};
 use smix_driver::chain::{Ended, LayerFailed};
 use smix_sdk::{App, ExpectationFailure, Selector};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 /// Is any layer of a chain on screen, and which: the first one, read once.
 ///
@@ -60,7 +60,7 @@ async fn seen_in_pass(
             None => app.look(layer).await?,
         };
         if look == Look::Seen {
-            *seen.lock().expect("never poisoned") = Some(i);
+            *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(i);
             return Ok(look);
         }
         looks.push(look);
@@ -86,7 +86,7 @@ pub async fn visible_now(
     Ok(if absent {
         None
     } else {
-        *seen.lock().expect("never poisoned")
+        *seen.lock().unwrap_or_else(PoisonError::into_inner)
     })
 }
 
