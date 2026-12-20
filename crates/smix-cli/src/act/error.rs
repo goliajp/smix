@@ -100,6 +100,15 @@ impl ActError {
         }
     }
 
+    /// This failure with `key` among the command's own fields; only a
+    /// driver's failure carries them.
+    pub(crate) fn with_own(mut self, key: &str, value: serde_json::Value) -> Self {
+        if let ActError::Failed { own, .. } = &mut self {
+            own.insert(key.to_owned(), value);
+        }
+        self
+    }
+
     /// This failure with the state read after it; only a driver's failure
     /// is followed by a read.
     pub(crate) fn read_after<T: Fields>(self, read: Option<&T>) -> Self {

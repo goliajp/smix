@@ -36,10 +36,14 @@ pub async fn cmd_wait_for(
     };
     // the budget ran out with the element still gone, or with --absent
     // still there: one failure, with the fields of an answer kept in it
-    let timed_out = |selector: String| ActError::Timeout {
-        selector,
-        timeout_ms: timeout.as_millis() as u64,
-        read: wait_fields(absent, waited()),
+    let timed_out = |selector: String, more: &[(&str, serde_json::Value)]| {
+        let mut read = wait_fields(absent, waited());
+        read.extend(more.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
+        ActError::Timeout {
+            selector,
+            timeout_ms: timeout.as_millis() as u64,
+            read,
+        }
     };
     // Waiting for text to appear is what the vision path is for, so this
     // polls rather than refusing. It cannot go through `wait_for`: that
@@ -49,15 +53,18 @@ pub async fn cmd_wait_for(
         loop {
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
+            // pixels are a reading, of no window, and every look reads them
+            let read = [
+                ("applicationWindows", serde_json::Value::Null),
+                ("unreadLooks", 0.into()),
+            ];
             if seen != absent {
-                // pixels are a reading, of no window
-                let windows = [("applicationWindows", serde_json::Value::Null)];
-                ended(if absent { &windows } else { &[] });
+                ended(if absent { &read } else { &[] });
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
             if budget.spent_by(look) {
-                return Err(timed_out(selector_str));
+                return Err(timed_out(selector_str, if absent { &read[1..] } else { &[] }));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -74,9 +81,15 @@ pub async fn cmd_wait_for(
             }
             // a screen without the app answers nothing about the element:
             // said as itself, never as a timeout that found it
-            Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => Err(ActError::prompt(e)),
+            Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => {
+                let unread = e.unread_looks.unwrap_or(0);
+                Err(ActError::prompt(e).with_own("unreadLooks", unread.into()))
+            }
             Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
-            Err(_) => Err(timed_out(selector_str)),
+            Err(e) => Err(timed_out(
+                selector_str,
+                &[("unreadLooks", e.unread_looks.unwrap_or(0).into())],
+            )),
         };
     }
     // a timeout is reported as for --absent: the screen did not reach the
@@ -90,7 +103,7 @@ pub async fn cmd_wait_for(
         }
         // the wait ended on a look that could not be made, not on the screen
         Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
-        Err(_) => Err(timed_out(selector_str)),
+        Err(_) => Err(timed_out(selector_str, &[])),
     }
 }
 

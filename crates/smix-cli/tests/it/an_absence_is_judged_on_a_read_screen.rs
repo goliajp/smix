@@ -21,10 +21,32 @@ fn the_app_without_the_input() -> String {
     )
 }
 
+fn the_app_with_the_input() -> String {
+    format!(
+        r#"{{"rawType":"android.view.WindowRoot",{WHOLE},"unreadableWindows":0,"children":[{{"rawType":"android.widget.FrameLayout",{WHOLE},"window":{{"kind":"application","package":"dev.smix.fixture","focused":true}},"children":[{{"rawType":"android.widget.EditText","identifier":"compose_input",{WHOLE},"children":[]}}]}}]}}"#
+    )
+}
+
 fn run(tag: &str, tree: String, args: &[&str]) -> Output {
+    run_reading(tag, tree, false, args)
+}
+
+/// [`run`] with text recognition that finds the needle, or not.
+fn run_reading(tag: &str, tree: String, text_found: bool, args: &[&str]) -> Output {
     let (port, _) = runner(
         &[
             ("/tree", Answer::new("200 OK", tree)),
+            (
+                "/find-text-by-ocr",
+                Answer::new(
+                    "200 OK",
+                    if text_found {
+                        r#"{"ok":true,"found":true,"frame":[0.4,0.45,0.2,0.05]}"#
+                    } else {
+                        r#"{"ok":true,"found":false}"#
+                    },
+                ),
+            ),
             (
                 "/display",
                 Answer::new(
@@ -87,6 +109,57 @@ fn an_absence_on_a_screen_without_the_app_is_no_answer() {
     assert!(!out.status.success(), "{said}");
     assert!(!said.contains("\"found\""), "{said}");
     assert!(said.contains("SCREEN_NOT_READ"), "{said}");
+    let v = first_object(&said);
+    assert!(v["unreadLooks"].as_u64().is_some_and(|n| n >= 1), "{v}");
+}
+
+fn first_object(said: &str) -> serde_json::Value {
+    serde_json::Deserializer::from_str(said)
+        .into_iter()
+        .next()
+        .expect("an answer")
+        .expect(said)
+}
+
+#[test]
+fn an_absence_that_timed_out_on_a_read_screen_says_how_many_looks_were_unread() {
+    let mut json = ABSENT.to_vec();
+    json.push("--json");
+    let out = run("absent-there-json", the_app_with_the_input(), &json);
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(!out.status.success(), "{said}");
+    let v = first_object(&said);
+    assert_eq!(v["found"], true, "{v}");
+    assert_eq!(v["unreadLooks"], 0, "{v}");
+}
+
+const ABSENT_TEXT: &[&str] = &[
+    "wait-for",
+    "ocrText:Welcome",
+    "--absent",
+    "--timeout-ms",
+    "300",
+    "--platform",
+    "android",
+    "--json",
+];
+
+#[test]
+fn an_absence_read_off_the_pixels_has_no_unread_look() {
+    let out = run_reading("absent-text-gone", status_bar_only(), false, ABSENT_TEXT);
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{}", text(&out));
+    let v = first_object(&said);
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["applicationWindows"], serde_json::Value::Null, "{v}");
+    assert_eq!(v["unreadLooks"], 0, "{v}");
+
+    let out = run_reading("absent-text-there", status_bar_only(), true, ABSENT_TEXT);
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(!out.status.success(), "{said}");
+    let v = first_object(&said);
+    assert_eq!(v["found"], true, "{v}");
+    assert_eq!(v["unreadLooks"], 0, "{v}");
 }
 
 #[test]
