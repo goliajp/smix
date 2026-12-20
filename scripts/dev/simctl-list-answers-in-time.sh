@@ -53,10 +53,10 @@ took=""
 n=0
 in_a_row=0
 SECONDS=0
-while [ "$n" -lt "$MAX_READS" ] && [ "$SECONDS" -lt "$limit" ]; do
+while left=$((limit - SECONDS)) && [ "$n" -lt "$MAX_READS" ] && [ "$left" -gt 0 ]; do
   n=$((n + 1))
   echo "read $n: asking"
-  { time with_deadline "$((limit - SECONDS))" xcrun simctl list devices -j >/dev/null 2>&3; } 2>"$timing"
+  { time with_deadline "$left" xcrun simctl list devices -j >/dev/null 2>&3; } 2>"$timing"
   rc=$?
   secs="$(tail -n 1 "$timing")"
   took="${took:+$took, }${secs} s"
