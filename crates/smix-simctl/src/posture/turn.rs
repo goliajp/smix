@@ -207,7 +207,7 @@ fn at_the_bound(why: String, now: Option<String>, previous: Option<String>) -> T
         (Some(now), Some(older)) if older == now => Turned::ReadOtherwise { now, why },
         (Some(newer), Some(older)) => Turned::StillChanging { older, newer, why },
         (Some(_), None) => Turned::NotRead(format!(
-            "{why}; only the last look read a facing, so whether it still turns is not known"
+            "{why}; the look before the last read none, so whether it still turns is not known"
         )),
         (None, _) => Turned::NotRead(why),
     }
@@ -322,10 +322,11 @@ mod tests {
                 why: "w".into()
             }
         );
-        assert!(matches!(
+        let once = "w; the look before the last read none, so whether it still turns is not known";
+        assert_eq!(
             came_to(word("portrait"), None),
-            Turned::NotRead(_)
-        ));
+            Turned::NotRead(once.into())
+        );
         assert_eq!(came_to(None, word("portrait")), Turned::NotRead("w".into()));
     }
 }

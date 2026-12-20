@@ -132,7 +132,7 @@ impl Unverified {
 
     /// What a looking that reached its bound came to, from its last look and the one before it,
     /// neither of which read what was asked for. The same at both differs; two things are a
-    /// reading still changing, with both values; a single look is not judged.
+    /// reading still changing, with both values; a last look with no read before it is not judged.
     pub fn at_the_deadline<T>(
         (last, previous): (&T, Option<&T>),
         whose: Cause,
@@ -150,7 +150,7 @@ impl Unverified {
                 value_of(last),
             ),
             None => Self::unread(format!(
-                "{} (only the last look read it, so whether it still changes is not known)",
+                "{} (the look before the last read none, so whether it still changes is not known)",
                 words(AtDeadline::OneLook)
             )),
         }
@@ -241,7 +241,8 @@ impl Unverified {
 mod tests {
     use super::*;
 
-    const ONCE: &str = "(only the last look read it, so whether it still changes is not known)";
+    const ONCE: &str =
+        "(the look before the last read none, so whether it still changes is not known)";
 
     fn said(at: AtDeadline<'_, &str>) -> String {
         match at {
