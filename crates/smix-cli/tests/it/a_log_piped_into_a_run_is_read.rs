@@ -356,12 +356,29 @@ fn a_regular_file_is_refused_for_a_run_on_another_machine() {
 /// pipe is read by the run on that machine.
 #[test]
 fn a_pipe_is_read_by_the_run_on_another_machine() {
-    let s = stage("piped-over-host");
+    over_there("piped-over-host", |s, flow| s.command(&[flow]));
+}
+
+/// The configuration file stays here, so what it names goes with the run.
+#[test]
+fn the_source_of_the_configuration_file_goes_with_a_run_on_another_machine() {
+    over_there("file-over-there", |s, flow| {
+        let smix = s.host.dir.path().join(".smix");
+        std::fs::create_dir_all(&smix).expect("the temp dir is writable");
+        let config = "metroLog: { url: '-' }\n";
+        std::fs::write(smix.join("config.yaml"), config).expect("write");
+        s.naming_no_source(&[flow])
+    });
+}
+
+fn over_there(tag: &str, line: impl Fn(&Stage, &str) -> Command) {
+    let s = stage(tag);
     let flow = s.flow("far");
     let bin = s.host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     let home = s.host.dir.path().join("far-home");
-    std::fs::create_dir_all(&home).expect("the temp dir is writable");
+    // a project of its own, with no configuration file
+    std::fs::create_dir_all(home.join(".smix")).expect("the temp dir is writable");
     // what is asked of the other machine, done by a shell of this one in a
     // home of its own
     executable(
@@ -373,7 +390,7 @@ fn a_pipe_is_read_by_the_run_on_another_machine() {
             home.display()
         ),
     );
-    let near = s.command(&[&flow]);
+    let near = line(&s, &flow);
     let args: Vec<&std::ffi::OsStr> = near.get_args().collect();
     let mut far = s.host.command(&["--host", "far-host"]);
     let mut run = far
