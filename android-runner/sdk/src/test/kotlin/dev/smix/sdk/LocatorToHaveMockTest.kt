@@ -96,4 +96,34 @@ class LocatorToHaveMockTest {
             assertEquals(FailureCode.TIMEOUT, e.code)
         }
     }
+
+    private val bare = A11yNode(rawType = "other", bounds = Rect(0.0, 0.0, 100.0, 100.0), visible = true)
+
+    @Test
+    fun aZeroOnATreeWithoutTheAppIsNotAPass() = runTest {
+        val asked = mutableListOf<String>()
+        val unread = "no application window is in this tree: only com.android.systemui (system)"
+        val app = mockApp(tree = bare, screenReading = { tree -> asked += tree; unread })
+        try {
+            app.find(Selector.Id("compose_input")).toHaveCount(0, timeout = 500.milliseconds)
+            fail("a count of zero on a tree without the app answers nothing")
+        } catch (e: ExpectationFailure) {
+            assertEquals(FailureCode.SCREEN_NOT_READ, e.code)
+            assertTrue(e.message, e.message.contains(unread))
+        }
+        assertTrue("the look is repeated until the timeout: ${asked.size}", asked.size >= 2)
+    }
+
+    @Test
+    fun aZeroOnAReadTreeIsAPass() = runTest {
+        val app = mockApp(tree = bare, screenReading = { null })
+        app.find(Selector.Id("compose_input")).toHaveCount(0, timeout = 500.milliseconds)
+    }
+
+    @Test
+    fun aCountAboveZeroDoesNotAskWhatWasRead() = runTest {
+        val labelsResolver = MockLabelsResolver().apply { registerLabels("""{"label":"Item"}""", listOf("Item")) }
+        val app = mockApp(tree = bare, labelsResolver = labelsResolver, screenReading = { fail("asked"); null })
+        app.find(Selector.Label("Item")).toHaveCount(1, timeout = 200.milliseconds)
+    }
 }

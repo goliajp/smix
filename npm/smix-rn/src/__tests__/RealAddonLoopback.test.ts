@@ -281,3 +281,40 @@ describe('a fill resolved by the addon', () => {
     }
   })
 })
+
+describe('a count of zero judged by the addon', () => {
+  const node = { enabled: true, selected: false, hasFocus: false, visible: true, bounds: { x: 0, y: 0, w: 1080, h: 2400 } }
+  // the tree read right after the element was found (reduced): the status
+  // bar's window alone
+  const statusBarOnly = () => ({
+    rawType: 'android.view.WindowRoot', ...node, unreadableWindows: 0,
+    children: [{
+      rawType: 'android.widget.FrameLayout', ...node,
+      window: { kind: 'system', package: 'com.android.systemui', focused: false },
+      children: [],
+    }],
+  })
+  const iosWithoutTheElement = screenOf(element('staticText', 'title', 'Inbox'))
+
+  async function countZero(tree: () => unknown) {
+    const wire = await startFakeWire({ '/tree': tree })
+    try {
+      const driver = await loadNodeDriver(wire.port)
+      const app = await Smix.launchApp(bundleId('com.acme.app'), { driver })
+      await app.find(Selector.id('compose_input')).toHaveCount(0, { timeoutMs: 300 })
+    } finally {
+      await wire.close()
+    }
+  }
+
+  it('is no pass on a tree without the app', async () => {
+    await expect(countZero(statusBarOnly)).rejects.toMatchObject({
+      code: 'SCREEN_NOT_READ',
+      message: expect.stringContaining('com.android.systemui'),
+    })
+  })
+
+  it('passes on an iOS tree without the element', async () => {
+    await countZero(iosWithoutTheElement)
+  })
+})

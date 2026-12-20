@@ -45,6 +45,7 @@ class App internal constructor(
     internal val resolver: SelectorResolver = DefaultFfiResolver,
     internal val labelsResolver: LabelResolver = DefaultFfiLabelsResolver,
     fillResolver: FillResolver? = null,
+    internal val screenReading: ScreenReading = DefaultFfiScreenReading,
 ) {
     private val fillResolver: FillResolver? = fillResolver ?: fillResolverBeside(resolver)
 

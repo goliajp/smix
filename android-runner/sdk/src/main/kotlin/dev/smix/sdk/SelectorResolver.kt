@@ -29,6 +29,15 @@ fun interface LabelResolver {
 }
 
 /**
+ * Functional interface wrapping `screen_unread`: what a tree did not read
+ * of the app, null when it read it. Used by Locator.toHaveCount(0), whose
+ * zero says nothing on a tree without the app.
+ */
+fun interface ScreenReading {
+    fun unread(treeJson: String): String?
+}
+
+/**
  * Functional interface wrapping `fill_identifier`: the identifier a fill
  * taps and fills by, empty when the first match has none, null when nothing
  * matches. It throws when that identifier could send the text to another
@@ -69,3 +78,7 @@ internal val DefaultFfiLabelsResolver: LabelResolver =
     LabelResolver { treeJson, selectorJson ->
         uniffi.smix.resolveSelectorLabels(treeJson, selectorJson)
     }
+
+/** Default screen reading — UniFFI-backed via `uniffi.smix.screenUnread`. */
+internal val DefaultFfiScreenReading: ScreenReading =
+    ScreenReading { treeJson -> uniffi.smix.screenUnread(treeJson) }

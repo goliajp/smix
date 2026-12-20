@@ -146,6 +146,7 @@ fun mockApp(
     fillResolver: FillResolver? = FillResolver { tree, selector, _ ->
         resolver.resolve(tree, selector).firstOrNull()
     },
+    screenReading: ScreenReading = ScreenReading { null },
 ): App = App(
     bundleId = "dev.smix.fixture",
     driver = driver,
@@ -153,4 +154,5 @@ fun mockApp(
     resolver = resolver,
     labelsResolver = labelsResolver,
     fillResolver = fillResolver,
+    screenReading = screenReading,
 )

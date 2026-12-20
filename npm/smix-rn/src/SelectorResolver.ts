@@ -17,6 +17,13 @@ export type LabelsResolver = (
 ) => Promise<readonly string[]>
 
 /**
+ * Wraps `screen_unread`: what a tree did not read of the app, `null` when
+ * it read it. Backs `toHaveCount(0)`, whose zero says nothing on a tree
+ * without the app.
+ */
+export type ScreenReading = (treeJson: string) => Promise<string | null>
+
+/**
  * Wraps `fill_identifier`: the identifier a fill taps and fills by, empty
  * when the first match has none, `null` when nothing matches. It rejects when
  * that identifier could send the text to another field.

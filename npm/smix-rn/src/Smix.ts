@@ -7,7 +7,7 @@ import { App } from './App.js'
 import { loadNodeDriver, loadNodeResolver } from './loadNodeDriver.js'
 import { SmixNotImplementedError } from './Locator.js'
 import type { NodeDriver } from './NodeDriver.js'
-import type { FillResolver, LabelsResolver, SelectorResolver } from './SelectorResolver.js'
+import type { FillResolver, LabelsResolver, ScreenReading, SelectorResolver } from './SelectorResolver.js'
 
 export type AppTarget =
   | { kind: 'bundleId'; value: string }
@@ -33,6 +33,7 @@ export const Smix = {
       resolver?: SelectorResolver
       labelsResolver?: LabelsResolver
       fillResolver?: FillResolver
+      screenReading?: ScreenReading
     },
   ): Promise<App> {
     if (target.kind !== 'bundleId') {
@@ -42,15 +43,17 @@ export const Smix = {
     let resolver = options?.resolver
     let labelsResolver = options?.labelsResolver
     let fillResolver = options?.fillResolver
-    if (resolver === undefined || labelsResolver === undefined) {
+    let screenReading = options?.screenReading
+    if (resolver === undefined || labelsResolver === undefined || screenReading === undefined) {
       const node = await loadNodeResolver()
+      screenReading = screenReading ?? node.screenReading
       if (resolver === undefined) fillResolver = fillResolver ?? node.fillResolver
       resolver = resolver ?? node.resolver
       labelsResolver = labelsResolver ?? node.labelsResolver
     }
     const session = await driver.openSession(target.value)
     await session.launchApp()
-    return new App(target.value, driver, session, resolver, labelsResolver, fillResolver)
+    return new App(target.value, driver, session, resolver, labelsResolver, fillResolver, screenReading)
   },
 } as const
 
