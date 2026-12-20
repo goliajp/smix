@@ -49,7 +49,7 @@ pub use acts::{
 pub use response_headers::AimChecks;
 mod combo;
 mod device;
-pub use device::TurnAnswer;
+pub use device::{Turn, TurnAnswer};
 mod drag;
 mod hide_keyboard;
 mod hittable;

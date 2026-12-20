@@ -116,7 +116,10 @@ crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNo
 crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	compares	The posture tool reports the same other orientation at its last two looks.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))	-	The posture tool read two orientations at the last two looks.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	-	The caller's reason describes why the orientation could not be read.
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::flag(false)	Verified::differs(	one-look	the turn was made and the display's rotation reads otherwise: {saw}
+crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::of((*rotation).into())	Unverified::at_the_deadline(	compares	The Android runner turned the device and its last two looks read the display's rotation otherwise: {saw}
+crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(format!(	-	The Android runner turned the device and no look at the display's rotation finished.
+crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(read)	Unverified::at_the_deadline(	compares	asked for {} and the runner read the device back as {read} after the turn
+crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The iOS runner's last two reads of its own turn named no orientation.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The runner's final orientation could not be mapped to a supported turn.
 crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(facing_named(said))	Unverified::at_the_deadline(	compares	asked for {} and the runner {}
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why the command has no read-back.

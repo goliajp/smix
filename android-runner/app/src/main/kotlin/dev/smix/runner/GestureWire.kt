@@ -146,12 +146,20 @@ internal object GestureWire {
     fun statusOkBody(): String = JSONObject().put("status", "ok").toString()
 
     // the rotation the display was left in, and whether it is the one
-    // asked for; the rotation rules are in [Orientation]
-    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String = JSONObject()
+    // asked for; `previousRotation` is what the look before the last read,
+    // absent where there was none. The rotation rules are in [Orientation]
+    fun setOrientationBody(
+        ok: Boolean,
+        orientation: String,
+        rotation: Int,
+        saw: String? = null,
+        previousRotation: Int? = null,
+    ): String = JSONObject()
         .put("ok", ok)
         .put("status", if (ok) "ok" else "rotation_did_not_take")
         .put("orientation", orientation)
         .put("rotation", rotation)
+        .putOpt("previousRotation", previousRotation)
         .apply { if (!ok) put("error", "rotation_did_not_take").put("saw", saw ?: "no detail given") }
         .toString()
 

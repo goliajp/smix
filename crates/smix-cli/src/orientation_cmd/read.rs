@@ -27,8 +27,12 @@ pub(super) enum Read {
     /// without the route.
     IosRunner(Result<Option<LastLooks>, String>),
     /// The iOS runner read the device back after its turn and refused it:
-    /// the orientation the device reported, in the names a turn is sent in.
-    IosRunnerOtherwise(String),
+    /// the orientation the device reported at its last read and at the one
+    /// before, in the names a turn is sent in.
+    IosRunnerOtherwise {
+        read: String,
+        previous: Option<String>,
+    },
     /// The Android runner's own read of the display's rotation.
     AndroidRunner(Turn),
 }
@@ -42,7 +46,7 @@ pub(super) fn read_from(read: &Read) -> ReadFrom {
         Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
         Read::MayFold
         | Read::IosRunner(_)
-        | Read::IosRunnerOtherwise(_)
+        | Read::IosRunnerOtherwise { .. }
         | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
     }
 }
@@ -98,28 +102,18 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
              folds, and a foldable takes the runner's turn without turning"
                 .into(),
         ),
-        Read::AndroidRunner(Turn::ReadOtherwise(saw)) => (
-            None,
-            Verified::differs(
-                Cause::Device,
-                ReadValue::flag(false),
-                format!("the turn was made and the display's rotation reads otherwise: {saw}"),
-            ),
-        ),
+        Read::AndroidRunner(Turn::ReadOtherwise {
+            saw,
+            rotation,
+            previous,
+        }) => (None, rotated_otherwise(rotation, previous, &saw).into()),
         Read::IosRunner(Err(e)) => unread(format!(
             "the device's orientation could not be read after the turn: {e}"
         )),
-        Read::IosRunnerOtherwise(said) => {
-            let why = format!(
-                "asked for {} and the runner read the device back as {said} after the turn",
-                asked.as_wire()
-            );
-            // faceUp, faceDown or unknown is no orientation: read nothing, as /coordinate-space does
-            match sent_as(&said) {
-                Some(now) => (Some(now.as_wire()), turned_otherwise(said, why).into()),
-                None => unread(why),
-            }
-        }
+        Read::IosRunnerOtherwise { read, previous } => (
+            sent_as(&read).map(|now| now.as_wire()),
+            read_back_otherwise(asked, &read, previous.as_ref()).into(),
+        ),
         Read::IosRunner(Ok(None)) => unread(
             "this runner has no /coordinate-space route, so the device's orientation was not \
              read after the turn"
@@ -160,6 +154,61 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
             (turned_to(&said).map(|now| now.as_wire()), not.into())
         }
     }
+}
+
+/// What the Android runner's last two looks at the display's rotation came
+/// to, neither being a rotation that stayed as asked.
+fn rotated_otherwise(rotation: Option<i64>, previous: Option<i64>, saw: &str) -> Unverified {
+    let words = |at: AtDeadline<'_, i64>| {
+        let reads = match (at, rotation) {
+            (AtDeadline::Changed(older), Some(newer)) => {
+                format!("read {}", looked::at_two_looks(older, newer))
+            }
+            (AtDeadline::Changed(_) | AtDeadline::Same | AtDeadline::OneLook, _) => {
+                "reads otherwise".to_owned()
+            }
+        };
+        format!("the turn was made and the display's rotation {reads}: {saw}")
+    };
+    let Some(last) = rotation else {
+        return Unverified::unread(format!(
+            "the turn was made and the display's rotation was not read: {saw}"
+        ));
+    };
+    Unverified::at_the_deadline(
+        (&last, previous.as_ref()),
+        Cause::Device,
+        |rotation| ReadValue::of((*rotation).into()),
+        words,
+        |a, b| a == b,
+    )
+}
+
+/// What the iOS runner's own last two reads after its turn came to. As in
+/// [`facing_otherwise`], a last word that names no orientation is no read
+/// of one.
+fn read_back_otherwise(asked: Orientation, read: &String, previous: Option<&String>) -> Unverified {
+    let words = |at: AtDeadline<'_, String>| {
+        let read = match at {
+            AtDeadline::Same | AtDeadline::OneLook => read.clone(),
+            AtDeadline::Changed(older) => looked::at_two_looks(older, read),
+        };
+        format!(
+            "asked for {} and the runner read the device back as {read} after the turn",
+            asked.as_wire()
+        )
+    };
+    let changed = previous.is_some_and(|older| older != read);
+    if sent_as(read).is_none() && !changed {
+        return Unverified::unread(words(AtDeadline::Same));
+    }
+    Unverified::at_the_deadline(
+        (read, previous),
+        Cause::Device,
+        |read| ReadValue::word(read),
+        words,
+        |a, b| a == b,
+    )
 }
 
 /// What the last two looks at a facing that is not the one asked for came

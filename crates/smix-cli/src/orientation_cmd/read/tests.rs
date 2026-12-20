@@ -115,7 +115,7 @@ fn a_turn_says_which_reader_its_result_stands_on() {
             Read::Devicectl | Read::DevicectlNot(_) => ReadFrom::DevicectlDisplay,
             Read::MayFold
             | Read::IosRunner(_)
-            | Read::IosRunnerOtherwise(_)
+            | Read::IosRunnerOtherwise { .. }
             | Read::AndroidRunner(_) => ReadFrom::RunnerSetValue,
         };
         assert_eq!(from, want, "{read:?}");

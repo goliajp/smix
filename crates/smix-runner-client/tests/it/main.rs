@@ -10,6 +10,7 @@ mod a_runner_that_answered_health_answered;
 mod a_slow_route_is_waited_for;
 mod a_tapped_field_is_named_to_the_runner;
 mod a_tree_that_says_where_it_came_from;
+mod a_turn_says_its_last_two_reads;
 mod a_wait_that_is_told_not_asked;
 mod an_action_is_sent_once;
 mod an_ask_for_key_events_is_one_request_long;

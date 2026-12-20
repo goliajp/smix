@@ -111,7 +111,9 @@ fn a_turn_the_runner_refused_with_a_read_is_a_read_that_did_not_match() {
          echo '{{\"result\":{{\"displays\":[{{\"displayId\":1,\"primary\":true}}]}}}}'; exit 0;;\n{}",
         simulator(&host)
     ));
-    let refused = value!({ "ok": false, "orientation": "landscapeLeft", "read": "portrait" });
+    let refused = value!({
+        "ok": false, "orientation": "landscapeLeft", "read": "portrait", "previousRead": "portrait",
+    });
     let (port, asked) = runner(&[("/set-orientation", json(refused))], ok());
     let port = port.to_string();
     let (said, _) = changed(
@@ -127,6 +129,7 @@ fn a_turn_the_runner_refused_with_a_read_is_a_read_that_did_not_match() {
         ],
     );
     read_back(&said, Err("the runner read the device back as portrait"));
+    assert_eq!(said["readOutcome"], "differs", "{said}");
     assert_eq!(said["after"]["orientation"], "portrait", "{said}");
     // a result that passed prints no cause, as when `/coordinate-space`
     // reads the orientation otherwise

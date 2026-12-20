@@ -104,6 +104,24 @@ class OrientationTest {
     }
 
     @Test
+    fun aDisplayStillTurningSaysWhatTheLookBeforeTheLastRead() {
+        var now = 0L
+        // two looks, one before the limit and one past it
+        val reads = ArrayDeque(listOf(3, 0))
+        val turning = Poll.untilItStays(50, 50, 500, { reads.removeFirst() }, { it == 1 }, { now }, { now += it })
+        assertEquals(Poll.Held(0, stayed = false, left = 0, before = 3), turning)
+        val saw = Orientation.didNotTakeSaw(turning.last, 1, "com.example.app", -1, turning.left, turning.before)
+        assertTrue(saw, saw.startsWith("the display read rotation 3 at one look and 0 at the next (asked for 1)"))
+        val body = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", turning.last, saw, turning.before))
+        assertEquals(0, body.getInt("rotation"))
+        assertEquals(3, body.getInt("previousRotation"))
+        val once = Poll.untilItStays(0, 50, 500, { 0 }, { it == 1 }, { now }, { now += it })
+        assertEquals(null, once.before)
+        val alone = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", once.last, "saw", once.before))
+        assertFalse(alone.has("previousRotation"))
+    }
+
+    @Test
     fun aRefusedTurnNamesItselfForTheHost() {
         val not = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", 0, "the display stayed"))
         assertEquals("rotation_did_not_take", not.getString("error"))

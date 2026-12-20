@@ -311,8 +311,14 @@ object RunnerWire {
     fun statusOkBody(): String =
         GestureWire.statusOkBody()
 
-    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String =
-        GestureWire.setOrientationBody(ok, orientation, rotation, saw)
+    fun setOrientationBody(
+        ok: Boolean,
+        orientation: String,
+        rotation: Int,
+        saw: String? = null,
+        previousRotation: Int? = null,
+    ): String =
+        GestureWire.setOrientationBody(ok, orientation, rotation, saw, previousRotation)
 
     fun tapByIdBody(
         ok: Boolean,

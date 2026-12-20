@@ -104,6 +104,30 @@ final class SetOrientationRouteTests: XCTestCase {
     XCTAssertEqual(body["ok"] as? Bool, false)
     XCTAssertEqual(body["orientation"] as? String, "landscapeLeft")
     XCTAssertEqual(body["read"] as? String, "portrait")
+    XCTAssertEqual(body["previousRead"] as? String, "portrait")
+  }
+
+  func test_readBack_aDeviceStillTurning_saysTheReadBeforeTheLast() async throws {
+    var now = "landscapeRight"
+    let outcome = SetOrientationRoute.readBack(
+      asked: "landscapeLeft", budget: PollBudget(limit: 0),
+      read: { now }, pause: { now = "portrait" })
+    XCTAssertEqual(
+      outcome,
+      SetOrientationRoute.Outcome(
+        asked: "landscapeLeft", read: "landscapeRight", previous: nil))
+    let once = try await wire(outcome)
+    XCTAssertFalse(once.keys.contains("previousRead"), "\(once)")
+
+    var reads = ["landscapeRight", "faceUp", "portrait"]
+    let turning = SetOrientationRoute.readBack(
+      asked: "landscapeLeft", budget: PollBudget(limit: 0.1),
+      read: { reads.count > 1 ? reads.removeFirst() : reads[0] },
+      pause: { if reads.count == 1 { Thread.sleep(forTimeInterval: 0.2) } })
+    XCTAssertEqual(turning.read, "portrait")
+    let body = try await wire(turning)
+    XCTAssertEqual(body["read"] as? String, "portrait")
+    XCTAssertEqual(body["previousRead"] as? String, "faceUp")
   }
 
   func test_readBack_aTurnThatReadsAsAskedAtTheThirdRead_isOk_afterExactlyThreeReads()
@@ -118,7 +142,10 @@ final class SetOrientationRouteTests: XCTestCase {
       },
       pause: {})
     XCTAssertEqual(reads, 3)
-    XCTAssertEqual(outcome, SetOrientationRoute.Outcome(asked: "landscapeLeft", read: "landscapeLeft"))
+    XCTAssertEqual(
+      outcome,
+      SetOrientationRoute.Outcome(
+        asked: "landscapeLeft", read: "landscapeLeft", previous: "portrait"))
     let body = try await wire(outcome)
     XCTAssertEqual(body["ok"] as? Bool, true)
     XCTAssertEqual(body["read"] as? String, "landscapeLeft")

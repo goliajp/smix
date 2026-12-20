@@ -30,12 +30,9 @@ pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
         (Read::MayFold, false),
         (Read::IosRunner(Err("connection refused".into())), false),
         (Read::IosRunner(Ok(None)), false),
-        (Read::IosRunnerOtherwise("faceUp".into()), false),
+        (read_back_twice("faceUp"), false),
         (Read::AndroidRunner(Turn::Read), true),
-        (
-            Read::AndroidRunner(Turn::ReadOtherwise("the display stayed".into())),
-            false,
-        ),
+        (rotated_twice("the display stayed"), false),
     ];
     for name in [
         "portrait",
@@ -68,8 +65,8 @@ pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
             | Read::DevicectlNot(_)
             | Read::MayFold
             | Read::IosRunner(_)
-            | Read::IosRunnerOtherwise(_)
-            | Read::AndroidRunner(Turn::Read | Turn::ReadOtherwise(_)) => {}
+            | Read::IosRunnerOtherwise { .. }
+            | Read::AndroidRunner(Turn::Read | Turn::ReadOtherwise { .. }) => {}
         }
     }
     reads
@@ -242,13 +239,13 @@ fn an_emulator_s_turn_is_what_its_runner_read_of_the_rotation() {
     assert_eq!(
         verdict(
             Orientation::LandscapeRight,
-            Read::AndroidRunner(Turn::ReadOtherwise("the display stayed".into()))
+            rotated_twice("the display stayed")
         ),
         (
             None,
             Verified::differs(
                 Cause::Device,
-                ReadValue::flag(false),
+                ReadValue::of(0.into()),
                 "the turn was made and the display's rotation reads otherwise: the display stayed"
             )
         )
@@ -317,14 +314,11 @@ fn orientation_read_classification_covers_each_source_and_ending() {
             Read::DevicectlNot(turned_otherwise("landscapeLeft".into(), "w".into())),
             Differs,
         ),
-        (
-            Read::AndroidRunner(Turn::ReadOtherwise("w".into())),
-            Differs,
-        ),
+        (rotated_twice("w"), Differs),
         (ios("landscapeLeft", Stayed::Lost(1)), Differs),
         (ios("landscapeLeft", Stayed::Never), Differs),
-        (Read::IosRunnerOtherwise("landscapeLeft".into()), Differs),
-        (Read::IosRunnerOtherwise("faceUp".into()), Unread),
+        (read_back_twice("landscapeLeft"), Differs),
+        (read_back_twice("faceUp"), Unread),
         (Read::DevicectlNot(Unverified::unread("w")), Unread),
         (Read::MayFold, Unread),
         (Read::IosRunner(Err("w".into())), Unread),
@@ -358,10 +352,7 @@ fn orientation_mismatches_keep_the_observed_values() {
             turned_otherwise("landscapeLeft".into(), "w".into()),
             ReadValue::word("landscapeLeft"),
         ),
-        (
-            got(Read::AndroidRunner(Turn::ReadOtherwise("w".into()))),
-            ReadValue::flag(false),
-        ),
+        (got(rotated_twice("w")), ReadValue::of(0.into())),
         (
             got(read_twice("landscapeLeft", Stayed::Lost(1))),
             ReadValue::word("landscapeRight"),
@@ -371,7 +362,7 @@ fn orientation_mismatches_keep_the_observed_values() {
             ReadValue::word("landscapeRight"),
         ),
         (
-            got(Read::IosRunnerOtherwise("landscapeLeft".into())),
+            got(read_back_twice("landscapeLeft")),
             ReadValue::word("landscapeLeft"),
         ),
     ];
@@ -382,6 +373,81 @@ fn orientation_mismatches_keep_the_observed_values() {
         checked += 1;
     }
     assert_eq!(checked, 5);
+}
+
+/// The iOS runner's last two reads of its own turn, the same.
+fn read_back_twice(read: &str) -> Read {
+    Read::IosRunnerOtherwise {
+        read: read.into(),
+        previous: Some(read.into()),
+    }
+}
+
+/// The display at rotation 0 at the Android runner's last two looks.
+fn rotated_twice(saw: &str) -> Read {
+    rotated(Some(0), Some(0), saw)
+}
+
+fn rotated(rotation: Option<i64>, previous: Option<i64>, saw: &str) -> Read {
+    Read::AndroidRunner(Turn::ReadOtherwise {
+        saw: saw.into(),
+        rotation,
+        previous,
+    })
+}
+
+/// A runner that reads its own turn back is held to its last two reads as
+/// smix's own looks are: one that says no earlier read is not judged.
+#[test]
+fn a_runner_s_two_different_reads_of_its_turn_are_still_turning() {
+    let not = |read| verdict(Orientation::Portrait, read);
+    let ios = |previous: Option<&str>| {
+        not(Read::IosRunnerOtherwise {
+            read: "landscapeLeft".into(),
+            previous: previous.map(str::to_owned),
+        })
+    };
+    let (now, turning) = ios(Some("faceUp"));
+    assert_eq!(now, Some("landscapeLeft"));
+    assert_eq!(
+        turning.last_reads(),
+        Some(&["faceUp", "landscapeLeft"].map(ReadValue::word))
+    );
+    assert_eq!(
+        turning.why(),
+        Some(
+            "asked for portrait and the runner read the device back as faceUp at one look and \
+             landscapeLeft at the next after the turn"
+        )
+    );
+    let (_, turning) = not(rotated(Some(0), Some(3), "w"));
+    assert_eq!(
+        turning.last_reads(),
+        Some(&[3, 0].map(|rotation| ReadValue::of(rotation.into())))
+    );
+    assert_eq!(
+        turning.why(),
+        Some(
+            "the turn was made and the display's rotation read 3 at one look and 0 at the next: w"
+        )
+    );
+    let mut checked = 0;
+    for once in [ios(None).1, not(rotated(Some(0), None, "w")).1] {
+        assert_eq!(once.read_outcome(), ReadOutcome::Unread, "{once:?}");
+        assert_eq!(once.last_reads(), None, "{once:?}");
+        assert!(
+            once.why()
+                .is_some_and(|why| why.contains("the look before the last read none")),
+            "{once:?}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 2);
+    let (_, none) = not(rotated(None, None, "w"));
+    assert_eq!(
+        none.why(),
+        Some("the turn was made and the display's rotation was not read: w")
+    );
 }
 
 /// Two facings at the last two looks are a device still turning: both are

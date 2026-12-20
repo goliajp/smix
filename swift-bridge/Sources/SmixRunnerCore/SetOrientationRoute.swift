@@ -2,8 +2,9 @@ import FlyingFox
 import Foundation
 
 // POST /set-orientation {"orientation": "portrait|portraitUpsideDown
-// |landscapeLeft|landscapeRight"} → 200 {ok, orientation, read}: the
-// orientation asked for and the one the device reported afterwards.
+// |landscapeLeft|landscapeRight"} → 200 {ok, orientation, read,
+// previousRead?}: the orientation asked for, the one the device reported
+// at the last read and, where there was one, at the read before it.
 // Drives `XCUIDevice.shared.orientation`, a documented public framework
 // property — no private symbol needs to be dlsym'd for this route.
 public enum SetOrientationRoute {
@@ -48,13 +49,16 @@ public enum SetOrientationRoute {
   }
 
   /// What a turn read back: the orientation asked for and the one the
-  /// device reported at the last read.
+  /// device reported at the last read and at the one before it, nil where
+  /// the last read was the only one.
   public struct Outcome: Equatable, Sendable {
     public let asked: String
     public let read: String
-    public init(asked: String, read: String) {
+    public let previous: String?
+    public init(asked: String, read: String, previous: String?) {
       self.asked = asked
       self.read = read
+      self.previous = previous
     }
   }
 
@@ -63,12 +67,14 @@ public enum SetOrientationRoute {
   public static func readBack(
     asked: String, budget: PollBudget, read: () -> String, pause: () -> Void
   ) -> Outcome {
+    var previous: String?
     while true {
       let began = budget.look()
       let now = read()
       if now == asked || budget.spent(by: began) {
-        return Outcome(asked: asked, read: now)
+        return Outcome(asked: asked, read: now, previous: previous)
       }
+      previous = now
       pause()
     }
   }
@@ -80,7 +86,8 @@ public enum SetOrientationRoute {
     let ok = outcome.read == outcome.asked
     let asked = jsonEscape(outcome.asked)
     let read = jsonEscape(outcome.read)
-    let body = Data(#"{"ok":\#(ok),"orientation":"\#(asked)","read":"\#(read)"}"#.utf8)
+    let previous = outcome.previous.map { #","previousRead":"\#(jsonEscape($0))""# } ?? ""
+    let body = Data(#"{"ok":\#(ok),"orientation":"\#(asked)","read":"\#(read)"\#(previous)}"#.utf8)
     return envelope(.ok, body)
   }
 

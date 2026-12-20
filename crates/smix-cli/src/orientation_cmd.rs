@@ -148,7 +148,9 @@ async fn ios_turn(
     }
     match answer {
         // the runner read the device back for its own bound before it refused
-        TurnAnswer::ReadOtherwise(said) => return Ok((Read::IosRunnerOtherwise(said), None, None)),
+        TurnAnswer::ReadOtherwise { read, previous } => {
+            return Ok((Read::IosRunnerOtherwise { read, previous }, None, None));
+        }
         TurnAnswer::Turned => {}
     }
     // the runner's turn answers before anything is read, and a
