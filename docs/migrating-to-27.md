@@ -1077,6 +1077,12 @@ type nothing when the runner sees focus outside the element they tapped
 for 6 s. In 26 they typed into whichever field held keyboard focus.
 All three take optional `reads` and `secret`.
 
+A limit 27.0.0 still has, on both platforms: when the fields of a list's
+rows share one identifier and the app moves or reuses those rows between
+smix's tap and its typing, the text can go into another row's field, and
+the step can still pass. Give each field an identifier of its own, or fill
+once the list has stopped moving.
+
 ### Typing steps fail when the field reads other text
 
 On iOS in 27, `inputText` (including `inputText: { secret: NAME }`)

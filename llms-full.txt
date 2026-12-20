@@ -2646,6 +2646,11 @@ already have: `tapOn` it, then the scalar form.
   field that already holds text cannot be read back to keep, so such text
   is refused there; clear the field first.
 - Important Android quirk: UiAutomation.executeShellCommand does NOT use `sh -c`, so quote-wrapping the text causes literal quotes. The runner handles this; do not pre-quote yourself.
+- Known limit, both platforms: when the fields of a list's rows share one
+  identifier and the app moves or reuses those rows between smix's tap
+  and its typing, the text can go into another row's field, and the step
+  can still pass. Give each field an identifier of its own, or fill once
+  the list has stopped moving.
 
 ### Set without the keyboard
 
