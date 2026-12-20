@@ -1083,6 +1083,12 @@ smix's tap and its typing, the text can go into another row's field, and
 the step can still pass. Give each field an identifier of its own, or fill
 once the list has stopped moving.
 
+A fill or clear that names an element holding two or more text fields, such
+as a form or a scroll view, is refused with `ELEMENT_NOT_FOUND` on both
+platforms when the tap does not land in the field that has the focus, also
+when one of those fields already had it, and nothing is typed. In 26 the
+text went into whichever field held the focus. Name the field itself.
+
 ### Typing steps fail when the field reads other text
 
 On iOS in 27, `inputText` (including `inputText: { secret: NAME }`)
