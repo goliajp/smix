@@ -48,6 +48,24 @@ class TypedVerdictTest {
         assertEquals(TypedVerdict.Decision.LookAgain, TypedVerdict.decide("", listOf(r("ad"), r("ad")), "ada", false, 2_900, 3_000))
     }
 
+    /**
+     * A field that held other text shows it until the app puts the new value
+     * in: two such reads are text still on its way, not a field that differs.
+     */
+    @Test
+    fun the_text_from_before_is_looked_at_again_until_the_bound() {
+        val late = run(List(12) { r("old") } + listOf(r("oldada"), r("oldada")), before = "old")
+        assertEquals(TypedVerdict.Decision.Matched("oldada") to 14, late)
+        // never replaced: it differs, and only at the bound
+        assertEquals(TypedVerdict.Decision.Differs("old") to 31, run(List(40) { r("old") }, before = "old"))
+        // a masked field, by its length alone
+        val masked = List(3) { r("•••") }
+        assertEquals(TypedVerdict.Decision.LookAgain, TypedVerdict.decide("•••", masked, "ada", true, 2_900, 3_000))
+        assertEquals(TypedVerdict.Decision.Differs("•••"), TypedVerdict.decide("•••", masked, "ada", true, 3_000, 3_000))
+        // the pair: other text that is neither is judged at its second read
+        assertEquals(TypedVerdict.Decision.Differs("odd") to 2, run(listOf(r("odd"), r("odd")), before = "old"))
+    }
+
     @Test
     fun a_field_that_takes_the_text_at_once_is_read_twice_with_one_pause() {
         var reads = 0

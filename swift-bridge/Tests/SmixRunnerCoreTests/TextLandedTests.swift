@@ -112,6 +112,46 @@ final class TextLandedTests: XCTestCase {
     XCTAssertEqual(consumed, [2, 2, 31, 31, 1, 1, 1, 2, 1, 3, 4, 31, 2])
   }
 
+  /// A field that held other text shows it until the app puts the new value
+  /// in: two such reads are text still on its way, not a field that differs.
+  func testTheTextFromBeforeIsLookedAtAgainUntilTheBound() {
+    for (before, after, secure) in [
+      ("old", "oldada", false), ("", "ada", false), ("•••", "••••••", true),
+    ] {
+      let held = secure ? secureField : { (raw: String) in self.field(raw) }
+      let late = Array(repeating: held(before), count: 12) + [held(after), held(after)]
+      let judged = decisions(before: before, want: "ada", reads: late)
+      XCTAssertEqual(judged.count, 14)
+      XCTAssertEqual(judged.dropLast().filter { $0 == .lookAgain }.count, 13, "\(before)")
+      XCTAssertEqual(judged.last, .answer(.matched, because: nil), "\(before)")
+    }
+    // never replaced: it differs, and only at the bound
+    let stale = decisions(
+      before: "old", want: "ada", reads: Array(repeating: field("old"), count: 31))
+    XCTAssertEqual(stale.dropLast().filter { $0 == .lookAgain }.count, 30)
+    XCTAssertEqual(stale.last, .answer(.differs, because: nil))
+    // the pair: other text that is neither is judged at its second read
+    XCTAssertEqual(
+      decisions(before: "old", want: "ada", reads: [field("odd"), field("odd")]).last,
+      .answer(.differs, because: nil))
+  }
+
+  private func secureField(_ raw: String) -> TextLanded.Read {
+    .of(.init(typeNumber: 50, identifier: "", label: "", frame: [10, 50, 200, 40], value: raw,
+              placeholder: nil))
+  }
+
+  /// `decide` after each of `reads`, 0.1 s apart, with a bound of 3 s.
+  private func decisions(
+    before: String, want: String, reads: [TextLanded.Read]
+  ) -> [TextLanded.Decision] {
+    (1...reads.count).map { n in
+      TextLanded.decide(
+        before: before, first: reads[0], reads: Array(reads.prefix(n)), want: want,
+        elapsed: Double(n - 1) / 10, bound: 3)
+    }
+  }
+
   private func field(
     _ raw: String?, id: String = "", frame: [Double] = [10, 50, 200, 40]
   ) -> TextLanded.Read {
