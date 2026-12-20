@@ -16,6 +16,9 @@ final class FillStandIn {
   var frame: [Double] = [0, 100, 300, 40]
   /// what a delete run leaves of the field's text
   var deleteTakes: (String, Int) -> String = { text, n in String(text.dropLast(n)) }
+  /// characters after the caret; a backward run takes only what is before
+  /// them and a forward run only them
+  var afterCaret = 0
   var deletesFail = false
   var textFails = false
   /// the delete run, counted from 1, from which deletes take
@@ -103,8 +106,8 @@ final class FillStandIn {
         return self.lookScript(self.looks)
           ?? FocusInTarget.Look(seen: .inTarget, read: self.fieldRead, readByQuery: true)
       },
-      sendDeletes: { n in
-        self.log.append("deletes(\(n))")
+      sendDeletes: { n, key in
+        self.log.append(key == .forward ? "forward(\(n))" : "deletes(\(n))")
         if self.deleteRuns == 0 {
           self.readsBeforeFirstDelete = self.reads
           self.sleepsBeforeFirstDelete = self.sleeps
@@ -115,14 +118,25 @@ final class FillStandIn {
         if let other = self.other {
           self.other = String(other.dropLast(n))
         } else if self.deleteRuns >= self.deletesTakeFrom {
-          self.value = self.deleteTakes(self.value, n)
+          let tail = String(self.value.suffix(self.afterCaret))
+          if key == .forward {
+            self.afterCaret = max(0, self.afterCaret - n)
+            self.value = String(self.value.dropLast(tail.count)) + tail.dropFirst(n)
+          } else {
+            self.value = self.deleteTakes(String(self.value.dropLast(tail.count)), n) + tail
+          }
         }
       },
       sendText: { text in
         self.log.append("text")
         if self.textFails { throw SendFailed() }
         self.textSends += 1
-        if let other = self.other { self.other = other + text } else { self.value = self.rewrite(self.value + text) }
+        if let other = self.other {
+          self.other = other + text
+        } else {
+          let tail = String(self.value.suffix(self.afterCaret))
+          self.value = self.rewrite(String(self.value.dropLast(tail.count)) + text + tail)
+        }
       },
       sleep: { s in
         self.sleeps += 1

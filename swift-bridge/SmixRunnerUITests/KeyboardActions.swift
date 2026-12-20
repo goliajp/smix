@@ -274,9 +274,9 @@ func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence
   FillSequence.Steps(
     read: { smixReadFocusedField(app) },
     look: { tapped in await smixLookForFocus(app, tapped) },
-    sendDeletes: { count in
-      let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: count)
-      try await DaemonKeyboard.shared.sendString(deletes, typingFrequency: 200)
+    sendDeletes: { count, way in
+      let key = way == .forward ? XCUIKeyboardKey.forwardDelete : XCUIKeyboardKey.delete
+      try await DaemonKeyboard.shared.sendString(String(repeating: key.rawValue, count: count), typingFrequency: 200)
     },
     sendText: { text in
       try await DaemonKeyboard.shared.sendString(text, typingFrequency: typingFrequency)

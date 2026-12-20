@@ -30,6 +30,8 @@ extension FillSequence {
     public var firstForm: FirstForm?
     public var clearResult: ClearResult?
     public var clearReads: [ClearRead] = []
+    /// the second clear sent a forward run after its backward one
+    public var forwardSent = false
     public var focusJudged: String?
     /// why the last look could not be made; nil when it was
     public var lookNotMade: FocusInTarget.LookNotMade?

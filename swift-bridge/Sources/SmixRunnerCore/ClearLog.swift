@@ -61,7 +61,8 @@ extension FillSequence {
     }
     return reads + [
       "smix-runner: fill-clear-end req=\(request) route=\(route.word) reads=\(a.clearReads.count) "
-        + "clears=\(clears) first=\(first.rawValue) result=\(result.rawValue)"
+        + "clears=\(clears) first=\(first.rawValue) result=\(result.rawValue) "
+        + "forward=\(a.forwardSent)"
     ]
   }
 }

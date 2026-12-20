@@ -1173,6 +1173,26 @@ A typing step takes no `optional:` key. In 27 a mismatch in a
 `runFlow` or `repeat` with `optional: true` skips that block on
 both platforms and the block's result records what the field read.
 
+### An iOS fill or clear empties a field with the caret inside its text
+
+A tap on a long iOS field puts the caret where the tap lands, often inside the
+text. Backward delete keys take only the text before the caret. 26.16.0 read
+the field's length (or used the length it had counted from earlier fills),
+sent that many backward delete keys plus four, and typed without reading the
+field back: on such a field the text after the caret stayed, the new text was
+typed in front of it, and `fill` answered `ok: true`; `clear` left the same
+text and answered `ok: true` too. Earlier 27.0 builds read the field after the
+clear and failed the step with `field_not_empty`, with the text before the
+caret already deleted and nothing typed.
+
+In 27.0 the runner reads the field again after the first clear. When it is
+still the field that was cleared and still holds the focus, still holds text
+half a second later, and is shorter than before the clear, the second clear
+sends backward and then forward delete keys, as many of each as the field
+still holds plus four, and the field ends empty. A field the first clear
+empties gets the same keys as in 26. A field the first clear did not shorten
+is cleared once more with backward delete keys only.
+
 ### Rust and binding calls return readings
 
 `App::fill` returns `TypedRead`, and `App::fill_with` takes a

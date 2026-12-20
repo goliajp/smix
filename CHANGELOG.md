@@ -2187,6 +2187,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
   touches at the place of the tap, and the rest only when those leave the
   answer open. On Android 14 and later the nodes are read fresh after one
   clear of the cache.
+- **An iOS fill or clear empties a field whose caret the tap put inside its
+  text.** The runner clears a field with backward delete keys, which take only
+  the text before the caret, and a tap on a long field leaves the caret where
+  it lands. The text after the caret stayed: earlier 27.0 builds then refused
+  the fill or clear with `field_not_empty` after the text before the caret was
+  already deleted. When the field still holds text half a second after the
+  first clear and reads shorter than before it, the second clear now sends
+  forward delete keys after its backward ones, as many of each as the field
+  still holds plus four, and only while the focus is still in the field that
+  was cleared. 26.16.0 read the field's length once (or used the length it
+  had counted from earlier fills), sent that many backward delete keys plus
+  four, and typed without reading the field back: on such a field the text
+  after the caret stayed, the new text was typed in front of it, and the fill
+  answered `ok: true`; a clear left the same text and answered `ok: true` too.
 - **A declared secret is masked where it is an element's identifier too.** A
   field whose identifier mirrors what it holds put the secret in the
   `visibleElements` of a failure, and in what a refused or forced fill says
