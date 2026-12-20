@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 E2E = os.path.join(HERE, "v27.0-c11-what-a-command-says-is-read-back-e2e.sh")
 KEYS = os.path.join(HERE, "hardware-keys-follow-the-setting-e2e.sh")
-CYCLE = os.path.join(ROOT, "crates/smix-cli/src/cmd/host_read_back/runner.rs")
+CYCLE = os.path.join(ROOT, "crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs")
 CHANGES = os.path.join(ROOT, "crates/smix-cli/src/outcome/changes.rs")
 
 # a stand-in for `ask`: the next answer written for the tag, and its exit code
@@ -158,26 +158,31 @@ def cycled() -> int:
     not_obtained = [
         ("the service is not back and its process still runs", said("unread", (41, 1), (41, None), back, False), "FAIL"),
         ("whether the process still runs was not read", said("unread", (41, 1), (41, None), probed, False), "FAIL"),
-        ("the ledger was not read before the cycle", said("unread", (41, None), (41, None), ledger), "PASS"),
-        ("the runner does not say its start", said("unread", (41, None), (41, None), old), "PASS"),
+        ("the ledger was not read before the cycle", said("unread", (41, None), (41, None), ledger), "FAIL"),
+        ("the runner does not say its start", said("unread", (41, None), (41, None), old), "FAIL"),
     ]
     for kind, first, two in not_obtained:
         got = drive("ios_runner_cycle", {tag: (0, first), hard: again})
         held(f"cycle, {kind}", got, {tag: "FAIL", fields: two, hard: "PASS"})
         assert f"not obtained ({kind})" in got[tag], got[tag]
+    no_start = "not obtained (the runner does not say its start)"
+    assert no_start in got[fields], got[fields]
     cases = [
         ("another start", 0, said("matched", (41, 1), (41, 2)), "PASS", "PASS"),
-        ("another process", 0, said("matched", (40, None), (41, None)), "PASS", "PASS"),
+        ("another process", 0, said("matched", (40, 1), (41, 2)), "PASS", "PASS"),
+        ("another process saying no start", 0, said("matched", (40, None), (41, None)), "PASS", "FAIL"),
         ("the same start", 1, said("differs", (41, 1), (41, 1)), "FAIL", "FAIL"),
         ("the same start, exit 0", 0, {**said("differs", (41, 1), (41, 1)), "ok": True}, "FAIL", "FAIL"),
         ("matched with nothing changed", 0, said("matched", (41, 1), (41, 1)), "FAIL", "PASS"),
         ("unread where the start was said", 0, said("unread", (41, 1), (41, 2), old), "FAIL", "FAIL"),
-        ("unread for another reason", 0, said("unread", (41, None), (41, None), "cut short"), "FAIL", "PASS"),
+        ("unread for another reason", 0, said("unread", (41, 1), (41, 1), "cut short"), "FAIL", "FAIL"),
     ]
     for what, rc, first, one, two in cases:
         got = drive("ios_runner_cycle", {tag: (rc, first), hard: again})
         held(f"cycle, {what}", got, {tag: one, fields: two, hard: "PASS"})
     assert "not obtained" not in got[tag], got[tag]
+    got = drive("ios_runner_cycle", {tag: (0, said("matched", (40, None), (41, None))), hard: again})
+    assert no_start in got[fields], got[fields]
     soft = (0, cases[0][2])
     lost = copy.deepcopy(again[1])
     lost["readOutcome"] = "unread"
@@ -238,7 +243,7 @@ def returned() -> int:
 
 def main() -> int:
     ran = [never_read(), reconciled(), cycled(), placeholders(), turned(), returned()]
-    assert ran == [5, 13, 12, 9, 6, 4], ran
+    assert ran == [5, 13, 13, 9, 6, 4], ran
     print(f"read-back-outcomes.test: ok ({sum(ran)} answers)")
     return 0
 

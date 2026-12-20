@@ -252,8 +252,13 @@ ios_runner_cycle() {
   else
     flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is not matched with another start or process, nor an unread of a kind named :: $(said IOS-RUNNER-CYCLE)"
   fi
-  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers, and readOutcome is matched or, where it says no start, unread" \
-    'r["after"]["port"] == int(a) and r["after"]["answers"] is True and r["readOutcome"] in (("matched",) if r["after"]["startedAtMs"] else ("matched", "unread"))' "$IOS_PORT"
+  # a runner of this smix says its start; one that does not is a fault of the runner or of this check
+  if is IOS-RUNNER-CYCLE 'r["after"]["startedAtMs"] is None'; then
+    flunk IOS-RUNNER-CYCLE-FIELDS "not obtained (the runner does not say its start) :: $(said IOS-RUNNER-CYCLE)"
+  else
+    holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port, answers and says its start, and readOutcome is matched" \
+      'r["after"]["port"] == int(a) and r["after"]["answers"] is True and r["readOutcome"] == "matched"' "$IOS_PORT"
+  fi
   witness IOS-RUNNER-CYCLE-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
   # with no runner answering there is no process to bounce in place: the cycle starts another, and reads it as another
   pid="$(field IOS-RUNNER-CYCLE 'r["after"]["pid"]')"
