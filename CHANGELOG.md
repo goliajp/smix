@@ -1868,6 +1868,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **smix-probe says the window each root is drawn in.** Each root of
+  `/probe/tree` carries `windowFrame`, `[left, top, right, bottom]`: the
+  frame of its window at rest, the window's origin and its root View's
+  size, read once per window. Every root of one window, one row of a list
+  or a Compose view below an app bar, carries the same frame. The key is
+  optional: a host reads a probe without it as before, and an older host
+  ignores it. `smix tree --json` shows it on those roots as `windowFrame`
+  (`{x, y, w, h}`), and `smix_screen::A11yNode` has the field
+  `window_frame`; a struct literal adds it.
 - **`smix runner supervise --device <device>`** watches the runner that
   device's own ledger records, whatever else is recorded on its port. A
   `--runner-port` beside it has to be that runner's. `smix_capsule` has
@@ -2196,7 +2205,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tap is written, not refused after 6 s.** The runner notes the field under
   the point of a fill's tap before the touch, and takes the focused field for
   the one tapped when it is that field, still reading as it did and, in a list
-  of Views, at the same row and column, wherever it has moved. A form whose
+  of Views, at the same row and column, wherever it has moved. The tap
+  sends the frame of the field's window with the field's box, so a field in
+  a window still sliding in is noted where it stands in its window; for a
+  field read through smix-probe that is the `windowFrame` of the field's
+  root, and an app built with an older probe has its field compared on the
+  screen. A form whose
   fields scroll above the keyboard was filled when the runner looked before
   the scroll and refused when it looked after it. A frame, a caption or an icon
   whose tap makes the app focus a field away from the place of the tap is

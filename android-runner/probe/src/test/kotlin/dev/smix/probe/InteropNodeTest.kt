@@ -223,7 +223,7 @@ class InteropNodeTest {
     }
 
     @Test
-    fun `the wire has twenty-two fields`() {
+    fun `the wire has twenty-three fields`() {
         // A count, not "more than none". Sixteen is a fact about what the
         // host reads off this wire today; a field added or removed here
         // changes what every downstream reader sees, so it should cost one
@@ -243,7 +243,9 @@ class InteropNodeTest {
         // which tab is the selected one, and the probe said false for all.
         // Twenty-two since `virtual`: elements a View draws itself overlap as
         // rectangles, and only the View knows which one a touch was on.
-        assertEquals(22, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
+        // Twenty-three since `windowFrame`: a root can be one row of a list,
+        // and the host measures a field from the window the root is in.
+        assertEquals(23, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
     }
 }
 

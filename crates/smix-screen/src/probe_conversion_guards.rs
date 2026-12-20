@@ -77,3 +77,25 @@ fn a_payload_with_something_in_it_converts() {
                "enabled":true,"actions":[],"children":[]}]}]"#;
     assert!(probe_tree_to_a11y(real).is_some());
 }
+
+#[test]
+fn a_roots_window_frame_is_read_and_its_absence_kept() {
+    // a Compose root below an app bar, in a window at rest at the left edge
+    let payload = r#"{"screen":[1080,2400],"roots":[{"id":1,
+            "bounds":[0,132,1080,2337],"windowFrame":[0,0,1080,2400],
+            "visible":true,"enabled":true,"children":[
+              {"id":2,"testTag":"a","bounds":[0,1741,1080,1859],
+               "visible":true,"enabled":true,"children":[]}]}]}"#;
+    let root = probe_tree_to_a11y(payload).expect("a tree");
+    let frame = root.children[0].window_frame.expect("the window's frame");
+    assert_eq!(
+        (frame.x, frame.y, frame.w, frame.h),
+        (0.0, 0.0, 1080.0, 2400.0)
+    );
+    assert_eq!(root.children[0].children[0].window_frame, None);
+    assert_eq!(root.window_frame, None);
+    // a probe older than the field says nothing, and nothing is invented
+    let old = payload.replace(r#""windowFrame":[0,0,1080,2400],"#, "");
+    let root = probe_tree_to_a11y(&old).expect("a tree");
+    assert_eq!(root.children[0].window_frame, None);
+}

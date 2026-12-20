@@ -72,3 +72,12 @@ internal fun windowPlaceOf(v: View): WindowPlace {
     root.getLocationInWindow(inWindow)
     return windowPlace(onScreen[0], onScreen[1], inWindow[0], inWindow[1], root.width, root.height)
 }
+
+/**
+ * Each root with the place of its window, read once per window however many
+ * roots it holds: every row of a list can be a Compose root of one window.
+ */
+internal fun <W, R> placedOncePerWindow(roots: List<Pair<W, R>>, placeOf: (W) -> WindowPlace): List<Triple<W, WindowPlace, R>> {
+    val read = HashMap<W, WindowPlace>()
+    return roots.map { (w, r) -> Triple(w, read.getOrPut(w) { placeOf(w) }, r) }
+}

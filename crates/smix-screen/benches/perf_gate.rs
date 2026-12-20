@@ -23,6 +23,7 @@ fn mk(raw_type: &str, label: &str, bounds: Rect) -> A11yNode {
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: raw_type.into(),
         element_type_raw: 1,
         role: None,

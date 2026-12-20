@@ -44,7 +44,7 @@
 //!         label: Some(label.into()),
 //!         title: None, placeholder_value: None, value: None, text: None,
 //!         bounds, enabled: true, selected: false, checked: None, has_focus: false,
-//!         visible: true, hittable: None, window: None, unreadable_windows: None, unreadable_application_windows: None, children: vec![],
+//!         visible: true, hittable: None, window: None, unreadable_windows: None, unreadable_application_windows: None, window_frame: None, children: vec![],
 //!     }
 //! }
 //!

@@ -114,6 +114,39 @@ class FieldNoteTest {
     }
 
     @Test
+    fun a_window_frame_from_the_probe_finds_the_windows_root() {
+        // the probe's frame of the activity's window, at rest at the left edge
+        val probe = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(0, 0, 1080, 2400))
+        // a Compose root below an app bar of 132: the node the size of the
+        // window's frame is the decor, not the Compose view
+        fun decor(dx: Int, fieldTop: Int) = u(
+            "decor", box(dx, 0, dx + 1080, 2400), false,
+            u("compose", box(dx, 132, dx + 1080, 2337), false, u("field", box(dx, fieldTop, dx + 1080, fieldTop + 118), true)),
+        )
+        assertEquals("field", (note(decor(184, 1741), probe) as FieldNote.Noted.Kept).field.ref)
+        assertEquals("field", (note(decor(0, 1741), probe) as FieldNote.Noted.Kept).field.ref)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(decor(184, 1609), probe))
+        // a dialog's window with an origin of its own: its frame is its root's size
+        val dialogFrame = FieldNote.Asked(intArrayOf(40, 1741, 1040, 1859), intArrayOf(40, 900, 1040, 1900))
+        fun dialog(fieldTop: Int) = u(
+            "dialog", box(40, 900, 1040, 1900), false, u("field", box(40, fieldTop, 1040, fieldTop + 118), true),
+        )
+        assertEquals("field", (note(dialog(1741), dialogFrame) as FieldNote.Noted.Kept).field.ref)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(dialog(1641), dialogFrame))
+    }
+
+    @Test
+    fun a_row_scrolled_under_the_point_is_not_kept_with_the_windows_frame() {
+        // every row's probe root carries the same window frame, so the root
+        // here is the window, and a different row under the point is elsewhere in it
+        fun row(name: String, top: Int) = u(name, box(0, top, 1080, top + 400), false, u("field$name", box(0, top + 141, 1080, top + 259), true))
+        fun list(row: Under<String>) = u("decor", box(0, 0, 1080, 2400), false, u("list", box(0, 183, 1080, 2337), false, row))
+        val probe = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(0, 0, 1080, 2400))
+        assertEquals("fieldA", (note(list(row("A", 1600)), probe) as FieldNote.Noted.Kept).field.ref)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(list(row("B", 1550)), probe))
+    }
+
+    @Test
     fun an_empty_note_says_why() {
         assertEquals(FieldNote.Noted.Empty(FieldNote.Why.NO_WINDOW), note(null))
         assertEquals(FieldNote.Noted.Empty(FieldNote.Why.NO_FIELD), note(u("decor", box(0, 0, 1080, 2400), false)))

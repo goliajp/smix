@@ -15,6 +15,7 @@ fn node(label: &str, text: &str, x: f64, visible: bool, children: Vec<A11yNode>)
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "android.view.View".into(),
         element_type_raw: 0,
         role: None,

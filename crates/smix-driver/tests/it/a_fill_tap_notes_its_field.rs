@@ -75,7 +75,8 @@ async fn the_tap_notes_the_field_a_wrapper_holds_and_both_requests_send_its_numb
 
 /// The box goes with the root of the window it was read in, so the runner
 /// can compare the two relative to their roots; a tree with no window above
-/// the field, or a field read through the probe, sends no root.
+/// the field, or a field read through a probe that does not say its root's
+/// window, sends no root.
 #[tokio::test]
 async fn the_tap_sends_the_root_of_the_window_the_field_is_in() {
     let field = input("two", "", "Pears", [40.0, 600.0, 320.0, 40.0]);
@@ -102,8 +103,8 @@ async fn the_tap_sends_the_root_of_the_window_the_field_is_in() {
         json!([0.0, 0.125, 1.0, 0.875]),
         "{requests:?}"
     );
-    // a field read through the probe, whose roots may be rows of a list:
-    // no root
+    // a field read through a probe too old to say its root's window: no
+    // root
     let field = input("two", "", "Pears", [40.0, 600.0, 320.0, 40.0]);
     let row = element(
         "ComposeView",
@@ -147,6 +148,57 @@ async fn the_tap_sends_the_root_of_the_window_the_field_is_in() {
     assert_eq!(
         bodies(&requests, TAP)[0].get("noteRoot"),
         None,
+        "{requests:?}"
+    );
+}
+
+/// A field read through the probe goes with the frame of the window its
+/// root is drawn in, normalized like the box; not with the root's own box.
+#[tokio::test]
+async fn a_field_read_through_the_probe_sends_its_windows_frame() {
+    let field = input("two", "", "Pears", [40.0, 600.0, 320.0, 40.0]);
+    let mut root = element(
+        "ComposeView",
+        "",
+        "",
+        [40.0, 500.0, 320.0, 200.0],
+        vec![field],
+    );
+    // a dialog's window, with an origin of its own
+    root.window_frame = Some(smix_screen::Rect {
+        x: 40.0,
+        y: 200.0,
+        w: 320.0,
+        h: 400.0,
+    });
+    let probe = element(
+        "SemanticsRoots",
+        "",
+        "",
+        [0.0, 0.0, 400.0, 800.0],
+        vec![root],
+    );
+    let screen = element(
+        "android.view.WindowRoot",
+        "",
+        "",
+        [0.0, 0.0, 400.0, 800.0],
+        vec![probe],
+    );
+    let (r, _) = runner_of(Scene::still(Platform::Android, vec![screen], "two").noting());
+    fill(Platform::Android, &r, &label("Pears"))
+        .await
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    let requests = asked(&r);
+    let taps = bodies(&requests, TAP);
+    assert_eq!(
+        taps[0]["noteField"],
+        json!([0.1, 0.75, 0.8, 0.05]),
+        "{requests:?}"
+    );
+    assert_eq!(
+        taps[0]["noteRoot"],
+        json!([0.1, 0.25, 0.8, 0.5]),
         "{requests:?}"
     );
 }

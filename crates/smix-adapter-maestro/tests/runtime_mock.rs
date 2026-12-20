@@ -1073,6 +1073,7 @@ impl AppLike for MockApp {
                 window: None,
                 unreadable_windows: None,
                 unreadable_application_windows: None,
+                window_frame: None,
                 raw_type: if id.is_some() {
                     "textField".into()
                 } else {

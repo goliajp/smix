@@ -1673,6 +1673,7 @@ centre of the visible part of a clipped tree element is used.
 gone. `AppLike` has the provided methods `look` and `absent`. New fields,
 each `None` where there is nothing to say:
 `smix_screen::A11yNode::unreadable_application_windows`,
+`smix_screen::A11yNode::window_frame`,
 `ScreenFacts::application_windows`, `ScreenDescription::unread`,
 `ExpectationFailure::unread_looks`. A struct literal of any of them adds
 the field. `smix_error::FailureCode::ScreenNotRead` is a new variant; a

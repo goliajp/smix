@@ -14,6 +14,7 @@ fn node(id: &str) -> A11yNode {
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "button".into(),
         element_type_raw: 9,
         role: None,

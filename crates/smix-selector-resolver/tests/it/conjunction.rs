@@ -21,6 +21,7 @@ fn node(id: &str, label: &str) -> A11yNode {
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "staticText".into(),
         element_type_raw: 48,
         role: None,

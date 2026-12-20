@@ -40,6 +40,7 @@ fn mk(p: NodePartial) -> A11yNode {
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: p.raw_type.unwrap_or_else(|| "other".into()),
         element_type_raw: 1,
         role: p.role,

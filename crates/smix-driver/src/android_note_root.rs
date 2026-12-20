@@ -20,20 +20,21 @@ const SCREEN: &str = "android.view.WindowRoot";
 /// The node the probe's roots hang from.
 const PROBE_ROOTS: &str = "SemanticsRoots";
 
-/// The root of the window `named` is in: the node right below the screen
-/// on the way from `tree` down to it. `None` when `named` is not under
-/// `tree`, when no such node stands above it, or when the way passes the
-/// probe's roots.
+/// The frame of the window `named` is in, in the read `tree` is: for the
+/// accessibility reader the node right below the screen on the way down
+/// to `named`, for the probe the window frame its root carries. `None`
+/// when `named` is not under `tree`, when no window node stands above it,
+/// or when the probe's root does not say its window.
 ///
 /// The probe lists one root per Compose view and per window without one,
-/// and does not say which window a Compose view is in or whether it fills
-/// it: a root the size of the screen can still be one page of a pager.
-/// So a field read through the probe has no root, and the runner compares
-/// it on the screen.
+/// and a root can be one row of a list or one page of a pager. Its own
+/// bounds are never used: only the frame of the window it is drawn in,
+/// which every root of that window carries alike. A probe too old to send
+/// it leaves the field compared on the screen.
 pub(crate) fn window_root(tree: &A11yNode, named: &A11yNode) -> Option<Rect> {
     let path = path_to(tree, named)?;
-    if path.iter().any(|n| n.raw_type == PROBE_ROOTS) {
-        return None;
+    if let Some(roots) = path.iter().position(|n| n.raw_type == PROBE_ROOTS) {
+        return path.get(roots + 1)?.window_frame;
     }
     let below = path.iter().rposition(|n| n.raw_type == SCREEN)?;
     let root = path.get(below + 1)?;
@@ -95,10 +96,124 @@ mod tests {
         assert_eq!(window_root(&tree, named), Some(tree.children[1].bounds));
     }
 
+    fn framed(mut root: A11yNode, [x, y, w, h]: [f64; 4]) -> A11yNode {
+        root.window_frame = Some(Rect { x, y, w, h });
+        root
+    }
+
+    fn whole_window() -> Rect {
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1080.0,
+            h: 2400.0,
+        }
+    }
+
     #[test]
-    fn a_field_read_through_the_probe_has_no_root() {
-        // one Compose root per row of a list: each row's root has the
-        // size of every other's, and is not the window's
+    fn a_field_read_through_the_probe_has_its_windows_frame() {
+        // the device's numbers: the field at the left edge in the host's
+        // read, while the runner's chain stood 184 px right as the activity
+        // slid in; the probe reads the window at rest
+        let root = framed(
+            node(
+                "androidx.compose.ui.platform.AndroidComposeView",
+                [0.0, 0.0, 1080.0, 2400.0],
+                vec![node(
+                    "android.widget.EditText",
+                    [0.0, 1741.0, 1080.0, 118.0],
+                    vec![],
+                )],
+            ),
+            [0.0, 0.0, 1080.0, 2400.0],
+        );
+        let tree = node(PROBE_ROOTS, [0.0, 0.0, 1080.0, 2400.0], vec![root]);
+        let named = &tree.children[0].children[0];
+        assert_eq!(window_root(&tree, named), Some(whole_window()));
+        // the probe's tree put under the screen beside the other windows
+        let screen = node(SCREEN, [0.0, 0.0, 1080.0, 2400.0], vec![tree.clone()]);
+        let named = &screen.children[0].children[0].children[0];
+        assert_eq!(window_root(&screen, named), Some(whole_window()));
+    }
+
+    #[test]
+    fn a_dialogs_root_has_its_windows_origin() {
+        let dialog = framed(
+            node(
+                "com.android.internal.policy.DecorView",
+                [40.0, 900.0, 1000.0, 1000.0],
+                vec![field(1200.0)],
+            ),
+            [40.0, 900.0, 1000.0, 1000.0],
+        );
+        let tree = node(
+            PROBE_ROOTS,
+            [0.0, 0.0, 1080.0, 2400.0],
+            vec![
+                framed(
+                    node("ComposeView", [0.0, 0.0, 1080.0, 2400.0], vec![]),
+                    [0.0, 0.0, 1080.0, 2400.0],
+                ),
+                dialog,
+            ],
+        );
+        let named = &tree.children[1].children[0];
+        assert_eq!(
+            window_root(&tree, named),
+            Some(Rect {
+                x: 40.0,
+                y: 900.0,
+                w: 1000.0,
+                h: 1000.0
+            })
+        );
+    }
+
+    #[test]
+    fn a_compose_root_below_an_app_bar_has_the_windows_frame_not_its_own() {
+        let root = framed(
+            node(
+                "ComposeView",
+                [0.0, 132.0, 1080.0, 2205.0],
+                vec![field(1741.0)],
+            ),
+            [0.0, 0.0, 1080.0, 2400.0],
+        );
+        let tree = node(PROBE_ROOTS, [0.0, 0.0, 1080.0, 2400.0], vec![root]);
+        let named = &tree.children[0].children[0];
+        assert_eq!(window_root(&tree, named), Some(whole_window()));
+    }
+
+    #[test]
+    fn every_row_of_a_list_has_the_same_windows_frame() {
+        // one Compose root per row of a list: each carries the window's
+        // frame, never its own box, so the runner measures from the window
+        // and a different row under the point lies elsewhere in it
+        let row = |top: f64| {
+            framed(
+                node(
+                    "ComposeView",
+                    [0.0, top, 1080.0, 400.0],
+                    vec![field(top + 141.0)],
+                ),
+                [0.0, 0.0, 1080.0, 2400.0],
+            )
+        };
+        let tree = node(
+            PROBE_ROOTS,
+            [0.0, 0.0, 1080.0, 2400.0],
+            vec![row(1200.0), row(1600.0)],
+        );
+        for r in &tree.children {
+            assert_eq!(window_root(&tree, &r.children[0]), Some(whole_window()));
+        }
+        assert_eq!(tree.children.len(), 2);
+    }
+
+    #[test]
+    fn a_field_read_through_an_older_probe_has_no_root() {
+        // a probe that does not say its roots' window: no root, whatever
+        // the size of the root
         let row = |top: f64| {
             node(
                 "ComposeView",
@@ -114,19 +229,7 @@ mod tests {
         let tree = node(SCREEN, [0.0, 0.0, 1080.0, 2400.0], vec![app]);
         let named = &tree.children[0].children[1].children[0];
         assert_eq!(window_root(&tree, named), None);
-        // a root the size of the screen: still not known to be a window's
         let whole = node(
-            PROBE_ROOTS,
-            [0.0, 0.0, 1080.0, 2400.0],
-            vec![node(
-                "ComposeView",
-                [0.0, 0.0, 1080.0, 2400.0],
-                vec![field(1741.0)],
-            )],
-        );
-        assert_eq!(window_root(&whole, &whole.children[0].children[0]), None);
-        // a window without Compose, walked as views by the probe
-        let views = node(
             PROBE_ROOTS,
             [0.0, 0.0, 1080.0, 2400.0],
             vec![node(
@@ -135,7 +238,7 @@ mod tests {
                 vec![field(1741.0)],
             )],
         );
-        assert_eq!(window_root(&views, &views.children[0].children[0]), None);
+        assert_eq!(window_root(&whole, &whole.children[0].children[0]), None);
     }
 
     #[test]

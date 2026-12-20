@@ -283,7 +283,9 @@ object SemanticsProbe {
             parentOf = { w -> parentWindow(w as View, windows) },
         )
         return Occlusion.prune(
-            stacked.map { (window, root) -> opaqueFace(window) to root.copy(modal = takesEveryTouch(window)) },
+            placedOncePerWindow(stacked, ::windowPlaceOf).map { (window, place, root) ->
+                opaqueFace(window, place) to root.copy(modal = takesEveryTouch(window), window = place.window)
+            },
         ).toWireJson()
     }
 
@@ -309,9 +311,9 @@ object SemanticsProbe {
      * Not the root's rectangle alone: under a pan the root is drawn partly
      * above its window, and nothing is painted there.
      */
-    private fun opaqueFace(window: View): Bounds? {
+    private fun opaqueFace(window: View, place: WindowPlace): Bounds? {
         if (!window.isOpaque) return null
-        return windowPlaceOf(window).rootFace()
+        return place.rootFace()
     }
 
     /** The signal that was tried first, kept so its verdict can be re-checked. */

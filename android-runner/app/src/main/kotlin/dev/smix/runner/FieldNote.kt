@@ -61,10 +61,11 @@ object FieldNote {
      * What the host asked the note to hold, in pixels `[left, top, right,
      * bottom]`: the field's [box], and [root], the frame of the root of the
      * window the field lay in, from the same read; null from a host that
-     * sends none. The host sends it only for a field read from the
-     * accessibility tree, whose window roots are whole windows: a root of
-     * part of a window, one row of a list, would match the same-sized root
-     * of whichever row lies under the point.
+     * sends none. It is always a whole window: the window root of the
+     * accessibility tree, or the window frame the probe puts on each of its
+     * roots, never a probe root's own box. A root of part of a window, one
+     * row of a list, would match the same-sized root of whichever row lies
+     * under the point.
      */
     class Asked(val box: IntArray, val root: IntArray?)
 

@@ -21,6 +21,7 @@ fn a_tree() -> A11yNode {
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "application".into(),
         element_type_raw: 1,
         role: None,

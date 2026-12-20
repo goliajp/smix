@@ -99,6 +99,8 @@ Node fields of note:
 - `role` — curated semantic role. Android emits it directly (derived from class name); iOS consumers derive it client-side from `rawType`.
 - `window` (Android, on each child of the root) — whose window the subtree is: `{ kind, package?, focused, layer, touchable, touchableRects }`, `kind` one of `application` / `inputMethod` / `system` / `other`. `layer` is the window's place in the stack, higher drawn over lower; the children are not listed in screen order. `touchable` (`{x, y, w, h}`, screen pixels) is where the window takes touches, which is not its bounds: the keyboard's window spans the screen below the status bar and takes touches only on the keys. `touchable` is the one rectangle around that area; `touchableRects` lists each rectangle of it, because the area can be in pieces — the keyboard in handwriting mode takes touches on a toolbar beside the field and on a strip at the bottom, and a touch between them goes to the app. A host reads `touchableRects` when it is there and `touchable` from a runner that sends only that. A host aims a touch at the part of an element that no higher window takes touches over — an app drawn edge to edge has content under the status bar, and a touch there goes to the bar.
 
+- `windowFrame` (Android, 27+, on each root of the semantics probe's tree) — the frame of the window the root is drawn in, at rest, in the units of `bounds`: the window's origin and its root View's size. A root can be one Compose view among several in a window, one row of a list or a view below an app bar; every root of one window carries the same frame. The probe sends it as `[left, top, right, bottom]` beside `modal` on each root of `/probe/tree`, and `smix tree --json` shows it as `{x, y, w, h}`. An older probe sends none, and the host then carries none.
+
 Response headers (metadata only — body shape unchanged; all additive):
 
 | Header | Since | Meaning |
@@ -682,10 +684,12 @@ other, none, or one whose bounds are outside that box, it notes no field,
 and the `/clear-text` and `/input-text` that follow wait for the focus as
 without a note. `noteRoot: [nx, ny, nw, nh]` goes with it when the field was read from the
 accessibility tree: the box of the window node the field lay in, the node
-right below the screen root, from the same tree read. A field read through
-the semantics probe has none: the probe's roots include its Compose views,
-which can be single rows of a list, and it does not say which window each is
-in. With it, the node and the box are compared relative to their roots: the runner's root is the
+right below the screen root, from the same tree read. For a field read
+through the semantics probe it is the `windowFrame` the probe gives the
+root the field lay in, never that root's own `bounds`: the probe's roots
+include its Compose views, which can be single rows of a list or sit below
+an app bar, and every root of one window carries that window's frame. A
+field read through a probe that gives no `windowFrame` has none. With it, the node and the box are compared relative to their roots: the runner's root is the
 outermost node over the node, in its own read, with the size of
 `noteRoot` (within one device-independent point), and with none of that
 size it notes no field. A window still sliding in, whose every frame the

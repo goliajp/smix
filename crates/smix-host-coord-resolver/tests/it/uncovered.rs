@@ -15,6 +15,7 @@ pub(super) fn node(raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: raw.into(),
         element_type_raw: 0,
         role: None,

@@ -67,6 +67,7 @@ fn node_with(id: Option<&str>, label: Option<&str>, text: Option<&str>) -> smix_
         window: None,
         unreadable_windows: None,
         unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "other".into(),
         element_type_raw: 1,
         role: None,
