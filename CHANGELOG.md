@@ -1509,7 +1509,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `capsule down` the capsule's record and its runner's port, `record
     start` and `record stop` the ledger's recording row (`record stop`
     also the recorder's process: `pid`, `running`), the `lease` commands
-    the scope's file or the ledger they wrote, `down` the ledgers a second
+    the scope's file or the ledger they wrote (`lease reconcile` is
+    verified over a free ledger and over one that keeps a runner left
+    serving for the next command, and then lists each row it left in
+    `kept`: `device`, `kind`, `pid`, `port`, `startedAtMs`, `why`), `down` the ledgers a second
     sweep would settle (`held` lists the devices left to a live holder),
     `cleanup` what a second cleanup would close. `migrate`, `annotate` and
     the `authoring` commands that write a file say `verified: false` and
