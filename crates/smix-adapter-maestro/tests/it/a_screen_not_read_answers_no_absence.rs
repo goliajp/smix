@@ -1,7 +1,7 @@
-//! A flow's checks that something is not on screen answer only about a
+//! A flow's checks whether something is on screen answer only about a
 //! screen that held the app. On a screen without it a condition looks
 //! again for three seconds and fails the step; a watch does not count the
-//! look; nothing passes.
+//! look; nothing passes and no branch is skipped.
 
 use crate::silent_app::SilentMockApp;
 use smix_adapter_maestro::{Adapter, RunError, RunStepReport, parse_flow_file};
@@ -155,4 +155,115 @@ async fn a_watch_whose_every_look_was_unread_knows_nothing() {
         "- stays:\n    notVisible: { id: banner }\n    during:\n      - tapOn:\n          id: go\n",
     )
     .await;
+}
+
+fn looks_at(app: &SilentMockApp, said: &str) -> usize {
+    app.calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.ends_with(said))
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_when_visible_on_a_screen_not_read_is_no_skipped_branch() {
+    let app = unread_banner();
+    let began = tokio::time::Instant::now();
+    let said = fails_not_read(
+        &app,
+        "- runFlow:\n    when:\n      visible:\n        id: banner\n    commands:\n      - tapOn:\n          id: go\n",
+    )
+    .await;
+    assert!(said.contains("no application window"), "{said}");
+    assert!(began.elapsed() >= std::time::Duration::from_secs(3));
+    assert!(!tapped(&app), "a branch was taken");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repeat_while_visible_on_a_screen_not_read_neither_loops_nor_ends() {
+    let app = unread_banner();
+    fails_not_read(
+        &app,
+        "- repeat:\n    while:\n      visible:\n        id: banner\n    commands:\n      - tapOn:\n          id: go\n",
+    )
+    .await;
+    assert!(!tapped(&app), "the loop ran");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_visible_chain_whose_tree_layer_is_unread_and_none_seen_is_no_answer() {
+    let app = unread_banner();
+    fails_not_read(
+        &app,
+        "- runFlow:\n    when:\n      visible:\n        fallback:\n          - id: banner\n          - id: elsewhere\n    commands:\n      - tapOn:\n          id: go\n",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_when_visible_on_a_read_screen_answers_at_the_first_look() {
+    let flow_text = "- runFlow:\n    when:\n      visible:\n        id: banner\n    commands:\n      - tapOn:\n          id: go\n";
+    let shown = SilentMockApp {
+        on_screen: vec![BANNER.into()],
+        ..SilentMockApp::default()
+    };
+    let began = tokio::time::Instant::now();
+    let report = Adapter::new(&shown, base())
+        .run(&flow(flow_text))
+        .await
+        .expect("a read screen answers");
+    assert!(matches!(report.steps[0], RunStepReport::Ok), "{report:?}");
+    assert_eq!(looks_at(&shown, BANNER), 1);
+    assert_eq!(began.elapsed(), std::time::Duration::ZERO);
+    let gone = SilentMockApp::default();
+    let report = Adapter::new(&gone, base())
+        .run(&flow(flow_text))
+        .await
+        .expect("a read screen answers");
+    assert!(matches!(report.steps[0], RunStepReport::Skipped { .. }));
+    assert_eq!(looks_at(&gone, BANNER), 1);
+}
+
+#[tokio::test]
+async fn a_stays_visible_whose_every_look_was_unread_knows_nothing() {
+    let app = unread_banner();
+    let said = fails_not_read(
+        &app,
+        "- stays:\n    visible: { id: banner }\n    during:\n      - tapOn:\n          id: go\n",
+    )
+    .await;
+    assert!(!said.contains("was not on screen"), "{said}");
+}
+
+#[tokio::test]
+async fn a_stays_shown_whose_every_tree_was_unread_knows_nothing() {
+    let app = SilentMockApp {
+        tree_unread: true,
+        ..SilentMockApp::default()
+    };
+    let said = fails_not_read(
+        &app,
+        "- stays:\n    shown: { id: banner, atLeast: 0.5 }\n    during:\n      - tapOn:\n          id: go\n",
+    )
+    .await;
+    assert!(!said.contains("not on the screen at all"), "{said}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_effect_meant_to_go_on_a_screen_not_read_is_not_known_to_have_gone() {
+    let app = unread_banner();
+    let ran = Adapter::new(&app, base())
+        .run(&flow(
+            "- tapOn:\n    id: go\n    until: { notVisible: { id: banner } }\n    within: 100\n    retries: 0\n",
+        ))
+        .await;
+    match ran {
+        Err(RunError::Sdk(f)) => assert!(
+            f.message.contains("the screen was not read at the end"),
+            "{}",
+            f.message
+        ),
+        other => panic!("an unread screen showed the effect: {other:?}"),
+    }
 }

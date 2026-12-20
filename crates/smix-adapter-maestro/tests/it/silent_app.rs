@@ -24,6 +24,8 @@ pub(crate) struct SilentMockApp {
     pub(crate) stop_not_read: Option<String>,
     /// Looked for, by `describe_selector`, on a screen without the app.
     pub(crate) unread: Vec<String>,
+    /// `tree` answers the status bar alone; it fails by default.
+    pub(crate) tree_unread: bool,
 }
 
 /// The status bar alone: a tree read right after a launch on Android.
@@ -196,6 +198,15 @@ impl AppLike for SilentMockApp {
             application_windows: None,
             unread_looks: 0,
         })
+    }
+    async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        if self.tree_unread {
+            return Ok(status_bar_only());
+        }
+        Err(ExpectationFailure::new(smix_sdk::FailureInit {
+            message: "a stand-in has no tree".into(),
+            ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
+        }))
     }
     async fn launch(&self, _: &str) -> Result<(), ExpectationFailure> {
         Ok(())

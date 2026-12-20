@@ -1,5 +1,5 @@
-//! A condition's `notVisible`: one pass over a selector's layers, judged
-//! only on a screen that was read.
+//! A condition's `visible` and `notVisible`: one pass over a selector's
+//! layers, judged only on a screen that was read.
 
 use smix_driver::absence::{self, Look};
 use smix_sdk::{ExpectationFailure, Selector};
@@ -67,10 +67,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         }
     }
 
-    /// Whether `sel` is absent now, for a `when` / `while` condition: the
-    /// first pass that read the screen answers, and a screen without the
-    /// app is looked at again for up to three seconds, then fails the step
-    /// `SCREEN_NOT_READ` ([`absence::now_with`]).
+    /// Whether `sel` is absent now, for a `when` / `while` condition's
+    /// `visible` and `notVisible`: the first pass that read the screen
+    /// answers, and a screen without the app is looked at again for up to
+    /// three seconds, then fails the step `SCREEN_NOT_READ`
+    /// ([`absence::now_with`]).
     pub(crate) async fn absent_now(&self, sel: &Selector) -> Result<bool, RunError> {
         let sel = self.with_session_locale(&self.desugar_localized_text(sel));
         let (this, sel) = (self, &sel);

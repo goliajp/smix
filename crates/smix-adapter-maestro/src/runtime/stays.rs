@@ -1,9 +1,9 @@
 //! `stays` and `extendedWaitUntil: { shown }`: a condition on one element,
 //! read off the screen again and again.
 //!
-//! One reading is one question to the device: `AppLike::find` for
-//! `visible` and `AppLike::look` for `notVisible`, the same `assertVisible`
-//! and `assertNotVisible` ask, and one tree for `shown`. There is no sleep
+//! One reading is one question to the device: `AppLike::look` for
+//! `visible` and `notVisible`, and one tree for `shown`. A miss on a screen
+//! without the app is no reading. There is no sleep
 //! between the looks of a `stays`: the device's answer is the interval.
 
 use std::time::{Duration, Instant};

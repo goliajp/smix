@@ -16,18 +16,18 @@ fn rect(r: smix_sdk::Rect) -> String {
     format!("{:.0},{:.0} {:.0}×{:.0}", r.x, r.y, r.w, r.h)
 }
 
-pub(super) async fn read_shown<A: AppLike + ?Sized>(
-    app: &A,
-    shown: &Shown,
-) -> Result<Reading, ExpectationFailure> {
-    let tree = app.tree().await?;
-    let Some(node) = smix_selector_resolver::resolve_selector(&tree, &shown.selector) else {
-        return Ok(Reading {
-            holds: false,
-            said: "was not on the screen at all".into(),
-        });
+/// One reading of `shown` on `tree`, or a miss on a screen without the app.
+fn shown_on(tree: &smix_sdk::A11yNode, shown: &Shown) -> Result<Reading, Box<Unread>> {
+    let Some(node) = smix_selector_resolver::resolve_selector(tree, &shown.selector) else {
+        return match Look::missing_from(tree) {
+            Look::Unread(u) => Err(u),
+            _ => Ok(Reading {
+                holds: false,
+                said: "was not on the screen at all".into(),
+            }),
+        };
     };
-    let Some(f) = smix_sdk::shown_fraction(node, &tree) else {
+    let Some(f) = smix_sdk::shown_fraction(node, tree) else {
         return Ok(Reading {
             holds: false,
             said: format!("has a frame with no area ({})", rect(node.bounds)),
@@ -42,16 +42,30 @@ pub(super) async fn read_shown<A: AppLike + ?Sized>(
     })
 }
 
-/// One reading, or a `notVisible` look at a screen without the app.
+pub(super) async fn read_shown<A: AppLike + ?Sized>(
+    app: &A,
+    shown: &Shown,
+) -> Result<Reading, ExpectationFailure> {
+    let tree = app.tree().await?;
+    Ok(shown_on(&tree, shown).unwrap_or_else(|u| Reading {
+        holds: false,
+        said: format!("was not found on a screen without the app ({})", u.windows),
+    }))
+}
+
+/// One reading, or a look at a screen without the app, which is no look.
 pub(super) async fn read<A: AppLike + ?Sized>(
     app: &A,
     condition: &Condition,
 ) -> Result<Result<Reading, Box<Unread>>, ExpectationFailure> {
     match condition {
-        Condition::Visible(s) => Ok(Ok(Reading {
-            holds: app.find(s).await?,
-            said: "was not on screen".into(),
-        })),
+        Condition::Visible(s) => Ok(match app.look(s).await? {
+            Look::Unread(u) => Err(u),
+            look => Ok(Reading {
+                holds: look == Look::Seen,
+                said: "was not on screen".into(),
+            }),
+        }),
         Condition::NotVisible(s) => Ok(match app.look(s).await? {
             Look::Unread(u) => Err(u),
             look => Ok(Reading {
@@ -59,6 +73,6 @@ pub(super) async fn read<A: AppLike + ?Sized>(
                 said: "was on screen".into(),
             }),
         }),
-        Condition::Shown(s) => read_shown(app, s).await.map(Ok),
+        Condition::Shown(s) => Ok(shown_on(&app.tree().await?, s)),
     }
 }
