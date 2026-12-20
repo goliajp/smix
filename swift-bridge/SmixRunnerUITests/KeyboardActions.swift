@@ -277,11 +277,10 @@ func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence
     tap: { p in _ = await smixTapAtCoordinate(
       on: app, nx: p[0], ny: p[1], times: 1, intervalMs: 0, holdMs: TouchTimeline.defaultHoldMs,
       doubleTap: false, aimedAt: nil, entryMs: Date().timeIntervalSince1970 * 1000) },
+    retapLook: { smixRetapLook(app) },
     sendDeletes: { n in try await DaemonKeyboard.shared.sendString(
       String(repeating: XCUIKeyboardKey.delete.rawValue, count: n), typingFrequency: 200) },
-    sendText: { text in
-      try await DaemonKeyboard.shared.sendString(text, typingFrequency: typingFrequency)
-    },
+    sendText: { try await DaemonKeyboard.shared.sendString($0, typingFrequency: typingFrequency) },
     sleep: { seconds in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) },
     now: { ProcessInfo.processInfo.systemUptime })
 }

@@ -2213,7 +2213,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   sends as many backward delete keys as the field still holds plus four. The
   tap goes only while the focus is still in the field that was cleared and
   only inside its frame, and it repeats while each clear leaves the field
-  shorter, until `clearBoundMs` has passed since the first clear. A field the
+  shorter, until `clearBoundMs` has passed since the first clear. The tap
+  goes only where neither the keyboard, the bar above its keys included, nor
+  another window of the app covers that place, read in the same look as the
+  field's frame; a covered place gets no tap, the fill or clear then ends as
+  one whose clear made no progress, and the read's `fill-clear-read` line
+  says `decision=covered`. A field the
   first clear empties gets the same keys as before; a fill or clear that
   tapped no point is cleared once more with backward delete keys only, as
   before. The `fill-clear-end` line of the runner log counts these taps as

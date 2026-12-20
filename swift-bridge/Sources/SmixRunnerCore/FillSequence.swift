@@ -14,6 +14,8 @@ public enum FillSequence {
     public var appFrame: () async -> [Double]
     /// one tap at a point normalised to the app's frame, as `/tap-at-norm-coord` takes it
     public var tap: ([Double]) async -> Void
+    /// one look before a clear taps again, in the space of `appFrame`
+    public var retapLook: () async -> RetapLook
     /// backward delete keys
     public var sendDeletes: (Int) async throws -> Void
     public var sendText: (String) async throws -> Void
@@ -23,6 +25,7 @@ public enum FillSequence {
       read: @escaping () async -> TextLanded.Read,
       look: @escaping (FocusInTarget.Tapped) async -> FocusInTarget.Look,
       appFrame: @escaping () async -> [Double], tap: @escaping ([Double]) async -> Void,
+      retapLook: @escaping () async -> RetapLook,
       sendDeletes: @escaping (Int) async throws -> Void,
       sendText: @escaping (String) async throws -> Void,
       sleep: @escaping (TimeInterval) async -> Void, now: @escaping () -> TimeInterval
@@ -31,6 +34,7 @@ public enum FillSequence {
       self.look = look
       self.appFrame = appFrame
       self.tap = tap
+      self.retapLook = retapLook
       self.sendDeletes = sendDeletes
       self.sendText = sendText
       self.sleep = sleep

@@ -20,6 +20,8 @@ final class FillStandIn {
   var afterCaret = 0
   /// the app's frame
   var appFrame: [Double] = [0, 0, 400, 800]
+  /// the windows drawn over the app's, as the look before a tap again reads them
+  var windows: [FillSequence.RetapLook.Window] = []
   /// the characters after the caret that the nth tap (from 1) leaves
   var tapLeaves: (Int) -> Int = { _ in 0 }
   var deletesFail = false
@@ -44,6 +46,7 @@ final class FillStandIn {
   var looks = 0
   var deleteRuns = 0
   var appFrameReads = 0
+  var retapLooks = 0
   /// when each tap and each delete run came
   var tapTimes: [TimeInterval] = []
   var deleteTimes: [TimeInterval] = []
@@ -121,6 +124,12 @@ final class FillStandIn {
         self.log.append("tap(\(p.map { String(format: "%.2f", $0) }.joined(separator: ",")))")
         self.tapTimes.append(self.t)
         self.afterCaret = min(self.value.count, self.tapLeaves(self.tapTimes.count))
+      },
+      retapLook: {
+        self.retapLooks += 1
+        let focused = self.other == nil ? self.frame : Self.otherRead("").frame
+        let app = FillSequence.RetapLook.Window(frame: self.appFrame, holdsFocus: true)
+        return FillSequence.RetapLook(field: focused, windows: [app] + self.windows)
       },
       sendDeletes: { n in
         self.log.append("deletes(\(n))")

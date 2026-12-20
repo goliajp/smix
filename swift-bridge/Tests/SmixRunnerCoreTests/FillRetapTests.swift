@@ -50,7 +50,7 @@ final class FillRetapTests: XCTestCase {
         let opening = point == nil ? ["read", "deletes(11)", "read"] : ["look", "deletes(11)", "read"]
         XCTAssertEqual(Array(s.log.prefix(3)), opening, row)
         XCTAssertEqual(keys(s), ["deletes(11)"], row)
-        XCTAssertEqual(s.appFrameReads, 0, row)
+        XCTAssertEqual(s.appFrameReads + s.retapLooks, 0, row)
         XCTAssertEqual(a.retaps, 0, row)
         XCTAssertEqual(a.clears, 1, row)
         XCTAssertTrue(end(op, a).hasSuffix("clears=1 first=text result=empty-string retaps=0"), end(op, a))
