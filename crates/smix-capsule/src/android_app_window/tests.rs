@@ -91,25 +91,24 @@ fn an_app_never_listed_is_said_with_the_windows_that_were_once_the_limit_ran_out
 fn another_app_resumed_when_the_time_is_up_is_named() {
     let clock = Paused::at(Instant::now());
     let long = Duration::from_secs(5);
-    let why = await_with(&clock, APP, Duration::ZERO, Duration::ZERO, long, || {
-        Ok(elsewhere())
-    })
-    .unwrap_err();
-    let why = why.why();
+    let two_looks = |read: fn() -> Screen| {
+        await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || Ok(read())).unwrap_err()
+    };
+    let other = two_looks(elsewhere);
+    assert!(matches!(other, NotListed::NotWithin(_)), "{other:?}");
+    let why = other.why();
     assert!(why.contains("com.example.other is resumed"), "{why}");
-    let none = await_with(&clock, APP, Duration::ZERO, Duration::ZERO, long, || {
-        let mut screen = listed();
-        screen.resumed = None;
-        Ok(screen)
-    })
-    .unwrap_err();
+    let none = two_looks(|| Screen {
+        resumed: None,
+        ..listed()
+    });
     assert!(matches!(none, NotListed::NotWithin(_)), "{none:?}");
     let none = none.why();
     assert!(none.contains("names no resumed app"), "{none}");
 }
 
 #[test]
-fn another_app_that_stays_resumed_ends_the_wait_once_it_held_for_its_time() {
+fn another_app_that_stays_resumed_reads_the_same_at_its_last_two_looks() {
     assert_eq!(ELSEWHERE_FOR, Duration::from_secs(2));
     let (waited, took) = waited(|| Ok(elsewhere()));
     assert_eq!(
@@ -175,4 +174,34 @@ fn system_ui_holding_focus_is_reported_at_the_deadline() {
     let not = not.unwrap_err();
     assert!(matches!(not, NotListed::SystemInFront(_)), "{not:?}");
     assert!(not.why().contains("system UI holds the focus"), "{not:?}");
+}
+
+/// Two different screens at the last two looks are said both, and neither
+/// is the answer: nor is the one look there was time for.
+#[test]
+fn a_screen_read_two_ways_at_the_last_two_looks_is_not_judged() {
+    let clock = Paused::at(Instant::now());
+    let long = Duration::from_secs(5);
+    let mut reads = 0;
+    let not = await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
+        reads += 1;
+        Ok(if reads == 1 {
+            elsewhere()
+        } else {
+            launcher_only()
+        })
+    })
+    .unwrap_err();
+    assert!(matches!(not, NotListed::Unread(_)), "{not:?}");
+    let why = not.why();
+    assert!(why.contains("it never appeared"), "{why}");
+    assert!(
+        why.ends_with("at the look before, the platform says com.example.other is resumed"),
+        "{why}"
+    );
+    let once = await_with(&clock, APP, Duration::ZERO, LOOK_AGAIN, long, || {
+        Ok(elsewhere())
+    })
+    .unwrap_err();
+    assert!(matches!(once, NotListed::Unread(_)), "{once:?}");
 }

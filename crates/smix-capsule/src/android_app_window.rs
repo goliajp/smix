@@ -109,6 +109,7 @@ fn await_with(
 ) -> Result<(), NotListed> {
     let deadline = Deadline::after(clock, within);
     let mut elsewhere: Option<(Instant, String)> = None;
+    let mut previous: Option<(NotListed, String)> = None;
     loop {
         let looked = clock.now();
         let screen = read().map_err(NotListed::Unread)?;
@@ -135,14 +136,18 @@ fn await_with(
                 describe(&screen.windows)
             )));
         }
+        let now = not_listed(app, &step, &screen, within);
         if deadline.passed_by(looked) {
-            return Err(not_listed(app, &step, &screen, within));
+            return Err(at_the_deadline(now, previous));
         }
+        previous = Some(now);
         clock.sleep(look_again);
     }
 }
 
-fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> NotListed {
+/// What one look that did not find the window read: the variant it ends the
+/// wait with when the look before read the same, and the words for it.
+fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> (NotListed, String) {
     let instead = match step {
         Step::BringForward { was, .. } => match was {
             Some(other) => format!("the platform says {other} is resumed"),
@@ -160,11 +165,30 @@ fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> NotL
         within.as_secs(),
         describe(&screen.windows)
     );
-    match step {
+    let not = match step {
         Step::CollapseShade | Step::Refuse(_) => NotListed::SystemInFront(why),
         Step::BringForward { .. } | Step::Covered { .. } | Step::NotYet | Step::Ready => {
             NotListed::NotWithin(why)
         }
+    };
+    (not, instead)
+}
+
+/// The last look is the answer when the look before it read the same; two
+/// different ones are a screen still changing, which is no answer.
+fn at_the_deadline(
+    (now, instead): (NotListed, String),
+    previous: Option<(NotListed, String)>,
+) -> NotListed {
+    match previous {
+        Some((_, before)) if before == instead => now,
+        Some((_, before)) => {
+            NotListed::Unread(format!("{}; at the look before, {before}", now.why()))
+        }
+        None => NotListed::Unread(format!(
+            "{}; there was time for one look, so whether it still changes is not known",
+            now.why()
+        )),
     }
 }
 
