@@ -8,6 +8,9 @@ use serde_json::Value;
 use std::process::Output;
 
 const NO_VALUE: &str = "the field has no value the runner can read";
+const OLDER: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 
 fn named(platform: &str, selector: &str, body: Value) -> Output {
     let (port, _) = if platform == "android" {
@@ -41,14 +44,17 @@ fn named(platform: &str, selector: &str, body: Value) -> Output {
     fill(platform, selector, port, &["--text", "hello"], &[])
 }
 
-fn focus_word(out: &Output, result: &Value, word: &str) {
+fn focus_word(out: &Output, result: &Value, word: Option<&str>) {
     let transcript = text(out);
-    assert_eq!(result["focusJudged"], word, "{transcript}");
+    match word {
+        Some(word) => assert_eq!(result["focusJudged"], word, "{transcript}"),
+        None => assert!(result.get("focusJudged").is_none(), "{transcript}"),
+    }
     assert_eq!(
         String::from_utf8_lossy(&out.stdout)
             .matches("\"focusJudged\"")
             .count(),
-        1
+        usize::from(word.is_some())
     );
     assert_eq!(
         transcript.matches("focusNotJudged").count(),
@@ -63,20 +69,22 @@ fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
         (
             "text:Email",
             Some("noFocusSeen"),
-            "noFocusSeen",
+            Some("noFocusSeen"),
             "no element held the keyboard focus when the runner looked after the tap",
         ),
         (
             "text:Email",
             Some("tappedNotSeen"),
-            "tappedNotSeen",
+            Some("tappedNotSeen"),
             "what the tap matched was not in the runner's view of the screen after the tap",
         ),
+        // a field with no name is named by its place, and an answer with no
+        // word for the focus does not say the focus was in it
         (
             "role:textField",
             None,
-            "tappedNotSent",
-            "matched an element with no identifier, no label and no words of its own to find it",
+            None,
+            "the runner did not say that the keyboard focus was in",
         ),
     ];
     side_by_side(&rows, |&(selector, runner_word, word, starts)| {
@@ -97,46 +105,20 @@ fn the_focus_note_accompanies_each_read_outcome_and_the_focus_word() {
         assert_eq!(reading, NO_VALUE);
         assert_eq!(warnings(&out), 0);
 
-        if runner_word.is_some() {
-            for body in [matched(5), differs(5, "HELLO", false)] {
-                let out = named("ios", selector, with_focus(body));
-                let result = said(&out, 0);
-                focus_word(&out, &result, word);
-                let why = format!("{note}; the keys may have been sent");
-                assert_eq!(result["verified"], false, "{result}");
-                assert_eq!(result["readOutcome"], "unread", "{result}");
-                assert_eq!(result["why"], why, "{result}");
-                assert_eq!(result["warning"], why, "{result}");
-                assert_eq!(warnings(&out), 1, "{}", text(&out));
-                assert_eq!(text(&out).matches("HELLO").count(), 0, "{result}");
-            }
-            return;
+        // this smix's runner refuses at either word and always writes one,
+        // so what reads otherwise is an older runner's
+        for body in [matched(5), differs(5, "HELLO", false)] {
+            let out = named("ios", selector, with_focus(body));
+            let result = said(&out, 0);
+            focus_word(&out, &result, word);
+            let why = format!("{note}; the keys may have been sent; {OLDER}");
+            assert_eq!(result["verified"], false, "{result}");
+            assert_eq!(result["readOutcome"], "unread", "{result}");
+            assert_eq!(result["why"], why, "{result}");
+            assert_eq!(result["warning"], why, "{result}");
+            assert_eq!(warnings(&out), 1, "{}", text(&out));
+            assert_eq!(text(&out).matches("HELLO").count(), 0, "{result}");
         }
-        let out = named("ios", selector, with_focus(matched(5)));
-        let result = said(&out, 0);
-        focus_word(&out, &result, word);
-        assert_eq!(result["verified"], true, "{result}");
-        assert!(result["why"].is_null(), "{result}");
-        assert_eq!(result["warning"], note, "{result}");
-        assert_eq!(warnings(&out), 1, "{}", text(&out));
-        assert!(
-            String::from_utf8_lossy(&out.stderr)
-                .lines()
-                .any(|line| line == format!("warning: {note}")),
-            "{}",
-            text(&out)
-        );
-
-        let out = named("ios", selector, with_focus(differs(5, "HELLO", false)));
-        let result = said(&out, 1);
-        focus_word(&out, &result, word);
-        assert!(
-            result["message"]
-                .as_str()
-                .expect("failure message")
-                .ends_with(&format!(" [{note}]")),
-            "{result}"
-        );
     });
 }
 
@@ -150,7 +132,7 @@ fn a_judged_or_unnamed_focus_adds_no_note() {
         body["focusJudged"] = word.into();
         let out = named(platform, selector, body);
         let result = said(&out, 0);
-        focus_word(&out, &result, word);
+        focus_word(&out, &result, Some(word));
         assert_eq!(result["why"], NO_VALUE, "{result}");
         assert!(result.get("warning").is_none(), "{result}");
         assert_eq!(warnings(&out), 0);

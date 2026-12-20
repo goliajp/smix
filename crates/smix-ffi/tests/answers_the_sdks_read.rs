@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use smix_ffi::driving::{SmixDriver, SmixSession};
-use smix_ffi::{resolve_selector, resolve_selector_count, resolve_selector_labels};
+use smix_ffi::{resolve_selector, resolve_selector_count, resolve_selector_labels, screen_unread};
 
 #[path = "../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
@@ -100,4 +100,40 @@ async fn the_sdk_tests_read_what_the_library_answers() {
         }
     }
     assert_eq!(compared, 6);
+}
+
+const NODE: &str = r#""bounds":{"x":0,"y":0,"w":1080,"h":2400},"enabled":true,"selected":false,"hasFocus":false,"visible":true"#;
+
+/// The two trees read right after the element was found (reduced): the
+/// status bar's window alone, with the clock or with nothing read in it.
+fn status_bar_only(inside: &str) -> String {
+    format!(
+        r#"{{"rawType":"android.view.WindowRoot",{NODE},"unreadableWindows":0,"children":[{{"rawType":"android.widget.FrameLayout",{NODE},"window":{{"kind":"system","package":"com.android.systemui","focused":false,"layer":0}},"children":[{inside}]}}]}}"#
+    )
+}
+
+#[test]
+fn a_count_of_zero_says_nothing_on_a_tree_without_the_app() {
+    let clock = format!(
+        r#"{{"rawType":"android.widget.TextView","identifier":"clock","text":"4:47",{NODE},"children":[]}}"#
+    );
+    for tree in [status_bar_only(&clock), status_bar_only("")] {
+        let said = screen_unread(tree.clone()).expect("the tree decodes");
+        assert!(
+            said.as_deref()
+                .is_some_and(|s| s.contains("com.android.systemui")),
+            "{said:?} for {tree}"
+        );
+    }
+    let ios = format!(
+        r#"{{"rawType":"application","identifier":"com.example.app",{NODE},"children":[]}}"#
+    );
+    let probe = format!(r#"{{"rawType":"SemanticsRoots",{NODE},"children":[]}}"#);
+    for tree in [ios, probe, SCREEN.to_owned()] {
+        assert_eq!(
+            screen_unread(tree.clone()).expect("the tree decodes"),
+            None,
+            "{tree}"
+        );
+    }
 }

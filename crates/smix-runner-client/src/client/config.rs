@@ -133,17 +133,21 @@ impl HttpRunnerClient {
 
     /// Set the input dispatch mode header.
     /// Sent as `Input-Dispatch-Mode: <mode>` on every request; the routes
-    /// that type read it (`/fill` on iOS, `/input-text` on Android):
-    /// - `a11y` (default) — iOS asks the tree that something holds focus
-    ///   before it types; Android types with `input text`, or sets text
-    ///   `input text` cannot type on the field
-    /// - `key-events` — the characters go only as key events: iOS types
-    ///   into the focus without asking the tree for evidence of it,
-    ///   Android never sets the typed text on the field and refuses with
-    ///   400, entering nothing, text it would have had to set
+    /// that type read it (`/fill`, `/clear` and `/input-text` on iOS,
+    /// `/input-text` on Android):
+    /// - `a11y` (default) — iOS types only once it saw the focus in the
+    ///   target; with no target, `/fill` first needs a focused element or a
+    ///   keyboard; Android types with `input text`, or sets text `input text`
+    ///   cannot type on the field
+    /// - `key-events` — the characters go only as key events: iOS looks for
+    ///   the focus in a target once and sends the keys even when it is not
+    ///   there, answering unread, and with no target types into the focus
+    ///   without asking the tree for evidence of it; Android never sets the
+    ///   typed text on the field and refuses with 400, entering nothing,
+    ///   text it would have had to set
     ///
-    /// Neither mode changes where the text goes: a named field is looked
-    /// for first and a miss types nothing. `--force-key-events` on
+    /// Neither mode changes which field is looked for: a named field is
+    /// looked for first and a miss types nothing. `--force-key-events` on
     /// `smix run` sets this to `key-events`.
     #[must_use]
     pub fn with_input_dispatch_mode(mut self, mode: InputDispatchMode) -> Self {

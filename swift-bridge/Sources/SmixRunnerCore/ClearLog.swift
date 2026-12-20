@@ -35,8 +35,16 @@ extension FillSequence {
     }
   }
 
+  /// The place a look before a tap again judged, in the space of the
+  /// snapshot's frames, and the cover it lies in, nil for none.
+  public struct RetapJudged: Equatable, Sendable {
+    public var point: [Double]
+    public var cover: [Double]?
+  }
+
   /// One read of the clear's poll, as the runner's log tells it. It holds no
-  /// text, length, identifier or frame.
+  /// text, length or identifier; of frames, only what a look before a tap
+  /// again judged.
   public struct ClearRead: Equatable, Sendable {
     public enum Value: String, Sendable {
       case empty, placeholder, text, missing
@@ -49,6 +57,11 @@ extension FillSequence {
     /// since the first delete run ended
     public var ms: Int
     public var decision: ClearStep
+    /// the place of a tap again was under the keyboard or another window, so
+    /// none went; the log says `covered` in place of `decision`
+    public var covered = false
+    /// what the look before a tap again judged, when one was taken
+    public var looked: RetapJudged?
   }
 
   /// The runner-log lines of a clear, none when `clears` is nil.
@@ -57,17 +70,26 @@ extension FillSequence {
     let reads = a.clearReads.enumerated().map { i, r in
       "smix-runner: fill-clear-read req=\(request) n=\(i + 1) ms=\(r.ms) present=\(r.present) "
         + "type=\(r.present ? r.type : "-") same=\(r.same) value=\(r.valueKind.rawValue) "
-        + "decision=\(r.decision.word)"
+        + "decision=\(r.covered ? "covered" : r.decision.word)"
+        + (r.looked.map { " cover=\($0.cover.map(numbers) ?? "none") point=\(numbers($0.point))" } ?? "")
     }
     return reads + [
       "smix-runner: fill-clear-end req=\(request) route=\(route.word) reads=\(a.clearReads.count) "
-        + "clears=\(clears) first=\(first.rawValue) result=\(result.rawValue)"
+        + "clears=\(clears) first=\(first.rawValue) result=\(result.rawValue) "
+        + "retaps=\(a.retaps)"
     ]
   }
 }
 
+private func numbers(_ v: [Double]) -> String {
+  "[" + v.map { String(format: "%.1f", $0) }.joined(separator: ",") + "]"
+}
+
 extension FillSequence.ClearRead {
-  init(_ r: TextLanded.Read, same: Bool, sinceFirst: TimeInterval, decision: FillSequence.ClearStep) {
+  init(
+    _ r: TextLanded.Read, same: Bool, sinceFirst: TimeInterval, decision: FillSequence.ClearStep,
+    looked: FillSequence.RetapJudged?
+  ) {
     present = r.present
     type = r.type
     self.same = same
@@ -78,6 +100,8 @@ extension FillSequence.ClearRead {
     }
     ms = Int((sinceFirst * 1000).rounded())
     self.decision = decision
+    covered = looked?.cover != nil
+    self.looked = looked
   }
 }
 
@@ -86,6 +110,7 @@ extension FillSequence.ClearStep {
     switch self {
     case .empty: return "empty"
     case .clearAgain: return "clearAgain"
+    case .tapAgain: return "tapAgain"
     case .lookAgain: return "lookAgain"
     case .residue: return "residue"
     }

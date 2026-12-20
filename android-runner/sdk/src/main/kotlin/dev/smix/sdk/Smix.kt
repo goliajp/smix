@@ -31,12 +31,16 @@ object Smix {
      * Constructs a [Driver] on [port], opens a session bound to the
      * target bundle id, launches the app, and returns an [App] holding
      * the driver (tree / list) and session (act).
+     *
+     * A caller who passes a [resolver] of their own and fills passes
+     * [fillResolver] too; without it [App.fill] throws.
      */
     suspend fun launchApp(
         target: AppTarget,
         port: UShort = defaultRunnerPort,
         resolver: SelectorResolver = DefaultFfiResolver,
         labelsResolver: LabelResolver = DefaultFfiLabelsResolver,
+        fillResolver: FillResolver? = null,
     ): App = when (target) {
         is AppTarget.BundleId -> {
             val driver = FfiDriver(port)
@@ -48,6 +52,7 @@ object Smix {
                 session = session,
                 resolver = resolver,
                 labelsResolver = labelsResolver,
+                fillResolver = fillResolver,
             )
         }
     }

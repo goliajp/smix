@@ -15,6 +15,16 @@ pub enum QueryError {
     Selector(#[source] serde_json::Error),
 }
 
+/// What a tree did not read of the app ([`smix_screen::unread_note`]):
+/// `Some` when a count of zero on it says nothing about the screen.
+///
+/// # Errors
+/// [`QueryError::Tree`] when `tree` cannot be decoded.
+pub fn screen_unread(tree: &str) -> Result<Option<String>, QueryError> {
+    let tree: A11yNode = serde_json::from_str(tree).map_err(QueryError::Tree)?;
+    Ok(smix_screen::unread_note(&tree))
+}
+
 /// A decoded tree and selector for identifier, count and label queries.
 pub struct Query {
     tree: A11yNode,
@@ -30,16 +40,30 @@ impl Query {
         })
     }
 
-    /// Return the selected identifier for an indexed query, or all matches.
-    pub fn identifiers(&self) -> Vec<String> {
-        let matches = if self.selector.has_index_modifier() {
+    /// The decoded tree.
+    pub fn tree(&self) -> &A11yNode {
+        &self.tree
+    }
+
+    /// The decoded selector.
+    pub fn selector(&self) -> &Selector {
+        &self.selector
+    }
+
+    /// The one element an indexed query picks, or every match.
+    pub fn matches(&self) -> Vec<&A11yNode> {
+        if self.selector.has_index_modifier() {
             resolve_selector(&self.tree, &self.selector)
                 .into_iter()
                 .collect()
         } else {
             resolve_selector_all(&self.tree, &self.selector)
-        };
-        matches
+        }
+    }
+
+    /// The identifiers of [`Query::matches`], empty for a match that has none.
+    pub fn identifiers(&self) -> Vec<String> {
+        self.matches()
             .into_iter()
             .map(|node| node.identifier.clone().unwrap_or_default())
             .collect()

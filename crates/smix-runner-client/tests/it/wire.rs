@@ -25,6 +25,8 @@ fn minimal_tree() -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "application".into(),
         element_type_raw: 1,
         role: None,
@@ -282,6 +284,57 @@ async fn tap_at_norm_coord_posts_nx_ny() {
         .await;
     let client = HttpRunnerClient::with_base(server.uri());
     client.tap_at_norm_coord(0.5, 0.25).await.unwrap();
+}
+
+/// A fill's tap asks for a note of the field in its box, and reads back the
+/// number the runner keeps it under.
+#[tokio::test]
+async fn tap_at_norm_coord_noting_posts_the_box_and_reads_the_number() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/tap-at-norm-coord"))
+        .and(body_json(serde_json::json!({
+            "nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05]
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ok": true, "fieldNote": 3
+        })))
+        .mount(&server)
+        .await;
+    let client = HttpRunnerClient::with_base(server.uri());
+    let landed = client
+        .tap_at_norm_coord_noting(0.5, 0.25, [0.1, 0.2, 0.8, 0.05], None)
+        .await
+        .unwrap();
+    assert_eq!(landed.field_note, Some(3));
+}
+
+/// The root the field's box was measured from goes beside it.
+#[tokio::test]
+async fn tap_at_norm_coord_noting_posts_the_root_of_the_box() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/tap-at-norm-coord"))
+        .and(body_json(serde_json::json!({
+            "nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05],
+            "noteRoot": [0.0, 0.05, 1.0, 0.9]
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ok": true, "fieldNote": 4
+        })))
+        .mount(&server)
+        .await;
+    let client = HttpRunnerClient::with_base(server.uri());
+    let landed = client
+        .tap_at_norm_coord_noting(
+            0.5,
+            0.25,
+            [0.1, 0.2, 0.8, 0.05],
+            Some([0.0, 0.05, 1.0, 0.9]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(landed.field_note, Some(4));
 }
 
 /// A burst names its count and cadence; an ordinary tap does not.

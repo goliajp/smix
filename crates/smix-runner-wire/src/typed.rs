@@ -253,6 +253,21 @@ impl TypedRead {
         .settled()
     }
 
+    /// This reading with `mask` put on every sentence it says: `why`,
+    /// `warning` and what they are built from, which name the selector and
+    /// can name the element that held the focus.
+    #[must_use]
+    pub fn with_words_masked(self, mask: impl Fn(&str) -> String) -> Self {
+        let words = |said: Option<String>| said.map(|s| mask(&s));
+        TypedRead {
+            why: words(self.why),
+            warning: words(self.warning),
+            selector_said: words(self.selector_said),
+            reason: words(self.reason),
+            ..self
+        }
+    }
+
     /// `read` of a result: `Some` for a `differs` (what the field read) and for `not_empty` (what remains).
     pub fn read_value(&self) -> Option<ReadValue> {
         match self.read_outcome {

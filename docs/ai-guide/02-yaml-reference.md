@@ -60,7 +60,15 @@ with such a step is refused before its first step.
 ### Assertions (read-only checks; do not change app state)
 
 `assertNotVisible` waits up to 5 s for the element to leave. It passes
-on the first look that finds it absent.
+on the first look that finds it absent on a screen that holds the app.
+On Android a look whose tree has no window of the app (as for a moment
+after a launch or an activity change) answers nothing; when the last
+look did not read the app, the step fails with `SCREEN_NOT_READ`
+([07-errors](07-errors.md#screen_not_read)). On iOS an absence check
+fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once the app has
+been stopped or sent to the background: stop the app after the check, not
+before it. An absence check can pass on a screen that has started and not
+yet drawn its content; wait for something of the new screen first.
 
 ```yaml
 - assertVisible: "Welcome"               # text literal
@@ -348,15 +356,25 @@ point is used directly.
 
 `copyTextFrom` waits up to 5 s for its source to appear. A secret
 with an `ocrText:` target uses the same lookup and focus path as plain
-`inputText`. If an OCR or anchored target is missing, `inputText`
-fails as not found and sends no text. This includes
+`inputText`. If the look before the tap does not find an OCR or anchored
+target, `inputText` fails as not found and sends no text. This includes
 `inputText: { secret: NAME }` and `inputText` with `method: setText`.
+Once the target is found, smix taps it once and looks for it once more;
+when that second look fails or finds nothing, the point that was tapped is
+the one checked. The text is typed only when the focused field's frame
+holds that place, on Android a focused field that takes text; otherwise the
+step fails and types nothing. On iOS `--force-key-events` sends the text
+even then, into whatever holds the focus, appends it without clearing
+anything, and the result is not verified. Otherwise a step aimed at such a
+place replaces what the field holds: the field is emptied first, and only
+when it passes the same check, so a field that fails it is neither cleared
+nor written.
 
 A typing step fails with `ASSERTION_FAILED` and cause `app` when the
 field settles on other text. With `inputText` or Android `setText`, set
 `reads:` to what the field should hold after the app reformats `text:`.
-If the named field is cleared first, give its expected replacement
-value. For the focused field, give the expected insertion. The runner
+If the field is cleared first (a named field or a place), give its
+expected replacement value. For the focused field, give the expected insertion. The runner
 checks it against what the field held before typing. `reads:` expands
 variables as `text:` does. With `inputText: { secret: NAME }`, use
 `readsSecret:` to name the variable holding the expected value.
@@ -375,11 +393,13 @@ A run's `failure.typed.read` gives the text on a mismatch, or
 result `lastReads` is at the top level and appears only when the field
 is still changing, with the older reading first. Read these keys. Do
 not take the value out of the message. In the typed reading,
-`focusJudged` is `in` or `inBox` when focus is where the tap went, or
-`noFocusSeen`, `tappedNotSeen` (both only on iOS), `boxHoldsNoField` or
-`tappedNotSent` when a named fill typed without that judgement. It is
-absent for a focused fill, and on iOS with `--force-key-events`. An older runner can also
-leave the key out.
+`focusJudged` is `in` or `inBox` when focus is where the tap went. A
+named fill types only then, and otherwise fails the step. On iOS with
+`--force-key-events` it types anyway: the reading is then unread,
+`focusJudged` is what the runner's one look saw (`elsewhere`,
+`noFocusSeen` or `tappedNotSeen`), and text the field already held may
+remain. The answer of a 26.16 runner leaves the key out, and the reading
+is then unread. The key is also absent for a focused fill.
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 
@@ -389,7 +409,26 @@ value never enters the flow. Wherever smix writes anything — a failure, its
 hint, the visible elements, `--json`, the files under
 `--debug-output`, a saved tree — every secret the run typed is shown as
 `***`, and so is any quoted piece of one (a field that held part of it, a
-keyboard's suggestion strip). `method: setText` and a target work as with
+keyboard's suggestion strip). A secret shorter than four characters is
+masked only where no letter or digit stands next to it. A secret that holds
+a `"`, a `\` or a control character such as a line break can stay visible
+inside an element's name, a piece of it or the whole in its escaped form, so
+use a secret without them. A failure can quote an error page that
+another server on the runner's port gave, and cuts it after 200 characters: if
+the page repeats what smix sent, the beginning of a secret can stand at that
+cut. For a step whose text is the secret itself, most of such an answer is
+left out. When a run, `smix fill` or the MCP fill ends with a
+failure of an action on the device, the message, hint and suggestions of that
+failure hide two more spellings of a declared secret of four characters or
+more: the whole of it written the way Rust's `{:?}` prints it (`"` as `\"`,
+`\` as `\\`, a line break as `\n`), and its first three or more characters, as
+they are, right before a `…`. A secret can still stay in part where the mask
+of another secret has already taken some of it. The two are not hidden in the
+`STEP` lines, in the `step-<N>-<verb>.json` files of `--debug-output` and the
+`failure_message` of a step in its `run-summary.json`, or in some errors
+about the flow or the command line itself, such as a value that is not a
+number.
+`method: setText` and a target work as with
 `text:`. A variable that is not set fails the step naming the variable.
 
 Keep the value off the command line too: every process on the machine can
@@ -1194,12 +1233,13 @@ with `(?s)` or `[\s\S]`. See "Text over several lines" in
 
 ## Conditional + optional patterns
 
-- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only.
+- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
 - `runFlow` with `when: { visible: ... }`: include a sub-flow only when a condition holds at runtime (e.g., "if Need Login is shown, run the login subflow").
 - `runFlow` with `when: { notVisible: ... }` (v1.0.24): inverse gate — enter only when the selector is NOT visible ("run the ceremony unless its end state is already on screen").
 - `runFlow` with `when: { platform: Android }`: a block for one platform in a flow written for both. The platform is checked first, so a block for the other platform never looks at the screen.
 - `when:` conditions combine with AND; `visible` and `notVisible` may appear together.
-- `optional: true` on a `runFlow` or `repeat`: a failure on what the block checked (element not found, assertion failed, timeout, …) is reported as skipped with its own message. A failure of the machinery — the device or runner gone, a malformed flow — still fails the step.
+- On Android a `visible` or `notVisible` condition (in `when:` or a `repeat`'s `while:`) whose look read a screen without the app looks again for up to 3 s, then fails the step with `SCREEN_NOT_READ` ([07-errors](07-errors.md#screen_not_read)): no branch is taken and the loop neither runs nor ends. A look that read the app answers at once.
+- `optional: true` on a `runFlow` or `repeat`: a failure on what the block checked (element not found, assertion failed, timeout, …) is reported as skipped with its own message. A failure of the machinery — the device or runner gone, a malformed flow — still fails the step, and so does a screen that did not hold the app (`SCREEN_NOT_READ`).
 - Skipped conditionals emit `STEP N: … → SKIPPED: <reason>` to stderr with the checked selector + evaluation outcome, so batch logs show WHY a gate short-circuited.
 - Step lines are printed as each step starts, so the last one in the log
   is the step that was in flight. A failure also names itself: the error

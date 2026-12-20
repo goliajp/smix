@@ -106,7 +106,7 @@ fn describe_target(aim: &Aim) -> String {
     if element.identifier.is_empty() {
         format!("the element labelled {:?}", element.label)
     } else {
-        format!("id={}", element.identifier)
+        format!("id=\"{}\"", element.identifier)
     }
 }
 

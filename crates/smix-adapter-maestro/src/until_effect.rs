@@ -117,7 +117,8 @@ pub(crate) fn target_of(action: &Step) -> Selector {
     }
 }
 
-/// The failure when the effect never showed.
+/// The failure when the effect never showed, or was not known to: the
+/// screen read at the end did not hold the app.
 pub(crate) fn not_seen(
     verb: &str,
     until: &Selector,
@@ -125,6 +126,7 @@ pub(crate) fn not_seen(
     waited_ms: u64,
     times: u32,
     moved: bool,
+    unread: Option<&str>,
 ) -> ExpectationFailure {
     let what = smix_sdk::describe_selector(until);
     let effect = if visible {
@@ -132,6 +134,21 @@ pub(crate) fn not_seen(
     } else {
         format!("{what} go")
     };
+    let s = if times == 1 { "" } else { "s" };
+    if let Some(said) = unread {
+        let code = FailureCode::ScreenNotRead;
+        return ExpectationFailure::new(FailureInit {
+            code: Some(code),
+            message: format!(
+                "{verb} was done {times} time{s}, and whether {what} {went} within {waited_ms} ms \
+                 of the first is not known: the screen was not read at the end \
+                 (SCREEN_NOT_READ): {said}",
+                went = if visible { "appeared" } else { "went" },
+            ),
+            selector: Some(until.clone()),
+            ..FailureInit::caused_by(code.usual_cause())
+        });
+    }
     let why = if moved {
         "its target moved or left after it was done, so the action landed but its effect did \
          not come in that time (a slower screen needs a longer `within` or more `retries`; a \
@@ -143,8 +160,7 @@ pub(crate) fn not_seen(
         code: Some(FailureCode::AssertionFailed),
         message: format!(
             "{verb} was done {times} time{s} and {effect} did not happen within {waited_ms} ms of \
-             the first; {why}",
-            s = if times == 1 { "" } else { "s" },
+             the first; {why}"
         ),
         selector: Some(until.clone()),
         ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())

@@ -6,6 +6,37 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **An absence check on Android passes only on a screen that holds the
+  app.** For a moment after a launch or an activity change the tree can
+  hold no window of the app, only the status bar, and `assertNotVisible`,
+  `smix wait-for --absent` and every other absence check passed on it
+  while the element was on screen. Now a look whose tree has no
+  application window, or an application window the runner could not read,
+  is no answer: the check looks again and fails with the new code
+  `SCREEN_NOT_READ` when its last look did not read the app (a watch:
+  when none did). `when:` and `while:` conditions, `visible` and
+  `notVisible` alike, look again for up to 3 s rather than take or skip a
+  branch. `smix find` and the MCP `smix_find` do the same and can now fail
+  with `SCREEN_NOT_READ` where they answered `false`, and so can the Rust
+  SDK's `App::find`, `find_one`, `find_all` and `find_norm_coord` where they
+  answered `false`, `None` or an empty list; `App::assert_enabled` fails
+  with it rather than `ELEMENT_NOT_FOUND`. A look that read the app answers
+  at once, as before. `neverVisible` and `stays` (`visible`,
+  `notVisible`, `shown`) do not count such a look. An action with
+  `until: { notVisible }` whose last look was not read fails with
+  `SCREEN_NOT_READ` and says so. `optional: true` does not skip the code.
+  `smix wait-for --absent --json` carries `applicationWindows` and
+  `unreadLooks`, and a failure carries `unreadLooks`; `smix tree` says on its first
+  line when the tree had no application window, and `tree --json` carries
+  `applicationWindows`. The SDKs' `toHaveCount(0)` asks the new binding
+  export `screen_unread`; in TypeScript an `App` given its own `resolver`
+  and `labelsResolver` and no `screenReading` loads the
+  `@goliapkg/smix-node` addon for it on its first count of zero, and only
+  then. The Android runner reports
+  `unreadableApplicationWindows` on the `/tree` root. On iOS nothing
+  changes: an absence check after the app was stopped fails with
+  `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`, as before.
+
 - **A flow, or the SDK, that clears an app on a physical device needs
   `smix sim allow-destructive` first, as `sim uninstall` and `sim clear-data`
   do.** `clearState` on a registered phone ran `pm clear`, and a forced
@@ -174,9 +205,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `sim locale`, `sim accessibility`, `sim orientation` on an iPhone or iPad
   that does not fold where the host reads it after the turn (not when the
   runner already read another orientation itself), `sim notification tap`, `system-popup-action`,
-  `fill`, `press-key` for tab, return and shift+tab on an iPhone or iPad,
-  `runner down` on Android, and the MCP tools `smix_fill`,
-  `smix_stop_app` and `smix_press_key`) carries `lookedMs`, the whole
+  `press-key` for tab, return and shift+tab on an iPhone or iPad,
+  `runner down` on Android, and the MCP tools `smix_stop_app` and
+  `smix_press_key`) carries `lookedMs`, the whole
   milliseconds from the start of the first read to the end of the last,
   whichever way the looking ended; it is more than 3000 where one read is
   slow itself. A read-back that reads once has none. Rust:
@@ -207,23 +238,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the deadline without a touch. The banner disappearing no longer counts
   as success. Use the YAML `tapOn` step to tap a visible banner by title.
 
-- **`--force-key-events` changes how the characters are sent, never which
-  field they go to.** A named field is looked for and tapped first in both
+- **`--force-key-events` never changes which field is looked for and
+  tapped.** A named field is looked for and tapped first in both
   modes, and one the screen does not hold fails as `ELEMENT_NOT_FOUND`
-  with nothing typed; the flag made Android skip that look for every
-  selector, and iOS for a plain `text:` one, and type into whatever held
-  focus. To type into a field the tree cannot address, tap it and use the
-  scalar `inputText: "…"`. On Android, the tap point and field bounds
-  come from the tree read that found the field; a field with no identifier
-  or label is looked for once more after the tap, for its bounds. The
-  Android runner now reads
+  with nothing typed. On iOS the flag still sends the keys when the runner does not
+  see the focus in the tapped field, and the result is then not verified
+  (below). On iOS a field that shows no focus can also be tapped and,
+  while a keyboard is up, typed into by the scalar `inputText: "…"`: this
+  types after what the field holds and clears nothing. On Android the
+  scalar form needs a focused field that takes text. There the tap point and
+  field bounds come from the tree read that found the field; a field with no identifier
+  or label is looked for once more after the tap, for its bounds; so is a
+  target whose name two or more fields carry or lie under, and one that is no
+  field and holds none when another element has its name. The Android runner now reads
   `Input-Dispatch-Mode` on `/input-text`: `key-events` sends characters
   only as `input text` key events, and refuses with `400`, entering
   nothing, a step with `method: setText` and any text that is not plain
-  ASCII, which it set on the field before; drop the flag for such text.
+  ASCII; drop the flag in either case. A fill that names a field may
+  already have emptied it then, and the failure says so.
   `InputDispatchMode::Auto` is removed, and both runners answer an unknown
-  `Input-Dispatch-Mode` value `400` naming `a11y` and `key-events`, where
-  iOS took it as the default.
+  `Input-Dispatch-Mode` value `400` naming `a11y` and `key-events`.
 
 - **No command prints `ok: false` without a `cause`.** A command that
   checks the screen against something the caller supplied fails when it
@@ -988,14 +1022,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `role: textField` selector on a screen with both kinds matches both, the
   first in tree order winning; pick one with `index:` or `id:`.
 
-- **An iOS fill or clear of a field that is not on screen fails instead
-  of typing into another field.** A `text:` selector (`smix fill`,
-  `smix_fill`, the SDK's `fill` / `clear`, `inputText` with
-  `localizedText:`) that matched no text field focused the first text
-  field on screen and typed there, answering ok. Every named field is now looked for as long as `tap` looks for its
-  target, and a miss is `ELEMENT_NOT_FOUND` with the elements on screen,
-  as on Android. A flow that relied on it names the field it means, or
-  taps it and then types with the scalar `inputText`.
+- **A fill or clear of a field that is not on screen fails, and types and
+  clears nothing.** Every named field (`smix fill`, the SDK's `fill` /
+  `clear`, `inputText` with `localizedText:`) is looked for as long as
+  `tap` looks for its target, and a miss is `ELEMENT_NOT_FOUND` with the
+  elements on screen, on both platforms; so does `smix_fill`, which
+  drives iOS simulators only. A flow that relied on
+  the old result names the field it means, or taps it and then types with
+  the scalar `inputText`.
 
 - **For the library crates: `Driver::tap_for` is the method an
   implementation writes, and `tap` is provided.** `tap_for(selector,
@@ -1013,32 +1047,79 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix_driver::locate_for` replaces `smix_driver::locate`.** Pass a lookup duration as the last argument.
 - **Swift, Kotlin and TypeScript `fill` empty the field first and return
   the reading.** `fill` no longer accepts the focused selector and fails
-  for an element without an identifier: it never reached such an element,
-  it typed where the focus was. To type where the focus is, or after what a
+  for an element without an identifier. To type where the focus is, or after what a
   field holds, tap and call the new `inputText`. A `NodeDriver` of your own
   needs the new method `fill`.
 
-- **On Android a named fill or clear sends nothing to a field that holds
-  the focus outside what was tapped, when smix can name the tapped
-  element to the runner.** smix names it by its identifier, label or
-  words. The runner then clears and types only in a focused field that
-  is that element, under it or drawn inside it, or, when no element on
-  the screen carries those any more, in a focused field inside the
-  bounds it was tapped at. With the focus in another field, `fill`,
-  `clear`, flow `inputText` and `setText`, the Rust SDK's `fill` and
-  `clear`, and Swift, Kotlin and TypeScript `fill` fail with
-  `ELEMENT_NOT_FOUND` and send nothing to that field. With no field
-  holding the focus, a named fill or clear stops and nothing more is
-  sent: it fails with `ELEMENT_NOT_FOUND`, whether the clear or the
-  typing after it was refused, and a fill whose clear went through says
-  what the clear did to the field. `--force-key-events` does not change
-  either refusal. Before, `/clear-text` sent 64
-  delete keys when it found no focused field, and typing went on when no
-  element on the screen carried what was tapped. Each set and each batch
-  of delete keys goes out only while the field still holds the focus,
-  and a clear that lost it answers `focus_left` and sends nothing more.
-  A runner older than this smix that answers `tappedNotSeen` and goes on
-  is read as not verified, and the reason gives the commands that replace it.
+- **A named fill or clear types or deletes only when the runner saw the
+  keyboard focus in the field it tapped, on both platforms.** smix tells
+  the runner what it tapped: its identifier and label and the place of the
+  tap, and on Android the element's words and bounds too. The
+  runner clears and types only in a focused field that is that element,
+  under it or drawn inside it, or, when no element carries those any
+  more, at the place it was tapped: on iOS a focused element whose frame
+  holds the point, on Android a focused field inside the bounds. When
+  several fields share a name, it is the one whose frame holds the place
+  of the tap: give each field an identifier of its own. A fill or clear that
+  names a frame or a caption whose identifier a field also carries is refused,
+  with this version's runner, when the tap does not put the focus in a field
+  at that place: name the field itself. Swift, Kotlin and
+  TypeScript `fill`, and their `inputText` given the id that was tapped, send
+  only the identifier: when the runner still sees several fields with it as
+  the wait for the focus ends, it refuses the request. These SDKs' `fill` is
+  refused before the tap when, of what the selector matched, nothing with the
+  identifier it would send is or holds what smix reads as a text field, and
+  another element carries that identifier; when the runner sees two or more text
+  fields with it, the runner refuses instead. Give the field an identifier of its own and
+  fill by it. A TypeScript or Kotlin caller who
+  passes a `resolver` of their own and calls `fill` passes a `fillResolver`
+  too. Every
+  other look is made again for up to 6 s, and then `fill`, `clear`, flow
+  `inputText`, `setText` (Android only), the Rust SDK's `fill` and
+  `clear`, and Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`, with
+  nothing sent in that request. An iOS fill first allows 2 s for any
+  focus or keyboard to appear, and stops there when neither does. On
+  Android a field needs a focused node
+  that takes text; a fill fails with `ELEMENT_NOT_FOUND` whether the clear
+  or the typing after it was refused, and one whose clear went through
+  says what the clear did to the field. In 26 a fill or clear could act on
+  another field and still report success. Each Android
+  set and each batch of delete keys goes out only while the field still
+  holds the focus, and a clear that lost it answers `focus_left` and sends nothing more. On iOS
+  `--force-key-events` sends the keys anyway after one look: the result
+  is then not verified, and text the field already held may remain. On
+  Android the flag does not change the refusal. The answer of a 26 runner
+  does not say where the focus was: it is read as not verified, and the
+  warning gives the commands that replace it.
+- **`inputText` into words found by OCR or into an anchored place can fail
+  where it typed before.** smix taps the place once and looks for it once
+  more; when that second look fails or finds nothing, the point that was
+  tapped is the one checked. The text is typed only when the focused field's
+  frame holds that place, on Android a focused field that takes text.
+  Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing. On iOS
+  `--force-key-events` sends it even then, appended to whatever holds the
+  focus with nothing cleared, and the result is not verified. Otherwise such
+  a step replaces the field's text, as one aimed at a named field does: the
+  field is emptied first, and the clear goes only where the text would.
+  To keep adding to what the field holds, tap the place, then use the plain
+  form `inputText: "text"`. `method: setText` at a place is Android only, as
+  it is at a field.
+- **Rust: `Driver` and `AppLike` have new required methods.** `Driver`
+  implementors must add `fill_at`. `AppLike` implementors must add `fill_at`
+  and `set_text_at`. `PlaceTap::Make` asks for the tap; a caller that tapped
+  the place itself passes `PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`; the place forms
+  of a flow and of `App` always pass `true`.
+- **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
+  key when the focus is not seen in the target.** `tapped` names the
+  target by `identifier`, `label` or `point`; the refusals are
+  `focus_not_in_target`, which can carry `tappedSeen: false`, and
+  `focus_not_seen`. A selector that
+  names a field is taken as the target of the request. A named field that
+  matched and could not be read answers `field_not_read`. The three
+  routes read `Input-Dispatch-Mode` on each request; with `key-events`
+  and a look that does not see the focus in the target, the answer is
+  `unread` with `unreadBecause: "focus_not_judged"` and the look's
+  `focusJudged`.
 - **A hint about a runner older than this smix gives the two commands that
   replace it.** On iOS `smix runner up`, with `--force` or without, keeps a
   runner that answers for the same device and app, whatever its version, so
@@ -1051,6 +1132,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `clear_text_at` are gone.** They named a field by a point that no
   runner reads. Use `input_text_in` and `clear_text_in`, which name it by
   its box and what was tapped.
+- **For the library crates: `HttpRunnerClient::input_text_in`,
+  `set_text_in_tapped` and `clear_text_in` take one more argument,
+  `field_note`**, the number a fill's focus tap answered, and
+  `smix_runner_wire::typed::Tapped` has a new public field, `shared`, so a
+  struct literal of it outside the crate needs the field. Pass `None` and
+  `false` for what they did before.
 - **For the library crates: `ExpectationFailure` has a new public field,
   `advice_beside_key_events`**, so a struct literal of it outside the
   crate needs the field. It keeps the part of `hint` that is not about
@@ -1060,11 +1147,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
-- **A fill fails when the field settles on other text.** On iOS, 26
-  `fill` exited 0 without reading the field. Android 26 failed when the
-  text did not land. Both now fail when two consecutive reads agree on
-  other text. During 27 development that result exited 0 with
-  `verified: false`. This also applies to flow typing steps, including
+- **A fill fails when the field settles on other text.** In 26 a fill
+  could succeed without its final text having been read. In 27, on both
+  platforms, a fill fails when two reads in a row agree on other text.
+  While the field shows nothing of the expected text yet, or only its
+  beginning, smix first keeps reading, for up to 3 s by default. This
+  also applies to flow typing steps, including
   `pasteText` on iOS. Android now reports `ASSERTION_FAILED` and cause
   `app` in place of `DRIVER_ERROR` and cause `smix`. An enclosing
   `runFlow` or `repeat` with `optional: true` now skips a typing
@@ -1104,23 +1192,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
   changing when the request does not declare a secret.
 - **Android `fill`, `fill --set-text`, flow `inputText` and
   `setText`, and `clear` prefer an input field among selector
-  matches**, as on iOS. A heading with the field's words could be
-  tapped before. `fill` and `inputText` on both platforms, and
+  matches**, as on iOS. `fill` and `inputText` on both platforms, and
   `fill --set-text` and `setText`, which only Android has, fail with
-  `ELEMENT_NOT_FOUND` if the runner sees focus outside what they tapped
-  for 6 s, and no key goes to the
-  field the focus is in; on Android that holds for an element smix names
-  to the runner by its identifier, label or words. On iOS that is before any key; an Android fill
-  sends its clear first, and one refused after it says what the clear
+  `ELEMENT_NOT_FOUND` if the runner does not see the focus in what they
+  tapped after looking for up to 6 s, and nothing is sent in that request. On iOS that is before any key; an
+  Android fill sends its clear first, and one refused after it says what the clear
   did to the field.
   Swift, Kotlin and TypeScript `fill` fail with `ELEMENT_NOT_FOUND`
-  and type nothing when the runner still saw focus outside what they
+  and type nothing when the runner did not see the focus in what they
   tapped; on Android the field may already have been emptied.
   `App::clear` is refused with `ELEMENT_NOT_FOUND` and deletes nothing
-  when focus stays outside the element it tapped (on Android, an element
-  smix names to the runner). Before, it emptied whichever field held
-  focus. A fill whose focus is already where the tap went adds no
-  request or wait to judge focus.
+  when the runner does not see the focus in the element it tapped.
+  A fill of a field with an identifier or a label whose focus is already
+  where the tap went adds no request or wait to judge focus, unless two or
+  more fields carry its name or lie under an element that does: the tree is
+  then read once more after the tap. So it is when the selector names an
+  element that is no field and holds none, such as a frame beside its input,
+  and another element has that name.
 - **A clear that leaves text repeats once.** The Android `/clear-text`
   route can take 21 s, up from 19 s.
 
@@ -1142,7 +1230,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **Kotlin `App.tap` honours its `timeout` and `App.fill` takes one**, with a 5 s default and zero for one look.
 - **TypeScript `App.tap` honours its `timeoutMs` option and `App.fill` takes one**, with a 5 s default and zero for one look.
 - **The Rust SDK's issued-action ledger omits taps and fills whose named targets were never found.**
-- **`inputText`, `setText` and `inputSecret` fail as not found for a missing `ocrText:` or anchored target.** Before, the step could pass the unresolved target on to the typing operation. Now it types nothing.
+- **`inputText`, `setText` and `inputSecret` fail as not found for a missing `ocrText:` or anchored target, and type nothing.**
 
 
 - **`smix runner up` on iOS refuses a port that is recorded for another
@@ -1204,9 +1292,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   their text with `verified: true` or `verified: false — <why>` and carry
   `ok`, `verified` and `why` in the structured result. A tap is verified by
   the check of where it landed (in a fallback chain, on the layer that
-  answered), a fill by the field's value read from the tree (`why` gives
-  character counts, never the text; a value equal to the placeholder cannot
-  be told from the placeholder, so that fill is not verified), a scroll by
+  answered), a fill by the field's value, read by the runner at two looks
+  in a row (on iOS a value equal to the placeholder cannot be told from
+  the placeholder, so that fill is not verified), a scroll by
   the look that found the element wholly in view, a launch and a stop by
   the simulator's list of running apps, `smix_use` by the runner's port
   answering `/health`, and `smix_release` by that port refusing a
@@ -1780,6 +1868,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **smix-probe says the window each root is drawn in.** Each root of
+  `/probe/tree` carries `windowFrame`, `[left, top, right, bottom]`: the
+  frame of its window where the window's root View is drawn, at that
+  View's size, read once per window. A window the keyboard pans up has
+  its frame moved up with the nodes' `bounds`, so a field keeps its place
+  relative to the frame. Every root of one window, one row of a list
+  or a Compose view below an app bar, carries the same frame. The key is
+  optional: a host reads a probe without it as before, and an older host
+  ignores it. `smix tree --json` shows it on those roots as `windowFrame`
+  (`{x, y, w, h}`), and `smix_screen::A11yNode` has the field
+  `window_frame`; a struct literal adds it.
 - **`smix runner supervise --device <device>`** watches the runner that
   device's own ledger records, whatever else is recorded on its port. A
   `--runner-port` beside it has to be that runner's. `smix_capsule` has
@@ -1848,18 +1947,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix clear <selector>` empties a field.** It names, taps and reads
   back the field as `smix fill` does; a field read empty is
   `verified: true`, and `--json` gives `before`, `focusJudged` and
-  `warning`. It fails with exit 1 when the field still holds text and
-  when the runner refuses because the focus is not in the field. On iOS,
-  when the runner sees no element with the focus, the delete keys are
-  sent and the result is not verified, with exit 0.
+  `warning`. A field that still holds text, and one that did not take the
+  keyboard focus, fail with exit 1; with `--force-key-events` on iOS the
+  second is not refused, and the result is not verified, with exit 0.
 - **Key events can be asked for one fill or clear.** `smix fill
   --force-key-events` and `smix clear --force-key-events`, `forceKeyEvents`
   in `smix_fill`, `App::clear_with` and the new `TypedAsk::key_events` in
-  Rust send that one request in key-events mode. On iOS the keys are then
-  sent without the runner looking for the focus: they can go to another
-  field, and text the field already held may remain. On Android the flag
-  changes how the characters are sent and not whether the focus is
-  checked.
+  Rust send that one request in key-events mode. On iOS the runner then
+  looks for the focus once and, when it does not see it in the field,
+  sends the keys anyway: 4 delete keys when it clears, then the text, to
+  whichever element holds the focus. The result is then not verified
+  (`focus_not_judged`, with `focusJudged` saying what the look saw) and
+  its warning says that text the field already held may remain. On
+  Android the flag changes how the characters are sent and not whether
+  the focus is checked.
 - **A fill can specify the value the field should read.** Use
   `--reads` or `--reads-env` in the CLI, `reads` or `readsSecret`
   in a flow, and `reads` and `secret` in `smix_fill` and the SDKs.
@@ -2052,6 +2153,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   works on a device's operating system or is refused by name there. It has
   one row, `swipe_at_norm_coord`, refused on tvOS; nothing reads it at run
   time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
+- Rust API: `smix_sdk::App::fill_at` types into the field that took the
+  focus at a normalized point, and `App::set_text_at` sets the text there
+  without the keyboard, on Android only. Both take a `smix_sdk::PlaceTap`.
+  Under them, `smix_driver::Driver::fill_at` takes `clear_first` and a
+  `smix_driver::Entry`, `Type` or `Set`.
 - Rust API: `smix_driver::settle::Aim` and `smix_driver::Aimed` carry a
   `HitElement` directly, and `smix_driver::settle::with_runner_check` no
   longer takes an aim. A tap by selector is always aimed at an element.
@@ -2085,6 +2191,112 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **smix-probe sees all of a View while the keyboard has pushed the window
+  up.** With `adjustPan` the system moves the screen's content up when the
+  keyboard opens, and the probe reported every View as that much shorter
+  than it is: a field 118 pixels high as 37, and a label shorter than the
+  move as not on the screen at all, so a find by its id had no candidates.
+  The probe now places what shows of a View where the View is drawn, and
+  counts what the move pushed above the window as not shown; it does the
+  same for Compose nodes and for the area an opaque window covers. Apps
+  must be built with the new probe to get this. 26.16.0 has the fault:
+  while the keyboard has pushed the window up, short View elements are
+  "not there", so an absence check on one can pass though it is on the
+  screen.
+- **An Android fill whose field the keyboard moves away from the place of the
+  tap is written, not refused after 6 s.** The runner notes the field under
+  the point of a fill's tap before the touch, and takes the focused field for
+  the one tapped when it is that field, still reading as it did and, in a list
+  of Views, at the same row and column, wherever it has moved. The tap
+  sends the frame of the field's window with the field's box, so a field in
+  a window still sliding in is noted where it stands in its window; for a
+  field read through smix-probe that is the `windowFrame` of the field's
+  root, and an app built with an older probe has its field compared on the
+  screen. A form whose
+  fields scroll above the keyboard was filled when the runner looked before
+  the scroll and refused when it looked after it. A frame, a caption or an icon
+  whose tap makes the app focus a field away from the place of the tap is
+  still refused. The text can reach another row where a list gives the
+  focused field another row's data and the field reads as it did: see the
+  fill's notes in the actions guide.
+- **An Android fill looks for the focus without reading every window each
+  time.** A field that carries the name and holds the place of the tap, or the
+  field the tap noted, is taken with no walk of the windows; a refusal the look
+  before gave about the same field standing where it stood is given again
+  until the wait ends, and then walked once more; a walk reads the
+  application windows, the focused field's window and any window that takes
+  touches at the place of the tap, and the rest only when those leave the
+  answer open. On Android 14 and later the nodes are read fresh after one
+  clear of the cache.
+- **An iOS fill or clear empties a field whose caret the tap put inside its
+  text.** The runner clears a field with backward delete keys, which take only
+  the text before the caret, and a tap on a long field leaves the caret where
+  it lands. The text after the caret stayed: earlier 27.0 builds then refused
+  the fill or clear with `field_not_empty` after the text before the caret was
+  already deleted. When the fill or clear tapped a point (words read off the
+  screen, an anchored place, a point, or the centre of the field it names),
+  and the field still holds text half a second after a clear and reads
+  shorter than before that clear, the runner now taps again at the same place
+  in the field, placed in the frame the field has at that read, and then
+  sends as many backward delete keys as the field still holds plus four. The
+  tap goes only while the focus is still in the field that was cleared and
+  only inside its frame, and it repeats while each clear leaves the field
+  shorter, until `clearBoundMs` has passed since the first clear. The tap
+  goes only where neither the keyboard, the bar above its keys and the row
+  of Emoji and dictation keys under them included, nor another window of
+  the app shorter than the app covers that place, read in the same look as
+  the field's frame. The keyboard covers that much whichever window it
+  hangs in; a container of the app that holds the whole field is
+  never taken for the bar. A window that spans the app, such as the one
+  holding the keyboard's input view, covers nothing beyond its keyboard. A
+  covered place gets no tap and no later tap in that fill or clear: the
+  clear goes on with its backward delete keys and ends as it would have
+  without the tap, and the read's `fill-clear-read` line says
+  `decision=covered`. Every read that looked before a tap again also says
+  `cover=` (the frame that holds the place, or `none`) and `point=` (the
+  place). A field the
+  first clear empties gets the same keys as before; a fill or clear that
+  tapped no point is cleared once more with backward delete keys only, as
+  before. The `fill-clear-end` line of the runner log counts these taps as
+  `retaps=`. 26.16.0 read the field's length once (or used the length it
+  had counted from earlier fills), sent that many backward delete keys plus
+  four, and typed without reading the field back: on such a field it could
+  leave the text after the caret, type the new text in front of it, and answer
+  `ok: true`; a clear could leave the same text and answer `ok: true` too.
+- **A declared secret is masked where it is an element's identifier too.** A
+  field whose identifier mirrors what it holds put the secret in the
+  `visibleElements` of a failure, and in what a refused or forced fill says
+  about the field that held the keyboard focus. Such an identifier reads `***`
+  now in every output of `smix fill`, `smix run`, `smix_fill` and the SDKs;
+  the element's type is still said. The warning of a fill's missed tap under
+  `SMIX_TAP_HIT_MISMATCH=warn` is masked the same way. A secret that
+  holds a `"`, a `\` or a control character can stay visible inside a name.
+- **The failure a run or a fill ends with hides two more spellings of a
+  secret.** When a run, `smix fill` or the MCP fill ends with a failure of an
+  action on the device, the message, hint and suggestions of that failure also
+  hide a declared secret of four characters or more where the whole of it is
+  written the way Rust's `{:?}` prints it (`"` as `\"`, `\` as `\\`, a line
+  break as `\n`), and its first three or more characters, as they are, right
+  before a `…`. A secret can still stay in part where the mask of another
+  secret has already taken some of it, and the `STEP` lines, the step records
+  of `--debug-output` and some errors about the flow or the command line
+  itself are not covered.
+- **A runner's error body that is shortened says so.** A body without a
+  `message` was cut at 200 characters without a sign; `…` stands after them
+  now when more than white space was left off.
+- **A failure and a warning quote an element's identifier.** A missed, covered
+  or moving tap said `id=form-submit-button`; it says
+  `id="form-submit-button"` now, as a selector is written in the same
+  sentence.
+- **Rust: the issued-action ledger no longer lists a `set_text` that changed
+  nothing.** One that iOS refuses, or that is refused because the keyboard
+  focus was not in the field, was listed as a fill. A `fill` or `set_text` of
+  a named field, or at a place, is left out when its target was refused before
+  or by the touch (not found, gone, hidden, covered, missed, or a point that
+  could not be placed in the space the screen is read in), when the keyboard
+  focus was not in it, when the driver cannot do what was asked, and when no
+  runner was on the port. A failure that carries a reading, and any other
+  failure, stays listed. One that names `focused` is always listed.
 - **A flow expression refused for what it compares no longer prints the
   value of a variable.** `assertTrue: "${E2E_PASSWORD > 3}"` failed with the
   password in its message. The failure still quotes the expression as
@@ -2334,26 +2546,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   this Mac. Before, the failure was the log tail with `cause: unknown`. A
   simulator's log is read as before.
 
-- **Fills read the field before clearing and typing.** On iOS,
-  clear-first could type on top of text the delete keys left, and a
-  clear could report success without reading the field. A fill no
-  longer mistakes text already there for a rewrite. On iOS 27.0 a field
-  emptied by the delete keys gives no value, and two such reads in a row
-  are taken as empty. On Android, a failed final check now keeps what the
-  field read.
-- **A named fill or clear checks where the tap put focus.** A selector
-  that matched only an element that takes no text could type into
-  whichever field had focus. Android clear could tap a heading with
-  the field's words and clear whatever held focus. When the runner sees
-  no focus to judge, an iOS fill with a keyboard up and an iOS clear still
-  send their keys, to whichever field holds the focus, and the result is
-  not `verified: true`. On Android nothing more is sent then; a fill
-  whose clear went out first says what that clear did.
+- **A fill or clear is judged by what the field reads.** The field is read
+  before the clear and after the keys, so text that was already there is
+  not taken for a rewrite. On iOS 27.0 a field emptied by the delete keys
+  gives no value, and two such reads in a row are taken as empty. On
+  Android, a failed final check keeps what the field read.
+- **A named fill or clear checks where the tap put focus.** When the
+  runner sees no focus in the tapped field, a fill or clear sends nothing
+  more on either platform, unless iOS is given `--force-key-events`; an
+  Android fill whose clear went out first says what that clear did.
 - **Long Android typing stops once the field has lost the focus.** Text
   longer than one chunk of 32 characters is typed chunk by chunk, and a
   field read without the focus after a chunk stops the typing with
-  `focus_left`, naming the chunk; before, a chunk that had landed whole
-  was followed by the next one, which went to whatever held the focus.
+  `focus_left`, naming the chunk.
 
 - **Android `runner up --app` (`--bundle` in 26) did not start an app whose
   applicationId differs from its namespace.** The launcher class of such an app lies
@@ -2576,37 +2781,25 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once after the press, read the popup it had pressed still in the list
   and answered `verified: false` about a popup that then left. It, `sim
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
-  down` on Android, `sim settings` and `fill` now read again until they read what
+  down` on Android and `sim settings` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
-  last read, and `why` says `after looking for 3 s`. The same holds of
-  the MCP tools `smix_stop_app` (which said it read the list once) and
-  `smix_fill`, of what an app reads after `sim accessibility` changed
+  last read, and `why` says `after looking until the 3 s bound`. The same holds of
+  the MCP tool `smix_stop_app` (which said it read the list once), of
+  what an app reads after `sim accessibility` changed
   a switch, and of the orientation the iOS runner reads after `sim
   orientation`. `sim accessibility` and `sim locale` set through the same
   path as `sim settings` and read the same way. The focus read after a key
   (`press-key`, `smix_press_key`) is still made once: a key press asks for
   no state of the focus that a longer look could wait for.
   `smix_stop_app` says `<bundle> is still among the simulator's running
-  apps after looking for 3 s`.
-- **`fill` and `smix_fill` answer at the second read of a field that
-  keeps other text.** A field that reformats what is typed reads other
-  text for good, so the read goes on for the 3 s only while the field is
-  empty, shows its placeholder or the beginning of the text typed, or
-  while two reads in a row differ. Two reads in a row of the same other
-  text answer `verified: false` 0.1 s after the first, and `why` says so:
-  `fill` with `the field reads back N characters that are not the M typed,
-  and read the same at two looks in a row`, `smix_fill` with `the field
-  reads back N characters where M were typed and read the same at two
-  looks in a row` (`that are not the ones typed` when the two lengths are
-  the same). A field that held other text before the fill and takes the
-  text typed later than that second read is answered `verified: false`
-  too: the text it held before is not read, so it is not told apart from
-  text the field keeps.
-  `sim settings`, `sim accessibility` and `sim locale` do the same with a
-  setting the device keeps at another value than the one set: they read
-  for the 3 s only while it still reads its value from before the change,
-  and say `<setting> was set to <value> and reads <read>, and read the
-  same at two looks in a row`.
+  apps after looking until the 3 s bound`.
+- **`sim settings`, `sim accessibility` and `sim locale` answer at the
+  second read of a setting the device keeps at another value than the one
+  set.** They read for the 3 s only while the setting still reads its
+  value from before the change or two reads in a row differ. Two reads in
+  a row of the same other value answer `verified: false`, and `why` says
+  `<setting> was set to <value> and reads <read>, and read the same at two
+  looks in a row`.
 - **Rust: `smix_driver::looked` (also `smix_sdk::looked`)** is the one
   implementation of that rule: `until(look, asked)` makes the read `look`
   until `asked` holds of what was read or `BOUND` (3 s) has passed and
@@ -2616,8 +2809,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   of a state that can come to rest on something else: it also ends when
   two reads in a row are the `same` thing that is not `on_its_way`, and
   returns how it ended (`Ended::{Answered, Settled, Bound}`), for which
-  `as_it_ended(ended, read)` is the sentence. `smix_mcp::read_again::{after_a_stop, after_a_fill}` are the
-  two reads the MCP server makes with it.
+  `as_it_ended(ended, read)` is the sentence. `smix_mcp::read_again::after_a_stop` is the
+  read the MCP server makes with it.
 
 - **`smix sim boot` does not start a second emulator of an AVD whose
   emulator is already on the machine.** After a `sim boot` has returned,
@@ -2651,16 +2844,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   it is and since when, on stderr; `still waiting …` follows when that
   changes and once a minute while it does not.
 
-- iOS: typing into a field just tapped no longer fails when focus arrives
-  a moment late. `inputText` into a field named by `id`, `label` or `role`
-  taps it and types into the focus; the runner looked once for an element
-  holding keyboard focus or a keyboard, and on a slow simulator the first
-  field after a cold launch had neither yet (`ELEMENT_NOT_FOUND: runner
-  /fill returned status 404`). The runner now looks again every 0.1 s for
-  up to 2 s; focus already there still costs one look. A field that never
-  takes focus fails as `… was tapped and did not take keyboard focus, so
-  nothing was typed`, with how many looks over how long and the elements
-  on screen, and `/fill`'s 404 carries the same reading in `saw`.
+- iOS: a fill waits for focus that arrives a moment after the tap
+  (`ELEMENT_NOT_FOUND: runner /fill returned status 404` on a slow
+  simulator). The runner looks every 0.1 s for up to 2 s for any focus or
+  keyboard; focus already there costs one look. When neither appears the
+  fill fails as `… was tapped and did not take keyboard focus, so nothing
+  was typed`, with how many looks over how long and the elements on
+  screen, and `/fill`'s 404 carries the same reading in `saw`.
 - iOS: `hideKeyboard` reads the keyboard once more before answering
   `keyboard_did_not_close`. Each strategy watched for about a second, and
   a dismissal that finished just after the last one's look was reported
@@ -2809,8 +2999,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runs in a process group of its own, recorded under the machine
   directory, and `sim shutdown`, `smix down` and `capsule down` end it.
 - **Swift, Kotlin and TypeScript `tap` and `fill` fail when the runner did
-  not tap the element, or when the element has no identifier;** they
-  returned as if they had worked. Read in host tests; not read on a device.
+  not tap the element, or when the element has no identifier.** Read in
+  host tests; not read on a device.
 
 ## [26.16.0] — 2026-11-29
 

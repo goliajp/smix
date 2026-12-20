@@ -144,6 +144,12 @@ pub struct TapAtCoordResult {
     /// See `x`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<i64>,
+    /// The number the Android runner keeps what it noted under the point
+    /// for, when the request asked it to note the field there; the typing
+    /// requests that follow send it back. Absent when not asked, and from a
+    /// runner that does not note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_note: Option<u64>,
 }
 
 /// A reader of the screen: the accessibility projection, or an app's own

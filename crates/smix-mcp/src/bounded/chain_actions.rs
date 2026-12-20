@@ -3,6 +3,7 @@
 use super::{ChainSeen, ChainTapped, Failed};
 use crate::{chain_look, ocr_locales_of, ocr_text_of, point_of};
 use async_trait::async_trait;
+use smix_driver::absence;
 use smix_driver::chain::{self, Hit, LayerFailed};
 use smix_sdk::{
     ActOutcome, ActVerdict, App, CapturedAfterTap, ExpectationFailure, Selector, target_looked,
@@ -250,43 +251,26 @@ impl chain::Pass for ThenCapture<'_> {
     }
 }
 
-struct AbsentPass<'a> {
-    app: &'a App,
-    layers: &'a [Selector],
-}
-
-#[async_trait]
-impl chain::Pass for AbsentPass<'_> {
-    type Hit = ();
-    type Failure = ExpectationFailure;
-
-    async fn look(&mut self, _pass: u32) -> Result<Option<()>, LayerFailed<ExpectationFailure>> {
-        let seen = chain_look::first_visible_layer(self.app, self.layers).await?;
-        Ok(seen.is_none().then_some(()))
-    }
-}
-
 pub(super) async fn wait_for_absence(
     app: &App,
     sel: &Selector,
     layers: &[Selector],
     bound: Duration,
 ) -> Result<(), Failed> {
-    let walked = chain::walked(bound, &mut AbsentPass { app, layers })
-        .await
-        .map_err(|s| Failed::of(s.failure))?;
-    match walked.hit {
-        Some(()) => Ok(()),
-        None => Err(Failed {
+    let start = std::time::Instant::now();
+    match absence::wait_with(sel, bound, || chain_look::pass(app, layers)).await {
+        Ok(_) => Ok(()),
+        Err(e) if e.code == smix_sdk::FailureCode::AssertionFailed => Err(Failed {
             code: rmcp::model::ErrorCode::INTERNAL_ERROR,
             said: format!(
                 "expect.toNotBeVisible: element is visible — {} ({})",
                 describe_selector(sel),
                 target_looked::for_how_long(bound),
             ),
-            looked: Some(target_looked::fields(bound, walked.spent)),
+            looked: Some(target_looked::fields(bound, start.elapsed())),
             chain: None,
             typed: None,
         }),
+        Err(e) => Err(Failed::of(e)),
     }
 }

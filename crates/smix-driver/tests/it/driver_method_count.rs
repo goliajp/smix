@@ -27,6 +27,8 @@ const ROSTER: &[&str] = &[
     // screen or launcher needs before an item comes loose.
     "drag",
     "fill",
+    // a fill whose target is a place: the flow's point, OCR and anchor forms
+    "fill_at",
     // `fill` and `long_press` with how long to look for the target said by
     // the caller, as `tap_for` is for `tap`.
     "fill_for",
@@ -41,6 +43,9 @@ const ROSTER: &[&str] = &[
     "long_press",
     "long_press_at_norm_coord",
     "long_press_for",
+    // one look for a target that says whether the screen it read held the app,
+    // so an absence is judged only on a screen that was read
+    "look",
     // Mouse events, not touches (v20.0-C3): a desktop window's hover and
     // menus. Defaulted to a refusal, so a driver without a pointer says so.
     "mouse",

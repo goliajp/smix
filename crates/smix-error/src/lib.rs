@@ -15,7 +15,7 @@ pub use discriminator::False;
 pub use distance::{edit_distance, similarity};
 pub use redact::{
     MASK, fold_secret_case, mask as mask_secret, mask_declared_field, mask_declared_secret,
-    mask_field,
+    mask_field, mask_typed, mask_what_is_left,
 };
 
 #[cfg(test)]

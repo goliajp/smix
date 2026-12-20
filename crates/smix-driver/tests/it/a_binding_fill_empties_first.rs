@@ -13,10 +13,9 @@ use crate::text_tap_fixture::{OTHER_VALUE, cleared, field, focused, matched, ok,
 
 const SAW: &str = "the windows on screen, top first: the app's own";
 const OURS: &str = env!("CARGO_PKG_VERSION");
-const NO_FLAG: &str = "The bindings have no --force-key-events.";
 
 /// The binding on a stand-in runner whose `/health` is `health`.
-fn on(health: Answer, routes: &[(&str, Answer)]) -> (BindingDriver, Asked) {
+pub(crate) fn on(health: Answer, routes: &[(&str, Answer)]) -> (BindingDriver, Asked) {
     let mut stored = field(Some("stored-value-marker"));
     // with no label, a listed field is shown by its value
     stored.label = None;
@@ -63,8 +62,8 @@ fn advises_on_android(e: &BindingFailure) {
 fn advises_a_binding(e: &BindingFailure) {
     let hint = e.hint.as_deref().expect("a focus refusal says what to do");
     assert!(hint.contains("tap it and call inputText"), "{hint}");
-    assert!(hint.ends_with(NO_FLAG), "{hint}");
-    assert!(!hint.contains("pass --force-key-events"), "{hint}");
+    assert!(hint.ends_with("what the field holds."), "{hint}");
+    assert!(!hint.contains("--force-key-events"), "{hint}");
     assert!(!hint.contains("with_force_key_events"), "{hint}");
 }
 
@@ -127,6 +126,20 @@ async fn an_ios_focus_refusal_names_the_field_and_what_a_binding_can_do() {
         assert_eq!(sent(&asked), (0, 0, 1));
     }
 
+    // a name that other fields have too is refused again however the field is
+    // uncovered, so the advice is the one that ends it
+    let mut shared = refused(true);
+    shared["sharedName"] = true.into();
+    let on_ios = ios(ok(shared.clone()));
+    let on_android = android(shared, ok(matched()));
+    for ((d, asked), requests) in [(on_ios, (0, 0, 1)), (on_android, (1, 0, 0))] {
+        let e = refusal(&d).await;
+        assert_eq!(e.code, FailureCode::ElementNotFound);
+        let hint = e.hint.as_deref();
+        assert_eq!(hint, Some("give each field its own identifier"));
+        assert_eq!(sent(&asked), requests);
+    }
+
     // text typed where the focus is keeps the advice it had
     let (d, _) = on(apple_health(OURS), &[("/input-text", ok(refused(false)))]);
     let e = d
@@ -134,6 +147,23 @@ async fn an_ios_focus_refusal_names_the_field_and_what_a_binding_can_do() {
         .await
         .expect_err("the focus is elsewhere");
     assert!(e.hint.unwrap().contains("name the field itself"));
+
+    // and is refused, not read, where no element held the focus
+    let none = json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000,
+        "saw": "no element held the keyboard focus for 6 s"});
+    let (d, _) = on(apple_health(OURS), &[("/input-text", ok(none))]);
+    let e = d
+        .input_text("abcdef", &TypedAsk::default(), Some("email"))
+        .await
+        .expect_err("no element held the focus");
+    assert_eq!(e.code, FailureCode::ElementNotFound);
+    assert!(
+        e.message
+            .contains("was tapped and did not take keyboard focus, so nothing was typed"),
+        "{}",
+        e.message
+    );
+    assert!(!e.hint.unwrap().contains("--force-key-events"));
 }
 
 #[tokio::test]
@@ -147,6 +177,8 @@ async fn on_android_the_clear_and_the_typing_name_the_same_field() {
     for (_, body) in &asked.lock().unwrap()[1..] {
         assert_eq!(body["tapped"], json!({"identifier": "email"}));
         assert_eq!(body.get("focusRect"), None);
+        // the caller made the tap, so there is no note to send back
+        assert_eq!(body.get("fieldNote"), None);
     }
 
     fill(&d, "ghi").await.expect("filled again");

@@ -95,7 +95,8 @@ async fn a_target_that_never_stops_is_named_not_tapped() {
         .await
         .expect_err("a target that keeps moving is not tapped");
     assert_eq!(err.code, smix_error::FailureCode::Timeout);
-    assert!(err.message.contains("kept moving"), "{}", err.message);
+    let said = r#"id="compose_input" kept moving"#;
+    assert!(err.message.contains(said), "{}", err.message);
     // Two readings, and two different ones: "moving" is a claim about a
     // difference, and it names both sides of it.
     let frames: Vec<&str> = err

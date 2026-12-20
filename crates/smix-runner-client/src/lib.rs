@@ -352,9 +352,9 @@ pub enum InputDispatchMode {
     /// a11y-anchored dispatch (default; XCUIElement.typeText).
     A11y,
     /// Send the characters only as key events; a named field is still
-    /// looked for first. On iOS the typing then skips asking the tree
-    /// what holds focus, which covers a React Native hidden input the
-    /// tree cannot report as focused.
+    /// looked for first. On iOS the keys are then sent even when the tree
+    /// does not show the focus in it, which covers a React Native hidden
+    /// input the tree cannot report as focused.
     KeyEvents,
 }
 

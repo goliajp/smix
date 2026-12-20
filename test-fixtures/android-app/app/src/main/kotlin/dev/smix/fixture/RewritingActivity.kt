@@ -113,6 +113,7 @@ class RewritingActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     addView(opens(R.id.fixture_rw_open_press, "press", PressActivity::class.java))
                     addView(opens(R.id.fixture_rw_open_moving, "moving form", MovingFormActivity::class.java))
+                    addView(opens(R.id.fixture_rw_open_twins, "twin fields", TwinFieldsActivity::class.java))
                 },
             )
             // takes the room between, so the button is at the bottom edge

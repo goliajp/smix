@@ -165,6 +165,10 @@ struct ProbeNodeWire {
     /// screen. Absent from a probe older than the field.
     #[serde(default)]
     modal: Option<bool>,
+    /// On a window's root: the frame of that window where it is drawn
+    /// (panned as its nodes are), `[left, top, right, bottom]`. Absent from a probe older than the field.
+    #[serde(default, rename = "windowFrame")]
+    window_frame: Option<[f64; 4]>,
 }
 
 fn yes() -> bool {
@@ -214,6 +218,7 @@ impl ProbeNodeWire {
         };
         n.visible_bounds = self.visible_bounds.map(rect);
         n.touch_bounds = self.touch_bounds.map(rect);
+        n.window_frame = self.window_frame.map(rect);
         // A masked field shows one bullet per character as its editable
         // text, while `inputText` carries what was typed. Said by its
         // role, so everything that writes a node out can leave it out.

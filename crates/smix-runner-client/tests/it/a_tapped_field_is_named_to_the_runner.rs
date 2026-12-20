@@ -59,11 +59,11 @@ async fn send_all(client: &HttpRunnerClient, tapped: Option<&Tapped>) {
         .await
         .expect("/input-text");
     client
-        .input_text_in("abc", rect, &ask, &BOUNDS, tapped)
+        .input_text_in("abc", rect, &ask, &BOUNDS, tapped, None)
         .await
         .expect("/input-text in");
     client
-        .clear_text_in(rect, &ask, &BOUNDS, tapped)
+        .clear_text_in(rect, &ask, &BOUNDS, tapped, None)
         .await
         .expect("/clear-text in");
 }
@@ -151,6 +151,7 @@ async fn clear_text_in_keeps_field_answers_and_refuses_what_counts_no_keys() {
                     &TypedAsk::default(),
                     &BOUNDS,
                     Some(&by_words),
+                    None,
                 )
                 .await,
         );
@@ -266,7 +267,8 @@ async fn android_clear_text_waits_the_same_fixed_time_with_or_without_a_tap_name
             Answer::new("200 OK", r#"{"ok":true,"held":0}"#).held_for(Duration::from_secs(60));
         let (port, asked) = runner(&[("/clear-text", held)], Answer::new("404 Not Found", ""));
         let client = HttpRunnerClient::new(port);
-        let mut request = pin!(client.clear_text_in((0.1, 0.2, 0.5, 0.1), &ask, &BOUNDS, identity));
+        let mut request =
+            pin!(client.clear_text_in((0.1, 0.2, 0.5, 0.1), &ask, &BOUNDS, identity, None));
         tokio::select! {
             early = &mut request => panic!("the stand-in has not answered: {early:?}"),
             reached = tokio::time::timeout(Duration::from_secs(3), async {

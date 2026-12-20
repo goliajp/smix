@@ -193,6 +193,7 @@ final class FillEmptyFormTests: XCTestCase {
       let filled = await run("fill", f)
       XCTAssertEqual([f.deleteRuns, f.textSends], [1, 1], identifier)
       XCTAssertEqual(filled.kind, after, identifier)
+      XCTAssertEqual(filled.identifiedBy, identifier.isEmpty ? .typeAndFrame : .identifier, identifier)
       for s in [c, f] {
         XCTAssertEqual([s.readsBeforeFirstDelete, s.sleepsBeforeFirstDelete], [1, 0], identifier)
       }

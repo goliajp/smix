@@ -75,15 +75,16 @@ try {
 ```
 
 `fill` taps the element, empties it and types, and returns what the
-field read. It fails with `ELEMENT_NOT_FOUND`, and types nothing, when
-the keyboard focus was still seen outside the element. On Android, with
-this version's runner, it also fails when no focus was seen in the
-element, and the field may already have been emptied. Unless
-`focusJudged` is `in` or `inBox`, the text may have gone to another
-field, and the reading is not `matched`. `inputText` types where the
-focus is, after what is there. Use `secret: true` to report lengths in
-place of the field's contents. For session-only use, `Session.open` with
-an `HttpSimRuntime` sets its `Session-Id` for you.
+field read. `fill` requires a selector other than `focused`, and a match
+that has an identifier. It fails with `ELEMENT_NOT_FOUND`, and types
+nothing, when the keyboard focus was not seen in the element. On Android
+the field may already have been emptied. A runner older than this SDK
+can type without that judgement: unless `focusJudged` is `in` or
+`inBox`, the text may then have gone to another field, and the reading
+is not `matched`. To add to what holds the focus, call `inputText`. Use
+`secret: true` to report lengths in place of the field's contents. For
+session-only use, `Session.open` with an `HttpSimRuntime` sets its
+`Session-Id` for you.
 
 ## Swift SDK
 
@@ -104,12 +105,14 @@ do {
 `SmixDriver` comes from the UniFFI-generated bindings and carries every sense / act call over the runner's HTTP surface. The Swift SDK holds no simulator I/O of its own.
 
 `fill` taps the element, empties it and types, and returns what the
-field read. It fails with `ELEMENT_NOT_FOUND`, and types nothing, when
-the keyboard focus was still seen outside the element. Unless
-`focusJudged` is `in` or `inBox`, the text may have gone to another
-field, and the reading is not `matched`. `inputText` types where the
-focus is, after what is there. Use `secret: true` to report lengths in
-place of the field's contents.
+field read. `fill` requires a selector other than `focused`, and a match
+that has an identifier. It fails with `ELEMENT_NOT_FOUND`, and types
+nothing, when the keyboard focus was not seen in the element. A runner
+older than this SDK can type without that judgement: unless
+`focusJudged` is `in` or `inBox`, the text may then have gone to another
+field, and the reading is not `matched`. To add to what holds the focus,
+call `inputText`. Use `secret: true` to report lengths in place of the
+field's contents.
 
 ## Kotlin SDK
 
@@ -131,14 +134,14 @@ try {
 Kotlin's driver wraps the same UniFFI-generated core the Swift SDK uses, so both languages speak one Rust wire client rather than a per-language HTTP client. It is `internal` on purpose — `Smix.launchApp` is the supported entry.
 
 `fill` taps the element, empties it and types, and returns what the
-field read. It fails with `ELEMENT_NOT_FOUND`, and types nothing, when
-the keyboard focus was still seen outside the element. On Android, with
-this version's runner, it also fails when no focus was seen in the
-element, and the field may already have been emptied. Unless
-`focusJudged` is `in` or `inBox`, the text may have gone to another
-field, and the reading is not `matched`. `inputText` types where the
-focus is, after what is there. Use `secret = true` to report lengths in
-place of the field's contents.
+field read. `fill` requires a selector other than `focused`, and a match
+that has an identifier. It fails with `ELEMENT_NOT_FOUND`, and types
+nothing, when the keyboard focus was not seen in the element. On Android
+the field may already have been emptied. A runner older than this SDK
+can type without that judgement: unless `focusJudged` is `in` or
+`inBox`, the text may then have gone to another field, and the reading
+is not `matched`. To add to what holds the focus, call `inputText`. Use
+`secret = true` to report lengths in place of the field's contents.
 
 ## Session state + relaunch-app
 

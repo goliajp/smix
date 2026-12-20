@@ -1,8 +1,10 @@
 mod a_chain_is_tried_in_order;
 mod a_failure_cannot_be_built_without_a_cause;
+mod a_failure_s_last_mask_shows_nothing_more;
 mod a_hidden_page_yields_to_the_shown_one;
 mod a_label_over_several_lines_resolves;
 mod a_miss_off_screen_is_named;
+mod a_secret_is_in_no_part_of_a_failure;
 mod a_state_narrows_the_candidates;
 mod a_tag_only_semantics_can_see;
 mod a_usual_cause_is_counted_where_it_is_taken;

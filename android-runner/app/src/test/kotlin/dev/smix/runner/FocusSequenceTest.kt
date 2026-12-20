@@ -52,10 +52,10 @@ class FocusSequenceTest {
     fun the_box_rule_says_its_branch() {
         fun word(tapped: Boolean, holdsPoint: Boolean, fieldUnder: Boolean): String? {
             val box = FocusInTarget.boxRule(true, holdsPoint) { fieldUnder }
-            return FocusInTarget.lookAt("field", email, if (tapped) Seen.TappedNotSeen else null) { box }.judged
+            return FocusInTarget.lookAt("field", email, if (tapped) Seen.TappedNotSeen else null, null) { box }.judged
         }
         val words = listOf(word(true, true, false), word(true, false, false), word(false, true, false), word(false, false, false))
-        assertEquals(listOf("inBox", null, "inBox", "boxHoldsNoField"), words)
+        assertEquals(listOf("inBox", null, "inBox", null), words)
         assertEquals(Box.OtherFieldInBox, FocusInTarget.boxRule(true, false) { true })
         assertEquals(Box.NoBox, FocusInTarget.boxRule(false, false) { error("asked with no box") })
     }
@@ -81,13 +81,13 @@ class FocusSequenceTest {
             Triple(unseen, Box.OtherFieldInBox, refuses(true, false)),
             Triple(null, Box.NoBox, goesOn(null)),
             Triple(null, Box.InBox, goesOn("inBox")),
-            Triple(null, Box.NoFieldInBox, goesOn("boxHoldsNoField")),
+            Triple(null, Box.NoFieldInBox, refuses(false, true)),
             Triple(null, Box.OtherFieldInBox, refuses(true, true)),
         )
         assertEquals(16, rows.size)
         var typed = 0
         for ((seen, box, want) in rows) {
-            val look = FocusInTarget.lookAt("field", email, seen) { box }
+            val look = FocusInTarget.lookAt("field", email, seen, null) { box }
             val next = FocusInTarget.next(wait(300, listOf(look)).first)
             assertEquals("$seen $box", want, next)
             val acts = Acts()
@@ -96,9 +96,27 @@ class FocusSequenceTest {
             assertEquals("$seen $box", if (want is Next.GoOn<*>) listOf(2, 0, 1) else listOf(0, 0, 0), acts.counts)
             if (want is Next.GoOn<*>) typed++
         }
-        assertEquals(8, typed)
+        assertEquals(7, typed)
         // the box is walked for only when nothing carries what was tapped
-        listOf(Seen.In, Seen.Elsewhere(true)).forEach { FocusInTarget.lookAt("field", email, it) { error("asked for the box") } }
+        listOf(Seen.In, Seen.Elsewhere(true)).forEach { FocusInTarget.lookAt("field", email, it, null) { error("asked for the box") } }
+    }
+
+    @Test
+    fun a_box_with_no_field_under_it_is_refused_after_the_bound_without_tapped_seen() {
+        val look = FocusInTarget.lookAt("field", email, null, null) { Box.NoFieldInBox }
+        val (w, looks) = wait(300, listOf(look))
+        assertTrue("${w.waitedMs}", w.waitedMs >= 300)
+        assertTrue("$looks", looks > 1)
+        val refused = FocusInTarget.next(w)
+        assertTrue("$refused", refused is Next.Refuse)
+        val acts = Acts()
+        assertEquals("refused", input(refused, acts))
+        assertEquals("refused", clear(refused, acts))
+        assertEquals(listOf(0, 0, 0), acts.counts)
+        val body = JSONObject(AfterFocus.refusal(refused as Next.Refuse).body)
+        assertEquals("focus_not_in_target", body.getString("error"))
+        assertEquals(false, body.has("tappedSeen"))
+        assertEquals(false, body.getBoolean("tappedTakesText"))
     }
 
     @Test

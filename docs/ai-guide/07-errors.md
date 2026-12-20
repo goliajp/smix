@@ -68,7 +68,7 @@ Codes fall into two kinds, and `smix run --json` says which in
 
 | judges the screen (`true`) | smix could not look (`false`) |
 |---|---|
-| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` |
+| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` `SCREEN_NOT_READ` |
 
 The first kind is an answer about the app; the second is about the
 machinery between you and it. A flow treats them differently:
@@ -115,7 +115,7 @@ A command that checks the screen against something the caller supplied fails whe
 | `app` | the app did not behave as the flow expects: an element is missing, disabled, covered, or the app is not running | `NOT_VISIBLE` `NOT_ENABLED` `ASSERTION_FAILED` `APP_NOT_RUNNING` `TAP_MISSED` |
 | `server` | the app's backend answered wrong, late, or without the data | none |
 | `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
-| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
+| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `SCREEN_NOT_READ` |
 | `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
 | `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which. Outside a step, a command says `unknown` only where another program or the system ended in failure and gave words with nothing to branch on (a tool that exited non-zero, a runner's status with no reason) | `TIMEOUT` |
 
@@ -132,20 +132,29 @@ A flow's fallback chain reports `chainHit` and its pass count in the
 [run report](05-cli.md#output-formats). A chain miss also says how long
 it was looked for.
 
-A named fill or clear also fails with this code if the runner found
-and tapped the target but saw keyboard focus outside it for 6 s (on
-Android, for a target the host names by its identifier, label or
-words). No typing or delete key goes to the field the focus is in; on
-Android a fill refused after its clear says what that clear did to the
-field. Check the focus named in the error and select the input field
-itself. On Android a named fill or clear also stops when no field holds
-the focus, with or without `--force-key-events`, and nothing more is
-sent. It fails with this code whether the clear or the typing after it
-was refused; when the clear went through, the failure says what it did
-to the field. On iOS the check needs a focus the
-runner can judge, and is not made with `--force-key-events`. Where it
-is not made, a fill or a clear still sends its keys, and they go to
-whichever field holds the focus when they arrive.
+A named fill or clear also fails with this code if the runner found and
+tapped the target and did not see the keyboard focus in it: the focus
+was in another field, or no element held it. The runner looks for the
+focus in the target for up to 6 s. An iOS fill first allows 2 s for any
+focus or keyboard to appear, and stops there when neither does. Nothing
+was sent in that request. Check the focus named in the error and select
+the input field itself. Give each field its own identifier, and do
+not give a frame the identifier of another field; when fields
+share a name smix goes by the place of the tap, and text can still reach
+another row if the app moves the rows between the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row (only the row and column of the nearest list around the field are compared), a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
+TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
+identifier: when the runner still sees several fields with it as the wait for
+the focus ends, it refuses the request. A
+fill refused because the focused field does not hold that place, or the
+request sent none, says `that name does not identify a single target`; one
+whose request left the name out, because what matched is no field, says
+`smix does not read what matched as a field`. On Android a fill fails with this code whether
+the clear or the typing after it was refused; when the clear went
+through, the failure says what it did to the field. On iOS
+`--force-key-events` sends the keys anyway: the result is then not
+verified, and text the field already held may remain. On Android the
+flag does not change the check, and a field needs a focused node that
+takes text.
 
 **Common causes**:
 1. Typo in the testid/text
@@ -294,6 +303,63 @@ two seconds on an Android emulator).
 - A notification banner is not the app's: `tapOn` and `assertVisible`
   find it among the system windows.
 
+### SCREEN_NOT_READ
+
+**Trigger**: a check whether something is on screen could not be
+answered, because the screen it read did not hold the app. It comes from
+`assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
+`stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
+condition with `visible` or `notVisible`, an `until: { notVisible }` after
+an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+and `smix_find`, `toHaveCount(0)` in the SDKs, and the Rust SDK's
+`App::find`, `find_one`, `find_all`, `find_norm_coord` and
+`assert_enabled`.
+
+On Android the tree is every window on screen. For a moment after an app
+starts or changes activity the window list can hold no window of the app
+at all, only the status bar; a tree read then has none of the app's
+elements in it, and until 27.0 an absence check passed on it while the
+element was on screen. Now a look whose tree has no application window,
+or an application window the runner could not read, is no answer: the
+check looks again, and fails with this code when the screen was still
+not read at its end. The message says which: `no application window is
+in this tree: only <windows>` or `<n> application window(s) could not be
+read`; a runner older than 27.0 does not say which kind of window it
+could not read, and then every unreadable window counts as possibly the
+app's. A failure of an absence wait carries `unreadLooks`, how many of
+its looks were not read; a timeout of `smix wait-for --absent --json`
+carries it too.
+
+An absence check reads the accessibility tree, and it passes on a read
+screen that does not show the element yet. A Compose screen that has
+started but has not drawn its content is such a screen: its window is
+there and holds nothing. So an absence check can pass just before the new
+content is drawn; to check that something is gone from a screen you have
+just opened, first wait for something of that screen (`assertVisible`,
+`smix wait-for`).
+
+`when: { visible }` and `when: { notVisible }`, `repeat: { while: ... }`
+with either, `runScript` with `when:`, `smix find` and `smix_find` look
+again for up to three seconds and then fail: no branch is taken, the
+script is neither run nor skipped, and `find` prints no `exists=false`.
+A look that read the app answers at once, as before. `neverVisible` and
+`stays` do not count a look that was not read, and fail with this code
+when none of their looks was read. An action with `until: { notVisible }`
+whose last look was not read fails with this code, and its sentence says
+the screen was not read.
+`optional: true` does not skip it: it is not a verdict on the screen.
+
+On iOS the tree is one app's own tree and is always read; an absence
+check there fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once
+the app has been stopped or sent to the background, never with this code.
+
+**Fix**:
+- Usually it clears on its own: the app's window comes back within a
+  second. If it does not, the device is locked or showing only system
+  windows; `smix tree` says so on its first line.
+- Wait for something of the screen you expect before checking that
+  something else is gone.
+
 ### SIMULATOR_NOT_BOOTED
 
 **Trigger**: simulator UDID exists but is shutdown.
@@ -395,7 +461,7 @@ point, which is why it has its own code.
   answered its health check with an error. It answered, so the exit code is 1
   and not 6, with `cause: "smix"`, and starting another runner on the port is
   not the fix: read the body (whole when it is the runner's own
-  `{"error", "message"}`, its first 200 characters otherwise), then `smix runner cycle` or `smix down` and up
+  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when more than white space was left off), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner
@@ -748,27 +814,32 @@ is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
-On iOS, `inputText` into a field named by `id`, `label` or `role` taps the
-field and types into whatever then holds focus. The tap was delivered,
-and for the 2 s the runner looked no element held keyboard focus and no
-keyboard came up, so nothing was typed. The message ends with what the
-runner saw (`nothing took keyboard focus and no keyboard came up in 14
-looks over 2.1 s`) and the failure lists the elements on screen at that
-moment. On either platform the same message ends with where the focus
-was when the tapped element takes text and the runner saw the focus in
-another field for 6 s, and on Android with what the runner saw when a
-clear found no field that takes text holding the focus for 6 s; nothing
-was cleared or typed there.
+A fill or clear of a named field taps the field and then waits to see
+the keyboard focus in it. The tap was delivered and the focus did not
+follow. No keys were sent in the refused request. On Android, a fill may
+already have emptied the field in a separate clear request. The failure
+says what that clear did. The message ends with what the runner saw: on
+iOS, `nothing took keyboard focus and no keyboard came up in 14 looks
+over 2.1 s` when a fill saw neither for 2 s, and `no element held the
+keyboard focus for 6 s` when no element held the focus for the whole
+wait (`the keyboard focus could not be looked for (…)` when the look
+itself failed); on either platform, where the focus was when the tapped
+element takes text and the focus was in another field for 6 s; on
+Android, what the runner saw when no field that takes text held the
+focus for 6 s. The failure lists the elements on screen at that moment.
 
 **Fix**: look in that list for something over the field, or a field that
-is not editable yet; a screen still loading is worth one more run. A
-field whose focus the accessibility tree cannot report (a React Native
-hidden input) is typed into on iOS by the same named step with
+is not editable yet; a screen still loading is worth one more run. On
+iOS, a field whose focus the accessibility tree cannot report (a React
+Native hidden input) can be filled by the same named step with
 `--force-key-events`: the field is looked for and tapped as without the
-flag, and the characters then go as key events. On Android the flag does
-not change whether the focus is checked. A field the tree cannot
-address at all is tapped first and typed into with no selector on the
-typing step, `inputText: "…"`.
+flag, and when the runner does not see the focus in it the keys are sent
+anyway. The result is then not verified, and text the field already
+held may remain. On Android the flag does not change whether the focus
+is checked. On iOS such a field can also be tapped and, while a keyboard
+is up, typed into with no selector on the typing step, `inputText: "…"`:
+this types after what the field holds and clears nothing. On Android,
+typing with no selector needs a focused field that takes text too.
 
 ### "runner … refused: keyboard_did_not_close"
 
@@ -888,7 +959,9 @@ smix system-popup-action <popup-id> <button-id> --timeout-ms 2000
 ### "find looks once and takes no --timeout-ms"
 
 `smix find` answers what one look at the screen read, `exists=false`
-included, and exits 2 without asking the runner anything when it is given
+included (on Android a look at a screen without the app is made again for
+up to 3 s, then fails `SCREEN_NOT_READ`), and exits 2 without asking the
+runner anything when it is given
 `--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
 <selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
 look once, drop the flag.

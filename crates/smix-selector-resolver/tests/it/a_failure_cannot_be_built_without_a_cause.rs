@@ -192,8 +192,8 @@ fn every_constructor_of_an_init_or_a_failure_is_given_a_cause() {
         "an init or a failure made without a cause handed in"
     );
     // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`,
-    // `without_secret`, `without_typed` and the masking they share change
-    // one that exists
+    // `without_secret`, `without_typed` and `without_what_is_left` change one
+    // that exists
     assert_eq!((given, from_itself), (2, 5));
 }
 
@@ -320,9 +320,17 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     // fail with the cause of an assertion that failed
     // 173: a focus refusal for a tap on something that does not take text
     // 174: a fill whose own clear lost the field, so nothing was typed
+    // 173: the three failures of a place tap build through one function, and
+    // a focus refusal for a name that does not tell its target gained one
     assert_eq!(
         (named, spread),
-        (1, 174),
+        // 174: a fill refused where its request left the name out; the selector
+        // named what is no field, which is the flow's
+        // 175: the same, refused before the tap for a language SDK
+        // 176: an absence on a screen without the app is the device's
+        // 177: an effect meant to go whose last look read no screen is the
+        // device's, not an assertion that failed
+        (1, 177),
         "literals that name the cause, and that spread it"
     );
     assert!(

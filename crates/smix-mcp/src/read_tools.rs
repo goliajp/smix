@@ -18,7 +18,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Check whether an element is on screen, as a plain true/false. It looks once and takes no timeoutMs. Use smix_assert_visible with timeoutMs to wait. An ocrText selector runs an Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
+        description = "Check whether an element is on screen, as a plain true/false. It looks once and takes no timeoutMs; a look at a screen that does not hold the app (Android, right after a launch) is made again for up to 3 s, then fails with SCREEN_NOT_READ. Use smix_assert_visible with timeoutMs to wait. An ocrText selector runs an Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix find
     async fn smix_find(
@@ -49,9 +49,9 @@ impl SmixMcpService {
                     ));
                 }
             }
-            let hit = smix_mcp::chain_look::first_visible_layer(&app, &layers)
+            let hit = smix_mcp::chain_look::visible_now(&app, &sel, &layers)
                 .await
-                .map_err(|e| McpError::internal_error(e.failure.to_prompt(), None))?;
+                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
             return Ok(CallToolResult::success(vec![ContentBlock::text(
                 match hit {
                     Some(i) => format!(
@@ -62,21 +62,11 @@ impl SmixMcpService {
                 },
             )]));
         }
-        // The tree resolver never matches OcrText (live-vision op, not a
-        // tree predicate) — routed through `app.find` an ocrText selector
-        // is always false. Dispatch it to the OCR path instead, as the
-        // maestro adapter does.
-        let exists = match ocr_text_of(&sel) {
-            Some(needle) => app
-                .find_by_text_ocr(needle, ocr_locales_of(&sel))
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?
-                .is_some(),
-            None => app
-                .find(&sel)
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?,
-        };
+        // an ocrText selector is read off the pixels, as a chain's layer is
+        let exists = smix_mcp::chain_look::visible_now(&app, &sel, std::slice::from_ref(&sel))
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?
+            .is_some();
         Ok(CallToolResult::success(vec![ContentBlock::text(
             if exists { "true" } else { "false" }.to_string(),
         )]))

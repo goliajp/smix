@@ -98,7 +98,8 @@ describe('the README\'s throw-warning is true', () => {
   // it shows driving must no longer throw SmixNotImplementedError.
   const makeApp = () => {
     const driver = new MockNodeDriver()
-    return new App('com.example.app', driver, driver.session, new MockSelectorResolver().resolve)
+    const resolver = new MockSelectorResolver()
+    return new App('com.example.app', driver, driver.session, resolver.resolve, undefined, resolver.fill)
   }
 
   it('names exactly the three surfaces that still throw, and they do', async () => {

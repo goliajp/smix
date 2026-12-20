@@ -11,8 +11,8 @@ use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Role};
 
 use super::{Adapter, RunError, RunStepReport, names_a_point_off_the_tree};
 use crate::AppLike;
-use smix_sdk::{Selector, TypedAsk};
-use smix_selector_resolver::failure::typed_holds_secret;
+use smix_sdk::{PlaceTap, Selector, TypedAsk};
+use smix_selector_resolver::failure::typed_without_secret;
 
 /// What a masked field shows for each character: UIKit and Compose draw
 /// `•`, some Android keyboards' fields `●`.
@@ -31,23 +31,38 @@ pub(super) fn focus_masks(tree: &A11yNode) -> bool {
     (tree.has_focus && masks(tree)) || tree.children.iter().any(focus_masks)
 }
 
+/// Where a step types: a field the tree can name, or a place on the screen
+/// and whether the step has tapped it already.
+pub(super) enum TypedInto {
+    Field(Selector),
+    Place((f64, f64), PlaceTap),
+}
+
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
-    /// The selector to type into for a step that names `into`, or nothing.
+    /// Where to type for a step that names `into`, or the focused field.
     ///
-    /// A target the tree cannot read is a place rather than an element:
-    /// tapped to take the focus, then typed where the focus went. One that
-    /// is not there by the bound ends the step with nothing typed; the
-    /// focus may be in any other field.
+    /// A target the tree cannot read is a place rather than an element,
+    /// and the place is the target the runner judges the focus by. A point
+    /// is the place as given, and the fill taps it. Words read off the
+    /// screen or an anchor are tapped here for the focus and located once
+    /// more, because the keyboard coming up can move them; the fill sends
+    /// that place without a second tap. When that look finds nothing, or
+    /// fails, the place of the tap is sent. One that is not there by the
+    /// bound ends the step with nothing typed; the focus may be in any
+    /// other field.
     pub(super) async fn place_then_target(
         &mut self,
         into: Option<&Selector>,
         verb: &str,
-    ) -> Result<Selector, RunError> {
+    ) -> Result<TypedInto, RunError> {
         let Some(named) = into else {
-            return Ok(smix_sdk::focused());
+            return Ok(TypedInto::Field(smix_sdk::focused()));
         };
         if !names_a_point_off_the_tree(named) {
-            return Ok(named.clone());
+            return Ok(TypedInto::Field(named.clone()));
+        }
+        if let Selector::Point { nx, ny } = named {
+            return Ok(TypedInto::Place((*nx, *ny), PlaceTap::Make));
         }
         let bound = smix_driver::TargetLook::usual();
         let Some((nx, ny)) = self.point_for_unreadable(named, bound).await? else {
@@ -63,7 +78,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             })));
         };
         self.app.tap_at_coord(nx, ny).await?;
-        Ok(smix_sdk::focused())
+        // the keyboard can still be moving the field when the tap answers
+        let tap = PlaceTap::made(self.app.platform()).await;
+        let now = self
+            .point_for_unreadable(named, std::time::Duration::ZERO)
+            .await
+            .ok()
+            .flatten();
+        Ok(TypedInto::Place(now.unwrap_or((nx, ny)), tap))
     }
 
     pub(crate) fn typed_ask(&self, text: Option<&str>, reads: Option<String>) -> TypedAsk {
@@ -96,10 +118,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         let target = self.place_then_target(into, verb).await?;
-        let done = if set {
-            self.app.set_text(&target, text, &ask).await
-        } else {
-            self.app.fill(&target, text, &ask).await
+        let done = match (target, set) {
+            (TypedInto::Field(target), true) => self.app.set_text(&target, text, &ask).await,
+            (TypedInto::Field(target), false) => self.app.fill(&target, text, &ask).await,
+            (TypedInto::Place(at, tap), true) => self.app.set_text_at(at, text, &ask, tap).await,
+            (TypedInto::Place(at, tap), false) => self.app.fill_at(at, text, &ask, tap).await,
         };
         self.finish_typing(done, Some(text), &ask, warnings).await
     }
@@ -121,11 +144,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             };
             self.without_secrets(e)
         })?;
-        let read = if ask.secret || self.secrets.iter().any(|s| typed_holds_secret(&read, s)) {
+        let read = if ask.secret {
             read.without_text()
         } else {
             read
         };
+        let read = self
+            .secrets
+            .iter()
+            .fold(read, |read, secret| typed_without_secret(read, secret));
         if let Some(warning) = read.warning()
             && !self.typing_warnings.iter().any(|w| w == warning)
         {

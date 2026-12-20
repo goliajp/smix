@@ -44,7 +44,7 @@ def disconnected_response_cases(case, route):
     case("set text computes the answer and sends a fixed body",
          route(set_response, set_response.replace("answer.body", fixed)),
          "POST /input-text → serveInputText: the set text response does not send the status and body from TypedWire.setAnswer")
-    clear_response = ('SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, field.judged, ended.focusLeft)\n'
+    clear_response = ('SessionWire.clearTextBody(method, deletes, before, ended.last, ended.clears, masked, req.secret, field.judged, ended.focusLeft, rect)\n'
                       '    }\n    return newFixedLengthResponse(Response.Status.OK, "application/json", body)')
     case("clear computes the answer and sends a fixed body",
          route(clear_response, clear_response.removesuffix("body)") + f"{fixed})"),

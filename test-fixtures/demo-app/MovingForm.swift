@@ -6,7 +6,7 @@ import UIKit
 /// place, and that place changes when it takes the focus. `mv_mirror` shows
 /// its text.
 final class MovingFormController: UIViewController {
-  private let scroll = UIScrollView()
+  private let scroll = AboveKeyboardScrollView()
   private let mirror = UILabel()
   private let middle = UITextField()
 
@@ -53,19 +53,34 @@ final class MovingFormController: UIViewController {
       // the fields start where a phone's keyboard already covers the screen
       spacer.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.6),
     ])
+  }
+
+  private func show() { mirror.text = middle.text }
+}
+
+/// A scroll view that moves the focused field above the keyboard.
+final class AboveKeyboardScrollView: UIScrollView {
+  init() {
+    super.init(frame: .zero)
     NotificationCenter.default.addObserver(
       self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
   }
 
-  @objc private func keyboardMoved(_ note: Notification) {
-    guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-    let covered = max(0, scroll.frame.maxY - view.convert(end, from: nil).minY)
-    scroll.contentInset.bottom = covered
-    guard covered > 0, let focused = scroll.firstFocused else { return }
-    scroll.scrollRectToVisible(focused.convert(focused.bounds, to: scroll).insetBy(dx: 0, dy: -8), animated: true)
-  }
+  required init?(coder: NSCoder) { nil }
 
-  private func show() { mirror.text = middle.text }
+  @objc private func keyboardMoved(_ note: Notification) {
+    guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let around = superview
+    else { return }
+    let covered = max(0, frame.maxY - around.convert(end, from: nil).minY)
+    contentInset.bottom = covered
+    guard covered > 0, let focused = firstFocused else { return }
+    // scrollRectToVisible measures against the whole bounds, so a field under the keyboard counts as visible and
+    // nothing moves; the offset is set from the part the keyboard leaves, at once, so the move is over before typing
+    let rect = focused.convert(focused.bounds, to: self).insetBy(dx: 0, dy: -8)
+    let shown = bounds.height - covered
+    guard rect.maxY > contentOffset.y + shown else { return }
+    setContentOffset(CGPoint(x: contentOffset.x, y: rect.maxY - shown), animated: false)
+  }
 }
 
 extension UIView {

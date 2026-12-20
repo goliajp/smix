@@ -1,57 +1,9 @@
-//! A tap on a selector of any form, and whether a selector is on screen.
+//! A tap on a selector of any form.
 
 use crate::runtime::*;
 use smix_driver::chain::{self, Ended};
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
-    /// One-shot visibility probe. Returns Ok(true) if the
-    /// selector matches on the current screen (via tree or OCR). Used
-    /// by tapOn poll + scrollUntilVisible poll. Uses `App::find` for
-    /// tree-based subs and `App::find_by_text_ocr` for OcrText subs.
-    pub(crate) async fn check_selector_visible(
-        &mut self,
-        sel: &Selector,
-    ) -> Result<bool, RunError> {
-        // A locale map reaching the resolver matches nothing, and this
-        // probe answers a gate: `when.notVisible` would fire because
-        // the question was never asked, which is a wrong branch taken
-        // in silence rather than an error anyone sees.
-        let sel = &self.with_session_locale(&self.desugar_localized_text(sel));
-        match sel {
-            Selector::OcrText {
-                ocr_text, locales, ..
-            } => text_was_seen(self.app.find_by_text_ocr(ocr_text, locales).await),
-            Selector::Fallback { fallback } => {
-                // Tree-based subs first (cheap), then OCR subs.
-                for sub in fallback.iter() {
-                    if matches!(sub, Selector::OcrText { .. }) {
-                        continue;
-                    }
-                    if was_seen(self.app.find(sub).await)? {
-                        return Ok(true);
-                    }
-                }
-                for sub in fallback.iter() {
-                    if let Selector::OcrText {
-                        ocr_text, locales, ..
-                    } = sub
-                    {
-                        let eff_locales: Vec<String> = if locales.is_empty() {
-                            vec![self.last_locale.clone()]
-                        } else {
-                            locales.clone()
-                        };
-                        if text_was_seen(self.app.find_by_text_ocr(ocr_text, &eff_locales).await)? {
-                            return Ok(true);
-                        }
-                    }
-                }
-                Ok(false)
-            }
-            _ => was_seen(self.app.find(sel).await),
-        }
-    }
-
     pub(crate) async fn run_tap(
         &mut self,
         selector: &Selector,

@@ -33,7 +33,7 @@ internal fun SmixHttpServer.serveInputText(session: IHTTPSession): Response {
     // is the whole defect — the second fill on a screen always
     // worked because by then the keyboard was already open.
     return AfterFocus.input(
-        FocusInTarget.next(awaitEditableFocus(focusBound, focusPx, req.tapped)),
+        FocusInTarget.next(awaitEditableFocus(focusBound, focusPx, req.tapped, fieldNote = req.fieldNote)),
         ::focusNotInTarget,
         { noFocusedField(session, focusBound) },
     ) { typeInto(req, it, started) }

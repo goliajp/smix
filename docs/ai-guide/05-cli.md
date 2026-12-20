@@ -331,8 +331,11 @@ replacement. For `focused` it checks for the previous text with the new
 text entered once. Use `--reads` or `--reads-env` to supply the
 expected replacement or insertion when an app reformats the text.
 A masking field is checked by length. Two consecutive reads 100 ms apart
-that match the expected value give `verified: true`. Two consecutive reads of the same other
-value fail with exit 1, code `ASSERTION_FAILED` and cause `app`. The
+that match the expected value give `verified: true`. A fill fails
+with exit 1, code `ASSERTION_FAILED` and cause `app` when two reads in a
+row agree on other text. While the field shows nothing of the expected
+text yet, or only its beginning, smix first keeps reading, for up to 3 s
+by default. The
 message shows what a plain field read or the length of a masking field.
 On Android, supplying the expected reading disables the per-chunk
 checks. Keys dropped by a keyboard that has just started after a clear
@@ -353,23 +356,24 @@ accessibility identifier is identified by type and frame, marked
 cleared, by type alone. Android reads the editable node and reports
 `identifiedBy: "node"`.
 
-A named fill tells the runner what it tapped. The runner accepts
-keyboard focus in the tapped element, under it in the tree, or drawn
-inside its bounds. If the focus stays elsewhere for 6 s, it refuses (on
-Android, for an element smix names to the runner by its identifier,
-label or words) with `ELEMENT_NOT_FOUND`, sends no key to that field and says where the
-focus is; on Android a fill refused after its clear says what that clear
-did to the field.
-The runner also refuses if there is no editable focus or other usable
-way to type. When it can type but cannot judge where the focus is, it
-describes that in `warning` on verification or at the start of `why`
-when it cannot verify. For example, the tapped element may have no
-identifier, label or text to look up. `focusJudged` is `in` or `inBox`
-when the focus is where the tap went. Its other values are
-`noFocusSeen` and `tappedNotSeen`, with which only the iOS runner still
-types, `boxHoldsNoField` and `tappedNotSent`.
-The key is absent for `focused`, and on iOS with `--force-key-events`. An older
-runner can also leave it out. On Android `fill`, `fill --set-text` and clear
+A named fill tells the runner what it tapped and where. The runner
+types or deletes only when it sees the keyboard focus in the tapped
+element, under it in the tree, or drawn inside its bounds, or, when it
+finds no element with the element's identifier, label or (Android)
+words, in a field at the place that was tapped. Otherwise it looks
+again for up to 6 s and then refuses with `ELEMENT_NOT_FOUND`, sends no
+key in that request and says where the focus is or that no element held
+it. On Android a field needs a focused node that takes text, and a fill
+refused after its clear says what that clear did to the field.
+`focusJudged` is `in` or `inBox` when the focus was seen where the tap
+went. On iOS `--force-key-events` sends the keys when the runner did not
+see the focus there: the result is then `verified: false`, `focusJudged`
+is what its one look saw (`elsewhere`, `noFocusSeen` or
+`tappedNotSeen`), nothing is read after the keys, and `warning` says
+that text the field already held may remain. The answer of a 26.16 runner
+leaves `focusJudged` out; the result is then `verified: false` and
+`warning` gives the commands that replace the runner.
+The key is absent for `focused`. On Android `fill`, `fill --set-text` and clear
 prefer an input field over other selector matches, as on iOS.
 
 `sim settings`, `sim accessibility` and `sim locale` read the same way a
@@ -432,7 +436,7 @@ still says the runner reads the device as asked.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two matching reads of other text fail. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
+| `fill` | the expected value is read twice in a row. A masking field is checked by length. Two reads in a row that agree on other text fail; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default. An unreadable or still-changing field answers `verified: false` with a reason | `before.chars`, `after.chars` and their `masked` flags, `identifiedBy`, `focusJudged` when available. A mismatch gives `read` (text or `{"chars": N}` for a masking field or a declared secret). On a fill's result `lastReads` is at the top level and appears only when the field is still changing, older read first. Read these keys. Do not take the value out of the message |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
@@ -3186,11 +3190,11 @@ smix clear focused                         # the field that has the focus; nothi
 `clear` names its field as `fill` does, taps it, deletes what it holds and
 reads it back. It refuses an `ocrText:` hit and a `point:`, which name no
 field. A field read empty is `verified: true`. One whose reading cannot be
-judged is `verified: false`, with `ok: true`, `why` and exit 0; on iOS that
-includes a clear during which no element was seen with the keyboard focus.
-It fails with exit 1 when the field still holds text and when the runner
-refuses because the focus is not in the field. The other exit codes are those
-of `fill`.
+judged is `verified: false`, with `ok: true`, `why` and exit 0. One that
+still holds text, and one that did not take the keyboard focus, fail with
+exit 1. With `--force-key-events` on iOS a field that did not take the focus
+is not refused: the result is `verified: false` with exit 0. The other exit
+codes are those of `fill`.
 
 A clear that leaves text in a field that does not mask prints that text,
 so a secret typed into a plain field can show in the failure.
@@ -3203,8 +3207,10 @@ characters the field held, and `masked`, whether it hides them; it is
 `--force-key-events`, on `clear` and on `fill`, is for a field whose focus
 the accessibility tree cannot report. It holds for that one command. On
 iOS the keys are then sent even where the focus is not seen in the
-field: they can go to another field, which the result then reads, and
-text the field already held may remain. On Android the flag changes how
+field: 4 delete keys, then the text for `fill`, to whichever element
+holds the focus, which can be another field. The result is then
+`verified: false`, nothing is read after the keys, and text the field
+already held may remain. On Android the flag changes how
 `fill` sends the characters and not whether the focus is checked.
 
 ### What `bounds` is measured in, and why the two platforms differ
@@ -3272,12 +3278,28 @@ screenshot` separately if that is what you want.
 
 **`find` prints, `wait-for` asserts.** `smix find` writes
 `exists=<bool>` and exits 0 whichever it is, so a shell script has to
-read its output to branch. `smix wait-for` polls until the element is
+read its output to branch. On Android a look whose tree has no window of
+the app is no `false`: it is made again for up to 3 s, and `find` fails
+with `SCREEN_NOT_READ` when no look read the app. `smix wait-for` polls until the element is
 there and exits non-zero when the timeout passes, which is what lets it
 stand alone in a `&&` chain. `--absent` is the same command waiting for
-the opposite: it returns as soon as the element is gone, and fails if it
-is still there when time runs out. Use it for a spinner or a modal you
-need off the screen before the next step.
+the opposite: it prints `gone <selector>` as soon as a look of the app's
+screen does not find the element, and fails if it is still there when
+time runs out. Use it for a spinner or a modal you need off the screen
+before the next step. On Android a look whose tree has no window of the
+app answers nothing; if the last look did not read the app, it fails with
+`SCREEN_NOT_READ`, never with `gone`. With `--json` a pass carries
+`applicationWindows`, how many application windows the deciding look
+read (`null` on iOS, whose tree is one app's own, and for an `ocrText:`
+selector), and `unreadLooks`, how many looks before it read no app (`0`
+for `ocrText:`, which reads the pixels); a failure carries `unreadLooks`
+too, under `TIMEOUT` and `SCREEN_NOT_READ` alike. On
+iOS `--absent` fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING`
+once the app has been stopped. It can pass on a screen that has started
+and not yet drawn its content: wait for something of the new screen
+first. `smix tree` puts `# no application window is in this tree: …` on
+its first line when the tree it read holds none, and `smix tree --json`
+carries `applicationWindows` beside `source`.
 
 **`swipe` is one gesture, `scroll` stops at something.** `smix scroll`
 takes a selector and keeps going until that element is **wholly** on

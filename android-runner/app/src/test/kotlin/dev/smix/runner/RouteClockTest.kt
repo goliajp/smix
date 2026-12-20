@@ -87,6 +87,18 @@ class RouteClockTest {
     }
 
     @Test
+    fun a_fill_tap_line_says_the_time_of_its_note_between_aim_and_touch() {
+        val c = RouteClock(Long.MAX_VALUE) { now }
+        c.timed("aim") { now += 3 }
+        c.timed("note") { now += 7 }
+        c.timed("touch") { now += 40 }
+        assertEquals(
+            "route=/tap-at-norm-coord status=200 tookMs=52 stages=[aim=3 note=7 touch=40]",
+            RouteLog.line("/tap-at-norm-coord", 200, 52, c),
+        )
+    }
+
+    @Test
     fun a_route_without_a_stated_limit_is_refused_by_name() {
         // /tree keeps no limit of its own: it does not poll
         val e = runCatching { RouteLimits.of("/tree") }.exceptionOrNull()

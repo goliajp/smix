@@ -59,20 +59,33 @@ public actor Locator {
     }
 
     /// Expect the resolver to find exactly `n` matches within `timeout`.
+    /// A count of zero on a tree that holds no window of the app says
+    /// nothing; it fails `screenNotRead` if the last look did not read the app.
     public func toHaveCount(_ n: Int, timeout: Duration = TargetLook.usual) async throws {
         let budget = PollBudget(limit: timeout.seconds)
         var lastTree = try await app.snapshotForLocator().tree
         var lastCount = 0
+        var unread: String?
         while true {
             let began = budget.look()
-            let matchCount = try await app.matchCount(for: selector)
+            let (matchCount, treeJson) = try await app.matchCount(for: selector)
             lastCount = matchCount
-            if matchCount == n {
+            unread = n == 0 && matchCount == 0 ? try app.unreadNote(treeJson, selector) : nil
+            if matchCount == n && unread == nil {
                 return
             }
             if budget.spent(by: began) { break }
             try await Task.sleep(for: Self.pollTick)
             lastTree = try await app.snapshotForLocator().tree
+        }
+        if let unread {
+            throw ExpectationFailure(
+                code: .screenNotRead,
+                message: "expected 0 matches, but the last look did not read the app's screen: \(unread)",
+                selector: selector,
+                visibleElements: lastTree.flatten().prefix(20).map { $0 },
+                suggestions: ["look again once the app is in front"]
+            )
         }
         throw ExpectationFailure(
             code: .assertionFailed,
@@ -177,7 +190,7 @@ extension App {
     /// rather than counting `resolveSelector`'s `[String]`. Index
     /// modifiers are skipped, per Playwright "match all" semantics —
     /// same behaviour as the Kotlin and TS SDKs.
-    internal func matchCount(for selector: Selector) async throws -> Int {
+    internal func matchCount(for selector: Selector) async throws -> (Int, String) {
         let treeJson = try await runtimeSnapshot().json
         let selectorJson = try encodeSelector(selector)
         let count: UInt32
@@ -190,7 +203,20 @@ extension App {
                 selector: selector
             )
         }
-        return Int(count)
+        return (Int(count), treeJson)
+    }
+
+    /// What `treeJson` did not read of the app, `nil` when it read it.
+    nonisolated internal func unreadNote(_ treeJson: String, _ selector: Selector) throws -> String? {
+        do {
+            return try screenUnread(treeJson: treeJson)
+        } catch {
+            throw ExpectationFailure(
+                code: .driverError,
+                message: "FFI screenUnread raised: \(error)",
+                selector: selector
+            )
+        }
     }
 
     /// FFI resolve to fetch matched node labels — symmetric with Kotlin /

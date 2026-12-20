@@ -50,6 +50,8 @@ fn mk(label: &str, bounds: Rect) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         children: vec![],
     }
 }

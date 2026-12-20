@@ -326,6 +326,7 @@ being moved to the edge.
 - iOS: Apple Vision VNRecognizeTextRequest.
 - Android: ML Kit Latin TextRecognition.
 - Slow (~150-300ms per call) — use only when target has no testid AND text-based selectors miss (e.g., text rendered as image, PDF viewer, video frame label).
+- On iOS the recogniser corrects what it reads toward real words, so a code, an order number or a made-up word can be read as something else (`keep-me-zq` as `keep-me-zą`) and not be found although it is on screen. For such text prefer `id` or `text` over `ocrText`.
 - Text an app keeps from accessibility is in no tree, and only `ocrText` sees it. On iOS two common ways: a view at alpha 0 is not accessible, and `UIView.animate(withDuration:delay:)` sets the end values the moment it is called — a toast that schedules its fade-out as it appears is at alpha 0 for as long as it shows, so it is on screen and missing from `smix tree`; start the fade-out when the delay is over (`DispatchQueue.main.asyncAfter`) instead. And a view that sets its own `accessibilityElements` leaves out every subview added to it later. Until the app changes, wait for such text with `ocrText`.
 
 ### 10. Point (direct coordinate)
@@ -434,6 +435,12 @@ labelling it "Pause recording":
 A control hosted by `AndroidView` inside Compose is visible to flows
 since 11.0 — before it, the semantics probe did not walk into it, and a
 flow on an app carrying the probe could not see it under any name.
+
+On Android, in an app that carries the probe, the page inside a `WebView`
+is not part of the tree a selector is resolved on: a field of the page
+cannot be found or filled by its id or name there. `smix tree --reader
+a11y` shows the page, but `tapOn`, `inputText` and `fill` do not use that
+reader.
 
 ## Modifiers
 

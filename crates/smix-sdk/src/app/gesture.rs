@@ -15,10 +15,11 @@ impl App {
         smix_driver::press_key_read(self.driving()?, asked, typed).await
     }
 
-    /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`].
-    /// Polls [`Self::find`] at 250ms intervals; returns Ok the first instant
-    /// the element is absent. Returns `AssertionFailed` if the element is
-    /// still visible after `timeout` elapses.
+    /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`]:
+    /// `Ok` at the first look that does not find it on a screen that held
+    /// the app ([`smix_driver::absence`]). Returns `AssertionFailed` if the
+    /// element is still visible after `timeout`, `ScreenNotRead` if the
+    /// last look read a screen without the app.
     ///
     /// The assertion+sense composite is a core platform capability,
     /// not adapter-only synthesis. Maps to maestro yaml
@@ -37,6 +38,18 @@ impl App {
         self.driving()?
             .wait_for_not_visible(selector, timeout)
             .await
+    }
+
+    /// [`Self::wait_for_not_visible`], saying how the wait ended: whether
+    /// the first read look found it gone, the deciding look's count of
+    /// application windows, and how many looks read a screen without the app.
+    pub async fn absent(
+        &self,
+        selector: &Selector,
+        timeout: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        absence_must_be_looked_for("waitForNotVisible", selector)?;
+        smix_driver::absence::wait(self.driving()?, selector, timeout).await
     }
 
     /// Assert the current screenshot matches a recorded baseline PNG.
@@ -84,7 +97,7 @@ impl App {
                 if e.code != FailureCode::AssertionFailed {
                     return e;
                 }
-                ExpectationFailure::new(FailureInit {
+                let mut f = ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::AssertionFailed),
                     message: format!(
                         "expect.toNotBeVisible: element is visible — {} ({})",
@@ -93,7 +106,9 @@ impl App {
                     ),
                     selector: Some(selector.clone()),
                     ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-                })
+                });
+                f.unread_looks = e.unread_looks;
+                f
             })
     }
 

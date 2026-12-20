@@ -47,7 +47,9 @@ public actor App {
     /// with the first 20 nodes from the current tree for AI agent
     /// diagnosis.
     public func tap(_ selector: Selector, timeout: Duration = TargetLook.usual) async throws {
-        let id = try await lookForFirst(selector, timeout: timeout)
+        let id = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
+            try self.identifiers(tree, wanted, of: selector).first
+        }
         guard !id.isEmpty else {
             throw notActedOn(
                 selector,
@@ -61,14 +63,20 @@ public actor App {
     /// Find the field, tap it, empty it, then type. Returns what the field
     /// read. Throws when the element has no identifier, when the tap did not
     /// reach it, when text was still seen in the field after clearing it,
-    /// when the keyboard focus was still seen outside it, or when it reads
-    /// other text with the focus judged in it. Unless `focusJudged` is `in`
-    /// or `inBox`, the text may have gone to another field, and the reading
-    /// is not `matched`.
+    /// when the keyboard focus was not seen in it, or when it reads other
+    /// text with the focus judged in it. A runner older than this SDK can
+    /// type without seeing the focus there: unless `focusJudged` is `in` or
+    /// `inBox`, the text may then have gone to another field, and the
+    /// reading is not `matched`.
     ///
     /// The field is looked for until `timeout` is over; `.zero` looks once.
     /// Use `reads` when the field rewrites the typed text, and `secret` to
     /// keep its contents out of failures.
+    ///
+    /// Throws `DriveError`, with nothing typed, when what it matched neither
+    /// is nor holds what smix reads as a text field and another element
+    /// carries the same identifier, unless the selector matched a field with
+    /// that identifier too.
     @discardableResult
     public func fill(
         _ selector: Selector,
@@ -81,7 +89,15 @@ public actor App {
             throw notActedOn(
                 selector, "fill names a field. To type where the keyboard focus is, use inputText")
         }
-        let id = try await lookForFirst(selector, timeout: timeout)
+        let id = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
+            do {
+                return try fillIdentifier(treeJson: tree, selectorJson: wanted, secret: secret)
+            } catch {
+                // JSON it cannot read is told in the words a tap has for it
+                _ = try self.identifiers(tree, wanted, of: selector)
+                throw error
+            }
+        }
         guard !id.isEmpty else {
             throw notActedOn(
                 selector,
@@ -117,17 +133,37 @@ public actor App {
 
     /// Looks for `selector` again while it is not there, until a look that
     /// began after `timeout` still misses. Any other failure ends the look.
-    private func lookForFirst(_ selector: Selector, timeout: Duration) async throws -> String {
+    private func lookForFirst(
+        _ selector: Selector, timeout: Duration, picking pick: Pick
+    ) async throws -> String {
         let budget = PollBudget(limit: timeout.seconds)
         while true {
             let began = budget.look()
             do {
-                return try await resolveFirstOrThrow(selector: selector)
+                return try await resolveFirstOrThrow(selector: selector, picking: pick)
             } catch let miss as ExpectationFailure
                 where miss.code == .elementNotFound && !budget.spent(by: began)
             {
                 try await Task.sleep(for: Locator.pollTick)
             }
+        }
+    }
+
+    /// The identifier to act by on a tree for a selector, both as JSON; `nil`
+    /// when nothing matches.
+    private typealias Pick = (_ treeJson: String, _ selectorJson: String) throws -> String?
+
+    private func identifiers(
+        _ treeJson: String, _ selectorJson: String, of selector: Selector
+    ) throws -> [String] {
+        do {
+            return try resolveSelector(treeJson: treeJson, selectorJson: selectorJson)
+        } catch {
+            throw ExpectationFailure(
+                code: .driverError,
+                message: "FFI resolveSelector raised: \(error)",
+                selector: selector
+            )
         }
     }
 
@@ -138,22 +174,12 @@ public actor App {
     ///
     /// `driver.tree()` returns the tree already as a JSON string in the
     /// exact shape the resolver takes, so it is fed straight to
-    /// `resolveSelector` with no re-encode; the tree is only decoded on
+    /// `pick` with no re-encode; the tree is only decoded on
     /// the miss path, to populate `visibleElements`.
-    internal func resolveFirstOrThrow(selector: Selector) async throws -> String {
+    private func resolveFirstOrThrow(selector: Selector, picking pick: Pick) async throws -> String {
         let treeJson = try await driver.tree(cancel: nil)
         let selectorJson = try encodeSelector(selector)
-        let matches: [String]
-        do {
-            matches = try resolveSelector(treeJson: treeJson, selectorJson: selectorJson)
-        } catch {
-            throw ExpectationFailure(
-                code: .driverError,
-                message: "FFI resolveSelector raised: \(error)",
-                selector: selector
-            )
-        }
-        guard let firstId = matches.first else {
+        guard let firstId = try pick(treeJson, selectorJson) else {
             let tree = try decodeTree(treeJson, selector: selector)
             throw ExpectationFailure(
                 code: .elementNotFound,

@@ -1,4 +1,5 @@
 use super::*;
+use smix_driver::absence::Gone;
 
 #[async_trait::async_trait]
 impl AppLike for MockApp {
@@ -143,6 +144,8 @@ impl AppLike for MockApp {
                 hittable: None,
                 window: None,
                 unreadable_windows: None,
+                unreadable_application_windows: None,
+                window_frame: None,
                 raw_type: "other".into(),
                 element_type_raw: 1,
                 role: None,
@@ -220,6 +223,24 @@ impl AppLike for MockApp {
     ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
+    async fn fill_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
+    async fn set_text_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
     async fn press_key(&self, _key: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
     }
@@ -240,10 +261,18 @@ impl AppLike for MockApp {
     }
     async fn wait_for_not_visible(
         &self,
-        _selector: &Selector,
-        _timeout: Duration,
+        _: &Selector,
+        _: Duration,
     ) -> Result<(), ExpectationFailure> {
         Ok(())
+    }
+    async fn absent(&self, _: &Selector, _: Duration) -> Result<Gone, ExpectationFailure> {
+        let (first_read_look, application_windows, unread_looks) = (false, None, 0);
+        Ok(Gone {
+            first_read_look,
+            application_windows,
+            unread_looks,
+        })
     }
     async fn assert_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())

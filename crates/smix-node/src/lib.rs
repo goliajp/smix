@@ -4,7 +4,10 @@
 
 mod rejection;
 mod resolve;
-pub use resolve::{resolve_selector, resolve_selector_count, resolve_selector_labels};
+pub use resolve::{
+    fill_identifier, resolve_selector, resolve_selector_count, resolve_selector_labels,
+    screen_unread,
+};
 mod touch;
 mod typed_read;
 pub use typed_read::TypedRead;
@@ -115,9 +118,11 @@ impl SmixNodeDriver {
     /// Empty the field the caller tapped, type `text` into it, and return
     /// what the field read. `tappedId` is the identifier of that field; an
     /// empty one is refused before any request. Nothing is typed when the
-    /// runner still saw text in the field after clearing it, or still saw the
-    /// keyboard focus outside it. Unless `focusJudged` is `in` or `inBox`, the
-    /// text may have gone to another field, and the reading is not `matched`.
+    /// runner still saw text in the field after clearing it, or did not see
+    /// the keyboard focus in it. A runner older than this addon can type
+    /// without seeing it there: unless `focusJudged` is `in` or `inBox`, the
+    /// text may then have gone to another field, and the reading is not
+    /// `matched`.
     #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn fill<'env>(
         &self,
@@ -143,10 +148,11 @@ impl SmixNodeDriver {
 
     /// Type `text` where the keyboard focus is, after what is there, and
     /// return what the field read. Pass the id the caller tapped for this
-    /// text and nothing is typed when the runner still saw the keyboard focus
-    /// outside it; unless `focusJudged` is then `in` or `inBox`, the text may
-    /// have gone to another field, and the reading is not `matched`. An empty
-    /// one is refused before any request.
+    /// text and nothing is typed when the runner did not see the keyboard
+    /// focus in it. A runner older than this addon can type without seeing it
+    /// there: unless `focusJudged` is `in` or `inBox`, the text may then have
+    /// gone to another field, and the reading is not `matched`. An empty one
+    /// is refused before any request.
     #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn input_text<'env>(
         &self,

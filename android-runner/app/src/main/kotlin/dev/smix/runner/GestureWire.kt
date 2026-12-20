@@ -39,6 +39,7 @@ internal object GestureWire {
         x: Int,
         y: Int,
         landing: HitChain.Reading,
+        fieldNote: Long? = null,
     ): String =
         JSONObject()
             .put("ok", ok)
@@ -47,6 +48,7 @@ internal object GestureWire {
             .put("displayHeight", displayHeight)
             .put("x", x)
             .put("y", y)
+            .putOpt("fieldNote", fieldNote)
             .withChain(landing)
             .toString()
 

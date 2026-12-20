@@ -1,6 +1,7 @@
 //! The part of the SDK's `App` a flow drives, as a trait tests can stand in for.
 
 use super::*;
+use smix_driver::absence::{Gone, Look};
 
 /// What typing into a field read back, or the failure it is.
 pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
@@ -60,6 +61,23 @@ pub trait AppLike: Send + Sync {
     /// Put text in the matched field without the keyboard. Mirrors
     /// [`App::set_text`].
     async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
+    /// Type into the field that took the focus at a place, tapping it first
+    /// unless `tap` says it was tapped. Mirrors [`App::fill_at`].
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
+    /// [`AppLike::fill_at`] without the keyboard. Mirrors [`App::set_text_at`].
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
     /// Press a hardware / IME key. Mirrors [`App::press_key`].
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;
     /// Press a key with modifiers held. Mirrors [`App::press_key_combo`].
@@ -96,6 +114,20 @@ pub trait AppLike: Send + Sync {
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Boolean visibility probe. Mirrors [`App::find`].
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure>;
+    /// One look that says whether the screen it read held the app. Mirrors
+    /// [`App::look`]; the default is a [`Self::find`] whose miss is read.
+    async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
+        self.find(selector).await.map(Look::from_found)
+    }
+    /// Wait until `selector` is not on a screen that was read. Mirrors
+    /// [`App::absent`]; the default waits on [`Self::look`].
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<Gone, ExpectationFailure> {
+        smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await
+    }
     /// Launch the app by bundle id. Mirrors [`App::launch`].
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
     /// Mirrors [`App::terminate`]: `Ok(Some(note))` is a stop not read back.

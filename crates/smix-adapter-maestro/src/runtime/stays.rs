@@ -1,9 +1,9 @@
 //! `stays` and `extendedWaitUntil: { shown }`: a condition on one element,
 //! read off the screen again and again.
 //!
-//! One reading is one question to the device: `AppLike::find` for
-//! `visible` / `notVisible`, the same `assertVisible` and
-//! `assertNotVisible` ask, and one tree for `shown`. There is no sleep
+//! One reading is one question to the device: `AppLike::look` for
+//! `visible` and `notVisible`, and one tree for `shown`. A miss on a screen
+//! without the app is no reading. There is no sleep
 //! between the looks of a `stays`: the device's answer is the interval.
 
 use std::time::{Duration, Instant};
@@ -14,59 +14,9 @@ use super::{Adapter, RunError, RunStepReport, annotate_timeout_error, summarize_
 use crate::watch::{Verdict, Watch};
 use crate::{AppLike, Condition, Shown, Span};
 
-/// One reading of the screen against a condition.
-struct Reading {
-    holds: bool,
-    /// What was read, in words: "showed 0.56 of itself (…)".
-    said: String,
-}
-
-fn rect(r: smix_sdk::Rect) -> String {
-    format!("{:.0},{:.0} {:.0}×{:.0}", r.x, r.y, r.w, r.h)
-}
-
-async fn read_shown<A: AppLike + ?Sized>(
-    app: &A,
-    shown: &Shown,
-) -> Result<Reading, ExpectationFailure> {
-    let tree = app.tree().await?;
-    let Some(node) = smix_selector_resolver::resolve_selector(&tree, &shown.selector) else {
-        return Ok(Reading {
-            holds: false,
-            said: "was not on the screen at all".into(),
-        });
-    };
-    let Some(f) = smix_sdk::shown_fraction(node, &tree) else {
-        return Ok(Reading {
-            holds: false,
-            said: format!("has a frame with no area ({})", rect(node.bounds)),
-        });
-    };
-    let part = node
-        .visible_bounds
-        .map_or_else(String::new, |v| format!("{} of ", rect(v)));
-    Ok(Reading {
-        holds: shown.bound.met_by(f),
-        said: format!("showed {f:.2} of itself ({part}{})", rect(node.bounds)),
-    })
-}
-
-async fn read<A: AppLike + ?Sized>(
-    app: &A,
-    condition: &Condition,
-) -> Result<Reading, ExpectationFailure> {
-    match condition {
-        Condition::Visible(s) => Ok(Reading {
-            holds: app.find(s).await?,
-            said: "was not on screen".into(),
-        }),
-        Condition::NotVisible(s) => Ok(Reading {
-            holds: !app.find(s).await?,
-            said: "was on screen".into(),
-        }),
-        Condition::Shown(s) => read_shown(app, s).await,
-    }
-}
+mod read;
+use super::never_visible::{never_read, uncounted};
+use read::{read, read_shown};
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// `extendedWaitUntil: { shown }`: read until the bound is met, or the
@@ -143,12 +93,17 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let watch = async {
             let mut watch = Watch::default();
             let mut broke = None;
+            let mut unread = None;
             loop {
                 asked.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
                 let answer = read(app, &condition).await;
                 let at = began.elapsed();
                 match answer {
-                    Ok(r) => {
+                    Ok(Err(u)) => {
+                        watch.read_nothing();
+                        unread = Some(u);
+                    }
+                    Ok(Ok(r)) => {
                         let (step, verb) = running.lock().expect("never poisoned").clone();
                         watch.looked(at, !r.holds, step, &verb);
                         if !r.holds {
@@ -165,9 +120,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 tokio::task::yield_now().await;
             }
             stopped.store(true, std::sync::atomic::Ordering::Release);
-            (watch, broke)
+            (watch, broke, unread)
         };
-        let ((watch, broke), inner) = match span {
+        let ((watch, broke, unread), inner) = match span {
             Span::For(ms) => {
                 let timer = async {
                     tokio::time::sleep(Duration::from_millis(*ms)).await;
@@ -266,11 +221,19 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 selector: Some(condition.selector().clone()),
                 ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
+            Verdict::NeverRead { unread: n } => Err(RunError::Sdk(never_read(
+                format!("stays {} {over}", condition.key()),
+                condition.selector(),
+                unread,
+                n,
+                span_took,
+            ))),
             Verdict::Clear {
                 looks,
                 failed,
                 longest_gap,
                 span,
+                unread,
             } => {
                 let failed = if failed == 0 {
                     String::new()
@@ -280,6 +243,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if failed == 1 { "" } else { "s" }
                     )
                 };
+                let failed = format!("{failed}{}", uncounted(unread));
                 warnings.push(format!(
                     "stays {} {what}: held at {looks} looks over {} ms, longest gap {} ms{failed}",
                     condition.key(),

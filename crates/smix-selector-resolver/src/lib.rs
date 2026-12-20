@@ -57,6 +57,7 @@ pub use off_screen::matched_off_screen;
 mod matching;
 mod rank;
 use matching::{apply_ancestor_filter, match_base_form, matches_base};
+pub use rank::tappable_kind;
 use rank::{apply_index, apply_spatial_filters, tappable_subset_filter, topmost_modal_filter};
 
 // -------------------- public API -----------------------------------------

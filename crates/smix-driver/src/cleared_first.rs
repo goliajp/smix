@@ -7,6 +7,7 @@ use smix_runner_wire::typed::{ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, 
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
+use crate::android_aim::FocusRect;
 use crate::typed::target_unjudged;
 
 /// A clear that was made, and what its runner said of it.
@@ -18,6 +19,8 @@ pub(crate) struct ClearedFirst {
     word: Option<String>,
     clears: u32,
     lost: Option<Lost>,
+    /// where the runner said the field is once it was emptied
+    pub(crate) rect: Option<FocusRect>,
 }
 
 struct Lost {
@@ -40,6 +43,7 @@ impl ClearedFirst {
                 saw: answer.saw.clone(),
             }),
             word: answer.focus_judged,
+            rect: answer.cleared_rect.map(|[x, y, w, h]| (x, y, w, h)),
         }
     }
 

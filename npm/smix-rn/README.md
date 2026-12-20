@@ -76,7 +76,12 @@ await session.close()
 
 `HttpSimRuntime` also exposes `resolver` / `labelsResolver`, which
 resolve a selector against a caller-supplied tree JSON via the runner's
-`/select/resolve` routes.
+`/select/resolve` routes. An `App` given them taps and looks; its `fill` needs
+a `fillResolver` as well, the one `loadNodeResolver()` returns. A
+`toHaveCount(0)` asks whether the screen it read held the app, through a
+`screenReading`: pass one (the one `loadNodeResolver()` returns), or the
+`@goliapkg/smix-node` addon is loaded on that first count of zero and the
+count fails where the addon has no build for the platform.
 
 ## ExpectationFailure
 

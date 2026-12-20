@@ -61,7 +61,8 @@ public enum KeyboardRoute {
     case wrongType(String)
   }
 
-  public static func decodeFill(_ body: Data) throws -> FillRequest {
+  /// `keyEvents`: the request's `Input-Dispatch-Mode` is `key-events`.
+  public static func decodeFill(_ body: Data, keyEvents: Bool = false) throws -> FillRequest {
     let json: Any
     do { json = try JSONSerialization.jsonObject(with: body, options: []) }
     catch { throw DecodeError.invalidJSON }
@@ -85,16 +86,17 @@ public enum KeyboardRoute {
     }
     return FillRequest(
       selector: selector, text: text, clearFirst: clearFirst, typingFrequency: typingFrequency,
-      ask: try ask(root, text: text, clearFirst: clearFirst))
+      ask: try ask(root, text: text, clearFirst: clearFirst, keyEvents: keyEvents))
   }
 
-  public static func decodeClear(_ body: Data) throws -> ClearRequest {
+  public static func decodeClear(_ body: Data, keyEvents: Bool = false) throws -> ClearRequest {
     let json: Any
     do { json = try JSONSerialization.jsonObject(with: body, options: []) }
     catch { throw DecodeError.invalidJSON }
     guard let root = json as? [String: Any] else { throw DecodeError.wrongType("root not object") }
     let selector = try decodeSelector(root)
-    return ClearRequest(selector: selector, ask: try ask(root, text: "", clearFirst: true))
+    return ClearRequest(
+      selector: selector, ask: try ask(root, text: "", clearFirst: true, keyEvents: keyEvents))
   }
 
   public static func decodePressKey(_ body: Data) throws -> PressKeyRequest {
@@ -165,6 +167,17 @@ public enum KeyboardRoute {
     let body = Data(
       #"{"ok":false,"error":"not_found","selector":{"text":"\#(text)"},"saw":"\#(s)"}"#.utf8)
     return envelope(.notFound, body)
+  }
+
+  /// The refusal of a fill or a clear whose named field matched and could not
+  /// be read: 200, `ok:false`, before any key. It is not `not_found`: the
+  /// field is on screen.
+  public static func fieldNotRead(selector: Selector, saw: String) -> HTTPResponse {
+    let text = jsonEscape(selector.text)
+    let s = jsonEscape(saw)
+    let body = Data(
+      #"{"ok":false,"error":"field_not_read","selector":{"text":"\#(text)"},"saw":"\#(s)"}"#.utf8)
+    return envelope(.ok, body)
   }
 
   public static func unsupportedKey(key: String) -> HTTPResponse {

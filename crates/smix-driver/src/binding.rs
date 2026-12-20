@@ -7,18 +7,20 @@ use crate::{
 use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
-use smix_runner_client::typed_answer::FOCUS_NOT_IN_TARGET;
+use smix_runner_client::typed_answer::{FOCUS_NOT_IN_TARGET, FOCUS_NOT_SEEN};
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
 use smix_runner_wire::typed::TappedSaid;
 use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, TapAtCoordResult};
 use smix_screen::A11yNode;
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 
 mod fill;
+mod named;
 mod session;
 mod typed_read;
+pub use named::fill_identifier;
 pub use session::BindingSession;
 pub use typed_read::BindingTypedRead;
 
@@ -207,10 +209,13 @@ impl BindingDriver {
     /// the field read back.
     ///
     /// `tapped_id` names the element the caller tapped for focus: nothing is
-    /// typed when the runner still saw the keyboard focus outside it, and with
-    /// an empty id nothing is sent. Unless the reading's focus judgment is then
-    /// `in` or `inBox`, the text may have gone to another field, and the
-    /// reading is not `matched`. `None` asks nothing about focus.
+    /// typed when the runner saw the keyboard focus outside it or in no
+    /// element, and with an empty id nothing is sent. A runner older than
+    /// this library can type without seeing it there: unless the reading's
+    /// focus judgment is `in` or `inBox`, the text may then have gone to
+    /// another field, and the reading is not `matched`. With `key_events`,
+    /// when its look does not see the focus there, iOS types anyway and the
+    /// reading is `unread`. `None` asks nothing about focus.
     pub async fn input_text(
         &self,
         text: &str,
@@ -223,24 +228,36 @@ impl BindingDriver {
             None => TappedSaid::NotAsked,
         };
         let asked = tapped_id.map(fill::by_id);
+        let sent = self
+            .runner
+            .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
+            .await;
         let answer = self
-            .told(
-                self.runner
-                    .input_text(text, ask, &crate::looked::TYPED, tapped.as_ref())
-                    .await,
-            )
-            .await?;
-        if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET)
-            && let Some(asked) = &asked
+            .told(sent)
+            .await
+            .map_err(|f| fill::secret_unsaid_in_words(f, text, ask))?;
+        if matches!(
+            answer.error.as_deref(),
+            Some(FOCUS_NOT_IN_TARGET | FOCUS_NOT_SEEN)
+        ) && let Some(asked) = &asked
         {
             let screen = self.screen(ask).await;
             let mut e = crate::focus_not_taken::refused("fill", asked, &answer, screen.as_ref());
             // a binding has no such option
             e.say_key_events_as(None);
-            return Err(e.into());
+            return Err(fill::secret_unsaid(e, text, ask).into());
         }
-        crate::typed::read_of("fill", "/input-text", asked.as_ref(), answer, ask, said)
-            .map_err(BindingFailure::from)
+        match crate::typed::read_for_a_binding(
+            "fill",
+            "/input-text",
+            asked.as_ref(),
+            answer,
+            ask,
+            said,
+        ) {
+            Ok(read) => Ok(ask.secrets(text).fold(read, typed_without_secret)),
+            Err(e) => Err(fill::secret_unsaid(e, text, ask).into()),
+        }
     }
 
     /// Press a key, sent where the device's keyboard state says, as the

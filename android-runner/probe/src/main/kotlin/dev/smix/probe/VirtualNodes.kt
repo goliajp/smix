@@ -1,5 +1,6 @@
 package dev.smix.probe
 
+import android.annotation.SuppressLint
 import android.graphics.Rect
 import android.os.Build
 import android.view.View
@@ -140,6 +141,8 @@ private fun addViewsUnder(v: View, into: MutableSet<AccessibilityNodeInfo>) {
     }
 }
 
+// no prefetch is the empty set of FLAG_PREFETCH_* flags; the SDK names no constant for it
+@SuppressLint("WrongConstant")
 private fun childrenOf(node: AccessibilityNodeInfo, seen: MutableSet<AccessibilityNodeInfo>): List<VirtualInfo> =
     (0 until node.childCount).mapNotNull { i ->
         node.getChild(i, NO_PREFETCH)?.takeIf(seen::add)?.let { read(it, seen) }

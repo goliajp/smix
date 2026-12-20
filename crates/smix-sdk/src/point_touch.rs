@@ -1,8 +1,10 @@
 //! Touches aimed at a place rather than an element.
 
-use smix_driver::ScreenAtTouch;
+use smix_driver::{PlaceTap, ScreenAtTouch, TypedAsk, TypedRead};
+use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
+use crate::set_text::{keys_went_out, target_said, without_typed_secret};
 use crate::{App, now_ms};
 
 impl App {
@@ -12,8 +14,8 @@ impl App {
     ///
     /// **Escape hatch**: the Selector surface still forbids xpath/coord
     /// — this method is NOT a Selector, it is the direct
-    /// Apple-native-event-chain wire entry. Only `tap` is exposed;
-    /// `fill_at_coord` / `anchor_at_coord` are intentionally NOT
+    /// Apple-native-event-chain wire entry. Typing at a place is
+    /// [`Self::fill_at`]; `anchor_at_coord` is intentionally NOT
     /// provided.
     ///
     /// Prefer `tap(&selector)` for any path with a11y semantic. Use this
@@ -56,5 +58,45 @@ impl App {
         self.driving()?
             .long_press_at_norm_coord(nx, ny, duration_ms)
             .await
+    }
+
+    /// Tap the viewport-normalized `point` and put `text` in the field that
+    /// took the focus there, in place of what it holds, as a fill that names
+    /// its field does. By default the focused field's frame must contain the
+    /// point, or nothing is cleared or typed, and the reading is matched only
+    /// when the runner said it does. On iOS, forced key events can go to another
+    /// field, and the result is then unread. A caller that has tapped the
+    /// place itself passes what [`PlaceTap::made`] gives once its wait is
+    /// over, and nothing taps it again.
+    pub async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &TypedAsk,
+        tap: PlaceTap,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.enter_at(point, text, ask, smix_driver::Entry::Type, tap)
+            .await
+    }
+
+    pub(crate) async fn enter_at(
+        &self,
+        (nx, ny): (f64, f64),
+        text: &str,
+        ask: &TypedAsk,
+        entry: smix_driver::Entry,
+        tap: PlaceTap,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let at = now_ms();
+        let out = match self.driving() {
+            Ok(driver) => driver.fill_at((nx, ny), text, ask, true, entry, tap).await,
+            Err(failure) => Err(failure),
+        };
+        if keys_went_out(&out) {
+            let place = Selector::Point { nx, ny };
+            self.ledger
+                .record_fill(at, Some(target_said(&place, text, ask)));
+        }
+        without_typed_secret(out, text, ask)
     }
 }

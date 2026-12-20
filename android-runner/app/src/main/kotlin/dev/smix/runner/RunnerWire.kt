@@ -271,8 +271,9 @@ object RunnerWire {
         x: Int,
         y: Int,
         landing: HitChain.Reading,
+        fieldNote: Long? = null,
     ): String =
-        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing)
+        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing, fieldNote)
 
     fun decodeAimedBy(payload: String): HitChain.Reader =
         GestureWire.decodeAimedBy(payload)
@@ -331,8 +332,8 @@ object RunnerWire {
     fun deleteKeysCommand(count: Int): String =
         SessionWire.deleteKeysCommand(count)
 
-    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String =
-        SessionWire.clearTextSpentBody(ok, method, deletes, saw)
+    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String, clearedRect: List<Double>? = null): String =
+        SessionWire.clearTextSpentBody(ok, method, deletes, saw, clearedRect)
 
     fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String =
         SessionWire.foregroundBody(ok, bundleId, saw, error)

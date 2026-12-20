@@ -30,12 +30,9 @@ import Foundation
 ///   tree cannot address the field so nothing reads as focused, but the
 ///   keyboard being on screen means something took it.
 ///
-/// Neither, and there is nowhere for the text to land. Saying so is not
-/// a new restriction: `--force-key-events` is documented as "skip a11y
-/// focus resolution … for fields the a11y tree cannot address", and it
-/// still does exactly that. This makes it the only way to get that,
-/// rather than the silent default — the same move as replacing an
-/// environment variable that recorded nothing with a claim that does.
+/// Neither, and there is nowhere for the text to land. `--force-key-events`
+/// skips this question, for fields the a11y tree cannot address; it is the
+/// only way to type without the evidence, rather than the silent default.
 public enum FillFocusPolicy {
   /// Which way the caller asked the text to be dispatched.
   public enum Dispatch: Equatable, Sendable {

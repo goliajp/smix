@@ -93,6 +93,17 @@
     <item name="fixture_rw_reset" type="id" />
     <item name="fixture_rw_open_press" type="id" />
     <item name="fixture_rw_open_moving" type="id" />
+    <item name="fixture_rw_open_twins" type="id" />
+    <item name="twin_field" type="id" />
+    <item name="twin_mirror_a" type="id" />
+    <item name="twin_mirror_b" type="id" />
+    <item name="twin_low" type="id" />
+    <item name="twin_bare" type="id" />
+    <item name="twin_mirror_bare_own" type="id" />
+    <item name="twin_mirror_bare_other" type="id" />
+    <item name="twin_frame" type="id" />
+    <item name="twin_mirror_frame_own" type="id" />
+    <item name="twin_mirror_frame_other" type="id" />
     <item name="fixture_mv_mirror" type="id" />
     <item name="fixture_mv_above" type="id" />
     <item name="fixture_mv_below" type="id" />
@@ -101,4 +112,7 @@
     <item name="fixture_hand_over_next_launch" type="id" />
     <item name="fixture_start_sticky" type="id" />
     <item name="fixture_submit_count" type="id" />
+    <item name="rc_field" type="id" />
+    <item name="rc_mirror" type="id" />
+    <item name="rc_switch" type="id" />
 </resources>

@@ -335,6 +335,21 @@ pub struct A11yNode {
     /// them is the app's fault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_windows: Option<u32>,
+    /// On a tree's root: how many of the unreadable windows are an app's.
+    ///
+    /// Only an application window can hold the app's elements, so only
+    /// one of those leaves "is it absent" unanswered. `None` from a runner
+    /// that does not say, which leaves every unreadable window possibly
+    /// the app's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreadable_application_windows: Option<u32>,
+    /// On a root the Android probe lists: the frame of the window the root
+    /// is drawn in, where it is drawn (moved up with its nodes when the
+    /// keyboard pans the window), in the units of `bounds`. A root can be part
+    /// of a window, one row of a list, and this says which window. `None`
+    /// on every other node and from a probe too old to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_frame: Option<Rect>,
     /// Child nodes in stable DFS pre-order.
     #[serde(default)]
     pub children: Vec<A11yNode>,

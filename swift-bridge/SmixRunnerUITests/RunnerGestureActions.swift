@@ -78,12 +78,14 @@ extension RunnerActions {
     }
   }
 
-    // POST /input-text handler. Submits the text to whatever element
-    // currently has keyboard focus via the daemon fast path — the exact
-    // `_XCT_sendString` route fillHandler takes after its focus-tap. No
-    // selector / no focus-tap here: the caller focused the field first
-    // (FFI App.fill taps the element, then posts /input-text), mirroring
-    // the Android runner's /input-text contract.
+    // POST /input-text handler. Submits the text to the element that has
+    // keyboard focus via the daemon fast path — the exact `_XCT_sendString`
+    // route fillHandler takes after its focus-tap — and, with `tapped`, only
+    // once that element is seen in what the host tapped (or, with
+    // `Input-Dispatch-Mode: key-events`, after one look). No selector / no
+    // focus-tap here: the caller focused the field first (FFI App.fill taps
+    // the element, then posts /input-text), mirroring the Android runner's
+    // /input-text contract.
   var inputTextHandler: SmixRunnerServer.InputTextHandler {
     { request in
       let app = await resolveApp()  // Per-request target-app rebind.

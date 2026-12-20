@@ -109,5 +109,5 @@ fn every_code_usually_has_the_cause_the_guide_files_it_under() {
         filed.is_empty(),
         "the guide's cause table files codes smix never emits: {filed:?}"
     );
-    assert_eq!(compared, 13, "every code was compared, counted here");
+    assert_eq!(compared, 14, "every code was compared, counted here");
 }

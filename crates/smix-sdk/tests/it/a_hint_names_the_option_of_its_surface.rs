@@ -30,7 +30,7 @@ fn json(body: &serde_json::Value) -> Answer {
 #[tokio::test]
 async fn each_refusal_for_the_focus_names_the_surface_s_own_option_on_ios_only() {
     let not_seen = json(&serde_json::json!({"ok": false, "error": "focus_not_seen",
-        "waitedMs": 6000, "saw": "no element held the keyboard focus for 6.0 s"}));
+        "waitedMs": 6000, "saw": "no element held the keyboard focus for 6 s"}));
     let not_found = Answer::new(
         "404 Not Found",
         r#"{"ok":false,"error":"not_found","saw":"nothing had the focus"}"#,
@@ -109,4 +109,37 @@ async fn a_clear_asked_with_key_events_is_one_request_in_that_mode() {
         .collect();
     assert_eq!(clears, [Some("key-events".to_string()), None]);
     assert_eq!(modes.iter().flatten().count(), 1, "{modes:?}");
+}
+
+#[tokio::test]
+async fn a_clear_in_key_events_mode_whose_focus_was_not_seen_in_the_field_is_unread() {
+    let forced = TypedAsk {
+        key_events: true,
+        ..TypedAsk::default()
+    };
+    let mut walked = 0;
+    for word in ["elsewhere", "tappedNotSeen", "noFocusSeen"] {
+        // what a stand-in says that reads the field empty after the keys
+        let emptied = serde_json::json!({"ok": true, "readOutcome": "matched",
+            "masked": false, "beforeLength": 7, "heldLength": 0, "focusJudged": word});
+        let (asked, app) = app_answering(json(&emptied), json(&emptied));
+        let cleared = app
+            .clear_with(&email(), &forced, LOOK)
+            .await
+            .expect("the option never refuses");
+        let smix_sdk::ClearRead::Unread { reason, why } = &cleared.after else {
+            panic!("{word}: {cleared:?}");
+        };
+        assert_eq!(reason, "focus_not_judged");
+        assert!(why.ends_with("old text may remain in the field"), "{why}");
+        assert_eq!(cleared.warning.as_deref(), Some(why.as_str()));
+        let body = asked.lock().expect("the runner's log");
+        let clear = body
+            .iter()
+            .find(|(path, _)| path == "/clear")
+            .expect("a clear");
+        assert!(clear.1["tapped"]["point"].is_array(), "{:?}", clear.1);
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
 }

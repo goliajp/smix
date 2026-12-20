@@ -203,6 +203,37 @@ final class InputTextRouteTests: XCTestCase {
     XCTAssertEqual(reason { try fill(#","reads":7"#) }, "reads not string")
   }
 
+  // T4 (core): a point names what was tapped by itself; anything but two numbers from 0 to 1 is refused
+  func test_aTappedPointDecodes() throws {
+    let point = #","tapped":{"point":[0.25,1]},"focusBoundMs":6000"#
+    let decoded = [try fill(point), try clear(point), try type(point)]
+    XCTAssertEqual(decoded.count, 3)
+    for ask in decoded {
+      XCTAssertEqual(ask.tapped, FocusInTarget.Tapped(identifier: nil, label: nil, point: [0.25, 1]))
+    }
+    XCTAssertEqual(
+      try fill(#","tapped":{"identifier":"email","point":[0,0.5]},"focusBoundMs":6000"#).tapped,
+      FocusInTarget.Tapped(identifier: "email", label: nil, point: [0, 0.5]))
+    let notAPoint = "tapped.point not two numbers from 0 to 1"
+    let bad = [
+      "[0.5]", "[0.5,1.2]", "[-0.1,0.5]", #"["0.5",0.5]"#, "[true,0.5]", "[0.5,0.5,0.5]", #""0.5,0.5""#, "{}",
+    ]
+    let reasons = bad.map { p in reason { try fill(#","tapped":{"identifier":"email","point":"# + p + #"},"focusBoundMs":6000"#) } }
+    XCTAssertEqual(reasons, Array(repeating: notAPoint, count: 8))
+    XCTAssertEqual(
+      reason { try clear(#","tapped":{"point":null},"focusBoundMs":6000"#) },
+      "tapped names no identifier, no label and no point")
+  }
+
+  func test_keyEventsReachTheAsk() throws {
+    let root: [String: Any] = ["tapped": ["identifier": "email"], "focusBoundMs": 6000]
+    for keyEvents in [false, true] {
+      XCTAssertEqual(
+        try FillSequence.ask(from: root, text: "a", clearFirst: true, keyEvents: keyEvents).keyEvents, keyEvents)
+    }
+    XCTAssertFalse(try fill("").keyEvents)
+  }
+
   func test_aReadIntervalOutsideOneToAThousandIsRefused() throws {
     let refused = "readIntervalMs not a whole number of milliseconds from 1 to 1000"
     let decoders: [(String) throws -> FillSequence.Ask] = [fill, clear, type]

@@ -94,11 +94,11 @@ extension SmixRunnerServer {
     }
 
     // POST /input-text. Decodes InputTextRequest ({"text": <string>},
-    // same body the Kotlin runner accepts), calls inputTextHandler, wraps
-    // the result in {ok:<bool>}. Guarded so an NSException inside the
-    // handler surfaces as `ok:false` instead of escaping the closure. No
-    // `?include=` query — typing targets the focused element, not a
-    // selector-resolved one.
+    // same body the Kotlin runner accepts), with `Input-Dispatch-Mode` read
+    // as /fill reads it, calls inputTextHandler, and answers what the field
+    // read. Guarded so an NSException inside the handler surfaces as
+    // `ok:false` instead of escaping the closure. No `?include=` query —
+    // typing targets the focused element, not a selector-resolved one.
     if let inputTextHandler {
       // OK MEANS: outcome — the text was typed and the field read back.
       // LONGEST WAIT /input-text: from the request — focusBoundMs, the text's length, then readBoundMs
@@ -109,9 +109,13 @@ extension SmixRunnerServer {
         } catch {
           return InputTextRoute.badRequest(reason: "failed to read body: \(error)")
         }
+        let rawDispatch = request.headers[HTTPHeader("Input-Dispatch-Mode")]
+        guard let dispatch = InputDispatchMode.parse(rawDispatch) else {
+          return InputTextRoute.badRequest(reason: InputDispatchMode.unknown(rawDispatch ?? ""))
+        }
         let req: InputTextRoute.InputTextRequest
         do {
-          req = try InputTextRoute.decode(body)
+          req = try InputTextRoute.decode(body, keyEvents: dispatch == .keyEvents)
         } catch let e as InputTextRoute.DecodeError {
           return InputTextRoute.badRequest(reason: e.reason)
         } catch {

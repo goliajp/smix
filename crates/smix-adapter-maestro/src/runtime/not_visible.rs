@@ -7,6 +7,7 @@ use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
 use super::{Adapter, RunError, not_yet_is_unseen, text_was_seen, was_seen};
 use crate::AppLike;
+use smix_driver::absence::Look;
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// `notVisible`: wait for the element to go. One that is not there as
@@ -19,18 +20,18 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         timeout: Duration,
         warnings: &mut Vec<String>,
     ) -> Result<(), RunError> {
-        if !self.app.find(selector).await.map_err(RunError::Sdk)? {
+        let gone = self
+            .app
+            .absent(selector, timeout)
+            .await
+            .map_err(RunError::Sdk)?;
+        if gone.first_read_look {
             warnings.push(format!(
                 "extendedWaitUntil: {} was not on screen when the wait began, so this step waited for nothing. If it stands in for a pause, wait for what the pause is for instead: an element appearing (`visible:`), the screen settling (`waitForAnimationToEnd`), or a line in the app's log (`expect: {{ signal: ... }}`).",
                 smix_sdk::describe_selector(selector)
             ));
-            return Ok(());
         }
-        self.app
-            .wait_for_not_visible(selector, timeout)
-            .await
-            .map(|_| ())
-            .map_err(RunError::Sdk)
+        Ok(())
     }
 
     /// extendedWaitUntil visible with OCR + Fallback dispatch: the tree
@@ -81,7 +82,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     if matches!(sub, Selector::OcrText { .. }) {
                         continue;
                     }
-                    if not_yet_is_unseen(was_seen(self.app.find(sub).await))? {
+                    // one look each round: an unread screen is one more miss
+                    // of this wait, not a wait of its own
+                    let seen = self.app.look(sub).await.map(|l| l == Look::Seen);
+                    if not_yet_is_unseen(was_seen(seen))? {
                         return Ok(());
                     }
                 }

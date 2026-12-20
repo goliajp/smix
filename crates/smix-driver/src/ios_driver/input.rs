@@ -1,5 +1,6 @@
 use crate::*;
 
+mod place;
 mod reads;
 mod typing;
 

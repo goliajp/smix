@@ -128,6 +128,12 @@ async fn a_flow_sends_its_reading_expectation_and_reports_the_drivers_failure() 
         if secret {
             request["secret"] = json!(true);
         }
-        assert_eq!(requests[0].1, request);
+        // the place of the tap goes beside the name
+        let mut sent = requests[0].1.clone();
+        let point = sent["tapped"]
+            .as_object_mut()
+            .and_then(|t| t.remove("point"));
+        assert!(point.is_some_and(|p| p.is_array()), "{sent}");
+        assert_eq!(sent, request);
     }
 }

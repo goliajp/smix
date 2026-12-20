@@ -30,6 +30,8 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-rewriting", { RewritingFieldsController() }),
     ("-no-focus-fields", { NoFocusFieldsController() }),
     ("-moving-form", { MovingFormController() }),
+    ("-twin-fields", { TwinFieldsController() }),
+    ("-long-area", { LongAreaController() }),
   ]
   return screens.first { arguments.contains($0.0) }.map { $0.1() }
 }

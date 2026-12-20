@@ -63,6 +63,11 @@ pub enum FailureCode {
     /// there — so its elements cannot be read. Unlike [`Self::AppNotRunning`]
     /// nothing crashed: bring it back with launchApp or its notification.
     AppNotInForeground,
+    /// An absence could not be judged: the tree read held no application
+    /// window, or an application window that could not be read, so a
+    /// target missing from it may still be on screen. Not a verdict on the
+    /// screen; looking again once the app's window is back answers it.
+    ScreenNotRead,
 }
 
 impl FailureCode {
@@ -83,6 +88,7 @@ impl FailureCode {
             FailureCode::DriverError => "DRIVER_ERROR",
             FailureCode::CaptureBackpressure => "CAPTURE_BACKPRESSURE",
             FailureCode::AppNotInForeground => "APP_NOT_IN_FOREGROUND",
+            FailureCode::ScreenNotRead => "SCREEN_NOT_READ",
         }
     }
 
@@ -107,6 +113,7 @@ impl FailureCode {
         FailureCode::DriverError,
         FailureCode::CaptureBackpressure,
         FailureCode::AppNotInForeground,
+        FailureCode::ScreenNotRead,
     ];
 
     /// Whether the target may be outside the app's tree altogether — on a
@@ -125,7 +132,8 @@ impl FailureCode {
             | FailureCode::TapMissed
             | FailureCode::CoordinateSpaceMismatch
             | FailureCode::DriverError
-            | FailureCode::CaptureBackpressure => false,
+            | FailureCode::CaptureBackpressure
+            | FailureCode::ScreenNotRead => false,
         }
     }
 
@@ -145,7 +153,31 @@ impl FailureCode {
             | FailureCode::CoordinateSpaceMismatch
             | FailureCode::DriverError
             | FailureCode::CaptureBackpressure
-            | FailureCode::AppNotInForeground => false,
+            | FailureCode::AppNotInForeground
+            | FailureCode::ScreenNotRead => false,
+        }
+    }
+
+    /// Whether this code is a verdict on the target of an action: not
+    /// there, under something, not to be acted on, more than one, or not
+    /// what the touch reached. No text was typed in it then; a clear sent
+    /// earlier in the same action may have gone out.
+    pub fn judges_the_target(self) -> bool {
+        match self {
+            FailureCode::ElementNotFound
+            | FailureCode::NotVisible
+            | FailureCode::NotEnabled
+            | FailureCode::Ambiguous
+            | FailureCode::TapMissed
+            | FailureCode::CoordinateSpaceMismatch => true,
+            FailureCode::Timeout
+            | FailureCode::AssertionFailed
+            | FailureCode::AppNotRunning
+            | FailureCode::AppNotInForeground
+            | FailureCode::SimulatorNotBooted
+            | FailureCode::CaptureBackpressure
+            | FailureCode::DriverError
+            | FailureCode::ScreenNotRead => false,
         }
     }
 
@@ -168,7 +200,8 @@ impl FailureCode {
             | FailureCode::SimulatorNotBooted
             | FailureCode::DriverError
             | FailureCode::CaptureBackpressure
-            | FailureCode::AppNotInForeground => false,
+            | FailureCode::AppNotInForeground
+            | FailureCode::ScreenNotRead => false,
         }
     }
 }

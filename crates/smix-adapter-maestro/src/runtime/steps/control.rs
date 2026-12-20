@@ -143,7 +143,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             if let Some(sel) = &c.visible {
-                let visible = self.check_selector_visible(sel).await?;
+                let visible = !self.absent_now(sel).await?;
                 parts.push(format!(
                     "when.visible={visible} ({})",
                     smix_sdk::describe_selector(sel)
@@ -153,7 +153,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             if let Some(sel) = &c.not_visible {
-                let visible = self.check_selector_visible(sel).await?;
+                let visible = !self.absent_now(sel).await?;
                 parts.push(format!(
                     "when.notVisible visible={visible} ({})",
                     smix_sdk::describe_selector(sel)

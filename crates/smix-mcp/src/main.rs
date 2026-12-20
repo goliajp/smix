@@ -42,7 +42,7 @@ use rmcp::model::{
 use rmcp::{tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use smix_mcp::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
+use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
 use smix_sdk::{App, KeyAsked};
 use std::sync::Arc;
 use tokio::sync::Mutex;

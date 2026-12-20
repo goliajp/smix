@@ -1,4 +1,4 @@
-use crate::set_text::without_typed_secret;
+use crate::set_text::{keys_went_out, target_said, without_typed_secret};
 use crate::*;
 use smix_driver::{TypedAsk, TypedRead};
 
@@ -131,9 +131,10 @@ impl App {
             Err(failure) => Err(failure),
         };
         if !names_a_field || keys_went_out(&out) {
-            self.ledger.record_fill(at, Some(format!("{selector:?}")));
+            self.ledger
+                .record_fill(at, Some(target_said(selector, text, ask)));
         }
-        let out = out.map_err(|e| without_typed_secret(e, text, ask));
+        let out = without_typed_secret(out, text, ask);
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {
@@ -206,14 +207,25 @@ impl App {
     /// visible text" scenarios.
     ///
     /// Find a selector's centroid as viewport-normalized `(nx, ny)`.
-    /// Returns `None` when the selector resolves no node / empty frame.
+    /// Returns `None` when the selector resolves no node / empty frame on
+    /// a screen that was read, as [`Self::find_one`].
     /// An anchored point's anchor is not read here: it is read through
     /// `smix_driver::locate_for`.
+    ///
+    /// # Errors
+    /// `SCREEN_NOT_READ` as [`Self::find_one`].
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,
     ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        self.driving()?.find_norm_coord(selector).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| smix_driver::AndroidDriver::norm_coord_on(tree, selector),
+            || driver.find_norm_coord(selector),
+        )
+        .await
     }
 
     /// Eval JS against the app-side WKWebView bridge. Returns the JS
@@ -228,9 +240,9 @@ impl App {
     ///
     /// **Escape hatch**: companion to [`Self::tap_at_coord`]. The
     /// Selector surface still forbids xpath/coord — this method is NOT
-    /// a Selector, it is the direct wire entry. Only the `tap` and
-    /// `swipe` coord forms exist; `fill_at_coord` / `anchor_at_coord` /
-    /// `hover_at_coord` are intentionally NOT provided.
+    /// a Selector, it is the direct wire entry. Only the touch, `swipe`
+    /// and typing ([`Self::fill_at`]) coord forms exist; `anchor_at_coord`
+    /// / `hover_at_coord` are intentionally NOT provided.
     pub async fn swipe_at_coord(
         &self,
         from: (f64, f64),
@@ -328,15 +340,5 @@ impl App {
         self.ledger
             .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
         self.driving()?.scroll_screen(&scroll).await
-    }
-}
-
-/// Whether a named fill's keys went out, the clear's deletes among them: a
-/// failure that carries a reading was made after some, and one without says
-/// by its code whether the field was there to type into.
-fn keys_went_out(out: &Result<TypedRead, ExpectationFailure>) -> bool {
-    match out {
-        Ok(_) => true,
-        Err(e) => e.typed.is_some() || !e.code.ends_a_look(),
     }
 }

@@ -689,6 +689,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_smix_ffi_checksum_func_resolve_selector_labels(
     ): Int
+    external fun uniffi_smix_ffi_checksum_func_screen_unread(
+    ): Int
+    external fun uniffi_smix_ffi_checksum_func_fill_identifier(
+    ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_cancel(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_is_cancelled(
@@ -806,6 +810,10 @@ internal object UniffiLib {
     external fun uniffi_smix_ffi_fn_func_resolve_selector_count(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_smix_ffi_fn_func_resolve_selector_labels(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_screen_unread(`treeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_fill_identifier(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,`secret`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_smix_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -935,6 +943,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_func_resolve_selector_labels() and 0xFFFF) != 22287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_smix_ffi_checksum_func_screen_unread() and 0xFFFF) != 42420) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 41145) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_smix_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 2759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -956,13 +970,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 46460) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 39134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 36035) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 46387) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
@@ -2150,9 +2164,10 @@ public interface SmixSessionInterface {
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
     suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?): TypedReadFfi
@@ -2167,9 +2182,10 @@ public interface SmixSessionInterface {
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
@@ -2377,9 +2393,10 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
     @Throws(DriveException::class)
@@ -2429,9 +2446,10 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
@@ -3205,6 +3223,42 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         
         FfiConverterString.lower(`treeJson`),
         FfiConverterString.lower(`selectorJson`),_status)
+}
+    )
+    }
+    
+
+    @Throws(FfiException::class) fun `screenUnread`(`treeJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_screen_unread(
+    
+        
+        FfiConverterString.lower(`treeJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The identifier a fill of `selector_json` on the screen `tree_json` taps
+         * and fills by: the first match's, empty when that match has none. `None`
+         * when nothing matches.
+         *
+         * Throws, before any request, when no match with that identifier is a text
+         * field or holds one and another element carries it too, unless two or more
+         * text fields go by it: the runner refuses that fill itself.
+         * With `secret` the failure shows no label, text or value of the screen.
+         */
+    @Throws(DriveException::class) fun `fillIdentifier`(`treeJson`: kotlin.String, `selectorJson`: kotlin.String, `secret`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(DriveException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_fill_identifier(
+    
+        
+        FfiConverterString.lower(`treeJson`),
+        FfiConverterString.lower(`selectorJson`),
+        FfiConverterBoolean.lower(`secret`),_status)
 }
     )
     }

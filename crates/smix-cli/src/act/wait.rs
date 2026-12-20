@@ -26,17 +26,24 @@ pub async fn cmd_wait_for(
     let began = std::time::Instant::now();
     let waited = move || began.elapsed().as_millis() as u64;
     // the wait ended as asked: the element is there, or with --absent gone
-    let ended = || {
+    // an absence adds how it was read: `applicationWindows` and `unreadLooks`
+    let ended = |read: &[(&str, serde_json::Value)]| {
         if crate::outcome::json() {
-            crate::outcome::print_read(true, &wait_fields(!absent, waited()));
+            let mut fields = wait_fields(!absent, waited());
+            fields.extend(read.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
+            crate::outcome::print_read(true, &fields);
         }
     };
     // the budget ran out with the element still gone, or with --absent
     // still there: one failure, with the fields of an answer kept in it
-    let timed_out = |selector: String| ActError::Timeout {
-        selector,
-        timeout_ms: timeout.as_millis() as u64,
-        read: wait_fields(absent, waited()),
+    let timed_out = |selector: String, more: &[(&str, serde_json::Value)]| {
+        let mut read = wait_fields(absent, waited());
+        read.extend(more.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
+        ActError::Timeout {
+            selector,
+            timeout_ms: timeout.as_millis() as u64,
+            read,
+        }
     };
     // Waiting for text to appear is what the vision path is for, so this
     // polls rather than refusing. It cannot go through `wait_for`: that
@@ -46,34 +53,60 @@ pub async fn cmd_wait_for(
         loop {
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
+            // pixels are a reading, of no window, and every look reads them
+            let read = [
+                ("applicationWindows", serde_json::Value::Null),
+                ("unreadLooks", 0.into()),
+            ];
             if seen != absent {
-                ended();
+                ended(if absent { &read } else { &[] });
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
             if budget.spent_by(look) {
-                return Err(timed_out(selector_str));
+                return Err(timed_out(
+                    selector_str,
+                    if absent { &read[1..] } else { &[] },
+                ));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
-    // Both arms report a timeout the same way. The waits are opposites
-    // but the failure is not: in either case the screen did not reach
-    // the state the caller asked for within the budget.
-    let outcome = if absent {
-        d.wait_for_not_visible(&selector, timeout).await
-    } else {
-        d.wait_for(&selector, timeout, None).await.map(|_| ())
-    };
+    if absent {
+        return match smix_driver::absence::wait(d.as_ref(), &selector, timeout).await {
+            Ok(gone) => {
+                ended(&[
+                    ("applicationWindows", gone.application_windows.into()),
+                    ("unreadLooks", gone.unread_looks.into()),
+                ]);
+                println!("gone {selector_str}");
+                Ok(())
+            }
+            // a screen without the app answers nothing about the element:
+            // said as itself, never as a timeout that found it
+            Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => {
+                let unread = e.unread_looks.unwrap_or(0);
+                Err(ActError::prompt(e).with_own("unreadLooks", unread.into()))
+            }
+            Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
+            Err(e) => Err(timed_out(
+                selector_str,
+                &[("unreadLooks", e.unread_looks.unwrap_or(0).into())],
+            )),
+        };
+    }
+    // a timeout is reported as for --absent: the screen did not reach the
+    // state the caller asked for within the budget
+    let outcome = d.wait_for(&selector, timeout, None).await.map(|_| ());
     match outcome {
         Ok(()) => {
-            ended();
-            println!("{} {selector_str}", if absent { "gone" } else { "visible" });
+            ended(&[]);
+            println!("visible {selector_str}");
             Ok(())
         }
         // the wait ended on a look that could not be made, not on the screen
         Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
-        Err(_) => Err(timed_out(selector_str)),
+        Err(_) => Err(timed_out(selector_str, &[])),
     }
 }
 

@@ -35,7 +35,8 @@ public enum InputTextRoute {
     }
   }
 
-  public static func decode(_ body: Data) throws -> InputTextRequest {
+  /// `keyEvents`: the request's `Input-Dispatch-Mode` is `key-events`.
+  public static func decode(_ body: Data, keyEvents: Bool = false) throws -> InputTextRequest {
     // Empty body is NOT acceptable — unlike /back and /hide-keyboard,
     // input-text is not parameterless ("text" is required, matching the
     // Kotlin runner which throws on an absent key).
@@ -47,7 +48,8 @@ public enum InputTextRoute {
     guard let text = rawText as? String else { throw DecodeError.wrongType("text not string") }
     do {
       return InputTextRequest(
-        text: text, ask: try FillSequence.ask(from: root, text: text, clearFirst: false))
+        text: text,
+        ask: try FillSequence.ask(from: root, text: text, clearFirst: false, keyEvents: keyEvents))
     } catch let refused as FillSequence.Refused {
       throw DecodeError.wrongType(refused.reason)
     }

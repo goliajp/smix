@@ -1,7 +1,7 @@
 //! Which element an iOS fill taps for focus before it types.
 //!
-//! The key-events mode taps the field the same way: it changes how the
-//! runner sends the characters, never which field they go to. Plain
+//! The key-events mode looks for and taps the same field; its keys can
+//! still go to another one, when the focus was not seen there. Plain
 //! `text:` under that mode once typed where focus was without looking.
 //!
 //! A heading and a field can carry the same words. The tap's resolver
@@ -61,13 +61,18 @@ fn runner() -> Runner {
 
 /// The height, in the screen's normalised space, of the one tap sent.
 fn tapped_at(server: &Runner) -> f64 {
+    tapped_point(server)[1]
+}
+
+/// The place of the one tap sent.
+fn tapped_point(server: &Runner) -> [f64; 2] {
     let asked = asked(server);
     assert_eq!(count(&asked, "/tap-at-norm-coord"), 1, "{asked:?}");
     let (_, body) = asked
         .iter()
         .find(|(p, _)| p == "/tap-at-norm-coord")
         .expect("one tap");
-    body["ny"].as_f64().expect("a tap names its height")
+    ["nx", "ny"].map(|n| body[n].as_f64().expect("a tap names its place"))
 }
 
 fn inside(ny: f64, r: Rect) -> bool {
@@ -101,9 +106,15 @@ async fn a_fill_of_words_a_heading_and_a_field_share_taps_the_field() {
         .find(|(route, _)| route == "/fill")
         .unwrap()
         .1;
-    assert_eq!(
-        body["tapped"],
-        serde_json::json!({"identifier": "email", "label": "Email"})
+    assert_eq!(body["tapped"]["identifier"], "email");
+    assert_eq!(body["tapped"]["label"], "Email");
+    // the place the touch was sent to, beside the name
+    let point = body["tapped"]["point"].as_array().expect("a point");
+    let y = point[1].as_f64().expect("a number");
+    assert!(
+        inside(y, FIELD),
+        "tapped.point y={}, not the field",
+        y * 844.0
     );
     assert_eq!(body["focusBoundMs"], FOCUS_AFTER_TAP.as_millis() as u64);
 }
@@ -194,7 +205,8 @@ async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() 
         {
             assert_eq!(
                 body["tapped"],
-                serde_json::json!({"identifier": "email", "label": "Email"}),
+                serde_json::json!({"identifier": "email", "label": "Email",
+                    "point": tapped_point(&r)}),
                 "{verb} {route}"
             );
             if route == "/input-text" {
@@ -208,7 +220,7 @@ async fn android_fill_set_and_clear_prefer_the_field_over_a_text_only_heading() 
 }
 
 #[tokio::test]
-async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus_is() {
+async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_names_it_to_the_runner() {
     let server = runner();
     let mut d = ios(&server);
     d.set_force_key_events(true);
@@ -231,8 +243,12 @@ async fn a_fill_by_text_in_key_events_mode_taps_the_field_then_types_where_focus
     let fills: Vec<_> = asked.iter().filter(|(p, _)| p == "/fill").collect();
     assert_eq!(fills.len(), 1, "{asked:?}");
     assert_eq!(fills[0].1["selector"], serde_json::json!({"focused": true}));
-    assert!(!fills[0].1.as_object().unwrap().contains_key("tapped"));
-    assert!(!fills[0].1.as_object().unwrap().contains_key("focusBoundMs"));
+    assert_eq!(fills[0].1["tapped"]["identifier"], "email");
+    assert!(fills[0].1["tapped"]["point"].is_array(), "{:?}", fills[0].1);
+    assert_eq!(
+        fills[0].1["focusBoundMs"],
+        FOCUS_AFTER_TAP.as_millis() as u64
+    );
     let tap_at = asked
         .iter()
         .position(|(p, _)| p == "/tap-at-norm-coord")

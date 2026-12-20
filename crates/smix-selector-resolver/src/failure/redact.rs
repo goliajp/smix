@@ -1,20 +1,27 @@
 use super::ExpectationFailure;
+use super::masked_selector::mask_selector;
 use smix_error::{
     fold_secret_case, mask_declared_field, mask_declared_secret, mask_field, mask_secret as mask,
+    mask_typed, mask_what_is_left,
 };
 use smix_runner_wire::typed::TypedRead;
 
 impl ExpectationFailure {
     /// This failure with `secret` masked wherever it says anything: the
-    /// message, the hint, suggestions, device log lines, and the text and
-    /// names of the elements it lists. A runner that quotes what a field
-    /// held ("holds \"un1-first\"") quotes part of what was typed, so a
-    /// quoted piece of the secret is masked too.
+    /// message, the hint, the selector, suggestions, device log lines, the
+    /// texts, names and identifiers of the elements it lists, the identifier
+    /// of the one that held the focus, and the reading's sentences. A runner
+    /// that quotes what a field held ("holds \"un1-first\"") quotes part of
+    /// what was typed, so a quoted piece of the secret is masked too.
     ///
     /// A reading this failure carries (`typed`) that holds the secret in
     /// any case, or a piece of it, loses its text and the message is built
     /// again from the lengths: an exact-case mask would leave `HUNTER2`
     /// for `hunter2`.
+    ///
+    /// The rest holds no typed text: an element's type and role are the
+    /// platform's words, and a window is named by its app's package. A
+    /// screenshot is an image and is not masked.
     #[must_use]
     pub fn without_secret(mut self, secret: &str) -> Self {
         if secret.is_empty() {
@@ -28,61 +35,108 @@ impl ExpectationFailure {
                     let s = fold_secret_case(s);
                     !unsaid.iter().any(|text| s.contains(text))
                 });
-                let typed = typed.without_text();
+                let typed = typed_without_secret(typed, secret);
                 let verb = self.typed_verb.as_deref().unwrap_or("fill");
                 self.message = typed.sentence(verb);
                 typed
             } else {
-                typed
+                typed_without_secret(typed, secret)
             };
             self.typed = Some(typed);
         }
-        self.masked_everywhere(secret, mask_declared_secret, mask_declared_field)
+        self.mask_sentences(|said| mask_declared_secret(said, secret));
+        self.mask_device_log(|said| mask_declared_secret(said, secret));
+        self.mask_elements(|said| mask_declared_field(said, secret));
+        self.mask_names(|said| mask_declared_field(said, secret));
+        self
     }
 
     /// This failure with the text typed masked, exact case, for every
     /// fill, secret or not. A failure that carries a reading was worded by
-    /// smix from the reading, which is printed as read: only the device
-    /// log and the listed elements are masked then. `typed` is never read
-    /// or written here.
+    /// smix from the reading, which is printed as read: only the device log
+    /// and what the listed elements show are masked then, and the sentences
+    /// too when it is a refusal for the focus, which quotes no reading.
+    /// Spared are `typed`, the selector, the identifiers of the elements, and
+    /// in a sentence a piece of the text that is written `id="…"`.
     #[must_use]
     pub fn without_typed(mut self, typed_text: &str) -> Self {
         if typed_text.is_empty() {
             return self;
         }
-        if self.typed.is_none() {
-            return self.masked_everywhere(typed_text, mask, mask_field);
+        if self.typed.is_none() || self.focus.is_some() {
+            self.mask_sentences(|said| mask_typed(said, typed_text));
         }
-        for line in &mut self.device_log {
-            *line = mask(line, typed_text);
-        }
-        for e in &mut self.visible_elements {
-            e.text = e.text.as_deref().map(|t| mask_field(t, typed_text));
-            e.name = e.name.as_deref().map(|n| mask_field(n, typed_text));
-        }
+        self.mask_device_log(|said| mask(said, typed_text));
+        self.mask_elements(|said| mask_field(said, typed_text));
         self
     }
 
-    fn masked_everywhere(
-        mut self,
-        secret: &str,
-        mask_text: impl Fn(&str, &str) -> String,
-        mask_element: impl Fn(&str, &str) -> String,
-    ) -> Self {
-        self.message = mask_text(&self.message, secret);
-        self.hint = self.hint.map(|h| mask_text(&h, secret));
-        for s in &mut self.suggestions {
-            *s = mask_text(s, secret);
-        }
-        for line in &mut self.device_log {
-            *line = mask_text(line, secret);
-        }
-        for e in &mut self.visible_elements {
-            e.text = e.text.as_deref().map(|t| mask_element(t, secret));
-            e.name = e.name.as_deref().map(|n| mask_element(n, secret));
-        }
+    /// This failure with what [`Self::without_secret`] and
+    /// [`Self::without_typed`] left of `secrets` masked in the message, the
+    /// hint, the suggestions and the device log
+    /// ([`mask_what_is_left`]). For a failure about to be printed or stored:
+    /// nothing may mask it afterwards.
+    #[must_use]
+    pub fn without_what_is_left<S: AsRef<str>>(mut self, secrets: &[S]) -> Self {
+        self.mask_sentences(|said| mask_what_is_left(said, secrets));
+        self.mask_device_log(|said| mask_what_is_left(said, secrets));
         self
     }
+
+    /// The message, the hint and the suggestions.
+    fn mask_sentences(&mut self, mask: impl Fn(&str) -> String) {
+        self.message = mask(&self.message);
+        self.hint = self.hint.as_deref().map(&mask);
+        for s in &mut self.suggestions {
+            *s = mask(s);
+        }
+    }
+
+    fn mask_device_log(&mut self, mask: impl Fn(&str) -> String) {
+        for line in &mut self.device_log {
+            *line = mask(line);
+        }
+    }
+
+    /// What the listed elements show.
+    fn mask_elements(&mut self, mask: impl Fn(&str) -> String) {
+        for e in &mut self.visible_elements {
+            e.text = e.text.as_deref().map(&mask);
+            e.name = e.name.as_deref().map(&mask);
+        }
+    }
+
+    /// What names an element: the selector, and the identifiers of the
+    /// listed elements and of the one that held the focus.
+    fn mask_names(&mut self, mask: impl Fn(&str) -> String) {
+        if let Some(selector) = &mut self.selector {
+            mask_selector(selector, &mask);
+        }
+        for e in &mut self.visible_elements {
+            e.id = e.id.as_deref().map(&mask);
+        }
+        let held_focus = self.focus.as_mut().and_then(|f| f.focused.as_mut());
+        if let Some(focused) = held_focus {
+            focused.identifier = focused.identifier.as_deref().map(&mask);
+        }
+    }
+}
+
+/// `typed` with a declared secret out of everything it says: the texts read
+/// are left out, lengths kept, when one of them holds it
+/// ([`typed_holds_secret`]), and the sentences, which can name the element
+/// that held the focus, have it masked.
+#[must_use]
+pub fn typed_without_secret(typed: TypedRead, secret: &str) -> TypedRead {
+    if secret.is_empty() {
+        return typed;
+    }
+    let typed = if typed_holds_secret(&typed, secret) {
+        typed.without_text()
+    } else {
+        typed
+    };
+    typed.with_words_masked(|said| mask_declared_secret(said, secret))
 }
 
 /// Whether a reading contains the secret in any case, or a piece of it

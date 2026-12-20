@@ -67,6 +67,7 @@ impl IosDriver {
             // reason at all.
             summary: String::new(),
             captured_at: captured_at_unix_millis(),
+            unread: smix_screen::unread_note(&tree),
         })
     }
 

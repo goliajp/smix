@@ -68,20 +68,24 @@ export class Locator {
    * Resolve [selector] until the labels resolver returns exactly [n]
    * matches. Goes through the labels resolver so the count ignores any
    * index modifier — counting asks about all matches, as in Playwright.
+   * A count of zero on a tree that holds no window of the app says
+   * nothing: it fails `SCREEN_NOT_READ` if the last look did not read the app.
    */
   async toHaveCount(n: number, opts: { timeoutMs?: number } = {}): Promise<void> {
     const timeoutMs = opts.timeoutMs ?? TARGET_LOOK_USUAL_MS
     const deadline = Date.now() + timeoutMs
     let lastCount = 0
     let lastTree: A11yNode | null = null
+    let unread: string | null = null
     const selectorJson = encodeSelectorJson(this.selector)
     while (true) {
       const last = !(Date.now() < deadline) // a NaN timeout looks once
       const tree = await this.app.snapshotTree()
       lastTree = tree
+      const treeJson = JSON.stringify(tree)
       let labels: readonly string[]
       try {
-        labels = await this.app.labelsResolver(JSON.stringify(tree), selectorJson)
+        labels = await this.app.labelsResolver(treeJson, selectorJson)
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
         throw new ExpectationFailure({
@@ -91,9 +95,19 @@ export class Locator {
         })
       }
       lastCount = labels.length
-      if (lastCount === n) return
+      unread = n === 0 && lastCount === 0 ? await this.app.screenReading(treeJson) : null
+      if (lastCount === n && unread === null) return
       if (last) break
       await delay(POLL_INTERVAL_MS)
+    }
+    if (unread !== null) {
+      throw new ExpectationFailure({
+        code: 'SCREEN_NOT_READ',
+        message: `expected 0 matches, but the last look did not read the app's screen: ${unread}`,
+        selectorJson,
+        visibleElements: lastTree !== null ? flatten(lastTree).slice(0, 20) : [],
+        suggestions: ['look again once the app is in front'],
+      })
     }
     throw new ExpectationFailure({
       code: 'ASSERTION_FAILED',

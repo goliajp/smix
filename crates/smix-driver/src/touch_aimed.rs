@@ -13,6 +13,7 @@ use smix_runner_wire::TapAtCoordResult;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
+use crate::landing::{describe_hit, identifiers_quoted};
 use crate::{Aimed, HitElement, poll};
 
 /// How long between two aims at a target that had left.
@@ -71,11 +72,11 @@ where
                 // a target that left, one under a toast and one still on its
                 // way in all come back in a moment as often as not: aim again
                 let refusal = if let Some(saw) = target_gone_before_touch(&e) {
-                    Refusal::Gone(saw)
+                    Refusal::Gone(identifiers_quoted(&saw))
                 } else if let Some(saw) = target_covered_before_touch(&e) {
-                    Refusal::Covered(saw)
+                    Refusal::Covered(identifiers_quoted(&saw))
                 } else if let Some(saw) = target_moved_before_touch(&e) {
-                    Refusal::Moved(saw)
+                    Refusal::Moved(identifiers_quoted(&saw))
                 } else if let Some(space) = coordinate_space_refused(&e) {
                     return Err(crate::ios_space::spaces_refusal(&space));
                 } else {
@@ -135,7 +136,7 @@ fn gone(
     saw: &str,
     look_for: Duration,
 ) -> ExpectationFailure {
-    let what = crate::landing::describe_hit(target);
+    let what = describe_hit(target);
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: format!(
@@ -161,7 +162,7 @@ fn under(
     saw: &str,
     look_for: Duration,
 ) -> ExpectationFailure {
-    let what = crate::landing::describe_hit(target);
+    let what = describe_hit(target);
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::NotVisible),
         message: format!(
@@ -303,7 +304,8 @@ mod tests {
         assert_eq!(e.code, FailureCode::NotVisible);
         assert!(e.message.contains("nothing was touched"), "{}", e.message);
         assert!(
-            e.message.contains("toast_close"),
+            e.message
+                .ends_with(r#"id="toast_close" < id="toast"; it is drawn over id="btn_go_live""#),
             "the cover is not named: {}",
             e.message
         );

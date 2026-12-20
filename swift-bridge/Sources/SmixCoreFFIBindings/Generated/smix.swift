@@ -994,9 +994,10 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
     func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?) async throws  -> TypedReadFfi
@@ -1011,9 +1012,10 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
@@ -1163,9 +1165,10 @@ open func close(cancel: CancelToken?)async throws   {
      *
      * `tapped_id` is the identifier of that field; an empty one is refused
      * before any request. Nothing is typed when the runner still saw text in
-     * the field after clearing it, or still saw the keyboard focus outside
-     * it. Unless the reading's focus judgment is `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. A
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
      * cancelled call may already have emptied the field or typed into it.
      */
 open func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?)async throws  -> TypedReadFfi  {
@@ -1201,9 +1204,10 @@ open func id() -> String  {
      * what the field read.
      *
      * `tapped_id` names the element the caller tapped for this text: nothing
-     * is typed when the runner still saw the keyboard focus outside it.
-     * Unless the reading's focus judgment is then `in` or `inBox`, the text
-     * may have gone to another field, and the reading is not `matched`. An
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
      * empty one is refused before any request. `None` types into whatever
      * holds the focus without asking the runner to judge it.
      */
@@ -1970,6 +1974,34 @@ public func resolveSelectorLabels(treeJson: String, selectorJson: String)throws 
     )
 })
 }
+public func screenUnread(treeJson: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_screen_unread(
+        FfiConverterString.lower(treeJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * The identifier a fill of `selector_json` on the screen `tree_json` taps
+ * and fills by: the first match's, empty when that match has none. `None`
+ * when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * With `secret` the failure shows no label, text or value of the screen.
+ */
+public func fillIdentifier(treeJson: String, selectorJson: String, secret: Bool)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeDriveError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_fill_identifier(
+        FfiConverterString.lower(treeJson),
+        FfiConverterString.lower(selectorJson),
+        FfiConverterBool.lower(secret),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -1995,6 +2027,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_func_resolve_selector_labels() != 22287) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_smix_ffi_checksum_func_screen_unread() != 42420) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_smix_ffi_checksum_func_fill_identifier() != 41145) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_smix_ffi_checksum_method_canceltoken_cancel() != 2759) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2016,13 +2054,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_close() != 50364) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_fill() != 46460) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_fill() != 39134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_id() != 21990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 36035) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 46387) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 33092) {

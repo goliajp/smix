@@ -39,13 +39,42 @@ fn a_call_without_the_option_sends_no_mode_after_one_that_gave_it() {
             .filter(|((path, _), _)| path == "/fill")
             .map(|((_, body), mode)| (mode.as_deref(), body.get("tapped").is_some()))
             .collect();
-        // the iOS runner refuses a target it does not see the focus in, so
-        // the request with the option names none
-        assert_eq!(fills, [(Some("key-events"), false), (None, true)]);
+        // the request with the option names its target too: the runner then
+        // goes on whatever it sees, and says so
+        assert_eq!(fills, [(Some("key-events"), true), (None, true)]);
         assert_eq!(modes.iter().flatten().count(), 1, "{modes:?}");
         walked += 1;
     }
     assert_eq!(walked, 2);
+}
+
+#[test]
+fn a_forced_call_whose_focus_was_not_seen_in_the_field_is_unread_with_the_warning() {
+    let mut walked = 0;
+    for word in ["elsewhere", "tappedNotSeen", "noFocusSeen"] {
+        for runner_s in [true, false] {
+            let mut body = if runner_s {
+                json!({"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged",
+                    "saw":"typed","typedLength":3})
+            } else {
+                matched()
+            };
+            body["focusJudged"] = json!(word);
+            let (mut server, _, _machine) = serving(vec![answer(body)], true);
+            let (reply, _) = tool(&mut server, 3, "smix_fill", forced());
+            let fields = result(&reply);
+            assert_eq!(fields["verified"], false, "{reply}");
+            assert_eq!(fields["readOutcome"], "unread", "{reply}");
+            assert_eq!(fields["focusJudged"], word, "{reply}");
+            let warning = fields["warning"].as_str().expect("a warning");
+            assert!(
+                warning.ends_with("old text may remain in the field"),
+                "{reply}"
+            );
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 6);
 }
 
 #[test]
@@ -56,7 +85,7 @@ fn a_refusal_for_the_focus_says_where_it_was_and_names_the_option_of_this_tool()
     let gone = json!({"ok":false,"error":"focus_not_in_target","tappedSeen":false,
         "waitedMs":6000});
     let not_seen = json!({"ok":false,"error":"focus_not_seen","waitedMs":6000,
-        "saw":"no element held the keyboard focus for 6.0 s"});
+        "saw":"no element held the keyboard focus for 6 s"});
     let mut walked = 0;
     for (refusal, focus, names_the_option) in [
         (
@@ -114,4 +143,45 @@ fn the_option_is_named_whatever_was_typed() {
         }
     }
     assert_eq!(walked, 8);
+}
+
+/// A field whose identifier mirrors what it holds names the secret.
+#[test]
+fn a_secret_in_the_name_of_what_held_the_focus_is_not_said() {
+    const SECRET: &str = "hunter2-marker";
+    let mut walked = 0;
+    for said in [SECRET, "HUNTER2-Marker", "nter2-mark"] {
+        let focused = json!({"identifier":said,"type":"searchField","frame":[0.0,0.0,1.0,1.0]});
+        let refusal = json!({"ok":false,"error":"focus_not_in_target","tappedTakesText":true,
+            "waitedMs":6000,"focused":focused});
+        let unread = json!({"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged",
+            "focusJudged":"elsewhere","typedLength":14,"focused":focused});
+        for (body, forced) in [(refusal, false), (unread, true)] {
+            let (mut server, _, _machine) = serving(vec![answer(body)], true);
+            let arguments = json!({"target":{"id":"phone"},"text":SECRET,"secret":true,
+                "forceKeyEvents":forced});
+            let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
+            let wire = wire.to_lowercase();
+            assert!(!wire.contains(&said.to_lowercase()), "{said}: {wire}");
+            let kind = if forced {
+                &result(&reply)["warning"]
+            } else {
+                &error(&reply)["data"]["focus"]["focused"]["type"]
+            };
+            let kind = kind.as_str().expect("the kind is said");
+            assert!(kind.contains("searchField"), "{reply}");
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 6);
+}
+
+#[test]
+fn a_secret_in_the_name_of_the_filled_field_is_not_said_by_the_answer() {
+    let (mut server, _, _machine) = serving(vec![answer(matched())], true);
+    let arguments = json!({"target":{"id":"phone"},"text":"phone","secret":true});
+    let (reply, wire) = tool(&mut server, 3, "smix_fill", arguments);
+    assert_eq!(result(&reply)["verified"], true, "{reply}");
+    assert!(!wire.contains("phone"), "{wire}");
+    assert!(wire.contains("***"), "{wire}");
 }

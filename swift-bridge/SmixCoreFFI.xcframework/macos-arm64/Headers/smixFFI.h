@@ -388,6 +388,16 @@ uint32_t uniffi_smix_ffi_fn_func_resolve_selector_count(RustBuffer tree_json, Ru
 RustBuffer uniffi_smix_ffi_fn_func_resolve_selector_labels(RustBuffer tree_json, RustBuffer selector_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_SCREEN_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_SCREEN_UNREAD
+RustBuffer uniffi_smix_ffi_fn_func_screen_unread(RustBuffer tree_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_FILL_IDENTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_FILL_IDENTIFIER
+RustBuffer uniffi_smix_ffi_fn_func_fill_identifier(RustBuffer tree_json, RustBuffer selector_json, int8_t secret, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_SMIX_FFI_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_SMIX_FFI_RUSTBUFFER_ALLOC
 RustBuffer ffi_smix_ffi_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -663,6 +673,18 @@ uint16_t uniffi_smix_ffi_checksum_func_resolve_selector_count(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_RESOLVE_SELECTOR_LABELS
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_RESOLVE_SELECTOR_LABELS
 uint16_t uniffi_smix_ffi_checksum_func_resolve_selector_labels(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_SCREEN_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_SCREEN_UNREAD
+uint16_t uniffi_smix_ffi_checksum_func_screen_unread(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_FILL_IDENTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_FILL_IDENTIFIER
+uint16_t uniffi_smix_ffi_checksum_func_fill_identifier(void
     
 );
 #endif

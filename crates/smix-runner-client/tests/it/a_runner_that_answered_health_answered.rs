@@ -51,7 +51,7 @@ async fn the_body_it_answered_is_kept_to_its_start() {
     let body = said
         .strip_prefix("runner /health returned status 503: ")
         .unwrap_or_else(|| panic!("{said}"));
-    assert_eq!(body.chars().count(), 200, "{said}");
+    assert_eq!(body, format!("{}…", "x".repeat(200)), "{said}");
 }
 
 #[tokio::test]

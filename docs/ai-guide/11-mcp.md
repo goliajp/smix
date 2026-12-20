@@ -174,13 +174,13 @@ goes under `target`:
 They are written to be read back:
 
 ```
-FAIL [ELEMENT_NOT_FOUND]: no element matched id=form-submit-btn
+FAIL [ELEMENT_NOT_FOUND]: no element matched id="form-submit-btn"
   suggestions:
     - form-submit-button
   on screen: com.example.app (application, focused)
   visible elements (10 of 23, the focused app's first):
-    - button "Submit" id=form-submit-button
-    - textField id=form-email-input
+    - button "Submit" id="form-submit-button"
+    - textField id="form-email-input"
 ```
 
 The suggestion is the answer: the id has `-button`, not `-btn`. The failure
@@ -288,13 +288,14 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
-`smix_fill`, `smix_stop_app` and `smix_press_key` (tab, return and
-shift+tab) read again until they have an answer (the rows below say when),
-and their structured result also carries `lookedMs`:
+`smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
+again until they have an answer (the rows below say when), and their
+structured result also carries `lookedMs`:
 how long that took in whole milliseconds, from the start of the first read
 to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
-The other tools read once and have no `lookedMs` here.
+The result of `smix_fill`, whose field the runner reads, and of the other
+tools has no `lookedMs`.
 
 `smix_launch_app` and `smix_stop_app` answer at the first read that finds
 the app listed or gone, and nothing after it is read: a `verified: true`
@@ -315,7 +316,7 @@ and say in `after.read` where their read was made.
 |---|---|---|
 | `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two consecutive reads of the same other value fail the call | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
+| `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
 | `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking until the 3 s bound` |
@@ -339,20 +340,22 @@ when the field is still changing and gives the two reads, older first.
 Read these keys. Do not take the value out of the message.
 
 `focusJudged` on the result is `in` or `inBox` when the focus was seen
-in the tapped element, under it, or drawn inside its bounds.
-`noFocusSeen`, `tappedNotSeen` and `tappedNotSent` mean a named fill
-typed without that judgement; with `noFocusSeen` or `tappedNotSeen` the
-result is not `verified: true`. The key is absent for
-a fill of the existing focus or under forced key-event dispatch. An
-older runner can also leave it out.
-If the runner sees focus outside the tapped element for 6 s, it
-refuses with `ELEMENT_NOT_FOUND` before typing.
+in the tapped element, under it, or drawn inside its bounds. If the
+runner does not see the focus there, it refuses with
+`ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
+for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
+to appear, and stops there when neither does. The answer of a 26.16
+runner leaves the key out, and the result is then not `verified: true`.
+The key is also absent for a fill of the existing focus.
 
 `forceKeyEvents: true` sends that one call's keys as key events, for a
-field whose focus the accessibility tree cannot report. The runner then
-does not look for the focus: the keys can go to another field, which
-the result then reads, and text the field already held may remain. The
-result has no `focusJudged`.
+field whose focus the accessibility tree cannot report. On iOS the keys
+are then sent even when the runner's one look does not see the focus in
+the field: 4 delete keys, then the text, to whichever element holds the
+focus, which can be another field. The result is then not
+`verified: true`, `focusJudged` is what the look saw (`elsewhere`,
+`noFocusSeen` or `tappedNotSeen`), nothing is read after the keys, and
+text the field already held may remain.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

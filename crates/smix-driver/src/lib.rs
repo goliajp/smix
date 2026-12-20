@@ -118,12 +118,14 @@ pub use smix_selector::match_text_compiled as _match_text_compiled_reexport;
 
 // Cross-platform Driver trait + Android-ready architecture
 
+pub mod absence;
 mod aim;
 pub mod anchored;
 mod android;
 mod android_aim;
 mod android_field_tap;
 mod android_input;
+mod android_note_root;
 mod android_notes;
 mod android_point;
 mod app_away;
@@ -153,6 +155,7 @@ mod ios_point;
 mod refusal_hint;
 mod scroll_until;
 pub mod settle;
+mod shared_name;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
 mod tapped_field;
@@ -171,9 +174,11 @@ pub use smix_runner_wire::typed::{
 };
 
 pub use android::AndroidDriver;
+pub use android_input::Entry;
 pub use scroll_until::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil, scroll_until};
 /// What a scroll-until-visible asks of its target; part of [`ScrollUntil`].
 pub use smix_host_coord_resolver::Reach;
+pub use tapped_field::PlaceTap;
 pub use traits::{Driver, Platform, crown_turn_check};
 mod act_outcome;
 mod press_timing;

@@ -146,14 +146,8 @@ fn a_field_read_as_asked_is_verified_and_says_what_it_held_before() {
             }
             assert!(result.get("warning").is_none(), "{at}");
             assert_eq!(result["verified"], true, "{at}");
-            // the iOS request with the flag names no target to judge, so a
-            // reading of whichever field holds the focus passes
-            if forced && platform == "ios" {
-                assert!(result.get("focusJudged").is_none(), "{at}");
-            } else {
-                assert_eq!(result["focusJudged"], "in", "{at}");
-                assert!(result["why"].is_null(), "{at}");
-            }
+            assert_eq!(result["focusJudged"], "in", "{at}");
+            assert!(result["why"].is_null(), "{at}");
         }
     }
 }
@@ -194,25 +188,36 @@ fn a_field_that_could_not_be_read_is_not_verified_and_exits_0() {
 
 #[test]
 fn a_reading_with_no_judged_focus_is_unread_with_its_word_and_one_warning() {
-    let rows: Vec<_> = lines()
-        .into_iter()
-        // the iOS request with the flag names no target to judge
-        .filter(|(_, platform, forced)| !(*platform == "ios" && *forced))
-        .collect();
-    assert_eq!(rows.len(), 6);
-    for (verb, platform, forced) in rows {
-        let mut body = as_asked(verb, 7);
-        body["focusJudged"] = "tappedNotSeen".into();
-        let (out, _) = ran(verb, platform, forced, true, &body);
-        let result = said(&out, verb, 0);
-        assert_eq!(result["verified"], false, "{result}");
-        assert_eq!(result["focusJudged"], "tappedNotSeen", "{result}");
-        assert_eq!(result["warning"], result["why"], "{result}");
-        let warning = result["warning"].as_str().expect("a warning");
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        let told = stderr.lines().filter(|l| l.starts_with("warning: "));
-        assert_eq!(told.collect::<Vec<_>>(), [format!("warning: {warning}")]);
+    let mut walked = 0;
+    for (verb, platform, forced) in lines() {
+        // the iOS runner with the flag goes on after any look, and says which
+        let words: &[&str] = if forced && platform == "ios" {
+            &["tappedNotSeen", "noFocusSeen", "elsewhere"]
+        } else {
+            &["tappedNotSeen"]
+        };
+        for word in words {
+            // a read the field matched, or a clear that read it empty
+            let mut body = as_asked(verb, 7);
+            body["focusJudged"] = (*word).into();
+            let (out, _) = ran(verb, platform, forced, true, &body);
+            let result = said(&out, verb, 0);
+            let at = format!("{verb} {platform} forced={forced}: {result}");
+            assert_eq!(result["verified"], false, "{at}");
+            assert_eq!(result["readOutcome"], "unread", "{at}");
+            assert_eq!(result["focusJudged"], *word, "{at}");
+            assert_eq!(result["warning"], result["why"], "{at}");
+            let warning = result["warning"].as_str().expect("a warning");
+            let forced_ios = forced && platform == "ios";
+            let old_text = warning.ends_with("old text may remain in the field");
+            assert_eq!(old_text, forced_ios, "{at}");
+            let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+            let told = stderr.lines().filter(|l| l.starts_with("warning: "));
+            assert_eq!(told.collect::<Vec<_>>(), [format!("warning: {warning}")]);
+            walked += 1;
+        }
     }
+    assert_eq!(walked, 12);
 }
 
 #[test]
@@ -223,7 +228,7 @@ fn a_field_that_did_not_take_the_focus_fails_and_names_the_flag_on_ios_only() {
     });
     let not_seen = value!({
         "ok": false, "error": "focus_not_seen", "waitedMs": 6000,
-        "saw": "no element held the keyboard focus for 6.0 s",
+        "saw": "no element held the keyboard focus for 6 s",
     });
     let no_field = value!({
         "ok": false, "status": "no_focused_field", "deletes": 0, "clears": 0, "held": -1,
@@ -234,7 +239,7 @@ fn a_field_that_did_not_take_the_focus_fails_and_names_the_flag_on_ios_only() {
         match (verb, platform) {
             ("clear", "android") => rows.push((verb, platform, forced, &no_field)),
             (_, "ios") if !forced => rows.push((verb, platform, forced, &not_seen)),
-            // the iOS request with the flag names no target to refuse
+            // the iOS runner with the flag goes on and never refuses
             (_, "ios") => continue,
             (_, _) => {}
         }
@@ -284,7 +289,7 @@ fn an_android_fill_the_runner_found_no_focused_field_for_says_the_field_took_no_
 }
 
 #[test]
-fn the_flag_is_the_request_s_mode_and_the_ios_request_then_names_no_target() {
+fn the_flag_is_the_request_s_mode_and_the_request_still_names_its_target() {
     let mut walked = 0;
     for (verb, platform, forced) in lines() {
         let (out, asked) = ran(verb, platform, forced, true, &as_asked(verb, 7));
@@ -292,9 +297,7 @@ fn the_flag_is_the_request_s_mode_and_the_ios_request_then_names_no_target() {
         let (body, mode) = judged_request(&asked, verb, platform);
         let at = format!("{verb} {platform} forced={forced}: {body}");
         assert_eq!(mode.as_deref(), forced.then_some("key-events"), "{at}");
-        // the iOS runner refuses a target it does not see the focus in
-        let named = !(forced && platform == "ios");
-        assert_eq!(body.get("tapped").is_some(), named, "{at}");
+        assert!(body.get("tapped").is_some(), "{at}");
         assert!(body.get("key_events").is_none(), "{at}");
         assert!(body.get("keyEvents").is_none(), "{at}");
         walked += 1;

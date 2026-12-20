@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use smix_driver::looked::FOCUS_AFTER_TAP;
-use smix_ffi::driving::{DriveError, SmixDriver, SmixSession};
+use smix_ffi::driving::{DriveError, SmixDriver, SmixSession, fill_identifier};
 
 #[path = "../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
@@ -353,4 +353,80 @@ async fn a_refused_fill_keeps_its_code_and_hint_and_shows_no_secret() {
     let (detail, _) = failure(err, "ELEMENT_NOT_FOUND", "flow");
     assert!(detail.contains("has no identifier"), "{detail}");
     assert_eq!(asked.methods(), opened);
+}
+
+#[tokio::test]
+async fn a_secret_in_the_name_of_what_held_the_focus_is_not_said() {
+    const SECRET: &str = "hunter2-marker";
+    let refusal = json!({
+        "ok": false, "error": "focus_not_in_target", "tappedTakesText": true, "waitedMs": 6000,
+        "focused": {"identifier": SECRET, "type": "searchField", "frame": [0.0, 0.0, 1.0, 1.0]},
+    });
+    let mut walked = 0;
+    for route in ["/input-text", "/fill"] {
+        let (session, _) = session_answering(route, refusal.clone(), json!([])).await;
+        let (text, id) = (SECRET.to_string(), "email".to_string());
+        let out = match route {
+            "/fill" => session.fill(text, id, None, true, None).await,
+            _ => session.input_text(text, None, true, Some(id), None).await,
+        };
+        let err = out.expect_err("the runner refused to type");
+        let (detail, hint) = failure(err, "ELEMENT_NOT_FOUND", "unknown");
+        let shown = format!("{detail} {hint:?}");
+        assert!(!shown.contains(SECRET), "{route}: {shown}");
+        assert!(detail.contains("searchField \"***\""), "{route}: {detail}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}
+
+/// A node as a runner sends it: the library fills in the role.
+fn node(raw_type: &str, identifier: &str, label: &str) -> Value {
+    json!({
+        "rawType": raw_type, "identifier": identifier, "label": label,
+        "bounds": {"x": 20, "y": 100, "w": 200, "h": 40},
+        "enabled": true, "selected": false, "hasFocus": false, "visible": true, "children": [],
+    })
+}
+
+/// What a fill by `selector` is told on the tree the library reads of a frame
+/// "a", its nameless input and another row's `field` "a".
+async fn identifier_for(field: &str, selector: &str) -> Result<Option<String>, DriveError> {
+    let screen = json!({
+        "rawType": "application", "bounds": {"x": 0, "y": 0, "w": 390, "h": 844},
+        "enabled": true, "selected": false, "hasFocus": false, "visible": true,
+        "children": [
+            node("other", "a", "Pears"), node("textField", "", ""), node(field, "a", "Apples"),
+        ],
+    });
+    let (port, _) = plain_runner::runner(
+        &[("/tree", Answer::new("200 OK", screen.to_string()))],
+        Answer::new("404 Not Found", ""),
+    );
+    let tree = SmixDriver::new(port).tree(None).await.expect("a tree");
+    fill_identifier(tree, selector.into(), false)
+}
+
+#[tokio::test]
+async fn a_frame_whose_identifier_another_rows_field_has_gets_no_identifier_to_fill_by() {
+    let err = identifier_for("textField", r#"{"label":"Pears"}"#)
+        .await
+        .expect_err("not a field");
+    let (detail, hint) = failure(err, "ELEMENT_NOT_FOUND", "flow");
+    assert!(detail.contains("Nothing was tapped or typed"), "{detail}");
+    assert_eq!(
+        hint.as_deref(),
+        Some(
+            "give the text field an identifier that no other element carries, and fill by that \
+             identifier"
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_text_view_in_the_tree_the_library_answers_counts_as_a_field() {
+    let by_label = identifier_for("textView", r#"{"label":"Apples"}"#).await;
+    assert_eq!(by_label.expect("a field"), Some("a".to_string()));
+    let missed = identifier_for("textView", r#"{"id":"b"}"#).await;
+    assert_eq!(missed.expect("a miss is no failure"), None);
 }

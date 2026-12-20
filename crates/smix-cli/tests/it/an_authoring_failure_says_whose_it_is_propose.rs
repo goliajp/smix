@@ -59,7 +59,7 @@ const ROWS: [Row; 7] = [
                  smix_version: \"{version}\", screenshot: None, device_log: [], visible_total: \
                  None, windows: [], unreadable_windows: None, no_runner_answered: false, \
                  runner_hung_up: false, typed: None, typed_verb: None, focus: None, \
-                 advice_beside_key_events: None }})"
+                 advice_beside_key_events: None, unread_looks: None }})"
             )
         },
     },

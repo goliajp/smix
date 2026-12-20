@@ -119,13 +119,14 @@ impl HttpRunnerClient {
     ///
     /// The clear that precedes a fill needs the same target as the
     /// typing, or it empties whichever field happened to hold focus.
-    /// See [`Self::input_text_in`].
+    /// See [`Self::input_text_in`], also for `field_note`.
     pub async fn clear_text_in(
         &self,
         rect: (f64, f64, f64, f64),
         ask: &TypedAsk,
         bounds: &ReadBounds,
         tapped: Option<&Tapped>,
+        field_note: Option<u64>,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Field {
@@ -135,8 +136,8 @@ impl HttpRunnerClient {
         let field = Field {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
         };
-        self.post_clear_text(field, bounds, AskKeys::of(ask, tapped, bounds.focus))
-            .await
+        let keys = AskKeys::of(ask, tapped, bounds.focus).noted(field_note);
+        self.post_clear_text(field, bounds, keys).await
     }
 
     /// `POST /clear-text` — empty the focused field, Android only; with

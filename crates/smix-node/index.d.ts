@@ -53,18 +53,21 @@ export declare class SmixNodeDriver {
    * Empty the field the caller tapped, type `text` into it, and return
    * what the field read. `tappedId` is the identifier of that field; an
    * empty one is refused before any request. Nothing is typed when the
-   * runner still saw text in the field after clearing it, or still saw the
-   * keyboard focus outside it. Unless `focusJudged` is `in` or `inBox`, the
-   * text may have gone to another field, and the reading is not `matched`.
+   * runner still saw text in the field after clearing it, or did not see
+   * the keyboard focus in it. A runner older than this addon can type
+   * without seeing it there: unless `focusJudged` is `in` or `inBox`, the
+   * text may then have gone to another field, and the reading is not
+   * `matched`.
    */
   fill(text: string, tappedId: string, reads?: string | undefined | null, secret?: boolean | undefined | null): Promise<TypedRead>
   /**
    * Type `text` where the keyboard focus is, after what is there, and
    * return what the field read. Pass the id the caller tapped for this
-   * text and nothing is typed when the runner still saw the keyboard focus
-   * outside it; unless `focusJudged` is then `in` or `inBox`, the text may
-   * have gone to another field, and the reading is not `matched`. An empty
-   * one is refused before any request.
+   * text and nothing is typed when the runner did not see the keyboard
+   * focus in it. A runner older than this addon can type without seeing it
+   * there: unless `focusJudged` is `in` or `inBox`, the text may then have
+   * gone to another field, and the reading is not `matched`. An empty one
+   * is refused before any request.
    */
   inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>
   /**
@@ -109,6 +112,18 @@ export declare class SmixNodeSession {
 }
 
 /**
+ * The identifier a fill of a selector on a tree taps and fills by: the first
+ * match's, empty when that match has none; `null` when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * The `Error` carries `code`, `cause` and `hint`; with `secret` it shows
+ * no label, text or value of the screen.
+ */
+export declare function fillIdentifier(treeJson: string, selectorJson: string, secret: boolean): string | null
+
+/**
  * Resolve a selector against a tree and return the matched identifiers.
  * Index modifiers pick a single result; otherwise every match's id.
  */
@@ -125,6 +140,12 @@ export declare function resolveSelectorCount(treeJson: string, selectorJson: str
  * string where a match has none), aligned 1:1 with the match set.
  */
 export declare function resolveSelectorLabels(treeJson: string, selectorJson: string): Array<string>
+
+/**
+ * What a tree did not read of the app, or `null` when it read it: a count
+ * of zero on a tree that did not read it says nothing about the screen.
+ */
+export declare function screenUnread(treeJson: string): string | null
 
 /** What the runner could verify after typing. */
 export interface TypedRead {

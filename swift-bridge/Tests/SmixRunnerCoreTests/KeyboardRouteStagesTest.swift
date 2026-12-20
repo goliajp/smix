@@ -81,7 +81,7 @@ final class KeyboardRouteStagesTest: XCTestCase {
       ("clear-unread after deletes", .clear, refused, refusedBody),
     ]
     if masked { return texts }
-    let away = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: true))
+    let away = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: true, tappedSeen: true))
     let awayBody = #"{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"other","type":"textField","frame":[0,400,300,40]},"tappedTakesText":true,"waitedMs":6000,"saw":"the keyboard focus is in textField \"other\" at (0, 400, 300, 40) after 6 s, not in what was tapped"}"#
     return texts + [
       ("matched /fill", .fill, answer(.matched),
@@ -101,7 +101,69 @@ final class KeyboardRouteStagesTest: XCTestCase {
       ("focus-not-in-target /fill", .fill, away, awayBody),
       ("focus-not-in-target /input-text", .inputText, away, awayBody),
       ("focus-not-in-target /clear", .clear, away, awayBody),
+    ] + sharedNames() + refusedAndForced()
+  }
+
+  /// The bodies of a refusal for a name that did not decide.
+  private func sharedNames() -> [(String, FillSequence.Route, A, String)] {
+    func shared(_ count: Int, fields: Bool, place: Bool) -> A {
+      var a = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: fields, tappedSeen: true))
+      a.shared = .init(count: count, areFields: fields, hasPlace: place)
+      return a
+    }
+    func body(_ takes: Bool, _ clause: String) -> String {
+      #"{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"other","type":"textField","frame":[0,400,300,40]},"tappedTakesText":\#(takes),"sharedName":true,"waitedMs":6000,"saw":"the keyboard focus is in textField \"other\" at (0, 400, 300, 40) after 6 s, not in what was tapped; \#(clause)"}"#
+    }
+    let decides = "so the place of the tap decides and the focused field does not hold it"
+    let nothing = "and the request sent no place, so nothing tells them apart"
+    return [
+      ("shared by fields, a place", .fill, shared(2, fields: true, place: true),
+       body(true, "2 fields carry the name that was tapped, \(decides)")),
+      ("shared by fields, no place", .clear, shared(3, fields: true, place: false),
+       body(true, "3 fields carry the name that was tapped, \(nothing)")),
+      ("shared by elements, a place", .inputText, shared(2, fields: false, place: true),
+       body(false, "2 elements carry the name that was tapped, \(decides)")),
+      ("shared by elements, no place", .fill, shared(2, fields: false, place: false),
+       body(false, "2 elements carry the name that was tapped, \(nothing)")),
     ]
+  }
+
+  /// The bodies of a refusal for the focus, and of keys sent without a judgement.
+  private func refusedAndForced() -> [(String, FillSequence.Route, A, String)] {
+    let unseen = answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: false, tappedSeen: false))
+    func forced(_ word: String, focused: Bool, clears: Int?) -> A {
+      // the answer holds texts and lengths that the forced body must not write
+      var a = answer(.unread("focus_not_judged"), masked: true, clears: clears, focus: word)
+      a.focused = focused ? Self.focused : nil
+      return a
+    }
+    let saw = "the keys were sent without the keyboard focus seen in what was tapped: the look said"
+    let other = #""focused":{"identifier":"other","type":"textField","frame":[0,400,300,40]}"#
+    return [
+      ("focus-not-seen", .fill, answer(.focusNotSeen(notMade: nil)),
+       #"{"ok":false,"error":"focus_not_seen","waitedMs":6000,"saw":"no element held the keyboard focus for 6 s"}"#),
+      ("focus-not-seen, look not made", .clear, answer(.focusNotSeen(notMade: .rootSnapshotFailed)),
+       #"{"ok":false,"error":"focus_not_seen","waitedMs":6000,"saw":"the keyboard focus could not be looked for (root snapshot failed) for 6 s"}"#),
+      ("focus-not-in-target, tapped not seen", .inputText, unseen,
+       #"{"ok":false,"error":"focus_not_in_target","focused":{"identifier":"other","type":"textField","frame":[0,400,300,40]},"tappedTakesText":false,"tappedSeen":false,"waitedMs":6000,"saw":"the keyboard focus is in textField \"other\" at (0, 400, 300, 40) after 6 s, not in what was tapped"}"#),
+      ("forced /fill", .fill, forced("elsewhere", focused: true, clears: 1),
+       #"{"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged","saw":"\#(saw) elsewhere","focusJudged":"elsewhere",\#(other),"typedLength":3,"clears":1}"#),
+      ("forced /input-text", .inputText, forced("noFocusSeen", focused: false, clears: nil),
+       #"{"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged","saw":"\#(saw) noFocusSeen","focusJudged":"noFocusSeen","typedLength":3}"#),
+      ("forced /clear", .clear, forced("tappedNotSeen", focused: true, clears: 1),
+       #"{"ok":true,"readOutcome":"unread","unreadBecause":"focus_not_judged","saw":"\#(saw) tappedNotSeen","focusJudged":"tappedNotSeen",\#(other),"clears":1}"#),
+    ]
+  }
+
+  func testAForcedBodySaysNothingOfAFieldsText() {
+    let forced = refusedAndForced().filter { $0.0.hasPrefix("forced") }
+    XCTAssertEqual(forced.count, 3)
+    for (name, route, a, _) in forced {
+      let body = FillSequence.body(a, route: route, stages: (4, 5)) ?? ""
+      for key in ["masked", "beforeLength", "heldLength", "heldText", "zq-marker", "stages"] {
+        XCTAssertEqual(count(key, in: body), 0, "\(name): \(key)")
+      }
+    }
   }
 
   private func count(_ needle: String, in hay: String) -> Int {
@@ -110,15 +172,15 @@ final class KeyboardRouteStagesTest: XCTestCase {
 
   func testEveryBodyByName() {
     let all = bodies(masked: false) + bodies(masked: true)
-    XCTAssertEqual(all.count, 22)
-    XCTAssertEqual(Set(all.map(\.0)).count, 16)
+    XCTAssertEqual(all.count, 32)
+    XCTAssertEqual(Set(all.map(\.0)).count, 26)
     for (name, route, a, want) in all {
       XCTAssertEqual(FillSequence.body(a, route: route, stages: (4, 5)), want, name)
     }
   }
 
   func testWhatABodyHoldsAndWhatItNeverHolds() {
-    for word in ["in", "noFocusSeen", "tappedNotSeen"] {
+    for word in ["in", "inBox", "noFocusSeen", "tappedNotSeen"] {
       let body = FillSequence.body(answer(.matched, focus: word), route: .fill, stages: nil) ?? ""
       XCTAssertEqual(count(#""focusJudged":"\#(word)""#, in: body), 1, body)
     }
@@ -127,7 +189,8 @@ final class KeyboardRouteStagesTest: XCTestCase {
     XCTAssertEqual(count(#""focusJudged":"in""#, in: FillSequence.body(cleared, route: .clear, stages: nil) ?? ""), 1)
     XCTAssertEqual(count("focusJudged", in: FillSequence.body(answer(.cleared, held: "", clears: 1), route: .clear, stages: nil) ?? ""), 0)
     let away = FillSequence.body(
-      answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: false)), route: .fill, stages: nil) ?? ""
+      answer(.focusNotInTarget(focused: Self.focused, tappedTakesText: false, tappedSeen: true)), route: .fill,
+      stages: nil) ?? ""
     XCTAssertEqual(count("zq-marker", in: away), 0)
     XCTAssertEqual(count(#""identifier":"other""#, in: away), 1)
     for (name, route, a, _) in bodies(masked: true) {

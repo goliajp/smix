@@ -264,13 +264,6 @@ fn the_focus_words_are_read_and_judged() {
     ];
     assert_eq!(all.iter().filter(|j| j.judged()).count(), 2);
     assert_eq!(
-        focus_judged_of(TappedSaid::NothingToNameIt, None),
-        (
-            Some(FocusNotJudged::NothingToNameIt),
-            Some(FocusJudged::TappedNotSent)
-        )
-    );
-    assert_eq!(
         focus_judged_of(TappedSaid::NotFoundAgain, Some("inBox")),
         (None, Some(FocusJudged::InBox))
     );
@@ -313,16 +306,10 @@ fn a_target_sent_is_judged_by_the_runners_word_alone() {
             assert_eq!(focus_judged_of(tapped, word), want, "{tapped:?} {word:?}");
         }
     }
-    for tapped in [TappedSaid::NotAsked, TappedSaid::NothingToNameIt] {
-        assert!(!tapped.target_sent(), "{tapped:?}");
-    }
+    assert!(!TappedSaid::NotAsked.target_sent());
     assert_eq!(
         focus_judged_of(TappedSaid::NotAsked, Some("elsewhere")),
         (None, None)
-    );
-    assert_eq!(
-        focus_judged_of(TappedSaid::NothingToNameIt, Some("elsewhere")),
-        (Some(N::NothingToNameIt), Some(J::Elsewhere))
     );
 }
 
@@ -379,8 +366,17 @@ fn tapped_names_only_what_it_has_and_words_skip_fields() {
         r#"{"identifier":"email","label":"Email"}"#
     );
     assert_eq!(
-        serde_json::to_string(&named.with_point([0.5, 0.25])).unwrap(),
+        serde_json::to_string(&named.clone().with_point([0.5, 0.25])).unwrap(),
         r#"{"identifier":"email","label":"Email","point":[0.5,0.25]}"#
+    );
+    // shared is said only when true
+    assert_eq!(
+        serde_json::to_string(&named.clone().shared(false)).unwrap(),
+        r#"{"identifier":"email","label":"Email"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&named.shared(true)).unwrap(),
+        r#"{"identifier":"email","label":"Email","shared":true}"#
     );
     let mut none = Vec::new();
     for role in smix_screen::Role::ALL {

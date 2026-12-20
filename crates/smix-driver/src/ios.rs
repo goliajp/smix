@@ -48,8 +48,9 @@ impl Driver for IosDriver {
     }
 
     /// Sends `Input-Dispatch-Mode: key-events` on every request: the
-    /// runner's `/fill` then types into the focus without asking the
-    /// tree for evidence of it.
+    /// runner's `/fill`, `/clear` and `/input-text` then look for the focus
+    /// in the target once and send the keys even when it is not there,
+    /// and the reading is unread.
     fn set_force_key_events(&mut self, force: bool) {
         if force {
             self.runner_mut()
@@ -240,6 +241,19 @@ impl Driver for IosDriver {
         look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure> {
         IosDriver::fill_for(self, selector, text, ask, include, clear_first, look_for).await
+    }
+
+    /// [`crate::Driver::fill_at`], as [`IosDriver::fill_at`] makes it.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: crate::Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        IosDriver::fill_at(self, point, text, ask, clear_first, entry, tap).await
     }
 
     async fn set_text(

@@ -70,7 +70,7 @@ async fn a_clear_nobody_judged_leaves_the_fill_unread_whatever_the_typing_said()
             Some("boxHoldsNoField"),
             Some(FocusJudged::BoxHoldsNoField),
             FocusNotJudged::NoPositiveWord,
-            false,
+            true,
         ),
         (
             Some("sideways"),
@@ -406,7 +406,7 @@ async fn a_place_kept_from_the_tap_is_a_target_like_any_other() {
 async fn a_refusal_says_whether_any_focus_was_seen_and_whether_the_target_was() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
-    let nothing = "no element held the keyboard focus for 6.0 s";
+    let nothing = "no element held the keyboard focus for 6 s";
     let not_seen =
         json!({"ok": false, "error": "focus_not_seen", "waitedMs": 6000, "saw": nothing});
     let mut gone = refused(true);
@@ -456,7 +456,7 @@ async fn a_refusal_says_whether_any_focus_was_seen_and_whether_the_target_was() 
 }
 
 #[tokio::test]
-async fn key_events_for_one_call_names_no_ios_target_and_turning_the_mode_off_ends_it() {
+async fn key_events_for_one_call_names_the_target_and_turning_the_mode_off_ends_it() {
     let field = field(None);
     let view = screen(vec![field.clone()]);
     for platform in BOTH {
@@ -491,10 +491,6 @@ async fn key_events_for_one_call_names_no_ios_target_and_turning_the_mode_off_en
         assert_eq!(modes[at[0]].as_deref(), Some("key-events"), "{platform:?}");
         assert_eq!(modes[at[1]], None, "{platform:?}");
         let named = |i: usize| requests[i].1.get("tapped").is_some();
-        assert_eq!(
-            (named(at[0]), named(at[1])),
-            (platform == Platform::Android, true),
-            "{platform:?}"
-        );
+        assert_eq!((named(at[0]), named(at[1])), (true, true), "{platform:?}");
     }
 }

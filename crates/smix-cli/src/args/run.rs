@@ -165,10 +165,15 @@ pub(crate) struct RunArgs {
     /// `- fixture: <id>` yaml verb.
     #[arg(long = "fixture-registry")]
     pub(crate) fixture_registry: Option<PathBuf>,
-    /// Send `inputText` / `fill` characters only as key events. For RN
-    /// apps whose hidden `<TextInput>` the a11y tree cannot see: tap
-    /// it, then type with no selector. A named field is still looked
-    /// for first, and one not on screen fails with nothing typed.
+    /// Send `inputText` / `fill` characters only as key events. A named
+    /// field is still looked for first, and one not on screen fails with
+    /// nothing typed. On iOS the keys are sent even when the keyboard
+    /// focus was not seen in the field: they can go to another field, old
+    /// text may remain, and the result is then not verified. A hidden
+    /// `<TextInput>` the a11y tree cannot see: on iOS tap it, then type
+    /// with no selector. On Android the flag changes only how the
+    /// characters are sent: text past plain ASCII and `method: setText`
+    /// are refused.
     #[arg(long = "force-key-events", default_value_t = false)]
     pub(crate) force_key_events: bool,
     /// Longest a tap, double tap or long press waits for its target

@@ -223,7 +223,7 @@ class InteropNodeTest {
     }
 
     @Test
-    fun `the wire has twenty-two fields`() {
+    fun `the wire has twenty-three fields`() {
         // A count, not "more than none". Sixteen is a fact about what the
         // host reads off this wire today; a field added or removed here
         // changes what every downstream reader sees, so it should cost one
@@ -243,7 +243,9 @@ class InteropNodeTest {
         // which tab is the selected one, and the probe said false for all.
         // Twenty-two since `virtual`: elements a View draws itself overlap as
         // rectangles, and only the View knows which one a touch was on.
-        assertEquals(22, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
+        // Twenty-three since `windowFrame`: a root can be one row of a list,
+        // and the host measures a field from the window the root is in.
+        assertEquals(23, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
     }
 }
 
@@ -266,8 +268,7 @@ class VisibleRectTest {
             visibleScreenRect(
                 layoutOnScreen = Bounds(100, 300, 500, 400),
                 clippedInWindow = Bounds(100, 236, 500, 336),
-                windowLeftOnScreen = 0,
-                windowTopOnScreen = 64,
+                window = Bounds(0, 64, 1080, 2340),
             ),
         )
     }
@@ -280,8 +281,7 @@ class VisibleRectTest {
             visibleScreenRect(
                 layoutOnScreen = Bounds(0, 200, 1080, 400),
                 clippedInWindow = Bounds(0, 236, 1080, 336),
-                windowLeftOnScreen = 0,
-                windowTopOnScreen = 64,
+                window = Bounds(0, 64, 1080, 2340),
             ),
         )
     }
@@ -291,8 +291,7 @@ class VisibleRectTest {
         val r = visibleScreenRect(
             layoutOnScreen = Bounds(0, 2400, 1080, 2500),
             clippedInWindow = Bounds(0, 0, 0, 0),
-            windowLeftOnScreen = 0,
-            windowTopOnScreen = 64,
+            window = Bounds(0, 64, 1080, 2340),
         )
         assertEquals("a rectangle with nothing in it still has width", 0, r.right - r.left)
         assertEquals("a rectangle with nothing in it still has height", 0, r.bottom - r.top)
@@ -305,20 +304,21 @@ class VisibleRectTest {
         // (773,1159)-(976,1308) on screen, which is (746,179)-(949,328) in
         // the dialog's window. Read as screen coordinates the two rectangles
         // missed each other and the button was reported as showing nowhere.
+        // The window's size was not measured; this one holds the button.
         val layout = Bounds(773, 1159, 976, 1308)
-        val clip = viewClipOnScreen(layout, Bounds(746, 179, 949, 328), 27, 980)
+        val clip = viewClipOnScreen(layout, Bounds(746, 179, 949, 328), windowPlace(27, 980, 0, 0, 1026, 380))
         assertEquals(layout, intersect(layout, clip))
     }
 
     @Test
     fun `a View in the activity's window is unmoved`() {
         val layout = Bounds(44, 236, 243, 346)
-        assertEquals(layout, viewClipOnScreen(layout, Bounds(44, 236, 243, 346), 0, 0))
+        assertEquals(layout, viewClipOnScreen(layout, Bounds(44, 236, 243, 346), windowPlace(0, 0, 0, 0, 1080, 2340)))
     }
 
     @Test
     fun `a View that shows nowhere has an empty clip at its own corner`() {
-        val clip = viewClipOnScreen(Bounds(10, 20, 110, 120), null, 27, 980)
+        val clip = viewClipOnScreen(Bounds(10, 20, 110, 120), null, windowPlace(27, 980, 0, 0, 1026, 380))
         assertEquals(Bounds(10, 20, 10, 20), clip)
     }
 

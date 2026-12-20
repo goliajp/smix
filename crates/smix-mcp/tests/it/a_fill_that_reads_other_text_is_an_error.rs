@@ -14,6 +14,9 @@ const BUNDLE: &str = "com.example.fill";
 const INPUT: &str = "5551234";
 const HELD: &str = "555-1234";
 const NO_VALUE: &str = "the field has no value the runner can read";
+const OLDER: &str = "the runner on this port is older than this smix: replace it with \
+     `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
+     (with `--platform android` for an Android device that is not registered)";
 
 fn fake_simulator(machine: &Path) {
     let device = serde_json::from_value(json!({
@@ -253,25 +256,11 @@ fn an_unread_field_answers_and_only_a_changing_field_has_last_reads() {
 #[test]
 fn the_missing_focus_judgment_is_reported_with_each_read_outcome() {
     let mut checked = 0;
-    for (wire, word, why, named) in [
-        (
-            Some("noFocusSeen"),
-            "noFocusSeen",
-            FocusNotJudged::NoFocusSeen,
-            true,
-        ),
-        (
-            Some("tappedNotSeen"),
-            "tappedNotSeen",
-            FocusNotJudged::TappedNotSeen,
-            true,
-        ),
-        (
-            None,
-            "tappedNotSent",
-            FocusNotJudged::NothingToNameIt,
-            false,
-        ),
+    for (wire, why, named) in [
+        (Some("noFocusSeen"), FocusNotJudged::NoFocusSeen, true),
+        (Some("tappedNotSeen"), FocusNotJudged::TappedNotSeen, true),
+        // a field with no name is named by its place
+        (None, FocusNotJudged::NoPositiveWord, false),
     ] {
         let selector = serde_json::from_value(target(named)).expect("target");
         let note = TypedRead::unread(NO_VALUE)
@@ -285,32 +274,34 @@ fn the_missing_focus_judgment_is_reported_with_each_read_outcome() {
                 None => drop(body.as_object_mut().expect("a body").remove("focusJudged")),
             }
             let (reply, request, transcript, _) = filled(body, json!({}), named);
-            assert_eq!(request.get("tapped").is_some(), named, "{request}");
-            let fields = if named && outcome != "unread" {
-                // nothing the field reads is the target's without a judgement
+            assert_eq!(
+                request["tapped"].get("identifier").is_some(),
+                named,
+                "{request}"
+            );
+            assert!(request["tapped"]["point"].is_array(), "{request}");
+            let fields = if outcome != "unread" {
+                // nothing the field reads is the target's without a judgement,
+                // and this smix's runner refuses at either word or says one
                 let fields = result(&reply);
-                let why = format!("{note}; the keys may have been sent");
+                let why = format!("{note}; the keys may have been sent; {OLDER}");
                 assert_eq!(fields["readOutcome"], "unread", "{reply}");
                 assert_eq!(fields["verified"], false, "{reply}");
                 assert_eq!(fields["why"], why, "{reply}");
                 assert_eq!(fields["warning"], why, "{reply}");
                 fields
-            } else if outcome == "differs" {
-                let error = error(&reply);
-                assert!(message(error).ends_with(&format!(" [{note}]")), "{reply}");
-                &error["data"]
             } else {
                 let fields = result(&reply);
-                if outcome == "matched" {
-                    assert_eq!(fields["warning"], note, "{reply}");
-                } else {
-                    assert_eq!(fields["verified"], false, "{reply}");
-                    assert_eq!(fields["why"], format!("{note}; {NO_VALUE}"), "{reply}");
-                }
+                assert_eq!(fields["verified"], false, "{reply}");
+                assert_eq!(fields["why"], format!("{note}; {NO_VALUE}"), "{reply}");
                 fields
             };
-            assert_eq!(fields["focusJudged"], word, "{reply}");
-            assert_eq!(key_count(&transcript, "focusJudged"), 1, "{transcript}");
+            match wire {
+                Some(word) => assert_eq!(fields["focusJudged"], word, "{reply}"),
+                None => assert!(fields.get("focusJudged").is_none(), "{reply}"),
+            }
+            let words = usize::from(wire.is_some());
+            assert_eq!(key_count(&transcript, "focusJudged"), words, "{transcript}");
             checked += 1;
         }
     }

@@ -47,6 +47,24 @@ impl AppLike for App {
     async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed {
         App::set_text_with(self, selector, text, ask, TargetLook::usual()).await
     }
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed {
+        App::fill_at(self, point, text, ask, tap).await
+    }
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed {
+        App::set_text_at(self, point, text, ask, tap).await
+    }
     async fn press_key(&self, key: KeyName) -> Done {
         App::press_key(self, key).await
     }
@@ -72,6 +90,19 @@ impl AppLike for App {
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         App::find(self, selector).await
+    }
+    async fn look(
+        &self,
+        selector: &Selector,
+    ) -> Result<smix_driver::absence::Look, ExpectationFailure> {
+        App::look(self, selector).await
+    }
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        App::absent(self, selector, bound).await
     }
     async fn launch(&self, bundle_id: &str) -> Done {
         App::launch(self, bundle_id).await

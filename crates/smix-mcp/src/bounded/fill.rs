@@ -20,15 +20,9 @@ pub async fn fill(
         // before anything is masked: the hint is made anew in this tool's words
         let e = smix_sdk::key_events_hint(e, Platform::Ios, "set forceKeyEvents");
         let e = e.without_typed(text);
-        let e = if ask.secret {
-            let e = e.without_secret(text);
-            match &ask.reads {
-                Some(reads) => e.without_secret(reads),
-                None => e,
-            }
-        } else {
-            e
-        };
+        let secrets: Vec<&str> = ask.secrets(text).collect();
+        let e = secrets.iter().fold(e, |e, secret| e.without_secret(secret));
+        let e = e.without_what_is_left(&secrets);
         match (error_data(&e), e.typed.is_some()) {
             (Some(data), true) => Failed {
                 code: rmcp::model::ErrorCode::INTERNAL_ERROR,

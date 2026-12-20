@@ -2,6 +2,9 @@
 
 use caseless::Caseless;
 
+mod left;
+pub use left::mask_what_is_left;
+
 /// What a secret is shown as.
 pub const MASK: &str = "***";
 
@@ -18,6 +21,19 @@ const DISTINCT: usize = 4;
 
 /// `text` with every whole `secret`, and every quoted piece of it, masked.
 pub fn mask(text: &str, secret: &str) -> String {
+    mask_but(text, secret, |_| false)
+}
+
+/// [`mask`] for a text that was typed and not declared a secret: a piece of
+/// it stays where it is an element's identifier, written `id="…"`, which the
+/// reader needs to find the element.
+pub fn mask_typed(text: &str, typed: &str) -> String {
+    mask_but(text, typed, |before| before.ends_with("id="))
+}
+
+/// [`mask`], leaving a quoted piece that `kept` says may be read, from what
+/// stands before its quote.
+fn mask_but(text: &str, secret: &str, kept: impl Fn(&str) -> bool) -> String {
     if secret.is_empty() {
         return text.to_owned();
     }
@@ -26,7 +42,9 @@ pub fn mask(text: &str, secret: &str) -> String {
     } else {
         text.replace(secret, MASK)
     };
-    mask_quotes(&whole, |quoted| is_piece(quoted, secret))
+    mask_quotes(&whole, |before, quoted| {
+        is_piece(quoted, secret) && !kept(before)
+    })
 }
 
 /// Mask a declared secret and its quoted pieces without regard to case.
@@ -50,20 +68,22 @@ fn mask_declared(text: &str, secret: &str, entire_field: bool) -> String {
         return MASK.to_string();
     }
     let whole = mask_folded(text, &folded, chars < DISTINCT);
-    mask_quotes(&whole, |quoted| is_folded_piece(quoted, &folded, chars))
+    mask_quotes(&whole, |_, quoted| is_folded_piece(quoted, &folded, chars))
 }
 
-fn mask_quotes(text: &str, is_secret: impl Fn(&str) -> bool) -> String {
+/// `is_secret` is given what stands before the quote and what is in it.
+fn mask_quotes(text: &str, is_secret: impl Fn(&str, &str) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('"') {
+        let before = &rest[..open];
         out.push_str(&rest[..=open]);
         rest = &rest[open + 1..];
         let Some(close) = rest.find('"') else {
             break;
         };
         let quoted = &rest[..close];
-        if is_secret(quoted) {
+        if is_secret(before, quoted) {
             out.push_str(MASK);
         } else {
             out.push_str(quoted);
@@ -205,6 +225,19 @@ mod tests {
         assert_eq!(mask(r#"held "hu""#, "hunter2"), r#"held "hu""#);
         // a short secret is masked whole
         assert_eq!(mask("typed ab here", "ab"), "typed *** here");
+    }
+
+    #[test]
+    fn a_typed_text_leaves_the_identifiers_that_are_pieces_of_it() {
+        let said = r#"aimed at id="email", which holds "my-email", typed my-email@x.jp"#;
+        assert_eq!(
+            mask_typed(said, "my-email@x.jp"),
+            r#"aimed at id="email", which holds "***", typed ***"#
+        );
+        assert_eq!(
+            mask_declared_secret(said, "my-email@x.jp"),
+            r#"aimed at id="***", which holds "***", typed ***"#
+        );
     }
 
     #[test]

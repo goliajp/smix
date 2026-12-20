@@ -257,7 +257,8 @@ object SemanticsProbe {
     fun dumpWireJson(): String {
         val compose = attached()
         val composed = compose.mapNotNull { root ->
-            val node = root.semanticsRoot().toProbeNode() ?: return@mapNotNull null
+            val window = root.view.rootView
+            val node = root.semanticsRoot().toProbeNode(window.width, window.height) ?: return@mapNotNull null
             // The Views this root hosts, each under the node that holds it
             // (see [HostedNesting]). `AndroidView` content has no semantics
             // node of its own, so it is reachable only from the View side —
@@ -282,7 +283,9 @@ object SemanticsProbe {
             parentOf = { w -> parentWindow(w as View, windows) },
         )
         return Occlusion.prune(
-            stacked.map { (window, root) -> opaqueFace(window) to root.copy(modal = takesEveryTouch(window)) },
+            placedOncePerWindow(stacked, ::windowPlaceOf).map { (window, place, root) ->
+                opaqueFace(window, place) to root.copy(modal = takesEveryTouch(window), window = place.drawnFrame())
+            },
         ).toWireJson()
     }
 
@@ -302,12 +305,15 @@ object SemanticsProbe {
         return params.flags and passesThrough == 0
     }
 
-    /** Where a window's root paints opaquely on screen, or null if it does not. */
-    private fun opaqueFace(window: View): Bounds? {
+    /**
+     * Where a window's root paints opaquely on screen, or null if it does not.
+     *
+     * Not the root's rectangle alone: under a pan the root is drawn partly
+     * above its window, and nothing is painted there.
+     */
+    private fun opaqueFace(window: View, place: WindowPlace): Bounds? {
         if (!window.isOpaque) return null
-        val at = IntArray(2)
-        window.getLocationOnScreen(at)
-        return Bounds(at[0], at[1], at[0] + window.width, at[1] + window.height)
+        return place.rootFace()
     }
 
     /** The signal that was tried first, kept so its verdict can be re-checked. */

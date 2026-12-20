@@ -27,7 +27,8 @@ fn the_vocabulary_is_pinned() {
             | FailureCode::CoordinateSpaceMismatch
             | FailureCode::DriverError
             | FailureCode::CaptureBackpressure
-            | FailureCode::AppNotInForeground => {}
+            | FailureCode::AppNotInForeground
+            | FailureCode::ScreenNotRead => {}
         }
         // Every code renders as a wire string, and a code whose
         // string nobody wrote would reach a consumer as whatever
@@ -36,7 +37,7 @@ fn the_vocabulary_is_pinned() {
     }
     assert_eq!(
         every.len(),
-        13,
+        14,
         "counted off the list above, not remembered"
     );
 }

@@ -133,21 +133,17 @@ impl App {
 
     /// Assert that the matched element has `enabled = true`.
     pub async fn assert_enabled(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        let node = self
-            .driving()?
-            .find_one(selector, None)
-            .await?
-            .ok_or_else(|| {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::ElementNotFound),
-                    message: format!(
-                        "expect.toBeEnabled: not found — {}",
-                        describe_selector(selector)
-                    ),
-                    selector: Some(selector.clone()),
-                    ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                })
-            })?;
+        let node = self.find_one(selector).await?.ok_or_else(|| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::ElementNotFound),
+                message: format!(
+                    "expect.toBeEnabled: not found — {}",
+                    describe_selector(selector)
+                ),
+                selector: Some(selector.clone()),
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+            })
+        })?;
         if !node.enabled {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::NotEnabled),

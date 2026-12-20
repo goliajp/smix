@@ -1,9 +1,10 @@
 //! Structured automation failures built from selectors and the observed screen.
 mod key_events;
+mod masked_selector;
 mod redact;
 mod render;
 mod suggest;
-pub use redact::typed_holds_secret;
+pub use redact::{typed_holds_secret, typed_without_secret};
 use serde::{Deserialize, Serialize};
 use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
@@ -116,6 +117,11 @@ pub struct ExpectationFailure {
     /// words, which hold nothing a caller typed or a screen showed.
     #[serde(skip)]
     pub advice_beside_key_events: Option<&'static str>,
+    /// When this failure ends a wait for something to be gone: how many of
+    /// its looks read a screen that did not hold the app, and so answered
+    /// nothing about the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_looks: Option<u32>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -246,6 +252,7 @@ impl ExpectationFailure {
             typed_verb: None,
             focus: None,
             advice_beside_key_events: None,
+            unread_looks: None,
         }
     }
 }

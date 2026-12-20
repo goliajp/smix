@@ -57,40 +57,52 @@ fun shortResourceName(full: String): String = full.substringAfter(":id/", full)
  * own window — so it is moved to the screen's before anything compares it
  * with anything else. The offset is the node's own two positions
  * subtracted, which is exactly where that window sits.
+ *
+ * Compose's window coordinates already carry a pan (its matrix to the
+ * window is `View.transformMatrixToGlobal`, which subtracts the root's
+ * `mCurScrollY`), so the move is right under one. What it does not do is
+ * cut by the window: `boundsInWindow` clips to the Compose root, and a pan
+ * moves the root partly above the window. So the rectangle is cut by the
+ * [window] on the screen as well.
  */
 fun visibleScreenRect(
     layoutOnScreen: Bounds,
     clippedInWindow: Bounds,
-    windowLeftOnScreen: Int,
-    windowTopOnScreen: Int,
+    window: Bounds,
 ): Bounds = intersect(
-    layoutOnScreen,
-    Bounds(
-        clippedInWindow.left + windowLeftOnScreen,
-        clippedInWindow.top + windowTopOnScreen,
-        clippedInWindow.right + windowLeftOnScreen,
-        clippedInWindow.bottom + windowTopOnScreen,
+    intersect(
+        layoutOnScreen,
+        Bounds(
+            clippedInWindow.left + window.left,
+            clippedInWindow.top + window.top,
+            clippedInWindow.right + window.left,
+            clippedInWindow.bottom + window.top,
+        ),
     ),
+    window,
 )
 
 /**
- * Where a View shows, on the screen: `visibleInWindow` is
- * `getGlobalVisibleRect`'s answer, which is in its WINDOW's coordinates
- * despite the name, or null when none of it shows. A dialog is its own
- * window away from the screen's origin, so the answer is moved by where
- * that window sits before it is compared with a screen rectangle.
+ * Where a View shows, on the screen: `visibleInRoot` is
+ * `getGlobalVisibleRect`'s answer, which is in its window ROOT's
+ * coordinates despite the name, before any pan, or null when none of it
+ * shows. It is moved by where that root is drawn on the screen and cut by
+ * the window (see [WindowPlace]); a dialog's window is away from the
+ * screen's origin, and a panned window's root is drawn above it.
  */
 fun viewClipOnScreen(
     layoutOnScreen: Bounds,
-    visibleInWindow: Bounds?,
-    windowLeftOnScreen: Int,
-    windowTopOnScreen: Int,
-): Bounds = visibleInWindow?.let {
-    Bounds(
-        it.left + windowLeftOnScreen,
-        it.top + windowTopOnScreen,
-        it.right + windowLeftOnScreen,
-        it.bottom + windowTopOnScreen,
+    visibleInRoot: Bounds?,
+    place: WindowPlace,
+): Bounds = visibleInRoot?.let {
+    intersect(
+        Bounds(
+            it.left + place.rootLeft,
+            it.top + place.rootTop,
+            it.right + place.rootLeft,
+            it.bottom + place.rootTop,
+        ),
+        place.window,
     )
 } ?: Bounds(layoutOnScreen.left, layoutOnScreen.top, layoutOnScreen.left, layoutOnScreen.top)
 
@@ -139,10 +151,10 @@ fun isComposeOwned(className: String, composePackage: String): Boolean =
 internal fun composeUiPackage(): String = Modifier::class.java.name.substringBeforeLast('.')
 
 private fun collectHolders(v: View, into: MutableList<ProbeNode>) {
-    collectHosted(v, composeUiPackage(), into)
+    collectHosted(v, composeUiPackage(), windowPlaceOf(v), into)
 }
 
-private fun collectHosted(v: View, composePackage: String, into: MutableList<ProbeNode>) {
+private fun collectHosted(v: View, composePackage: String, place: WindowPlace, into: MutableList<ProbeNode>) {
     if (v !is ViewGroup) return
     for (i in v.touchOrder()) {
         val child = v.getChildAt(i) ?: continue
@@ -152,9 +164,9 @@ private fun collectHosted(v: View, composePackage: String, into: MutableList<Pro
         // through it here would put every node in the tree twice.
         if (child is ViewRootForTest) continue
         if (isComposeOwned(child.javaClass.name, composePackage)) {
-            collectHosted(child, composePackage, into)
+            collectHosted(child, composePackage, place, into)
         } else {
-            viewSubtree(child)?.let { into.add(it) }
+            viewSubtree(child, place)?.let { into.add(it) }
         }
     }
 }
@@ -166,9 +178,10 @@ private fun collectHosted(v: View, composePackage: String, into: MutableList<Pro
  * is a root, not a child of some Compose root: it is on top of whatever
  * is behind it, and the host needs to be able to tell.
  */
-internal fun View.asWindowRoot(): ProbeNode? = viewSubtree(this)
+internal fun View.asWindowRoot(): ProbeNode? = viewSubtree(this, windowPlaceOf(this))
 
-internal fun viewSubtree(v: View): ProbeNode? {
+/** [v] and the Views under it; [place] is the window they are in. */
+internal fun viewSubtree(v: View, place: WindowPlace): ProbeNode? {
     // Neither a GONE nor an INVISIBLE View is drawn or takes a touch, and
     // neither has a size that says so: a parent skips a GONE child when it
     // lays out, so the child keeps the size it had while it showed, and a
@@ -180,13 +193,11 @@ internal fun viewSubtree(v: View): ProbeNode? {
         for (i in v.touchOrder()) {
             val child = v.getChildAt(i) ?: continue
             if (child is ViewRootForTest) continue
-            viewSubtree(child)?.let { children.add(it) }
+            viewSubtree(child, place)?.let { children.add(it) }
         }
     }
     val at = IntArray(2)
     v.getLocationOnScreen(at)
-    val inWindow = IntArray(2)
-    v.getLocationInWindow(inWindow)
     val layout = Bounds(at[0], at[1], at[0] + v.width, at[1] + v.height)
     val visible = android.graphics.Rect()
     // `getGlobalVisibleRect` answers false when none of it shows, and
@@ -198,8 +209,7 @@ internal fun viewSubtree(v: View): ProbeNode? {
         } else {
             null
         },
-        at[0] - inWindow[0],
-        at[1] - inWindow[1],
+        place,
     )
     return interopNode(
         resourceId = resourceName(v),

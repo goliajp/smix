@@ -20,7 +20,7 @@ object TreeBuilder {
         appWindowIds: Set<Int> = emptySet(),
     ): JSONObject {
         val rootChildren = JSONArray()
-        var unreadable = 0
+        val unreadable = mutableListOf<Int>()
         // Emptied once here, every node below is fetched fresh, its
         // subtree prefetched in the same call; refreshing each one again
         // was a call per node, and on an emulator whose guest CPUs were
@@ -38,14 +38,14 @@ object TreeBuilder {
             // and one of them is smix's problem.
             val node = window.root
             if (node == null) {
-                unreadable += 1
+                unreadable += window.type
                 continue
             }
             try {
                 val pkg = node.packageName?.toString()
                 val obj = nodeToJson(node, walk = !TreeWire.leavesHollow(window.type, pkg, hollow), refresh = !fresh)
                 if (obj == null) {
-                    unreadable += 1
+                    unreadable += window.type
                     continue
                 }
                 // A window's own type decides one role that no node class
@@ -65,7 +65,7 @@ object TreeBuilder {
                 node.recycle()
             }
         }
-        return TreeWire.windowRootJson(display.first, display.second, rootChildren, unreadable)
+        return TreeWire.windowRootJson(display.first, display.second, rootChildren, TreeWire.unreadableKinds(unreadable))
     }
 
     /// The hollow app's window, from the window alone: where it is, its

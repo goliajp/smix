@@ -3,7 +3,7 @@ use crate::outcome::{Fields, fields};
 use smix_driver::looked::Unverified;
 use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{Held, TypedAsk, TypedRead};
-use smix_selector_resolver::failure::ExpectationFailure;
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 
 /// `smix tap <selector>` — host-resolve + tap_at_norm_coord on the running
 /// runner. Routes through `SimctlDriver::tap` so id/label/role selectors
@@ -172,7 +172,16 @@ pub async fn cmd_find(
     // because it IS there — changing that would be a different lie. What
     // it adds is the second fact, so a reader is not left to discover it
     // from a tap that gets refused a moment later.
-    let node = d.find_one(&selector, None).await.map_err(ActError::line)?;
+    // A miss on a screen without the app is no answer: it is looked at
+    // again, and fails `SCREEN_NOT_READ` when the app does not come back.
+    let node = match smix_driver::absence::found_now(d.as_ref(), &selector).await {
+        Ok(node) => node,
+        Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => {
+            let unread = e.unread_looks.unwrap_or(0);
+            return Err(ActError::prompt(e).with_own("unreadLooks", unread.into()));
+        }
+        Err(e) => return Err(ActError::line(e)),
+    };
     let reachable = node.as_ref().and_then(|n| n.hittable);
     said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())
@@ -211,22 +220,20 @@ pub async fn cmd_fill(
         let e = in_this_surface_s_words(e, platform);
         // smix never quotes the input itself; only a differing read from a
         // plain field may be shown, and either environment flag hides it
-        let mut e = e.without_typed(&text);
-        if ask.secret {
-            e = e.without_secret(&text);
-            if let Some(reads) = &ask.reads {
-                e = e.without_secret(reads);
-            }
-        }
-        fill_failure(e)
+        let e = e.without_typed(&text);
+        let secrets: Vec<&str> = ask.secrets(&text).collect();
+        let e = secrets.iter().fold(e, |e, secret| e.without_secret(secret));
+        fill_failure(e.without_what_is_left(&secrets))
     })?;
+    let read = ask.secrets(&text).fold(read, typed_without_secret);
+    let selector_said = super::clear::field_said(&selector_str, &text, &ask);
     let how = if set {
         ", set without the keyboard"
     } else {
         ""
     };
     let chars = text.chars().count();
-    println!("filled {selector_str} ({chars} chars{how})");
+    println!("filled {selector_said} ({chars} chars{how})");
     print_fill(&read);
     Ok(())
 }

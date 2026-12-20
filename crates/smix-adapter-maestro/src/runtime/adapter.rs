@@ -346,6 +346,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut times = 0;
         let mut windows = 0;
         let mut moved = false;
+        let mut unread: Option<String>;
         let mut before = self.anchor_of(&target).await;
         loop {
             if !moved {
@@ -357,8 +358,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 times += 1;
             }
             windows += 1;
-            if self.effect_shows(until, until_visible, within).await {
-                return Ok(RunStepReport::Ok);
+            match self.effect_shows(until, until_visible, within).await {
+                Ok(true) => return Ok(RunStepReport::Ok),
+                Ok(false) => unread = None,
+                Err(said) => unread = Some(said),
             }
             if !moved {
                 let now = self.anchor_of(&target).await;
@@ -388,6 +391,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             within_ms * u64::from(windows),
             times,
             moved,
+            unread.as_deref(),
         );
         let hint = self.capture_timeout_dump(&verb).await;
         let err = match self.app.tree().await {
@@ -412,17 +416,20 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         })
     }
 
-    /// Whether `until` shows (or is gone) within `within`.
+    /// Whether `until` shows (or is gone) within `within`: `Err` with the
+    /// sentence when a wait for it to go ended on a screen not read.
     pub(crate) async fn effect_shows(
         &self,
         until: &Selector,
         visible: bool,
         within: Duration,
-    ) -> bool {
+    ) -> Result<bool, String> {
         if visible {
-            self.app.wait_for(until, within).await.is_ok()
-        } else {
-            self.app.wait_for_not_visible(until, within).await.is_ok()
+            return Ok(self.app.wait_for(until, within).await.is_ok());
+        }
+        match self.app.absent(until, within).await {
+            Err(e) if e.code == FailureCode::ScreenNotRead => Err(e.message),
+            gone => Ok(gone.is_ok()),
         }
     }
 

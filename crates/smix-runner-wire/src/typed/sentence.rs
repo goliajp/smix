@@ -115,10 +115,6 @@ impl TypedRead {
                 "what the tap matched was not in the runner's view of the screen after the tap, so it was \
                  not checked that the focus was in {said}"
             ),
-            FocusNotJudged::NothingToNameIt => format!(
-                "{said} matched an element with no identifier, no label and no words of its own to find it \
-                 by, so it was not checked that the keyboard focus was in it"
-            ),
             FocusNotJudged::NotFoundAgain => format!(
                 "{said} was not found again in the tree read after it was aimed at, so it was not checked \
                  that the keyboard focus was in it"

@@ -37,6 +37,7 @@ final class FillSequenceTests: XCTestCase {
       switch got {
       case .empty: word = "empty"
       case .clearAgain(let n): word = "clearAgain(\(n))"
+      case .tapAgain(_, let n): word = "tapAgain(\(n))"
       case .lookAgain: word = "lookAgain"
       case .residue: word = "residue"
       }
@@ -134,7 +135,7 @@ final class FillSequenceTests: XCTestCase {
       let a = verb == "fill"
         ? await FillSequence.fill(ask, h.steps) : await FillSequence.type(ask, h.steps)
       XCTAssertEqual([h.textSends, h.deleteRuns], [0, 0], verb)
-      guard case .focusNotInTarget(let focused, true) = a.kind else {
+      guard case .focusNotInTarget(let focused, true, true) = a.kind else {
         return XCTFail("\(verb): \(a.kind)")
       }
       XCTAssertEqual(focused.identifier, "other")
@@ -152,39 +153,117 @@ final class FillSequenceTests: XCTestCase {
     XCTAssertNil(ja.focusJudged)
   }
 
-  // T5 (i)
-  func testALookThatSawNoFocusIsFollowedByOneReadOnlyInTheSnapshotForm() async {
-    func run(_ readByQuery: Bool, field: String?) async -> (FillStandIn, FillSequence.Answer) {
-      let s = FillStandIn(field ?? "")
-      s.lookScript = { _ in .init(seen: .noFocusSeen, read: .absent, readByQuery: readByQuery) }
-      if field == nil {
-        s.readOverride = { i in
-          i == 0 && !readByQuery ? .absent
-            : .of(.init(typeNumber: 49, identifier: "email", label: "", frame: [0, 100, 300, 40],
-                        value: nil, placeholder: nil))
+  // T2: per operation, a look that does not see the focus in the target
+  private enum Op: CaseIterable { case fill, type, clear }
+
+  private func run(_ op: Op, _ ask: FillSequence.Ask, _ s: FillStandIn) async -> FillSequence.Answer {
+    switch op {
+    case .fill: return await FillSequence.fill(ask, s.steps)
+    case .type: return await FillSequence.type(ask, s.steps)
+    case .clear: return await FillSequence.clear(ask, s.steps)
+    }
+  }
+
+  private func ask(_ op: Op, keyEvents: Bool = false) -> FillSequence.Ask {
+    .init(text: op == .clear ? "" : "ada", tapped: pointed, focusBound: 6, keyEvents: keyEvents)
+  }
+
+  private let pointed = FocusInTarget.Tapped(identifier: "email", label: nil, point: [0.5, 0.1])
+
+  /// The looks that do not go on, each with what it is refused as at the bound.
+  private func looksThatWait(_ other: String) -> [(String, FocusInTarget.Look, FillSequence.Answer.Kind)] {
+    let o = FillStandIn.otherRead(other)
+    return [
+      ("noFocusSeen", .init(seen: .noFocusSeen, read: .absent, readByQuery: true), .focusNotSeen(notMade: nil)),
+      ("tappedNotSeen off the point", .init(seen: .tappedNotSeen, read: o, readByQuery: false),
+       .focusNotInTarget(focused: o, tappedTakesText: false, tappedSeen: false)),
+      ("elsewhere", .init(seen: .elsewhere(tappedTakesText: true), read: o, readByQuery: false),
+       .focusNotInTarget(focused: o, tappedTakesText: true, tappedSeen: true)),
+      ("not made", .init(seen: .noFocusSeen, read: .absent, readByQuery: false, notMade: .rootSnapshotFailed),
+       .focusNotSeen(notMade: .rootSnapshotFailed)),
+    ]
+  }
+
+  func testALookThatDoesNotSeeTheFocusInTheTargetSendsNothing() async {
+    for op in Op.allCases {
+      var rows = 0
+      for other in ["keep-me-zq", "abc"] {
+        for (name, look, kind) in looksThatWait(other) {
+          let s = FillStandIn("zq-held")
+          s.other = other
+          s.lookScript = { _ in look }
+          let a = await run(op, ask(op), s)
+          let row = "\(op) \(name) \(other)"
+          XCTAssertEqual(Set(s.log), ["look"], row)
+          XCTAssertGreaterThan(s.looks, 1, row)
+          XCTAssertEqual([s.other, s.value], [other, "zq-held"], row)
+          XCTAssertEqual(a.kind, kind, row)
+          XCTAssertGreaterThanOrEqual(a.waitedMs, 6000, row)
+          rows += 1
         }
       }
-      return (s, await FillSequence.fill(.init(text: "ada", tapped: tapped, focusBound: 6), s.steps))
+      XCTAssertEqual(rows, 8, "\(op)")
     }
-    let (found, a) = await run(false, field: "zq-held")
-    XCTAssertEqual([found.looks, found.readsBeforeFirstDelete, found.sleepsBeforeFirstDelete], [1, 1, 0])
-    XCTAssertEqual(found.log.first { $0.hasPrefix("deletes") }, "deletes(11)")
-    XCTAssertEqual(found.textSends, 1)
-    XCTAssertEqual(a.kind, .matched)
-    XCTAssertEqual(a.focusJudged, "noFocusSeen")
-    XCTAssertEqual(a.beforeText?.count, 7)
-    for readByQuery in [false, true] {
-      let (none, b) = await run(readByQuery, field: nil)
-      XCTAssertEqual(none.readsBeforeFirstDelete, readByQuery ? 0 : 1)
-      XCTAssertEqual(none.log.first { $0.hasPrefix("deletes") }, "deletes(4)")
-      XCTAssertEqual(b.kind, .unread("no_value"))
-      XCTAssertEqual(b.focusJudged, "noFocusSeen")
+  }
+
+  func testKeyEventsSendTheirKeysAfterOneLookAndReadNothing() async {
+    let keys: [Op: [String]] = [
+      .fill: ["look", "deletes(4)", "text"], .type: ["look", "text"], .clear: ["look", "deletes(4)"],
+    ]
+    let after: [Op: [String: String]] = [
+      .fill: ["keep-me-zq": "keep-mada", "abc": "ada"], .type: ["keep-me-zq": "keep-me-zqada", "abc": "abcada"],
+      .clear: ["keep-me-zq": "keep-m", "abc": ""],
+    ]
+    for op in Op.allCases {
+      var rows = 0
+      for other in ["keep-me-zq", "abc"] {
+        for (name, look, _) in looksThatWait(other) {
+          let s = FillStandIn("zq-held")
+          s.other = other
+          s.lookScript = { _ in look }
+          // two real reads are there to be taken after the keys
+          s.readOverride = { $0 < 2 ? s.read("zq-heldada") : nil }
+          let a = await run(op, ask(op, keyEvents: true), s)
+          let row = "\(op) \(name) \(other)"
+          XCTAssertEqual(s.log, keys[op], row)
+          XCTAssertEqual(s.reads, 0, row)
+          XCTAssertEqual(s.other, after[op]?[other], row)
+          XCTAssertEqual(a.kind, .unread("focus_not_judged"), row)
+          XCTAssertEqual(a.focusJudged, look.seen.word, row)
+          XCTAssertEqual(a.focused, look.seen == .noFocusSeen ? nil : look.read, row)
+          XCTAssertNil(a.beforeText, row)
+          XCTAssertNil(a.heldLength, row)
+          XCTAssertEqual(a.clears, op == .type ? nil : 1, row)
+          rows += 1
+        }
+      }
+      XCTAssertEqual(rows, 8, "\(op)")
     }
-    let notSeen = FillStandIn("zq-held")
-    notSeen.lookScript = { _ in .init(seen: .tappedNotSeen, read: notSeen.fieldRead, readByQuery: true) }
-    let c = await FillSequence.fill(.init(text: "ada", tapped: tapped, focusBound: 6), notSeen.steps)
-    XCTAssertEqual([notSeen.looks, notSeen.readsBeforeFirstDelete, notSeen.sleepsBeforeFirstDelete], [1, 0, 0])
-    XCTAssertEqual(c.focusJudged, "tappedNotSeen")
+  }
+
+  func testKeyEventsWithTheFocusInTheTargetAreAnOrdinaryFill() async {
+    var rows = 0
+    for op in Op.allCases {
+      for inBox in [false, true] {
+        let s = FillStandIn("zq-held")
+        if inBox { s.lookScript = { _ in .init(seen: .inBox, read: s.fieldRead, readByQuery: true) } }
+        let a = await run(op, ask(op, keyEvents: true), s)
+        let row = "\(op) inBox \(inBox)"
+        XCTAssertEqual(a.kind, op == .clear ? .cleared : .matched, row)
+        XCTAssertEqual(a.focusJudged, inBox ? "inBox" : "in", row)
+        XCTAssertEqual(a.beforeText, "zq-held", row)
+        XCTAssertEqual(s.log.first { $0.hasPrefix("deletes") }, op == .type ? nil : "deletes(11)", row)
+        XCTAssertGreaterThan(s.reads, 0, row)
+        rows += 1
+      }
+    }
+    XCTAssertEqual(rows, 6)
+    let failing = FillStandIn("zq-held")
+    failing.lookScript = { _ in FillStandIn.elsewhere }
+    failing.deletesFail = true
+    let f = await run(.fill, ask(.fill, keyEvents: true), failing)
+    XCTAssertEqual(f.kind, .sendFailed)
+    XCTAssertEqual(failing.textSends, 0)
   }
 
   // T5 (l)

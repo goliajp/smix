@@ -43,6 +43,9 @@ extension SmixRunnerServer {
     /// A fill that names no field, and nothing to type into: what the
     /// looks saw, for the not-found answer to carry.
     case nothingFocused(saw: String)
+    /// A fill or a clear whose named field matched and could not be read:
+    /// refused before any key, with what the runner saw.
+    case fieldNotRead(saw: String)
     /// A fill or a clear that read the field: what it found, and the timing.
     case answered(FillSequence.Answer, focusMs: UInt32, daemonSendMs: UInt32)
   }
@@ -58,14 +61,15 @@ extension SmixRunnerServer {
   /// How `/fill` puts text into the app.
   ///
   /// It exists for RN apps whose hidden `<TextInput>` defeats a11y-focus
-  /// lookup. Neither mode changes where the text goes: a named field is
-  /// looked for and a miss types nothing.
+  /// lookup. Neither mode changes which field is looked for: a named field
+  /// is looked for and a miss types nothing.
   public enum InputDispatchMode: String, Sendable, CaseIterable {
     /// Ask the tree for evidence that something holds focus before
-    /// typing into it. The default.
+    /// typing into it, and with a target wait for the focus in it. The default.
     case a11y
-    /// Type into the focus without asking the tree for evidence of it.
-    /// For fields the a11y tree cannot see.
+    /// Type into the focus without asking the tree for evidence of it;
+    /// with a target, look once and send the keys even when the focus is
+    /// not in it, unread. For fields the a11y tree cannot see.
     case keyEvents = "key-events"
 
     /// Parse the header; nil for a value this runner does not know. No

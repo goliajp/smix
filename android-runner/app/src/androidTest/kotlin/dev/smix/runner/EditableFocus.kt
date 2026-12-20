@@ -2,6 +2,7 @@ package dev.smix.runner
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /// The focused editable node, waited for rather than sampled.
 ///
@@ -38,8 +39,15 @@ internal fun SmixHttpServer.awaitEditableFocus(
     budgetMs: Long,
     focusPx: IntArray? = null,
     tapped: FocusInTarget.Tapped? = null,
-): FocusInTarget.Waited<AccessibilityNodeInfo> =
-    FocusInTarget.waitFocus(budgetMs, { focusedTextNode(focusPx, tapped) })
+    accepted: FocusInTarget.Next.GoOn<AccessibilityNodeInfo>? = null,
+    fieldNote: Long? = null,
+): FocusInTarget.Waited<AccessibilityNodeInfo> {
+    val (w, h) = displaySize()
+    val held = fieldNotes.of(fieldNote)
+    val req = FocusLook.Request(tapped, FocusInTarget.placeOf(tapped?.point, w, h, focusPx), focusPx, accepted, held?.node)
+    val memory = FocusLook.Memory<AccessibilityNodeInfo>()
+    return FocusInTarget.waitFocus(budgetMs, { leftMs -> focusedTextNode(focusPx, req, memory, held, leftMs) })
+}
 
 /// Whatever holds focus and can be typed into, asked two ways.
 ///
@@ -58,15 +66,37 @@ internal fun SmixHttpServer.awaitEditableFocus(
 ///
 /// With `tapped`, the focused field must be the element named, inside
 /// it or drawn inside it; the box is asked only when no node on screen
-/// carries what was tapped.
+/// carries what was tapped, and the place of the tap decides when more
+/// than one goes by the name. See [FocusLook] for the looks that need no
+/// walk, and [WalkScope] for the windows a walk takes.
 private fun SmixHttpServer.focusedTextNode(
     focusPx: IntArray?,
-    tapped: FocusInTarget.Tapped?,
+    req: FocusLook.Request<AccessibilityNodeInfo>,
+    memory: FocusLook.Memory<AccessibilityNodeInfo>,
+    held: FieldNotes.Held?,
+    leftMs: Long,
 ): FocusInTarget.Look<AccessibilityNodeInfo> {
-    val focused = anyFocusedTextNode() ?: return FocusInTarget.Look(null, null, null)
-    val seen = tapped?.let { FocusInTarget.decide(chainOf(focused, it), { carriersOf(it) }, it) }
-    val look = FocusInTarget.lookAt(focused, focused.asNode(), seen) { boxOf(focused, focusPx) }
-    if (look.node == null) focused.recycle()
+    val began = android.os.SystemClock.elapsedRealtime()
+    var walkMs: Long? = null
+    var walked: FocusInTarget.Carriers? = null
+    val focused = anyFocusedTextNode()
+    val reads = FocusLook.Reads<AccessibilityNodeInfo>(
+        node = { it.asNode() },
+        chain = ::chainOf,
+        carriers = {
+            val from = android.os.SystemClock.elapsedRealtime()
+            carriersOf(it, focused?.windowId ?: -1, req.place).also { c ->
+                walkMs = android.os.SystemClock.elapsedRealtime() - from
+                walked = c
+            }
+        },
+        box = { boxOf(it, focusPx) },
+        noted = { stillNoted(held, it) },
+    )
+    val looked = FocusLook.look(focused, leftMs, req, memory, reads)
+    val look = looked.look
+    val ms = android.os.SystemClock.elapsedRealtime() - began
+    android.util.Log.i(RouteLog.TAG, FocusLook.line(ms, walkMs, walked, look, looked.why))
     return look
 }
 
@@ -104,27 +134,34 @@ private fun chainOf(focused: AccessibilityNodeInfo, t: FocusInTarget.Tapped): Li
     return chain
 }
 
-/// One walk of every window for the nodes that carry what was tapped.
-private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped): FocusInTarget.Carriers {
-    val byId = mutableListOf<FocusInTarget.Node>()
-    val byWords = mutableListOf<FocusInTarget.Node>()
-    fun walk(node: AccessibilityNodeInfo) {
-        node.refresh()
-        val n = node.asNode()
-        if (FocusInTarget.byIdentifier(n, t)) byId += n
-        if (FocusInTarget.byLabelOrWords(n, t)) byWords += n
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            walk(child)
-            child.recycle()
-        }
+/// One walk for the nodes that carry what was tapped, and how many fields
+/// go by it: first the windows [WalkScope] scopes to the place, then, when
+/// that leaves the answer open, every window left.
+///
+/// On API 34 and above the cache is emptied once before the first root and
+/// every node is fetched fresh, as `/tree` reads them; before that each node
+/// is refreshed.
+private fun SmixHttpServer.carriersOf(t: FocusInTarget.Tapped, focusedWindow: Int, place: FocusInTarget.Place?): FocusInTarget.Carriers {
+    val tally = FocusTally(t)
+    val fresh = clearedForWalk(instrumentation.automation)
+    fun walk(node: AccessibilityNodeInfo?) {
+        if (node == null) return tally.missed()
+        if (!fresh) node.refresh()
+        tally.enter(node.asNode())
+        for (i in 0 until node.childCount) walk(node.getChild(i))
+        tally.leave()
+        node.recycle()
     }
-    for (window in instrumentation.automation.windows) {
-        val root = window.root ?: continue
-        walk(root)
-        root.recycle()
+    val windows = instrumentation.automation.windows
+    if (windows.isEmpty()) tally.missed()
+    val byId = windows.associateBy { it.id }
+    val all = windows.map { WalkScope.Window(it.id, it.type == AccessibilityWindowInfo.TYPE_APPLICATION, HitReader.touchRects(it)) }
+    val scoped = WalkScope.windowsToWalk(all, focusedWindow, place)
+    for (window in scoped) walk(byId.getValue(window.id).root)
+    if (WalkScope.widens(tally.carriers(), t)) {
+        for (window in WalkScope.rest(all, scoped)) walk(byId.getValue(window.id).root)
     }
-    return FocusInTarget.Carriers(byId, byWords)
+    return tally.carriers()
 }
 
 /// Whatever holds focus and can be typed into, without asking where.
@@ -156,8 +193,8 @@ private fun SmixHttpServer.anyFocusedTextNode(): AccessibilityNodeInfo? {
 /// The point only decides anything when there is one: if the caller
 /// aimed at a field and a *different* field has focus, the tap has
 /// not landed yet and typing now would go to the wrong place. If
-/// they aimed at something that is not itself typeable, the point
-/// has nothing to say and whatever took focus is the answer.
+/// nothing typeable lies under the point, the focus is refused, as
+/// for another field.
 private fun SmixHttpServer.editableUnder(focusPx: IntArray): AccessibilityNodeInfo? {
     for (window in instrumentation.automation.windows) {
         val root = window.root ?: continue

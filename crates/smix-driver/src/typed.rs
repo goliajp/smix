@@ -13,7 +13,12 @@ use smix_selector_resolver::failure::ExpectationFailure;
 
 #[path = "typed_failure.rs"]
 mod failure;
+pub(crate) use failure::unsaid;
 use failure::{differs_failure, unread_failure};
+
+#[path = "typed_forced.rs"]
+mod forced;
+use forced::{AskedBy, forced_why, went_on_unjudged};
 
 #[path = "typed_clear.rs"]
 mod clear;
@@ -24,7 +29,7 @@ const FIELD_NOT_EMPTY: &str = "field_not_empty";
 pub(crate) const FOCUS_MOVED: &str = "focus_moved";
 const STILL_CHANGING: &str = "still_changing";
 
-fn older_runner_hint() -> String {
+pub(crate) fn older_runner_hint() -> String {
     format!(
         "the runner on this port is older than this smix: replace it with {}",
         smix_runner_wire::bring_up::REPLACE_RUNNER
@@ -50,6 +55,9 @@ struct Focus {
     /// refuses with, which the reading's hint puts down to an older runner
     older: bool,
     said: String,
+    /// why an unjudged reading is unread, when the keys were sent in
+    /// key-events mode on iOS, which then sends them without a judgement
+    forced: Option<String>,
 }
 
 /// Whether a target was sent and the runner did not say the focus was in it.
@@ -69,6 +77,7 @@ impl Focus {
             unjudged,
             older: unjudged && answer.focus_judged.is_none(),
             said: selector.map(describe_selector).unwrap_or_default(),
+            forced: None,
         }
     }
 
@@ -86,7 +95,10 @@ impl Focus {
     /// The reading of a field nobody saw the focus in: what it reads now
     /// can be another field's, so it is not said.
     fn unread(&self, facts: TypedFacts) -> TypedRead {
-        let mut why = "the keys may have been sent".to_string();
+        let mut why = self
+            .forced
+            .clone()
+            .unwrap_or_else(|| "the keys may have been sent".to_string());
         if self.older {
             why.push_str("; ");
             why.push_str(&older_runner_hint());
@@ -98,26 +110,28 @@ impl Focus {
         self.noted(TypedRead::unread_for(facts, FOCUS_NOT_JUDGED, why))
     }
 
-    /// The same, for an answer of `route`: a word this tree's runner no
-    /// longer goes on with is an older runner's too.
-    fn on(mut self, route: &str, answer: &TypedAnswer) -> Self {
-        self.older |= self.unjudged && went_on_unseen(route, answer);
+    /// The same, for an answer of `route` to `ask`. A runner of this smix
+    /// refuses where no node carries what was tapped, where nothing that
+    /// takes text lies under the box it was sent and where no element holds
+    /// the focus; only iOS in key-events mode goes on there, so such a word
+    /// in any other answer is an older runner's.
+    fn on(mut self, route: &str, answer: &TypedAnswer, ask: &TypedAsk, asked_by: AskedBy) -> Self {
+        let forced = went_on_unjudged(route, answer, ask);
+        let word = answer.focus_judged.as_deref();
+        let refused_here = matches!(
+            word.and_then(FocusJudged::of_wire),
+            Some(
+                FocusJudged::TappedNotSeen
+                    | FocusJudged::BoxHoldsNoField
+                    | FocusJudged::NoFocusSeen
+            )
+        );
+        self.older |= self.unjudged && refused_here && !forced;
+        if forced && self.unjudged {
+            self.forced = Some(forced_why(route, &self.said, answer, asked_by));
+        }
         self
     }
-}
-
-/// Whether an Android runner went on though no node carried what was
-/// tapped: this tree's refuses there. iOS's goes on, and where it has
-/// `/input-text` too, it identifies the field by something else than a node.
-fn went_on_unseen(route: &str, answer: &TypedAnswer) -> bool {
-    let word = answer.focus_judged.as_deref();
-    let by = answer.identified_by.as_deref();
-    matches!(route, "/input-text" | "/clear-text")
-        && matches!(
-            by.and_then(IdentifiedBy::of_wire),
-            None | Some(IdentifiedBy::Node)
-        )
-        && word.and_then(FocusJudged::of_wire) == Some(FocusJudged::TappedNotSeen)
 }
 
 /// What `answer` means for a fill: a reading that stands, or the failure
@@ -132,11 +146,35 @@ pub(crate) fn read_of(
     ask: &TypedAsk,
     tapped: TappedSaid,
 ) -> Result<TypedRead, ExpectationFailure> {
-    let focus = Focus::of(&answer, selector, tapped).on(route, &answer);
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask, AskedBy::Option);
+    read_with(focus, verb, route, selector, answer, ask)
+}
+
+/// [`read_of`] for a language binding, which has no option to name.
+pub(crate) fn read_for_a_binding(
+    verb: &str,
+    route: &str,
+    selector: Option<&Selector>,
+    answer: TypedAnswer,
+    ask: &TypedAsk,
+    tapped: TappedSaid,
+) -> Result<TypedRead, ExpectationFailure> {
+    let focus = Focus::of(&answer, selector, tapped).on(route, &answer, ask, AskedBy::Binding);
+    read_with(focus, verb, route, selector, answer, ask)
+}
+
+fn read_with(
+    focus: Focus,
+    verb: &str,
+    route: &str,
+    selector: Option<&Selector>,
+    answer: TypedAnswer,
+    ask: &TypedAsk,
+) -> Result<TypedRead, ExpectationFailure> {
     let noted = |typed: TypedRead| focus.noted(typed);
     let sent = facts(&answer, ask);
     match judge(route, answer, ask) {
-        Judged::Stands(typed) if focus.unjudged && typed.read_outcome() == ReadOutcome::Matched => {
+        Judged::Stands(typed) if focus.unjudged && unjudged_reading(&typed) => {
             Ok(focus.unread(sent))
         }
         Judged::Differs(_) if focus.unjudged => Ok(focus.unread(sent)),
@@ -161,6 +199,12 @@ pub(crate) fn read_of(
             Err(failure)
         }
     }
+}
+
+/// A reading that says the field matched, or that the runner did not
+/// judge the focus: neither may stand where the focus was not judged.
+fn unjudged_reading(typed: &TypedRead) -> bool {
+    typed.read_outcome() == ReadOutcome::Matched || typed.unread_because() == Some(FOCUS_NOT_JUDGED)
 }
 
 fn judge(route: &str, answer: TypedAnswer, ask: &TypedAsk) -> Judged {

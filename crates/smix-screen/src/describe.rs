@@ -42,6 +42,11 @@ pub struct ElementSummary {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenDescription {
+    /// What the tree it was taken from did not read ([`crate::unread_note`]):
+    /// when set, an element missing from `elements` may still be on screen.
+    /// First, so a reader meets it before the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
     /// Optional base64-encoded PNG screenshot of the screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screenshot: Option<String>,

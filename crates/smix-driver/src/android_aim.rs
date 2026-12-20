@@ -12,44 +12,80 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
+use crate::shared_name::{Count, NameWithheld};
 
 pub(crate) type FocusRect = (f64, f64, f64, f64);
 
 pub(crate) struct FieldAim {
     pub(crate) point: (f64, f64),
     pub(crate) rect: FocusRect,
+    /// the box of the field the tap is for: the one field a wrapper holds,
+    /// else the element itself
+    pub(crate) field_box: FocusRect,
+    /// the box of the root of the window the field is in, from the same read
+    pub(crate) field_root: Option<FocusRect>,
     pub(crate) identity: Option<Tapped>,
+    /// what names the element names another one too
+    pub(crate) shared: bool,
+    /// it names no field either, so `identity` and `rect` are not sent
+    pub(crate) withheld: Option<NameWithheld>,
 }
 
 struct FieldGeometry {
     screen: Rect,
     bounds: Rect,
     child: Option<Rect>,
+    root: Option<Rect>,
     identity: Option<Tapped>,
+    count: Count,
 }
 
 impl FieldGeometry {
     fn rect(&self) -> FocusRect {
-        let (frame, bounds) = (&self.screen, &self.bounds);
-        (
-            (bounds.x - frame.x) / frame.w,
-            (bounds.y - frame.y) / frame.h,
-            bounds.w / frame.w,
-            bounds.h / frame.h,
-        )
+        normalised(&self.screen, &self.bounds)
+    }
+
+    /// The aim at `point`, or in the one field a wrapper holds.
+    fn aim(self, point: (f64, f64)) -> FieldAim {
+        let frame = &self.screen;
+        let field_box = normalised(frame, self.child.as_ref().unwrap_or(&self.bounds));
+        let point = self.child.map_or(point, |field| {
+            (
+                (field.x + field.w / 2.0 - frame.x) / frame.w,
+                (field.y + field.h / 2.0 - frame.y) / frame.h,
+            )
+        });
+        FieldAim {
+            point,
+            rect: self.rect(),
+            field_box,
+            field_root: self.root.as_ref().map(|root| normalised(frame, root)),
+            identity: self.identity,
+            shared: self.count.name_is_shared(),
+            withheld: self.count.names_no_field(),
+        }
     }
 }
 
-/// Where the element is in one more reading of the tree, and what names it
-/// now. `None` when that reading could not be made or does not place it.
+fn normalised(frame: &Rect, bounds: &Rect) -> FocusRect {
+    (
+        (bounds.x - frame.x) / frame.w,
+        (bounds.y - frame.y) / frame.h,
+        bounds.w / frame.w,
+        bounds.h / frame.h,
+    )
+}
+
+/// Where a tap would be aimed in one more reading of the tree, and what names
+/// the element now. `None` when that reading could not be made or does not place it.
 pub(super) async fn place_now(
     driver: &AndroidDriver,
     selector: &Selector,
     include: Option<IncludeScope>,
-) -> Option<(FocusRect, Option<Tapped>)> {
+) -> Option<FieldAim> {
     let tree = driver.perceive(include).await.ok()?.root;
-    let (_, geometry) = aimed_with(&tree, selector, fill_geometry).ok()??;
-    Some((geometry.rect(), geometry.identity))
+    let ((nx, ny, _), geometry) = aimed_with(&tree, selector, fill_geometry).ok()??;
+    Some(geometry.aim((nx, ny)))
 }
 
 /// The element's own box, viewport-normalized, alongside its centre, once
@@ -69,24 +105,7 @@ pub(super) async fn resolve_rect_with_implicit_wait(
 ) -> Result<FieldAim, ExpectationFailure> {
     let ((nx, ny, _), geometry, _) =
         resolve_with(driver, selector, include, look_for, fill_geometry).await?;
-    let rect = geometry.rect();
-    let FieldGeometry {
-        screen: frame,
-        child,
-        identity,
-        ..
-    } = geometry;
-    let point = child.map_or((nx, ny), |field| {
-        (
-            (field.x + field.w / 2.0 - frame.x) / frame.w,
-            (field.y + field.h / 2.0 - frame.y) / frame.h,
-        )
-    });
-    Ok(FieldAim {
-        point,
-        rect,
-        identity,
-    })
+    Ok(geometry.aim((nx, ny)))
 }
 
 // a wrapper can name a field even when the wrapper's centre hits a label
@@ -111,6 +130,8 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         screen: tree.bounds,
         bounds: named.bounds,
         child,
+        root: crate::android_note_root::window_root(tree, named),
+        count: Count::of(tree, named, identity.as_ref()),
         identity,
     }
 }

@@ -30,6 +30,8 @@ pub use whole_screen::beside_other_windows;
 mod scroll_clip;
 pub use scroll_clip::clip_to_scrollers;
 mod facts;
+mod reading;
+pub use reading::{Reading, application_windows, reading_of, unread_note, windows_line};
 mod summaries;
 pub use facts::{ScreenFacts, screen_facts};
 pub use summaries::collect_visible_summaries_with;
@@ -56,6 +58,8 @@ pub use visibility::{is_visible_enough, shown_fraction, visible_area};
 mod keyboard_collapse_tests;
 #[cfg(test)]
 mod probe_conversion_guards;
+#[cfg(test)]
+mod reading_tests;
 #[cfg(test)]
 mod screen_facts_tests;
 #[cfg(test)]

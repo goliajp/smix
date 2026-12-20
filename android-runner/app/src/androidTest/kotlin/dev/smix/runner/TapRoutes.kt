@@ -18,14 +18,32 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     val (w, h) = displaySize()
     val px = RunnerWire.normToPixel(req.nx, w)
     val py = RunnerWire.normToPixel(req.ny, h)
+    val noteAsked = when (val d = TypedRequest.decoded(payload, FieldNote::askedOf)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
+    val noteRoot = when (val d = TypedRequest.decoded(payload, FieldNote::rootOf)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
+    // one device-independent point, the host's slack between two readings
+    val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
     // Before the touch: a confirm that lands takes its dialog away; a covered target is touched where it shows.
     val placed = clock.timed("aim") {
-        // one device-independent point, the host's slack between two readings
-        val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
         AimCheck.place(AimCheck.decode(payload), px, py, w, h, slack) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
     }
     if (placed is AimCheck.Placement.Refuse) return newFixedLengthResponse(Response.Status.CONFLICT, "application/json", placed.body)
     val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }
+    // a fill's tap: what is under the point it touches, before the touch moves anything
+    val fieldNote = noteAsked?.let { box ->
+        clock.timed("note") {
+            val noted = noteFieldAt(tx, ty, FieldNote.Asked(focusRectPx(box)!!, focusRectPx(noteRoot)), slack)
+            val kept = (noted as? FieldNote.Noted.Kept)?.field?.ref
+            fieldNotes.keep(kept?.let { FieldNotes.Held(it, seenOf(it)) }).also {
+                android.util.Log.i(RouteLog.TAG, FieldNote.line(it, noted))
+            }
+        }
+    }
     val ok = clock.timed("touch") {
         TapBurst.decode(payload).touch(
             { input.press(tx, ty) }, { input.hold(tx, ty, it) }, Thread::sleep,
@@ -39,7 +57,7 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     // it, and the host already waits where it reads — a step's
     // implicit wait, and a target holding still across two readings
     // before the next touch.
-    val body = RunnerWire.tapAtNormCoordBody(ok, w, h, tx, ty, chain)
+    val body = RunnerWire.tapAtNormCoordBody(ok, w, h, tx, ty, chain, fieldNote)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 
