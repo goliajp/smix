@@ -356,10 +356,13 @@ mod tests {
     #[test]
     fn a_boot_carries_the_defaults_it_did_not_read_back() {
         let rows = [crate::settings_cmd::defaults::tests::unread()];
-        for (verified, outcome) in [
-            (Verified::read_as_asked(&true), "matched"),
-            (Verified::unread("not listed"), "unread"),
-        ] {
+        let reading = BootReading::Answer {
+            booted: true,
+            boot_id: "id-a".into(),
+        };
+        let silent = [Service::ALL[0]];
+        for (unanswered, outcome) in [(&[][..], "matched"), (&silent[..], "unread")] {
+            let verified = services_said("made-up", "emulator-6554", unanswered, &reading);
             let json = serde_json::to_value(super::boot_result(None, verified, &rows))
                 .expect("a result serializes");
             assert_eq!(json["ok"], true, "{json}");

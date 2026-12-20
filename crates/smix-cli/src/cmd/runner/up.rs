@@ -298,7 +298,8 @@ mod tests {
     #[test]
     fn an_ios_runner_up_carries_the_defaults_it_did_not_read_back() {
         let rows = [crate::settings_cmd::defaults::tests::unread()];
-        let verified = crate::outcome::Verified::read_as_asked(&22087);
+        let (_, verified) =
+            crate::cmd::host_read_back::runner::serving(22087, Ok(Some(22087)), |_| true);
         let result = crate::outcome::changes::RUNNER_UP.done(None, verified);
         let json = serde_json::to_value(up_said(result, Some("jp.a".into()), &rows))
             .expect("a result serializes");

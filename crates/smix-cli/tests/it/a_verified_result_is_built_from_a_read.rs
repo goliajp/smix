@@ -22,10 +22,8 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// its process: it is handed adb's list, read after the process table said
 /// the process is gone. The one in `lease_cmd/read_back.rs` for a ledger
 /// that is free or adoptable is handed the judgement of the facts read
-/// from the ledger after the reconcile. Two are in the tests of a boot and
-/// of `runner up` that carry the defaults not read back, where the result
-/// the boot read is the one handed on.
-const CALLS: usize = 69;
+/// from the ledger after the reconcile.
+const CALLS: usize = 67;
 
 /// The three lock checks and one orientation check, the scope lease and
 /// runner checks, the runner test, and both arms of the split-result test
