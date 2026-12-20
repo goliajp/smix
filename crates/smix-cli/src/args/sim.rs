@@ -92,7 +92,8 @@ pub(crate) enum SimAction {
         /// ASCII characters), entered with no window once it is up so that
         /// apps can start. `SMIX_UNLOCK_PIN` is the default, and keeps it out
         /// of this command's own line. Never written down.
-        #[arg(long)]
+        // a password may begin with a dash, and a refusal would print it
+        #[arg(long, allow_hyphen_values = true)]
         unlock_pin: Option<Unsaid>,
     },
     /// Shut down a simulator or Android emulator.

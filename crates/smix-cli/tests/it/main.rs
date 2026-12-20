@@ -1,6 +1,7 @@
 mod a_26_spelling_is_refused_by_name;
 mod a_boot_is_held_before_smix_s_own_calls;
 mod a_boot_is_said_last;
+mod a_boot_lock_is_given_the_credential_by_name;
 mod a_boot_waits_for_its_services;
 mod a_boot_weighs_only_this_run_s_emulators;
 mod a_capsule_a_lease_or_a_machine_failure_says_whose_it_is;

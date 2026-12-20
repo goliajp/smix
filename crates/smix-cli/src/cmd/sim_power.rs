@@ -118,7 +118,7 @@ pub(crate) async fn boot_sim(
     }
     cleanup_cmd::reclaim(false, emulator.then_some(&device)).await?;
     budget::check_boot(&device, wait).await?;
-    if let Some(code) = boot_lock::boot_under_lock(&device)? {
+    if let Some(code) = boot_lock::boot_under_lock(&device, unlock_pin.as_deref())? {
         return Ok(code);
     }
     // "where should this start", not "where is it": the port

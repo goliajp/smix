@@ -9,7 +9,7 @@ use crate::CliError;
 use crate::not_for_this_kind::Typed;
 use smix_simctl::registry::DeviceKind;
 
-const ENV: &str = "SMIX_UNLOCK_PIN";
+pub(crate) const ENV: &str = "SMIX_UNLOCK_PIN";
 
 /// The credential to enter: the flag, else the environment's default.
 /// Refused when it cannot be typed as given, or when the flag names a
