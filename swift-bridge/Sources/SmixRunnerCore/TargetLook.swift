@@ -10,7 +10,9 @@ public enum TargetLook {
   public enum Method: String, Sendable {
     /// ask `exists` again after a pause
     case again
-    /// let `waitForExistence` run for what is left, then evaluate the query
+    /// let `waitForExistence` run for what is left, then evaluate the query.
+    /// One such wait takes about a second at least, so a bound can be passed
+    /// by that much.
     case wait
 
     // NOT SETTLED: no device has shown yet whether a repeated `exists` sees an
@@ -27,18 +29,24 @@ public enum TargetLook {
     /// named right, and not the kind preferred: a container where a button is
     case other(Element)
     case preferred(Element)
+    /// XCUITest raised out of the look: it says nothing about what is there
+    case raised
 
     var word: String {
       switch self {
       case .nothing: return "nothing"
       case .other: return "other"
       case .preferred: return "preferred"
+      case .raised: return "raised"
       }
     }
   }
 
   /// What a wait between two looks waits for.
   public enum Missing: String, Sendable { case any, preferred }
+
+  /// How a wait between two looks ended.
+  public enum Waited: String, Sendable { case came, no, raised }
 
   /// The clock the loop reads and pauses by.
   public struct Clock {
@@ -47,8 +55,17 @@ public enum TargetLook {
     public init(now: @escaping () -> Date, pause: @escaping (TimeInterval) -> Void) {
       (self.now, self.pause) = (now, pause)
     }
-    public static var wall: Clock {
-      Clock(now: { Date() }, pause: { Thread.sleep(forTimeInterval: $0) })
+    public static func steady() -> Clock {
+      Clock(now: steadyNow(), pause: { Thread.sleep(forTimeInterval: $0) })
+    }
+    /// The date now, moved on by the uptime from there: a system clock that is
+    /// set during a tap changes no length measured by it.
+    public static func steadyNow(
+      date: () -> Date = { Date() },
+      uptimeNs: @escaping () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
+    ) -> () -> Date {
+      let (began, beganNs) = (date(), uptimeNs())
+      return { began.addingTimeInterval(Double(uptimeNs() - beganNs) / 1_000_000_000) }
     }
   }
 
@@ -59,18 +76,27 @@ public enum TargetLook {
 
   static let pauseBetween: TimeInterval = 0.1
 
+  /// What `/tap-by-id` waits when no bound was sent: for a button, and then
+  /// for anything of the name.
+  public static let unboundedButtonMs: Int = 2000
+  public static let unboundedAnyMs: Int = 3000
+  /// What `/tap` waits when no bound was sent.
+  public static let unboundedTapMs: Int = 3000
+
   /// Look until something is taken or the bound ends it. `name` goes into the
   /// line logged for each look and each wait: when it began, what it took and
-  /// what it saw.
+  /// what it saw. A look XCUITest raised out of is no "not yet": when it would
+  /// have been the last, one more is made, and only one.
   public static func run<Element>(
-    _ name: String, boundMs: Int, method: Method, clock: Clock = .wall,
+    _ name: String, boundMs: Int, method: Method, clock: Clock = .steady(),
     log: (String) -> Void = logToStandardError,
     look: () -> Saw<Element>,
-    wait: (Missing, TimeInterval) -> Bool
+    wait: (Missing, TimeInterval) -> Waited
   ) -> Element? {
     let budget = PollBudget(limit: Double(boundMs) / 1000, start: clock.now())
     var onlyOthersSince: Date?
     var count = 0
+    var raisedAtTheLast = false
     while true {
       let began = clock.now()
       let saw = look()
@@ -90,6 +116,11 @@ public enum TargetLook {
         onlyOthersSince = since
         left = min(left, preferredFor - ended.timeIntervalSince(since))
         missing = .preferred
+      case .raised:
+        if last && raisedAtTheLast { return nil }
+        raisedAtTheLast = last
+        clock.pause(pauseBetween)
+        continue
       case .nothing:
         if last { return nil }
         onlyOthersSince = nil
@@ -101,12 +132,17 @@ public enum TargetLook {
         // what is under a millisecond is the next look's, not a wait's: the
         // shortest `waitForExistence` takes about a second
         let leftMs = Int((left * 1000).rounded())
-        guard leftMs > 0 else { continue }
-        let came = wait(missing, Double(leftMs) / 1000)
+        guard leftMs > 0 else {
+          clock.pause(0.001)
+          continue
+        }
+        let waited = wait(missing, Double(leftMs) / 1000)
         let after = clock.now()
         log(
           "wait \(name) for=\(missing.rawValue) at=\(epochMs(ended)) upToMs=\(leftMs)"
-            + " tookMs=\(ms(ended, after)) came=\(came)")
+            + " tookMs=\(ms(ended, after)) ended=\(waited.rawValue)")
+        // it ends at once when the app is gone
+        if waited != .came && ms(ended, after) < leftMs { clock.pause(pauseBetween) }
       }
     }
   }

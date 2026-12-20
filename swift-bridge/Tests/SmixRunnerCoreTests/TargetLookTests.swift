@@ -13,6 +13,10 @@ final class TargetLookTests: XCTestCase {
     var buttons: [(name: String, from: Double, to: Double)] = []
     var others: [(name: String, from: Double, to: Double)] = []
     var lookTakes: TimeInterval = 0
+    /// the looks, counted from 1, XCUITest raises out of
+    var raises: Set<Int> = []
+    /// every wait ends at once and finds nothing
+    var appIsGone = false
     var lookAt: [TimeInterval] = []
     var waits: [String] = []
     var lines: [String] = []
@@ -26,6 +30,7 @@ final class TargetLookTests: XCTestCase {
       }
       lookAt.append((at * 1000).rounded() / 1000)
       t += lookTakes
+      if raises.contains(lookAt.count) { return .raised }
       if let b = here(buttons, at) { return .preferred(b) }
       if let o = here(others, at) { return .other(o) }
       return .nothing
@@ -35,13 +40,14 @@ final class TargetLookTests: XCTestCase {
       all.first { $0.from <= at + 1e-9 && at < $0.to }?.name
     }
 
-    func wait(_ missing: TargetLook.Missing, _ left: TimeInterval) -> Bool {
+    func wait(_ missing: TargetLook.Missing, _ left: TimeInterval) -> TargetLook.Waited {
       waits.append("\(missing.rawValue) \(Int((left * 1000).rounded()))")
+      if appIsGone { return .no }
       let pool = missing == .preferred ? buttons : buttons + others
       let until = t + left
       let next = pool.filter { $0.to > t && $0.from <= until }.map { max($0.from, t) }.min()
       t = next ?? until
-      return next != nil
+      return next == nil ? .no : .came
     }
 
     func run(_ boundMs: Int, _ method: TargetLook.Method) -> String? {
@@ -92,7 +98,7 @@ final class TargetLookTests: XCTestCase {
           if first { first = false; s.lookAt.append(0); s.t = 4.8; return .nothing }
           return s.look()
         },
-        wait: { _, _ in s.t = 4.9; return false })
+        wait: { _, _ in s.t = 4.9; return .came })
       XCTAssertNil(found, "\(method)")
       XCTAssertEqual(s.lookAt.count, 3, "\(method) \(s.lookAt)")
       XCTAssertEqual(s.lookAt[1], 4.9, "\(method)")
@@ -160,12 +166,55 @@ final class TargetLookTests: XCTestCase {
     XCTAssertEqual(short.waits, ["preferred 300"])
   }
 
+  func test_aLookThatRaisedIsNotTheLastWord() {
+    for method in methods {
+      for bound in [0, 300] {
+        let s = screen(others: [("container", 0, .infinity)])
+        // the one look of a bound of zero, or the first begun after the bound
+        let whole = screen(others: [("container", 0, .infinity)])
+        _ = whole.run(bound, method)
+        s.raises = [whole.lookAt.count]
+        XCTAssertEqual(s.run(bound, method), "container", "\(method) \(bound)")
+        XCTAssertEqual(s.lookAt.count, whole.lookAt.count + 1, "\(method) \(bound)")
+        XCTAssertTrue(s.lines.contains { $0.hasSuffix("saw=raised") }, "\(method) \(bound)")
+      }
+    }
+  }
+
+  func test_looksThatGoOnRaisingEndAfterOneMore() {
+    for method in methods {
+      let s = screen(others: [("container", 0, .infinity)])
+      s.raises = Set(1...900)
+      XCTAssertNil(s.run(0, method), "\(method)")
+      XCTAssertEqual(s.lookAt.count, 2, "\(method)")
+    }
+  }
+
+  func test_aLookThatRaisedInTheMiddleLeavesTheTwoSecondsRunning() {
+    let s = screen(others: [("container", 0, .infinity)])
+    s.raises = [10]
+    XCTAssertEqual(s.run(9000, .again), "container")
+    XCTAssertLessThan(s.lookAt.last!, 2.15)
+
+    let waiting = screen(others: [("container", 0, .infinity)])
+    waiting.raises = [2]
+    XCTAssertEqual(waiting.run(9000, .wait), "container")
+    XCTAssertLessThan(waiting.lookAt.last!, 2.15)
+  }
+
+  func test_aWaitThatEndsAtOnceIsFollowedByThePause() {
+    let s = screen()
+    s.appIsGone = true
+    XCTAssertNil(s.run(1000, .wait))
+    XCTAssertLessThanOrEqual(s.lookAt.count, 12)
+  }
+
   func test_everyLookAndWaitIsLogged() {
     let s = screen(buttons: [("button", 1.5, .infinity)], lookTakes: 0.05)
     XCTAssertEqual(s.run(5000, .wait), "button")
     XCTAssertEqual(s.lines, [
       "look x method=wait boundMs=5000 n=1 at=978307200000 sinceMs=0 tookMs=50 saw=nothing",
-      "wait x for=any at=978307200050 upToMs=4950 tookMs=1450 came=true",
+      "wait x for=any at=978307200050 upToMs=4950 tookMs=1450 ended=came",
       "look x method=wait boundMs=5000 n=2 at=978307201500 sinceMs=1500 tookMs=50 saw=preferred",
     ])
   }

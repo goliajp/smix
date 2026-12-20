@@ -10,6 +10,9 @@ public enum ScrollIntoView {
   // reads on a target that takes all the rounds.
   public static let limitMs: Int? = nil
 
+  /// The longest wait for the glide after the last swipe to end.
+  public static let settleMs: Int = 2000
+
   /// Swipe until `reached` or until the rounds or the time are used up;
   /// whether it was reached. `towards` is the swipe a view needs, nil when the
   /// element is not outside it. The limit is read before each swipe and not
@@ -55,7 +58,7 @@ public final class TapByIdRecord {
   }
 
   /// The looking begins when the record is made.
-  public init(now: @escaping () -> Date = { Date() }) {
+  public init(now: @escaping () -> Date = TargetLook.Clock.steadyNow()) {
     self.now = now
     looked = Span(began: now())
   }
@@ -63,6 +66,8 @@ public final class TapByIdRecord {
   public func lookEnded() { looked.ended = now() }
   public func settleBegan() { settle = Span(began: now()) }
   public func settleEnded() { settle?.ended = now() }
+  /// Whether the settle has had `ScrollIntoView.settleMs`.
+  public var settleSpent: Bool { (settle?.ms(now()) ?? 0) >= ScrollIntoView.settleMs }
 
   func scrollBegan() { scroll = Span(began: now()) }
   func scrollEnded() { scroll?.ended = now() }

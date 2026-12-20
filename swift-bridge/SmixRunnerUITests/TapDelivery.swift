@@ -231,7 +231,7 @@ private func smixBroughtIntoView(
     })
   guard reached else { return nil }
   record.settleBegan()
-  smixSettle(current)
+  smixSettle(current, record)
   record.settleEnded()
   return current
 }
@@ -252,17 +252,16 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
 /// snapshotting, but this uses a responsive snapshot-frame
 /// stability poll instead: snapshot midX every 100ms, declare
 /// settled after 2 consecutive snapshots with |Δ midX| < 0.5
-/// (sub-pixel). 2.0s upper bound — slightly above the 1.2s
+/// (sub-pixel). The upper bound (`ScrollIntoView.settleMs`) is slightly above the 1.2s
 /// observed worst case, to absorb slow scrolls.
 /// Fast scrolls settle in ~300-500ms; we no longer pay the
 /// fixed 1.2s tax on the off-screen path.
 /// iOS scrollView deceleration is monotonic ease-out (no bounce
 /// outside over-scroll edge cases), so 2 stable polls suffice.
-private func smixSettle(_ element: XCUIElement) {
+private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord) {
   var prevX: CGFloat? = nil
   var stableTicks = 0
-  let settleStart = Date()
-  while Date().timeIntervalSince(settleStart) < 2.0 {
+  while !record.settleSpent {
     Thread.sleep(forTimeInterval: 0.1)
     guard let tickSnap = try? element.snapshot() else { break }
     let tickX = tickSnap.frame.origin.x + tickSnap.frame.size.width * 0.5

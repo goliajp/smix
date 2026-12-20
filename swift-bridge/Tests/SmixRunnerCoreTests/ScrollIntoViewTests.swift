@@ -76,6 +76,38 @@ final class ScrollIntoViewTests: XCTestCase {
       .init(ok: false, lookedMs: 400, scroll: .init(rounds: 1, swipes: 1, ms: 700)))
   }
 
+  func test_aSystemClockSetBackDuringTheTapChangesNoLength() {
+    var date = Date(timeIntervalSince1970: 1_000)
+    var uptimeNs: UInt64 = 5_000_000_000
+    let record = TapByIdRecord(
+      now: TargetLook.Clock.steadyNow(date: { date }, uptimeNs: { uptimeNs }))
+    func pass(_ ms: UInt64) {
+      uptimeNs += ms * 1_000_000
+      date.addTimeInterval(-3600)
+    }
+    pass(400)
+    record.lookEnded()
+    record.scrollBegan()
+    pass(700)
+    record.scrollEnded()
+    record.settleBegan()
+    pass(300)
+    record.settleEnded()
+    XCTAssertEqual(
+      record.answer(ok: true),
+      .init(ok: true, lookedMs: 400, scroll: .init(rounds: 0, swipes: 0, ms: 700), settleMs: 300))
+  }
+
+  func test_theSettleIsSpentAtItsLongest() {
+    var t: TimeInterval = 0
+    let record = TapByIdRecord(now: { Date(timeIntervalSinceReferenceDate: t) })
+    record.settleBegan()
+    t = 1.9
+    XCTAssertFalse(record.settleSpent)
+    t = 2
+    XCTAssertTrue(record.settleSpent)
+  }
+
   func test_theSettleIsItsOwnReading() {
     var t: TimeInterval = 0
     let record = TapByIdRecord(now: { Date(timeIntervalSince1970: 1_000 + t) })
