@@ -1,3 +1,5 @@
+use smix_runner_wire::HealthResponse;
+
 /// Bare HTTP GET /health against `localhost:<port>`; true on a 200 line.
 pub fn health_ok(port: u16) -> bool {
     read_health_bytes(port, 64)
@@ -32,6 +34,23 @@ pub fn read_health(port: u16) -> HealthRead {
         }
         Err(why) => HealthRead::Inconclusive(why),
     }
+}
+
+/// The whole of one `GET /health`: `None` when the port gave no 200, and
+/// only `ok` set for a body that is not the extended one.
+pub fn health_detail(port: u16) -> Option<HealthResponse> {
+    let (ok, response) = read_health_bytes(port, 4096).ok()?;
+    if !ok {
+        return None;
+    }
+    let body = response
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map_or(&[][..], |i| &response[i + 4..]);
+    Some(serde_json::from_slice(body).unwrap_or(HealthResponse {
+        ok: true,
+        ..Default::default()
+    }))
 }
 
 /// Read `runnerVersion` from the `GET /health` body. Returns

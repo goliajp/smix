@@ -49,8 +49,9 @@ pub(super) fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
 }
 
 /// A runner that answers `/soft-cycle` restarts inside the process the
-/// ledger already names, which leaves nothing the host can read: the
-/// result says so, with the process it found before and after.
+/// ledger already names. One that does not say when its service started
+/// leaves nothing the host can read: the result says so, with the process
+/// it found before and after.
 #[test]
 fn a_runner_cycled_in_place_cannot_be_told_from_one_that_was_not() {
     let (m, _) = a_workspace("host-cycle");
@@ -85,17 +86,19 @@ fn a_runner_cycled_in_place_cannot_be_told_from_one_that_was_not() {
         json!({ "id": CYCLED, "kind": "simulator" }),
         "{said}"
     );
-    let process = json!({ "pid": launcher.pid, "startedAt": launcher.started_at });
+    let process = json!({
+        "pid": launcher.pid, "startedAt": launcher.started_at, "startedAtMs": null,
+    });
     assert_eq!(said["before"], process, "{said}");
     assert_eq!(
         said["after"],
         json!({
             "port": port, "recorded": true, "answers": true,
-            "pid": launcher.pid, "startedAt": launcher.started_at,
+            "pid": launcher.pid, "startedAt": launcher.started_at, "startedAtMs": null,
         }),
         "{said}"
     );
-    read_back(&said, Err("the same runner process as before the cycle"));
+    read_back(&said, Err("does not say when its service started"));
     std::fs::remove_dir_all(&m).unwrap();
 }
 

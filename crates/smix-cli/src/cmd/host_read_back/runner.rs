@@ -83,18 +83,60 @@ pub(crate) fn serving(
     (Some(after), verified)
 }
 
+/// What a port's `/health` said of when the service behind it started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Start {
+    /// The port gave no 200.
+    Silent,
+    /// A 200 that does not say.
+    Unsaid,
+    /// In milliseconds since the epoch.
+    At(u64),
+}
+
+impl Start {
+    fn read(port: u16) -> Self {
+        match smix_capsule::runner::health_detail(port).map(|health| health.started_at_ms) {
+            None => Self::Silent,
+            Some(None) => Self::Unsaid,
+            Some(Some(ms)) => Self::At(ms),
+        }
+    }
+
+    fn ms(self) -> Option<u64> {
+        match self {
+            Self::Silent | Self::Unsaid => None,
+            Self::At(ms) => Some(ms),
+        }
+    }
+
+    /// Whether another look can still read something else after a cycle of
+    /// the runner that said `before`.
+    fn may_still_change(self, before: Self) -> bool {
+        self == Self::Silent || (self == before && self.ms().is_some())
+    }
+}
+
 /// What the ledger and the port say of a runner that was cycled on
-/// `asked`. `was` is the process its row named before the cycle. A cycle
-/// that started a new process is read from the row naming another one; a
-/// restart inside the same process changes nothing the host can read.
+/// `asked`. `was` is the process its row named before the cycle and
+/// `before` what its port said then. A service that started again says
+/// another start, whether or not its process is the same one; where the
+/// port did not say, only a row naming another process tells a cycle.
 pub(crate) fn cycled(
     asked: u16,
     was: Result<Option<ProcIdentity>, String>,
+    before: Start,
     now: Result<Option<(u16, ProcIdentity)>, String>,
-    answers: impl Fn(u16) -> bool,
+    start: Start,
 ) -> (Option<Object>, Verified) {
     let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);
-    let (after, verified) = serving(asked, now.map(|n| n.map(|(port, _)| port)), answers);
+    let port = now
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map_or(asked, |(port, _)| *port);
+    let recorded = now.map(|n| n.map(|(port, _)| port));
+    let (after, verified) = serving(asked, recorded, |_| start != Start::Silent);
     let after = after.map(|mut after| {
         let (pid, started) = match &process {
             Some(p) => (Some(p.pid), Some(p.started_at.as_str())),
@@ -102,28 +144,40 @@ pub(crate) fn cycled(
         };
         after.insert("pid".into(), pid.into());
         after.insert("startedAt".into(), started.into());
+        after.insert("startedAtMs".into(), start.ms().into());
         after
     });
-    let verified = match (verified.split(), was, process) {
+    let another = |was: &ProcIdentity| {
+        process
+            .as_ref()
+            .is_some_and(|now| was.pid != now.pid || was.started_at != now.started_at)
+    };
+    let verified = match (verified.split(), before, start) {
         (Err(kept), _, _) => kept.into(),
-        (Ok(_), Err(e), _) => Verified::unread(format!(
-            "the ledger could not be read before the cycle, so the runner there now \
-             cannot be told from the one before: {e}"
-        )),
-        (Ok(_), Ok(None), _) | (Ok(_), Ok(Some(_)), None) => Verified::unread(
-            "the ledger recorded no runner process before the cycle to tell the one there now from",
+        (Ok(_), Start::At(was), Start::At(now)) if was == now => Verified::differs(
+            Cause::Host,
+            ReadValue::of(now.into()),
+            format!(
+                "the runner on port {port} answers with the same start ({now}) as before the \
+                 cycle: its service was not restarted"
+            ),
         ),
-        (Ok(_), Ok(Some(was)), Some(now))
-            if was.pid == now.pid && was.started_at == now.started_at =>
-        {
-            Verified::unread(format!(
-                "the ledger names the same runner process as before the cycle (pid {}, started \
-                 {}): the runner was restarted inside it, and neither the ledger nor /health \
-                 carries anything such a restart changes, so it could not be told from no restart",
-                now.pid, now.started_at
-            ))
-        }
-        (Ok(seen), Ok(Some(_)), Some(_)) => seen.into(),
+        (Ok(seen), Start::At(_), Start::At(_)) => seen.into(),
+        (Ok(seen), _, _) => match (was, before, start) {
+            (Ok(Some(was)), _, _) if another(&was) => seen.into(),
+            (Err(e), _, _) => Verified::unread(format!(
+                "the ledger could not be read before the cycle, so the runner there now \
+                 cannot be told from the one before: {e}"
+            )),
+            (Ok(_), Start::Silent, Start::At(_)) => Verified::unread(format!(
+                "/health on port {port} gave no answer before the cycle, so the start the \
+                 runner says now cannot be told from the one it had"
+            )),
+            (Ok(_), _, _) => Verified::unread(format!(
+                "the runner on port {port} does not say when its service started: it is older \
+                 than this smix, so a restart inside the same process cannot be told from none"
+            )),
+        },
     };
     (after, verified)
 }
@@ -235,25 +289,44 @@ pub(crate) fn runner_up(id: &str, port: u16) -> crate::outcome::Outcome {
         .after_read(after.as_ref())
 }
 
+/// Whether no ledger but `id`'s records something running on `port`.
+fn only_one_on(port: u16, id: &str) -> bool {
+    leases().is_ok_and(|leases| {
+        smix_capsule::runner_rows::live_on_port_except(&leases, port, id)
+            .first()
+            .is_none()
+    })
+}
+
 /// The runner `runner cycle` is about to restart on `port`, `id`'s when
-/// one was named: the process its row names, read before the cycle.
+/// one was named: the process its row names and what its port says of its
+/// start, read before the cycle.
 pub(crate) struct Cycle {
     id: Option<String>,
     port: u16,
     was: Result<Option<ProcIdentity>, String>,
+    start: Start,
 }
 
 impl Cycle {
     pub(crate) fn before(id: Option<&str>, port: u16) -> Self {
+        let recorded = row(id, Some(port));
+        // the cycle refuses a port it finds no runner recorded on, or
+        // another device's too, and such a port is sent nothing
+        let start = match &recorded {
+            Ok(Some((id, _, _))) if only_one_on(port, id) => Start::read(port),
+            Ok(Some(_) | None) | Err(_) => Start::Silent,
+        };
         Self {
             id: id.map(str::to_string),
             port,
-            was: row(id, Some(port)).map(|r| r.map(|(_, _, proc)| proc)),
+            was: recorded.map(|r| r.map(|(_, _, proc)| proc)),
+            start,
         }
     }
 
     /// `runner cycle` restarted it.
-    pub(crate) fn done(self) {
+    pub(crate) async fn done(self) {
         let recorded = row(self.id.as_deref(), Some(self.port));
         let on = match (&recorded, &self.id) {
             (_, Some(id)) => device(id),
@@ -261,17 +334,31 @@ impl Cycle {
             (Ok(None) | Err(_), None) => None,
         };
         let before = match &self.was {
-            Ok(Some(was)) => Some(fields!({ "pid": was.pid, "startedAt": was.started_at })),
+            Ok(Some(was)) => Some(fields!({
+                "pid": was.pid, "startedAt": was.started_at, "startedAtMs": self.start.ms(),
+            })),
             Ok(None) | Err(_) => None,
         };
         let now = recorded.map(|r| r.map(|(_, port, proc)| (port, proc)));
-        let (after, verified) = cycled(self.port, self.was, now, smix_capsule::runner::health_ok);
+        let port = now
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .map_or(self.port, |(port, _)| *port);
+        // the service closes its port a moment after it has answered the
+        // cycle, so the first look can still reach the one from before
+        let look = || std::future::ready(Ok::<_, std::convert::Infallible>(Start::read(port)));
+        let Ok(looked) = looked::until(look, |start| !start.may_still_change(self.start)).await;
+        let (after, verified) = cycled(self.port, self.was, self.start, now, looked.read);
         let result = changes::RUNNER_CYCLE.done(on, verified);
         let result = match before {
             Some(before) => result.before(&before),
             None => result,
         };
-        result.after_read(after.as_ref()).print();
+        result
+            .after_read(after.as_ref())
+            .looked(Some(looked.took))
+            .print();
     }
 }
 

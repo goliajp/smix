@@ -43,62 +43,122 @@ fn a_runner_is_up_when_its_row_names_the_port_and_the_port_answers() {
     assert!(why(&verified).contains("not JSON"));
 }
 
+const FIRST: &str = "Thu Aug  6 10:00:00 2026";
+const LATER: &str = "Thu Aug  6 10:05:00 2026";
+
+/// A cycle on 22087 of the process 41 started at [`FIRST`], whose port
+/// said `before`, read as the process `now` and `start`.
+fn a_cycle(before: Start, now: (u32, &str), start: Start) -> (serde_json::Value, Verified) {
+    let was = Ok(Some(process(41, FIRST)));
+    let now = Ok(Some((22087, process(now.0, now.1))));
+    let (after, verified) = cycled(22087, was, before, now, start);
+    (read(after), verified)
+}
+
 #[test]
-fn a_cycle_is_read_back_only_by_a_row_that_names_another_process() {
-    let before = || Ok(Some(process(41, "Thu Aug  6 10:00:00 2026")));
-    let after = |pid, at: &str| Ok(Some((22087, process(pid, at))));
-
-    let (read_after, verified) = cycled(
-        22087,
-        before(),
-        after(57, "Thu Aug  6 10:05:00 2026"),
-        |_| true,
-    );
+fn a_cycle_is_told_by_the_start_the_runner_says_whatever_its_process() {
+    for now in [(41, FIRST), (57, LATER)] {
+        let (after, verified) = a_cycle(Start::At(1000), now, Start::At(2000));
+        assert_eq!(verified, Verified::read_in_a_test(), "{now:?}");
+        assert_eq!(
+            after,
+            json!({
+                "port": 22087, "recorded": true, "answers": true,
+                "pid": now.0, "startedAt": now.1, "startedAtMs": 2000
+            })
+        );
+        let (after, verified) = a_cycle(Start::At(1000), now, Start::At(1000));
+        assert_eq!(after["startedAtMs"], 1000);
+        assert_eq!(
+            verified,
+            Verified::differs(
+                Cause::Host,
+                ReadValue::of(1000.into()),
+                "the runner on port 22087 answers with the same start (1000) as before the \
+                 cycle: its service was not restarted",
+            ),
+            "{now:?}"
+        );
+    }
+    // the ledger is not needed where the runner says its start
+    let now = Ok(Some((22087, process(41, FIRST))));
+    let unread = Err("EIO".into());
+    let (_, verified) = cycled(22087, unread, Start::At(1000), now, Start::At(2000));
     assert_eq!(verified, Verified::read_in_a_test());
-    assert_eq!(
-        read(read_after),
-        json!({
-            "port": 22087, "recorded": true, "answers": true,
-            "pid": 57, "startedAt": "Thu Aug  6 10:05:00 2026"
-        })
-    );
-    // a pid handed out again to a process started later is another process
-    let reused = cycled(
-        22087,
-        before(),
-        after(41, "Thu Aug  6 10:05:00 2026"),
-        |_| true,
-    );
-    assert_eq!(reused.1, Verified::read_in_a_test());
+}
 
-    let same = cycled(
-        22087,
-        before(),
-        after(41, "Thu Aug  6 10:00:00 2026"),
-        |_| true,
-    );
-    let said = why(&same.1);
-    assert!(said.contains("the same runner process"), "{said}");
-    assert!(said.contains("pid 41"), "{said}");
+#[test]
+fn a_runner_that_does_not_say_its_start_leaves_a_cycle_in_its_process_unread() {
+    let older = "the runner on port 22087 does not say when its service started: it is older \
+                 than this smix, so a restart inside the same process cannot be told from none";
+    let silent = "/health on port 22087 gave no answer before the cycle";
+    let cases = [
+        (Start::Unsaid, Start::At(2000), older),
+        (Start::At(1000), Start::Unsaid, older),
+        (Start::Unsaid, Start::Unsaid, older),
+        (Start::Silent, Start::Unsaid, older),
+        (Start::Silent, Start::At(2000), silent),
+    ];
+    for (before, start, want) in cases {
+        let (after, verified) = a_cycle(before, (41, FIRST), start);
+        let at = format!("{before:?} {start:?}: {verified:?}");
+        assert!(matches!(verified, Verified::Unread(_)), "{at}");
+        assert!(why(&verified).starts_with(want), "{at}");
+        assert_eq!(after["answers"], true, "{at}");
+        // a row naming another process tells a cycle without the start; a
+        // pid handed out again to a process started later is another one
+        for now in [(57, LATER), (41, LATER)] {
+            let (_, verified) = a_cycle(before, now, start);
+            assert_eq!(verified, Verified::read_in_a_test(), "{at} {now:?}");
+        }
+    }
+}
 
-    let silent = cycled(
-        22087,
-        before(),
-        after(57, "Thu Aug  6 10:05:00 2026"),
-        |_| false,
-    );
-    assert!(why(&silent.1).contains("nothing answered /health on port 22087"));
+#[test]
+fn a_cycle_after_which_the_ledger_or_the_port_lacks_the_runner_is_not_one() {
+    let (after, verified) = a_cycle(Start::At(1000), (57, LATER), Start::Silent);
+    assert!(why(&verified).contains("nothing answered /health on port 22087"));
+    assert_eq!(after["answers"], false);
+
+    let now = || Ok(Some((22087, process(57, LATER))));
     let unread = cycled(
         22087,
         Err("EIO".into()),
-        after(57, "Thu Aug  6 10:05:00 2026"),
-        |_| true,
+        Start::Unsaid,
+        now(),
+        Start::Unsaid,
     );
     assert!(why(&unread.1).contains("before the cycle"));
     assert!(why(&unread.1).contains("EIO"));
-    let gone = cycled(22087, before(), Ok(None), |_| true);
+
+    let was = Ok(Some(process(41, FIRST)));
+    let gone = cycled(22087, was, Start::At(1000), Ok(None), Start::At(2000));
     assert!(why(&gone.1).contains("records no runner"));
     assert!(read(gone.0)["pid"].is_null());
+}
+
+#[test]
+fn a_cycle_is_looked_at_again_only_while_another_look_can_tell_more() {
+    let again = [
+        (Start::At(1000), Start::At(1000)),
+        (Start::At(1000), Start::Silent),
+        (Start::Unsaid, Start::Silent),
+        (Start::Silent, Start::Silent),
+    ];
+    let settled = [
+        (Start::At(1000), Start::At(2000)),
+        (Start::At(1000), Start::Unsaid),
+        (Start::Unsaid, Start::At(2000)),
+        (Start::Unsaid, Start::Unsaid),
+        (Start::Silent, Start::At(2000)),
+        (Start::Silent, Start::Unsaid),
+    ];
+    for (before, start) in again {
+        assert!(start.may_still_change(before), "{before:?} {start:?}");
+    }
+    for (before, start) in settled {
+        assert!(!start.may_still_change(before), "{before:?} {start:?}");
+    }
 }
 
 #[test]

@@ -154,7 +154,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 None => smix_capsule::runner::cycle(&root, port, runner_project.as_deref()),
             }
             .map_err(whose_ios::not_cycled)?;
-            cycle.done();
+            cycle.done().await;
         }
         RunnerAction::Supervise {
             device,

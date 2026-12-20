@@ -140,7 +140,8 @@ pub(super) fn looks_again(said: &serde_json::Value) -> bool {
         Some("emulator" | "physical-android")
     );
     match said["verb"].as_str().unwrap_or_default() {
-        "sim terminate"
+        "runner cycle"
+        | "sim terminate"
         | "sim launch"
         | "sim locale"
         | "sim accessibility"
