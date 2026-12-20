@@ -198,6 +198,21 @@ fn row_4_another_user_or_an_unread_one_is_unread() {
     assert!(why.contains("names no user"), "{why}");
 }
 
+/// Users are compared only for a named activity: a launch whose user was
+/// not read still reports the null it read.
+#[test]
+fn row_4_an_unread_user_does_not_hide_no_activity_resumed() {
+    let not_read = Asked {
+        front: APP,
+        user: None,
+    };
+    let none = with_resumed("  ResumedActivity: null");
+    let Judged::NoneResumed { read } = judge(&look(none, WindowList::NoRunner), &not_read) else {
+        panic!("expected none resumed");
+    };
+    assert_eq!(read.json(), &json!({ "resumed": null }));
+}
+
 #[test]
 fn row_5_the_app_resumed_with_its_window_readable_is_in_front() {
     assert_eq!(
