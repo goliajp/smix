@@ -15,6 +15,7 @@ final class LookBoundRouteTests: XCTestCase {
       XCTAssertNil(try decode(""))
       XCTAssertEqual(try decode(#","lookBoundMs":0"#), 0)
       XCTAssertEqual(try decode(#","lookBoundMs":700"#), 700)
+      XCTAssertEqual(try decode(#","lookBoundMs":2147483647"#), 2_147_483_647)
     }
   }
 
@@ -40,7 +41,7 @@ final class LookBoundRouteTests: XCTestCase {
   func test_whatIsNotAWholeNumberIsRefusedAndReachesNoHandler() async throws {
     let bounds = Bounds()
     try await serving(bounds) { port in
-      for bad in ["-1", "true", "0.5", #""700""#, "1e300"] {
+      for bad in ["-1", "true", "0.5", #""700""#, "1e300", "null", "2147483648"] {
         for (path, named) in [("/tap-by-id", #""id":"x""#), ("/tap", #""selector":{"text":"x"}"#)] {
           let (status, body) = try await self.post(port, path, #"{\#(named),"lookBoundMs":\#(bad)}"#)
           XCTAssertEqual(status, 400, "\(path) \(bad)")

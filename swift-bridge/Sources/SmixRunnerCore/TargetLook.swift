@@ -116,19 +116,20 @@ public enum TargetLook {
     all.count <= 1 ? all.first : all.first(where: reaches) ?? all.first
   }
 
-  /// `lookBoundMs`: a whole number of milliseconds, 0 or more; nil when absent.
+  /// `lookBoundMs`: a whole number of milliseconds the host can send; nil when
+  /// absent, and only then: a null is refused, as the Android runner does.
   static func bound(_ root: [String: Any]) throws -> Int? {
     switch root["lookBoundMs"] {
-    case nil, is NSNull: return nil
+    case nil: return nil
     case let v as NSNumber where CFGetTypeID(v) != CFBooleanGetTypeID():
-      if let whole = Int(exactly: v.doubleValue), whole >= 0 { return whole }
+      if let whole = Int32(exactly: v.doubleValue), whole >= 0 { return Int(whole) }
       throw NotABound()
     default: throw NotABound()
     }
   }
 
   struct NotABound: Error {
-    let reason = "lookBoundMs not a whole number of milliseconds, 0 or more"
+    let reason = "lookBoundMs not a whole number of milliseconds from 0 to \(Int32.max)"
   }
 
   public static func logToStandardError(_ line: String) {

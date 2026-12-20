@@ -20,6 +20,10 @@ final class TargetLookTests: XCTestCase {
     /// A look sees the screen as it is when the look begins.
     func look() -> TargetLook.Saw<String> {
       let at = t
+      if lookAt.count == 1_000 {
+        XCTFail("a thousand looks and none was the last")
+        return .preferred("stuck")
+      }
       lookAt.append((at * 1000).rounded() / 1000)
       t += lookTakes
       if let b = here(buttons, at) { return .preferred(b) }
