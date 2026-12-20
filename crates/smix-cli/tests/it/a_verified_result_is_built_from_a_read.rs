@@ -20,8 +20,10 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// Places outside it that build a verified result from what they read.
 /// The one in `emulator_away.rs` is the shutdown that ends an emulator by
 /// its process: it is handed adb's list, read after the process table said
-/// the process is gone.
-const CALLS: usize = 66;
+/// the process is gone. The one in `lease_cmd/read_back.rs` for a ledger
+/// that is free or adoptable is handed the judgement of the facts read
+/// from the ledger after the reconcile.
+const CALLS: usize = 67;
 
 /// The three lock checks and one orientation check, the scope lease and
 /// runner checks, the runner test, and both arms of the split-result test
