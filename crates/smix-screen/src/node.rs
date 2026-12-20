@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 /// A rectangle in the tree's own units (origin top-left, +x right, +y
 /// down): logical points on iOS, where XCUITest reports points, and
 /// physical pixels on Android, where accessibility does. A driver's
-/// `pixels_per_point` says which; `rect_in_points` converts.
+/// `pixels_per_point` says which; `rect_in_points` converts. All fields
+/// `f64` because the runners emit fractional values.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     /// Top-left x coordinate.
@@ -188,8 +189,9 @@ pub fn role_from_raw_type(raw_type: &str) -> Option<Role> {
 /// currently `None`. Host-set roles (test fixtures, recorder output) are
 /// left untouched.
 ///
-/// Call once on the root after a wire deserialize, so `Selector::Role`
-/// works where the wire carries only `rawType`.
+/// Call once on the root after a wire deserialize (runner /tree response,
+/// recorder snapshot replay, ...) to make `Selector::Role` work against
+/// real-sim payloads where the wire only carries `rawType`.
 ///
 /// iOS `UITabBar` items are `button`s nested inside a `tabBar` subtree
 /// — there is NO distinct tab `XCUIElement.ElementType` (the swift
@@ -233,8 +235,11 @@ fn default_element_type_raw() -> u64 {
 /// mapping (None when XCUIElement type doesn't map to a known [`Role`]).
 ///
 /// Each optional string field maps to a single Apple a11y attribute, in
-/// the order the standard iOS a11y drivers scan them; a leaf may omit
-/// `children`.
+/// the order the standard iOS a11y drivers scan them.
+///
+/// `#[serde(default)]` on the recursive `children: Vec<A11yNode>` allows
+/// terminal nodes in JSON to omit the field entirely (`/tree` route emits
+/// `"children":[]` consistently but we accept both for forward-compat).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct A11yNode {
@@ -330,9 +335,12 @@ pub struct A11yNode {
     /// them is the app's fault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_windows: Option<u32>,
-    /// On a tree's root: how many of the unreadable windows are application
-    /// windows, the only kind that can hold the app's elements. `None` from
-    /// a runner that does not say.
+    /// On a tree's root: how many of the unreadable windows are an app's.
+    ///
+    /// Only an application window can hold the app's elements, so only
+    /// one of those leaves "is it absent" unanswered. `None` from a runner
+    /// that does not say, which leaves every unreadable window possibly
+    /// the app's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_application_windows: Option<u32>,
     /// Child nodes in stable DFS pre-order.

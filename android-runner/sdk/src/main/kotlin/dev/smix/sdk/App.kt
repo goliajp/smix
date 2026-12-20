@@ -34,8 +34,9 @@ private typealias Pick = (treeJson: String, selectorJson: String) -> String?
  * A handle to a running app on the emulator. All methods are suspend
  * to interop with Kotlin coroutines.
  *
- * Constructed via [Smix.launchApp]. Holds a [Driver] (tree, sessions) and
- * a [Session] (acting on the app), both speaking to the runner over FFI.
+ * Constructed via [Smix.launchApp]. Holds a [Driver] (accessibility
+ * tree, session listing) and a [Session] (acting on the target app),
+ * both speaking to the smix runner over the FFI boundary.
  */
 class App internal constructor(
     val bundleId: String,

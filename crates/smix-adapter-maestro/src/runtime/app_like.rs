@@ -6,8 +6,9 @@ use smix_driver::absence::{Gone, Look};
 /// What typing into a field read back, or the failure it is.
 pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
 
-/// Subset of [`smix_sdk::App`] needed by [`Adapter::run`]: the real `App`
-/// forwards 1:1, tests stand in recorders.
+/// Subset of [`smix_sdk::App`] needed by [`Adapter::run`]. The blanket
+/// impl below forwards 1:1 to the real `App`; mock impls in tests
+/// substitute capturing recorders for unit isolation.
 #[async_trait]
 pub trait AppLike: Send + Sync {
     /// The platform of the device being driven — what `when.platform`
@@ -21,16 +22,22 @@ pub trait AppLike: Send + Sync {
     /// Tap an element matched by selector, looking for it for `look_for`
     /// first. Mirrors [`App::tap`].
     async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure>;
-    /// Mirrors [`App::tap_xcui`]: `tapOn` by an id on the SwiftUI modal
-    /// dismiss list (`is_swiftui_modal_dismiss_id`).
+    /// Route tap via SDK [`App::tap_xcui`] (swift `/tap-by-id` →
+    /// XCUIElement-anchored coord.tap). `Step::TapOn` calls this when
+    /// the selector is `Selector::Id` and the id matches the SwiftUI
+    /// modal dismiss whitelist (see `is_swiftui_modal_dismiss_id`),
+    /// keeping capability parity with the SDK self-path.
     async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure>;
-    /// Mirrors [`App::tap_with_mode`], for `tapOn: { dispatch: daemonProxy }`.
+    /// Tap with an explicit [`smix_sdk::TapMode`]. Mirrors
+    /// [`App::tap_with_mode`]. Used by `tapOn: { dispatch: daemonProxy }`
+    /// (XCTRunnerDaemonSession synthesize for stubborn RN Pressables).
     async fn tap_with_mode(
         &self,
         selector: &Selector,
         mode: smix_sdk::TapMode,
     ) -> Result<(), ExpectationFailure>;
-    /// Mirrors [`App::clear_user_defaults`].
+    /// Delete keys from the target app's persisted
+    /// user-defaults store. Mirrors [`App::clear_user_defaults`].
     async fn clear_user_defaults(
         &self,
         bundle_id: &str,
@@ -38,7 +45,9 @@ pub trait AppLike: Send + Sync {
     ) -> Result<(), ExpectationFailure>;
     /// Tap at normalized coordinates. Mirrors [`App::tap_at_coord`].
     async fn tap_at_coord(&self, nx: f64, ny: f64) -> Result<ScreenAtTouch, ExpectationFailure>;
-    /// Mirrors [`App::find_by_text_ocr`]: the text's normalized box, or `None`.
+    /// Apple Vision OCR find. Mirrors [`App::find_by_text_ocr`].
+    /// Returns the matching text observation's bounding box (UIKit
+    /// normalized) or `None`.
     async fn find_by_text_ocr(
         &self,
         text: &str,
@@ -105,11 +114,13 @@ pub trait AppLike: Send + Sync {
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Boolean visibility probe. Mirrors [`App::find`].
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure>;
-    /// Mirrors [`App::look`]; the default takes a [`Self::find`] miss as read.
+    /// One look that says whether the screen it read held the app. Mirrors
+    /// [`App::look`]; the default is a [`Self::find`] whose miss is read.
     async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
         self.find(selector).await.map(Look::from_found)
     }
-    /// Mirrors [`App::absent`]; the default waits on [`Self::look`].
+    /// Wait until `selector` is not on a screen that was read. Mirrors
+    /// [`App::absent`]; the default waits on [`Self::look`].
     async fn absent(
         &self,
         selector: &Selector,
@@ -121,8 +132,12 @@ pub trait AppLike: Send + Sync {
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
     /// Mirrors [`App::terminate`]: `Ok(Some(note))` is a stop not read back.
     async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure>;
-    /// Mirrors [`App::launch_fresh`](smix_sdk::App::launch_fresh): the
-    /// planner's warnings; `launch_arguments` is the process's argv.
+    /// Atomic fresh launch with state/keychain wipe. Mirrors
+    /// [`App::launch_fresh`](smix_sdk::App::launch_fresh). Returns the
+    /// warnings the planner emitted (e.g. graceful fallback when
+    /// `app_path` is `None` but `clear_state=true`).
+    /// `launch_arguments` is process-level argv; an empty `&[]` means
+    /// no arguments are passed.
     async fn launch_fresh(
         &self,
         bundle_id: &str,
@@ -160,7 +175,9 @@ pub trait AppLike: Send + Sync {
         popup_id: &str,
         button_id: &str,
     ) -> Result<bool, ExpectationFailure>;
-    /// Mirrors [`App::foreground`], for `launchApp` with `stopApp: false`.
+    /// Bring an already-installed bundle to foreground without
+    /// restart. Mirrors [`App::foreground`]. Used by `Step::LaunchApp`
+    /// `stopApp=false` arm.
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
     /// Typed `launchApp` dispatch entry for the sub-parameter set. Mirrors
     /// [`App::launch_app_with_options`].

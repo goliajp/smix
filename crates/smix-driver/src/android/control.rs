@@ -54,7 +54,8 @@ impl Driver for AndroidDriver {
         Ok(resolve_selector(&tree, selector).is_some())
     }
 
-    /// One `/tree`, as `find`; the reading is asked only when nothing resolved.
+    /// One `/tree`, as `find`; the reading is asked only when nothing
+    /// resolved, so a look that finds its target costs what `find` does.
     async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
         let tree = self.tree(None).await?;
         if resolve_selector(&tree, selector).is_some() {
@@ -155,10 +156,13 @@ impl Driver for AndroidDriver {
         self.tap_inner(selector, include, look_for).await
     }
 
-    /// Found once, as a tap is, then touched `times` times in one request,
-    /// `interval_ms` apart: a resolve per touch let the gaps run past what
-    /// "ten taps, each within 1.5 s" allows. Only the first touch is
-    /// judged as a tap is; after it the screen may change.
+    /// Found once — read and held still, as a tap is — then touched
+    /// `times` times in one request, `interval_ms` apart. One resolve per
+    /// touch, the default, read the screen and waited for the target to
+    /// hold still before every one, and the gaps ran past what a gesture
+    /// gated on "ten taps, each within 1.5 s" allows. What the first touch
+    /// is delivered to is judged as a tap is; after it the screen may
+    /// change, so the later ones are not.
     async fn tap_burst(
         &self,
         selector: &Selector,
@@ -326,10 +330,14 @@ impl Driver for AndroidDriver {
             .map(|_| ())
     }
 
-    /// `true`: there is no stale frame here. UiAutomator's bounds are live
-    /// and clipped, and the probe's tree is read when asked; its layout
-    /// boxes (a row below the edge carries its full box) are what the
-    /// scroll's visible-share rule reads.
+    /// `true`: there is no stale frame here to check.
+    ///
+    /// UiAutomator's bounds are the node's live, clipped on-screen
+    /// rectangle, and the probe's semantics tree is read from the app at
+    /// the moment it is asked. The probe reports layout rather than what
+    /// is visible — a row below the screen edge carries its full box —
+    /// and that is what the scroll's visible-share rule reads, so it
+    /// needs no live query to be told.
     async fn confirm_on_screen(&self, _matched: &[&A11yNode]) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
@@ -425,8 +433,11 @@ impl Driver for AndroidDriver {
     }
 
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
-        // through the runner, which reaches the app's shim on :28081: the
-        // emulator's loopback is not the host's
+        // The Kotlin runner's /webview-eval proxies to the app's shim on
+        // :28081 — the emulator's loopback is not the host's, so the
+        // direct-bridge method (which dials 127.0.0.1:28080 on the HOST)
+        // could never reach an Android app. This comment used to claim
+        // the proxy while the code dialed the host port.
         self.told(
             "webview_eval",
             self.runner.webview_eval_via_runner(js).await,
