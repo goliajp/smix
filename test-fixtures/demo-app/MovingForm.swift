@@ -74,7 +74,12 @@ final class AboveKeyboardScrollView: UIScrollView {
     let covered = max(0, frame.maxY - around.convert(end, from: nil).minY)
     contentInset.bottom = covered
     guard covered > 0, let focused = firstFocused else { return }
-    scrollRectToVisible(focused.convert(focused.bounds, to: self).insetBy(dx: 0, dy: -8), animated: true)
+    // scrollRectToVisible measures against the whole bounds, so a field under the keyboard counts as visible and
+    // nothing moves; the offset is set from the part the keyboard leaves, at once, so the move is over before typing
+    let rect = focused.convert(focused.bounds, to: self).insetBy(dx: 0, dy: -8)
+    let shown = bounds.height - covered
+    guard rect.maxY > contentOffset.y + shown else { return }
+    setContentOffset(CGPoint(x: contentOffset.x, y: rect.maxY - shown), animated: false)
   }
 }
 
