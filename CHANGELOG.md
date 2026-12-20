@@ -1147,9 +1147,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
-- `sim accessibility` with nothing to change: a disagreement between the
-  setting and what an app is told now fails with cause `device`, a runner
-  error with the transport's cause; both were `smix`.
 - **A fill fails when the field settles on other text.** In 26 a fill
   could succeed without its final text having been read. In 27, on both
   platforms, a fill fails when two reads in a row agree on other text.
@@ -2233,6 +2230,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix sim accessibility --device <d>` fails with `cause: device`, not
   `smix`, when a setting and what an app reads of it disagree.** Both are
   readings of the device. A runner whose read failed keeps its own cause.
+  When a disagreement and a failed runner read come together, the
+  disagreement decides: `device`, where it was the runner's `host`. The
+  failure lists every row in `misses`, and the sentence gives both values:
+  "the system setting reads <a>; an app is told <b>".
 - **A value sent with `--host` or `run --nodes` is in no process list.**
   `--host` wrote the value of every variable it sends (`--text-env`,
   `--reads-env`, a bare `--env NAME` or `--child-env NAME`, and the
