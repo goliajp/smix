@@ -26,9 +26,12 @@ pub async fn cmd_wait_for(
     let began = std::time::Instant::now();
     let waited = move || began.elapsed().as_millis() as u64;
     // the wait ended as asked: the element is there, or with --absent gone
-    let ended = || {
+    // an absence adds how it was read: `applicationWindows` and `unreadLooks`
+    let ended = |read: &[(&str, serde_json::Value)]| {
         if crate::outcome::json() {
-            crate::outcome::print_read(true, &wait_fields(!absent, waited()));
+            let mut fields = wait_fields(!absent, waited());
+            fields.extend(read.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
+            crate::outcome::print_read(true, &fields);
         }
     };
     // the budget ran out with the element still gone, or with --absent
@@ -47,14 +50,9 @@ pub async fn cmd_wait_for(
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
             if seen != absent {
-                if absent && crate::outcome::json() {
-                    let mut read = wait_fields(false, waited());
-                    // pixels are a reading, of no window
-                    read.insert("applicationWindows".into(), serde_json::Value::Null);
-                    crate::outcome::print_read(true, &read);
-                } else {
-                    ended();
-                }
+                // pixels are a reading, of no window
+                let windows = [("applicationWindows", serde_json::Value::Null)];
+                ended(if absent { &windows } else { &[] });
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
@@ -67,12 +65,10 @@ pub async fn cmd_wait_for(
     if absent {
         return match smix_driver::absence::wait(d.as_ref(), &selector, timeout).await {
             Ok(gone) => {
-                if crate::outcome::json() {
-                    let mut read = wait_fields(false, waited());
-                    read.insert("applicationWindows".into(), gone.application_windows.into());
-                    read.insert("unreadLooks".into(), gone.unread_looks.into());
-                    crate::outcome::print_read(true, &read);
-                }
+                ended(&[
+                    ("applicationWindows", gone.application_windows.into()),
+                    ("unreadLooks", gone.unread_looks.into()),
+                ]);
                 println!("gone {selector_str}");
                 Ok(())
             }
@@ -80,22 +76,16 @@ pub async fn cmd_wait_for(
             // said as itself, never as a timeout that found it
             Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => Err(ActError::prompt(e)),
             Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
-            Err(e) => {
-                let mut err = timed_out(selector_str);
-                if let ActError::Timeout { read, .. } = &mut err {
-                    read.insert("unreadLooks".into(), e.unread_looks.unwrap_or(0).into());
-                }
-                Err(err)
-            }
+            Err(_) => Err(timed_out(selector_str)),
         };
     }
-    // A timeout is reported the same way for either wait: the screen did
-    // not reach the state the caller asked for within the budget.
+    // a timeout is reported as for --absent: the screen did not reach the
+    // state the caller asked for within the budget
     let outcome = d.wait_for(&selector, timeout, None).await.map(|_| ());
     match outcome {
         Ok(()) => {
-            ended();
-            println!("{} {selector_str}", if absent { "gone" } else { "visible" });
+            ended(&[]);
+            println!("visible {selector_str}");
             Ok(())
         }
         // the wait ended on a look that could not be made, not on the screen

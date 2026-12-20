@@ -116,6 +116,7 @@ mod a_simulator_whose_registry_tore_between_two_flows;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 mod a_stand_in_leaves_with_its_test;
 mod an_absence_is_judged_on_a_read_screen;
+mod an_absence_right_after_a_find_is_not_judged;
 mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
 mod a_drag_looks_for_both_ends_within_one_bound;
