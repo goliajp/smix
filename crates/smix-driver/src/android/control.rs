@@ -54,6 +54,19 @@ impl Driver for AndroidDriver {
         Ok(resolve_selector(&tree, selector).is_some())
     }
 
+    /// One `/tree`, as `find`; the reading is asked only when nothing
+    /// resolved, so a look that finds its target costs what `find` does.
+    async fn look(
+        &self,
+        selector: &Selector,
+    ) -> Result<crate::absence::Look, ExpectationFailure> {
+        let tree = self.tree(None).await?;
+        if resolve_selector(&tree, selector).is_some() {
+            return Ok(crate::absence::Look::Seen);
+        }
+        Ok(crate::absence::Look::missing_from(&tree))
+    }
+
     async fn find_one(
         &self,
         selector: &Selector,

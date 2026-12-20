@@ -43,6 +43,9 @@ const ROSTER: &[&str] = &[
     "long_press",
     "long_press_at_norm_coord",
     "long_press_for",
+    // one look for a target that says whether the screen it read held the app,
+    // so an absence is judged only on a screen that was read
+    "look",
     // Mouse events, not touches (v20.0-C3): a desktop window's hover and
     // menus. Defaulted to a refusal, so a driver without a pointer says so.
     "mouse",

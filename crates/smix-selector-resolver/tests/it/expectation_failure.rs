@@ -384,6 +384,39 @@ fn a_failure_names_the_windows_and_how_many_elements_the_list_is_out_of() {
     );
 }
 
+/// A screen whose windows are all the system's says so: an element missing
+/// from it may be in an app window the reader did not have.
+#[test]
+fn a_screen_with_no_application_window_says_so() {
+    let mut facts = facts_like_a_consumers_android_failure();
+    facts.windows.retain(|w| w.kind != smix_screen::WindowKind::Application);
+    facts.unreadable = 0;
+    facts.application_windows = Some(0);
+    assert_eq!(facts.windows.len(), 2);
+    let f = ExpectationFailure::new(
+        FailureInit {
+            code: Some(FailureCode::ScreenNotRead),
+            message: "x".into(),
+            ..FailureInit::caused_by(FailureCode::ScreenNotRead.usual_cause())
+        }
+        .with_screen(facts),
+    );
+    let p = f.to_prompt();
+    assert!(
+        p.contains("  on screen: com.android.systemui (system) ×2 · no application window\n"),
+        "{p}"
+    );
+    let with_app = ExpectationFailure::new(
+        FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "x".into(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        }
+        .with_screen(facts_like_a_consumers_android_failure()),
+    );
+    assert!(!with_app.to_prompt().contains("no application window"));
+}
+
 #[test]
 fn the_screen_travels_in_the_json_and_stays_out_when_there_is_none() {
     let with = ExpectationFailure::new(

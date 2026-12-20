@@ -16,7 +16,6 @@ use smix_selector_resolver::failure::ExpectationFailure;
 use crate::Orientation;
 
 mod crown_turn;
-mod not_visible;
 mod platform;
 mod unsupported;
 pub use crown_turn::crown_turn_check;
@@ -156,23 +155,21 @@ pub trait Driver: Send + Sync {
         include: Option<IncludeScope>,
     ) -> Result<A11yNode, ExpectationFailure>;
 
-    /// Wait until the selector resolves to nothing.
-    ///
-    /// A default method rather than a required one: it is the same poll
-    /// over `find` on either platform, and this capability already
-    /// existed twice — once in the SDK's `App::wait_for_not_visible` and
-    /// nowhere else, so the CLI had presence and not absence. A third
-    /// copy in `act.rs` was the alternative.
-    ///
-    /// `find` and not `find_one`: the on-screen sense of visible is what
-    /// `wait_for`'s mirror has to use, or "gone" would mean "scrolled
-    /// out of view but still in the tree" on one side and not the other.
+    /// Look for `selector` once: seen, not on a screen that was read, or
+    /// not found on a screen that did not hold the app. Default: a `find`,
+    /// whose miss is taken as read.
+    async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
+        self.find(selector, None).await.map(crate::absence::Look::from_found)
+    }
+
+    /// Wait until the selector is not on a screen that was read
+    /// ([`crate::absence::wait`]).
     async fn wait_for_not_visible(
         &self,
         selector: &Selector,
         timeout: Duration,
     ) -> Result<(), ExpectationFailure> {
-        not_visible::wait(self, selector, timeout).await
+        crate::absence::wait(self, selector, timeout).await.map(drop)
     }
 
     // === Act (17) ============================================================

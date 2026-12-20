@@ -118,6 +118,7 @@ pub use smix_selector::match_text_compiled as _match_text_compiled_reexport;
 
 // Cross-platform Driver trait + Android-ready architecture
 
+pub mod absence;
 mod aim;
 pub mod anchored;
 mod android;

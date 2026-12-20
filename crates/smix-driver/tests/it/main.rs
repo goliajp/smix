@@ -52,6 +52,7 @@ mod ios_gestures_land;
 mod latin_script;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
+mod absence_is_judged_on_a_read_screen;
 mod press_frame_placement;
 mod refuses_when_spaces_disagree;
 mod shared_name_runner;
