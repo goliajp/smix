@@ -124,7 +124,7 @@ PLACES = [
      "a test: how long a runner that never answers keeps the connection open (first of two)"),
     ("crates/smix-runner-client/src/unanswered.rs", "std::thread::sleep(Duration::from_secs(5));",
      "a test: how long a runner that never answers keeps the connection open (second of two)"),
-    ("crates/smix-capsule/src/android_app_window/tests.rs", "let long = Duration::from_secs(5);",
+    ("crates/smix-capsule/src/android_app_window/tests.rs", "const LONG: Duration = Duration::from_secs(5);",
      "a test: the app window wait's bound in its own cases"),
     ("crates/smix-cli/src/capsule/capture_http.rs", "Duration::from_secs(5),",
      "how long a TCP connect to the capture server may take"),

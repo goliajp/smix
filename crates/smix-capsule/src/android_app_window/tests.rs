@@ -3,6 +3,8 @@ use crate::android_bring_back::Paused;
 use crate::android_foreground::Window;
 
 const APP: &str = "dev.smix.fixture";
+/// Longer than any wait these tests drive, so another app resumed never ends one.
+const LONG: Duration = Duration::from_secs(5);
 
 fn window(package: &str, kind: u64, focused: bool) -> Window {
     Window {
@@ -106,7 +108,7 @@ fn an_app_never_listed_is_said_with_the_windows_that_were_once_the_limit_ran_out
 #[test]
 fn another_app_resumed_when_the_time_is_up_is_named() {
     let clock = Paused::at(Instant::now());
-    let long = Duration::from_secs(5);
+    let long = LONG;
     let two_looks = |read: fn() -> Screen| {
         await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
             Ok(look(read()))
@@ -209,7 +211,7 @@ fn system_ui_holding_focus_is_reported_at_the_deadline() {
 #[test]
 fn a_screen_read_two_ways_at_the_last_two_looks_is_not_judged() {
     let clock = Paused::at(Instant::now());
-    let long = Duration::from_secs(5);
+    let long = LONG;
     let mut reads = 0;
     let not = await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
         reads += 1;
@@ -239,7 +241,7 @@ fn a_screen_read_two_ways_at_the_last_two_looks_is_not_judged() {
 #[test]
 fn a_dump_that_cannot_be_read_at_the_last_look_is_not_an_app_behind_another() {
     let clock = Paused::at(Instant::now());
-    let long = Duration::from_secs(5);
+    let long = LONG;
     let ended = |first: Resumed, then: Resumed| {
         let mut first = Some(first);
         await_with(&clock, APP, LOOK_AGAIN, LOOK_AGAIN, long, || {
