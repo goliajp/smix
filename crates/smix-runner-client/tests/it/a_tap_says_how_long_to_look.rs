@@ -131,3 +131,24 @@ async fn a_bound_the_runner_would_cut_off_is_refused_unsent() {
     }
     assert_eq!(sent(&asked), [], "a request was sent");
 }
+
+#[tokio::test]
+async fn no_bound_past_what_the_android_runner_reads_is_sent() {
+    // it reads `lookBoundMs` as a 32-bit integer
+    let (client, asked) = answering("/tap-by-id", r#"{"ok":true}"#);
+    let past = Duration::from_millis(u64::from(i32::MAX.unsigned_abs()) + 1);
+    for bound in [past, Duration::MAX] {
+        let by_id = client.tap_by_id_within("x", bound).await.map(|_| ());
+        let by_selector = client
+            .tap_within(&ok(), TapMode::Resolve, None, bound)
+            .await
+            .map(|_| ());
+        for answer in [by_id, by_selector] {
+            assert!(
+                matches!(answer, Err(RunnerTransportError::OutlastsTheRunner { .. })),
+                "{bound:?}: {answer:?}"
+            );
+        }
+    }
+    assert_eq!(sent(&asked), [], "a request was sent");
+}

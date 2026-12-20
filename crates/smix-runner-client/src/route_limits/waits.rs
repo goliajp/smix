@@ -32,8 +32,10 @@ pub(super) fn longest_with(r: &Route, from_request: Duration, activates: bool) -
         Longest::Ms(n) => Duration::from_millis(n),
         Longest::FromRequest => from_request,
     };
-    let ios = r.ios.map(|l| own(l) + ios_extra(r, activates));
-    let android = r.android.map(|l| own(l) + android_extra(r));
+    let ios = r
+        .ios
+        .map(|l| own(l).saturating_add(ios_extra(r, activates)));
+    let android = r.android.map(|l| own(l).saturating_add(android_extra(r)));
     ios.into_iter().chain(android).max()
 }
 
