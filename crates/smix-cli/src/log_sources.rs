@@ -105,6 +105,36 @@ pub(crate) fn is_own_input(url: &str) -> bool {
     url == "-" || url.starts_with("stdin://")
 }
 
+/// Why `smix run --host … --metro-log-url -` cannot read this command's
+/// input over there. What is sent there arrives as a pipe whatever it is
+/// here: a file's old lines would count as this run's, and the lines added
+/// to it later would never be sent.
+pub(crate) fn not_a_pipe_for_another_machine(cmd: &crate::Cmd) -> Option<&'static str> {
+    use std::io::IsTerminal;
+    use std::os::fd::AsFd;
+    let crate::Cmd::Run(run) = cmd else {
+        return None;
+    };
+    if !run.metro_log_url.as_deref().is_some_and(is_own_input) {
+        return None;
+    }
+    let input = std::io::stdin();
+    if input.is_terminal() {
+        return Some(
+            "--metro-log-url -: standard input is a terminal with nothing piped in; pipe the \
+             log into this command",
+        );
+    }
+    let copy = input.as_fd().try_clone_to_owned().map(std::fs::File::from);
+    copy.and_then(|f| f.metadata())
+        .is_ok_and(|found| found.is_file())
+        .then_some(
+            "--metro-log-url -: standard input is a regular file, which a run on this machine \
+             reads from its end as it grows, and another machine would be sent from its start; \
+             pipe the new lines in (`tail -n 0 -F <file> | smix run …`)",
+        )
+}
+
 /// `--metro-log-url file://<path>` naming what is there and is not a
 /// regular file, refused as `--log-file` is: a fifo nobody writes to held
 /// the run open after it had answered. `-` and `stdin://` read this

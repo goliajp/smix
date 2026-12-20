@@ -192,7 +192,7 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         // the one way it fails: this machine's adb does not start
         .map_err(CliError::host)?
         .into();
-    cmd.kill_on_drop(true);
+    cmd.kill_on_drop(true).stdin(std::process::Stdio::null());
     if crate::outcome::json() || !args.follow {
         cmd.stdout(std::process::Stdio::piped());
     }

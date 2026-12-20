@@ -304,6 +304,52 @@ fn a_device_command_leaves_the_caller_s_input_alone() {
     assert_eq!(read, "", "adb read the caller's input");
 }
 
+/// The same of simctl, which one command starts in several ways.
+#[test]
+fn a_simulator_command_leaves_the_caller_s_input_alone() {
+    let s = stage("input-left-alone-ios");
+    let lines = [
+        &["sim", "boot", "--device", SIMULATOR][..],
+        &["sim", "openurl", "--device", SIMULATOR, "x://y"],
+    ];
+    for line in lines {
+        let mut run = s
+            .host
+            .command(line)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("smix starts");
+        let mut pipe = run.stdin.take().expect("the pipe");
+        pipe.write_all(b"the next device\n").expect("write");
+        drop(pipe);
+        let out = ended(run);
+        let read = std::fs::read_to_string(s.host.at("swallowed")).unwrap_or_else(|e| {
+            panic!("{line:?}: simctl was not asked ({e}): {}", text(&out));
+        });
+        assert_eq!(read, "", "{line:?}: simctl read the caller's input");
+    }
+}
+
+/// A file's old lines would be this run's once they came out of a pipe.
+#[test]
+fn a_regular_file_is_refused_for_a_run_on_another_machine() {
+    let s = stage("file-over-host");
+    let flow = s.flow("app ready");
+    let log = s.host.at("metro.log");
+    std::fs::write(&log, "app ready\n").expect("write");
+    let out = s
+        .host
+        .command(&["--host", "far-host", "run", "--metro-log-url", "-", &flow])
+        .stdin(std::fs::File::open(&log).expect("open"))
+        .output()
+        .expect("smix runs");
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(USAGE), "{said}");
+    assert!(said.contains("standard input is a regular file"), "{said}");
+}
+
 /// With `--host` the caller's input goes to the command over there, so the
 /// pipe is read by the run on that machine.
 #[test]

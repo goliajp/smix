@@ -40,6 +40,10 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
         say(Cause::Flow, &format!("error: --host: {why}"));
         return ExitCode::from(2);
     }
+    if let Some(why) = crate::log_sources::not_a_pipe_for_another_machine(cmd) {
+        say(Cause::Flow, &format!("error: --host: {why}"));
+        return ExitCode::from(2);
+    }
     // a value of these never stands in the line ssh is given: they go on
     // its standard input, ahead of the caller's own
     let sent = match crate::values_ahead::Sent::of(forwarded_env(argv)) {

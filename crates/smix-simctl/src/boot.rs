@@ -48,6 +48,7 @@ impl SimctlClient {
         let started = std::time::Instant::now();
         let mut cmd = Command::new("xcrun");
         cmd.args(["simctl", "bootstatus", udid, "-b"])
+            .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);

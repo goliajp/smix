@@ -113,3 +113,59 @@ fn a_run_across_nodes_refuses_a_log_file_by_name() {
     assert!(said.contains("smix run --nodes --log-file"), "{said}");
     assert!(said.contains("another machine"), "{said}");
 }
+
+/// A Metro server's URL is something every run can connect to.
+const METRO: [&str; 2] = ["--metro-log-url", "ws://127.0.0.1:8081/hot"];
+
+#[test]
+fn each_node_is_given_the_metro_url() {
+    let host = Host::new("nodes-metro-url");
+    let roster = ROSTER.replace("host: lost", "host: also-near");
+    ssh(
+        &host,
+        &smix_adapter_maestro::junit_document(&[FAILED.into()]),
+        3,
+    );
+    let out = run_on_nodes_with(&host, &roster, &METRO);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    let asked = asked(&host);
+    for node in ["near ", "also-near "] {
+        let given = asked
+            .iter()
+            .filter(|c| c.starts_with(node) && c.contains(METRO[0]) && c.contains(METRO[1]));
+        assert_eq!(given.count(), 1, "{node}: {asked:?}");
+    }
+}
+
+/// Read off a child's own refusal: `file://` of something that is no
+/// regular file is refused by the run that was given it.
+#[test]
+fn each_device_of_a_parallel_run_is_given_the_metro_url() {
+    let host = host("parallel-metro-url");
+    let flows = [flow(&host), host.at("second.yaml")];
+    std::fs::copy(&flows[0], &flows[1]).unwrap();
+    let folder = format!("file://{}", host.at("."));
+    let nobody = super::nobody_listens::nobody_listens();
+    let out = host
+        .command(&[
+            "run",
+            "--platform",
+            "ios",
+            "--device",
+            "made-up-iphone-0",
+            "--also-device",
+            "made-up-iphone-1",
+            "--parallel",
+            "2",
+            "--metro-log-url",
+            &folder,
+            &flows[0],
+            &flows[1],
+        ])
+        .env("SMIX_RUNNER_PORT", &nobody)
+        .output()
+        .expect("smix runs");
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(USAGE), "{said}");
+    assert_eq!(said.matches("is a directory").count(), 2, "{said}");
+}
