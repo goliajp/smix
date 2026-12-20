@@ -416,7 +416,7 @@ fn the_source_of_the_configuration_file_is_read() {
             .spawn()
             .expect("smix starts");
         let mut pipe = run.stdin.take().expect("the pipe");
-        pipe.write_all(b"WARN known noise\napp ready\n")
+        pipe.write_all(b"{\"level\":\"warn\",\"message\":\"known noise\"}\napp ready\n")
             .expect("write");
         drop(pipe);
         let out = ended(run);

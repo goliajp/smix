@@ -636,7 +636,7 @@ metroLog:
     - "^Require cycle:"
 ```
 
-`--metro-log-url` wins over `url`, and `url` is refused where the flag would be. With `--host`, `--nodes` and `--parallel` what the file says here goes with the run. A key that is none of these two, a value of another type, a pattern that does not compile, or a file that is not YAML is refused before the run, named (exit 2).
+`--metro-log-url` wins over `url`, and `url` is refused where the flag would be. With `--host`, `--nodes` and `--parallel` what the file says here goes with the run. A line counts as a warning or an error when it is a JSON object whose `level` says so (`{"level":"warn","message":"…"}`); a line of plain text is neither. A key that is none of these two, a value of another type, a pattern that does not compile, or a file that is not YAML is refused before the run, named (exit 2).
 
 Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
