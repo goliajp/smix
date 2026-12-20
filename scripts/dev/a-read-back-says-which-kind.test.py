@@ -23,6 +23,9 @@ PINS = "crates/smix-cli/tests/it/pins.rs"
 LEDGER = "scripts/dev/read-backs.tsv"
 UNREAD = 'Verified::unread("no read");'
 FLAG = "ReadValue::flag(true)"
+# named by no row that passes: a helper, also after a test and after a comment
+PLAIN = ("fn a_helper() {}\n// #[test]\nfn a_commented_one() {}\n"
+         "#[tokio::test(start_paused = true)]\n#[ignore]\nasync fn it_changes() {}")
 DIFFERS = f'Verified::differs(Cause::Device, {FLAG}, "x");'
 DEFS = {
     DRIVER: "fn unread() { ReadOutcome::Unread; }",
@@ -61,8 +64,8 @@ def pinned(test="it_reads_the_same"):
     return differs(deadline="two-valued", reason=f"It differed; test: {test}")
 
 
-def ended(deadline="compares"):
-    return row(ENDED, "as-ended", "by-ending", "app", "ReadValue::word(last)", path=DEADLINE,
+def ended(deadline="compares", path=DEADLINE):
+    return row(ENDED, "as-ended", "by-ending", "app", "ReadValue::word(last)", path=path,
                deadline=deadline)
 
 
@@ -71,7 +74,7 @@ BASE = {
     CLI: f"fn reads() {{\n{UNREAD}\n{DIFFERS}\n}}",
     CAUSE: MAPPING,
     DEADLINE: f"fn judged() {{\n{ENDED}\n}}",
-    PINS: "fn it_reads_the_same() {}",
+    PINS: "#[test]\nfn it_reads_the_same() {}\n" + PLAIN,
     LEDGER: "\n".join((row(UNREAD), pinned(), ended())),
 }
 
@@ -211,14 +214,23 @@ def causes(case):
 
 
 def deadlines(case):
-    def in_function(*body, deadline="one-look", after=()):
+    def in_function(*body, deadline="one-look", after=(), reason="It differed"):
         return {"lines": ("async fn reads_it() {", *body, DIFFERS, "}", *after),
-                "rows": (differs(deadline=deadline),)}
+                "rows": (differs(deadline=deadline, reason=reason),)}
 
     again = "and the function looks again"
     case.expect(1, again, **in_function("tokio::time::sleep(pause).await;"))
     case.expect(0, "1 one-look, 1 two-valued", **in_function("pause();"))
-    case.expect(0, "2 compares", **in_function("sleep(pause).await;", deadline="compares"))
+    shown = "end the sentence with test: <name>"
+    case.expect(1, shown, **in_function("sleep(pause).await;", deadline="compares"))
+    case.expect(0, "2 compares", **in_function("sleep(pause).await;", deadline="compares",
+                                               reason="It differed; test: it_changes"))
+    case.expect(0, "3 compares", lines=("fn reads_it() {", DIFFERS, ENDED, "}"),
+                rows=(differs(deadline="compares"), ended(path=CLI)))
+    case.expect(1, shown, lines=("fn reads_it() {", DIFFERS, "}", "fn other() {", ENDED, "}"),
+                rows=(differs(deadline="compares"), ended(path=CLI)))
+    case.expect(1, "no test is named gone_since", **in_function(
+        deadline="compares", reason="It differed; test: gone_since"))
     settle = ("async fn settle() {", "tokio::time::sleep(pause).await;", "}")
     case.expect(1, again, **in_function("settle().await;", after=settle))
     case.expect(0, "1 one-look", lines=(DIFFERS, *settle), rows=(differs(),))
@@ -228,6 +240,8 @@ def deadlines(case):
         return {LEDGER: "\n".join((row(UNREAD), *rows))}
 
     case.expect(1, "no test is named gone_since", files=base(pinned("gone_since"), ended()))
+    for plain in ("a_helper", "a_commented_one"):
+        case.expect(1, f"no test is named {plain}", files=base(pinned(plain), ended()))
     case.expect(1, "two-valued ends its sentence with test:",
                 files=base(differs(deadline="two-valued"), ended()))
     case.expect(1, "at the deadline needs one of", files=base(differs(deadline="-"), ended()))
@@ -319,7 +333,7 @@ def main():
         deadlines(case)
         values(case)
         constructor_shapes(case)
-        expected = 80
+        expected = 86
         if case.assertions != expected:
             raise AssertionError(f"executed {case.assertions} cases, expected {expected}")
         print(f"read-back gate self-test: {case.assertions} assertions passed")

@@ -9,7 +9,8 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import NamedTuple
 
-from _read_back_deadline import DEADLINES, JUDGED_CLASSES, check_deadline, looks_again
+from _read_back_deadline import (DEADLINES, JUDGED_CLASSES, check_deadline, check_site_deadline,
+                                 judges_two, looks_again)
 from _read_back_ledger import LEDGER, read_ledger
 from _rust_production import balanced, strip_comments, without_test_items
 
@@ -61,6 +62,7 @@ class Site(NamedTuple):
     number: int
     classification: str
     looks_again: bool
+    judges_two: bool
 
     @property
     def key(self):
@@ -146,7 +148,7 @@ def provisional_class(name, whose):
 
 def scan_sites(path, raw, source, stats, problems):
     lines = raw.splitlines()
-    again = looks_again(source)
+    again, two = looks_again(source), judges_two(source)
     for hit in SITE.finditer(source):
         owner, name = hit[0].split("::")
         if owner == "Self" and path != MCP_READ_BACK:
@@ -176,7 +178,7 @@ def scan_sites(path, raw, source, stats, problems):
             if whose == "carried" and re.search(r"\bCause::Unknown\b", cause):
                 problems.append(f"{location}: a carried cause expression contains Cause::Unknown")
         yield Site(path, constructor, whose, read, lines[number - 1].strip(),
-                   number, provisional_class(name, whose), again(hit.start()))
+                   number, provisional_class(name, whose), again(hit.start()), two(hit.start()))
 
 
 def outcome_read(source, hit, matches_macros):
@@ -370,9 +372,8 @@ def compare(root, sites, rows, stats, problems):
             if row is None:
                 problems.append(f"{site.location}: site has no row ({site.constructor}, {site.whose}): "
                                 f"{site.line}")
-            if row and row.deadline == "one-look" and site.looks_again:
-                problems.append(f"{site.location}: {row.location} says one-look and the function "
-                                "looks again")
+            if row:
+                check_site_deadline(site, row, problems)
             if site.constructor != "unread":
                 count_cause(site.location, site.whose, mapping, stats, problems)
                 check_value(root, site, row, stats, problems)
