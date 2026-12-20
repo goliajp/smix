@@ -22,6 +22,10 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
         is TypedRequest.Decoded.Ok -> d.req
         is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
     }
+    val noteRoot = when (val d = TypedRequest.decoded(payload, FieldNote::rootOf)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
     // one device-independent point, the host's slack between two readings
     val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
     // Before the touch: a confirm that lands takes its dialog away; a covered target is touched where it shows.
@@ -32,7 +36,13 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }
     // a fill's tap: what is under the point it touches, before the touch moves anything
     val fieldNote = noteAsked?.let { box ->
-        clock.timed("note") { fieldNotes.keep(noteFieldAt(tx, ty, focusRectPx(box)!!, slack)) }
+        clock.timed("note") {
+            val noted = noteFieldAt(tx, ty, FieldNote.Asked(focusRectPx(box)!!, focusRectPx(noteRoot)), slack)
+            val kept = (noted as? FieldNote.Noted.Kept)?.field?.ref
+            fieldNotes.keep(kept?.let { FieldNotes.Held(it, seenOf(it)) }).also {
+                android.util.Log.i(RouteLog.TAG, FieldNote.line(it, noted))
+            }
+        }
     }
     val ok = clock.timed("touch") {
         TapBurst.decode(payload).touch(

@@ -35,6 +35,85 @@ object FieldNote {
         return if (below.isEmpty() && n.takesText) listOf(n) else below
     }
 
+    /** Why a fill's tap noted no field, as the log line spells it. */
+    enum class Why(val word: String) {
+        /** No window takes the touch at the point. */
+        NO_WINDOW("noWindow"),
+
+        /** None, or two side by side, take text under the point. */
+        NO_FIELD("noField"),
+
+        /** No node over the field here has the size of the root the host measured from. */
+        NO_ROOT("noRoot"),
+
+        /** The field is not where the host resolved it. */
+        OUTSIDE("outside"),
+    }
+
+    /** What a fill's tap noted: the field, or why none. */
+    sealed class Noted<out T> {
+        data class Kept<T>(val field: Under<T>) : Noted<T>()
+
+        data class Empty(val why: Why) : Noted<Nothing>()
+    }
+
+    /**
+     * What the host asked the note to hold, in pixels `[left, top, right,
+     * bottom]`: the field's [box], and [root], the frame of the root of the
+     * window the field lay in, from the same read; null from a host that
+     * sends none.
+     */
+    class Asked(val box: IntArray, val root: IntArray?)
+
+    /**
+     * The field under the point in the window [root] (null when no window
+     * takes the touch there) that lies where the host resolved it.
+     *
+     * A window still sliding in, or one whose accessibility frames still
+     * carry where it slid from, puts every node of it the same distance off
+     * the host's read, the window's own root too. So both frames are taken
+     * relative to their window's root, each in its own read: here the
+     * outermost node over the field with the size of the host's root, and
+     * there the root the host sent. A field that moved inside its window
+     * still lies elsewhere relative to the root, and is not noted.
+     */
+    fun <T> choose(root: Under<T>?, asked: Asked, slack: Int, x: Int, y: Int): Noted<T> {
+        if (root == null) return Noted.Empty(Why.NO_WINDOW)
+        val chosen = innermost(root) ?: return Noted.Empty(Why.NO_FIELD)
+        val box = asked.box
+        val hostRoot = asked.root
+        if (hostRoot == null || (box[2] <= box[0] && box[3] <= box[1])) {
+            return if (inHostBox(chosen.bounds, box, slack, x, y)) Noted.Kept(chosen) else Noted.Empty(Why.OUTSIDE)
+        }
+        val here = pathTo(root, chosen).firstOrNull { sameSize(it.bounds, hostRoot, slack) }
+            ?: return Noted.Empty(Why.NO_ROOT)
+        val b = chosen.bounds
+        val (dx, dy) = here.bounds.left to here.bounds.top
+        val node = HitChain.Box(b.left - dx, b.top - dy, b.right - dx, b.bottom - dy)
+        val host = intArrayOf(box[0] - hostRoot[0], box[1] - hostRoot[1], box[2] - hostRoot[0], box[3] - hostRoot[1])
+        return if (inHostBox(node, host, slack, x - dx, y - dy)) Noted.Kept(chosen) else Noted.Empty(Why.OUTSIDE)
+    }
+
+    private fun sameSize(b: HitChain.Box, r: IntArray, slack: Int): Boolean =
+        kotlin.math.abs((b.right - b.left) - (r[2] - r[0])) <= slack &&
+            kotlin.math.abs((b.bottom - b.top) - (r[3] - r[1])) <= slack
+
+    /** [from] down to [to], outermost first. */
+    private fun <T> pathTo(from: Under<T>, to: Under<T>): List<Under<T>> {
+        if (from === to) return listOf(from)
+        for (c in from.children) {
+            val below = pathTo(c, to)
+            if (below.isNotEmpty()) return listOf(from) + below
+        }
+        return emptyList()
+    }
+
+    /** The device log line of a tap's note [number]: kept, or empty and why. */
+    fun line(number: Long, noted: Noted<*>): String = when (noted) {
+        is Noted.Kept -> "fieldNote=$number note=kept"
+        is Noted.Empty -> "fieldNote=$number note=empty why=${noted.why.word}"
+    }
+
     /**
      * Whether [bounds] is what the host resolved: inside its [box]
      * `[left, top, right, bottom]` within [slack] pixels, or, for a box of no
@@ -101,13 +180,18 @@ object FieldNote {
     }
 
     /** The tap's `noteField`, `[nx, ny, nw, nh]`, or null when absent. */
-    fun askedOf(payload: String): RunnerWire.NormRect? {
+    fun askedOf(payload: String): RunnerWire.NormRect? = rectOf(payload, "noteField")
+
+    /** The tap's `noteRoot`, `[nx, ny, nw, nh]`: the root the host measured `noteField` from; null when absent. */
+    fun rootOf(payload: String): RunnerWire.NormRect? = rectOf(payload, "noteRoot")
+
+    private fun rectOf(payload: String, key: String): RunnerWire.NormRect? {
         val o = org.json.JSONObject(payload)
-        if (!o.has("noteField") || o.isNull("noteField")) return null
-        val a = o.optJSONArray("noteField")
+        if (!o.has(key) || o.isNull(key)) return null
+        val a = o.optJSONArray(key)
         val n = (0 until 4).map { a?.opt(it) as? Number }
         if (a == null || a.length() != 4 || n.any { it == null }) {
-            throw IllegalArgumentException("noteField must be four numbers")
+            throw IllegalArgumentException("$key must be four numbers")
         }
         return RunnerWire.NormRect(n[0]!!.toDouble(), n[1]!!.toDouble(), n[2]!!.toDouble(), n[3]!!.toDouble())
     }

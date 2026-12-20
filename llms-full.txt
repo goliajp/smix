@@ -10473,10 +10473,21 @@ bounds lie in that box (within one device-independent point) or, for a box
 of no size, hold the point. With two such nodes and neither inside the
 other, none, or one whose bounds are outside that box, it notes no field,
 and the `/clear-text` and `/input-text` that follow wait for the focus as
-without a note. It keeps one note, and answers its number as `fieldNote`,
+without a note. `noteRoot: [nx, ny, nw, nh]` goes with it: the box of the root of the
+window the field lay in, from the same tree read. With it, the node and the
+box are compared relative to their roots: the runner's root is the
+outermost node over the node, in its own read, with the size of
+`noteRoot` (within one device-independent point), and with none of that
+size it notes no field. A window still sliding in, whose every frame the
+accessibility reader gives the same offset, then still has its field noted,
+and a field that moved inside its window still does not. Without
+`noteRoot` the node is compared with the box on the screen.
+It keeps one note, and answers its number as `fieldNote`,
 which the `/clear-text` and `/input-text` that follow send back. A
-`noteField` that is not four numbers is a 400 `bad_request`; an older
-runner ignores the key and answers no `fieldNote`.
+`noteField` or `noteRoot` that is not four numbers is a 400 `bad_request`;
+an older runner ignores the keys and answers no `fieldNote`. The device log
+line `fieldNote=<n> note=kept` or `fieldNote=<n> note=empty why=<why>` says
+what the tap noted: `noWindow`, `noField`, `noRoot` or `outside`.
 
 Response: `{ ok, chain: [{ identifier, label, frame }], complete?,
 reader?, readerError?, uncertain?, several?, x?, y?, latestDownOffsetMs?,

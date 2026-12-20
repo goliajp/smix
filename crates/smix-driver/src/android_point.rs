@@ -35,7 +35,7 @@ impl AndroidDriver {
         self.before_point_touch(nx, ny).await?;
         let sent = self
             .runner()
-            .tap_at_norm_coord_noting(nx, ny, [nx, ny, 0.0, 0.0])
+            .tap_at_norm_coord_noting(nx, ny, [nx, ny, 0.0, 0.0], None)
             .await;
         let landed = self.told("tap_at_norm_coord", sent).await?;
         Ok(landed.field_note)

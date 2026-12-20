@@ -22,6 +22,8 @@ pub(crate) struct FieldAim {
     /// the box of the field the tap is for: the one field a wrapper holds,
     /// else the element itself
     pub(crate) field_box: FocusRect,
+    /// the box of the root of the window the field is in, from the same read
+    pub(crate) field_root: Option<FocusRect>,
     pub(crate) identity: Option<Tapped>,
     /// what names the element names another one too
     pub(crate) shared: bool,
@@ -33,6 +35,7 @@ struct FieldGeometry {
     screen: Rect,
     bounds: Rect,
     child: Option<Rect>,
+    root: Option<Rect>,
     identity: Option<Tapped>,
     count: Count,
 }
@@ -56,6 +59,7 @@ impl FieldGeometry {
             point,
             rect: self.rect(),
             field_box,
+            field_root: self.root.as_ref().map(|root| normalised(frame, root)),
             identity: self.identity,
             shared: self.count.name_is_shared(),
             withheld: self.count.names_no_field(),
@@ -126,6 +130,7 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         screen: tree.bounds,
         bounds: named.bounds,
         child,
+        root: crate::android_note_root::window_root(tree, named),
         count: Count::of(tree, named, identity.as_ref()),
         identity,
     }

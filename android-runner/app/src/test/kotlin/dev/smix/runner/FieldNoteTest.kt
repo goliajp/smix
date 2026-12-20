@@ -49,6 +49,68 @@ class FieldNoteTest {
         assertFalse(FieldNote.inHostBox(box(0, 200, 400, 800), point, 3, 50, 125))
     }
 
+    /** A window whose root's left edge is at [dx], with a scroll view holding one field whose top is at [fieldTop]. */
+    private fun window(dx: Int, fieldTop: Int) = u(
+        "decor", box(dx, 0, dx + 1080, 2400), false,
+        u("scroll", box(dx, 183, dx + 1080, 1977), false, u("field", box(dx, fieldTop, dx + 1080, fieldTop + 118), true)),
+    )
+
+    // what the host read: the field at the top of 1741 in a window at rest at the left edge
+    private val asked = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(0, 0, 1080, 2400))
+
+    private fun note(root: Under<String>?, a: FieldNote.Asked = asked) = FieldNote.choose(root, a, 3, 540, 1800)
+
+    @Test
+    fun a_window_still_sliding_in_keeps_its_field() {
+        // every frame of the window 184 px to the right, the root's too
+        assertEquals(FieldNote.Noted.Kept::class, note(window(184, 1741))::class)
+        assertEquals("field", (note(window(184, 1741)) as FieldNote.Noted.Kept).field.ref)
+        assertEquals("field", (note(window(0, 1741)) as FieldNote.Noted.Kept).field.ref)
+        // a host with no root to send is held to the screen, as before
+        val noRoot = FieldNote.Asked(asked.box, null)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(window(184, 1741), noRoot))
+        assertEquals("field", (note(window(0, 1741), noRoot) as FieldNote.Noted.Kept).field.ref)
+    }
+
+    @Test
+    fun a_field_that_moved_in_its_window_is_not_kept() {
+        // the window at rest, the row 342 px higher
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(window(0, 1399)))
+        // the window slid and the row moved
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(window(184, 1399)))
+        // a move within the slack is the same place; one past it is not
+        assertEquals(FieldNote.Noted.Kept::class, note(window(184, 1744))::class)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(window(184, 1745)))
+    }
+
+    @Test
+    fun the_root_is_the_node_the_size_of_the_hosts() {
+        // a host that read a Compose root below the status bar: the node of
+        // that size here is the root, not the window's decor
+        val compose = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(0, 132, 1080, 2337))
+        fun decor(dx: Int, fieldTop: Int) = u(
+            "decor", box(dx, 0, dx + 1080, 2400), false,
+            u("compose", box(dx, 132, dx + 1080, 2337), false, u("field", box(dx, fieldTop, dx + 1080, fieldTop + 118), true)),
+        )
+        assertEquals("field", (note(decor(184, 1741), compose) as FieldNote.Noted.Kept).field.ref)
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(decor(184, 1609), compose))
+        // nothing over the field here has the size of the host's root
+        val dialog = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(40, 900, 1040, 1900))
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.NO_ROOT), note(window(184, 1741), dialog))
+    }
+
+    @Test
+    fun an_empty_note_says_why() {
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.NO_WINDOW), note(null))
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.NO_FIELD), note(u("decor", box(0, 0, 1080, 2400), false)))
+        assertEquals("fieldNote=31 note=empty why=outside", FieldNote.line(31, note(window(0, 1399))))
+        assertEquals("fieldNote=31 note=kept", FieldNote.line(31, note(window(184, 1741))))
+        assertEquals(
+            listOf("noWindow", "noField", "noRoot", "outside"),
+            FieldNote.Why.values().map { it.word },
+        )
+    }
+
     private val noted = Seen("com.app:id/qty", "Quantity", "android.widget.EditText", "how many", "", Position.View(3 to 0, false))
 
     @Test
@@ -101,6 +163,10 @@ class FieldNoteTest {
         assertNull(FieldNote.askedOf("""{"nx":0.5,"ny":0.5,"noteField":null}"""))
         val bad = assertThrows(IllegalArgumentException::class.java) { FieldNote.askedOf("""{"nx":0.5,"ny":0.5,"noteField":[0.1,0.2]}""") }
         assertEquals("noteField must be four numbers", bad.message)
+        assertEquals(RunnerWire.NormRect(0.0, 0.0, 1.0, 1.0), FieldNote.rootOf("""{"nx":0.5,"ny":0.5,"noteRoot":[0,0,1,1]}"""))
+        assertNull(FieldNote.rootOf("""{"nx":0.5,"ny":0.5}"""))
+        val badRoot = assertThrows(IllegalArgumentException::class.java) { FieldNote.rootOf("""{"noteRoot":[0,0,1]}""") }
+        assertEquals("noteRoot must be four numbers", badRoot.message)
         assertEquals(7L, RunnerWire.decodeInputText("""{"text":"x","fieldNote":7}""").fieldNote)
         assertEquals(7L, RunnerWire.decodeClearText("""{"fieldNote":7}""").fieldNote)
         assertNull(RunnerWire.decodeClearText("{}").fieldNote)

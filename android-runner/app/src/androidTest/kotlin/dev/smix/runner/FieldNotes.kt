@@ -35,15 +35,12 @@ class FieldNotes {
 /// What a fill's tap reached at `(x, y)`, read before the touch: the
 /// innermost node that takes text in the topmost window whose touchable area
 /// holds the point, descending only into children whose bounds hold it. It
-/// is noted when it lies in the host's box [boxPx] within [slack]; otherwise
-/// nothing is noted, and the looks wait as they do with no note.
-internal fun SmixHttpServer.noteFieldAt(x: Int, y: Int, boxPx: IntArray, slack: Int): FieldNotes.Held? {
+/// is noted when it lies where the host resolved it, by [FieldNote.choose];
+/// otherwise nothing is noted, and the looks wait as they do with no note.
+internal fun SmixHttpServer.noteFieldAt(x: Int, y: Int, asked: FieldNote.Asked, slack: Int): FieldNote.Noted<AccessibilityNodeInfo> {
     val windows = instrumentation.automation.windows.map { FieldNote.Window(it.layer, HitReader.touchRects(it), it) }
-    val top = FieldNote.topmost(windows, x, y)?.ref
-    val root = top?.root
-    val chosen = root?.let { underPoint(it, x, y) }?.let { FieldNote.innermost(it) }
-    if (chosen == null || !FieldNote.inHostBox(chosen.bounds, boxPx, slack, x, y)) return null
-    return FieldNotes.Held(chosen.ref, seenOf(chosen.ref))
+    val root = FieldNote.topmost(windows, x, y)?.ref?.root
+    return FieldNote.choose(root?.let { underPoint(it, x, y) }, asked, slack, x, y)
 }
 
 /// [n] and those of its descendants whose bounds hold the point, each refreshed.

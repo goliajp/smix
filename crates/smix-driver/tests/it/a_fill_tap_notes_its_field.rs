@@ -10,7 +10,7 @@ use smix_error::FailureCode;
 
 use crate::a_fill_whose_field_is_absent_types_nothing::{asked, count, text};
 use crate::a_shared_name_is_looked_for_again::{fill, label};
-use crate::shared_name_runner::{Scene, element, input, runner_of};
+use crate::shared_name_runner::{Scene, element, input, runner_of, window};
 use crate::text_tap_fixture::{driver, field, id, screen, stand_in};
 
 const TAP: &str = "/tap-at-norm-coord";
@@ -71,6 +71,48 @@ async fn the_tap_notes_the_field_a_wrapper_holds_and_both_requests_send_its_numb
             "{route}"
         );
     }
+}
+
+/// The box goes with the root of the window it was read in, so the runner
+/// can compare the two relative to their roots; a tree with no window above
+/// the field sends no root.
+#[tokio::test]
+async fn the_tap_sends_the_root_of_the_window_the_field_is_in() {
+    let field = input("two", "", "Pears", [40.0, 600.0, 320.0, 40.0]);
+    let screen = element(
+        "android.view.WindowRoot",
+        "",
+        "",
+        [0.0, 0.0, 400.0, 800.0],
+        vec![window(1, [0.0, 100.0, 400.0, 700.0], vec![field])],
+    );
+    let (r, _) = runner_of(Scene::still(Platform::Android, vec![screen], "two").noting());
+    fill(Platform::Android, &r, &label("Pears"))
+        .await
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    let requests = asked(&r);
+    let taps = bodies(&requests, TAP);
+    assert_eq!(
+        taps[0]["noteField"],
+        json!([0.1, 0.75, 0.8, 0.05]),
+        "{requests:?}"
+    );
+    assert_eq!(
+        taps[0]["noteRoot"],
+        json!([0.0, 0.125, 1.0, 0.875]),
+        "{requests:?}"
+    );
+    // no window above the field: no root
+    let (r, _) = runner_of(Scene::still(Platform::Android, wrapped(), "two").noting());
+    fill(Platform::Android, &r, &label("Pears"))
+        .await
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    let requests = asked(&r);
+    assert_eq!(
+        bodies(&requests, TAP)[0].get("noteRoot"),
+        None,
+        "{requests:?}"
+    );
 }
 
 #[tokio::test]

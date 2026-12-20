@@ -125,6 +125,7 @@ mod android;
 mod android_aim;
 mod android_field_tap;
 mod android_input;
+mod android_note_root;
 mod android_notes;
 mod android_point;
 mod app_away;

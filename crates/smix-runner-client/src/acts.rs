@@ -131,14 +131,18 @@ impl HttpRunnerClient {
     /// notes the field under the point that lies in `note_field`, the
     /// field's box as `[nx, ny, nw, nh]` (of no size for a fill at a place),
     /// and answers with the number of that note in
-    /// [`TapAtCoordResult::field_note`].
+    /// [`TapAtCoordResult::field_note`]. `note_root` is the box of the root
+    /// of the window the field lay in, from the same read: the runner
+    /// compares the two relative to their roots.
     pub async fn tap_at_norm_coord_noting(
         &self,
         nx: f64,
         ny: f64,
         note_field: [f64; 4],
+        note_root: Option<[f64; 4]>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
-        self.tap_request(nx, ny, 1, None, None, None, None, false, Some(note_field))
+        let note = Some((note_field, note_root));
+        self.tap_request(nx, ny, 1, None, None, None, None, false, note)
             .await
     }
 
@@ -156,7 +160,7 @@ impl HttpRunnerClient {
         aimed_by: Option<TreeReader>,
         aimed_at: Option<&TapTarget>,
         double_tap: bool,
-        note_field: Option<[f64; 4]>,
+        note: Option<([f64; 4], Option<[f64; 4]>)>,
     ) -> Result<TapAtCoordResult, RunnerTransportError> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
@@ -181,6 +185,8 @@ impl HttpRunnerClient {
             double_tap: bool,
             #[serde(skip_serializing_if = "Option::is_none")]
             note_field: Option<[f64; 4]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            note_root: Option<[f64; 4]>,
         }
         #[derive(Deserialize)]
         struct Resp {
@@ -206,7 +212,8 @@ impl HttpRunnerClient {
                     interval_ms,
                     hold_ms,
                     double_tap,
-                    note_field,
+                    note_field: note.map(|(field, _)| field),
+                    note_root: note.and_then(|(_, root)| root),
                 },
                 None,
                 crate::route_limits::wait_for_request(

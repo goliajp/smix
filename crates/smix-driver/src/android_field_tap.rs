@@ -72,7 +72,7 @@ impl AndroidDriver {
         let (bx, by, bw, bh) = aim.field_box;
         let sent = self
             .runner()
-            .tap_at_norm_coord_noting(nx, ny, [bx, by, bw, bh])
+            .tap_at_norm_coord_noting(nx, ny, [bx, by, bw, bh], aim.field_root.map(Into::into))
             .await;
         let landed = self
             .told(&format!("{verb}: focus tap failed"), sent)
