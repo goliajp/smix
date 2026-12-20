@@ -247,7 +247,13 @@ fn a_find_on_a_screen_without_the_app_is_no_answer() {
 
 #[test]
 fn a_find_on_a_read_screen_answers_at_its_first_look() {
-    let (out, asked) = run_on("find-read-gone", the_app_without_the_input(), false, false, FIND);
+    let (out, asked) = run_on(
+        "find-read-gone",
+        the_app_without_the_input(),
+        false,
+        false,
+        FIND,
+    );
     assert!(out.status.success(), "{}", text(&out));
     assert!(
         String::from_utf8_lossy(&out.stdout).contains("exists=false"),
@@ -255,7 +261,13 @@ fn a_find_on_a_read_screen_answers_at_its_first_look() {
         text(&out)
     );
     assert_eq!(trees(&asked), 1, "{:?}", asked.methods());
-    let (out, asked) = run_on("find-read-there", the_app_with_the_input(), false, false, FIND);
+    let (out, asked) = run_on(
+        "find-read-there",
+        the_app_with_the_input(),
+        false,
+        false,
+        FIND,
+    );
     assert!(
         String::from_utf8_lossy(&out.stdout).contains("exists=true"),
         "{}",

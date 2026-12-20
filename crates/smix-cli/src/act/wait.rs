@@ -64,7 +64,10 @@ pub async fn cmd_wait_for(
                 return Ok(());
             }
             if budget.spent_by(look) {
-                return Err(timed_out(selector_str, if absent { &read[1..] } else { &[] }));
+                return Err(timed_out(
+                    selector_str,
+                    if absent { &read[1..] } else { &[] },
+                ));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }

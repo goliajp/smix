@@ -60,7 +60,10 @@ fn chain() -> (Selector, Vec<Selector>) {
 }
 
 /// What `smix_find` decides on `tree`, and how many trees it read.
-async fn find_on(tree: &'static str, (sel, layers): (Selector, Vec<Selector>)) -> (Result<Option<usize>, String>, usize) {
+async fn find_on(
+    tree: &'static str,
+    (sel, layers): (Selector, Vec<Selector>),
+) -> (Result<Option<usize>, String>, usize) {
     let (app, asked) = android(&[("/tree", Answer::new("200 OK", tree))]);
     let found = smix_mcp::chain_look::visible_now(&app, &sel, &layers)
         .await
