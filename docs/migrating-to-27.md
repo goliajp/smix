@@ -371,7 +371,8 @@ location earlier.
 
 ### Values sent with `--host` and `run --nodes` go on ssh's input
 
-Before 27.0.0, `--host` wrote the value of each variable it sends
+In 26.16, the release that brought `--host` and a bare `--env NAME`,
+`--host` wrote the value of each variable it sends
 (`--text-env`, `--reads-env`, a bare `--env NAME` or `--child-env NAME`,
 every `SMIX_*` setting) into the line given to ssh, and `run --nodes`
 gave each node a bare `--env NAME` as `--env NAME=VALUE`, so the values

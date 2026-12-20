@@ -2196,8 +2196,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `--reads-env`, a bare `--env NAME` or `--child-env NAME`, and the
   `SMIX_*` settings) into the line given to ssh, and `run --nodes` gave
   each node a bare `--env NAME` as `--env NAME=VALUE`: the values stood in
-  the process list of both machines while the command ran, in every
-  version before 27.0.0. They now go on ssh's standard input, ahead of
+  the process list of both machines while the command ran, in 26.16, the
+  release that brought `--host` and a bare `--env NAME`. They now go on ssh's standard input, ahead of
   the caller's own input, which the command over there still gets byte for
   byte; the line holds their names only. Values that do not arrive whole
   run nothing there (exit 255, and a sentence on stderr says so). A name

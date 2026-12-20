@@ -4208,7 +4208,7 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   machine and every flow runs on another.
 - **`--env`**: a bare `--env NAME` is set on each node from ssh's standard
   input, and the node's run reads it by its name, so its value is in no
-  process list on either machine (before 27.0.0 it was given to every
+  process list on either machine (in 26.16 it was given to every
   node as `--env NAME=VALUE`). A pair typed as `--env NAME=VALUE` is
   passed as typed. A node's run gets no other input. With `--parallel`,
   each device's run inherits this one's environment and is given a bare
@@ -4289,11 +4289,13 @@ smix lease status --scope qa --host build-mac
   this one's. Three settings are meant to be read there and are in it on
   purpose: the project part of `SMIX_OWNER` in the lock's key, the
   `SMIX_LEASE_HOLDER` (or `SMIX_OWNER`) a boot's lock note names, both
-  shown by `bench-lock status`, and `SMIX_HOST_SMIX`, the program run. A name the shell over there cannot set (`my-key`) is
-  refused before anything is sent (exit 2). When the values do not
+  shown by `bench-lock status`, and `SMIX_HOST_SMIX`, the program run.
+  A name the shell over there cannot set (`my-key`) is refused before
+  anything is sent (exit 2). When the values do not
   arrive whole, the command is not run there: exit 255 and
   `--host: the values sent ahead of standard input did not arrive whole`
-  on stderr. Before 27.0.0 every one of these values was written into
+  on stderr. In 26.16, the release `--host` came with, every one of
+  these values was written into
   the line given to ssh, and stood in the process list of both machines
   while the command ran.
 - **bench-lock.** On a machine with `/usr/local/bin/bench-lock`, a command
