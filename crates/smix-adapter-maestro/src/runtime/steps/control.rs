@@ -112,10 +112,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// visible, notVisible; the first that fails decides, so a block for
     /// the other platform never looks at the screen.
     ///
-    /// Asymmetry kept from before conditions had more than one part: a
-    /// driver error while checking visibility reads as "not visible",
-    /// while a broken `true:` expression fails the step. The first is an
-    /// ambiguous screen; the second is a mistake in the flow.
+    /// `visible` and `notVisible` look once through [`Self::absent_now`]: a
+    /// look that read the screen and found no match reads as "not
+    /// visible"; a screen without the app is looked at again for up to
+    /// three seconds and then fails the step `SCREEN_NOT_READ`, and any
+    /// other driver error fails it at once, as a broken `true:`
+    /// expression does.
     pub(crate) async fn evaluate_condition(
         &mut self,
         c: &FlowCondition,
