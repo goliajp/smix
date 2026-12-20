@@ -11,7 +11,7 @@
 
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
-use super::an_act_is_read_back::{ended_as_read, without_failure_keys};
+use super::an_act_is_read_back::{ended_as_read, fails_on_what_it_read, without_failure_keys};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::path::Path;
 
@@ -102,6 +102,7 @@ fn a_screen_that_did_not_come_on_fails_the_wake() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim wake");
     assert!(
         why(&said).contains("mWakefulness=Asleep"),
         "the reason does not say what was read: {said}"
@@ -147,6 +148,7 @@ fn a_screen_still_on_fails_the_lock() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim lock");
     assert!(
         why(&said).contains("the screen is still on"),
         "the reason does not say what was read: {said}"
@@ -258,6 +260,7 @@ fn a_navigation_that_did_not_switch_fails_the_command() {
         "the switch was not sent:\n{asked}"
     );
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim navigation");
     assert!(
         why(&said).contains("the setting reads gesture"),
         "the reason does not say what was read: {said}"

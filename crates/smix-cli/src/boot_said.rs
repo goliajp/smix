@@ -170,10 +170,7 @@ pub(crate) async fn finish_emulator(
             if let Some(why) = avd_unread {
                 after.insert("avdUnread".into(), why.into());
             }
-            let result = changes::SIM_BOOT
-                .done(acted_on, verified)
-                .after(&after)
-                .misses(&not_read_back);
+            let result = boot_result(acted_on, verified, &not_read_back).after(&after);
             with_unrecorded(result, unrecorded).print();
             Ok(ExitCode::SUCCESS)
         }
@@ -222,11 +219,19 @@ pub(crate) async fn finish_simulator(
         };
     let verified = crate::sim_read_back::simulator_booted(simctl, udid).await;
     println!("booted: {udid}");
+    boot_result(acted_on, verified, &not_read_back).print();
+    Ok(ExitCode::SUCCESS)
+}
+
+/// A boot said as the device read, with the defaults not read back beside it.
+fn boot_result(
+    acted_on: Option<Device>,
+    verified: Verified,
+    not_read_back: &[crate::settings_cmd::miss::Miss],
+) -> Outcome {
     changes::SIM_BOOT
         .done(acted_on, verified)
-        .misses(&not_read_back)
-        .print();
-    Ok(ExitCode::SUCCESS)
+        .misses(not_read_back)
 }
 
 /// The boot is not said: the result carries why and whose failure
@@ -344,5 +349,25 @@ mod tests {
         let json = serde_json::to_value(not_said_result(None, &plain)).expect("serializes");
         assert_eq!(json["readOutcome"], "unread", "{json}");
         assert!(json.get("misses").is_none(), "{json}");
+    }
+
+    /// Defaults none of which reads otherwise leave a boot as the device
+    /// read it, and are carried beside it.
+    #[test]
+    fn a_boot_carries_the_defaults_it_did_not_read_back() {
+        let rows = [crate::settings_cmd::defaults::tests::unread()];
+        for (verified, outcome) in [
+            (Verified::read_as_asked(&true), "matched"),
+            (Verified::unread("not listed"), "unread"),
+        ] {
+            let json = serde_json::to_value(super::boot_result(None, verified, &rows))
+                .expect("a result serializes");
+            assert_eq!(json["ok"], true, "{json}");
+            assert_eq!(json["readOutcome"], outcome, "{json}");
+            let misses = json["misses"].as_array().expect("misses");
+            assert_eq!(misses.len(), 1, "{json}");
+            assert_eq!(misses[0]["readOutcome"], "unread", "{json}");
+            assert_eq!(misses[0]["setting"], "language", "{json}");
+        }
     }
 }

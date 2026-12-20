@@ -357,3 +357,4 @@ crates/smix-cli/src/settings_cmd/hardware_keyboard/switch.rs	StandIn::set	expect
 crates/smix-cli/src/metro_config.rs	MetroLog::handed	expect	let text = serde_json::to_string(self).expect("strings and a flag are JSON");	two strings, a list of strings and a flag: no map with a key that is no string, and no writer that can fail
 crates/smix-lease/src/holder.rs	redacted_args	index	.find(|after| w[*after..].starts_with([' ', '=']))	the end of what find found in the same string, so it is in bounds and on a char boundary
 crates/smix-lease/src/holder.rs	redacted_args	index	out.push(format!("{} …", &w[..after]));	the end of what find found in the same string, so it is in bounds and on a char boundary
+crates/smix-cli/src/settings_cmd/defaults.rs	taken	expect	.expect("the line goes to stderr, as eprintln! would");	the caller passes stderr, and a write to stderr that fails panics in eprintln! too, which this line took the place of

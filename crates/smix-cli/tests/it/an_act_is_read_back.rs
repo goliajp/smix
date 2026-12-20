@@ -288,6 +288,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_fails() {
     let (port, _) = runner(&[("/window-size", window(false, 800, 600))], ok());
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "window-size");
     let why = said["why"].as_str().expect("a reason");
     assert!(
         why.contains("800x600"),
@@ -313,6 +314,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_fails() {
     let (port, _) = runner(&[("/window-size", window(false, 1024, 768))], ok());
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "window-size");
     let why = said["why"].as_str().expect("a reason");
     assert!(
         why.contains("pixel"),

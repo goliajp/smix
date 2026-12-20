@@ -159,19 +159,25 @@ pub(crate) async fn apply_at_boot(
         "settings: {id} took this machine's defaults: {}",
         applied.join(" ")
     );
-    taken(id, missed)
+    taken(id, missed, &mut std::io::stderr())
 }
 
 /// What the defaults a boot applied came to, by the rule `sim settings`
 /// follows: a row that reads otherwise fails the boot with every row; rows
-/// not read back are said on stderr and handed to the result.
-fn taken(id: &str, missed: Vec<Miss>) -> Result<Vec<Miss>, CliError> {
+/// not read back are said on one line to `said_to` and handed to the
+/// result.
+fn taken(
+    id: &str,
+    missed: Vec<Miss>,
+    said_to: &mut impl std::io::Write,
+) -> Result<Vec<Miss>, CliError> {
     let said = || format!("{id}: {}", super::miss::words(&missed));
     match super::result::read_as_asked(&(), &missed).whose() {
         Some(whose) => Err(CliError::missed(whose, said(), &missed)),
         None => {
             if !missed.is_empty() {
-                eprintln!("{}", not_read_back(&said()));
+                writeln!(said_to, "{}", not_read_back(&said()))
+                    .expect("the line goes to stderr, as eprintln! would");
             }
             Ok(missed)
         }
@@ -183,12 +189,12 @@ fn not_read_back(said: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use smix_driver::looked::Unverified;
     use smix_runner_wire::ReadValue;
 
-    fn unread() -> Miss {
+    pub(crate) fn unread() -> Miss {
         Miss::of(
             Key::Language,
             &Value::Text("ja".into()),
@@ -212,13 +218,16 @@ mod tests {
     /// said on one line.
     #[test]
     fn defaults_not_read_back_at_a_boot_are_handed_on() {
-        let rows = taken("U", vec![unread()]).expect("the boot goes on");
+        let mut said = Vec::new();
+        let rows = taken("U", vec![unread()], &mut said).expect("the boot goes on");
         assert_eq!(rows.len(), 1);
         assert_eq!(
-            not_read_back("U: language could not be read"),
-            "settings: U: language could not be read (not read back)"
+            String::from_utf8(said).expect("text"),
+            "settings: U: language could not be read (not read back)\n"
         );
-        assert!(taken("U", Vec::new()).expect("nothing missed").is_empty());
+        let mut said = Vec::new();
+        let rows = taken("U", Vec::new(), &mut said).expect("nothing missed");
+        assert!(rows.is_empty() && said.is_empty());
     }
 
     /// One default that reads otherwise fails the boot with its cause and
@@ -226,7 +235,9 @@ mod tests {
     #[test]
     fn a_default_that_reads_otherwise_fails_the_boot_with_every_row() {
         for (rows, n) in [(vec![differs()], 1), (vec![unread(), differs()], 2)] {
-            let error = taken("U", rows).expect_err("the boot fails");
+            let mut said = Vec::new();
+            let error = taken("U", rows, &mut said).expect_err("the boot fails");
+            assert!(said.is_empty(), "a failed boot says it in its error");
             assert_eq!(error.whose(), Cause::Device);
             assert_eq!(error.misses().len(), n);
             assert!(error.to_string().starts_with("U: "), "{error}");

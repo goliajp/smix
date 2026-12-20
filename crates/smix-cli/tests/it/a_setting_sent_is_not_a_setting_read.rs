@@ -10,6 +10,7 @@
 
 use super::a_device_setting_is_read_back::{adb_answering, emulator, result_with, why};
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::an_act_is_read_back::fails_on_what_it_read;
 use super::every_command_answers_in_json::EMULATOR;
 
 /// `smix sim <args>` against a stand-in adb answering `arms`: its exit
@@ -60,6 +61,7 @@ fn a_permission_that_reads_otherwise_fails_the_grant() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim permission");
     assert!(
         why(&said).contains("granted=false"),
         "the reason does not say what was read: {said}"
@@ -156,6 +158,7 @@ fn a_stay_awake_that_reads_off_fails_the_command() {
         "the setting was not written:\n{asked}"
     );
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim stay-awake");
     assert_eq!(
         why(&said),
         "asked for stay-awake on and stay_on_while_plugged_in reads 0",
