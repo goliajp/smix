@@ -346,6 +346,7 @@ crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|m| m.modified().ok())	opt
 crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
 crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
 crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
+crates/smix-cli/src/lock_cmd.rs	previous = read.ok().flatten();	optional	a read that failed has ended the loop on the lines above, so only one that answered comes here; a dump that names no state is no earlier read
 crates/smix-cli/src/record_cmd/read_back.rs	after.insert("running".into(), running.as_ref().ok().copied().into());	optional	a failed probe of the recorder is null in after; the error itself becomes the reason of verified: false in the match below
 crates/smix-cli/src/scope_lease/gate.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
 crates/smix-cli/src/scope_lease/gate.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder

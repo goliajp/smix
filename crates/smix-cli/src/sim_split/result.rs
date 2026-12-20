@@ -88,7 +88,7 @@ mod tests {
             Verified::read_in_a_test(),
             Verified::differs(
                 Cause::Device,
-                ReadValue::flag(false),
+                ReadValue::of(serde_json::json!({ "split": false })),
                 "emulator-5998 did not split",
             ),
             Verified::unread(String::new()),
@@ -128,7 +128,7 @@ mod tests {
             unsplit(),
             Unverified::differs(
                 Cause::Device,
-                ReadValue::flag(false),
+                ReadValue::of(serde_json::json!({ "split": false })),
                 "emulator-5998 did not split",
             ),
         );
