@@ -213,11 +213,17 @@ public struct RequestContext: Sendable {
   /// rebind, rate-limited to at most one activation per 5 s per
   /// bundle-id.
   public let sessionId: String?
+  /// `Look-Method`: how a tap's looks are repeated for this request.
+  public let lookMethod: TargetLook.Method
 
-  public init(bundleId: String? = nil, activate: Bool = false, sessionId: String? = nil) {
+  public init(
+    bundleId: String? = nil, activate: Bool = false, sessionId: String? = nil,
+    lookMethod: TargetLook.Method = .unlessAsked
+  ) {
     self.bundleId = bundleId
     self.activate = activate
     self.sessionId = sessionId
+    self.lookMethod = lookMethod
   }
 
   public static let `default` = RequestContext()
@@ -236,7 +242,9 @@ public struct RequestContext: Sendable {
     return RequestContext(
       bundleId: bundle?.isEmpty == false ? bundle : nil,
       activate: activate,
-      sessionId: session?.isEmpty == false ? session : nil
+      sessionId: session?.isEmpty == false ? session : nil,
+      lookMethod: headers[HTTPHeader("Look-Method")].flatMap(TargetLook.Method.init)
+        ?? .unlessAsked
     )
   }
 }

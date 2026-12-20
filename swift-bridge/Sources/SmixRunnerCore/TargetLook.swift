@@ -1,0 +1,143 @@
+import Foundation
+
+/// Looking for what a tap names, for as long as the request says.
+///
+/// `lookBoundMs` is how long new looks go on being made. A "not yet" ends
+/// them only when its look began at or after the bound (`PollBudget`), so a
+/// bound of zero is one whole look.
+public enum TargetLook {
+  /// How the loop comes to its next look.
+  public enum Method: String, Sendable {
+    /// ask `exists` again after a pause
+    case again
+    /// let `waitForExistence` run for what is left, then evaluate the query
+    case wait
+
+    // NOT SETTLED: no device has shown yet whether a repeated `exists` sees an
+    // element that appeared since the one before. Until one has, a request can
+    // ask for either with `Look-Method: again` or `wait`. To settle it, name
+    // the one that works here and remove the other with the header
+    // (`RequestContext.lookMethod`).
+    public static let unlessAsked = Method.again
+  }
+
+  /// What one look saw.
+  public enum Saw<Element> {
+    case nothing
+    /// named right, and not the kind preferred: a container where a button is
+    case other(Element)
+    case preferred(Element)
+
+    var word: String {
+      switch self {
+      case .nothing: return "nothing"
+      case .other: return "other"
+      case .preferred: return "preferred"
+      }
+    }
+  }
+
+  /// What a wait between two looks waits for.
+  public enum Missing: String, Sendable { case any, preferred }
+
+  /// The clock the loop reads and pauses by.
+  public struct Clock {
+    let now: () -> Date
+    let pause: (TimeInterval) -> Void
+    public init(now: @escaping () -> Date, pause: @escaping (TimeInterval) -> Void) {
+      (self.now, self.pause) = (now, pause)
+    }
+    public static var wall: Clock {
+      Clock(now: { Date() }, pause: { Thread.sleep(forTimeInterval: $0) })
+    }
+  }
+
+  /// A match that is not the preferred kind is taken once it has been the only
+  /// one this long: a container can be in the tree before its button of the
+  /// same name.
+  static let preferredFor: TimeInterval = 2
+
+  static let pauseBetween: TimeInterval = 0.1
+
+  /// Look until something is taken or the bound ends it. `name` goes into the
+  /// line logged for each look and each wait: when it began, what it took and
+  /// what it saw.
+  public static func run<Element>(
+    _ name: String, boundMs: Int, method: Method, clock: Clock = .wall,
+    log: (String) -> Void = logToStandardError,
+    look: () -> Saw<Element>,
+    wait: (Missing, TimeInterval) -> Bool
+  ) -> Element? {
+    let budget = PollBudget(limit: Double(boundMs) / 1000, start: clock.now())
+    var onlyOthersSince: Date?
+    var count = 0
+    while true {
+      let began = clock.now()
+      let saw = look()
+      let ended = clock.now()
+      count += 1
+      log(
+        "look \(name) method=\(method.rawValue) boundMs=\(boundMs) n=\(count) at=\(epochMs(began))"
+          + " sinceMs=\(ms(budget.start, began)) tookMs=\(ms(began, ended)) saw=\(saw.word)")
+      let last = budget.spent(by: began)
+      var left = budget.limit - ended.timeIntervalSince(budget.start)
+      let missing: Missing
+      switch saw {
+      case .preferred(let element): return element
+      case .other(let element):
+        let since = onlyOthersSince ?? ended
+        if last || began.timeIntervalSince(since) >= preferredFor { return element }
+        onlyOthersSince = since
+        left = min(left, preferredFor - ended.timeIntervalSince(since))
+        missing = .preferred
+      case .nothing:
+        if last { return nil }
+        onlyOthersSince = nil
+        missing = .any
+      }
+      switch method {
+      case .again: clock.pause(pauseBetween)
+      case .wait:
+        // what is under a millisecond is the next look's, not a wait's: the
+        // shortest `waitForExistence` takes about a second
+        let leftMs = Int((left * 1000).rounded())
+        guard leftMs > 0 else { continue }
+        let came = wait(missing, Double(leftMs) / 1000)
+        let after = clock.now()
+        log(
+          "wait \(name) for=\(missing.rawValue) at=\(epochMs(ended)) upToMs=\(leftMs)"
+            + " tookMs=\(ms(ended, after)) came=\(came)")
+      }
+    }
+  }
+
+  /// Among several of one name the first a touch reaches, else the first.
+  public static func pick<Element>(_ all: [Element], reaches: (Element) -> Bool) -> Element? {
+    all.count <= 1 ? all.first : all.first(where: reaches) ?? all.first
+  }
+
+  /// `lookBoundMs`: a whole number of milliseconds, 0 or more; nil when absent.
+  static func bound(_ root: [String: Any]) throws -> Int? {
+    switch root["lookBoundMs"] {
+    case nil, is NSNull: return nil
+    case let v as NSNumber where CFGetTypeID(v) != CFBooleanGetTypeID():
+      if let whole = Int(exactly: v.doubleValue), whole >= 0 { return whole }
+      throw NotABound()
+    default: throw NotABound()
+    }
+  }
+
+  struct NotABound: Error {
+    let reason = "lookBoundMs not a whole number of milliseconds, 0 or more"
+  }
+
+  public static func logToStandardError(_ line: String) {
+    FileHandle.standardError.write(Data("smix-runner: \(line)\n".utf8))
+  }
+
+  private static func ms(_ from: Date, _ to: Date) -> Int {
+    Int((to.timeIntervalSince(from) * 1000).rounded())
+  }
+
+  private static func epochMs(_ at: Date) -> Int { Int((at.timeIntervalSince1970 * 1000).rounded()) }
+}

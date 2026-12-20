@@ -258,10 +258,12 @@ extension SmixRunnerServer {
   /// .alert / .confirmationDialog / .fullScreenCover binding actions —
   /// the default host-HID-at-coord tap lands on the frame but doesn't fire
   /// SwiftUI's onTap closure for modal dismiss buttons.
-  /// Returns true when the element was found and tapped, false when not
-  /// found (no element matching the identifier) or when a smixGuarded
-  /// NSException surfaces.
-  public typealias TapByIdHandler = @Sendable (_ identifier: String) async -> Bool
+  /// New looks for it go on being made for `lookBoundMs`; nil is the
+  /// handler's own waits. The answer's `ok` is true when the element was
+  /// found and tapped, false when not found (no element matching the
+  /// identifier) or when a smixGuarded NSException surfaces.
+  public typealias TapByIdHandler =
+    @Sendable (_ identifier: String, _ lookBoundMs: Int?) async -> TapByIdRoute.Answer
   public typealias HittableHandler = @Sendable (_ identifier: String) async -> HittableRoute.Answer
 
   /// POST /find-text-by-ocr handler. Apple Vision OCR (VNRecognize
