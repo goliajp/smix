@@ -54,6 +54,7 @@ EXEMPT_ARMS = {
     "Repeat": "            Step::Repeat { selector } => self.run_repeat(selector).await,\n",
     "RunFlowInline": "            Step::RunFlowInline { when } => self.evaluate_optional_condition(when).await,\n",
     "RunFlowConditional": "            Step::RunFlowConditional { when } => self.evaluate_optional_condition(when).await,\n",
+    "RunScript": "            Step::RunScript { when } => self.evaluate_condition(when).await,\n",
     "Optional": "            Step::Optional(inner) => Box::pin(self.run_step(inner, warnings)).await,\n",
 }
 CONDITION = ("    async fn run_repeat(&mut self, c: &FlowCondition) -> bool {\n        self.evaluate_condition(c).await\n    }\n"
@@ -135,7 +136,7 @@ def main():
                tree(), 0, ["clean — 6 selector-taking arms"])
     ok &= case("an arm that hands the selector straight to the app is named",
                tree(visible=VISIBLE_BARE), 1, ["AssertVisible passes the selector to `App::assert_visible`"])
-    conditions = ("Repeat", "RunFlowInline", "RunFlowConditional")
+    conditions = ("Repeat", "RunFlowInline", "RunFlowConditional", "RunScript")
     ok &= case("a condition that no longer desugars takes the cover from every arm that rests on it",
                tree(absent_now=ABSENT_NOW.replace("&self.desugar_localized_text(sel)", "sel")), 1,
                [f"{name} is exempt on the grounds that its" for name in conditions] + ["absent_now no longer desugars"])
@@ -148,10 +149,17 @@ def main():
                tree(condition=CONDITION.replace("!self.absent_now(c.visible)", "self.app.find(sel)")), 1,
                ["evaluate_condition passes a selector to `App::find`"])
     for name, way in (("Repeat", "self.run_repeat("), ("RunFlowInline", "self.evaluate_optional_condition("),
-                      ("RunFlowConditional", "self.evaluate_optional_condition("), ("Optional", "self.run_step(")):
+                      ("RunFlowConditional", "self.evaluate_optional_condition("),
+                      ("RunScript", "self.evaluate_condition("), ("Optional", "self.run_step(")):
         arms = EXEMPT_ARMS | {name: EXEMPT_ARMS[name].replace(way, "nothing(")}
         ok &= case(f"{name} leaving the way its exemption names is named",
                    tree(exempt=arms), 1, [f"{name} is exempt on the grounds that", "and the arm does not call"])
+    unlisted = {k: v for k, v in EXEMPT_ARMS.items() if k != "RunScript"} | {
+        "Fixture": "            Step::Fixture { when } => self.evaluate_condition(when).await,\n"}
+    ok &= case("an arm that reads a condition and is not listed is named",
+               tree(exempt=unlisted), 1,
+               ["Fixture reads a condition through evaluate_condition and is not in EXEMPT",
+                "RunScript is exempt and has no arm"])
     no_repeat = {k: v for k, v in EXEMPT_ARMS.items() if k != "Repeat"}
     ok &= case("an exempt variant with no arm is named",
                tree(exempt=no_repeat), 1, ["Repeat is exempt and has no arm"])

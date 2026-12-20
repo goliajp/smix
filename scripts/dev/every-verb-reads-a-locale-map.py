@@ -35,6 +35,7 @@ EXEMPT = {
     "Repeat": "its `while` selectors go through absent_now, which desugars for itself",
     "RunFlowInline": "its `when` selectors go through absent_now, which desugars for itself",
     "RunFlowConditional": "its `when` selectors go through absent_now, which desugars for itself",
+    "RunScript": "its `when` selectors go through absent_now, which desugars for itself",
     # `optional: true` on a check: the arm runs the wrapped step through
     # run_step, whose own arm desugars
     "Optional": "it runs the wrapped step through run_step, whose arm desugars",
@@ -45,8 +46,13 @@ EXEMPT_WAYS = {
     "Repeat": ("run_repeat", "evaluate_condition", "absent_now"),
     "RunFlowInline": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
     "RunFlowConditional": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
+    "RunScript": ("evaluate_condition", "absent_now"),
     "Optional": ("run_step",),
 }
+
+# What reads a condition's selectors: an arm that calls one of these has
+# selectors that its own body never names, so only the walk above sees them.
+CONDITION_READERS = ("run_repeat", "evaluate_optional_condition", "evaluate_condition")
 
 
 def exemption_problems(name, arm, source):
@@ -152,6 +158,10 @@ def main() -> int:
         problems.append(f"{name} is exempt and has no arm: the exemption excuses nothing")
     for name, body in sorted(all_arms.items()):
         body = strip_comments(body)
+        reads = [c for c in CONDITION_READERS if calls(body, c)]
+        if reads and name not in EXEMPT:
+            problems.append(f"{name} reads a condition through {reads[0]} and is not in EXEMPT: the "
+                            "way from a condition to what desugars it is walked for listed arms only")
         if "selector" not in body and name not in TYPED_INPUTS:
             continue
         checked += 1
