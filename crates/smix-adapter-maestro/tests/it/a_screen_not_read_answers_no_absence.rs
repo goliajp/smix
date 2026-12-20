@@ -138,6 +138,12 @@ async fn an_assert_not_visible_on_a_screen_not_read_fails_even_when_optional() {
         "- assertNotVisible:\n    id: banner\n    optional: true\n",
     )
     .await;
+    let app = unread_banner();
+    fails_not_read(
+        &app,
+        "- runFlow:\n    optional: true\n    commands:\n      - assertNotVisible:\n          id: banner\n",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -259,11 +265,18 @@ async fn an_effect_meant_to_go_on_a_screen_not_read_is_not_known_to_have_gone() 
         ))
         .await;
     match ran {
-        Err(RunError::Sdk(f)) => assert!(
-            f.message.contains("the screen was not read at the end"),
-            "{}",
-            f.message
-        ),
+        Err(RunError::Sdk(f)) => {
+            assert_eq!(f.code, FailureCode::ScreenNotRead, "{}", f.message);
+            assert!(
+                f.message.contains(
+                    "whether { id=\"banner\" } went within 100 ms of the first is not known: \
+                     the screen was not read at the end (SCREEN_NOT_READ)"
+                ),
+                "{}",
+                f.message
+            );
+            assert!(!f.message.contains("did not happen"), "{}", f.message);
+        }
         other => panic!("an unread screen showed the effect: {other:?}"),
     }
 }
