@@ -84,9 +84,23 @@ class FieldNoteTest {
     }
 
     @Test
+    fun a_row_scrolled_under_the_point_is_not_kept() {
+        // one Compose root per row of a list, 400 px apart, each row's field
+        // 141 px down its row; only the nodes over the point are listed
+        fun row(name: String, top: Int) = u(name, box(0, top, 1080, top + 400), false, u("field$name", box(0, top + 141, 1080, top + 259), true))
+        fun list(row: Under<String>) = u("decor", box(0, 0, 1080, 2400), false, u("list", box(0, 183, 1080, 2337), false, row))
+        // the host read row A's field at the top of 1741 through the probe,
+        // and sends no root for it
+        val probeRead = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), null)
+        assertEquals("fieldA", (note(list(row("A", 1600)), probeRead) as FieldNote.Noted.Kept).field.ref)
+        // the list scrolled 450 px, and row B's field is under the point
+        assertEquals(FieldNote.Noted.Empty(FieldNote.Why.OUTSIDE), note(list(row("B", 1550)), probeRead))
+    }
+
+    @Test
     fun the_root_is_the_node_the_size_of_the_hosts() {
-        // a host that read a Compose root below the status bar: the node of
-        // that size here is the root, not the window's decor
+        // a host root below the status bar: the node of that size here is
+        // the root, not the window's decor
         val compose = FieldNote.Asked(intArrayOf(0, 1741, 1080, 1859), intArrayOf(0, 132, 1080, 2337))
         fun decor(dx: Int, fieldTop: Int) = u(
             "decor", box(dx, 0, dx + 1080, 2400), false,
