@@ -1,6 +1,6 @@
 //! This process, as a ledger row names it.
 
-use super::{identify_checked, redacted};
+use super::{identify_checked, redacted_args};
 use crate::ProcIdentity;
 
 /// This process, as the ledger will record it.
@@ -23,6 +23,11 @@ pub fn identify_self() -> ProcIdentity {
         // An empty start time compares equal to nothing, so a ledger
         // written this way is reclaimable rather than permanently held.
         started_at: String::new(),
-        cmd: redacted(&std::env::args().collect::<Vec<_>>().join(" ")),
+        cmd: redacted_args(
+            std::env::args()
+                .collect::<Vec<_>>()
+                .iter()
+                .map(String::as_str),
+        ),
     }
 }

@@ -69,9 +69,14 @@ use text::lstart;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 use text::{arg_list, start_text};
 
+/// The arguments as one line, without the values a ledger never keeps.
+fn shown(args: &[String]) -> String {
+    crate::holder::redacted_args(args.iter().map(String::as_str))
+}
+
 #[cfg(target_os = "macos")]
 mod sys {
-    use super::{ProcUnreadable, arg_list, start_text};
+    use super::{ProcUnreadable, arg_list, shown, start_text};
     use crate::store::PsFacts;
     use std::mem::size_of;
 
@@ -239,7 +244,7 @@ mod sys {
 
     pub(super) fn cmd_of(pid: u32, k: &Kinfo<'_>) -> String {
         // what `ps` shows for a process whose arguments it may not read
-        argv(pid).map_or_else(|| format!("({})", k.comm()), |a| a.join(" "))
+        argv(pid).map_or_else(|| format!("({})", k.comm()), |a| shown(&a))
     }
 
     pub(super) fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
@@ -268,7 +273,7 @@ mod sys {
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod sys {
-    use super::{ProcUnreadable, arg_list, start_text};
+    use super::{ProcUnreadable, arg_list, shown, start_text};
     use crate::store::PsFacts;
     use std::sync::OnceLock;
 
@@ -337,7 +342,7 @@ mod sys {
 
     pub(super) fn cmd_of(pid: u32) -> String {
         match argv(pid) {
-            Some(args) => args.join(" "),
+            Some(args) => shown(&args),
             // a kernel thread, or one whose arguments are hidden: `ps`
             // shows the bracketed name
             None => std::fs::read_to_string(format!("/proc/{pid}/comm"))

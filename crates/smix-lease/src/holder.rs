@@ -95,7 +95,14 @@ pub fn probe_checked(recorded: &ProcIdentity) -> Result<HolderProbe, ProcUnreada
 /// `smix status` prints them.
 #[must_use]
 pub fn redacted(cmd: &str) -> String {
-    let fill = cmd.split(' ').any(|w| w == "fill");
+    redacted_args(cmd.split(' '))
+}
+
+/// [`redacted`] for a command line still in its arguments: joined by
+/// spaces, a value with a space in it is several words, and only its first
+/// would be left out.
+pub(crate) fn redacted_args<'a>(args: impl Iterator<Item = &'a str> + Clone) -> String {
+    let fill = args.clone().any(|w| w == "fill");
     let named = |flag: &str| flag == "--env" || flag == "--child-env";
     let hidden =
         |flag: &str| flag == "--unlock-pin" || (fill && (flag == "--text" || flag == "--reads"));
@@ -106,7 +113,7 @@ pub fn redacted(cmd: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     // the word after a flag above: whether its name is kept
     let mut next = None::<bool>;
-    for w in cmd.split(' ') {
+    for w in args {
         if let Some(keep_name) = next.take() {
             out.push(if keep_name { name_of(w) } else { "…".into() });
             continue;
