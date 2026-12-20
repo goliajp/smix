@@ -193,17 +193,16 @@ pub(crate) async fn run_parallel(
         .as_deref()
         .is_some_and(crate::log_sources::is_own_input)
     {
-        crate::outcome::failure::say(
-            Cause::Flow,
-            &format!(
-                "error: smix run --parallel {} -: each device's run is a process of its own, \
-                 and what one of them reads of this command's input the others do not get; \
-                 write the log to a file and give --metro-log-url file://<path>, which every \
-                 one of them tails",
-                metro.named()
-            ),
+        let why = format!(
+            "smix run --parallel {} -: each device's run is a process of its own, and what one \
+             of them reads of this command's input the others do not get; write the log to a \
+             file and give --metro-log-url file://<path>, which every one of them tails",
+            metro.named()
         );
-        return Ok(ExitCode::from(2));
+        return Ok(super::metro_refused(
+            if crate::outcome::json() { &flows } else { &[] },
+            &why,
+        ));
     }
     let devices = &all_devices[..sim_count];
     let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();

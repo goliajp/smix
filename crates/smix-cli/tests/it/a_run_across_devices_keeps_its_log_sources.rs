@@ -254,14 +254,24 @@ fn a_broken_configuration_file_answers_for_every_flow_with_json() {
     let host = Host::new("metro-file-json");
     let flows = [flow(&host), host.at("second.yaml")];
     with_config(&host, "metroLog: { uri: x }\n");
-    let out = host.run(&["run", "--json", "--platform", "ios", &flows[0], &flows[1]]);
-    assert_eq!(out.status.code(), Some(USAGE), "{}", text(&out));
+    each_is_answered(&host, &flows, &[]);
+    each_is_answered(&host, &flows, &["--host", "far-host"]);
+    // a pipe is no source for several devices
+    with_config(&host, "metroLog: { url: '-' }\n");
+    let two = ["--device", "SIM-1", "--also-device", "SIM-2"];
+    each_is_answered(&host, &flows, &[&two[..], &["--parallel", "2"]].concat());
+}
+
+fn each_is_answered(host: &Host, flows: &[String; 2], more: &[&str]) {
+    let line = ["run", "--json", "--platform", "ios", &flows[0], &flows[1]];
+    let out = host.run(&[&line, more].concat());
+    assert_eq!(out.status.code(), Some(USAGE), "{more:?}: {}", text(&out));
     let said: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(|l| serde_json::from_str(l).expect("an object a line"))
         .collect();
-    assert_eq!(said.len(), 2, "{said:?}");
-    for (one, flow) in said.iter().zip(&flows) {
+    assert_eq!(said.len(), 2, "{more:?}: {said:?}");
+    for (one, flow) in said.iter().zip(flows) {
         assert_eq!(one["flow"], flow.as_str(), "{one}");
         assert_eq!(one["cause"], "flow", "{one}");
     }

@@ -93,9 +93,10 @@ pub(crate) async fn run(
     if check {
         return run_check(flows, sw_auto_ocr, sw_ai_assertions, warn_if_env).await;
     }
+    let answered: &[PathBuf] = if json { &flows } else { &[] };
     let metro = match MetroLog::resolve(metro_log_url) {
         Ok(metro) => metro,
-        Err(why) => return Ok(metro_refused(if json { &flows } else { &[] }, &why)),
+        Err(why) => return Ok(metro_refused(answered, &format!("smix run: {why}"))),
     };
 
     // Federation lane: shard the flows across the roster yaml's nodes.
@@ -212,14 +213,14 @@ pub(crate) async fn run(
     ran
 }
 
-/// A configuration file whose `metroLog` cannot be read as one.
-fn metro_refused(answered: &[PathBuf], why: &str) -> ExitCode {
-    let why = format!("smix run: {why}");
+/// A Metro log source refused before the first flow, said once, or once for
+/// each of the flows that `--json` answers for.
+pub(crate) fn metro_refused(answered: &[PathBuf], why: &str) -> ExitCode {
     if answered.is_empty() {
         crate::outcome::failure::say(smix_error::Cause::Flow, &format!("error: {why}"));
     } else {
         eprintln!("error: {why}");
-        answer_unstarted(answered, &why, smix_error::Cause::Flow);
+        answer_unstarted(answered, why, smix_error::Cause::Flow);
     }
     ExitCode::from(2)
 }

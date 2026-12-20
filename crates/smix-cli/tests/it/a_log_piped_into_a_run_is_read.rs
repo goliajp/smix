@@ -286,12 +286,20 @@ fn a_device_command_leaves_the_caller_s_input_alone() {
     let swallowed = host.at("swallowed");
     host.adb(&format!(
         "*dumpsys*power*) cat >> '{swallowed}'; echo '  mWakefulness=Awake'; exit 0;;\n\
-         *KEYCODE_WAKEUP*) cat >> '{swallowed}'; exit 0;;\n{}",
+         *KEYCODE_WAKEUP*|*logcat*) cat >> '{swallowed}'; exit 0;;\n{}",
         super::a_device_change_is_read_back::listed()
     ));
     let device = super::every_command_answers_in_json::EMULATOR;
-    let mut run = host
-        .command(&["sim", "wake", "--device", device])
+    for verb in ["wake", "log"] {
+        let out = with_input(host.command(&["sim", verb, "--device", device]));
+        assert_eq!(out.status.code(), Some(0), "{verb}: {}", text(&out));
+        assert_eq!(left_alone(&swallowed), "", "{verb}: adb read the input");
+    }
+}
+
+/// `command` with a line on its input that is not its own.
+fn with_input(mut command: Command) -> Output {
+    let mut run = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -300,10 +308,15 @@ fn a_device_command_leaves_the_caller_s_input_alone() {
     let mut pipe = run.stdin.take().expect("the pipe");
     pipe.write_all(b"the next device\n").expect("write");
     drop(pipe);
-    let out = ended(run);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    let read = std::fs::read_to_string(&swallowed).expect("the stand-in adb was asked");
-    assert_eq!(read, "", "adb read the caller's input");
+    ended(run)
+}
+
+/// What the stand-in read of its input; it is gone for the next command,
+/// so that its being there says the stand-in was asked.
+fn left_alone(swallowed: &str) -> String {
+    let read = std::fs::read_to_string(swallowed).expect("the stand-in was asked");
+    std::fs::remove_file(swallowed).expect("the file is this test's");
+    read
 }
 
 /// The same of simctl, which one command starts in several ways.
@@ -313,26 +326,12 @@ fn a_simulator_command_leaves_the_caller_s_input_alone() {
     let lines = [
         &["sim", "boot", "--device", SIMULATOR][..],
         &["sim", "openurl", "--device", SIMULATOR, "x://y"],
-        &["sim", "log", "--device", SIMULATOR],
-        &["sim", "orientation", "--device", SIMULATOR],
+        &["sim", "orientation", "--device", SIMULATOR, "portrait"],
     ];
     for line in lines {
-        let mut run = s
-            .host
-            .command(line)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("smix starts");
-        let mut pipe = run.stdin.take().expect("the pipe");
-        pipe.write_all(b"the next device\n").expect("write");
-        drop(pipe);
-        let out = ended(run);
-        let read = std::fs::read_to_string(s.host.at("swallowed")).unwrap_or_else(|e| {
-            panic!("{line:?}: simctl was not asked ({e}): {}", text(&out));
-        });
-        assert_eq!(read, "", "{line:?}: simctl read the caller's input");
+        let out = with_input(s.host.command(line));
+        eprintln!("{line:?}: {}", text(&out));
+        assert_eq!(left_alone(&s.host.at("swallowed")), "", "{line:?}");
     }
 }
 

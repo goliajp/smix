@@ -42,10 +42,7 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
     }
     let metro = match metro_log_of_here(cmd) {
         Ok(metro) => metro,
-        Err(why) => {
-            say(Cause::Flow, &format!("error: --host: {why}"));
-            return ExitCode::from(2);
-        }
+        Err((flows, why)) => return crate::cmd::run::metro_refused(flows, &why),
     };
     // a value of these never stands in the line ssh is given: they go on
     // its standard input, ahead of the caller's own
@@ -76,16 +73,25 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
 
 /// What this project's `.smix/config.yaml` says of the Metro log of a run,
 /// as the variable the run over there reads: the file itself stays here.
-fn metro_log_of_here(cmd: &crate::Cmd) -> Result<Option<(String, std::ffi::OsString)>, String> {
+/// `Err` has the flows to answer for and the sentence.
+#[allow(clippy::type_complexity)]
+fn metro_log_of_here(
+    cmd: &crate::Cmd,
+) -> Result<Option<(String, std::ffi::OsString)>, (&[std::path::PathBuf], String)> {
     let crate::Cmd::Run(run) = cmd else {
         return Ok(None);
     };
     if run.check {
         return Ok(None);
     }
-    let metro = crate::metro_config::MetroLog::resolve(run.metro_log_url.clone())?;
+    let refused = |why| {
+        let flows: &[std::path::PathBuf] = if run.json { &run.flows } else { &[] };
+        (flows, format!("--host: {why}"))
+    };
+    let metro =
+        crate::metro_config::MetroLog::resolve(run.metro_log_url.clone()).map_err(refused)?;
     match crate::log_sources::not_a_pipe_for_another_machine(&metro) {
-        Some(why) => Err(why),
+        Some(why) => Err(refused(why)),
         None => Ok(Some(metro.handed())),
     }
 }
