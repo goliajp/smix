@@ -172,7 +172,16 @@ pub async fn cmd_find(
     // because it IS there — changing that would be a different lie. What
     // it adds is the second fact, so a reader is not left to discover it
     // from a tap that gets refused a moment later.
-    let node = d.find_one(&selector, None).await.map_err(ActError::line)?;
+    // A miss on a screen without the app is no answer: it is looked at
+    // again, and fails `SCREEN_NOT_READ` when the app does not come back.
+    let node = match smix_driver::absence::found_now(d.as_ref(), &selector).await {
+        Ok(node) => node,
+        Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => {
+            let unread = e.unread_looks.unwrap_or(0);
+            return Err(ActError::prompt(e).with_own("unreadLooks", unread.into()));
+        }
+        Err(e) => return Err(ActError::line(e)),
+    };
     let reachable = node.as_ref().and_then(|n| n.hittable);
     said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())

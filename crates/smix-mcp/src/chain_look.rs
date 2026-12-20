@@ -2,8 +2,10 @@
 
 use crate::{ocr_locales_of, ocr_text_of};
 use rmcp::model::{CallToolResult, ContentBlock};
+use smix_driver::absence::{self, Look};
 use smix_driver::chain::{Ended, LayerFailed};
 use smix_sdk::{App, ExpectationFailure, Selector};
+use std::sync::Mutex;
 
 /// Is any layer of a chain on screen, and which: the first one, read once.
 ///
@@ -30,6 +32,61 @@ pub async fn first_visible_layer(
         }
     }
     Ok(None)
+}
+
+/// One pass over a chain's layers, in order: tree layers by [`App::look`],
+/// `ocrText` layers off the pixels, a sighting ending it, folded by
+/// [`absence::chain`].
+///
+/// # Errors
+/// A look's own failure.
+pub async fn pass(app: &App, layers: &[Selector]) -> Result<Look, ExpectationFailure> {
+    seen_in_pass(app, layers, &Mutex::new(None)).await
+}
+
+async fn seen_in_pass(
+    app: &App,
+    layers: &[Selector],
+    seen: &Mutex<Option<usize>>,
+) -> Result<Look, ExpectationFailure> {
+    let mut looks = Vec::new();
+    for (i, layer) in layers.iter().enumerate() {
+        let look = match ocr_text_of(layer) {
+            Some(needle) => app
+                .find_by_text_ocr(needle, ocr_locales_of(layer))
+                .await
+                .map(|frame| Look::from_found(frame.is_some()))?,
+            None => app.look(layer).await?,
+        };
+        if look == Look::Seen {
+            *seen.lock().expect("never poisoned") = Some(i);
+            return Ok(look);
+        }
+        looks.push(look);
+    }
+    Ok(absence::chain(looks))
+}
+
+/// Which layer of a chain is on screen now, if any: the first pass that
+/// read the screen answers, and a pass that read a screen without the app
+/// is made again for as long as an app takes to come back
+/// ([`absence::now_with`]).
+///
+/// # Errors
+/// `SCREEN_NOT_READ` when no pass read the app in that time, and a look's
+/// own failure.
+pub async fn visible_now(
+    app: &App,
+    sel: &Selector,
+    layers: &[Selector],
+) -> Result<Option<usize>, ExpectationFailure> {
+    let seen = Mutex::new(None);
+    let absent = absence::now_with(sel, || seen_in_pass(app, layers, &seen)).await?;
+    Ok(if absent {
+        None
+    } else {
+        *seen.lock().expect("never poisoned")
+    })
 }
 
 /// What a tool that saw a chain's layer answers: `said` as its text, and as

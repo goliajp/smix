@@ -3,7 +3,7 @@
 use super::{ChainSeen, ChainTapped, Failed};
 use crate::{chain_look, ocr_locales_of, ocr_text_of, point_of};
 use async_trait::async_trait;
-use smix_driver::absence::{self, Look};
+use smix_driver::absence;
 use smix_driver::chain::{self, Hit, LayerFailed};
 use smix_sdk::{
     ActOutcome, ActVerdict, App, CapturedAfterTap, ExpectationFailure, Selector, target_looked,
@@ -251,27 +251,6 @@ impl chain::Pass for ThenCapture<'_> {
     }
 }
 
-/// One pass over a chain's layers for an absence: tree layers by
-/// [`App::look`], `ocrText` layers off the pixels, folded by
-/// [`absence::chain`].
-async fn absent_pass(app: &App, layers: &[Selector]) -> Result<Look, ExpectationFailure> {
-    let mut looks = Vec::new();
-    for layer in layers {
-        let look = match ocr_text_of(layer) {
-            Some(needle) => app
-                .find_by_text_ocr(needle, ocr_locales_of(layer))
-                .await
-                .map(|frame| Look::from_found(frame.is_some()))?,
-            None => app.look(layer).await?,
-        };
-        if look == Look::Seen {
-            return Ok(look);
-        }
-        looks.push(look);
-    }
-    Ok(absence::chain(looks))
-}
-
 pub(super) async fn wait_for_absence(
     app: &App,
     sel: &Selector,
@@ -279,7 +258,7 @@ pub(super) async fn wait_for_absence(
     bound: Duration,
 ) -> Result<(), Failed> {
     let start = std::time::Instant::now();
-    match absence::wait_with(sel, bound, || absent_pass(app, layers)).await {
+    match absence::wait_with(sel, bound, || chain_look::pass(app, layers)).await {
         Ok(_) => Ok(()),
         Err(e) if e.code == smix_sdk::FailureCode::AssertionFailed => Err(Failed {
             code: rmcp::model::ErrorCode::INTERNAL_ERROR,

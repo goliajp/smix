@@ -208,6 +208,41 @@ pub async fn now<D: Driver + ?Sized>(
     now_with(selector, || driver.look(selector)).await
 }
 
+/// The node `selector` names now, or `None` when it is not on a screen that
+/// was read; a screen without the app is looked at again as in [`now_with`].
+/// One look on a read screen: on Android the one `/tree` that `find_one`
+/// reads, kept for its reading; elsewhere `find_one`, whose tree is one
+/// app's own.
+///
+/// # Errors
+/// As [`now_with`].
+pub async fn found_now<D: Driver + ?Sized>(
+    driver: &D,
+    selector: &Selector,
+) -> Result<Option<A11yNode>, ExpectationFailure> {
+    let found = std::sync::Mutex::new(None);
+    let look = || async {
+        let (node, look) = match driver.platform() {
+            crate::Platform::Android => {
+                let tree = driver.tree(None).await?;
+                match smix_selector_resolver::resolve_selector(&tree, selector) {
+                    Some(n) => (Some(n.clone()), Look::Seen),
+                    None => (None, Look::missing_from(&tree)),
+                }
+            }
+            crate::Platform::Ios => {
+                let node = driver.find_one(selector, None).await?;
+                let look = Look::from_found(node.is_some());
+                (node, look)
+            }
+        };
+        *found.lock().expect("never poisoned") = node;
+        Ok(look)
+    };
+    now_with(selector, look).await?;
+    Ok(found.into_inner().expect("never poisoned"))
+}
+
 /// Unread looks: all of them, and the run of them the last look ended.
 #[derive(Default)]
 struct Streak {

@@ -2,7 +2,7 @@
 //! and `smix tree` says when the app's window was missing from what it read.
 
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
-use super::plain_runner::{Answer, runner};
+use super::plain_runner::{Answer, Asked, runner};
 use std::process::Output;
 
 const WHOLE: &str = r#""bounds":{"x":0,"y":0,"w":1080,"h":2400},"enabled":true,"selected":false,"hasFocus":false,"visible":true"#;
@@ -28,12 +28,23 @@ fn the_app_with_the_input() -> String {
 }
 
 fn run(tag: &str, tree: String, args: &[&str]) -> Output {
-    run_reading(tag, tree, false, args)
+    run_reading(tag, tree, false, args).0
 }
 
 /// [`run`] with text recognition that finds the needle, or not.
-fn run_reading(tag: &str, tree: String, text_found: bool, args: &[&str]) -> Output {
-    let (port, _) = runner(
+fn run_reading(tag: &str, tree: String, text_found: bool, args: &[&str]) -> (Output, Asked) {
+    run_on(tag, tree, text_found, true, args)
+}
+
+/// [`run_reading`], the probe answering or not.
+fn run_on(
+    tag: &str,
+    tree: String,
+    text_found: bool,
+    probe: bool,
+    args: &[&str],
+) -> (Output, Asked) {
+    let (port, asked) = runner(
         &[
             ("/tree", Answer::new("200 OK", tree)),
             (
@@ -56,10 +67,14 @@ fn run_reading(tag: &str, tree: String, text_found: bool, args: &[&str]) -> Outp
             ),
             (
                 "/probe/tree",
-                Answer::new(
-                    "200 OK",
-                    r#"{"screen":[1080,2400],"roots":[{"id":1,"testTag":"compose_input","bounds":[0,300,1080,420],"children":[]}]}"#,
-                ),
+                if probe {
+                    Answer::new(
+                        "200 OK",
+                        r#"{"screen":[1080,2400],"roots":[{"id":1,"testTag":"compose_input","bounds":[0,300,1080,420],"children":[]}]}"#,
+                    )
+                } else {
+                    Answer::new("404 Not Found", r#"{"ok":false}"#)
+                },
             ),
         ],
         Answer::new("404 Not Found", r#"{"ok":false}"#),
@@ -74,7 +89,7 @@ fn run_reading(tag: &str, tree: String, text_found: bool, args: &[&str]) -> Outp
         .output()
         .expect("smix runs");
     std::fs::remove_dir_all(&m).unwrap();
-    out
+    (out, asked)
 }
 
 const ABSENT: &[&str] = &[
@@ -146,7 +161,7 @@ const ABSENT_TEXT: &[&str] = &[
 
 #[test]
 fn an_absence_read_off_the_pixels_has_no_unread_look() {
-    let out = run_reading("absent-text-gone", status_bar_only(), false, ABSENT_TEXT);
+    let (out, _) = run_reading("absent-text-gone", status_bar_only(), false, ABSENT_TEXT);
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(out.status.success(), "{}", text(&out));
     let v = first_object(&said);
@@ -154,7 +169,7 @@ fn an_absence_read_off_the_pixels_has_no_unread_look() {
     assert_eq!(v["applicationWindows"], serde_json::Value::Null, "{v}");
     assert_eq!(v["unreadLooks"], 0, "{v}");
 
-    let out = run_reading("absent-text-there", status_bar_only(), true, ABSENT_TEXT);
+    let (out, _) = run_reading("absent-text-there", status_bar_only(), true, ABSENT_TEXT);
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(!out.status.success(), "{said}");
     let v = first_object(&said);
@@ -209,4 +224,42 @@ fn a_tree_in_json_counts_its_application_windows() {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let v: serde_json::Value = serde_json::from_str(said.trim()).expect(&said);
     assert_eq!(v["applicationWindows"], 0, "{v}");
+}
+
+const FIND: &[&str] = &["find", "id:compose_input", "--platform", "android"];
+
+fn trees(asked: &Asked) -> usize {
+    asked.methods().iter().filter(|m| *m == "GET /tree").count()
+}
+
+#[test]
+fn a_find_on_a_screen_without_the_app_is_no_answer() {
+    let (out, asked) = run_on("find-unread", status_bar_only(), false, false, FIND);
+    let said = text(&out);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        !String::from_utf8_lossy(&out.stdout).contains("exists="),
+        "{said}"
+    );
+    assert!(said.contains("SCREEN_NOT_READ"), "{said}");
+    assert!(trees(&asked) >= 2, "looked {} times", trees(&asked));
+}
+
+#[test]
+fn a_find_on_a_read_screen_answers_at_its_first_look() {
+    let (out, asked) = run_on("find-read-gone", the_app_without_the_input(), false, false, FIND);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("exists=false"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(trees(&asked), 1, "{:?}", asked.methods());
+    let (out, asked) = run_on("find-read-there", the_app_with_the_input(), false, false, FIND);
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("exists=true"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(trees(&asked), 1, "{:?}", asked.methods());
 }
