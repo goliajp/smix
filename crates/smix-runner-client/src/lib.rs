@@ -62,6 +62,7 @@ mod paced_fill;
 pub mod typed_answer;
 mod window;
 pub use paced_fill::{FILL_PACE, ReadBounds, clear_budget, paced_fill_budget};
+pub use window::{Earlier, Resized};
 mod get;
 pub mod identity;
 mod pinch;

@@ -30,6 +30,17 @@ private fun clearText(method: String, deletes: Int, last: String?): String =
 private val NO_CHAIN = HitChain.Reading.Read(HitChain.Reader.ACCESSIBILITY, emptyList(), emptyList())
 
 class RunnerWireEncodeTest {
+    @Test
+    fun aResizeNotKeptSaysTheWindowAtTheLookBeforeTheLast() {
+        val earlier = EarlierWindow(700, 500, sameBounds = false)
+        val body = JSONObject(RunnerWire.windowSizeBody(false, 640, 480, "a.b", earlier))
+        val previous = body.getJSONObject("previous")
+        assertEquals(700, previous.getInt("widthDp"))
+        assertEquals(500, previous.getInt("heightDp"))
+        assertEquals(false, previous.getBoolean("sameBounds"))
+        assertFalse(JSONObject(RunnerWire.windowSizeBody(false, 640, 480, "a.b")).has("previous"))
+    }
+
 
     // MARK: - /health
 

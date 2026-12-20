@@ -144,12 +144,13 @@ impl AndroidDriver {
     }
 
     /// [`Driver::set_window_size`], and whether the runner, which compares
-    /// in pixels, found the window at the size it set.
+    /// in pixels, found the window at the size it set, and what it read at
+    /// the look before the last.
     pub async fn set_window_size_judged(
         &self,
         app: Option<&str>,
         size: WindowSize,
-    ) -> Result<(WindowSize, Option<bool>), ExpectationFailure> {
+    ) -> Result<smix_runner_client::Resized, ExpectationFailure> {
         let set = self.runner.window_size_judged(app, size).await;
         self.told(&format!("set_window_size {size}"), set).await
     }

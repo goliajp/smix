@@ -287,8 +287,14 @@ object RunnerWire {
     fun mouseBody(ok: Boolean, kind: MouseGesture.Kind, injected: Boolean): String =
         GestureWire.mouseBody(ok, kind, injected)
 
-    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String =
-        GestureWire.windowSizeBody(ok, widthDp, heightDp, pkg)
+    fun windowSizeBody(
+        ok: Boolean,
+        widthDp: Int,
+        heightDp: Int,
+        pkg: String,
+        previous: EarlierWindow? = null,
+    ): String =
+        GestureWire.windowSizeBody(ok, widthDp, heightDp, pkg, previous)
 
     fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String =
         GestureWire.windowBoundsBody(pkg, window, display)

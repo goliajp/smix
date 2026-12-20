@@ -1,12 +1,14 @@
 //! `smix window-size <W>x<H>` — an app's desktop window resized, then read
 //! back.
 
-use smix_driver::Platform;
+use smix_driver::looked::{AtDeadline, Unverified};
+use smix_driver::{Earlier, Platform, Resized};
 use smix_error::Cause;
 use smix_input::WindowSize;
 use smix_runner_wire::ReadValue;
 
 use crate::act::driver_for;
+use crate::outcome::looked;
 use crate::outcome::read_once::ReadOnceAt;
 use crate::outcome::{Verified, changes, fields};
 use crate::platform::RunPlatform;
@@ -48,18 +50,18 @@ pub async fn cmd_window_size(
         Platform::Ios => {
             let d = driver_for(platform, port);
             let set = d.set_window_size(app, args.size).await;
-            set.map(|got| (got, None))
+            set.map(|got| Resized {
+                got,
+                same_px: None,
+                previous: None,
+            })
         }
     };
-    let (got, same_px) = resized.map_err(crate::crown_cmd::bare_prompt)?;
+    let read = resized.map_err(crate::crown_cmd::bare_prompt)?;
+    let got = read.got;
     println!("window reads back at {got}");
     // a window the app or the system kept at another size was still resized
-    let verified = read_back(
-        &got,
-        args.size.read_back(got),
-        same_px,
-        ReadValue::of(serde_json::json!({ "widthDp": got.width_dp, "heightDp": got.height_dp })),
-    );
+    let verified = read_back(read, args.size.read_back(got));
     sized(acted_on(), platform, got, verified).print();
     Ok(())
 }
@@ -77,27 +79,51 @@ fn sized(
         .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
 }
 
+fn size_read(size: &WindowSize) -> ReadValue {
+    ReadValue::of(serde_json::json!({ "widthDp": size.width_dp, "heightDp": size.height_dp }))
+}
+
 /// The host's comparison in dp and the runner's in pixels: two sizes that
-/// round to the same dp can differ, so the dp alone do not verify.
-fn read_back<Size>(
-    got: &Size,
-    same_dp: Result<(), String>,
-    same_px: Option<bool>,
-    read: ReadValue,
-) -> Verified {
-    match (same_dp, same_px) {
-        (Err(why), _) => Verified::differs(Cause::Device, read, why),
-        (Ok(()), Some(true)) => Verified::read_as_asked(got),
-        (Ok(()), Some(false)) => Verified::differs(
-            Cause::Device,
-            read,
-            "the window reads back at the size asked for in dp, and the runner, which \
-             compares in pixels, found it at another size",
+/// round to the same dp can differ, so the dp alone do not verify. A window
+/// the runner did not find staying at the size it set is held to the last
+/// two looks the runner made.
+fn read_back(read: Resized, same_dp: Result<(), String>) -> Verified {
+    let Resized {
+        got,
+        same_px,
+        previous,
+    } = read;
+    let why = match (same_dp, same_px) {
+        // the runner read the window staying where it set it
+        (Err(why), Some(true)) => return Verified::differs(Cause::Device, size_read(&got), why),
+        (Ok(()), Some(true)) => return Verified::read_as_asked(&got),
+        (Ok(()), None) => {
+            return Verified::unread(
+                "the runner did not say whether the window it read is, in pixels, the size it set",
+            );
+        }
+        (Err(why), _) => why,
+        (Ok(()), Some(false)) => "the window reads back at the size asked for in dp, and the \
+                                  runner, which compares in pixels, found it at another size"
+            .to_owned(),
+    };
+    let same_bounds = previous.is_some_and(|earlier| earlier.same_bounds);
+    let previous = previous.map(|Earlier { size, .. }| size);
+    let words = |at: AtDeadline<'_, WindowSize>| match at {
+        AtDeadline::Same | AtDeadline::OneLook => why.clone(),
+        AtDeadline::Changed(older) => format!(
+            "{why}; the runner read the window {}",
+            looked::at_two_looks(older, got)
         ),
-        (Ok(()), None) => Verified::unread(
-            "the runner did not say whether the window it read is, in pixels, the size it set",
-        ),
-    }
+    };
+    Unverified::at_the_deadline(
+        (&got, previous.as_ref()),
+        Cause::Device,
+        size_read,
+        words,
+        |_, _| same_bounds,
+    )
+    .into()
 }
 
 #[cfg(test)]
@@ -105,96 +131,154 @@ mod tests {
     use super::*;
     use smix_runner_wire::ReadOutcome;
 
+    const fn size(width_dp: u32, height_dp: u32) -> WindowSize {
+        WindowSize {
+            width_dp,
+            height_dp,
+        }
+    }
+
+    fn earlier(size: WindowSize, same_bounds: bool) -> Option<Earlier> {
+        Some(Earlier { size, same_bounds })
+    }
+
     /// Every named size, read back as asked, at another size or with no
-    /// area, beside each thing the runner says of the pixels, on every
-    /// kind of device and on one no registry names.
+    /// area, beside each thing the runner says of the pixels and of the
+    /// look before, on every kind of device and on one no registry names.
     #[test]
     fn every_resize_ends_in_a_result_whatever_the_window_read_back_at() {
         use crate::outcome::held::{devices, held};
-        let nothing = WindowSize {
-            width_dp: 0,
-            height_dp: 0,
-        };
+        let nothing = size(0, 0);
         let (mut built, mut as_asked) = (0, 0);
         for device in devices().into_iter().map(Some).chain([None]) {
             for (name, asked) in smix_input::WINDOW_PRESETS {
-                let other = WindowSize {
-                    width_dp: asked.width_dp + 1,
-                    height_dp: asked.height_dp,
-                };
+                let other = size(asked.width_dp + 1, asked.height_dp);
                 for got in [asked, other, nothing] {
                     for same_px in [Some(true), Some(false), None] {
-                        let yes = got == asked && same_px == Some(true);
-                        let at = format!("{device:?} {name} read {got} px={same_px:?}");
-                        let device = device.clone();
-                        held("window-size", yes, &at, || {
-                            let verified = read_back(
-                                &got,
-                                asked.read_back(got),
-                                same_px,
-                                ReadValue::of(
-                                    serde_json::json!({ "widthDp": got.width_dp, "heightDp": got.height_dp }),
-                                ),
-                            );
-                            sized(device, Platform::Android, got, verified)
-                        });
-                        built += 1;
-                        as_asked += usize::from(yes);
+                        for previous in [None, earlier(got, true), earlier(asked, false)] {
+                            let yes = got == asked && same_px == Some(true);
+                            let at =
+                                format!("{device:?} {name} read {got} px={same_px:?} {previous:?}");
+                            let device = device.clone();
+                            held("window-size", yes, &at, || {
+                                let read = Resized {
+                                    got,
+                                    same_px,
+                                    previous,
+                                };
+                                let verified = read_back(read, asked.read_back(got));
+                                sized(device, Platform::Android, got, verified)
+                            });
+                            built += 1;
+                            as_asked += usize::from(yes);
+                        }
                     }
                 }
             }
         }
         let presets = smix_input::WINDOW_PRESETS.len();
         assert_eq!(presets, 3);
-        assert_eq!(built, 5 * presets * 3 * 3);
-        assert_eq!(as_asked, 5 * presets);
+        assert_eq!(built, 5 * presets * 3 * 3 * 3);
+        assert_eq!(as_asked, 5 * presets * 3);
     }
 
     #[test]
     fn a_window_is_verified_only_when_dp_and_pixels_both_agree() {
-        let read = ReadValue::of(serde_json::json!({ "widthDp": 800, "heightDp": 600 }));
-        assert_eq!(
-            read_back(&(800, 600), Ok(()), Some(true), read.clone()),
-            Verified::read_in_a_test()
-        );
+        let asked = size(800, 600);
+        let got = |got, same_px, previous| {
+            read_back(
+                Resized {
+                    got,
+                    same_px,
+                    previous,
+                },
+                asked.read_back(got),
+            )
+        };
+        assert_eq!(got(asked, Some(true), None), Verified::read_in_a_test());
+        let other = size(640, 480);
         let cases = [
+            (other, Some(true), None, "640x480", ReadOutcome::Differs),
             (
-                Err("reads back at 800x600".to_string()),
-                Some(true),
-                "800x600",
+                other,
+                Some(false),
+                earlier(other, true),
+                "640x480",
                 ReadOutcome::Differs,
             ),
             (
-                Err("reads back at 800x600".to_string()),
-                None,
-                "800x600",
+                asked,
+                Some(false),
+                earlier(asked, true),
+                "pixels",
                 ReadOutcome::Differs,
             ),
-            (Ok(()), Some(false), "pixels", ReadOutcome::Differs),
-            (Ok(()), None, "did not say", ReadOutcome::Unread),
+            (asked, None, None, "did not say", ReadOutcome::Unread),
         ];
-        for (same_dp, same_px, part, outcome) in cases {
-            let compares_in_pixels = same_dp.is_ok() && same_px == Some(false);
-            let said = read_back(&(800, 600), same_dp, same_px, read.clone());
-            assert_eq!(said.read_outcome(), outcome);
+        let mut checked = 0;
+        for (read, same_px, previous, part, outcome) in cases {
+            let said = got(read, same_px, previous);
+            assert_eq!(said.read_outcome(), outcome, "{said:?}");
             let why = said
                 .why()
                 .unwrap_or_else(|| panic!("verified with {same_px:?}, expected `{part}`"));
             assert!(why.contains(part), "{why}");
-            if compares_in_pixels {
+            if read == asked && same_px == Some(false) {
                 let words: Vec<_> = why.split(|ch: char| !ch.is_ascii_alphanumeric()).collect();
                 assert!(!words.contains(&"app"), "{why}");
-                assert!(
-                    !words.windows(2).any(|words| words == ["the", "app"]),
-                    "{why}"
-                );
                 assert!(words.contains(&"size") || words.contains(&"dp"), "{why}");
             }
             let not = said.split().expect_err("an unverified window size");
             if outcome == ReadOutcome::Differs {
                 assert_eq!(not.whose(), Some(Cause::Device));
-                assert_eq!(not.read(), Some(&read));
+                assert_eq!(not.read(), Some(&size_read(&read)));
             }
+            checked += 1;
         }
+        assert_eq!(checked, 4);
+    }
+
+    /// A window the runner did not find staying is held to its last two
+    /// looks: two sizes, or two bounds that round to one size, are a window
+    /// still changing, and a runner that does not say the earlier look is
+    /// not judged.
+    #[test]
+    fn a_window_read_two_ways_at_the_runner_s_last_two_looks_is_not_judged() {
+        let asked = size(800, 600);
+        let other = size(640, 480);
+        let not = |got, previous| {
+            read_back(
+                Resized {
+                    got,
+                    same_px: Some(false),
+                    previous,
+                },
+                asked.read_back(got),
+            )
+        };
+        let turning = not(other, earlier(size(700, 500), false));
+        assert_eq!(turning.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(
+            turning.last_reads(),
+            Some(&[size_read(&size(700, 500)), size_read(&other)])
+        );
+        assert!(
+            turning.why().is_some_and(|why| why.ends_with(
+                "the runner read the window 700x500 dp at one look and 640x480 dp at the next"
+            )),
+            "{turning:?}"
+        );
+        let mut checked = 0;
+        for (got, previous) in [
+            (asked, earlier(asked, false)),
+            (other, earlier(other, false)),
+            (other, None),
+            (asked, None),
+        ] {
+            let said = not(got, previous);
+            assert_eq!(said.read_outcome(), ReadOutcome::Unread, "{said:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 4);
     }
 }

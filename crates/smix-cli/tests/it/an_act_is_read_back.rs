@@ -202,11 +202,15 @@ fn the_back_key_is_read_back() {
 
 /// What the Android runner answers a resize with: the size the window reads
 /// back at in dp, and whether that is, to the pixel, the size it set.
+/// What the Android runner answers to a resize: a window it did not find
+/// staying is at the same bounds at its last two looks.
 pub(super) fn window(ok: bool, width: u32, height: u32) -> Answer {
-    Answer::new(
-        "200 OK",
-        serde_json::json!({ "ok": ok, "widthDp": width, "heightDp": height }).to_string(),
-    )
+    let previous = serde_json::json!({ "widthDp": width, "heightDp": height, "sameBounds": true });
+    let mut answer = serde_json::json!({ "ok": ok, "widthDp": width, "heightDp": height });
+    if !ok {
+        answer["previous"] = previous;
+    }
+    Answer::new("200 OK", answer.to_string())
 }
 
 /// The window was resized and reads back at another size: the command did
@@ -248,6 +252,12 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
         why.contains("pixel"),
         "the reason does not say the sizes differ in pixels: {why}"
     );
+
+    // a runner that says nothing of its look before the last is not judged
+    let once = r#"{"ok":false,"widthDp":800,"heightDp":600}"#;
+    let (port, _) = runner(&[("/window-size", Answer::new("200 OK", once))], ok());
+    let said = result_of(&m, &args, port);
+    assert_eq!(said["readOutcome"], "unread", "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
 

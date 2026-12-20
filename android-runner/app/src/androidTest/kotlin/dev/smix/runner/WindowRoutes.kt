@@ -79,6 +79,9 @@ internal fun SmixHttpServer.serveWindowSize(session: IHTTPSession): Response {
         widthDp = dp(seen.bounds.width),
         heightDp = dp(seen.bounds.height),
         pkg = seen.pkg,
+        previous = held.before?.let {
+            EarlierWindow(dp(it.bounds.width), dp(it.bounds.height), it.bounds == seen.bounds)
+        },
     )
     val marked = StaysRule.mark(JSONObject(body), StaysRule.WINDOW_SIZE_STAYS_MS, held)
     return newFixedLengthResponse(Response.Status.OK, "application/json", marked.toString())

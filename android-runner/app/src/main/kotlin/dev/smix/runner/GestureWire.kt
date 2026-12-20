@@ -75,11 +75,25 @@ internal object GestureWire {
         .put("injected", injected)
         .toString()
 
-    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String = JSONObject()
+    // `previous` is the window at the look before the last, absent where
+    // that look read none: its size and whether its bounds were the last's
+    fun windowSizeBody(
+        ok: Boolean,
+        widthDp: Int,
+        heightDp: Int,
+        pkg: String,
+        previous: EarlierWindow? = null,
+    ): String = JSONObject()
         .put("ok", ok)
         .put("widthDp", widthDp)
         .put("heightDp", heightDp)
         .put("package", pkg)
+        .putOpt(
+            "previous",
+            previous?.let {
+                JSONObject().put("widthDp", it.widthDp).put("heightDp", it.heightDp).put("sameBounds", it.sameBounds)
+            },
+        )
         .toString()
 
     fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String = JSONObject()
@@ -194,3 +208,6 @@ internal object GestureWire {
         .withChain(landing)
         .toString()
 }
+
+/** A window at the look before the last: its size, and whether its bounds were the last look's. */
+data class EarlierWindow(val widthDp: Int, val heightDp: Int, val sameBounds: Boolean)
