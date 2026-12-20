@@ -1614,10 +1614,12 @@ Things worth knowing before you rely on them:
   write it with `adb shell settings put global stay_on_while_plugged_in 1`.
 - **`lock`** on a device whose screen does not read as off and locked
   within 5 s (a simulator: whose lock state does not read locked) prints
-  `was told to sleep` (a simulator: `was sent the lock button`). The
-  last two looks decide: the same other state at both fails the command
-  (exit 1); a state still changing, a single look, or a state that could
-  not be read is reported as not verified, exit 0.
+  `was told to sleep` (a simulator: `was sent the lock button`). On
+  Android the last two looks decide: the same other state at both fails
+  the command (exit 1); a state still changing, a single look, or a state
+  that could not be read is reported as not verified, exit 0. On a
+  simulator a lock state read as unlocked fails the command (exit 1), and
+  one that could not be read is reported as not verified, exit 0.
 - **`permission` on Android reads the app's state back.** `pm` can exit 0 and
   change nothing — Android keeps a permission it granted on its own (flag
   `REVOKE_WHEN_REQUESTED`, as with `local-network` for an app that targets a
