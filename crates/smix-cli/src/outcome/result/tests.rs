@@ -186,3 +186,28 @@ fn a_state_with_nothing_in_it_is_refused() {
         .done(None, Verified::read_in_a_test())
         .after(&crate::outcome::fields!({}));
 }
+
+/// A result still changing carries its last two reads, older first; every
+/// other one has no such key at all.
+#[test]
+fn only_a_reading_still_changing_prints_its_last_two_reads() {
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadValue;
+
+    let lock = |verified: Verified| {
+        serde_json::to_value(changes::SIM_LOCK.done(None, verified)).expect("a result serializes")
+    };
+    let changing = |a, b| lock(Unverified::still_changing("w", a, b).into());
+    let words = changing(ReadValue::word("a"), ReadValue::word("b"));
+    assert_eq!(words["lastReads"], serde_json::json!(["a", "b"]));
+    assert!(words.get("misses").is_none(), "{words}");
+    let secret = changing(ReadValue::chars(3), ReadValue::chars(4));
+    assert_eq!(
+        secret["lastReads"],
+        serde_json::json!([{"chars": 3}, {"chars": 4}])
+    );
+    for without in [Verified::unread("w"), Verified::read_in_a_test()] {
+        let said = lock(without);
+        assert!(said.get("lastReads").is_none(), "{said}");
+    }
+}

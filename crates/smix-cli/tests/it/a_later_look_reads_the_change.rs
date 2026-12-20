@@ -72,7 +72,7 @@ fn a_runner_s_process_still_on_the_device_at_the_first_look_is_looked_for_again(
 }
 
 #[test]
-fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
+fn a_runner_still_running_reads_the_same_at_its_last_two_looks() {
     let (said, took, looks) = android_runner_down("runner-staying", u32::MAX);
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["after"]["running"], true, "{said}");
@@ -80,6 +80,7 @@ fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for(
     assert!(why.contains("is still running"), "{said}");
     took_the_bound(&said, took);
     assert!(looks > 1, "it looked once: {said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
 }
 
 /// `sim notification tap` of a notification that leaves the list when it
@@ -146,6 +147,7 @@ pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, 
          *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
          echo '  isKeyguardShowing=false'; exit 0;;\n\
          *dumpsys\\ power*) echo '  mWakefulness=Awake'; exit 0;;\n\
+         *pidof*) echo 4242; exit 0;;\n\
          *dumpsys\\ activity*) {front};;",
         listed()
     ));

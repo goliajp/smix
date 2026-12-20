@@ -3,6 +3,6 @@
 //! a device back; this is its name here.
 
 pub(crate) use smix_sdk::looked::{
-    Ended, Looked, Stayed, and_did_not_stay, apart, for_the_bound, until, until_it_stays,
-    until_settled,
+    AtDeadline, Ended, Looked, Stayed, and_did_not_stay, apart, at_two_looks, for_the_bound,
+    last_two, read_before_then, until, until_it_stays, until_settled,
 };

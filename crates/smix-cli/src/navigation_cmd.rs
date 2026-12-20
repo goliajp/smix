@@ -94,6 +94,15 @@ fn said(
             switched_otherwise(*setting, *bar_px, why.clone()).into(),
             None,
         ),
+        Some(NotSwitched::StillChanging { older, newer, why }) => (
+            Unverified::still_changing(
+                why.clone(),
+                setting_and_bar(*older),
+                setting_and_bar(*newer),
+            )
+            .into(),
+            None,
+        ),
     };
     crate::outcome::changes::SIM_NAVIGATION
         .done(Some(device), verified)
@@ -101,12 +110,12 @@ fn said(
         .after_read(now.as_ref())
 }
 
+fn setting_and_bar((setting, bar_px): (Navigation, Option<i32>)) -> ReadValue {
+    ReadValue::of(json!({"navigation": setting.as_str(), "barPx": bar_px}))
+}
+
 fn switched_otherwise(setting: Navigation, bar_px: Option<i32>, why: String) -> Unverified {
-    Unverified::differs(
-        Cause::Device,
-        ReadValue::of(json!({"navigation": setting.as_str(), "barPx": bar_px})),
-        why,
-    )
+    Unverified::differs(Cause::Device, setting_and_bar((setting, bar_px)), why)
 }
 
 #[cfg(test)]
@@ -140,6 +149,11 @@ mod tests {
                             bar_px: Some(48),
                             why: "the bar still shows three buttons".into(),
                         }),
+                        Some(NotSwitched::StillChanging {
+                            older: (Navigation::ThreeButton, Some(132)),
+                            newer: (Navigation::ThreeButton, None),
+                            why: "the bar was still moving".into(),
+                        }),
                     ] {
                         let yes = not_as_asked.is_none();
                         let switched = Switched { was, not_as_asked };
@@ -152,7 +166,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, 4 * MODES.len() * MODES.len() * 3);
+        assert_eq!(built, 4 * MODES.len() * MODES.len() * 4);
         assert_eq!(as_asked, 4 * MODES.len() * MODES.len());
     }
     #[test]
@@ -161,6 +175,29 @@ mod tests {
         assert_eq!(parse_mode("gesture"), Ok(Navigation::Gesture));
         assert!(parse_mode("two-button").is_err());
         assert!(parse_mode("3").is_err());
+    }
+
+    #[test]
+    fn a_bar_still_changing_prints_both_looks_older_first() {
+        let switched = Switched {
+            was: Navigation::ThreeButton,
+            not_as_asked: Some(NotSwitched::StillChanging {
+                older: (Navigation::ThreeButton, Some(132)),
+                newer: (Navigation::Gesture, Some(132)),
+                why: "w".into(),
+            }),
+        };
+        let device = devices().into_iter().next().expect("a device");
+        let got = serde_json::to_value(said(device, Navigation::Gesture, &switched))
+            .expect("a result serializes");
+        assert_eq!(
+            got["lastReads"],
+            json!([
+                {"navigation": "three-button", "barPx": 132},
+                {"navigation": "gesture", "barPx": 132},
+            ]),
+            "{got}"
+        );
     }
 
     #[test]

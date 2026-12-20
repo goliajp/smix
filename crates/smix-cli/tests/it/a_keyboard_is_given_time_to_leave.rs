@@ -90,7 +90,7 @@ fn reads_and_seconds(why: &str) -> (usize, f64) {
 }
 
 #[test]
-fn a_keyboard_that_never_leaves_is_not_verified_and_says_how_long_it_was_read_for() {
+fn a_keyboard_that_never_leaves_reads_the_same_at_its_last_two_looks() {
     let m = machine("keyboard-staying");
     let (port, asked) = runner(&[("/tree", with_keyboard())], ok());
     let began = std::time::Instant::now();
@@ -110,6 +110,7 @@ fn a_keyboard_that_never_leaves_is_not_verified_and_says_how_long_it_was_read_fo
         "the reason counts reads the runner was not asked for: {why}"
     );
     assert!(count >= 2, "one read is not a wait: {why}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
     // 3.0 is inside: the reason prints tenths, so a wait of 2.95 s to 3 s,
     // which is under the 3 s this allows, is printed as 3.0
     assert!(

@@ -10,11 +10,11 @@ mod app;
 mod asked;
 pub(crate) mod defaults;
 mod device_keys;
-mod hardware_keyboard;
+pub(crate) mod hardware_keyboard;
 mod ios;
 pub(crate) mod key;
 pub(crate) mod miss;
-mod read_back;
+pub(crate) mod read_back;
 pub(crate) mod result;
 mod tag;
 

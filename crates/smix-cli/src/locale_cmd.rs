@@ -210,4 +210,28 @@ mod tests {
         assert_eq!(words("ja-JP"), ["language=ja-JP", "region=JP"]);
         assert_eq!(words("zh-Hans"), ["language=zh-Hans"]);
     }
+
+    /// The change as `sim locale` prints it.
+    #[test]
+    fn sim_locale_reads_the_same_other_value_at_its_last_two_looks() {
+        use crate::outcome::looked::Ended;
+        use crate::settings_cmd::read_back::{Look, miss_of};
+        let (want, read) = (Value::Text("ja".into()), Value::Text("en".into()));
+        let keyboard = crate::settings_cmd::hardware_keyboard::KeyboardRead::default();
+        let look = Look {
+            read: Some(&read),
+            keyboard: &keyboard,
+        };
+        let miss = miss_of(Key::Language, &want, &look, Some(&look), Ended::Bound).expect("a miss");
+        assert_eq!(
+            miss.not().read(),
+            Some(&smix_runner_wire::ReadValue::word("en"))
+        );
+        let after = Settings::from([(Key::Language, read.clone())]);
+        let device = crate::outcome::held::devices().remove(0);
+        let result = said(device, &Settings::new(), &after, &[miss]);
+        let said = serde_json::to_value(&result).expect("a result serializes");
+        assert_eq!(said["readOutcome"], "differs", "{said}");
+        assert!(said.get("lastReads").is_none(), "{said}");
+    }
 }

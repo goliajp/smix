@@ -52,6 +52,27 @@ impl NotRead {
     }
 }
 
+/// What the last two looks of a looking that reached its bound read, where
+/// neither read what was asked for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AtDeadline<'a, T> {
+    /// Both read the same.
+    Same,
+    /// The look before the last read this, and the last something else.
+    Changed(&'a T),
+    /// No look before the last read a value.
+    OneLook,
+}
+
+// derived, both would ask the same of `T`, which is only borrowed here
+impl<T> Copy for AtDeadline<'_, T> {}
+
+impl<T> Clone for AtDeadline<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
 /// Why a change is not verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unverified {
@@ -109,19 +130,47 @@ impl Unverified {
         })
     }
 
-    /// The ending's outcome with the words from [`super::as_it_ended`].
-    /// Settled and answered reads differ and carry `read`. At the bound the caller has one
-    /// value, so the outcome is unread.
-    pub fn as_it_ended(
-        ended: Ended,
+    /// What a looking that reached its bound came to, from its last look and the one before it,
+    /// neither of which read what was asked for. The same at both differs; two things are a
+    /// reading still changing, with both values; a single look is not judged.
+    pub fn at_the_deadline<T>(
+        (last, previous): (&T, Option<&T>),
         whose: Cause,
-        read: ReadValue,
-        words: impl std::fmt::Display,
+        value_of: impl Fn(&T) -> ReadValue,
+        words: impl Fn(AtDeadline<'_, T>) -> String,
+        same: impl Fn(&T, &T) -> bool,
     ) -> Self {
-        let why = super::as_it_ended(ended, words);
+        match previous {
+            Some(older) if same(older, last) => {
+                Self::differs(whose, value_of(last), words(AtDeadline::Same))
+            }
+            Some(older) => Self::still_changing(
+                words(AtDeadline::Changed(older)),
+                value_of(older),
+                value_of(last),
+            ),
+            None => Self::unread(format!(
+                "{} (only the last look read it, so whether it still changes is not known)",
+                words(AtDeadline::OneLook)
+            )),
+        }
+    }
+
+    /// The ending's outcome with the words from [`super::as_it_ended`]. Settled and answered
+    /// reads differ and carry the last value; at the bound [`Self::at_the_deadline`] judges.
+    pub fn as_it_ended<T>(
+        (ended, (last, previous)): (Ended, (&T, Option<&T>)),
+        whose: Cause,
+        value_of: impl Fn(&T) -> ReadValue,
+        words: impl Fn(AtDeadline<'_, T>) -> String,
+        same: impl Fn(&T, &T) -> bool,
+    ) -> Self {
+        let said = |at: AtDeadline<'_, T>| super::as_it_ended(ended, words(at));
         match ended {
-            Ended::Settled | Ended::Answered => Self::differs(whose, read, why),
-            Ended::Bound => Self::unread(why),
+            Ended::Settled | Ended::Answered => {
+                Self::differs(whose, value_of(last), said(AtDeadline::Same))
+            }
+            Ended::Bound => Self::at_the_deadline((last, previous), whose, value_of, said, same),
         }
     }
 
@@ -192,28 +241,67 @@ impl Unverified {
 mod tests {
     use super::*;
 
+    const ONCE: &str = "(only the last look read it, so whether it still changes is not known)";
+
+    fn said(at: AtDeadline<'_, &str>) -> String {
+        match at {
+            AtDeadline::Same => "same".into(),
+            AtDeadline::Changed(older) => format!("{older} before"),
+            AtDeadline::OneLook => "one look".into(),
+        }
+    }
+
+    fn word(read: &&str) -> ReadValue {
+        ReadValue::word(*read)
+    }
+
+    #[test]
+    fn the_last_two_looks_decide_what_a_deadline_came_to() {
+        let at = |previous| {
+            Unverified::at_the_deadline((&"b", previous), Cause::Device, word, said, |a, b| a == b)
+        };
+        assert_eq!(
+            at(Some(&"b")),
+            Unverified::differs(Cause::Device, ReadValue::word("b"), "same")
+        );
+        assert_eq!(
+            at(Some(&"a")),
+            Unverified::still_changing("a before", ReadValue::word("a"), ReadValue::word("b"))
+        );
+        assert_eq!(at(None), Unverified::unread(format!("one look {ONCE}")));
+    }
+
     #[test]
     fn the_ending_classifies_the_read_and_keeps_the_existing_words() {
-        let value = ReadValue::word("on");
-        let cases = [
-            (Ended::Settled, ReadOutcome::Differs),
-            (Ended::Answered, ReadOutcome::Differs),
-            (Ended::Bound, ReadOutcome::Unread),
-        ];
-        for (ended, outcome) in cases {
-            let read = Unverified::as_it_ended(ended, Cause::Device, value.clone(), "x");
-            assert_eq!(read.read_outcome(), outcome, "{ended:?}");
-            assert_eq!(
-                read.why(),
-                super::super::as_it_ended(ended, "x"),
-                "{ended:?}"
-            );
+        let as_it_ended = |ended, previous| {
+            let looks = (&"on", previous);
+            Unverified::as_it_ended((ended, looks), Cause::Device, word, said, |a, b| a == b)
+        };
+        for (ended, previous, outcome, words) in [
+            (Ended::Settled, Some(&"on"), ReadOutcome::Differs, "same"),
+            (Ended::Answered, None, ReadOutcome::Differs, "same"),
+            (Ended::Bound, Some(&"on"), ReadOutcome::Differs, "same"),
+            (
+                Ended::Bound,
+                Some(&"off"),
+                ReadOutcome::Unread,
+                "off before",
+            ),
+            (Ended::Bound, None, ReadOutcome::Unread, "one look"),
+        ] {
+            let read = as_it_ended(ended, previous);
+            assert_eq!(read.read_outcome(), outcome, "{ended:?} {previous:?}");
+            let ended_so = super::super::as_it_ended(ended, words);
+            let once = read.last_reads().is_none() && outcome == ReadOutcome::Unread;
+            let said = if once {
+                format!("{ended_so} {ONCE}")
+            } else {
+                ended_so
+            };
+            assert_eq!(read.why(), said);
+            let value = (outcome == ReadOutcome::Differs).then(|| ReadValue::word("on"));
+            assert_eq!(read.read(), value.as_ref(), "{ended:?} {previous:?}");
         }
-        let settled = Unverified::as_it_ended(Ended::Settled, Cause::Device, value.clone(), "x");
-        assert_eq!(settled.read(), Some(&value));
-        let bound = Unverified::as_it_ended(Ended::Bound, Cause::Device, value, "x");
-        assert_eq!(bound.read(), None);
-        assert_eq!(bound.last_reads(), None);
     }
 
     #[test]

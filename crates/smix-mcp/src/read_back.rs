@@ -168,28 +168,47 @@ impl ReadBack {
         back
     }
 
-    /// An app after a launch (`wanted_running`) or a stop: `read` is
-    /// whether the simulator lists it among its running apps.
+    /// An app after a launch: `read` is whether the simulator lists it
+    /// among its running apps.
     #[must_use]
-    pub fn of_app(bundle: &str, wanted_running: bool, read: Result<bool, String>) -> Self {
-        match (read, wanted_running) {
-            (Err(e), _) => Self::unread(format!(
-                "the simulator's running apps could not be read: {e}"
-            )),
-            (Ok(running @ true), true) | (Ok(running @ false), false) => Self::verified(&running),
-            (Ok(false), true) => Self::differs(
+    pub fn of_launched_app(bundle: &str, read: Result<bool, String>) -> Self {
+        match read {
+            Err(e) => Self::apps_unread(&e),
+            Ok(running @ true) => Self::verified(&running),
+            Ok(false) => Self::differs(
                 FailureCode::AppNotRunning.usual_cause(),
                 ReadValue::flag(false),
                 format!("{bundle} is not among the simulator's running apps after the launch"),
             ),
-            (Ok(true), false) => Self::differs(
-                Cause::Device,
-                ReadValue::flag(true),
-                looked::for_the_bound(format_args!(
-                    "{bundle} is still among the simulator's running apps"
-                )),
-            ),
         }
+    }
+
+    /// An app after a stop: `read` is whether the simulator listed it among
+    /// its running apps at the last look, and at the look before it.
+    #[must_use]
+    pub fn of_stopped_app(bundle: &str, read: Result<(bool, Option<bool>), String>) -> Self {
+        match read {
+            Err(e) => Self::apps_unread(&e),
+            Ok((running @ false, _)) => Self::verified(&running),
+            Ok((running, previous)) => Unverified::at_the_deadline(
+                (&running, previous.as_ref()),
+                Cause::Device,
+                |running| ReadValue::flag(*running),
+                |_| {
+                    looked::for_the_bound(format_args!(
+                        "{bundle} is still among the simulator's running apps"
+                    ))
+                },
+                |a, b| a == b,
+            )
+            .into(),
+        }
+    }
+
+    fn apps_unread(e: &str) -> Self {
+        Self::unread(format!(
+            "the simulator's running apps could not be read: {e}"
+        ))
     }
 
     /// A runner after it was brought up (`wanted_up`) or taken down:
@@ -410,27 +429,30 @@ mod tests {
     fn an_app_is_verified_by_the_simulators_list_of_running_apps() {
         let b = "com.example.app";
         assert_eq!(
-            ReadBack::of_app(b, true, Ok(true)),
+            ReadBack::of_launched_app(b, Ok(true)),
             ReadBack::verified("read")
         );
         assert_eq!(
-            ReadBack::of_app(b, false, Ok(false)),
+            ReadBack::of_stopped_app(b, Ok((false, Some(true)))),
             ReadBack::verified("read")
         );
-        let not_up = ReadBack::of_app(b, true, Ok(false));
+        let not_up = ReadBack::of_launched_app(b, Ok(false));
         assert!(
             not_up
                 .why()
                 .is_some_and(|w| w.contains("is not among") && w.contains(b))
         );
-        let still_up = ReadBack::of_app(b, false, Ok(true));
+        let still_up = ReadBack::of_stopped_app(b, Ok((true, Some(true))));
         assert!(
             still_up
                 .why()
                 .is_some_and(|w| w.contains("is still among") && w.contains(b))
         );
-        for wanted in [true, false] {
-            let unread = ReadBack::of_app(b, wanted, Err("simctl exited 1".into()));
+        let failed = "simctl exited 1".to_owned();
+        for unread in [
+            ReadBack::of_launched_app(b, Err(failed.clone())),
+            ReadBack::of_stopped_app(b, Err(failed)),
+        ] {
             assert!(!unread.is_verified());
             assert!(unread.why().is_some_and(|w| w.contains("simctl exited 1")));
         }

@@ -2,16 +2,18 @@
 //! and the ones that read until it has stayed.
 //!
 //! Each read below can be undone by the device after the answer: a popup
-//! asked again, a sticky service restarting the app it ended. Seven of the
-//! ten were read on a device after a `verified: true`. A popup on Android
-//! was seen undone within half a second, and is read until it has stayed
-//! gone [`super::STAYS`]; the others read once and say so in their result as
-//! `readOnce: true`. `hide-keyboard` on Android is one of them although the
-//! keyboard was read up again: when it came up, and why, is not known (see
-//! its cell). Two were not read after a `verified: true` and read once too:
-//! `window-size` (the app at hand filled the display and has no window size
-//! to set) and `sim launch` with a runner up (no launch was verified in the
-//! rounds read). `sim wake` and `sim lock` were read in part, and read once.
+//! asked again, a sticky service restarting the app it ended. A process read
+//! gone is the one named like the app: what the app runs under another name
+//! is not looked at. Seven of the ten were read on a device after a
+//! `verified: true`. A popup on Android was seen undone within half a second,
+//! and is read until it has stayed gone [`super::STAYS`]; the others read
+//! once and say so in their result as `readOnce: true`. `hide-keyboard` on
+//! Android is one of them although the keyboard was read up again: when it
+//! came up, and why, is not known (see its cell). Two were not read after a
+//! `verified: true` and read once too: `window-size` (the app at hand filled
+//! the display and has no window size to set) and `sim launch` with a runner
+//! up (no launch was verified in the rounds read). `sim wake` and `sim lock`
+//! were read in part, and read once.
 
 pub use crate::traits::Platform;
 
@@ -38,9 +40,10 @@ pub enum ReadOnceAt {
     McpLaunchApp,
     /// `system-popup-action`: the pressed popup read gone from the list.
     SystemPopupAction,
-    /// `sim terminate` and MCP `smix_stop_app`: the app's process read gone.
+    /// `sim terminate` and MCP `smix_stop_app`: the process named like the
+    /// app read gone.
     SimTerminate,
-    /// `sim terminate --reclaim`: the app's process read gone.
+    /// `sim terminate --reclaim`: the process named like the app read gone.
     SimTerminateReclaim,
     /// `sim wake` and `sim lock`: the screen read awake or locked.
     WakeLock,

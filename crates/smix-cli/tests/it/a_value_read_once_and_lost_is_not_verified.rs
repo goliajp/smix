@@ -77,18 +77,22 @@ fn an_app_that_stays_listed_as_running_is_a_verified_launch() {
     assert!(stayed(looks), "{looks} looks: {asked:?}");
 }
 
+const RUNS: &str = "echo 4242; exit 0";
+const HAS_NONE: &str = "exit 1";
+
 fn resumed(package: &str) -> String {
     format!("echo '    ResumedActivity: ActivityRecord{{27c287f u0 {package}/.Main t12}}'; exit 0")
 }
 
 /// `sim launch` on an emulator with no runner up, whose `dumpsys activity`
-/// answers with `front`.
-fn launched_on_an_emulator(host: &Host, front: &str) -> serde_json::Value {
+/// answers with `front` and whose `pidof` answers with `pidof`.
+fn launched_on_an_emulator(host: &Host, front: &str, pidof: &str) -> serde_json::Value {
     host.adb(&format!(
         "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
          *am\\ start*) echo 'Status: ok'; echo 'LaunchState: COLD'; \
          echo 'Activity: {APP}/.Main'; echo 'TotalTime: 100'; echo 'WaitTime: 120'; \
          echo 'Complete'; exit 0;;\n\
+         *pidof*) {pidof};;\n\
          *dumpsys\\ activity\\ activities*) {front};;\n{}",
         listed()
     ));
@@ -100,8 +104,9 @@ fn an_app_resumed_once_that_hands_over_to_another_is_not_a_verified_launch() {
     let host = Host::new("launch-handing-over");
     let other = "com.example.other";
     let front = changing_after(&host.at("looks"), 1, &resumed(APP), &resumed(other));
-    let said = launched_on_an_emulator(&host, &front);
+    let said = launched_on_an_emulator(&host, &front, RUNS);
     assert_eq!(said["verified"], false, "{said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
     assert_eq!(
         said["why"],
         format!(
@@ -112,11 +117,36 @@ fn an_app_resumed_once_that_hands_over_to_another_is_not_a_verified_launch() {
     );
 }
 
+/// The launcher comes back in front of an app that crashed as it does over
+/// one that was left, and `pidof` matches one process name: with none found,
+/// whether the app ended is not known.
+#[test]
+fn an_app_that_left_the_front_with_no_process_found_was_not_read_back() {
+    let host = Host::new("launch-ending");
+    let other = "com.example.launcher";
+    let front = changing_after(&host.at("looks"), 1, &resumed(APP), &resumed(other));
+    let said = launched_on_an_emulator(&host, &front, HAS_NONE);
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    let why = said["why"].as_str().expect("a reason");
+    assert!(
+        why.contains(&format!("{DID_NOT_STAY} {other} is resumed")),
+        "{said}"
+    );
+    assert!(
+        why.ends_with(&format!(
+            "; pidof found no process named {APP}, which does not tell an app that ended from one \
+             whose process has another name"
+        )),
+        "{said}"
+    );
+    assert_eq!(count(&host.asked(), "pidof"), 1, "{:?}", host.asked());
+}
+
 #[test]
 fn an_app_that_stays_resumed_is_a_verified_launch() {
     let host = Host::new("launch-staying");
     let began = std::time::Instant::now();
-    let said = launched_on_an_emulator(&host, &resumed(APP));
+    let said = launched_on_an_emulator(&host, &resumed(APP), RUNS);
     held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked();

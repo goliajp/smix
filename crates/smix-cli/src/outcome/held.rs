@@ -39,6 +39,14 @@ pub(crate) fn held(verb: &str, yes: bool, at: &str, build: impl FnOnce() -> Outc
     assert_eq!(object["ok"], true, "{at}: {json}");
     assert_eq!(object["verb"], verb, "{at}: {json}");
     assert_eq!(object["verified"], yes, "{at}: {json}");
+    if let Some(reads) = object.get("lastReads") {
+        let two = reads
+            .as_array()
+            .is_some_and(|reads| reads.len() == 2 && reads.iter().all(|read| !read.is_null()));
+        assert!(two, "{at}: not two reads: {json}");
+        assert_eq!(object["readOutcome"], "unread", "{at}: {json}");
+        assert!(!object.contains_key("misses"), "{at}: {json}");
+    }
     match object["why"].as_str() {
         Some(why) => assert!(!yes && !why.trim().is_empty(), "{at}: {json}"),
         None => assert!(yes && object["why"].is_null(), "{at}: {json}"),

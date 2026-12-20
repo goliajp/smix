@@ -107,13 +107,25 @@ pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> (Verified,
     }
 }
 
-/// [`held`] for a process read until it was gone, with how long it was read.
+/// A process read until it was gone, with how long it was read.
 fn looked_held(
     read: Result<looked::Looked<bool>, String>,
-    differs: impl FnOnce() -> String,
+    still_runs: impl Fn() -> String,
 ) -> (Verified, Option<Duration>) {
-    let (read, took) = looked::apart(read);
-    (held(read, false, differs), took)
+    let (read, took) = looked::last_two(read);
+    let verified = match read {
+        Ok((is @ false, _)) => Verified::read_as_asked(&is),
+        Ok((is, previous)) => Unverified::at_the_deadline(
+            (&is, previous.as_ref()),
+            Cause::Device,
+            |is| ReadValue::flag(*is),
+            |_| still_runs(),
+            |a, b| a == b,
+        )
+        .into(),
+        Err(e) => Verified::unread(format!("the read back failed: {e}")),
+    };
+    (verified, took)
 }
 
 /// Whether simctl lists `udid`, held against `want`.
@@ -380,5 +392,25 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopped_app_s_process_reads_the_same_at_its_last_two_looks() {
+        let read = looked::until(|| async { Ok::<_, String>(true) }, |is| !*is).await;
+        let (verified, took) = looked_held(read, || "still running".into());
+        let not = verified.split().unwrap_err();
+        assert_eq!(not.read(), Some(&ReadValue::flag(true)));
+        assert_eq!(not.why(), "still running");
+        assert!(took.is_some());
+        let once = looked::Looked {
+            read: true,
+            previous: None,
+            took: Duration::ZERO,
+        };
+        let not = looked_held(Ok(once), || "still running".into())
+            .0
+            .split()
+            .unwrap_err();
+        assert_eq!((not.whose(), not.last_reads()), (None, None), "{not:?}");
     }
 }

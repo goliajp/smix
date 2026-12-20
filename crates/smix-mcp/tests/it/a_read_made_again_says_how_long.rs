@@ -32,7 +32,7 @@ async fn a_stop_read_again_says_how_long_it_took() {
         .await
         .expect("the list reads");
     assert_eq!(looks.get(), 2);
-    let fields = ReadBack::of_app("com.example.app", false, Ok(read.read))
+    let fields = ReadBack::of_stopped_app("com.example.app", Ok((read.read, read.previous)))
         .looked(Some(read.took))
         .fields();
     assert_eq!(fields["verified"], true, "{fields}");

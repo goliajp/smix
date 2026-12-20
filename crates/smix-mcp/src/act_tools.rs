@@ -114,7 +114,7 @@ impl SmixMcpService {
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = running(app.udid(), &params.bundle_id).await;
-        let read = ReadBack::of_app(&params.bundle_id, true, read);
+        let read = ReadBack::of_launched_app(&params.bundle_id, read);
         let said = tap_report::acted(format!("launched: {}", params.bundle_id), &read);
         Ok(tap_report::read_once(said, &read, ReadOnceAt::McpLaunchApp))
     }
@@ -136,8 +136,8 @@ impl SmixMcpService {
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
-        let (read, took) = smix_sdk::looked::apart(read);
-        let read = ReadBack::of_app(&params.bundle_id, false, read).looked(took);
+        let (read, took) = smix_sdk::looked::last_two(read);
+        let read = ReadBack::of_stopped_app(&params.bundle_id, read).looked(took);
         let said = tap_report::acted(format!("stopped: {}", params.bundle_id), &read);
         Ok(tap_report::read_once(said, &read, ReadOnceAt::SimTerminate))
     }

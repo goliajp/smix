@@ -27,6 +27,7 @@ mod budget_cmd;
 mod cleanup_cmd;
 mod command_devices;
 mod footprint;
+mod front;
 mod host;
 mod host_files;
 mod host_remote;

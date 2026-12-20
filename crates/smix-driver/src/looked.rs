@@ -14,9 +14,9 @@ use tokio::time::Instant;
 mod read_once;
 pub use read_once::{Platform, ReadOnceAt, ReadRule};
 mod stays;
-pub use stays::{STAYS, Stayed, and_did_not_stay, until_it_stays};
+pub use stays::{STAYS, Stayed, and_did_not_stay, read_before_then, until_it_stays};
 mod unverified;
-pub use unverified::{Differs, NotRead, Unverified};
+pub use unverified::{AtDeadline, Differs, NotRead, Unverified};
 
 /// How long a read back keeps looking for the state that was asked for.
 pub const BOUND: Duration = Duration::from_secs(3);
@@ -48,28 +48,51 @@ pub(crate) const TYPED: smix_runner_client::ReadBounds = smix_runner_client::Rea
     focus: FOCUS_AFTER_TAP,
 };
 
-/// What the looking read last, and how long it took from the start of the
+/// What the looking read last, with how it ended where it says so, what the
+/// look before the last read, and how long it took from the start of the
 /// first look to the end of the last. The reads are counted in it, so a
 /// read that is slow itself makes it longer than [`BOUND`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Looked<T> {
+pub struct Looked<T, P = T> {
     pub read: T,
+    /// `None` after a single look, which can be all there was: a first read
+    /// that outlasts the bound is the last.
+    pub previous: Option<P>,
     pub took: Duration,
 }
 
 /// What a looking read last, apart from how long it took; a read that
 /// failed ended the looking and has no time of its own.
-pub fn apart<T, E>(looked: Result<Looked<T>, E>) -> (Result<T, E>, Option<Duration>) {
+pub fn apart<T, P, E>(looked: Result<Looked<T, P>, E>) -> (Result<T, E>, Option<Duration>) {
     match looked {
-        Ok(Looked { read, took }) => (Ok(read), Some(took)),
+        Ok(Looked { read, took, .. }) => (Ok(read), Some(took)),
         Err(e) => (Err(e), None),
     }
 }
 
-/// `read` with the time since `began`.
-fn looked<T>(read: T, began: Instant) -> Looked<T> {
+/// [`apart`] with what the look before the last read beside the last.
+#[expect(
+    clippy::type_complexity,
+    reason = "the pair of reads `apart` gives one of"
+)]
+pub fn last_two<T, P, E>(
+    looked: Result<Looked<T, P>, E>,
+) -> (Result<(T, Option<P>), E>, Option<Duration>) {
+    match looked {
+        Ok(Looked {
+            read,
+            previous,
+            took,
+        }) => (Ok((read, previous)), Some(took)),
+        Err(e) => (Err(e), None),
+    }
+}
+
+/// `read` and the look before it, with the time since `began`.
+fn looked<T, P>(read: T, previous: Option<P>, began: Instant) -> Looked<T, P> {
     Looked {
         read,
+        previous,
         took: began.elapsed(),
     }
 }
@@ -111,11 +134,13 @@ where
     Fut: Future<Output = Result<T, E>>,
 {
     let began = Instant::now();
+    let mut before = None;
     loop {
         let read = look().await?;
         if asked(&read) || began.elapsed() >= bound {
-            return Ok(looked(read, began));
+            return Ok(looked(read, before, began));
         }
+        before = Some(read);
         tokio::time::sleep(rest).await;
     }
 }
@@ -137,14 +162,14 @@ pub enum Ended {
 /// Read with `look` a state that can come to rest on something other than
 /// what was asked: the looking ends at once when `answered` holds, ends
 /// when two looks in a row read the `same` thing that is not `on_its_way`,
-/// and otherwise goes on for [`BOUND`]. What was read last is returned
+/// and otherwise goes on for [`BOUND`]. The last two reads are returned
 /// with how the looking ended; a read that fails ends it at once.
 pub async fn until_settled<T, E, Fut>(
     look: impl FnMut() -> Fut,
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<Looked<(T, Ended)>, E>
+) -> Result<Looked<(T, Ended), T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -171,7 +196,7 @@ pub async fn until_kept_or_settled<T, E, Fut>(
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<Looked<(T, Ended)>, E>
+) -> Result<Looked<(T, Ended), T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -195,7 +220,7 @@ async fn until_settled_within<T, E, Fut>(
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
-) -> Result<Looked<(T, Ended)>, E>
+) -> Result<Looked<(T, Ended), T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -205,18 +230,18 @@ where
         let read = look().await?;
         if asked_twice(&read) {
             if before.as_ref().is_some_and(&asked_twice) {
-                return Ok(looked((read, Ended::Answered), began));
+                return Ok(looked((read, Ended::Answered), before, began));
             }
         } else {
             if answered(&read) {
-                return Ok(looked((read, Ended::Answered), began));
+                return Ok(looked((read, Ended::Answered), before, began));
             }
             let stayed = before.as_ref().is_some_and(|before| same(before, &read));
             if stayed && !on_its_way(&read) {
-                return Ok(looked((read, Ended::Settled), began));
+                return Ok(looked((read, Ended::Settled), before, began));
             }
             if began.elapsed() >= bound {
-                return Ok(looked((read, Ended::Bound), began));
+                return Ok(looked((read, Ended::Bound), before, began));
             }
         }
         before = Some(read);
@@ -242,6 +267,12 @@ pub fn as_it_ended(ended: Ended, read: impl std::fmt::Display) -> String {
 #[must_use]
 pub fn for_the_bound(read: impl std::fmt::Display) -> String {
     format!("{read} after looking until the {} s bound", BOUND.as_secs())
+}
+
+/// What the last two looks read where they read two things, older first.
+#[must_use]
+pub fn at_two_looks(older: impl std::fmt::Display, newer: impl std::fmt::Display) -> String {
+    format!("{older} at one look and {newer} at the next")
 }
 
 #[cfg(test)]
@@ -485,7 +516,7 @@ mod tests {
         rest: Duration,
         read: impl Fn(u32) -> u32,
         asked: u32,
-    ) -> Looked<(u32, Ended)> {
+    ) -> Looked<(u32, Ended), u32> {
         let looks = Cell::new(0);
         let look = || {
             looks.set(looks.get() + 1);
@@ -563,5 +594,41 @@ mod tests {
         .expect("no read fails");
         assert_eq!(last.read, 0);
         assert_eq!(last.took, READ_TAKES * 2 + BETWEEN_LOOKS);
+    }
+
+    /// Each looking function over a new number at every look: its last two.
+    #[tokio::test(start_paused = true)]
+    async fn every_looking_gives_the_look_before_the_last() {
+        let looks = Cell::new(0);
+        let count = || {
+            looks.set(looks.get() + 1);
+            std::future::ready(Ok::<_, String>(looks.get()))
+        };
+        let one = until(count, |_| true).await;
+        assert_eq!(last_two(one).0, Ok((1, None)));
+        let two = until(count, |n| *n == 3).await;
+        assert_eq!(last_two(two).0, Ok((3, Some(2))));
+        let three = until(count, |n| *n == 6).await;
+        assert_eq!(last_two(three).0, Ok((6, Some(5))));
+        let settled = until_settled(count, |n| *n == 8, |_| false, |a, b| a == b).await;
+        assert_eq!(last_two(settled).0, Ok(((8, Ended::Answered), Some(7))));
+        let never = until_it_stays(count, |_| false).await;
+        let (Ok(((last, Stayed::Never), Some(previous))), Some(BOUND)) = last_two(never) else {
+            panic!("a number never asked for was not looked for until the bound")
+        };
+        assert_eq!(previous, last - 1);
+    }
+
+    /// A read that outlasts the bound is the only one.
+    #[tokio::test(start_paused = true)]
+    async fn a_first_look_that_reaches_the_bound_has_none_before_it() {
+        let slow = || async {
+            tokio::time::sleep(BOUND).await;
+            Ok::<_, String>(false)
+        };
+        let until = until(slow, |there| *there).await;
+        assert_eq!(last_two(until), (Ok((false, None)), Some(BOUND)));
+        let settled = until_settled(slow, |there| *there, |_| false, |a, b| a == b).await;
+        assert_eq!(last_two(settled).0, Ok(((false, Ended::Bound), None)));
     }
 }

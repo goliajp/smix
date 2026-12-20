@@ -5,19 +5,18 @@ use super::*;
 #[test]
 fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
     use crate::settings_cmd::key::Value;
-    use crate::settings_cmd::read_back::miss_of;
+    use crate::settings_cmd::read_back::{Look, miss_of};
     const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
     let off = Value::Bool(false);
     let after = |device| {
         let (on, keyboard) = said("U", Ok(false), device);
-        miss_of(
-            Key::HardwareKeyboard,
-            &off,
-            on.map(Value::Bool).as_ref(),
-            &keyboard,
-            BOUND,
-        )
-        .map(|miss| miss.why().to_owned())
+        let on = on.map(Value::Bool);
+        let look = Look {
+            read: on.as_ref(),
+            keyboard: &keyboard,
+        };
+        miss_of(Key::HardwareKeyboard, &off, &look, Some(&look), BOUND)
+            .map(|miss| miss.why().to_owned())
     };
     assert_eq!(after(Ok(false)), None);
     assert_eq!(
@@ -39,7 +38,11 @@ fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
     );
     // a note on the keyboard is no word on another setting
     let (_, noted) = said("U", Ok(false), Ok(true));
-    assert!(miss_of(Key::BoldText, &off, Some(&off), &noted, BOUND).is_none());
+    let look = Look {
+        read: Some(&off),
+        keyboard: &noted,
+    };
+    assert!(miss_of(Key::BoldText, &off, &look, Some(&look), BOUND).is_none());
 }
 
 #[test]

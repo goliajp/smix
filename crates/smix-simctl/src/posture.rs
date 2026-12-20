@@ -150,11 +150,13 @@ impl SimctlClient {
     ) -> Result<(), DeviceControlError> {
         match self.fold(udid, posture).await? {
             Folded::Read | Folded::CannotTell => Ok(()),
-            Folded::ReadOtherwise { why, .. } => Err(DeviceControlError::Posture {
-                udid: udid.to_string(),
-                posture: posture.name(),
-                detail: why,
-            }),
+            Folded::ReadOtherwise { why, .. } | Folded::StillChanging { why, .. } => {
+                Err(DeviceControlError::Posture {
+                    udid: udid.to_string(),
+                    posture: posture.name(),
+                    detail: why,
+                })
+            }
             Folded::NotRead(detail) => Err(DeviceControlError::Posture {
                 udid: udid.to_string(),
                 posture: posture.name(),
@@ -211,6 +213,7 @@ impl SimctlClient {
         }
         let started = Instant::now();
         let mut sent = started;
+        let mut previous = None;
         loop {
             let screens = match read_screens(udid).await {
                 Ok(screens) => screens,
@@ -220,13 +223,13 @@ impl SimctlClient {
                 return Ok(Folded::Read);
             }
             if started.elapsed() >= SHOWS_WITHIN {
-                let why = format!(
-                    "the hinge report was sent and after {} s the device still shows {}",
+                return Ok(outcome::at_the_bound(
+                    screens,
+                    previous,
                     SHOWS_WITHIN.as_secs(),
-                    describe(&screens)
-                );
-                return Ok(Folded::ReadOtherwise { screens, why });
+                ));
             }
+            previous = Some(screens);
             if sent.elapsed() >= RESEND {
                 if let Err(e) = session.send(&report) {
                     return Ok(Folded::NotRead(outcome::not_sent_again(SENT, &e)));

@@ -1,6 +1,5 @@
 //! How `smix sim launch` reads the app it started as running.
 
-use serde_json::json;
 use smix_adb::{AdbClient, AdbError, Resumed};
 use smix_capsule::android_app_window::NotListed;
 use smix_driver::looked::Unverified;
@@ -9,7 +8,8 @@ use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::DeviceKind;
 
-use crate::outcome::looked;
+use crate::front::{not_in_front, now_resumed, package, resumed_otherwise, said_resumed};
+use crate::outcome::looked::{self, AtDeadline};
 
 /// Read the app as running, before the launch is said. An app can be
 /// listed and crash, or be resumed and hand over to another activity, so
@@ -37,7 +37,7 @@ pub(super) async fn read_back(
         DeviceKind::Simulator => {
             let simctl = &SimctlClient::new();
             let look = || async move { simctl.app_is_running(id, app).await };
-            let (read, took) = looked::apart(looked::until_it_stays(look, |is| *is).await);
+            let (read, took) = looked::last_two(looked::until_it_stays(look, |is| *is).await);
             return (listed_says(read.map_err(|e| e.to_string()), app, id), took);
         }
         DeviceKind::PhysicalIos => {
@@ -73,8 +73,12 @@ async fn window_listed(
         let look = || async move { adb.resumed(id).await };
         let is_the_app =
             |resumed: &Resumed| matches!(resumed, Resumed::Named { package, .. } if package == app);
-        let (read, took) = looked::apart(looked::until_it_stays(look, is_the_app).await);
-        return (resumed_says(read, app), took);
+        let (read, took) = looked::last_two(looked::until_it_stays(look, is_the_app).await);
+        let said = match resumed_says(read, app) {
+            Ok(through) => Ok(through),
+            Err(not) => Err(not_in_front(adb, id, app, not).await),
+        };
+        return (said, took);
     };
     window_list_says(id, app, port).await
 }
@@ -100,114 +104,107 @@ async fn window_list_says(
         (listed, began.elapsed())
     })
     .await;
-    match waited {
-        Err(e) => (
-            Err(Unverified::unread(format!(
-                "the wait for the app's window ended early: {e}"
-            ))),
-            None,
-        ),
-        Ok((Err(NotListed::Unread(why)), _)) => (Err(Unverified::unread(why)), None),
-        Ok((listed, took)) => (
-            listed.map_err(not_listed).map(|()| RUNNER_WINDOW_LIST),
-            Some(took),
-        ),
-    }
-}
-
-fn not_listed(not: NotListed) -> Unverified {
-    match not {
-        NotListed::Unread(why) => Unverified::unread(why),
-        NotListed::Elsewhere(why) | NotListed::NotWithin(why) => Unverified::differs(
-            FailureCode::AppNotInForeground.usual_cause(),
-            ReadValue::flag(false),
-            why,
-        ),
-        NotListed::SystemInFront(why) => {
-            Unverified::differs(Cause::Device, ReadValue::flag(false), why)
+    let (listed, took) = match waited {
+        Ok(waited) => waited,
+        Err(e) => {
+            let not = Unverified::unread(format!("the wait for the app's window ended early: {e}"));
+            return (Err(not), None);
+        }
+    };
+    match listed {
+        Ok(()) => (Ok(RUNNER_WINDOW_LIST), Some(took)),
+        Err(NotListed::Unread(why)) => (Err(Unverified::unread(why)), None),
+        Err(NotListed::SystemInFront(why)) => (Err(system_in_front(why)), Some(took)),
+        Err(NotListed::Elsewhere(why) | NotListed::NotWithin(why)) => {
+            let not = not_in_front(&AdbClient::new(), id, app, no_window(why)).await;
+            (Err(not), Some(took))
         }
     }
 }
 
+fn system_in_front(why: String) -> Unverified {
+    Unverified::differs(Cause::Device, ReadValue::flag(false), why)
+}
+
+fn no_window(why: String) -> Unverified {
+    Unverified::differs(
+        FailureCode::AppNotInForeground.usual_cause(),
+        ReadValue::flag(false),
+        why,
+    )
+}
+
 /// What the looks at the simulator's launchd say about a launch.
 fn listed_says(
-    read: Result<(bool, looked::Stayed), String>,
+    read: Result<((bool, looked::Stayed), Option<bool>), String>,
     app: &str,
     id: &str,
 ) -> Result<&'static str, Unverified> {
     const LIST: &str = "the simulator's launchd";
-    match read {
-        Ok((_, looked::Stayed::Stayed)) => Ok(LIST),
-        Ok((_, looked::Stayed::Lost(lost))) => Err(Unverified::differs(
+    let ((is, stayed), previous) =
+        read.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;
+    let words = |at: AtDeadline<'_, bool>| match stayed {
+        looked::Stayed::Lost(lost) => looked::and_did_not_stay(
+            format_args!("{app} had a process on {id} ({LIST})"),
+            lost,
+            match at {
+                AtDeadline::Same | AtDeadline::OneLook => "it has none".to_owned(),
+                AtDeadline::Changed(_) => looked::read_before_then("running", "without a process"),
+            },
+        ),
+        looked::Stayed::Stayed | looked::Stayed::Never => {
+            looked::for_the_bound(format_args!("{app} has no process on {id} ({LIST}),"))
+        }
+    };
+    match stayed {
+        looked::Stayed::Stayed => Ok(LIST),
+        looked::Stayed::Lost(_) | looked::Stayed::Never => Err(Unverified::at_the_deadline(
+            (&is, previous.as_ref()),
             FailureCode::AppNotRunning.usual_cause(),
-            ReadValue::flag(false),
-            looked::and_did_not_stay(
-                format_args!("{app} had a process on {id} ({LIST})"),
-                lost,
-                "it has none",
-            ),
+            |is| ReadValue::flag(*is),
+            words,
+            |a, b| a == b,
         )),
-        Ok((_, looked::Stayed::Never)) => Err(Unverified::differs(
-            FailureCode::AppNotRunning.usual_cause(),
-            ReadValue::flag(false),
-            looked::for_the_bound(format_args!("{app} has no process on {id} ({LIST}),")),
-        )),
-        Err(e) => Err(Unverified::unread(format!("the read back failed: {e}"))),
     }
 }
 
 /// What the looks at the activity manager's resumed activity say about a
 /// launch on a device with no runner to ask.
 fn resumed_says(
-    resumed: Result<(Resumed, looked::Stayed), AdbError>,
+    read: Result<((Resumed, looked::Stayed), Option<Resumed>), AdbError>,
     app: &str,
 ) -> Result<&'static str, Unverified> {
     use looked::Stayed;
     const UNREAD: &str = "(no runner is up for the device, so its window list was not read)";
-    let (now, stayed) =
-        resumed.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;
-    let lost_words = |lost, now: &str| {
-        looked::and_did_not_stay(
-            format_args!("adb dumpsys activity said {app} was resumed"),
-            lost,
-            format_args!("{now} {UNREAD}"),
-        )
-    };
-    let never_none = || {
-        looked::for_the_bound(format_args!(
-            "{app} was started and adb dumpsys activity names no resumed activity {UNREAD},"
+    let ((now, stayed), previous) =
+        read.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;
+    let otherwise = |words: &dyn Fn(AtDeadline<'_, Resumed>) -> String| {
+        Err(resumed_otherwise(
+            (&now, previous.as_ref()),
+            "resumed",
+            words,
         ))
     };
-    match (stayed, now) {
-        (Stayed::Stayed, _) => Ok("adb dumpsys activity"),
-        (Stayed::Lost(lost), Resumed::Named { package, .. }) => Err(Unverified::differs(
-            FailureCode::AppNotInForeground.usual_cause(),
-            ReadValue::of(json!({"resumed": package})),
-            lost_words(lost, &format!("{package} is resumed")),
-        )),
-        (Stayed::Lost(lost), Resumed::NoneResumed) => Err(Unverified::differs(
-            FailureCode::AppNotInForeground.usual_cause(),
-            ReadValue::of(json!({"resumed": null})),
-            lost_words(lost, "it names no resumed activity"),
-        )),
-        (Stayed::Lost(lost), Resumed::NoLine | Resumed::Unparsed) => Err(Unverified::unread(
-            lost_words(lost, "it names no resumed activity"),
-        )),
-        (Stayed::Never, Resumed::Named { package, .. }) => Err(Unverified::differs(
-            FailureCode::AppNotInForeground.usual_cause(),
-            ReadValue::of(json!({"resumed": package})),
-            looked::for_the_bound(format_args!(
-                "adb dumpsys activity says {package} is resumed, not {app} {UNREAD},"
-            )),
-        )),
-        (Stayed::Never, Resumed::NoneResumed) => Err(Unverified::differs(
-            FailureCode::AppNotInForeground.usual_cause(),
-            ReadValue::of(json!({"resumed": null})),
-            never_none(),
-        )),
-        (Stayed::Never, Resumed::NoLine | Resumed::Unparsed) => {
-            Err(Unverified::unread(never_none()))
-        }
+    match stayed {
+        Stayed::Stayed => Ok("adb dumpsys activity"),
+        Stayed::Lost(lost) => otherwise(&|at| {
+            looked::and_did_not_stay(
+                format_args!("adb dumpsys activity said {app} was resumed"),
+                lost,
+                format_args!("{} {UNREAD}", now_resumed(&now, at)),
+            )
+        }),
+        Stayed::Never => otherwise(&|at| {
+            let said = said_resumed(&now, app, at);
+            looked::for_the_bound(match (package(&now), at) {
+                (Some(_), AtDeadline::Same | AtDeadline::OneLook) => {
+                    format!("adb dumpsys activity {said} {UNREAD},")
+                }
+                (Some(_), AtDeadline::Changed(_)) | (None, _) => {
+                    format!("{app} was started and adb dumpsys activity {said} {UNREAD},")
+                }
+            })
+        }),
     }
 }
 
@@ -216,6 +213,7 @@ mod tests {
     use super::*;
 
     use looked::Stayed;
+    use serde_json::json;
     use smix_runner_wire::ReadOutcome;
 
     const APP: &str = "dev.smix.fixture";
@@ -229,11 +227,16 @@ mod tests {
         }
     }
 
+    /// What one app in front at the last two looks came to.
+    fn twice(now: Resumed, stayed: Stayed) -> Result<&'static str, Unverified> {
+        resumed_says(Ok(((now.clone(), stayed), Some(now))), APP)
+    }
+
     #[test]
     fn without_a_runner_the_resumed_activity_is_what_is_read() {
         use ReadOutcome::{Differs, Unread};
         assert_eq!(
-            resumed_says(Ok((resumed(APP), Stayed::Stayed)), APP),
+            twice(resumed(APP), Stayed::Stayed),
             Ok("adb dumpsys activity")
         );
         let none = format!(
@@ -241,8 +244,27 @@ mod tests {
         );
         let cases = [
             (Resumed::NoneResumed, Differs, none.clone()),
-            (Resumed::NoLine, Unread, none.clone()),
-            (Resumed::Unparsed, Unread, none),
+            (
+                Resumed::EmptyDump,
+                Unread,
+                none.replace("names no resumed activity", "gave an empty dump"),
+            ),
+            (
+                Resumed::NoLine,
+                Unread,
+                none.replace(
+                    "names no resumed activity",
+                    "gave a dump with no `ResumedActivity:` line",
+                ),
+            ),
+            (
+                Resumed::Unparsed,
+                Unread,
+                none.replace(
+                    "names no resumed activity",
+                    "gave a `ResumedActivity:` line that names no component smix can read",
+                ),
+            ),
             (
                 resumed(OTHER),
                 Differs,
@@ -253,7 +275,7 @@ mod tests {
         ];
         let mut checked = 1;
         for (now, outcome, why) in cases {
-            let not = resumed_says(Ok((now, Stayed::Never)), APP).unwrap_err();
+            let not = twice(now, Stayed::Never).unwrap_err();
             assert_eq!(not.read_outcome(), outcome, "{not:?}");
             assert_eq!(not.why(), why);
             checked += 1;
@@ -261,7 +283,7 @@ mod tests {
         let not = resumed_says(Err(AdbError::CannotStart("offline".into())), APP).unwrap_err();
         assert_eq!(not.read_outcome(), Unread);
         assert_eq!(not.why(), "the read back failed: offline");
-        assert_eq!(checked + 1, 6);
+        assert_eq!(checked + 1, 7);
     }
 
     #[test]
@@ -290,7 +312,7 @@ mod tests {
                 2,
                 Unread,
                 format!(
-                    "{prefix} (2 times in the 3 s it was looked for): it names no resumed activity {NO_RUNNER}"
+                    "{prefix} (2 times in the 3 s it was looked for): its dump has no `ResumedActivity:` line {NO_RUNNER}"
                 ),
             ),
             (
@@ -298,13 +320,13 @@ mod tests {
                 2,
                 Unread,
                 format!(
-                    "{prefix} (2 times in the 3 s it was looked for): it names no resumed activity {NO_RUNNER}"
+                    "{prefix} (2 times in the 3 s it was looked for): its `ResumedActivity:` line names no component smix can read {NO_RUNNER}"
                 ),
             ),
         ];
         let mut checked = 0;
         for (now, times, outcome, why) in cases {
-            let not = resumed_says(Ok((now, Stayed::Lost(times))), APP).unwrap_err();
+            let not = twice(now, Stayed::Lost(times)).unwrap_err();
             assert_eq!(not.read_outcome(), outcome, "{not:?}");
             assert_eq!(not.why(), why);
             checked += 1;
@@ -316,18 +338,18 @@ mod tests {
     fn launchd_says_whether_it_read_an_app_process() {
         use ReadOutcome::{Differs, Unread};
         assert_eq!(
-            listed_says(Ok((true, Stayed::Stayed)), APP, "A1"),
+            listed_says(Ok(((true, Stayed::Stayed), Some(true))), APP, "A1"),
             Ok("the simulator's launchd")
         );
         let cases = [
             (
-                Ok((false, Stayed::Lost(1))),
+                Ok(((false, Stayed::Lost(1)), Some(false))),
                 Differs,
                 "dev.smix.fixture had a process on A1 (the simulator's launchd) and it did not stay \
               so for 0.5 s on end (once in the 3 s it was looked for): it has none",
             ),
             (
-                Ok((false, Stayed::Never)),
+                Ok(((false, Stayed::Never), Some(false))),
                 Differs,
                 "dev.smix.fixture has no process on A1 (the simulator's launchd), after looking until the 3 s bound",
             ),
@@ -351,17 +373,17 @@ mod tests {
     fn launch_mismatches_keep_the_observed_values_and_the_causes() {
         let named = || ReadValue::of(json!({"resumed": OTHER}));
         let none = || ReadValue::of(json!({"resumed": null}));
-        let resumed = |now, stayed| resumed_says(Ok((now, stayed)), APP).unwrap_err();
+        let resumed = |now, stayed| twice(now, stayed).unwrap_err();
         let in_front = FailureCode::AppNotInForeground.usual_cause();
         let running = FailureCode::AppNotRunning.usual_cause();
         let cases = [
             (
-                listed_says(Ok((false, Stayed::Lost(1))), APP, "A1").unwrap_err(),
+                listed_says(Ok(((false, Stayed::Lost(1)), Some(false))), APP, "A1").unwrap_err(),
                 ReadValue::flag(false),
                 Some((running, Cause::App)),
             ),
             (
-                listed_says(Ok((false, Stayed::Never)), APP, "A1").unwrap_err(),
+                listed_says(Ok(((false, Stayed::Never), Some(false))), APP, "A1").unwrap_err(),
                 ReadValue::flag(false),
                 Some((running, Cause::App)),
             ),
@@ -394,17 +416,12 @@ mod tests {
                 Some((in_front, Cause::Device)),
             ),
             (
-                not_listed(NotListed::Elsewhere("elsewhere".into())),
+                no_window("elsewhere".into()),
                 ReadValue::flag(false),
                 Some((in_front, Cause::Device)),
             ),
             (
-                not_listed(NotListed::NotWithin("not within".into())),
-                ReadValue::flag(false),
-                Some((in_front, Cause::Device)),
-            ),
-            (
-                not_listed(NotListed::SystemInFront("system in front".into())),
+                system_in_front("system in front".into()),
                 ReadValue::flag(false),
                 Some((Cause::Device, Cause::Device)),
             ),
@@ -420,10 +437,56 @@ mod tests {
                 causes_checked += 1;
             }
         }
-        assert_eq!(reads_checked, 9);
-        assert_eq!(causes_checked, 8);
-        let not = not_listed(NotListed::Unread("read failed".into()));
-        assert_eq!(not.read_outcome(), ReadOutcome::Unread);
-        assert_eq!(not.why(), "read failed");
+        assert_eq!(reads_checked, 8);
+        assert_eq!(causes_checked, 7);
+    }
+
+    #[test]
+    fn a_process_never_listed_reads_the_same_at_its_last_two_looks() {
+        let never =
+            |previous| listed_says(Ok(((false, Stayed::Never), previous)), APP, "A1").unwrap_err();
+        assert_eq!(never(Some(false)).read(), Some(&ReadValue::flag(false)));
+        let once = never(None);
+        assert_eq!((once.whose(), once.last_reads()), (None, None), "{once:?}");
+    }
+
+    /// Read as asked and then two ways at the last two looks: what it was
+    /// and both reads are said, and neither is the answer.
+    #[test]
+    fn a_launch_lost_at_the_last_look_is_still_changing_and_says_it_was_read() {
+        let lost = listed_says(Ok(((false, Stayed::Lost(1)), Some(true))), APP, "A1").unwrap_err();
+        assert_eq!(
+            lost.last_reads(),
+            Some(&[ReadValue::flag(true), ReadValue::flag(false)])
+        );
+        assert!(
+            lost.why().ends_with(
+                "read as asked at an earlier look, then running at one look and without a \
+                 process at the next"
+            ),
+            "{lost:?}"
+        );
+        let resumed_at = |stayed| {
+            let read = ((resumed(OTHER), stayed), Some(resumed(APP)));
+            resumed_says(Ok(read), APP).unwrap_err()
+        };
+        let lost = resumed_at(Stayed::Lost(1));
+        let value = |package: &str| ReadValue::of(json!({ "resumed": package }));
+        assert_eq!(lost.last_reads(), Some(&[value(APP), value(OTHER)]));
+        assert!(
+            lost.why()
+                .contains("read as asked at an earlier look, then dev.smix.fixture is resumed at"),
+            "{lost:?}"
+        );
+        let never = ((resumed(OTHER), Stayed::Never), Some(Resumed::NoneResumed));
+        let never = resumed_says(Ok(never), APP).unwrap_err();
+        assert!(never.last_reads().is_some(), "{never:?}");
+        assert!(
+            never.why().contains(
+                "adb dumpsys activity said no activity is resumed at one look and \
+                 com.example.other is resumed at the next"
+            ),
+            "{never:?}"
+        );
     }
 }

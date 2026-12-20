@@ -261,7 +261,7 @@ fn an_app_resumed_a_moment_after_its_start_is_read_again() {
 
     let host = Host::new("launch-not-arriving");
     host.adb(&format!(
-        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n{}",
+        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n*pidof*) echo 4242; exit 0;;\n{}",
         resumed("com.example.launcher"),
         listed()
     ));

@@ -2,7 +2,6 @@ use super::*;
 use crate::act::read_back::{title_of, titled};
 use crate::outcome::looked::Stayed;
 use crate::outcome::read_once::{self, ReadOnceAt as At};
-use smix_runner_wire::ReadValue;
 
 /// What `smix system-popups --json` prints beside `ok`: the list the runner
 /// gave, under `popups`.
@@ -86,24 +85,21 @@ pub async fn cmd_system_popup_action(
     let gone = |after: &Vec<_>| !titled(title.as_deref(), after);
     let (after, took, lost) = if read_once::stays(At::SystemPopupAction, on) {
         // an app that asks again puts the popup back within a quarter second
-        let (read, took) = looked::apart(looked::until_it_stays(look, gone).await);
+        let (read, took) = looked::last_two(looked::until_it_stays(look, gone).await);
         match read {
-            Ok((list, Stayed::Lost(times))) => (Ok(list), took, Some(times)),
-            Ok((list, Stayed::Stayed | Stayed::Never)) => (Ok(list), took, None),
+            Ok(((list, Stayed::Lost(times)), previous)) => {
+                (Ok((list, previous)), took, Some(times))
+            }
+            Ok(((list, Stayed::Stayed | Stayed::Never), previous)) => {
+                (Ok((list, previous)), took, None)
+            }
             Err(e) => (Err(e), took, None),
         }
     } else {
-        let (read, took) = looked::apart(looked::until(look, gone).await);
+        let (read, took) = looked::last_two(looked::until(look, gone).await);
         (read, took, None)
     };
-    let (before, after, mut verified) = popup_gone(popup_id, before, after);
-    if let (Some(times), Some(title)) = (lost, title) {
-        let was =
-            format_args!("the popup titled {title:?} was read gone after {popup_id} was pressed");
-        let now = format_args!("it is listed again");
-        let why = looked::and_did_not_stay(was, times, now);
-        verified = Verified::differs(smix_error::Cause::Device, ReadValue::flag(true), why);
-    }
+    let (before, after, verified) = popup_gone(popup_id, before, after, lost);
     let result = changes::SYSTEM_POPUP_ACTION.done(device, verified);
     let mut result = match on {
         Some(on) => result.read_at_on(At::SystemPopupAction, on),

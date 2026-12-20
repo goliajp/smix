@@ -21,8 +21,48 @@ pub enum Folded {
         /// What was read and what was asked.
         why: String,
     },
+    /// The report was sent and the panels read two things at the last two
+    /// looks, neither of them the posture asked for.
+    StillChanging {
+        /// The panels devicectl read at the look before the last.
+        older: Vec<Screen>,
+        /// The panels devicectl read last.
+        newer: Vec<Screen>,
+        /// What was read at both and what was asked.
+        why: String,
+    },
     /// The report was sent and the panel was not read as lit: why.
     NotRead(String),
+}
+
+/// What a report came to whose posture did not show within `after_secs`,
+/// from the panels read last and at the look before it, held by which of
+/// them are lit.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn at_the_bound(
+    screens: Vec<Screen>,
+    previous: Option<Vec<Screen>>,
+    after_secs: u64,
+) -> Folded {
+    let sent = format!("the hinge report was sent and after {after_secs} s the device still shows");
+    let now = describe(&screens);
+    match previous {
+        Some(older) if describe(&older) == now => Folded::ReadOtherwise {
+            screens,
+            why: format!("{sent} {now}"),
+        },
+        Some(older) => Folded::StillChanging {
+            why: format!(
+                "{sent} {} at one look and {now} at the next",
+                describe(&older)
+            ),
+            older,
+            newer: screens,
+        },
+        None => Folded::NotRead(format!(
+            "{sent} {now} (only the last look read it, so whether it still changes is not known)"
+        )),
+    }
 }
 
 /// What a report held on a device that already lit the posture's panel
@@ -99,5 +139,35 @@ mod tests {
                     .into()
             )
         );
+    }
+
+    #[test]
+    fn two_panels_lit_at_the_last_two_looks_are_still_changing() {
+        let (folded, unfolded) = (screens(FOLDED).unwrap(), screens(UNFOLDED).unwrap());
+        assert_eq!(
+            at_the_bound(unfolded.clone(), Some(unfolded.clone()), 15),
+            Folded::ReadOtherwise {
+                screens: unfolded.clone(),
+                why: "the hinge report was sent and after 15 s the device still shows display 3 \
+                      (inner) lit"
+                    .into(),
+            }
+        );
+        let Folded::StillChanging { older, newer, why } =
+            at_the_bound(unfolded.clone(), Some(folded.clone()), 15)
+        else {
+            panic!("two panels are not one answer")
+        };
+        assert_eq!((older, newer), (folded.clone(), unfolded.clone()));
+        let both = format!(
+            "{} at one look and {} at the next",
+            describe(&folded),
+            describe(&unfolded)
+        );
+        assert!(why.contains(&both), "{why}");
+        assert!(matches!(
+            at_the_bound(unfolded, None, 15),
+            Folded::NotRead(_)
+        ));
     }
 }

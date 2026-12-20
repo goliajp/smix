@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use smix_driver::looked::Unverified;
 use smix_error::Cause;
-use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
 
 use crate::outcome::{looked, read_once::ReadOnceAt};
@@ -14,7 +13,7 @@ use crate::settings_cmd::key::{Key, Platform, Value};
 use crate::settings_cmd::miss::{self, Miss};
 
 mod app;
-use app::{app_disagrees, asked_of_the_runner};
+use app::{AppDisagreement, app_disagrees, asked_of_the_runner, missed_by_the_app};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -120,6 +119,7 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     // whose a miss of the runner's read is, when the read itself failed
     let mut runner_cause = None;
     let mut app_looked = None;
+    let mut app_before = None;
     let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
         Some(port) => {
             let client = smix_runner_client::HttpRunnerClient::new(port);
@@ -128,8 +128,13 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
                 asked.is_empty() || app_disagrees(platform, &read, app).is_empty()
             };
             let answer = looked::until(|| client.accessibility(), agrees).await;
-            let (answer, took) = looked::apart(answer);
+            let (answer, took) = looked::last_two(answer);
             app_looked = took;
+            let (answer, before_it) = match answer {
+                Ok((last, previous)) => (Ok(last), previous),
+                Err(e) => (Err(e), None),
+            };
+            app_before = before_it;
             let (app, unread, cause) = asked_of_the_runner(port, answer, &mut missed);
             runner_cause = cause;
             (app, unread)
@@ -137,25 +142,12 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         None => (None, None),
     };
     if let Some(app) = &app {
-        missed.extend(app_disagrees(platform, &read, app).into_iter().map(|miss| {
-            if asked.is_empty() {
-                Miss::beside(Unverified::differs(
-                    Cause::Device,
-                    ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app})),
-                    miss.words(),
-                ))
-            } else {
-                Miss::of(
-                    miss.key,
-                    &Value::Bool(miss.setting),
-                    Unverified::differs(
-                        Cause::Device,
-                        ReadValue::of(serde_json::json!({"switch": miss.key.name(), "setting": miss.setting, "app": miss.app})),
-                        looked::for_the_bound(miss.words()),
-                    ),
-                )
-            }
-        }));
+        missed.extend(if asked.is_empty() {
+            let disagree = app_disagrees(platform, &read, app);
+            disagree.iter().map(AppDisagreement::read_once).collect()
+        } else {
+            missed_by_the_app((platform, &read), app, app_before.as_ref())
+        });
     }
     let device = crate::outcome::Device {
         id: id.clone(),
@@ -288,7 +280,7 @@ fn print(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use app::AppDisagreement;
+    use smix_runner_wire::ReadValue;
 
     #[test]
     fn two_readings_of_the_device_that_disagree_are_the_device_s() {

@@ -5,10 +5,15 @@ use smix_driver::Turn;
 use smix_error::Cause;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 
+/// The facing `said` at the last two looks.
+fn read_twice(said: &str, how: Stayed) -> Read {
+    Read::IosRunner(Ok(Some(((said.to_owned(), how), Some(said.to_owned())))))
+}
+
 /// Everything a turn can be followed by; `route` is what
 /// `/coordinate-space` would name the orientation asked for.
 pub(super) fn reads(route: &str) -> Vec<(Read, bool)> {
-    let said = |s: &str, how| Read::IosRunner(Ok(Some((s.to_owned(), how))));
+    let said = read_twice;
     let mut reads = vec![
         (Read::Devicectl, true),
         (
@@ -112,7 +117,7 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
         verdict(
             asked,
             Read::IosRunner(
-                read.map(|s| s.map(|(s, how)| (s.to_owned(), how)))
+                read.map(|s| s.map(|(s, how)| ((s.to_owned(), how), Some(s.to_owned()))))
                     .map_err(str::to_owned),
             ),
         )
@@ -177,12 +182,8 @@ fn a_turn_is_verified_only_by_a_read_that_agrees() {
 
 #[test]
 fn an_orientation_read_and_lost_is_said_with_what_was_read_then_and_now() {
-    let lost = |said: &str, times| {
-        verdict(
-            Orientation::Portrait,
-            Read::IosRunner(Ok(Some((said.to_owned(), Stayed::Lost(times))))),
-        )
-    };
+    let lost =
+        |said: &str, times| verdict(Orientation::Portrait, read_twice(said, Stayed::Lost(times)));
     assert_eq!(
         lost("landscapeLeft", 1),
         (
@@ -307,7 +308,7 @@ fn a_look_the_runner_never_answered_says_what_to_look_at() {
 #[test]
 fn orientation_read_classification_covers_each_source_and_ending() {
     use ReadOutcome::{Differs, Matched, Unread};
-    let ios = |word: &str, stayed| Read::IosRunner(Ok(Some((word.into(), stayed))));
+    let ios = read_twice;
     let cases = [
         (Read::Devicectl, Matched),
         (Read::AndroidRunner(Turn::Read), Matched),
@@ -362,17 +363,11 @@ fn orientation_mismatches_keep_the_observed_values() {
             ReadValue::flag(false),
         ),
         (
-            got(Read::IosRunner(Ok(Some((
-                "landscapeLeft".into(),
-                Stayed::Lost(1),
-            ))))),
+            got(read_twice("landscapeLeft", Stayed::Lost(1))),
             ReadValue::word("landscapeRight"),
         ),
         (
-            got(Read::IosRunner(Ok(Some((
-                "landscapeLeft".into(),
-                Stayed::Never,
-            ))))),
+            got(read_twice("landscapeLeft", Stayed::Never)),
             ReadValue::word("landscapeRight"),
         ),
         (
@@ -387,4 +382,43 @@ fn orientation_mismatches_keep_the_observed_values() {
         checked += 1;
     }
     assert_eq!(checked, 5);
+}
+
+/// Two facings at the last two looks are a device still turning: both are
+/// said, in the words a turn is asked in, and neither is the answer.
+#[test]
+fn two_facings_at_the_last_two_looks_are_still_turning() {
+    let mut checked = 0;
+    for (how, earlier) in [(Stayed::Never, false), (Stayed::Lost(1), true)] {
+        for (older, newer, words) in [
+            (
+                "landscapeLeft",
+                "landscapeRight",
+                ["landscapeRight", "landscapeLeft"],
+            ),
+            ("landscapeLeft", "faceUp", ["landscapeRight", "faceUp"]),
+            ("faceUp", "landscapeLeft", ["faceUp", "landscapeRight"]),
+        ] {
+            let read = Read::IosRunner(Ok(Some(((newer.into(), how), Some(older.into())))));
+            let not = verdict(Orientation::Portrait, read).1.split().unwrap_err();
+            assert_eq!(
+                not.last_reads(),
+                Some(&words.map(ReadValue::word)),
+                "{not:?}"
+            );
+            assert_eq!(not.read(), None, "{not:?}");
+            let both = format!("{} at one look and {} at the next", words[0], words[1]);
+            assert!(not.why().contains(&both), "{not:?}");
+            assert_eq!(
+                not.why().contains("read as asked at an earlier look, then"),
+                earlier,
+                "{not:?}"
+            );
+            checked += 1;
+        }
+        let once = Read::IosRunner(Ok(Some((("landscapeLeft".into(), how), None))));
+        let not = verdict(Orientation::Portrait, once).1.split().unwrap_err();
+        assert_eq!((not.whose(), not.last_reads()), (None, None), "{not:?}");
+    }
+    assert_eq!(checked, 6);
 }

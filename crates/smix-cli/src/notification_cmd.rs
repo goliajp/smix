@@ -327,7 +327,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
                 )
                 .await?
             };
-            opened.say(args.device(), &device, bundle);
+            opened.say(args.device(), &device, bundle).await;
             Ok(())
         }
     }

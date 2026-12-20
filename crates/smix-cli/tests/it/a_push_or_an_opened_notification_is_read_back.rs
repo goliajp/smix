@@ -234,22 +234,24 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
             Some(object!(other)),
         ),
         (
-            "exit 0".to_string(),
+            "echo '    ResumedActivity: null'; exit 0".to_string(),
             Err("names no resumed activity".to_string()),
+            Some(Value::Null),
+        ),
+        (
+            "exit 0".to_string(),
+            Err("gave an empty dump".to_string()),
             Some(Value::Null),
         ),
         (OFFLINE.to_string(), Err("device offline".to_string()), None),
     ];
-    let offline = format!(
-        "the notification was touched and left the shade; the read of the app in front failed: \
-         adb -s {EMULATOR} shell dumpsys activity activities exited 1 (…ms): error: device \
-         offline\n"
-    );
+    let offline = "the notification was touched and left the shade; the read of the app in front \
+                   failed: adb shell dumpsys activity activities exited 1: error: device offline\n";
     let read = side_by_side(&cases, |(front, want, front_read)| {
         // the one case whose read of the front fails is the one with nothing read
         let looked = match front_read {
             Some(_) => Looked::ByVerb,
-            None => Looked::FailedRead(&offline),
+            None => Looked::FailedRead(offline),
         };
         let (_host, said, asked) =
             super::a_later_look_reads_the_change::tapped_on_android_as(front, looked);
@@ -272,7 +274,7 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
         }
         assert_eq!(said["after"], after, "{said}");
     });
-    assert_eq!(read.len(), 4);
+    assert_eq!(read.len(), 5);
 }
 
 pub(super) fn copy_tree(from: &Path, to: &Path) {

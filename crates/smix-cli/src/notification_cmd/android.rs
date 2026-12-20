@@ -186,14 +186,11 @@ pub(super) async fn tap(
             // notification leaving the list says nothing of the app, the
             // app comes in front a moment after the shade has gone, and
             // an activity it opens can hand over to another app's
-            let look = || async {
-                control
-                    .frontmost_app(serial)
-                    .await
-                    .map(|f| f.map(|f| f.package))
-            };
-            let front = looked::until_it_stays(look, |f| f.as_deref() == Some(bundle)).await;
-            let (front, took) = looked::apart(front);
+            let adb = &smix_adb::AdbClient::new();
+            let look = || async move { adb.resumed(serial).await };
+            let as_asked = |f: &smix_adb::Resumed| crate::front::package(f) == Some(bundle);
+            let front = looked::until_it_stays(look, as_asked).await;
+            let (front, took) = looked::last_two(front);
             return Ok(Opened {
                 title: n.title.clone(),
                 looked: took,

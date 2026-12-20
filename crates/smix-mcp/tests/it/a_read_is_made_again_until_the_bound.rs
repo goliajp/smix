@@ -5,14 +5,10 @@ use std::time::Instant;
 
 use smix_mcp::read_again::after_a_stop;
 use smix_mcp::read_back::ReadBack;
-use smix_sdk::looked::{BOUND, Looked, for_the_bound};
+use smix_runner_wire::ReadOutcome;
+use smix_sdk::looked::{BOUND, for_the_bound, last_two};
 
 const APP: &str = "com.example.app";
-
-/// What was read last, without how long the looking took.
-fn kept<T>(read: Result<Looked<T>, String>) -> Result<T, String> {
-    read.map(|read| read.read)
-}
 
 /// `read(n)` as the answer to the n-th look, counted in `looks`.
 fn counted<T>(
@@ -30,22 +26,25 @@ async fn an_app_still_listed_at_the_first_look_is_looked_for_again() {
     let looks = Cell::new(0);
     let read = after_a_stop(counted(&looks, |n| Ok(n < 2))).await;
     assert_eq!(looks.get(), 2, "looks after the stop");
-    assert!(ReadBack::of_app(APP, false, kept(read)).is_verified());
+    assert!(ReadBack::of_stopped_app(APP, last_two(read).0).is_verified());
 }
 
 #[tokio::test]
-async fn an_app_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
+async fn a_stopped_app_still_listed_reads_the_same_at_its_last_two_looks() {
     let looks = Cell::new(0);
     let began = Instant::now();
     let read = after_a_stop(counted(&looks, |_| Ok(true))).await;
     let took = began.elapsed();
     assert!(looks.get() > 1, "{} looks", looks.get());
     assert!(took >= BOUND, "returned after {took:?} for {BOUND:?}");
-    let back = ReadBack::of_app(APP, false, kept(read));
+    let back = ReadBack::of_stopped_app(APP, last_two(read).0);
     let said = for_the_bound(format_args!(
         "{APP} is still among the simulator's running apps"
     ));
     assert_eq!(back.why(), Some(said.as_str()));
+    assert_eq!(back.read_outcome(), ReadOutcome::Differs);
+    let once = ReadBack::of_stopped_app(APP, Ok((true, None)));
+    assert_eq!(once.read_outcome(), ReadOutcome::Unread, "{once:?}");
 }
 
 #[tokio::test]

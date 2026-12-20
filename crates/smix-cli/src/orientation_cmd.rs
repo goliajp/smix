@@ -11,7 +11,7 @@ use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
 
 mod read;
-use read::{Read, read_from, turned_otherwise, turned_to, verdict};
+use read::{Read, read_from, still_turning, turned_otherwise, turned_to, verdict};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -89,6 +89,10 @@ async fn cmd_orientation(
                 let read = Read::DevicectlNot(turned_otherwise(now, why));
                 return done(&args, device, read, None, None);
             }
+            Ok(Turned::StillChanging { older, newer, why }) => {
+                let read = Read::DevicectlNot(still_turning(older, newer, why));
+                return done(&args, device, read, None, None);
+            }
             Ok(Turned::NotRead(why)) => {
                 let read = Read::DevicectlNot(Unverified::unread(why));
                 return done(&args, device, read, None, None);
@@ -158,7 +162,11 @@ async fn ios_turn(
     };
     let as_asked = |said: &String| turned_to(said) == Some(args.orientation);
     Ok(match looked::until_it_stays(look, as_asked).await {
-        Ok(looked::Looked { read, took }) => {
+        Ok(looked::Looked {
+            read,
+            previous,
+            took,
+        }) => {
             // the orientation read is the runner's own value;
             // whether the app's layout followed it is its frame
             let frame = match runner.coordinate_space(0.5, 0.5).await {
@@ -166,7 +174,11 @@ async fn ios_turn(
                 Ok(None) => Err("this runner has no /coordinate-space route".into()),
                 Err(e) => Err(e.and_what_next(e.to_string())),
             };
-            (Read::IosRunner(Ok(Some(read))), Some(frame), Some(took))
+            (
+                Read::IosRunner(Ok(Some((read, previous)))),
+                Some(frame),
+                Some(took),
+            )
         }
         Err(None) => (Read::IosRunner(Ok(None)), None, None),
         Err(Some(e)) => (Read::IosRunner(Err(e)), None, None),

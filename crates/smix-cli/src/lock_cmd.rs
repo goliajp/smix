@@ -1,6 +1,7 @@
 //! The screen: `smix sim lock` turns it off, which locks it when the device
 //! has a lock screen; `wake` and `stay-awake` turn it on and keep it on.
 
+use crate::outcome::looked::{self, AtDeadline};
 use crate::outcome::{Device, Fields, Verified, changes, read_once::ReadOnceAt};
 use serde_json::json;
 use smix_adb::{AdbClient, AdbError, Wakefulness};
@@ -131,15 +132,39 @@ fn keyguard_said(showing: Option<bool>) -> Result<bool, StillUp> {
     }
 }
 
-fn still_up_said(up: StillUp) -> Unverified {
-    match up {
-        StillUp::Reads(r, read) => Unverified::differs(
-            Cause::Device,
-            read,
-            format!("{r} 5 s after being put to sleep"),
-        ),
-        StillUp::Unreported(r) => Unverified::unread(format!("{r} 5 s after being put to sleep")),
+impl StillUp {
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Reads(reason, _) | Self::Unreported(reason) => reason,
+        }
     }
+}
+
+/// What stood in the way at the last look and at the one before it. A state
+/// Android did not report is no read of one.
+fn still_up_said(up: &StillUp, previous: Option<&StillUp>) -> Unverified {
+    const AFTER: &str = "5 s after being put to sleep";
+    let reason = up.reason();
+    let read = |up: &StillUp| match up {
+        StillUp::Reads(_, read) => Some(read.clone()),
+        StillUp::Unreported(_) => None,
+    };
+    let Some(last) = read(up) else {
+        return Unverified::unread(format!("{reason} {AFTER}"));
+    };
+    let before = previous.and_then(|older| Some((older.reason(), read(older)?)));
+    Unverified::at_the_deadline(
+        (&(reason, last), before.as_ref()),
+        Cause::Device,
+        |(_, read)| read.clone(),
+        |at| match at {
+            AtDeadline::Same | AtDeadline::OneLook => format!("{reason} {AFTER}"),
+            AtDeadline::Changed((older, _)) => {
+                format!("{} {AFTER}", looked::at_two_looks(older, reason))
+            }
+        },
+        |a, b| a == b,
+    )
 }
 
 /// One look at a screen that was told to sleep: off, and whether locked,
@@ -158,6 +183,7 @@ async fn sleep(serial: &str) -> Result<Result<bool, Unverified>, crate::CliError
     let adb = AdbClient::new();
     adb.sleep_screen(serial).await.map_err(failed)?;
     let deadline = Instant::now() + Duration::from_secs(5);
+    let mut previous = None;
     let why = loop {
         // A read begun before the deadline still counts.
         let looked = Instant::now();
@@ -178,8 +204,9 @@ async fn sleep(serial: &str) -> Result<Result<bool, Unverified>, crate::CliError
             }
         };
         if looked >= deadline {
-            break still_up_said(reason);
+            break still_up_said(&reason, previous.as_ref());
         }
+        previous = Some(reason);
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
     println!("lock: {serial} was told to sleep");
@@ -196,38 +223,57 @@ async fn woken(serial: &str) -> Result<Verified, crate::CliError> {
     let adb = AdbClient::new();
     adb.wake(serial).await.map_err(failed)?;
     let deadline = Instant::now() + WAKES_WITHIN;
+    let mut previous = None;
     loop {
         let looked = Instant::now();
         let read = adb.wakefulness(serial).await.map_err(|e| e.to_string());
         let settled = matches!(read, Ok(Some(Wakefulness::Awake)) | Err(_));
         if settled || looked >= deadline {
-            return Ok(wake_read(read));
+            return Ok(wake_read(read, previous));
         }
+        previous = read.ok().flatten();
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
-/// What the last read of the power manager after the wake key is worth.
-fn wake_read(last: Result<Option<Wakefulness>, String>) -> Verified {
+/// What the last read of the power manager after the wake key is worth,
+/// beside the wakefulness the look before it read.
+fn wake_read(last: Result<Option<Wakefulness>, String>, previous: Option<Wakefulness>) -> Verified {
+    let said = |state: &str| {
+        format!(
+            "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said {state}"
+        )
+    };
     match last {
         Ok(Some(read @ Wakefulness::Awake)) => Verified::read_as_asked(&read),
-        Ok(Some(w)) => Verified::differs(
+        Ok(Some(w)) => Unverified::at_the_deadline(
+            (&w, previous.as_ref()),
             Cause::Device,
-            ReadValue::word(match w {
-                Wakefulness::Asleep => "Asleep",
-                Wakefulness::Dozing => "Dozing",
-                Wakefulness::Awake => "Awake",
-            }),
-            format!(
-                "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said mWakefulness={w:?}"
-            ),
-        ),
-        Ok(None) => Verified::unread(format!(
-            "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said nothing it could read"
-        )),
+            |w| ReadValue::word(wakefulness_word(*w)),
+            |at| {
+                let now = format!("mWakefulness={w:?}");
+                said(&match at {
+                    AtDeadline::Same | AtDeadline::OneLook => now,
+                    AtDeadline::Changed(older) => {
+                        looked::at_two_looks(format_args!("mWakefulness={older:?}"), now)
+                    }
+                })
+            },
+            |a, b| a == b,
+        )
+        .into(),
+        Ok(None) => Verified::unread(said("nothing it could read")),
         Err(e) => Verified::unread(format!(
             "the screen could not be read after the wake key: {e}"
         )),
+    }
+}
+
+fn wakefulness_word(w: Wakefulness) -> &'static str {
+    match w {
+        Wakefulness::Asleep => "Asleep",
+        Wakefulness::Dozing => "Dozing",
+        Wakefulness::Awake => "Awake",
     }
 }
 
@@ -443,7 +489,9 @@ mod tests {
                 };
                 let at = format!("{device:?} {read:?}");
                 let device = device.clone();
-                held("sim wake", yes, &at, || woke(device, wake_read(read)));
+                held("sim wake", yes, &at, || {
+                    woke(device, wake_read(read, Some(Wakefulness::Asleep)))
+                });
                 built += 1;
                 as_asked += usize::from(yes);
             }
@@ -575,7 +623,8 @@ mod tests {
         ] {
             assert_eq!(keyguard_said(showing), expected);
         }
-        let not = still_up_said(Reads("the screen is still on", screen_on.clone()));
+        let still_on = Reads("the screen is still on", screen_on.clone());
+        let not = still_up_said(&still_on, Some(&still_on));
         assert_eq!(not.read_outcome(), ReadOutcome::Differs);
         assert_eq!(not.whose(), Some(Cause::Device));
         assert_eq!(not.read(), Some(&screen_on));
@@ -583,9 +632,8 @@ mod tests {
             not.why(),
             "the screen is still on 5 s after being put to sleep"
         );
-        let not = still_up_said(Unreported(
-            "Android did not report a recognized wakefulness state",
-        ));
+        let unreported = Unreported("Android did not report a recognized wakefulness state");
+        let not = still_up_said(&unreported, Some(&still_on));
         assert_eq!(not.read_outcome(), ReadOutcome::Unread);
         assert_eq!(not.read(), None);
         assert_eq!(
@@ -602,34 +650,27 @@ mod tests {
             (Ok(None), ReadOutcome::Unread),
             (Err("device offline".into()), ReadOutcome::Unread),
         ] {
-            assert_eq!(wake_read(read).read_outcome(), expected);
+            let previous = read.clone().ok().flatten();
+            assert_eq!(wake_read(read, previous).read_outcome(), expected);
         }
     }
 
     #[test]
     fn screen_mismatches_keep_the_observed_values() {
+        let twice = |up: StillUp| still_up_said(&up, Some(&up));
+        let woken = |w| wake_read(Ok(Some(w)), Some(w)).split().unwrap_err();
         let cases = [
             (read_unlocked("w".into()), ReadValue::flag(false)),
             (
-                still_up_said(keyguard_said(Some(false)).unwrap_err()),
+                twice(keyguard_said(Some(false)).unwrap_err()),
                 ReadValue::of(json!({"screen": "off", "locked": false})),
             ),
             (
-                still_up_said(not_asleep(Some(Wakefulness::Awake)).expect("still up")),
+                twice(not_asleep(Some(Wakefulness::Awake)).expect("still up")),
                 ReadValue::of(json!({"screen": "on"})),
             ),
-            (
-                wake_read(Ok(Some(Wakefulness::Asleep)))
-                    .split()
-                    .unwrap_err(),
-                ReadValue::word("Asleep"),
-            ),
-            (
-                wake_read(Ok(Some(Wakefulness::Dozing)))
-                    .split()
-                    .unwrap_err(),
-                ReadValue::word("Dozing"),
-            ),
+            (woken(Wakefulness::Asleep), ReadValue::word("Asleep")),
+            (woken(Wakefulness::Dozing), ReadValue::word("Dozing")),
             (
                 stay_awake_read(true, Ok("0".into())).1.split().unwrap_err(),
                 ReadValue::of(json!({"stayAwake": false})),
@@ -641,5 +682,45 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 6);
+    }
+
+    #[test]
+    fn a_screen_read_two_ways_at_the_last_two_looks_is_still_changing() {
+        let on = not_asleep(Some(Wakefulness::Awake)).expect("still up");
+        let hidden = keyguard_said(Some(false)).unwrap_err();
+        let silent = keyguard_said(None).unwrap_err();
+        let not = still_up_said(&hidden, Some(&on));
+        assert_eq!(
+            not.last_reads(),
+            Some(&[
+                ReadValue::of(json!({"screen": "on"})),
+                ReadValue::of(json!({"screen": "off", "locked": false})),
+            ])
+        );
+        assert_eq!(
+            not.why(),
+            "the screen is still on at one look and the keyguard is still hidden at the next 5 s \
+             after being put to sleep"
+        );
+        for previous in [None, Some(&silent)] {
+            let once = still_up_said(&hidden, previous);
+            assert_eq!((once.whose(), once.last_reads()), (None, None), "{once:?}");
+        }
+
+        let dozing = Ok(Some(Wakefulness::Dozing));
+        let not = wake_read(dozing.clone(), Some(Wakefulness::Asleep))
+            .split()
+            .unwrap_err();
+        assert_eq!(
+            not.last_reads(),
+            Some(&["Asleep", "Dozing"].map(ReadValue::word))
+        );
+        assert!(
+            not.why()
+                .contains("mWakefulness=Asleep at one look and mWakefulness=Dozing at the next"),
+            "{not:?}"
+        );
+        let once = wake_read(dozing, None).split().unwrap_err();
+        assert_eq!((once.whose(), once.last_reads()), (None, None), "{once:?}");
     }
 }

@@ -2,11 +2,14 @@
 //! of it.
 
 use crate::outcome::Verified;
-use crate::outcome::looked::{self, Stayed};
+use crate::outcome::looked::{self, AtDeadline, Stayed};
 use crate::outcome::read_from::ReadFrom;
 use smix_driver::{Orientation, Turn, looked::Unverified};
 use smix_error::Cause;
 use smix_runner_wire::{ReadValue, Rect};
+
+/// The last facing read and how the looking ended, and the one before it.
+pub(super) type LastLooks = ((String, Stayed), Option<String>);
 
 /// What was read of the device after the turn was sent.
 #[derive(Debug)]
@@ -20,8 +23,9 @@ pub(super) enum Read {
     MayFold,
     /// `deviceOrientation` of the iOS runner's `/coordinate-space`, asked
     /// after its turn, as it was last read and whether it stayed the way
-    /// asked; `None` from a runner without the route.
-    IosRunner(Result<Option<(String, Stayed)>, String>),
+    /// asked, beside what the look before read; `None` from a runner
+    /// without the route.
+    IosRunner(Result<Option<LastLooks>, String>),
     /// The iOS runner read the device back after its turn and refused it:
     /// the orientation the device reported, in the names a turn is sent in.
     IosRunnerOtherwise(String),
@@ -76,6 +80,10 @@ pub(super) fn turned_otherwise(now: String, why: String) -> Unverified {
     Unverified::differs(Cause::Device, ReadValue::word(now), why)
 }
 
+pub(super) fn still_turning(older: String, newer: String, why: String) -> Unverified {
+    Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))
+}
+
 /// The orientation read after the turn, when one was, and whether it is
 /// the one asked for.
 pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
@@ -117,40 +125,67 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
              read after the turn"
                 .into(),
         ),
-        Read::IosRunner(Ok(Some((said, Stayed::Stayed)))) => {
+        Read::IosRunner(Ok(Some(((said, Stayed::Stayed), _)))) => {
             (Some(asked.as_wire()), Verified::read_as_asked(&said))
         }
-        Read::IosRunner(Ok(Some((said, Stayed::Lost(times))))) => {
-            let now = turned_to(&said);
-            let was = format_args!("the runner read the device as {}", asked.as_wire());
-            let why = looked::and_did_not_stay(was, times, format_args!("it now {}", reads(&said)));
-            match now {
-                Some(now) => (
-                    Some(now.as_wire()),
-                    Verified::differs(Cause::Device, ReadValue::word(now.as_wire()), why),
-                ),
-                None => (None, Verified::unread(why)),
-            }
+        Read::IosRunner(Ok(Some(((said, Stayed::Lost(times)), previous)))) => {
+            let not = facing_otherwise((&said, previous.as_ref()), |at| {
+                let now = match at {
+                    AtDeadline::Same | AtDeadline::OneLook => format!("it now {}", reads(&said)),
+                    AtDeadline::Changed(older) => {
+                        looked::read_before_then(facing_named(older), facing_named(&said))
+                    }
+                };
+                let was = format_args!("the runner read the device as {}", asked.as_wire());
+                looked::and_did_not_stay(was, times, now)
+            });
+            (turned_to(&said).map(|now| now.as_wire()), not.into())
         }
-        Read::IosRunner(Ok(Some((said, Stayed::Never)))) => match turned_to(&said) {
-            Some(now) => (
-                Some(now.as_wire()),
-                Verified::differs(
-                    Cause::Device,
-                    ReadValue::word(now.as_wire()),
-                    looked::for_the_bound(format_args!(
-                        "asked for {} and the runner {}",
-                        asked.as_wire(),
-                        reads(&said)
-                    )),
-                ),
-            ),
-            None => unread(looked::for_the_bound(format_args!(
-                "the runner {}",
-                reads(&said)
-            ))),
-        },
+        Read::IosRunner(Ok(Some(((said, Stayed::Never), previous)))) => {
+            let not = facing_otherwise((&said, previous.as_ref()), |at| {
+                let asked = asked.as_wire();
+                looked::for_the_bound(match (at, turned_to(&said)) {
+                    (AtDeadline::Changed(older), _) => format!(
+                        "asked for {asked} and the runner read the device as {}",
+                        looked::at_two_looks(facing_named(older), facing_named(&said))
+                    ),
+                    (AtDeadline::Same | AtDeadline::OneLook, Some(_)) => {
+                        format!("asked for {asked} and the runner {}", reads(&said))
+                    }
+                    (AtDeadline::Same | AtDeadline::OneLook, None) => {
+                        format!("the runner {}", reads(&said))
+                    }
+                })
+            });
+            (turned_to(&said).map(|now| now.as_wire()), not.into())
+        }
     }
+}
+
+/// What the last two looks at a facing that is not the one asked for came
+/// to. A last word that names no orientation is no read of one, and two
+/// different words are a device still turning.
+fn facing_otherwise(
+    (last, previous): (&String, Option<&String>),
+    words: impl Fn(AtDeadline<'_, String>) -> String,
+) -> Unverified {
+    let changed = previous.is_some_and(|older| older != last);
+    if turned_to(last).is_none() && !changed {
+        return Unverified::unread(words(AtDeadline::Same));
+    }
+    Unverified::at_the_deadline(
+        (last, previous),
+        Cause::Device,
+        |said| ReadValue::word(facing_named(said)),
+        words,
+        |a, b| a == b,
+    )
+}
+
+/// The facing in the words a turn is asked in, or the runner's own word
+/// where it names none of them.
+fn facing_named(device_orientation: &str) -> &str {
+    turned_to(device_orientation).map_or(device_orientation, |o| o.as_wire())
 }
 
 /// What the runner reads the device as, from `deviceOrientation`.

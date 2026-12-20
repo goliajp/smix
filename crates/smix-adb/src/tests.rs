@@ -212,7 +212,8 @@ fn resumed_activity_distinguishes_absence_from_an_unread_component() {
         ),
         ("ResumedActivity: null", Resumed::NoneResumed, None),
         ("ResumedActivity:", Resumed::NoneResumed, None),
-        ("", Resumed::NoLine, None),
+        ("", Resumed::EmptyDump, None),
+        ("\n", Resumed::EmptyDump, None),
         ("  mResumedActivity: null\n", Resumed::NoLine, None),
         (
             "ResumedActivity: ActivityRecord{27c u0 /} t1}",
@@ -226,7 +227,7 @@ fn resumed_activity_distinguishes_absence_from_an_unread_component() {
         assert_eq!(parse_resumed_activity(dump), compatible, "{dump:?}");
         checked += 1;
     }
-    assert_eq!(checked, 6);
+    assert_eq!(checked, 7);
 }
 
 /// The whole crash buffer of emulator-5554, recorded 2026-09-23.

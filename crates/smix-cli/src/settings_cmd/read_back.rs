@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use smix_driver::looked::Unverified;
+use smix_driver::looked::{Unverified, as_it_ended};
 use smix_error::Cause;
 use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
@@ -12,7 +12,9 @@ use smix_simctl::SimctlClient;
 use super::hardware_keyboard;
 use super::key::{Key, Platform, Value};
 use super::miss::Miss;
-use crate::outcome::looked;
+use crate::outcome::looked::{self, AtDeadline};
+
+type Read = (BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead);
 
 /// Every setting as it reads once `asked` was set over `now`, beside which
 /// reading the hardware keyboard said `was`; what reading it said after
@@ -36,7 +38,6 @@ pub(super) async fn read_back(
     // a setting the device takes a moment to show is read until it shows;
     // one the device rounds comes to rest on another value, and two looks
     // in a row reading that value are the answer
-    type Read = (BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead);
     let agree = |a: Option<&Value>, b: Option<&Value>| match (a, b) {
         (Some(a), Some(b)) => a.agrees(b),
         (None, None) => true,
@@ -81,6 +82,7 @@ pub(super) async fn read_back(
     };
     let looked::Looked {
         read: ((after, keyboard), ended),
+        previous,
         took,
     } = looked::until_settled(
         || super::read(simctl, platform, id),
@@ -89,92 +91,164 @@ pub(super) async fn read_back(
         same,
     )
     .await?;
-    let missed = misses_of(asked, &after, &keyboard, ended);
+    let missed = misses_of(asked, (&after, &keyboard), previous.as_ref(), ended);
     Ok((after, keyboard, missed, took))
 }
 
 fn misses_of(
     asked: &[(Key, Value)],
-    after: &BTreeMap<Key, Value>,
-    keyboard: &hardware_keyboard::KeyboardRead,
+    (after, keyboard): (&BTreeMap<Key, Value>, &hardware_keyboard::KeyboardRead),
+    previous: Option<&Read>,
     ended: looked::Ended,
 ) -> Vec<Miss> {
     asked
         .iter()
-        .filter_map(|(key, want)| miss_of(*key, want, after.get(key), keyboard, ended))
+        .filter_map(|(key, want)| {
+            let last = Look::of(*key, after, keyboard);
+            let previous = previous.map(|(after, keyboard)| Look::of(*key, after, keyboard));
+            miss_of(*key, want, &last, previous.as_ref(), ended)
+        })
         .collect()
 }
 
+/// One setting at one look: its value as read, and for the hardware
+/// keyboard what its read said besides.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Look<'a> {
+    pub(crate) read: Option<&'a Value>,
+    pub(crate) keyboard: &'a hardware_keyboard::KeyboardRead,
+}
+
+impl<'a> Look<'a> {
+    fn of(
+        key: Key,
+        after: &'a BTreeMap<Key, Value>,
+        keyboard: &'a hardware_keyboard::KeyboardRead,
+    ) -> Self {
+        Self {
+            read: after.get(&key),
+            keyboard,
+        }
+    }
+
+    /// The smix side and the device side of the keyboard in one value.
+    fn set_and_reported(&self) -> ReadValue {
+        ReadValue::of(json!({
+            "set": self.read.map(Value::json), "reported": self.keyboard.reported,
+        }))
+    }
+}
+
 /// What a change says of a setting that does not read as asked, as the
-/// looking `ended`; `None` where it does. The hardware keyboard reads as asked only when the
-/// device was read and agrees: `keyboard` is what its read said besides.
-pub(super) fn miss_of(
+/// looking `ended`; `None` where it does. Each setting is held by its own
+/// last two looks, whatever the others did. The hardware keyboard reads as
+/// asked only when the device was read and agrees.
+pub(crate) fn miss_of(
     key: Key,
     want: &Value,
-    read: Option<&Value>,
-    keyboard: &hardware_keyboard::KeyboardRead,
+    last: &Look<'_>,
+    previous: Option<&Look<'_>>,
     ended: looked::Ended,
 ) -> Option<Miss> {
     let asked = format!("{} was set to {}", key.name(), want.words());
-    let (unread, note, reported) = if key == Key::HardwareKeyboard {
-        (
-            keyboard.unread.as_deref(),
-            keyboard.note.as_deref(),
-            keyboard.reported,
-        )
-    } else {
-        (None, None, None)
-    };
-    if want == &Value::Bool(false) && reported == Some(true) {
+    let read_so = |said: String| as_it_ended(ended, format_args!("{said},"));
+    let is_keyboard = key == Key::HardwareKeyboard;
+    let reported = last.keyboard.reported.filter(|_| is_keyboard);
+    let unread = last.keyboard.unread.as_deref().filter(|_| is_keyboard);
+    let note = last.keyboard.note.as_deref().filter(|_| is_keyboard);
+    if let (Some(told), true) = (reported, want == &Value::Bool(false))
+        && told
+    {
         // the record was cleared with the switch; the device has not let go
-        return Some(Miss::of(
-            key,
-            want,
-            Unverified::as_it_ended(
-                ended,
-                Cause::Device,
-                ReadValue::of(json!({"set": read.map(Value::json), "reported": reported})),
-                format_args!("{asked} and the device still reports one connected,"),
-            ),
-        ));
+        let words = format!("{asked} and the device still reports one connected");
+        let not = as_reported((last, previous), ended, &words, read_so);
+        return Some(Miss::of(key, want, not));
     }
-    let not = match (read, unread, note) {
+    let not = match (last.read, unread, note) {
         (Some(got), _, None) if want.agrees(got) => return None,
         (Some(got), _, Some(note)) if want.agrees(got) => {
-            let why = format!("{asked}, and {note}");
+            let words = format!("{asked}, and {note}");
             if reported.is_some() {
-                Unverified::differs(
-                    Cause::Device,
-                    ReadValue::of(json!({"set": got.json(), "reported": reported})),
-                    why,
-                )
+                as_reported((last, previous), ended, &words, |said| said)
             } else {
-                Unverified::unread(why)
+                Unverified::unread(words)
             }
         }
-        (Some(got), _, Some(note)) => Unverified::as_it_ended(
-            ended,
-            Cause::Device,
-            ReadValue::of(got.json()),
-            format_args!("{asked}, and {note},"),
-        ),
-        (Some(got), _, None) => Unverified::as_it_ended(
-            ended,
-            Cause::Device,
-            ReadValue::of(got.json()),
-            format_args!("{asked} and reads {},", got.words()),
-        ),
+        (Some(got), _, note) => {
+            let before = previous.and_then(|look| look.read);
+            Unverified::as_it_ended(
+                (ended, (got, before)),
+                Cause::Device,
+                |read| ReadValue::of(read.json()),
+                |at| {
+                    let read = match at {
+                        AtDeadline::Same | AtDeadline::OneLook => got.words(),
+                        AtDeadline::Changed(older) => {
+                            looked::at_two_looks(older.words(), got.words())
+                        }
+                    };
+                    match (note, at) {
+                        (Some(note), AtDeadline::Same | AtDeadline::OneLook) => {
+                            format!("{asked}, and {note},")
+                        }
+                        (Some(note), AtDeadline::Changed(_)) => {
+                            format!("{asked} and reads {read}, and {note},")
+                        }
+                        (None, _) => format!("{asked} and reads {read},"),
+                    }
+                },
+                |a, b| a.agrees(b),
+            )
+        }
         // what the device reports was read, and looked at until it settled
-        (None, Some(why), _) if reported.is_some() => Unverified::as_it_ended(
-            ended,
-            Cause::Device,
-            ReadValue::of(json!({"set": null, "reported": reported})),
-            format_args!("{asked} and was not read back: {why},"),
-        ),
+        (None, Some(why), _) if reported.is_some() => {
+            let words = format!("{asked} and was not read back: {why}");
+            as_reported((last, previous), ended, &words, read_so)
+        }
         (None, Some(why), _) => Unverified::unread(format!("{asked} and was not read back: {why}")),
         (None, None, _) => Unverified::unread(format!("{asked} and reads nothing")),
     };
     Some(Miss::of(key, want, not))
+}
+
+/// What the device reported of a keyboard, held against its report at the
+/// look before: `words` says what was read and `say` how the looking ended.
+fn as_reported(
+    (last, previous): (&Look<'_>, Option<&Look<'_>>),
+    ended: looked::Ended,
+    words: &str,
+    say: impl Fn(String) -> String,
+) -> Unverified {
+    let connected = |look: &Look<'_>| match look.keyboard.reported {
+        Some(true) => "one connected",
+        Some(false) => "none connected",
+        None => "nothing",
+    };
+    match ended {
+        looked::Ended::Settled | looked::Ended::Answered => Unverified::differs(
+            Cause::Device,
+            last.set_and_reported(),
+            say(words.to_owned()),
+        ),
+        looked::Ended::Bound => Unverified::at_the_deadline(
+            (
+                last,
+                previous.filter(|look| look.keyboard.reported.is_some()),
+            ),
+            Cause::Device,
+            Look::set_and_reported,
+            |at| {
+                say(match at {
+                    AtDeadline::Same | AtDeadline::OneLook => words.to_owned(),
+                    AtDeadline::Changed(older) => format!(
+                        "{words}, and the device reported {}",
+                        looked::at_two_looks(connected(older), connected(last))
+                    ),
+                })
+            },
+            |a, b| a.keyboard.reported == b.keyboard.reported,
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -185,11 +259,19 @@ mod tests {
 
     #[test]
     fn each_kind_of_setting_miss_keeps_the_value_and_the_existing_words() {
-        let keyboard = Key::HardwareKeyboard;
         let on = Value::Bool(true);
         let off = Value::Bool(false);
         let base = hardware_keyboard::KeyboardRead::default();
-        assert!(miss_of(keyboard, &on, Some(&on), &base, Ended::Settled).is_none());
+        fn at_rest(
+            want: &Value,
+            read: Option<&Value>,
+            keyboard: &hardware_keyboard::KeyboardRead,
+            ended: Ended,
+        ) -> Option<Miss> {
+            let look = Look { read, keyboard };
+            miss_of(Key::HardwareKeyboard, want, &look, Some(&look), ended)
+        }
+        assert!(at_rest(&on, Some(&on), &base, Ended::Settled).is_none());
 
         let reported = hardware_keyboard::KeyboardRead {
             note: Some("a note".into()),
@@ -215,7 +297,7 @@ mod tests {
         };
         let check =
             |want: &Value, got, state, ended, words: &str, expected: Option<serde_json::Value>| {
-                let miss = miss_of(keyboard, want, got, state, ended).expect("a setting miss");
+                let miss = at_rest(want, got, state, ended).expect("a setting miss");
                 assert_eq!(miss.why(), words);
                 assert!(format!("{miss:?}").contains("setting: Some(HardwareKeyboard)"));
                 assert!(format!("{miss:?}").contains(&format!("asked: Some({want:?})")));
@@ -260,13 +342,9 @@ mod tests {
             "hardware-keyboard was set to on and reads nothing",
             None,
         );
-        for (ended, suffix, judged) in [
-            (
-                Ended::Settled,
-                " and read the same at two looks in a row",
-                true,
-            ),
-            (Ended::Bound, " after looking until the 3 s bound", false),
+        for (ended, suffix) in [
+            (Ended::Settled, " and read the same at two looks in a row"),
+            (Ended::Bound, " after looking until the 3 s bound"),
         ] {
             check(
                 &on,
@@ -274,7 +352,7 @@ mod tests {
                 &reported,
                 ended,
                 &format!("hardware-keyboard was set to on, and a note,{suffix}"),
-                judged.then_some(json!(false)),
+                Some(json!(false)),
             );
             check(
                 &on,
@@ -282,7 +360,7 @@ mod tests {
                 &base,
                 ended,
                 &format!("hardware-keyboard was set to on and reads off,{suffix}"),
-                judged.then_some(json!(false)),
+                Some(json!(false)),
             );
             check(
                 &on,
@@ -292,7 +370,7 @@ mod tests {
                 &format!(
                     "hardware-keyboard was set to on and was not read back: no runner,{suffix}"
                 ),
-                judged.then_some(json!({"set": null, "reported": false})),
+                Some(json!({"set": null, "reported": false})),
             );
             check(
                 &off,
@@ -302,7 +380,7 @@ mod tests {
                 &format!(
                     "hardware-keyboard was set to off and the device still reports one connected,{suffix}"
                 ),
-                judged.then_some(json!({"set": false, "reported": true})),
+                Some(json!({"set": false, "reported": true})),
             );
         }
     }
@@ -320,7 +398,7 @@ mod tests {
             ([dark.clone(), japanese.clone()], ["appearance", "language"]),
             ([japanese, dark], ["language", "appearance"]),
         ] {
-            let misses = misses_of(&asked, &after, &keyboard, Ended::Settled);
+            let misses = misses_of(&asked, (&after, &keyboard), None, Ended::Settled);
             assert_eq!(misses.len(), names.len());
             for (miss, name) in misses.iter().zip(names) {
                 assert!(miss.why().starts_with(name), "{}", miss.why());
@@ -344,12 +422,17 @@ mod tests {
             .clone()
             .expect("the device reports a keyboard smix did not set");
         let on = Value::Bool(true);
+        let off = off.map(Value::Bool);
+        let look = Look {
+            read: off.as_ref(),
+            keyboard: &noted,
+        };
         assert_eq!(
             miss_of(
                 Key::HardwareKeyboard,
                 &on,
-                off.map(Value::Bool).as_ref(),
-                &noted,
+                &look,
+                Some(&look),
                 Ended::Settled
             )
             .map(|miss| miss.why().to_owned()),
@@ -380,11 +463,15 @@ mod tests {
         let (on, keyboard) = said("U", Ok(true), connected("U", Asked::Runner(port, Err(e))));
         let on = on.map(Value::Bool);
         let want = Value::Bool(true);
+        let look = Look {
+            read: on.as_ref(),
+            keyboard: &keyboard,
+        };
         let missed: Vec<Miss> = miss_of(
             Key::HardwareKeyboard,
             &want,
-            on.as_ref(),
-            &keyboard,
+            &look,
+            Some(&look),
             Ended::Bound,
         )
         .into_iter()
@@ -438,5 +525,140 @@ mod tests {
             let held = cfg!(target_os = "linux").then_some(bound);
             (held, port)
         }
+    }
+
+    /// One setting at the last look and at the one before it.
+    fn held_at_the_bound(key: Key, want: &Value, last: &Value, previous: Option<&Value>) -> Miss {
+        let keyboard = hardware_keyboard::KeyboardRead::default();
+        let look = |read| Look {
+            read,
+            keyboard: &keyboard,
+        };
+        let before = previous.map(|read| look(Some(read)));
+        miss_of(key, want, &look(Some(last)), before.as_ref(), Ended::Bound).expect("a miss")
+    }
+
+    /// A setting that stays wrong fails although another beside it was still
+    /// changing: each is held by its own two looks.
+    #[test]
+    fn a_stable_miss_differs_while_a_changing_one_beside_it_gives_both_reads() {
+        let text = |v: &str| Value::Text(v.into());
+        let asked = [(Key::Appearance, text("dark")), (Key::Language, text("ja"))];
+        let read = |language: &str| {
+            BTreeMap::from([
+                (Key::Appearance, text("light")),
+                (Key::Language, text(language)),
+            ])
+        };
+        let keyboard = hardware_keyboard::KeyboardRead::default();
+        let before = (read("fr"), keyboard.clone());
+        let after = read("en");
+        let misses = misses_of(&asked, (&after, &keyboard), Some(&before), Ended::Bound);
+        let [appearance, language] = misses.as_slice() else {
+            panic!("two misses: {misses:?}")
+        };
+        assert_eq!(appearance.not().read(), Some(&ReadValue::word("light")));
+        assert_eq!(appearance.not().last_reads(), None);
+        assert_eq!(
+            language.not().last_reads(),
+            Some(&["fr", "en"].map(ReadValue::word))
+        );
+        assert!(
+            language
+                .why()
+                .contains("reads fr at one look and en at the next"),
+            "{}",
+            language.why()
+        );
+        let verified = super::super::result::read_as_asked(&after, &misses);
+        assert_eq!(verified.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(verified.last_reads(), None);
+    }
+
+    /// A look that did not read the setting is no other value of it.
+    #[test]
+    fn a_setting_read_at_the_last_look_only_is_not_called_changed() {
+        let (dark, light) = (Value::Text("dark".into()), Value::Text("light".into()));
+        let miss = held_at_the_bound(Key::Appearance, &dark, &light, None);
+        assert_eq!((miss.not().whose(), miss.not().last_reads()), (None, None));
+        let after = BTreeMap::from([(Key::Appearance, light)]);
+        let keyboard = hardware_keyboard::KeyboardRead::default();
+        let unread = (BTreeMap::new(), keyboard.clone());
+        let asked = [(Key::Appearance, dark)];
+        let misses = misses_of(&asked, (&after, &keyboard), Some(&unread), Ended::Bound);
+        assert_eq!(misses.len(), 1);
+        assert_eq!(
+            (misses[0].not().whose(), misses[0].not().last_reads()),
+            (None, None)
+        );
+    }
+
+    /// The four ways a hardware keyboard misses are held by what the device
+    /// reported at the last two looks, and print both sides.
+    #[test]
+    fn a_keyboard_reported_two_ways_at_the_last_two_looks_is_still_changing() {
+        let (on, off) = (Value::Bool(true), Value::Bool(false));
+        let state = |reported| hardware_keyboard::KeyboardRead {
+            note: Some("a note".into()),
+            reported,
+            ..Default::default()
+        };
+        let unread = |reported| hardware_keyboard::KeyboardRead {
+            unread: Some("no runner".into()),
+            reported,
+            ..Default::default()
+        };
+        let mut checked = 0;
+        for (want, set, last, older) in [
+            (&off, Some(&off), state(Some(true)), state(Some(false))),
+            (&on, Some(&on), state(Some(false)), state(Some(true))),
+            (&on, None, unread(Some(false)), unread(Some(true))),
+        ] {
+            let at = |keyboard| Look {
+                read: set,
+                keyboard,
+            };
+            let miss = |before: Option<&Look<'_>>| {
+                miss_of(
+                    Key::HardwareKeyboard,
+                    want,
+                    &at(&last),
+                    before,
+                    Ended::Bound,
+                )
+                .expect("a miss")
+            };
+            let value = |reported| {
+                ReadValue::of(json!({"set": set.map(Value::json), "reported": reported}))
+            };
+            let same = miss(Some(&at(&last)));
+            assert_eq!(same.not().read(), Some(&value(last.reported)), "{same:?}");
+            let changing = miss(Some(&at(&older)));
+            assert_eq!(
+                changing.not().last_reads(),
+                Some(&[value(older.reported), value(last.reported)]),
+                "{changing:?}"
+            );
+            for silent in [None, Some(&at(&state(None)))] {
+                let once = miss(silent);
+                assert_eq!((once.not().whose(), once.not().last_reads()), (None, None));
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 3);
+    }
+
+    /// The change as `sim settings` prints it.
+    #[test]
+    fn sim_settings_reads_the_same_other_value_at_its_last_two_looks() {
+        let (dark, light) = (Value::Text("dark".into()), Value::Text("light".into()));
+        let miss = held_at_the_bound(Key::Appearance, &dark, &light, Some(&light));
+        assert_eq!(miss.not().read(), Some(&ReadValue::word("light")));
+        let after = BTreeMap::from([(Key::Appearance, light)]);
+        let device = crate::outcome::held::devices().remove(0);
+        let result = super::super::result::changed(device, &BTreeMap::new(), &after, None, &[miss]);
+        let said = serde_json::to_value(&result).expect("a result serializes");
+        assert_eq!(said["readOutcome"], "differs", "{said}");
+        assert!(said.get("lastReads").is_none(), "{said}");
     }
 }

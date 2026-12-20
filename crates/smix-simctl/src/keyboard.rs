@@ -404,4 +404,11 @@ mod tests {
             ))
         );
     }
+
+    #[test]
+    fn a_simulator_s_lock_reads_the_same_at_its_last_two_looks() {
+        let unlocked = |last| after_the_button("U", Ok(false), last);
+        assert_eq!(unlocked(false), None, "there is time for another look");
+        assert!(matches!(unlocked(true), Some(Locked::ReadUnlocked(_))));
+    }
 }

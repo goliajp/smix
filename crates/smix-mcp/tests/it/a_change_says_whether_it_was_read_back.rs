@@ -34,7 +34,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_launch_app",
-        reads: &["of_app"],
+        reads: &["of_launched_app"],
         reasons: &[],
     },
     Changing {
@@ -60,7 +60,7 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_stop_app",
-        reads: &["of_app"],
+        reads: &["of_stopped_app"],
         reasons: &[],
     },
     Changing {

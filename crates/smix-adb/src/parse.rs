@@ -203,7 +203,7 @@ pub fn parse_stay_awake(stdout: &str) -> Option<bool> {
 pub fn parse_resumed_activity(dump: &str) -> Option<(String, String)> {
     match parse_resumed(dump) {
         Resumed::Named { package, activity } => Some((package, activity)),
-        Resumed::NoneResumed | Resumed::NoLine | Resumed::Unparsed => None,
+        Resumed::NoneResumed | Resumed::EmptyDump | Resumed::NoLine | Resumed::Unparsed => None,
     }
 }
 
@@ -219,7 +219,9 @@ pub enum Resumed {
     },
     /// The line explicitly names no activity.
     NoneResumed,
-    /// No resumed-activity line was found.
+    /// The dump held nothing.
+    EmptyDump,
+    /// A dump that held something had no resumed-activity line.
     NoLine,
     /// The line could not be read as a component.
     Unparsed,
@@ -228,6 +230,9 @@ pub enum Resumed {
 /// Read the first `ResumedActivity:` line, retaining why no component was read.
 #[must_use]
 pub fn parse_resumed(dump: &str) -> Resumed {
+    if dump.trim().is_empty() {
+        return Resumed::EmptyDump;
+    }
     let Some(record) = dump
         .lines()
         .find_map(|line| line.trim().strip_prefix("ResumedActivity:"))

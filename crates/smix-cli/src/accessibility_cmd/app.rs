@@ -4,8 +4,13 @@
 use std::collections::BTreeMap;
 
 use super::{SWITCHES, camel, on, words};
+use crate::outcome::looked::{self, AtDeadline};
 use crate::settings_cmd::key::{Key, Platform, Value};
 use crate::settings_cmd::miss::Miss;
+use serde_json::json;
+use smix_driver::looked::Unverified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 /// What an app reads, as the runner recorded on `port` answered. A runner
 /// that did not answer leaves the command its own outcome: the second
@@ -66,21 +71,88 @@ impl AppDisagreement {
     }
 }
 
-/// Where what an app reads differs from the settings: the app's runner
-/// answers in its platform's own names.
+impl AppDisagreement {
+    /// The disagreement in a listing, which looks once.
+    pub(super) fn read_once(&self) -> Miss {
+        Miss::beside(Unverified::differs(
+            Cause::Device,
+            self.value(self.app),
+            self.words(),
+        ))
+    }
+
+    /// The disagreement after a change the app was watched for, `previous`
+    /// being what it read of this switch at the look before the last. Each
+    /// switch is held by its own two looks: one still changing says nothing
+    /// of another.
+    fn at_the_deadline(&self, previous: Option<bool>) -> Miss {
+        let not = Unverified::at_the_deadline(
+            (&self.app, previous.as_ref()),
+            Cause::Device,
+            |app| self.value(*app),
+            |at| {
+                looked::for_the_bound(match at {
+                    AtDeadline::Same | AtDeadline::OneLook => self.words(),
+                    AtDeadline::Changed(older) => format!(
+                        "{} is {} and an app reads it {}",
+                        words(self.key),
+                        on(self.setting),
+                        looked::at_two_looks(on(*older), on(self.app))
+                    ),
+                })
+            },
+            |a, b| a == b,
+        );
+        Miss::of(self.key, &Value::Bool(self.setting), not)
+    }
+
+    fn value(&self, app: bool) -> ReadValue {
+        ReadValue::of(json!({
+            "switch": self.key.name(), "setting": self.setting, "app": app,
+        }))
+    }
+}
+
+/// The name an app's runner gives a switch, in its platform's own terms;
+/// `None` where the runner says nothing of it.
+fn field(platform: Platform, key: Key) -> Option<String> {
+    match platform {
+        Platform::Ios => SWITCHES.contains(&key).then(|| camel(key.name())),
+        Platform::Android => (key == Key::ScreenReader).then(|| "touchExploration".into()),
+    }
+}
+
+/// What an app reads of one switch.
+fn app_reads(platform: Platform, app: &serde_json::Value, key: Key) -> Option<bool> {
+    app.get(field(platform, key)?)?.as_bool()
+}
+
+/// What an app did not read as the settings have it after a change it was
+/// watched for, from its last answer and the one before.
+pub(super) fn missed_by_the_app(
+    (platform, read): (Platform, &BTreeMap<Key, Value>),
+    app: &serde_json::Value,
+    previous: Option<&serde_json::Value>,
+) -> Vec<Miss> {
+    app_disagrees(platform, read, app)
+        .into_iter()
+        .map(|miss| {
+            miss.at_the_deadline(previous.and_then(|app| app_reads(platform, app, miss.key)))
+        })
+        .collect()
+}
+
+/// Where what an app reads differs from the settings.
 pub(super) fn app_disagrees(
     platform: Platform,
     read: &BTreeMap<Key, Value>,
     app: &serde_json::Value,
 ) -> Vec<AppDisagreement> {
-    let asked: Vec<(Key, String)> = match platform {
-        Platform::Ios => SWITCHES.iter().map(|k| (*k, camel(k.name()))).collect(),
-        Platform::Android => vec![(Key::ScreenReader, "touchExploration".into())],
-    };
-    asked
-        .into_iter()
-        .filter_map(|(k, field)| {
-            let got = app.get(&field)?.as_bool()?;
+    SWITCHES
+        .iter()
+        .copied()
+        .filter_map(|k| {
+            let got = app_reads(platform, app, k)?;
             let Value::Bool(want) = read.get(&k)? else {
                 return None;
             };
@@ -92,3 +164,6 @@ pub(super) fn app_disagrees(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -300,7 +300,8 @@ mod tests {
     #[test]
     fn every_setting_on_both_platforms_ends_in_a_result_whatever_was_read() {
         use super::super::hardware_keyboard::KeyboardRead;
-        use super::super::read_back::miss_of;
+        use super::super::read_back::{Look, miss_of};
+        use crate::outcome::looked::Ended;
         let keyboards = [
             KeyboardRead::default(),
             KeyboardRead {
@@ -334,13 +335,8 @@ mod tests {
                         );
                         let noted = key == Key::HardwareKeyboard && keyboard.note.is_some();
                         let yes = read == Some(&want) && !noted;
-                        let missed = miss_of(
-                            key,
-                            &want,
-                            read,
-                            keyboard,
-                            crate::outcome::looked::Ended::Bound,
-                        );
+                        let look = Look { read, keyboard };
+                        let missed = miss_of(key, &want, &look, Some(&look), Ended::Bound);
                         held(kind, key, missed, read, yes, &at);
                         built += 1;
                         as_asked += usize::from(yes);
@@ -361,7 +357,8 @@ mod tests {
     #[test]
     fn every_reading_of_the_hardware_keyboard_ends_in_a_result() {
         use super::super::hardware_keyboard::said as keyboard_said;
-        use super::super::read_back::miss_of;
+        use super::super::read_back::{Look, miss_of};
+        use crate::outcome::looked::Ended;
         let reads = || [Ok(true), Ok(false), Err("it could not be read".to_string())];
         let (mut built, mut as_asked) = (0, 0);
         for want in [true, false] {
@@ -371,12 +368,17 @@ mod tests {
                     let yes = set == Ok(want) && device == Ok(want);
                     let (on, keyboard) = keyboard_said("U", set.clone(), device);
                     let read = on.map(Value::Bool);
+                    let look = Look {
+                        read: read.as_ref(),
+                        keyboard: &keyboard,
+                    };
+                    let want = Value::Bool(want);
                     let missed = miss_of(
                         Key::HardwareKeyboard,
-                        &Value::Bool(want),
-                        read.as_ref(),
-                        &keyboard,
-                        crate::outcome::looked::Ended::Bound,
+                        &want,
+                        &look,
+                        Some(&look),
+                        Ended::Bound,
                     );
                     held(
                         DeviceKind::Simulator,
