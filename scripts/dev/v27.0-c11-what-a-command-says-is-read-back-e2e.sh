@@ -154,11 +154,13 @@ runner_fields() {
   holds "$1-FIELDS" "$1" "after.port is $2, after.recorded and after.answers are both $3" \
     'r["after"]["port"] == int(a.split()[0]) and r["after"]["recorded"] is (a.split()[1] == "true") and r["after"]["answers"] is (a.split()[1] == "true")' "$2 $3"
 }
-# reconcile <tag>: `lease reconcile` on a device in use: verified exactly when the ledger is free
+# reconcile <tag> <the runner's kind>: `lease reconcile` on a device whose runner serves on PORT: nothing to settle,
+# and `kept` lists what was left, the runner by its device, process, port and start among it
 reconcile() {
   ask "$1" 60 lease reconcile --device "$DEV"
-  holds "$1" "$1" "lease reconcile names the ledger's state, and is verified exactly when that is free with nothing owed" \
-    'r["ok"] is True and r["after"]["ledger"] in ("free", "adoptable", "held", "abandoned") and (r["verified"] is True) == (r["after"]["ledger"] == "free" and r["after"]["owed"] == 0) and (r["verified"] or bool(r["why"]))'
+  verified "$1" "lease reconcile over a runner left serving"
+  holds "$1-KEPT" "$1" "readOutcome is matched over an adoptable ledger with nothing owed, every row of kept says why, and one is the $2 on $PORT" \
+    'r["readOutcome"] == "matched" and r["after"] == {"ledger": "adoptable", "owed": 0} and all(k["why"] for k in r["kept"]) and len([k for k in r["kept"] if [k["device"], k["kind"], str(k["port"])] == a.split() and k["pid"] > 0 and k["startedAtMs"] > 0]) == 1' "$DEV $2 $PORT"
 }
 
 # ---- Android ---------------------------------------------------------------
@@ -334,7 +336,7 @@ android_leg() {
     left_out AND-PUSH "$SERIAL gives no root shell, and an FCM message is delivered as root; sim notification tap has no notification to open either"
   fi
 
-  reconcile AND-RECONCILE
+  reconcile AND-RECONCILE androidRunner
   ask AND-CLEAR-DATA 120 sim clear-data --device "$SERIAL" --app "$AND_APPID"
   unverified AND-CLEAR-DATA "sim clear-data on Android" "sim clear-data"
   ask AND-RUNNER-DOWN 120 runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT"

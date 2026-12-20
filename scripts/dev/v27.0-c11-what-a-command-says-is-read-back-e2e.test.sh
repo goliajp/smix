@@ -22,7 +22,8 @@
 #
 # A check the device passed that the replay cannot pass with the answers
 # as kept is named in STALE below, with the reason; the list is held to
-# what the replay reads, so it cannot keep a name that passes again.
+# what the replay reads, so it cannot keep a name that passes again. Those
+# that ask for readOutcome or kept go red in read-back-outcomes.test.py.
 #
 # Nothing here starts smix, adb or simctl: stand-ins for all three are first
 # on PATH, `kill` and `sleep` are inert, and the replay only reads files.
@@ -39,13 +40,23 @@ bad() { printf 'FAIL: %s\n' "$*"; FAILS=$((FAILS + 1)); }
 
 # checks the device passed that judge something the kept answers no longer
 # satisfy, each with why; `<platform> <tag> <reason>`
-STALE="ios IOS-PERMISSION-FACEID the run kept answered exit 1; since then a name typed for a kind of device it cannot apply to is exit 2, and the check wants that"
+STALE="ios IOS-PERMISSION-FACEID the run kept answered exit 1; since then a name typed for a kind of device it cannot apply to is exit 2, and the check wants that
+android AND-SWIPE the kept run answered before a result said readOutcome, and the check asks for it
+android AND-PUSH the kept run answered before a result said readOutcome, and the check asks for it
+android AND-CLEAR-DATA the kept run answered before a result said readOutcome, and the check asks for it
+ios IOS-SWIPE the kept run answered before a result said readOutcome, and the check asks for it
+ios IOS-PUSH the kept run answered before a result said readOutcome, and the check asks for it
+ios IOS-KEYCHAIN-RESET the kept run answered before a result said readOutcome, and the check asks for it
+ios IOS-RUNNER-CYCLE the kept run answered before a result said readOutcome, and the check asks for it
+ios IOS-RUNNER-CYCLE-FIELDS the kept run answered before a result said readOutcome, and the check asks for it
+android AND-RECONCILE the kept run answered a runner left serving as not verified; since then it is verified and listed under kept
+ios IOS-RECONCILE the kept run answered a runner left serving as not verified; since then it is verified and listed under kept"
 
 # what the kept run holds, per platform: the checks its script.out passed,
 # and of those the ones replayed (judged an answer, not stale); a set that
 # shrinks or empties without this changing is red, not a smaller pass
-COUNTS="android 88 64
-ios 104 61"
+COUNTS="android 88 60
+ios 104 55"
 
 # the changes, one a run; `none` replays the answers as kept
 KINDS="rc ok verified why after before text"

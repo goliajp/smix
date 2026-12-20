@@ -137,6 +137,7 @@ ios_push() {
   fi
   printf '{"aps":{"alert":{"title":"Read back","body":"one"}}}' >"$WORK/apns.json"
   ask IOS-PUSH 90 sim push --device "$UDID" --app "$IOS_APPID" --payload "$WORK/apns.json"
+  # accepted, and nothing reads the delivery: `unverified` holds readOutcome to unread
   unverified IOS-PUSH "sim push" "sim push"
   ask IOS-PUSH-LISTED 60 sim notification list --device "$UDID" --app "$IOS_APPID"
   note IOS-PUSH-LISTED "sim notification list afterwards: $(head -c 400 "$WORK/IOS-PUSH-LISTED.json")"

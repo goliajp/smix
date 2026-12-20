@@ -86,7 +86,7 @@ import json, sys
 text = open(sys.argv[1]).read()
 try:
     r = json.loads(text)
-    print(json.dumps({k: r.get(k) for k in ("ok", "verified", "why", "before", "after")}, ensure_ascii=False)[:700])
+    print(json.dumps({k: r.get(k) for k in ("ok", "verified", "readOutcome", "why", "before", "after")}, ensure_ascii=False)[:700])
 except ValueError:
     print("stdout is not one JSON object: %r" % text[:200])' "$WORK/$1.json"
   [ ! -s "$WORK/$1.err" ] || printf ' stderr: %s' "$(tail -2 "$WORK/$1.err" | cut -c1-300)"
@@ -127,16 +127,17 @@ verified() {
 }
 
 # unverified <tag> <what was asked> <the command's name in the table>:
-# exit 0, ok, not verified, and `why` is the table's sentence word for word
+# exit 0, ok, not verified because nothing was read, and `why` is the
+# table's sentence word for word
 unverified() {
   local want
   want="$(why_of "$3")"
   if [ -z "$want" ]; then
     flunk "$1" "$2: the table of commands has no reason for \`$3\`"
-  elif [ "$RC" = 0 ] && is "$1" 'r["ok"] is True and r["verified"] is False and r["why"] == a' "$want"; then
-    pass "$1" "$2: exit 0, ok, not verified, why is the table's sentence :: $(said "$1")"
+  elif [ "$RC" = 0 ] && is "$1" 'r["ok"] is True and r["verified"] is False and r["readOutcome"] == "unread" and r["why"] == a' "$want"; then
+    pass "$1" "$2: exit 0, ok, not verified, unread, why is the table's sentence :: $(said "$1")"
   else
-    flunk "$1" "$2: exit $RC, expected ok, verified false and why \"$want\" :: $(said "$1")"
+    flunk "$1" "$2: exit $RC, expected ok, verified false, readOutcome unread and why \"$want\" :: $(said "$1")"
   fi
 }
 

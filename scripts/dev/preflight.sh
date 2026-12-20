@@ -457,6 +457,8 @@ python3 scripts/dev/read-back-measure-turn.test.py
 python3 scripts/dev/read-back-measure-turn-stop.test.py
 # The device check's capitals field passes only on the settled answer.
 python3 scripts/dev/read-back-rewrites.test.py
+# The device checks that accept an unverified answer say which kind it is.
+python3 scripts/dev/read-back-outcomes.test.py
 # CI's wait for two quick answers of the simulator list in a row, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
 # Every check of the device read-back script that judges an answer can go red, against kept answers.

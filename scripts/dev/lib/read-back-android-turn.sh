@@ -6,8 +6,8 @@
 # One screenshot right after the answer can agree with a display that
 # turns back a moment later, so every round reads the display for
 # TURN_TRACE_LOOKS seconds: `verified: true` holds only when every
-# screenshot of the round is wider than tall, and `verified: false` only
-# when one of them is not.
+# screenshot of the round is wider than tall, and `unread` only when one of
+# them is not. A turn read otherwise than asked exits 1 and fails the round.
 
 TURN_TRACE_LOOKS=5
 # seconds between one look's end and the next look
@@ -114,9 +114,9 @@ turn_rounds() {
     AND_TURNED=1
     # shellcheck disable=SC2119  # these rounds run no control
     turn_trace
-    if [ "$RC" != 0 ] || ! is "$tag" 'r["ok"] is True and isinstance(r["verified"], bool)'; then
+    if [ "$RC" != 0 ] || ! is "$tag" 'r["ok"] is True and (r["verified"], r["readOutcome"]) in ((True, "matched"), (False, "unread"))'; then
       unjudged=$((unjudged + 1))
-      flunk "$tag" "sim orientation landscape: exit $RC, and the answer is not an ok result :: $(said "$tag") :: adb saw$TRACE"
+      flunk "$tag" "sim orientation landscape: exit $RC, expected exit 0 and matched, or unread :: $(said "$tag") :: adb saw$TRACE"
     elif [ "$UNREAD" != 0 ]; then
       unjudged=$((unjudged + 1))
       flunk "$tag" "[independent] $UNREAD of $((TURN_TRACE_LOOKS + 1)) screenshots could not be taken, so the answer is not judged :: $(said "$tag") :: adb saw$TRACE"
@@ -130,10 +130,10 @@ turn_rounds() {
       fi
     elif [ "$TALL" != 0 ]; then
       no=$((no + 1))
-      note "$tag" "[independent] the answer says not verified in $(cat "$WORK/$tag.took") s, and $TALL of $((WIDE + TALL)) screenshots are not wider than tall :: $(said "$tag") :: adb saw$TRACE"
+      note "$tag" "[independent] the answer says unread in $(cat "$WORK/$tag.took") s, and $TALL of $((WIDE + TALL)) screenshots are not wider than tall :: $(said "$tag") :: adb saw$TRACE"
     else
       untrue_no=$((untrue_no + 1))
-      flunk "$tag" "[independent] the answer says not verified, and all $WIDE screenshots adb took over the next $TURN_TRACE_LOOKS s are wider than tall :: $(said "$tag") :: adb saw$TRACE"
+      flunk "$tag" "[independent] the answer says unread, and all $WIDE screenshots adb took over the next $TURN_TRACE_LOOKS s are wider than tall :: $(said "$tag") :: adb saw$TRACE"
     fi
     ask "$tag-BACK" 120 sim orientation portrait --device "$DEV" --runner-port "$PORT"
     if [ "$RC" != 0 ]; then
@@ -145,7 +145,7 @@ turn_rounds() {
       flunk "$tag-BACK" "sim orientation portrait: exit 0, and no screenshot within 15 s is taller than wide :: $(said "$tag-BACK") :: $SAW"
     fi
   done
-  note AND-TURN-RATE "of $rounds turns to landscape: $yes verified with the display wide throughout, $untrue_yes verified while a screenshot was tall, $no not verified with a tall screenshot, $untrue_no not verified with the display wide throughout, $unjudged not judged"
+  note AND-TURN-RATE "of $rounds turns to landscape: $yes verified with the display wide throughout, $untrue_yes verified while a screenshot was tall, $no unread with a tall screenshot, $untrue_no unread with the display wide throughout, $unjudged not judged"
 }
 
 # turn_gaps_summary: the gaps between screenshots every round so far, and

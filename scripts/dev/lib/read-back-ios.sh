@@ -77,22 +77,43 @@ ios_permission_and_launch() {
   witness IOS-PERMISSION-RESET-WITNESS independent "the app's own label, read from UNUserNotificationCenter at launch" 30 app_says fixture-notifications "notifications unasked"
 }
 
+# ios_placeholder_filled: the placeholder's own words, filled in, read the
+# same as a field left empty, so the fill says it could not tell
+ios_placeholder_filled() {
+  local tag=IOS-Q-PLACEHOLDER-FILL
+  if [ "$RC" = 0 ] && is "$tag" 'r["ok"] is True and r["verified"] is False and r["readOutcome"] == "unread" and r["why"].startswith("the field reads its placeholder\x27s own text (9 characters)")'; then
+    pass "$tag" "fill with the placeholder's own words: exit 0, unread, why says the field reads its placeholder's text :: $(said "$tag") :: the field then reads $(node fixture-input raw)"
+  else
+    flunk "$tag" "fill with the placeholder's own words: exit $RC, expected exit 0, verified false, readOutcome unread and why naming the placeholder's text :: $(said "$tag") :: the field then reads $(node fixture-input raw)"
+  fi
+}
+# ios_placeholder_cleared: a fill of no text reads the field empty, or
+# reads no value in it, which is how an empty field reads on iOS 27
+ios_placeholder_cleared() {
+  local tag=IOS-Q-PLACEHOLDER-CLEAR
+  if [ "$RC" = 0 ] && field_empty fixture-input && is "$tag" 'r["ok"] is True and (r["verified"], r["readOutcome"], r["why"]) in ((True, "matched", None), (False, "unread", "the field has no value the runner can read"))'; then
+    pass "$tag" "fill with no text: exit 0, read empty or with no value to read, and the tree has the field empty :: $(said "$tag")"
+  else
+    flunk "$tag" "fill with no text: exit $RC, expected exit 0, matched or unread for want of a value, and an empty field :: $(said "$tag") :: the field then reads $(node fixture-input raw)"
+  fi
+}
+
 # fill, tap, scroll, swipe, the system's prompt and the two landscapes
 ios_screen() {
   local way
-  # what a field showing only its placeholder reads as, and what fill says
-  # of text equal to the placeholder and of no text: readings, no verdict
+  # what a field showing only its placeholder reads as, a reading with no
+  # verdict, and what fill says of text equal to the placeholder and of none
   look "$UDID" "$IOS_PORT"
   note IOS-Q-PLACEHOLDER-EMPTY "the empty field (placeholder \"type here\") reads $(node fixture-input raw)"
   on IOS-Q-PLACEHOLDER-FILL 120 fill id:fixture-input --text "type here"
   look "$UDID" "$IOS_PORT"
-  note IOS-Q-PLACEHOLDER-FILL "fill with the placeholder's own words: exit $RC :: $(said IOS-Q-PLACEHOLDER-FILL) :: the field then reads $(node fixture-input raw)"
+  ios_placeholder_filled
   on IOS-Q-PLACEHOLDER-SUBMIT 120 tap id:fixture-submit
   look "$UDID" "$IOS_PORT"
   note IOS-Q-PLACEHOLDER-SUBMIT "after Submit the app says it holds \"$(node fixture-result said)\""
   on IOS-Q-PLACEHOLDER-CLEAR 120 fill id:fixture-input --text ""
   look "$UDID" "$IOS_PORT"
-  note IOS-Q-PLACEHOLDER-CLEAR "fill with no text: exit $RC :: $(said IOS-Q-PLACEHOLDER-CLEAR) :: the field then reads $(node fixture-input raw)"
+  ios_placeholder_cleared
 
   fill_checks IOS fixture-input "$TYPED"
   on IOS-TAP-SUBMIT 120 tap id:fixture-submit
@@ -190,7 +211,7 @@ ios_unread_and_books() {
   note IOS-RECORD-FILE "the file recorded: $(wc -c <"$WORK/recording.mp4" 2>&1 | tr -d ' ') bytes"
 
   ios_runner_cycle
-  reconcile IOS-RECONCILE
+  reconcile IOS-RECONCILE runner
 
   # a file planted in the sandbox, read from the host's file system
   data="$(xcrun simctl get_app_container "$UDID" "$IOS_APPID" data 2>/dev/null)"
@@ -215,17 +236,17 @@ ios_unread_and_books() {
 ios_runner_cycle() {
   local pid
   ask IOS-RUNNER-CYCLE 900 runner cycle --device "$UDID"
-  # a cycle that started another runner process is read from the ledger naming it; one that restarted the runner
-  # inside the process it had changes nothing the host reads, and the answer for it is not verified, with the process named
-  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) != (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is True and r["why"] is None'; then
-    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, another runner process than before, verified in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
-  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) == (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is False and ("pid %d" % r["after"]["pid"]) in r["why"]'; then
-    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, the same runner process as before, not verified and the reason names it :: $(said IOS-RUNNER-CYCLE)"
+  # a cycle is read from the service's start in /health, another one than before, or from the ledger naming
+  # another process; only a runner that does not say its start can leave a restart in its process unread
+  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and r["verified"] is True and r["readOutcome"] == "matched" and r["why"] is None and (r["before"]["pid"], r["before"]["startedAt"], r["before"]["startedAtMs"]) != (r["after"]["pid"], r["after"]["startedAt"], r["after"]["startedAtMs"])'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, matched, another start or another process than before, in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
+  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and r["verified"] is False and r["readOutcome"] == "unread" and r["before"]["startedAtMs"] is None and r["after"]["startedAtMs"] is None and "does not say when its service started" in r["why"]'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, unread, from a runner that does not say its start :: $(said IOS-RUNNER-CYCLE)"
   else
-    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither another process and verified nor the same process and not verified :: $(said IOS-RUNNER-CYCLE)"
+    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither matched with another start or process nor unread from a runner that does not say its start :: $(said IOS-RUNNER-CYCLE)"
   fi
-  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers" \
-    'r["after"]["port"] == int(a) and r["after"]["answers"] is True' "$IOS_PORT"
+  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers, and readOutcome is matched or, where it says no start, unread" \
+    'r["after"]["port"] == int(a) and r["after"]["answers"] is True and r["readOutcome"] in (("matched",) if r["after"]["startedAtMs"] else ("matched", "unread"))' "$IOS_PORT"
   witness IOS-RUNNER-CYCLE-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
   # with no runner answering there is no process to bounce in place: the cycle starts another, and reads it as another
   pid="$(field IOS-RUNNER-CYCLE 'r["after"]["pid"]')"
@@ -235,7 +256,7 @@ ios_runner_cycle() {
   esac
   until_ok 60 health_silent "$IOS_PORT" || { flunk IOS-RUNNER-CYCLE-HARD "the runner process $pid was sent SIGINT and its port still answers :: $SAW"; return 0; }
   ask IOS-RUNNER-CYCLE-HARD 900 runner cycle --device "$UDID"
-  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE-HARD 'r["ok"] is True and r["before"]["pid"] == int(a) and r["after"]["pid"] != int(a) and r["verified"] is True and r["why"] is None' "$pid"; then
+  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE-HARD 'r["ok"] is True and r["before"]["pid"] == int(a) and r["after"]["pid"] != int(a) and r["verified"] is True and r["readOutcome"] == "matched" and r["why"] is None' "$pid"; then
     pass IOS-RUNNER-CYCLE-HARD "runner cycle with the runner's process ended: exit 0, before.pid is $pid, after.pid another, verified :: $(said IOS-RUNNER-CYCLE-HARD)"
   else
     flunk IOS-RUNNER-CYCLE-HARD "runner cycle with the runner's process $pid ended: exit $RC, expected before.pid $pid, another after.pid, verified :: $(said IOS-RUNNER-CYCLE-HARD)"
