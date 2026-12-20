@@ -389,7 +389,9 @@ fn a_failure_names_the_windows_and_how_many_elements_the_list_is_out_of() {
 #[test]
 fn a_screen_with_no_application_window_says_so() {
     let mut facts = facts_like_a_consumers_android_failure();
-    facts.windows.retain(|w| w.kind != smix_screen::WindowKind::Application);
+    facts
+        .windows
+        .retain(|w| w.kind != smix_screen::WindowKind::Application);
     facts.unreadable = 0;
     facts.application_windows = Some(0);
     assert_eq!(facts.windows.len(), 2);

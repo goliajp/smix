@@ -257,7 +257,12 @@ fn still_there(selector: &Selector, bound: Duration, unread_looks: u32) -> Expec
 
 /// The failure of an absence that ended on a screen without the app.
 #[must_use]
-pub fn not_read_failure(selector: &Selector, u: &Unread, looks: u32, for_ms: u128) -> ExpectationFailure {
+pub fn not_read_failure(
+    selector: &Selector,
+    u: &Unread,
+    looks: u32,
+    for_ms: u128,
+) -> ExpectationFailure {
     let what = describe_selector(selector);
     let s = |n: u32| if n == 1 { "" } else { "s" };
     let message = match u.reading {

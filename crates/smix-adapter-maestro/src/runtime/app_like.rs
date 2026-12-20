@@ -121,7 +121,11 @@ pub trait AppLike: Send + Sync {
     }
     /// Wait until `selector` is not on a screen that was read. Mirrors
     /// [`App::absent`]; the default waits on [`Self::look`].
-    async fn absent(&self, selector: &Selector, bound: Duration) -> Result<Gone, ExpectationFailure> {
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<Gone, ExpectationFailure> {
         smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await
     }
     /// Launch the app by bundle id. Mirrors [`App::launch`].

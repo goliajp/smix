@@ -13,7 +13,11 @@ use smix_selector::Selector;
 
 use super::plain_runner::{Answer, Asked, runner};
 
-fn node(raw: &str, extra: serde_json::Value, children: Vec<serde_json::Value>) -> serde_json::Value {
+fn node(
+    raw: &str,
+    extra: serde_json::Value,
+    children: Vec<serde_json::Value>,
+) -> serde_json::Value {
     let mut n = serde_json::json!({
         "rawType": raw,
         "bounds": {"x": 0, "y": 0, "w": 1080, "h": 2400},
@@ -35,7 +39,12 @@ fn window(kind: &str, package: &str, children: Vec<serde_json::Value>) -> serde_
 }
 
 fn stack(windows: Vec<serde_json::Value>) -> String {
-    node("android.view.WindowRoot", serde_json::json!({"unreadableWindows": 0}), windows).to_string()
+    node(
+        "android.view.WindowRoot",
+        serde_json::json!({"unreadableWindows": 0}),
+        windows,
+    )
+    .to_string()
 }
 
 /// The status bar alone: what a tree read just after a launch held.
@@ -51,7 +60,11 @@ fn the_app(with_input: bool) -> String {
     );
     stack(vec![
         window("system", "com.android.systemui", vec![]),
-        window("application", "dev.smix.fixture", if with_input { vec![input] } else { vec![] }),
+        window(
+            "application",
+            "dev.smix.fixture",
+            if with_input { vec![input] } else { vec![] },
+        ),
     ])
 }
 
@@ -72,7 +85,12 @@ fn trees(answers: &[String]) -> (AndroidDriver, Asked) {
 }
 
 fn tree_requests(asked: &Asked) -> usize {
-    asked.lock().expect("log").iter().filter(|(p, _)| p == "/tree").count()
+    asked
+        .lock()
+        .expect("log")
+        .iter()
+        .filter(|(p, _)| p == "/tree")
+        .count()
 }
 
 #[tokio::test]
@@ -95,7 +113,8 @@ async fn a_screen_never_read_is_no_answer() {
         .expect_err("an absence was judged on a screen without the app");
     assert_eq!(e.code, FailureCode::ScreenNotRead, "{}", e.message);
     assert!(
-        e.message.contains("no application window to read, only com.android.systemui (system)"),
+        e.message
+            .contains("no application window to read, only com.android.systemui (system)"),
         "{}",
         e.message
     );
@@ -164,7 +183,16 @@ fn a_chain_is_seen_by_any_layer_and_unread_by_any_tree_layer() {
     let tree: smix_screen::A11yNode = serde_json::from_str(&status_bar_only()).expect("tree");
     let unread = || absence::Look::missing_from(&tree);
     assert!(matches!(unread(), absence::Look::Unread(_)));
-    assert_eq!(absence::chain([unread(), absence::Look::Seen]), absence::Look::Seen);
-    assert!(matches!(absence::chain([read(), unread()]), absence::Look::Unread(_)));
-    assert_eq!(absence::chain([read(), absence::Look::from_found(false)]), read());
+    assert_eq!(
+        absence::chain([unread(), absence::Look::Seen]),
+        absence::Look::Seen
+    );
+    assert!(matches!(
+        absence::chain([read(), unread()]),
+        absence::Look::Unread(_)
+    ));
+    assert_eq!(
+        absence::chain([read(), absence::Look::from_found(false)]),
+        read()
+    );
 }

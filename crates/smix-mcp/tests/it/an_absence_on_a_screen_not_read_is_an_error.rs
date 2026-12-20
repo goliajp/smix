@@ -16,7 +16,12 @@ async fn not_read(sel: Selector) -> String {
     let failed = bounded::assert_not_visible(&app, &sel, look)
         .await
         .expect_err("gone on a screen without the app");
-    let trees = asked.lock().expect("log").iter().filter(|(p, _)| p == "/tree").count();
+    let trees = asked
+        .lock()
+        .expect("log")
+        .iter()
+        .filter(|(p, _)| p == "/tree")
+        .count();
     assert!(trees >= 2, "looked {trees} times");
     failed.said
 }

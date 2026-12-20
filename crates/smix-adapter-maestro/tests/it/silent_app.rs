@@ -179,7 +179,11 @@ impl AppLike for SilentMockApp {
         }
         self.find(selector).await.map(Look::from_found)
     }
-    async fn absent(&self, selector: &Selector, bound: Duration) -> Result<Gone, ExpectationFailure> {
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<Gone, ExpectationFailure> {
         if self.unread.contains(&smix_sdk::describe_selector(selector)) {
             return smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await;
         }

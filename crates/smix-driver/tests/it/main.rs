@@ -39,6 +39,7 @@ mod a_tap_nothing_reports_on;
 mod a_tap_waits_for_its_target_to_stop;
 mod a_tapped_field_that_took_no_focus_says_so;
 mod a_television_refuses_a_swipe;
+mod absence_is_judged_on_a_read_screen;
 mod an_android_tap_is_judged_by_where_it_landed;
 mod an_android_wait_ends_when_the_app_is_gone;
 mod an_app_that_is_gone_is_not_a_driver_error;
@@ -52,7 +53,6 @@ mod ios_gestures_land;
 mod latin_script;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
-mod absence_is_judged_on_a_read_screen;
 mod press_frame_placement;
 mod refuses_when_spaces_disagree;
 mod shared_name_runner;

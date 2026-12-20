@@ -37,7 +37,10 @@ fn the_evidence_tree_has_no_application_window() {
     assert_eq!(t.children.len(), 1);
     assert_eq!(reading_of(&t), Reading::NoApplicationWindow);
     let note = unread_note(&t).expect("a note");
-    assert!(note.contains("only com.android.systemui (system)"), "{note}");
+    assert!(
+        note.contains("only com.android.systemui (system)"),
+        "{note}"
+    );
 }
 
 #[test]
@@ -139,7 +142,14 @@ fn a_description_of_a_tree_not_read_says_so_first() {
         unread: unread_note(&evidence()),
         ..crate::ScreenDescription::default()
     };
-    assert!(d.compact().starts_with("# no application window"), "{}", d.compact());
+    assert!(
+        d.compact().starts_with("# no application window"),
+        "{}",
+        d.compact()
+    );
     let json = serde_json::to_string(&d).expect("json");
-    assert!(json.starts_with(r#"{"unread":"no application window"#), "{json}");
+    assert!(
+        json.starts_with(r#"{"unread":"no application window"#),
+        "{json}"
+    );
 }

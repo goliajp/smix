@@ -1,5 +1,4 @@
 mod a_bound_reaches_the_device;
-mod an_absence_on_a_screen_not_read_is_an_error;
 mod a_chain_has_one_walker;
 mod a_chain_is_walked_within_one_bound;
 mod a_chain_tap_then_screenshot;
@@ -20,6 +19,7 @@ mod a_television_refuses_a_swipe;
 mod a_tool_honours_or_refuses_a_timeout;
 mod a_tool_states_the_usual_bound_from_the_table;
 mod a_verified_answer_is_built_from_a_read;
+mod an_absence_on_a_screen_not_read_is_an_error;
 mod bound_runner;
 mod documented_tools_exist;
 mod no_adb_sdk;

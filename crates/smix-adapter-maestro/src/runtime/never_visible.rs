@@ -192,8 +192,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             }))),
             crate::watch::Verdict::NeverRead { unread: n } => {
                 let u = unread.expect("an unread look is kept with its screen");
-                let mut f = smix_driver::absence::not_read_failure(&target, &u, n, span.as_millis());
-                f.message = format!("neverVisible: none of its looks read the app's screen: {}", f.message);
+                let mut f =
+                    smix_driver::absence::not_read_failure(&target, &u, n, span.as_millis());
+                f.message = format!(
+                    "neverVisible: none of its looks read the app's screen: {}",
+                    f.message
+                );
                 f.unread_looks = Some(n);
                 Err(RunError::Sdk(f))
             }

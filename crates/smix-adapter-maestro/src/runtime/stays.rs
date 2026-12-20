@@ -310,7 +310,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 let failed = if unread == 0 {
                     failed
                 } else {
-                    format!("{failed} ({unread} more read a screen without the app and did not count)")
+                    format!(
+                        "{failed} ({unread} more read a screen without the app and did not count)"
+                    )
                 };
                 warnings.push(format!(
                     "stays {} {what}: held at {looks} looks over {} ms, longest gap {} ms{failed}",

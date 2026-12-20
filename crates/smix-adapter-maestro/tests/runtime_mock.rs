@@ -760,7 +760,11 @@ impl AppLike for MockApp {
         bound: Duration,
     ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
         let key = smix_sdk::describe_selector(selector);
-        let fails = self.assert_not_visible_failures.lock().unwrap().contains_key(&key);
+        let fails = self
+            .assert_not_visible_failures
+            .lock()
+            .unwrap()
+            .contains_key(&key);
         let first_read_look = !fails && !self.find(selector).await?;
         if !first_read_look {
             self.wait_for_not_visible(selector, bound).await?;

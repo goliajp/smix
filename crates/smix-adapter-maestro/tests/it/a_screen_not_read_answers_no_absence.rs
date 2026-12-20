@@ -38,7 +38,11 @@ async fn fails_not_read(app: &SilentMockApp, yaml: &str) -> String {
 }
 
 fn tapped(app: &SilentMockApp) -> bool {
-    app.calls.lock().unwrap().iter().any(|c| c.starts_with("tap"))
+    app.calls
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|c| c.starts_with("tap"))
 }
 
 #[tokio::test(start_paused = true)]
@@ -111,7 +115,11 @@ async fn a_wait_for_it_to_go_on_a_screen_not_read_fails_and_says_no_pause() {
     match ran {
         Err(RunError::Sdk(f)) => {
             assert_eq!(f.code, FailureCode::ScreenNotRead);
-            assert!(f.unread_looks.is_some_and(|n| n >= 2), "{:?}", f.unread_looks);
+            assert!(
+                f.unread_looks.is_some_and(|n| n >= 2),
+                "{:?}",
+                f.unread_looks
+            );
         }
         other => panic!("passed: {other:?}"),
     }
@@ -125,7 +133,11 @@ async fn a_wait_for_it_to_go_on_a_screen_not_read_fails_and_says_no_pause() {
 #[tokio::test]
 async fn an_assert_not_visible_on_a_screen_not_read_fails_even_when_optional() {
     let app = unread_banner();
-    fails_not_read(&app, "- assertNotVisible:\n    id: banner\n    optional: true\n").await;
+    fails_not_read(
+        &app,
+        "- assertNotVisible:\n    id: banner\n    optional: true\n",
+    )
+    .await;
 }
 
 #[tokio::test]

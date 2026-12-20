@@ -159,7 +159,9 @@ pub trait Driver: Send + Sync {
     /// not found on a screen that did not hold the app. Default: a `find`,
     /// whose miss is taken as read.
     async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
-        self.find(selector, None).await.map(crate::absence::Look::from_found)
+        self.find(selector, None)
+            .await
+            .map(crate::absence::Look::from_found)
     }
 
     /// Wait until the selector is not on a screen that was read
@@ -169,7 +171,9 @@ pub trait Driver: Send + Sync {
         selector: &Selector,
         timeout: Duration,
     ) -> Result<(), ExpectationFailure> {
-        crate::absence::wait(self, selector, timeout).await.map(drop)
+        crate::absence::wait(self, selector, timeout)
+            .await
+            .map(drop)
     }
 
     // === Act (17) ============================================================
