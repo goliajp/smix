@@ -160,9 +160,13 @@ pub(super) fn reconciled(leases: &LeaseDir, udid: &str) {
     let judged = store::collect_facts(leases, udid)
         .map(|facts| {
             let admission = smix_lease::assess(&facts);
-            let rows = match &facts.existing {
-                Some(held) if admission == Admission::Adoptable => kept::rows(leases, &held.lease),
-                Some(_) | None => Vec::new(),
+            let rows = match (&facts.existing, &admission) {
+                (Some(held), Admission::Granted | Admission::Adoptable) => {
+                    kept::rows(leases, &held.lease)
+                }
+                (Some(_), Admission::Denied(_) | Admission::Reclaimable { .. }) | (None, _) => {
+                    Vec::new()
+                }
             };
             (admission, rows)
         })
@@ -357,13 +361,21 @@ mod tests {
     }
 
     #[test]
-    fn a_free_ledger_kept_nothing() {
+    fn a_free_ledger_lists_the_rows_it_still_has() {
         let said = printed(Ok((Admission::Granted, Vec::new())));
         assert!(
             said.contains(r#""after":{"ledger":"free","owed":0},"verified":true"#),
             "{said}"
         );
         assert!(said.contains(r#""kept":[]"#), "{said}");
+        let boot = runner_and_boot().split_off(1);
+        let said = printed(Ok((Admission::Granted, boot)));
+        assert!(
+            said.contains(
+                r#""kept":[{"device":"A","kind":"booted","pid":null,"port":null,"startedAtMs":null,"why":"a record of the device's state, not something to close"}]"#
+            ),
+            "{said}"
+        );
     }
 
     #[test]

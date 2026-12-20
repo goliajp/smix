@@ -80,6 +80,38 @@ fn a_reconcile_judges_the_ledger_again_after_its_closes() {
     );
 }
 
+/// A ledger that records only the boot, left by a holder that has ended,
+/// is free and stays: the result lists the row it kept.
+#[test]
+fn a_ledger_of_only_a_boot_lists_the_boot_as_kept() {
+    let host = Host::new("reconcile-boot-only");
+    host.xcrun(&simulator(&host));
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    smix_lease::store::record_boot(&leases, SIMULATOR, true).expect("record the boot");
+    smix_lease::store::set_holder(&leases, SIMULATOR, a_process_that_has_ended())
+        .expect("name its holder");
+    let said = reconciled(&host);
+    read_back(&said, Ok(()));
+    assert_eq!(
+        said["after"],
+        json!({ "ledger": "free", "owed": 0 }),
+        "{said}"
+    );
+    assert_eq!(
+        said["kept"],
+        json!([{
+            "device": SIMULATOR, "kind": "booted", "pid": null, "port": null,
+            "startedAtMs": null,
+            "why": "a record of the device's state, not something to close",
+        }]),
+        "{said}"
+    );
+    assert!(
+        smix_lease::store::read(&leases, SIMULATOR).is_ok_and(|ledger| ledger.is_some()),
+        "the ledger of the boot is gone"
+    );
+}
+
 /// The record of how a device's runner was built stands beside its
 /// ledger: settling the ledger drops the two together. What an ended run
 /// left here is a port forward, whose close does not touch that record,
