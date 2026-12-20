@@ -36,7 +36,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch. Answers verified: true when the runner's port answers /health afterwards."
+        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
     )]
     /// CLI: smix runner up
     async fn smix_use(
@@ -83,10 +83,11 @@ impl SmixMcpService {
                     None,
                 ));
             }
-            return Ok(tap_report::acted(
+            return tap_report::acted(
+                "smix_use",
                 format!("already driving {udid} on port {port}"),
                 &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
-            ));
+            );
         }
 
         // Waits for the device to finish booting: a runner started on one
@@ -175,30 +176,33 @@ impl SmixMcpService {
         });
         self.activity.touch();
         self.activity.reset_beat();
-        Ok(tap_report::acted(
+        tap_report::acted(
+            "smix_use",
             format!("driving {udid} on port {port}"),
             &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
-        ))
+        )
     }
 
     #[tool(
-        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when the runner's port refuses a connection afterwards; a port that accepts one, or a read that gives nothing either way, is verified: false with the reason, and so is a release with nothing bound."
+        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when the runner's port refuses a connection afterwards, and fails when the port still answers /health, with the error's data naming what was read; a read that gives nothing either way is verified: false with the reason, and so is a release with nothing bound."
     )]
     /// CLI: smix runner down
     async fn smix_release(&self) -> Result<CallToolResult, McpError> {
         let Some(bound) = self.session.release() else {
-            return Ok(tap_report::acted(
+            return tap_report::acted(
+                "smix_release",
                 "nothing was bound",
                 &ReadBack::unread(read_back::NOTHING_BOUND),
-            ));
+            );
         };
         let port = bound.port;
         let stopped = self
             .give_back(&mut *self.app.lock().await, &bound.udid, port)
             .await?;
-        Ok(tap_report::acted(
+        tap_report::acted(
+            "smix_release",
             format!("released {} on port {port}", bound.udid),
             &ReadBack::of_release(port, &stopped),
-        ))
+        )
     }
 }

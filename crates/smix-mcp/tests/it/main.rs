@@ -12,6 +12,7 @@ mod a_key_says_what_it_asks;
 mod a_launch_and_a_stop_say_they_were_read_once;
 mod a_read_is_made_again_until_the_bound;
 mod a_read_made_again_says_how_long;
+mod a_reading_that_differs_fails_with_the_keys_a_fill_has;
 mod a_release_ends_the_bound_device_s_runner;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;

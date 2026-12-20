@@ -222,10 +222,10 @@ crates/smix-driver/src/key_read.rs	unread	R	-	-	None => Err(Unverified::unread(	
 crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	one-look	a field reads other text than was typed or was to be read
 crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	-	A chain fell through to a point, without an element for a landing check.
 crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))	-	A swipe names no target to read back.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	tap_report::acted("smix_swipe", said, &ReadBack::unread(read_back::SWIPE))	-	A swipe names no target to read back.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	-	A point identifies no resolved element.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),	-	A missed press fails earlier. No app reaction is read back.
-crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	Ok(tap_report::acted(said, &ReadBack::unread(read_back::DRAG)))	-	The app decides where a drag lands.
+crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	tap_report::acted("smix_drag", said, &ReadBack::unread(read_back::DRAG))	-	The app decides where a drag lands.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(stayed),	-	The key left focus without a readable change.
 crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	-	The key has no readable focus result on this platform.
 crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	-	the touch missed: {what}

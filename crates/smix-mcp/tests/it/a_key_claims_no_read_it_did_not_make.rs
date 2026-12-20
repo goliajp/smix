@@ -49,7 +49,7 @@ pub(super) async fn pressed(app: &App, key: &str) -> serde_json::Value {
     let asked: KeyAsked = key.parse().expect("a key");
     let result = key_report::press(app, &asked, key)
         .await
-        .unwrap_or_else(|e| panic!("{key}: {}", e.to_prompt()));
+        .unwrap_or_else(|e| panic!("{key}: {}", e.message));
     result.structured_content.expect("fields")
 }
 

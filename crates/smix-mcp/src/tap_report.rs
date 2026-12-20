@@ -1,21 +1,36 @@
 //! What `smix_tap` answers once the touch has gone.
 
-use crate::read_back::ReadBack;
+use crate::read_back::{ReadBack, differs_data};
+use rmcp::ErrorData as McpError;
 use rmcp::model::{CallToolResult, ContentBlock};
 use smix_runner_wire::ReadOutcome;
 use smix_sdk::looked::{Platform, ReadOnceAt};
 use smix_sdk::{ActOutcome, ScreenAtTouch, Selector};
 
-/// The answer of a tool that changed something: its sentence and whether
-/// the change was read back, once as text and once as fields
+/// The answer of `verb`, a tool that changed something: its sentence and
+/// whether the change was read back, once as text and once as fields
 /// (`ok`, `verified`, `why`) for a client that reads the structured result.
-pub fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
+/// A reading that differs from what was asked is an error, unless a switch
+/// accepted it.
+pub fn acted(
+    verb: &str,
+    said: impl AsRef<str>,
+    read: &ReadBack,
+) -> Result<CallToolResult, McpError> {
+    if read.fails()
+        && let Some(why) = read.why()
+    {
+        return Err(McpError::internal_error(
+            format!("{}\n{why}", said.as_ref()),
+            differs_data(verb, read),
+        ));
+    }
     match read.read_outcome() {
         ReadOutcome::Matched | ReadOutcome::Unread | ReadOutcome::Differs => {
             let text = read.text(said.as_ref());
             let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
             result.structured_content = Some(read.fields());
-            result
+            Ok(result)
         }
     }
 }
@@ -117,7 +132,7 @@ mod tests {
 
     /// The structured fields `read_once` leaves of an answer from `read`.
     fn once(read: &ReadBack, at: ReadOnceAt) -> serde_json::Value {
-        let said = read_once(acted("x", read), read, at);
+        let said = read_once(acted("x", "x", read).expect("an answer"), read, at);
         said.structured_content.expect("a structured result")
     }
 
@@ -136,5 +151,88 @@ mod tests {
         let read = ReadBack::of_launched_app("x", Ok(true));
         let fields = once(&read, ReadOnceAt::SimLaunchWithRunner);
         assert!(fields.get("readOnce").is_none(), "{fields}");
+    }
+
+    fn flag(read: bool) -> smix_runner_wire::ReadValue {
+        smix_runner_wire::ReadValue::flag(read)
+    }
+
+    #[test]
+    fn a_reading_that_differs_is_an_error_with_the_value_read() {
+        let read = ReadBack::differs(smix_sdk::Cause::Host, flag(true), "a runner still answers");
+        let error = acted("smix_release", "released", &read).expect_err("a differing read fails");
+        assert_eq!(error.code, rmcp::model::ErrorCode::INTERNAL_ERROR);
+        assert_eq!(error.message, "released\na runner still answers");
+        let data = error.data.expect("data");
+        let keys: Vec<&str> = data
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let mut sorted = keys.clone();
+        sorted.sort_unstable();
+        assert_eq!(
+            sorted,
+            ["cause", "ok", "read", "readOutcome", "verb", "why"],
+            "{data}"
+        );
+        assert_eq!(data["ok"], false, "{data}");
+        assert_eq!(data["cause"], "host", "{data}");
+        assert_eq!(data["readOutcome"], "differs", "{data}");
+        assert_eq!(data["verb"], "smix_release", "{data}");
+        assert_eq!(data["read"], true, "{data}");
+        assert_eq!(data["why"], "a runner still answers", "{data}");
+    }
+
+    #[test]
+    fn a_reading_a_switch_accepted_answers_with_what_was_read_and_the_switch() {
+        let read = ReadBack::from(smix_sdk::looked::Unverified::differs_allowed_by(
+            "SMIX_TAP_HIT_MISMATCH=warn",
+            smix_sdk::Cause::App,
+            flag(false),
+            "the touch missed",
+        ));
+        let result = acted("smix_tap", "tapped", &read).expect("an answer");
+        let fields = result.structured_content.expect("fields");
+        assert_eq!(fields["ok"], true, "{fields}");
+        assert_eq!(fields["verified"], false, "{fields}");
+        assert_eq!(fields["readOutcome"], "differs", "{fields}");
+        assert_eq!(fields["read"], false, "{fields}");
+        assert_eq!(
+            fields["allowedBy"], "SMIX_TAP_HIT_MISMATCH=warn",
+            "{fields}"
+        );
+        assert!(fields.get("lastReads").is_none(), "{fields}");
+    }
+
+    #[test]
+    fn an_unread_answers_unverified_and_only_a_reading_still_changing_has_last_reads() {
+        let fields = acted("smix_stop_app", "stopped", &ReadBack::unread("not read"))
+            .expect("an answer")
+            .structured_content
+            .expect("fields");
+        assert_eq!(fields["ok"], true, "{fields}");
+        assert_eq!(fields["verified"], false, "{fields}");
+        assert_eq!(fields["readOutcome"], "unread", "{fields}");
+        for key in ["read", "allowedBy", "lastReads"] {
+            assert!(fields.get(key).is_none(), "{key}: {fields}");
+        }
+        let changing = ReadBack::from(smix_sdk::looked::Unverified::still_changing(
+            "still changing",
+            flag(true),
+            flag(false),
+        ));
+        let fields = acted("smix_stop_app", "stopped", &changing)
+            .expect("an answer")
+            .structured_content
+            .expect("fields");
+        assert_eq!(fields["readOutcome"], "unread", "{fields}");
+        assert_eq!(
+            fields["lastReads"],
+            serde_json::json!([true, false]),
+            "{fields}"
+        );
+        assert!(fields.get("read").is_none(), "{fields}");
     }
 }

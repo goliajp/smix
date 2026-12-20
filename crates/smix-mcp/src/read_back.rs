@@ -106,6 +106,19 @@ impl ReadBack {
         self.not_verified.as_ref().and_then(Unverified::last_reads)
     }
 
+    /// The switch that accepted a reading that differs.
+    #[must_use]
+    pub fn allowed_by(&self) -> Option<&'static str> {
+        self.not_verified.as_ref().and_then(Unverified::allowed_by)
+    }
+
+    /// Whether the change failed: what was read differs from what was
+    /// asked, and no switch accepted it.
+    #[must_use]
+    pub fn fails(&self) -> bool {
+        self.read_outcome() == ReadOutcome::Differs && self.allowed_by().is_none()
+    }
+
     /// A key: verified when the focused element read after it is another
     /// one than before. `pressed` is `None` where the driver reads nothing
     /// around a key; a key with no keyboard state read before it says what
@@ -260,7 +273,8 @@ impl ReadBack {
     }
 
     /// The fields of a tool's structured result. `ok` is true: a tool
-    /// whose act failed answers with an error instead.
+    /// whose act failed, or whose reading differs with no switch that
+    /// accepts it, answers with an error instead.
     #[must_use]
     pub fn fields(&self) -> Value {
         let mut fields = self.typed.clone();
@@ -277,8 +291,48 @@ impl ReadBack {
         if let Some(reads) = self.last_reads() {
             fields.insert("lastReads".into(), json!(reads));
         }
+        if let Some(read) = self.read() {
+            fields.insert("read".into(), json!(read));
+        }
+        if let Some(switch) = self.allowed_by() {
+            fields.insert("allowedBy".into(), json!(switch));
+        }
         Value::Object(fields)
     }
+}
+
+/// The keys a change that failed carries in its error's `data`, one name
+/// each on every tool: `ok` (false), `cause`, `verb` (the tool) and, where
+/// a reading decided it, `readOutcome` and `read`, the value read.
+#[must_use]
+pub fn failed_data(
+    verb: &str,
+    cause: Cause,
+    reading: Option<(ReadOutcome, Option<&ReadValue>)>,
+) -> Map<String, Value> {
+    let mut data = Map::from_iter([
+        ("ok".into(), json!(false)),
+        ("cause".into(), json!(cause)),
+        ("verb".into(), json!(verb)),
+    ]);
+    if let Some((outcome, read)) = reading {
+        data.insert("readOutcome".into(), json!(outcome));
+        if let Some(read) = read {
+            data.insert("read".into(), json!(read));
+        }
+    }
+    data
+}
+
+/// The error `data` of `verb` whose reading differs: the keys of
+/// [`failed_data`] and `why`; `None` for a reading that does not differ.
+#[must_use]
+pub fn differs_data(verb: &str, read: &ReadBack) -> Option<Value> {
+    let unverified = read.not_verified.as_ref()?;
+    let whose = unverified.whose()?;
+    let mut data = failed_data(verb, whose, Some((read.read_outcome(), read.read())));
+    data.insert("why".into(), json!(unverified.why()));
+    Some(Value::Object(data))
 }
 
 impl From<Unverified> for ReadBack {
@@ -309,7 +363,9 @@ mod tests {
         assert_eq!(differs.read(), Some(&value));
         assert_eq!(
             differs.fields(),
-            json!({ "ok": true, "verified": false, "why": "x", "readOutcome": "differs" })
+            json!({
+                "ok": true, "verified": false, "why": "x", "readOutcome": "differs", "read": false
+            })
         );
         assert_eq!(
             unread.fields(),

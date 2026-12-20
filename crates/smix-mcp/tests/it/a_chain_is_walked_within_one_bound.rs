@@ -45,7 +45,8 @@ async fn a_later_layer_is_tapped_on_the_pass_it_shows_and_the_answer_says_which(
     assert_eq!(t.hit.selector, "{ id=\"b\" }");
     let looked = target_looked::fields(Duration::from_secs(2), t.spent);
     let answered = tap_report::with_chain(
-        tap_report::acted("x", &ReadBack::unread(read_back::NO_TARGET)),
+        tap_report::acted("smix_tap", "x", &ReadBack::unread(read_back::NO_TARGET))
+            .expect("an answer"),
         &Ended::Hit(t.hit.clone()),
         looked,
     );

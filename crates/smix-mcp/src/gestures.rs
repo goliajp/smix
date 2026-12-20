@@ -106,7 +106,7 @@ impl SmixMcpService {
             "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
             from.0, from.1, to.0, to.1
         );
-        Ok(tap_report::acted(said, &ReadBack::unread(read_back::SWIPE)))
+        tap_report::acted("smix_swipe", said, &ReadBack::unread(read_back::SWIPE))
     }
 
     #[tool(
@@ -150,10 +150,11 @@ impl SmixMcpService {
             .await
             .map_err(bounded::Failed::into_error)?;
         // the scroll ends only on a look that found the target wholly in view
-        Ok(tap_report::acted(
+        tap_report::acted(
+            "smix_scroll",
             format!("scrolled to: {}", smix_selector::describe_selector(&sel)),
             &ReadBack::verified(&sel),
-        ))
+        )
     }
 
     #[tool(
@@ -185,7 +186,7 @@ impl SmixMcpService {
             "long-pressed {} for {ms} ms",
             smix_selector::describe_selector(&sel)
         );
-        Ok(tap_report::acted(said, &read))
+        tap_report::acted("smix_long_press", said, &read)
     }
 
     #[tool(
@@ -217,7 +218,7 @@ impl SmixMcpService {
             "dragged ({:.3}, {:.3}) → ({:.3}, {:.3}): held {} ms, moved {} ms, rested {} ms",
             d.from.0, d.from.1, d.to.0, d.to.1, d.hold_ms, d.duration_ms, d.release_ms
         );
-        Ok(tap_report::acted(said, &ReadBack::unread(read_back::DRAG)))
+        tap_report::acted("smix_drag", said, &ReadBack::unread(read_back::DRAG))
     }
 }
 

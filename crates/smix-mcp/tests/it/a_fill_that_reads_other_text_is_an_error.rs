@@ -10,15 +10,17 @@ use std::path::Path;
 use tempfile::TempDir;
 
 const UDID: &str = "00000000-0000-4000-8000-0000000005F5";
-const BUNDLE: &str = "com.example.fill";
+pub(super) const BUNDLE: &str = "com.example.fill";
 const INPUT: &str = "5551234";
-const HELD: &str = "555-1234";
+pub(super) const HELD: &str = "555-1234";
 const NO_VALUE: &str = "the field has no value the runner can read";
 const OLDER: &str = "the runner on this port is older than this smix: replace it with \
      `smix runner down --device <device>`, then `smix runner up --device <device> --app <bundle-id>` \
      (with `--platform android` for an Android device that is not registered)";
 
-fn fake_simulator(machine: &Path) {
+/// A simulator whose launchd lists the app after a launch where `listed`,
+/// and lists another app where not.
+fn fake_simulator(machine: &Path, listed: bool) {
     let device = serde_json::from_value(json!({
         "deviceName": "mcp-fill", "kind": "simulator", "udid": UDID,
         "runtime": "", "deviceType": "",
@@ -27,10 +29,11 @@ fn fake_simulator(machine: &Path) {
     smix_simctl::registry::SimRegistry::register(&machine.join("devices"), "mcp-fill", device)
         .expect("register in the test's machine directory");
     let xcrun = machine.join("xcrun");
+    let running = if listed { BUNDLE } else { "com.example.other" };
     let script = format!(
         "#!/bin/sh\ncase \"$*\" in\n\
          'simctl launch {UDID} {BUNDLE}') printf '%s\\n' '{BUNDLE}: 123' ;;\n\
-         'simctl spawn {UDID} launchctl list') printf '%s\\n' '123 0 UIKitApplication:{BUNDLE}[test]' ;;\n\
+         'simctl spawn {UDID} launchctl list') printf '%s\\n' '123 0 UIKitApplication:{running}[test]' ;;\n\
          'simctl list devices -j') printf '%s\\n' '{{\"devices\":{{}}}}' ;;\n\
          *) printf 'unexpected xcrun: %s\\n' \"$*\" >&2; exit 1 ;;\n\
          esac\n"
@@ -69,6 +72,27 @@ fn key_count(wire: &str, key: &str) -> usize {
 /// session open, and the runner's log. The machine directory lives as long
 /// as the server needs it.
 pub(super) fn serving(fills: Vec<Answer>, named: bool) -> (Server, Asked, TempDir) {
+    let (mut server, asked, machine) = unlaunched(fills, named, true);
+    let (launch, _) = tool(
+        &mut server,
+        2,
+        "smix_launch_app",
+        json!({"bundleId": BUNDLE}),
+    );
+    assert_eq!(
+        launch["result"]["structuredContent"]["verified"], true,
+        "{launch}"
+    );
+    (server, asked, machine)
+}
+
+/// [`serving`] before its launch, on a simulator that lists the app after
+/// one where `listed`.
+pub(super) fn unlaunched(
+    fills: Vec<Answer>,
+    named: bool,
+    listed: bool,
+) -> (Server, Asked, TempDir) {
     let field = node("textField", named.then_some("phone"), 100.0, vec![]);
     let tree = node("application", None, 0.0, vec![field]);
     let mut paths = vec![
@@ -88,7 +112,7 @@ pub(super) fn serving(fills: Vec<Answer>, named: bool) -> (Server, Asked, TempDi
     paths.extend(fills.into_iter().map(|fill| ("/fill", fill)));
     let (port, asked) = runner(&paths, Answer::new("404 Not Found", "unexpected route"));
     let machine = tempfile::tempdir().expect("test machine directory");
-    fake_simulator(machine.path());
+    fake_simulator(machine.path(), listed);
     let stderr = machine.path().join("stderr");
     let mut server = Server::from_command(
         Server::command()
@@ -104,20 +128,14 @@ pub(super) fn serving(fills: Vec<Answer>, named: bool) -> (Server, Asked, TempDi
             .stderr(std::fs::File::create(&stderr).expect("capture MCP stderr")),
     );
     server.initialize();
-    let (launch, _) = tool(
-        &mut server,
-        2,
-        "smix_launch_app",
-        json!({"bundleId": BUNDLE}),
-    );
-    assert_eq!(
-        launch["result"]["structuredContent"]["verified"], true,
-        "{launch}"
-    );
     (server, asked, machine)
 }
 
-fn filled(body: Value, mut arguments: Value, named: bool) -> (Value, Value, String, String) {
+pub(super) fn filled(
+    body: Value,
+    mut arguments: Value,
+    named: bool,
+) -> (Value, Value, String, String) {
     let (mut server, asked, machine) = serving(vec![answer(body)], named);
     arguments["target"] = target(named);
     arguments["text"] = json!(INPUT);
@@ -157,7 +175,7 @@ fn matched() -> Value {
     })
 }
 
-fn differs(held: &str, masked: bool) -> Value {
+pub(super) fn differs(held: &str, masked: bool) -> Value {
     json!({
         "ok":false,"error":"text_did_not_land","readOutcome":"differs","beforeLength":0,
         "heldLength":held.len(),"heldText":held,"typedLength":7,"masked":masked,

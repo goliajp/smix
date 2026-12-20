@@ -38,7 +38,12 @@ async fn a_later_layer_is_tapped_and_captured_on_the_third_pass() {
 
     let seen = seen.expect("chain hit");
     let report = tap_report::with_chain(
-        tap_report::acted("tapped", &ReadBack::of_touch(&outcome.verdict)),
+        tap_report::acted(
+            "smix_tap_then_screenshot",
+            "tapped",
+            &ReadBack::of_touch(&outcome.verdict),
+        )
+        .expect("an answer"),
         &Ended::Hit(seen.hit),
         target_looked::fields(look.bound(), seen.spent),
     );

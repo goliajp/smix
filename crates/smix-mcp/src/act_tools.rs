@@ -28,17 +28,14 @@ impl SmixMcpService {
                 };
                 let said = format!("tapped: {}", tapped.hit.said());
                 Ok(tap_report::with_chain(
-                    tap_report::acted(said, &read),
+                    tap_report::acted("smix_tap", said, &read)?,
                     &smix_driver::chain::Ended::Hit(tapped.hit),
                     smix_sdk::target_looked::fields(look.bound(), tapped.spent),
                 ))
             }
             bounded::Tapped::One(outcome, screen) => {
                 let report = tap_report::tapped(&sel, &outcome, screen);
-                Ok(tap_report::acted(
-                    report,
-                    &ReadBack::of_touch(&outcome.verdict),
-                ))
+                tap_report::acted("smix_tap", report, &ReadBack::of_touch(&outcome.verdict))
             }
         }
     }
@@ -92,11 +89,11 @@ impl SmixMcpService {
                 smix_sdk::mask_declared_secret(&said, secret)
             });
         let said = format!("filled {field} ({} chars)", params.text.chars().count());
-        Ok(tap_report::acted(said, &ReadBack::of_typed(&read)))
+        tap_report::acted("smix_fill", said, &ReadBack::of_typed(&read))
     }
 
     #[tool(
-        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Answers verified: true when the simulator lists the app among its running apps afterwards. Needs a device bound with smix_use."
+        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Answers verified: true when the simulator lists the app among its running apps afterwards, and fails when the list is read and does not hold it: the error's data says ok: false, cause, readOutcome: differs, verb, read and why. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim launch
     async fn smix_launch_app(
@@ -115,12 +112,16 @@ impl SmixMcpService {
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = running(app.udid(), &params.bundle_id).await;
         let read = ReadBack::of_launched_app(&params.bundle_id, read);
-        let said = tap_report::acted(format!("launched: {}", params.bundle_id), &read);
+        let said = tap_report::acted(
+            "smix_launch_app",
+            format!("launched: {}", params.bundle_id),
+            &read,
+        )?;
         Ok(tap_report::read_once(said, &read, ReadOnceAt::McpLaunchApp))
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read for up to 3 s after the stop, and an app still listed then answers verified: false. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read for up to 3 s after the stop. An app listed at the last two reads fails, with the error's data naming what was read; one listed at the last read and not at the read before answers verified: false with the last two reads. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(
@@ -138,7 +139,11 @@ impl SmixMcpService {
         let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
         let (read, took) = smix_sdk::looked::last_two(read);
         let read = ReadBack::of_stopped_app(&params.bundle_id, read).looked(took);
-        let said = tap_report::acted(format!("stopped: {}", params.bundle_id), &read);
+        let said = tap_report::acted(
+            "smix_stop_app",
+            format!("stopped: {}", params.bundle_id),
+            &read,
+        )?;
         Ok(tap_report::read_once(said, &read, ReadOnceAt::SimTerminate))
     }
 
@@ -155,9 +160,7 @@ impl SmixMcpService {
             .parse()
             .map_err(|e: String| McpError::invalid_params(e, None))?;
         let app = self.bound_app().await?;
-        key_report::press(&app, &asked, &params.key)
-            .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))
+        key_report::press(&app, &asked, &params.key).await
     }
 }
 

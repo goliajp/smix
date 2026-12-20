@@ -117,7 +117,7 @@ impl SmixMcpService {
             said = format!("{}: {said}", seen.hit.said());
         }
         let read = smix_mcp::read_back::ReadBack::of_touch(&outcome.verdict);
-        let result = tap_report::acted(said, &read);
+        let result = tap_report::acted("smix_tap_then_screenshot", said, &read)?;
         Ok(match chained {
             Some(seen) => tap_report::with_chain(
                 result,

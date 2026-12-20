@@ -1,6 +1,7 @@
 //! Fill a field using the runner's read-back.
 
 use super::{Failed, Look};
+use crate::read_back::failed_data;
 use serde_json::{Map, Value, json};
 use smix_driver::Platform;
 use smix_sdk::{App, ExpectationFailure, Selector, TypedAsk, TypedRead};
@@ -42,24 +43,26 @@ pub async fn fill(
 /// What a failed fill says beside its message: what the field read, or
 /// where the focus was when the runner refused to type.
 fn error_data(e: &ExpectationFailure) -> Option<Map<String, Value>> {
-    let mut data = Map::from_iter([
-        ("ok".into(), json!(false)),
-        ("verb".into(), json!("smix_fill")),
-        ("cause".into(), json!(e.cause)),
-        ("code".into(), json!(e.code)),
-    ]);
+    let reading = e
+        .typed
+        .as_ref()
+        .map(|read| (read.read_outcome(), read.read_value()));
+    let mut data = failed_data(
+        "smix_fill",
+        e.cause,
+        reading
+            .as_ref()
+            .map(|(outcome, value)| (*outcome, value.as_ref())),
+    );
+    data.insert("code".into(), json!(e.code));
     let Some(read) = e.typed.as_ref() else {
         data.insert("focus".into(), json!(e.focus.as_ref()?));
         return Some(data);
     };
     data.extend([
-        ("readOutcome".into(), json!(read.read_outcome())),
         ("before".into(), json!(read.before())),
         ("after".into(), json!(read.remains().or(read.after()))),
     ]);
-    if let Some(value) = read.read_value() {
-        data.insert("read".into(), json!(value));
-    }
     if let Some(focus) = read.focus_judged() {
         data.insert("focusJudged".into(), json!(focus));
     }
