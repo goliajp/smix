@@ -50,18 +50,23 @@ fun windowPlace(
 }
 
 /**
+ * Where the root View is drawn on the screen, at its full size: the
+ * window's frame in the same pan as the locations of the Views and Compose
+ * nodes in it, so a node measured from it keeps its place in the window
+ * whether the window is panned or not. Without a pan it is [WindowPlace.window].
+ */
+fun WindowPlace.drawnFrame(): Bounds = Bounds(
+    rootLeft,
+    rootTop,
+    rootLeft + (window.right - window.left),
+    rootTop + (window.bottom - window.top),
+)
+
+/**
  * What a window's root paints on the screen: the root where it is drawn,
  * less what a pan has pushed out of the window.
  */
-fun WindowPlace.rootFace(): Bounds = intersect(
-    Bounds(
-        rootLeft,
-        rootTop,
-        rootLeft + (window.right - window.left),
-        rootTop + (window.bottom - window.top),
-    ),
-    window,
-)
+fun WindowPlace.rootFace(): Bounds = intersect(drawnFrame(), window)
 
 /** The place of the window [v] is in; two location reads, once per walk. */
 internal fun windowPlaceOf(v: View): WindowPlace {

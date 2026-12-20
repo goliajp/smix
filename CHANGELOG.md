@@ -1870,8 +1870,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **smix-probe says the window each root is drawn in.** Each root of
   `/probe/tree` carries `windowFrame`, `[left, top, right, bottom]`: the
-  frame of its window at rest, the window's origin and its root View's
-  size, read once per window. Every root of one window, one row of a list
+  frame of its window where the window's root View is drawn, at that
+  View's size, read once per window. A window the keyboard pans up has
+  its frame moved up with the nodes' `bounds`, so a field keeps its place
+  relative to the frame. Every root of one window, one row of a list
   or a Compose view below an app bar, carries the same frame. The key is
   optional: a host reads a probe without it as before, and an older host
   ignores it. `smix tree --json` shows it on those roots as `windowFrame`

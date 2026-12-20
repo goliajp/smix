@@ -77,8 +77,8 @@ data class ProbeNode(
     /// View stands behind it (see [virtualNode]).
     val virtual: Boolean = false,
     /// On a window's root only: the frame of the window the root is drawn
-    /// in, at rest — the window's origin and its root View's size (see
-    /// [WindowPlace]). A Compose root can be one row of a list or sit below
+    /// in, where its root View is drawn — moved up by a pan as the nodes'
+    /// bounds are — at the root View's size (see [drawnFrame]). A Compose root can be one row of a list or sit below
     /// an app bar; every root of one window carries the same frame. Null on
     /// every other node.
     val window: Bounds? = null,

@@ -284,7 +284,7 @@ object SemanticsProbe {
         )
         return Occlusion.prune(
             placedOncePerWindow(stacked, ::windowPlaceOf).map { (window, place, root) ->
-                opaqueFace(window, place) to root.copy(modal = takesEveryTouch(window), window = place.window)
+                opaqueFace(window, place) to root.copy(modal = takesEveryTouch(window), window = place.drawnFrame())
             },
         ).toWireJson()
     }
