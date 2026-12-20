@@ -4,6 +4,7 @@ use super::{Object, device};
 use crate::outcome::{Verified, changes, fields, looked};
 use smix_capsule::runner::HealthRead;
 use smix_capsule::runner_state::{Lookup, find};
+use smix_driver::looked::Unverified;
 use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
@@ -169,30 +170,39 @@ pub(crate) fn stopped(
 
 /// [`stopped`] for an Android runner, with what the device said of the
 /// runner's process: the host's port refuses once the forward is gone,
-/// whether or not the process it led to still runs.
+/// whether or not the process it led to still runs. `running` is the last
+/// look at that process and the one before it.
 pub(crate) fn stopped_on_android(
     serial: &str,
     host_side: (Option<Object>, Verified),
-    running: Result<bool, String>,
+    running: Result<(bool, Option<bool>), String>,
 ) -> (Option<Object>, Verified) {
     let (mut after, verified) = match host_side {
         (Some(after), verified) => (after, verified),
         (None, verified) => return (None, verified),
     };
-    after.insert("running".into(), running.as_ref().ok().copied().into());
+    after.insert(
+        "running".into(),
+        running.as_ref().ok().map(|(now, _)| *now).into(),
+    );
     let verified = match (verified.split(), running) {
         (Err(kept), _) => kept.into(),
         (Ok(_), Err(e)) => Verified::unread(format!(
             "whether the runner's process still runs on {serial} could not be read: {e}"
         )),
-        (Ok(_), Ok(true)) => Verified::differs(
+        (Ok(_), Ok((now @ true, previous))) => Unverified::at_the_deadline(
+            (&now, previous.as_ref()),
             Cause::Device,
-            ReadValue::of(true.into()),
-            looked::for_the_bound(format_args!(
-                "the runner's process is still running on {serial} after it was stopped,"
-            )),
-        ),
-        (Ok(seen), Ok(false)) => seen.into(),
+            |now| ReadValue::flag(*now),
+            |_| {
+                looked::for_the_bound(format_args!(
+                    "the runner's process is still running on {serial} after it was stopped,"
+                ))
+            },
+            |a, b| a == b,
+        )
+        .into(),
+        (Ok(seen), Ok((false, _))) => seen.into(),
     };
     (Some(after), verified)
 }

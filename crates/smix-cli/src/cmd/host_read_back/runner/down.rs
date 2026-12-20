@@ -81,7 +81,7 @@ impl Runner {
     pub(crate) async fn stopped_on_android(self, serial: &str) {
         // the process ends a moment after the force-stop has returned
         let look = || smix_capsule::runner_android::runner_running(serial);
-        let (running, took) = looked::apart(looked::until(look, |running| !*running).await);
+        let (running, took) = looked::last_two(looked::until(look, |running| !*running).await);
         let host_side = self.host_side(RunPlatform::Android);
         let (after, verified) = stopped_on_android(serial, host_side, running);
         changes::RUNNER_DOWN

@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use smix_runner_wire::ReadOutcome;
 
 fn why(verified: &Verified) -> &str {
     verified.why().expect("verified")
@@ -143,14 +144,15 @@ fn a_port_that_did_not_refuse_and_did_not_answer_is_not_a_closed_one() {
 #[test]
 fn an_android_runner_is_down_when_the_device_has_no_process_of_it() {
     let host = || stopped(Some(22093), Ok(None), |_| HealthRead::Refused);
-    let (after, verified) = stopped_on_android("emulator-5998", host(), Ok(false));
+    let (after, verified) = stopped_on_android("emulator-5998", host(), Ok((false, None)));
     assert_eq!(verified, Verified::read_in_a_test());
     assert_eq!(
         read(after),
         json!({ "port": 22093, "recorded": false, "answers": false, "running": false })
     );
 
-    let (after, verified) = stopped_on_android("emulator-5998", host(), Ok(true));
+    let (after, verified) = stopped_on_android("emulator-5998", host(), Ok((true, Some(true))));
+    assert_eq!(verified.read_outcome(), ReadOutcome::Differs);
     assert!(why(&verified).contains("still running on emulator-5998"));
     assert_eq!(read(after)["running"], true);
 
@@ -159,9 +161,15 @@ fn an_android_runner_is_down_when_the_device_has_no_process_of_it() {
     assert!(why(&verified).contains("device offline"));
     assert!(read(after)["running"].is_null());
 
+    // still there at the only look there was: it may be ending
+    let (after, verified) = stopped_on_android("emulator-5998", host(), Ok((true, None)));
+    assert_eq!(verified.read_outcome(), ReadOutcome::Unread);
+    assert!(why(&verified).contains("the look before the last read none"));
+    assert_eq!(read(after)["running"], true);
+
     // what the host's side found wrong is said first
     let row_left = stopped(Some(22093), Ok(Some(22093)), |_| HealthRead::Refused);
-    let (_, verified) = stopped_on_android("emulator-5998", row_left, Ok(true));
+    let (_, verified) = stopped_on_android("emulator-5998", row_left, Ok((true, Some(true))));
     assert!(why(&verified).contains("still records a runner"));
 }
 
@@ -202,8 +210,9 @@ fn every_stop_ends_in_a_result_whatever_the_ledger_and_the_port_said() {
     let recorded = || [Ok(None), Ok(Some(22087)), Err("EIO".to_string())];
     let on_device = [
         None,
-        Some(Ok(true)),
-        Some(Ok(false)),
+        Some(Ok((true, Some(true)))),
+        Some(Ok((true, None))),
+        Some(Ok((false, Some(true)))),
         Some(Err("adb: offline".into())),
     ];
     let (mut built, mut as_asked) = (0, 0);
@@ -237,6 +246,6 @@ fn every_stop_ends_in_a_result_whatever_the_ledger_and_the_port_said() {
             }
         }
     }
-    assert_eq!(built, 4 * 2 * 3 * 3 * 2 * 4);
+    assert_eq!(built, 4 * 2 * 3 * 3 * 2 * 5);
     assert!(as_asked > 0, "no stop was read as asked");
 }
