@@ -3,9 +3,11 @@
 
 package dev.smix.runner
 
+import java.util.concurrent.TimeoutException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,6 +91,15 @@ class TapByIdTest {
     fun an_action_that_did_not_run_is_asked_again_and_touched_only_after_the_last_look() {
         answered(ask("""{"id":"go","lookBoundMs":50}""", touchable = true) { button(runs = false) })
         assertEquals(listOf("look", "click", "look", "click", "touch-lookup", "touch"), did)
+    }
+
+    @Test
+    fun a_screen_that_never_goes_idle_is_looked_at_all_the_same() {
+        val said = answered(ask(atOnce) { TapById.idleOrNot { throw TimeoutException("not idle") }; button() })
+        assertEquals(listOf("look", "click"), did)
+        assertEquals("a11y", said.get("path"))
+        // the pair: only the timeout is let go
+        assertThrows(IllegalStateException::class.java) { TapById.idleOrNot { throw IllegalStateException("not connected") } }
     }
 
     @Test

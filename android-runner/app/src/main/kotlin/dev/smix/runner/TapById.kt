@@ -12,6 +12,9 @@ object TapById {
 
     const val PAUSE_MS = 75L
 
+    /** The longest a look waits for the screen to go idle before it walks the tree. */
+    const val LOOK_IDLE_MS = 2_000L
+
     data class Request(val id: String, val lookBoundMs: Long?)
 
     /**
@@ -36,6 +39,18 @@ object TapById {
     }
 
     data class Answer(val status: Int, val body: String, val match: String? = null)
+
+    /**
+     * Runs [wait], which throws when the screen did not go idle in its time.
+     * A screen that never does is still looked at: the wait only lets a
+     * change land first.
+     */
+    fun idleOrNot(wait: () -> Unit) {
+        try {
+            wait()
+        } catch (_: java.util.concurrent.TimeoutException) {
+        }
+    }
 
     /** [touchTarget] looks once and returns the gesture on what it found. */
     fun lookThenClick(

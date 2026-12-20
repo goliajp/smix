@@ -180,10 +180,11 @@ private fun SmixHttpServer.findNodeByViewId(
     // reports the previous screen unless we wait for the
     // accessibility event stream to settle. `waitForIdle(idleTime,
     // globalTimeout)` blocks until no accessibility events arrived
-    // for `idleTime` ms or `globalTimeout` elapses. 500ms idle /
+    // for `idleTime` ms, and throws once `globalTimeout` elapses: a
+    // screen that keeps moving is walked as it is. 500ms idle /
     // 2000ms cap is generous for Compose recompose + NavHost
     // transition without leaking into pathological slow runs.
-    instrumentation.automation.waitForIdle(500, 2000)
+    TapById.idleOrNot { instrumentation.automation.waitForIdle(500, TapById.LOOK_IDLE_MS) }
     for (window in instrumentation.automation.windows) {
         val root = window.root ?: continue
         root.refresh()
