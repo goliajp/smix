@@ -215,6 +215,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   until_kept_or_settled, until_it_stays}` return a `Looked` with the last
   read in `read` and the time in `took`.
 
+- **At its bound a read-back is judged by its last two looks.** The
+  same other value at both is `readOutcome: "differs"`; two different
+  values are `unread` with `lastReads`, older first; one look, or a last
+  look with no read before it, is `unread` without `lastReads`. The
+  Android runner's `/window-size` sends the window at the look before the last as
+  `previous` (`widthDp`, `heightDp`, `sameBounds`), and `/set-orientation`
+  sends `previousRotation` on Android and `previousRead` on iOS; from a
+  runner that does not, the host answers `unread`. Rust:
+  `Unverified::as_it_ended` takes the last two looks, with the new
+  `AtDeadline` and `Unverified::at_the_deadline`; `Looked` has `previous`;
+  `window_size_judged` and `set_window_size_judged` return `Resized`
+  (with `previous: Option<Earlier>`); `TurnAnswer::ReadOtherwise` is a
+  struct variant with `read` and `previous`; `HttpRunnerClient::turn`
+  returns `Turn`. See
+  [the migration guide](docs/migrating-to-27.md#at-the-bound-the-last-two-looks-decide).
+
 - **`press-key` says what each key asks that can be read back.** On an
   iPhone or iPad, tab, return and shift+tab read the focused element
   again until it is another one or 3 s have passed, with `lookedMs`; one

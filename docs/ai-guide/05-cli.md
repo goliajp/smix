@@ -205,6 +205,8 @@ and `smix sim --json` are usage errors, exit 2.
 | `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. A command that reads back a setting it wrote itself names in `after.read` where it read it (below). |
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
+| `readOutcome` | What the read-back came to: `matched` (read as asked; `verified` is true), `differs` (read, and another value than the one asked for), `unread` (no reading that can be judged: nothing was read, or what was read still changed when the looking ended). |
+| `lastReads` | On an `unread` whose reading still changed when the looking ended: the last two reads, older first. Absent from every other result. |
 | `lookedMs` | How long a read-back that reads again took, in whole milliseconds (below). Absent from a result whose read-back reads once. |
 | `readOnce` | `true` when `verified: true` came from a read that answered at the first look that read what was asked, and the device can undo that state afterwards (the table below). Absent otherwise: from a result that is not verified, from a read that required the state to stay, and from `sim terminate --signal KILL`. |
 
@@ -214,7 +216,12 @@ an app comes in front. A read-back of such a change reads again, with a
 0.1 s rest between two reads and none before the first, until it reads
 what was asked for or 3 s have passed. It then answers `verified: false`
 with what it last read, and `why` says `after looking until the 3 s bound`
-(once for each setting, where a command sets several). The sentence names
+(once for each setting, where a command sets several). At the bound the
+last two looks decide: the same other value at both is `differs`; two
+different values are `unread`, with both in `lastReads`, older first; a
+single look, or a last look with no read before it, is `unread` without
+`lastReads`, and `why` says that whether it still changes is not known.
+The sentence names
 the bound, not the time taken, so it is the same on every run. The time
 is in `lookedMs`: from the start of the first read to the end of the last,
 on every result of a read-back that reads again, whichever way the looking

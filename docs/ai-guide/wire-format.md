@@ -850,17 +850,21 @@ in front at one look and not watched after.
 ### `POST /window-size` (Android)
 
 Body: `{ widthDp: number, heightDp: number, package?: string }`
-Response: `{ ok: bool, widthDp, heightDp, package }`
+Response: `{ ok: bool, widthDp, heightDp, package, previous? }`
 
 `ok` is whether the app's window reads back at the size asked for; the
 size given is the one it reads back at. An `ok: true` carries
 `readOnce: true`: the window was read at that size at one look and not
-watched after.
+watched after. `previous` is the window at the look before the last,
+`{ widthDp, heightDp, sameBounds }`, `sameBounds` saying whether its pixel
+bounds were the last look's; it is absent where that look read no window.
+The host judges a window that did not stay by these two looks, and from a
+runner that sends no `previous` it cannot: the result is `unread`.
 
 ### `POST /set-orientation`
 
 Body: `{ orientation: "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight" }`
-Response (iOS): `{ ok: bool, orientation?: string, read?: string }`
+Response (iOS): `{ ok: bool, orientation?: string, read?: string, previousRead?: string }`
 
 The iOS runner sets `XCUIDevice.shared.orientation` and reads it back until
 it is the one asked for, for up to 3 s; the last read started after that
@@ -870,10 +874,15 @@ device reported, in the same names (plus `faceUp`, `faceDown`, `unknown`);
 value the route has just set, not the app's layout. When nothing was read
 (XCUITest raised, or the platform has no orientation) both `orientation`
 and `read` are absent and the answer is `{ ok: false }`. A runner older
-than 27.0.0 sends neither; the host requires neither.
+than 27.0.0 sends neither; the host requires neither. `previousRead` is
+what the device reported at the read before the last, absent where the
+last read was the only one.
 
-The Android runner answers `{ ok, status, orientation, rotation }`, and
-on `ok: false` `error: "rotation_did_not_take"` and `saw`.
+The Android runner answers `{ ok, status, orientation, rotation,
+previousRotation? }`, and on `ok: false` `error: "rotation_did_not_take"`
+and `saw`. `rotation` is the display's rotation at the last look, in
+quarter turns from its natural axis, and `previousRotation` the one at
+the look before, absent where there was none.
 
 ### `GET /system-popups`
 

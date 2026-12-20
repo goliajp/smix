@@ -770,6 +770,39 @@ smix sim terminate --device "$D" --app "$APP" --json | jq '.lookedMs // empty'
 Rust code that called `smix_sdk::looked::until` and its siblings takes
 the last read from `.read` of the returned `Looked`; `.took` is the time.
 
+### At the bound, the last two looks decide
+
+A read-back that looked until its bound without reading what was asked
+for judges its last two looks. The same other value at both is
+`readOutcome: "differs"`. Two different values are
+`readOutcome: "unread"`, and `lastReads` gives both, older first. A
+single look, or a last look with no read before it, is `unread` without
+`lastReads`, and `why` ends `(no read before the last is known, so whether
+it still changes is not known)`. `window-size` on Android whose window was
+read at two different sizes at its last two looks is now `unread` with
+`lastReads`; a runner older than 27.0.0, which does not say the size at
+the look before, gives `unread`. A script that tells a reading that
+settled on another value from one still moving reads `readOutcome` and
+`lastReads`, never `why`:
+
+```bash
+smix window-size 839x768 --device "$D" --app "$APP" --json \
+  | jq -r '.readOutcome, (.lastReads // empty | tostring)'
+```
+
+Rust: `Unverified::as_it_ended` (in `smix_sdk::looked`) takes the last
+look and the one before it, a function giving each its `ReadValue`, the
+words for each `AtDeadline` (`Same`, `Changed(older)`, `OneLook`) and the
+comparison; `Unverified::at_the_deadline` judges the two looks alone.
+`Looked` carries the look before the last in `previous`.
+`HttpRunnerClient::window_size_judged` and
+`AndroidDriver::set_window_size_judged` return `Resized { got, same_px,
+previous }`, `previous` being an `Earlier { size, same_bounds }`.
+`TurnAnswer::ReadOtherwise` is `{ read, previous }`, where it held the
+read alone, and `HttpRunnerClient::turn` returns the Android runner's
+answer as `Turn::Read` or `Turn::ReadOtherwise { saw, rotation, previous
+}`.
+
 ### `sim terminate --signal KILL` with `--json` is one object
 
 The line it prints on success and the record it takes for success are those
