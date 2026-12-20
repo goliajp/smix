@@ -747,6 +747,7 @@ async fn health_detail_parses_extended_body() {
             "ok": true,
             "runnerVersion": "1.0.3",
             "uptimeMs": 42_000u64,
+            "startedAtMs": 1_765_500_000_000u64,
             "lastRequestAtMs": 1_720_500_000_000u64,
             "sessionsOpen": 2u32,
             "activationsTotal": 5u64,
@@ -758,6 +759,7 @@ async fn health_detail_parses_extended_body() {
     assert!(resp.ok);
     assert_eq!(resp.runner_version, "1.0.3");
     assert_eq!(resp.uptime_ms, 42_000);
+    assert_eq!(resp.started_at_ms, Some(1_765_500_000_000));
     assert_eq!(resp.sessions_open, 2);
     assert_eq!(resp.activations_total, 5);
 }
@@ -776,6 +778,7 @@ async fn health_detail_tolerates_legacy_empty_body() {
         .await
         .expect("legacy health empty body tolerated");
     assert!(resp.ok);
+    assert_eq!(resp.started_at_ms, None);
     assert_eq!(resp.runner_version, "");
 }
 

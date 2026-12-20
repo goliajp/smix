@@ -50,6 +50,11 @@ pub struct HealthResponse {
     /// Runner uptime in milliseconds.
     #[serde(default)]
     pub uptime_ms: u64,
+    /// Epoch millis at which the runner's HTTP service began serving. A
+    /// restart of the service inside the same process changes it. `None`
+    /// from a runner that does not say.
+    #[serde(default)]
+    pub started_at_ms: Option<u64>,
     /// Epoch millis of the runner's most recent processed request
     /// (any route). 0 if the runner has served no requests yet.
     #[serde(default)]

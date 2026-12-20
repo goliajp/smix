@@ -19,12 +19,15 @@ internal object GestureWire {
         .put("pixelsPerPoint", pixelsPerPoint.toDouble())
         .toString()
 
-    fun healthBody(version: String): String = JSONObject()
+    /// `startedAtMs` is when the HTTP service began serving, in
+    /// milliseconds since the epoch: another start is another value.
+    fun healthBody(version: String, startedAtMs: Long): String = JSONObject()
         .put("ok", true)
         .put("status", "ok")
         .put("runner", "smix-android-runner")
         .put("version", version)
         .put("runnerVersion", version)
+        .put("startedAtMs", startedAtMs)
         .toString()
 
     // `ok` AND `status`, and the first of those is new. These bodies

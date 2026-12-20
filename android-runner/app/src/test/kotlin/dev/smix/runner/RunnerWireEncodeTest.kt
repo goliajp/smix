@@ -46,10 +46,17 @@ class RunnerWireEncodeTest {
 
     @Test
     fun healthEchoesVersion() {
-        val obj = JSONObject(RunnerWire.healthBody("2.0.0"))
+        val obj = JSONObject(RunnerWire.healthBody("2.0.0", 1765500000000))
         assertEquals("ok", obj.getString("status"))
         assertEquals("smix-android-runner", obj.getString("runner"))
         assertEquals("2.0.0", obj.getString("version"))
+    }
+
+    @Test
+    fun healthSaysWhenTheServiceStarted() {
+        fun startedAt(ms: Long) = JSONObject(RunnerWire.healthBody("2.0.0", ms)).optLong("startedAtMs")
+        assertEquals(1765500000000, startedAt(1765500000000))
+        assertEquals(1765500000001, startedAt(1765500000001))
     }
 
     // MARK: - /probe

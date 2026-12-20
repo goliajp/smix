@@ -261,8 +261,8 @@ object RunnerWire {
     fun displayBody(width: Int, height: Int, pixelsPerPoint: Float): String =
         GestureWire.displayBody(width, height, pixelsPerPoint)
 
-    fun healthBody(version: String): String =
-        GestureWire.healthBody(version)
+    fun healthBody(version: String, startedAtMs: Long): String =
+        GestureWire.healthBody(version, startedAtMs)
 
     fun tapAtNormCoordBody(
         ok: Boolean,

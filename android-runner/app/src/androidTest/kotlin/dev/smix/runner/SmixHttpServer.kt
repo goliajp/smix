@@ -15,6 +15,16 @@ class SmixHttpServer(
 
     internal val input = Input(instrumentation)
 
+    /// When this server began serving, for `/health`.
+    internal var startedAtMs = 0L
+        private set
+
+    override fun start(timeout: Int, daemon: Boolean) {
+        // before the socket is bound: a request can arrive before start returns
+        startedAtMs = System.currentTimeMillis()
+        super.start(timeout, daemon)
+    }
+
     internal val HOLLOW_IF_PROBE = "@probe"
     internal val PROBE_HEADER = "X-Smix-Probe"
 

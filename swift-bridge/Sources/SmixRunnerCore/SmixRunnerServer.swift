@@ -150,6 +150,7 @@ public actor SmixRunnerServer {
     _ server: HTTPServer,
     shutdownSignal: ShutdownSignal,
     restartSignal: RestartSignal,
+    serviceStart: ServiceStart,
     restartGraceSeconds: TimeInterval = 5.0
   ) async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
@@ -163,6 +164,7 @@ public actor SmixRunnerServer {
       // Run/restart driver.
       group.addTask {
         while true {
+          await serviceStart.mark()
           switch await Self.runUntilRestartOrStop(
             server: server,
             shutdownSignal: shutdownSignal,
@@ -367,6 +369,7 @@ public actor SmixRunnerServer {
     let server = Self.makeServer(port: port)
     let shutdownSignal = ShutdownSignal()
     let restartSignal = RestartSignal()
+    let serviceStart = ServiceStart()
 
     await registerServerControlRoutes(
       server: server,
@@ -375,7 +378,8 @@ public actor SmixRunnerServer {
       softCycleHandler: softCycleHandler,
       coordinateSpaceHandler: coordinateSpaceHandler,
       shutdownSignal: shutdownSignal,
-      restartSignal: restartSignal
+      restartSignal: restartSignal,
+      serviceStart: serviceStart
     )
     await registerTapAndTreeRoutes(
       server: server,
@@ -448,7 +452,8 @@ public actor SmixRunnerServer {
       try await Self.runServerLoop(
         server,
         shutdownSignal: shutdownSignal,
-        restartSignal: restartSignal
+        restartSignal: restartSignal,
+        serviceStart: serviceStart
       )
     }}}}}
   }

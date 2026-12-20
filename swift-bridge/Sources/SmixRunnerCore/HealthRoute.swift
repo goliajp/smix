@@ -8,21 +8,25 @@ import Foundation
 /// via `HttpRunnerClient::health_detail`.
 public enum HealthRoute {
   /// `GET /health`, answered from the version `smix runner up` forwarded
-  /// and the time the server started; the runner's simulator, when it runs
+  /// and the times the runner and its service started; the simulator, when it runs
   /// in one, goes back in `X-Smix-Device` so a host can ask the port which
   /// device it reaches without listing the machine's sockets.
-  public struct Answer: Sendable {
+  struct Answer: Sendable {
     let runnerVersion = ProcessInfo.processInfo.environment["SMIX_RUNNER_VERSION"] ?? "unknown"
     let bootDate = Date()
     let device = ProcessInfo.processInfo.environment["SIMULATOR_UDID"]
+    let serviceStart: ServiceStart
 
-    public init() {}
+    init(serviceStart: ServiceStart) {
+      self.serviceStart = serviceStart
+    }
 
-    public func response() async -> HTTPResponse {
+    func response() async -> HTTPResponse {
       let uptime = UInt64(Date().timeIntervalSince(bootDate) * 1000)
       let health = responseDetail(
         runnerVersion: runnerVersion,
         uptimeMs: uptime,
+        startedAtMs: await serviceStart.startedAtMs,
         lastRequestAtMs: 0,
         sessionsOpen: 0,
         activationsTotal: 0
@@ -57,11 +61,15 @@ public enum HealthRoute {
   /// counters. Callers pass the currently-observed values; the JSON
   /// encode uses camelCase field names matching
   /// `smix_runner_wire::HealthResponse`.
+  /// - Parameter startedAtMs: when the HTTP service began serving, in
+  ///   milliseconds since the epoch. A restart inside the same process
+  ///   changes it, where `uptimeMs` goes on counting.
   /// - Parameter negotiated: the schema settled on with the client that
   ///   asked, when it said what it speaks. Absent when nobody has.
   public static func bodyDetail(
     runnerVersion: String,
     uptimeMs: UInt64,
+    startedAtMs: UInt64,
     lastRequestAtMs: UInt64,
     sessionsOpen: UInt32,
     activationsTotal: UInt64,
@@ -79,6 +87,7 @@ public enum HealthRoute {
       {"ok":true,\
       "runnerVersion":"\(escapedVersion)",\
       "uptimeMs":\(uptimeMs),\
+      "startedAtMs":\(startedAtMs),\
       "lastRequestAtMs":\(lastRequestAtMs),\
       "sessionsOpen":\(sessionsOpen),\
       "activationsTotal":\(activationsTotal),\
@@ -91,6 +100,7 @@ public enum HealthRoute {
   public static func responseDetail(
     runnerVersion: String,
     uptimeMs: UInt64,
+    startedAtMs: UInt64,
     lastRequestAtMs: UInt64,
     sessionsOpen: UInt32,
     activationsTotal: UInt64
@@ -101,6 +111,7 @@ public enum HealthRoute {
       body: bodyDetail(
         runnerVersion: runnerVersion,
         uptimeMs: uptimeMs,
+        startedAtMs: startedAtMs,
         lastRequestAtMs: lastRequestAtMs,
         sessionsOpen: sessionsOpen,
         activationsTotal: activationsTotal
