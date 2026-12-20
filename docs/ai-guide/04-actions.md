@@ -328,7 +328,9 @@ maestro's `inputText` and `pasteText` do. smix never moves the caret,
 so the text lands after the old text only when the caret stands at its
 end; a tap in the middle of a field's text puts the caret there, and the
 new text goes in there, on both platforms. A named field's mapping form,
-`smix fill`, MCP `smix_fill` and the SDK's `fill` replace the whole text.
+`smix fill`, MCP `smix_fill` and the SDK's `fill` replace the whole text, and
+so does the mapping form aimed at words read off the screen (`ocrText:`) or
+an anchored place.
 
 To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
@@ -350,9 +352,12 @@ already have: `tapOn` it, then the scalar form.
   typed only when the focused field's frame holds that place, on Android a
   focused field that takes text. Otherwise the step fails with
   `ELEMENT_NOT_FOUND` and types nothing. On iOS `--force-key-events` sends
-  the text even then, and the result is not verified. The step clears
-  nothing first, though it names a target. With `method: setText` the same
-  holds, on Android only.
+  the text even then, and the result is not verified. The step replaces
+  what the field holds, as one aimed at a named field does: the field is
+  emptied first, and the clear goes only where the text would, so a field
+  that fails the check is neither cleared nor written. To add to what the
+  field holds, tap the place, then use the scalar form. With
+  `method: setText` the same holds, on Android only.
 - iOS, typing into the existing focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks

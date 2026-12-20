@@ -1153,8 +1153,11 @@ frame holds that place, on Android a focused field that takes text.
 Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing. Aim such
 a step at the field itself, not at a label beside it. On iOS
 `--force-key-events` sends the text even then, and the result is not
-verified. Such a step clears nothing first. `method: setText` at a place is
-Android only, as it is at a field.
+verified. Such a step now replaces the field's text, as one aimed at a named
+field does: the field is emptied first, and the clear goes only where the
+text would. To keep adding to what the field holds, tap the place, then use
+the plain form `inputText: "text"`. `method: setText` at a place is Android
+only, as it is at a field.
 
 ### Typing steps fail when the field reads other text
 
@@ -1599,7 +1602,7 @@ and a caller passes `TargetLook::usual()` for the bound they used before.
 `fill_at` and `set_text_at`. `PlaceTap::Make` asks for the tap; a
 caller that tapped the place itself passes
 `PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`;
-the place forms of a flow and of `App` always pass `false`.
+the place forms of a flow and of `App` always pass `true`.
 
 Use
 `smix_driver::locate_for(places, target, look_for)` in place of

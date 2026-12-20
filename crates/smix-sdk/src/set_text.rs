@@ -98,7 +98,7 @@ impl App {
     }
 
     /// [`Self::fill_at`] without the keyboard: the text is set on the field
-    /// that took the focus at `point`, after what it holds. iOS refuses.
+    /// that took the focus at `point`, in place of what it holds. iOS refuses.
     pub async fn set_text_at(
         &self,
         point: (f64, f64),

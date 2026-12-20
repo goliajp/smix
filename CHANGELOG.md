@@ -1067,13 +1067,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   frame holds that place, on Android a focused field that takes text.
   Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing. On iOS
   `--force-key-events` sends it even then, and the result is not verified.
-  Such a step clears nothing first. `method: setText` at a place is Android
-  only, as it is at a field.
+  Such a step replaces the field's text, as one aimed at a named field does:
+  the field is emptied first, and the clear goes only where the text would.
+  To keep adding to what the field holds, tap the place, then use the plain
+  form `inputText: "text"`. `method: setText` at a place is Android only, as
+  it is at a field.
 - **Rust: `Driver` and `AppLike` have new required methods.** `Driver`
   implementors must add `fill_at`. `AppLike` implementors must add `fill_at`
   and `set_text_at`. `PlaceTap::Make` asks for the tap; a caller that tapped
   the place itself passes `PlaceTap::made(platform).await`. `Driver::fill_at` takes `clear_first`; the place forms
-  of a flow and of `App` always pass `false`.
+  of a flow and of `App` always pass `true`.
 - **The iOS runner's `/fill`, `/clear` and `/input-text` refuse before any
   key when the focus is not seen in the target.** `tapped` names the
   target by `identifier`, `label` or `point`; the refusals are

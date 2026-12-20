@@ -3,6 +3,7 @@ mod a_bound_is_all_of_the_looking;
 mod a_copy_looks_for_its_source;
 mod a_destructive_action_asks_first;
 mod a_device_lease_is_held_and_given_back;
+mod a_fill_at_a_place_clears_first;
 mod a_fill_at_a_place_is_recorded_when_it_typed;
 mod a_fill_refused_after_its_clear_is_recorded;
 mod a_fill_returns_what_the_field_read;

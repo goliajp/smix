@@ -2,6 +2,9 @@
 //! point out of `inputText`) reaches the runner with the point as
 //! its target, iOS's `tapped.point` or Android's box of no size, and is
 //! never called matched unless the runner judged the focus at that place.
+//! The field is emptied first: iOS in the same `/fill`, Android by a
+//! `/clear-text` that names the place too, and nothing more is sent when
+//! that clear is refused.
 
 use std::time::Duration;
 
@@ -32,7 +35,15 @@ fn route(platform: Platform) -> &'static str {
     }
 }
 
-fn app(platform: Platform, answer: Value) -> (App, Asked) {
+/// An Android clear that emptied the field at the place.
+fn emptied() -> Value {
+    json!({"ok": true, "status": "ok", "held": 0, "heldLength": 0, "beforeLength": 4,
+        "focusJudged": "inBox"})
+}
+
+/// An app on `platform` whose fill answers `answer`, and whose Android clear
+/// answers `clear`.
+fn app(platform: Platform, clear: Value, answer: Value) -> (App, Asked) {
     let ok = |body: Value| Answer::new("200 OK", body.to_string());
     let (port, asked) = runner(
         &[
@@ -41,6 +52,7 @@ fn app(platform: Platform, answer: Value) -> (App, Asked) {
                 "/tap-at-norm-coord",
                 ok(json!({"ok": true, "complete": true})),
             ),
+            ("/clear-text", ok(clear)),
             (route(platform), ok(answer)),
         ],
         Answer::new("404 Not Found", ""),
@@ -57,24 +69,27 @@ fn app(platform: Platform, answer: Value) -> (App, Asked) {
     (app.with_settle(Settle::new(Duration::ZERO, 1)), asked)
 }
 
-/// The one typing request's target, checked to be the place and nothing else.
-fn assert_the_place_was_the_target(platform: Platform, asked: &Asked) {
+/// The typing requests sent, `want` in order, each checked to name the place
+/// and nothing else as its target; iOS's one `/fill` also clears.
+fn assert_the_place_was_the_target(platform: Platform, asked: &Asked, want: &[&str]) {
     let log = asked.lock().expect("log");
-    let bodies: Vec<&Value> = log
+    let sent: Vec<&(String, Value)> = log
         .iter()
-        .filter(|(p, _)| p == route(platform))
-        .map(|(_, b)| b)
+        .filter(|(p, _)| matches!(p.as_str(), "/fill" | "/clear-text" | "/input-text"))
         .collect();
-    assert_eq!(bodies.len(), 1, "{log:?}");
-    let body = bodies[0];
-    match platform {
-        Platform::Ios => {
-            assert_eq!(body["tapped"], json!({"point": [0.25, 0.5]}), "{body}");
-            assert!(body.get("focusRect").is_none(), "{body}");
-        }
-        _ => {
-            assert_eq!(body["focusRect"], json!([0.25, 0.5, 0.0, 0.0]), "{body}");
-            assert!(body.get("tapped").is_none(), "{body}");
+    let paths: Vec<&str> = sent.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, want, "{log:?}");
+    for (_, body) in sent {
+        match platform {
+            Platform::Ios => {
+                assert_eq!(body["tapped"], json!({"point": [0.25, 0.5]}), "{body}");
+                assert_eq!(body["clearFirst"], json!(true), "{body}");
+                assert!(body.get("focusRect").is_none(), "{body}");
+            }
+            _ => {
+                assert_eq!(body["focusRect"], json!([0.25, 0.5, 0.0, 0.0]), "{body}");
+                assert!(body.get("tapped").is_none(), "{body}");
+            }
         }
     }
 }
@@ -99,15 +114,19 @@ async fn a_point_with_the_focus_elsewhere_is_refused() {
         "focused": {"identifier": "other-field", "type": "textField", "frame": [10, 20, 100, 50]},
         "waitedMs": 6000, "saw": "the focus was in other-field"});
     let mut walked = 0;
-    for platform in [Platform::Ios, Platform::Android] {
-        let (app, asked) = app(platform, elsewhere.clone());
+    for (platform, want) in [
+        (Platform::Ios, &["/fill"][..]),
+        // the clear is refused at the place, and no text follows it
+        (Platform::Android, &["/clear-text"][..]),
+    ] {
+        let (app, asked) = app(platform, elsewhere.clone(), elsewhere.clone());
         let ran = run(&app).await;
         let Err(RunError::Sdk(refused)) = ran else {
             panic!("{platform:?}: {ran:?}");
         };
         assert!(refused.focus.is_some(), "{platform:?}: {refused:?}");
         assert!(refused.typed.is_none(), "{platform:?}: {refused:?}");
-        assert_the_place_was_the_target(platform, &asked);
+        assert_the_place_was_the_target(platform, &asked, want);
         walked += 1;
     }
     assert_eq!(walked, 2);
@@ -118,15 +137,18 @@ async fn a_point_read_without_a_judgement_is_unread() {
     let unjudged = json!({"ok": true, "method": "setText", "readOutcome": "matched",
         "beforeLength": 0, "heldLength": 3, "typedLength": 3});
     let mut walked = 0;
-    for platform in [Platform::Ios, Platform::Android] {
-        let (app, asked) = app(platform, unjudged.clone());
+    for (platform, want) in [
+        (Platform::Ios, &["/fill"][..]),
+        (Platform::Android, &["/clear-text", "/input-text"][..]),
+    ] {
+        let (app, asked) = app(platform, emptied(), unjudged.clone());
         let report = run(&app).await.expect("an unread fill passes");
         let [RunStepReport::Typed(read)] = &report.steps[..] else {
             panic!("{platform:?}: {:?}", report.steps);
         };
         assert_eq!(read.read_outcome(), ReadOutcome::Unread, "{platform:?}");
         assert_eq!(read.unread_because(), Some("focus_not_judged"));
-        assert_the_place_was_the_target(platform, &asked);
+        assert_the_place_was_the_target(platform, &asked, want);
         walked += 1;
     }
     assert_eq!(walked, 2);

@@ -60,11 +60,11 @@ impl App {
             .await
     }
 
-    /// Tap the viewport-normalized `point` and type `text` into the field
-    /// that took the focus there, after what it holds: a place names no
-    /// field to replace. By default the focused field's frame must contain
-    /// the point, or nothing is typed, and the reading is matched only when
-    /// the runner said it does. On iOS, forced key events can go to another
+    /// Tap the viewport-normalized `point` and put `text` in the field that
+    /// took the focus there, in place of what it holds, as a fill that names
+    /// its field does. By default the focused field's frame must contain the
+    /// point, or nothing is cleared or typed, and the reading is matched only
+    /// when the runner said it does. On iOS, forced key events can go to another
     /// field, and the result is then unread. A caller that has tapped the
     /// place itself passes what [`PlaceTap::made`] gives once its wait is
     /// over, and nothing taps it again.
@@ -89,7 +89,7 @@ impl App {
     ) -> Result<TypedRead, ExpectationFailure> {
         let at = now_ms();
         let out = match self.driving() {
-            Ok(driver) => driver.fill_at((nx, ny), text, ask, false, entry, tap).await,
+            Ok(driver) => driver.fill_at((nx, ny), text, ask, true, entry, tap).await,
             Err(failure) => Err(failure),
         };
         if keys_went_out(&out) {

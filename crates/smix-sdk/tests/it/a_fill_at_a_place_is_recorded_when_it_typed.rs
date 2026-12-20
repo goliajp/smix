@@ -1,6 +1,7 @@
 //! A fill at a place is in the ledger when its keys went out, and one
 //! refused before any key is not: its tap changed nothing to explain by a
-//! fill. A secret typed there is not quoted by the refusal.
+//! fill. A secret typed there is not quoted by the refusal. Android clears
+//! the field first, and a refusal there is the one the fill gives.
 
 use crate::a_fill_returns_what_the_field_read::email_on_screen;
 use crate::plain_runner::{Answer, runner};
@@ -42,7 +43,14 @@ fn screen() -> Value {
     serde_json::to_value(screen).expect("json")
 }
 
+/// An Android clear that found the field empty.
+fn found_empty() -> Value {
+    json!({"ok": true, "status": "ok", "method": "already-empty", "clears": 0, "held": 0,
+        "beforeLength": 0, "focusJudged": "inBox"})
+}
+
 /// What entering [`TYPED`] at [`AT`] gave when the runner answers `body`,
+/// Android's clear first being answered `body` too when it is a refusal,
 /// and how many fills the ledger then holds.
 async fn entered(
     (platform, entry): (Platform, Entry),
@@ -52,11 +60,14 @@ async fn entered(
     let ok = |body: &Value| Answer::new("200 OK", body.to_string());
     let [_, tap] = email_on_screen();
     let display = json!({"width": 390, "height": 844, "pixelsPerPoint": 1.0});
+    let refused = body["ok"] == false;
+    let clear = if refused { body.clone() } else { found_empty() };
     let (port, asked) = runner(
         &[
             ("/tree", ok(&screen())),
             tap,
             ("/display", ok(&display)),
+            ("/clear-text", ok(&clear)),
             (route(platform), ok(body)),
         ],
         Answer::new("404 Not Found", ""),
@@ -75,7 +86,9 @@ async fn entered(
     };
     let log = asked.lock().expect("log");
     let sent = log.iter().filter(|(p, _)| p == route(platform)).count();
-    assert_eq!(sent, 1, "{platform:?} {entry:?}: {log:?}");
+    // a refused clear sends nothing more
+    let want = usize::from(platform == Platform::Ios || !refused);
+    assert_eq!(sent, want, "{platform:?} {entry:?}: {log:?}");
     let issued = app.issued_actions();
     let fills = issued.iter().filter(|a| a.kind == IssuedKind::Fill).count();
     (out, fills)
