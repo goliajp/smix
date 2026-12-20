@@ -239,7 +239,7 @@ LOCAL = {
     "the turn measurement reads a turn back only when there is one": "read-back-measure-turn.test.py",
     "a turn series stops cleanly when it must": "read-back-measure-turn-stop.test.py",
     "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",
-    "the simulator-list wait goes on only after an answer within smix's bound": "simctl-list-answers-in-time.selftest.sh",
+    "the simulator-list wait goes on only after two quick answers in a row": "simctl-list-answers-in-time.selftest.sh",
     "every check of the device read-back script that judges an answer can go red": "v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh",
 }
 

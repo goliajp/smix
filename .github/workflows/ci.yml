@@ -800,7 +800,7 @@ jobs:
       - name: the capitals field check passes only on the settled answer
         run: python3 scripts/dev/read-back-rewrites.test.py
       # Against a stand-in xcrun; the script itself runs in portable-corpus.
-      - name: the simulator-list wait goes on only after an answer within smix's bound
+      - name: the simulator-list wait goes on only after two quick answers in a row
         run: bash scripts/dev/simctl-list-answers-in-time.selftest.sh
       # The device check's own legs against answers smix gave on a device; no device.
       - name: every check of the device read-back script that judges an answer can go red
@@ -878,10 +878,10 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           # The device list can still take over a minute to answer once
           # bootstatus is done (49.7 s and 81.5 s on this runner image,
-          # once each, the second past smix's bound on that call; the
-          # script reads the bound from smix's source). Read until one answer comes
-          # within smix's bound, each read timed in the step's log;
-          # smix keeps its bound.
+          # once each, the second past smix's bound on that call), and one
+          # answer in time does not say the next will be. Read until two in
+          # a row come quickly, each read timed in the step's log; smix
+          # keeps its bound.
           bash scripts/dev/simctl-list-answers-in-time.sh
           target/release/smix lease claim --device "$UDID" --reason "booted by the CI job for the portable corpus tier"
       - name: portable corpus tier
