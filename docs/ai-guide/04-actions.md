@@ -323,8 +323,12 @@ empties the field first, so returning to a screen and filling it again
 leaves the second value rather than both concatenated — which is
 invisible in a password field and surfaces as a login that fails with
 the right password typed. The scalar form has no field to empty: it
-types wherever focus already is, and appends, which is also what
-maestro's `inputText` and `pasteText` do.
+types wherever focus already is, at the caret, which is also what
+maestro's `inputText` and `pasteText` do. smix never moves the caret,
+so the text lands after the old text only when the caret stands at its
+end; a tap in the middle of a field's text puts the caret there, and the
+new text goes in there, on both platforms. A named field's mapping form,
+`smix fill`, MCP `smix_fill` and the SDK's `fill` replace the whole text.
 
 To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
