@@ -1,7 +1,7 @@
 //! The screen: `smix sim lock` turns it off, which locks it when the device
 //! has a lock screen; `wake` and `stay-awake` turn it on and keep it on.
 
-use crate::outcome::{Device, Fields, Verified, changes};
+use crate::outcome::{Device, Fields, Verified, changes, read_once::ReadOnceAt};
 use serde_json::json;
 use smix_adb::{AdbClient, AdbError, Wakefulness};
 use smix_driver::looked::Unverified;
@@ -74,7 +74,8 @@ fn screen_off(device: Device, read: Result<bool, Unverified>) -> crate::outcome:
             .after(&Screen {
                 screen: "off",
                 locked: Some(locked),
-            }),
+            })
+            .read_at(Some(ReadOnceAt::WakeLock)),
         Err(not) => changes::SIM_LOCK.done(Some(device), not.into()),
     }
 }
@@ -85,7 +86,8 @@ fn simulator_locked(device: Device, locked: Locked) -> crate::outcome::result::O
     match locked {
         Locked::Already | Locked::Read => changes::SIM_LOCK
             .done(Some(device), Verified::read_as_asked(&locked))
-            .after(&crate::outcome::fields!({ "locked": true })),
+            .after(&crate::outcome::fields!({ "locked": true }))
+            .read_at(Some(ReadOnceAt::WakeLock)),
         Locked::ReadUnlocked(why) => {
             changes::SIM_LOCK.done(Some(device), read_unlocked(why).into())
         }
@@ -234,10 +236,12 @@ fn woke(device: Device, verified: Verified) -> crate::outcome::result::Outcome {
     let on = matches!(verified, Verified::Matched(_));
     let result = changes::SIM_WAKE.done(Some(device), verified);
     if on {
-        result.after(&Screen {
-            screen: "on",
-            locked: None,
-        })
+        result
+            .after(&Screen {
+                screen: "on",
+                locked: None,
+            })
+            .read_at(Some(ReadOnceAt::WakeLock))
     } else {
         result
     }

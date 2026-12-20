@@ -64,9 +64,7 @@ fn an_android_route_waits_as_long_as_the_table_says() {
         let want = match at.rule(Platform::Android) {
             Some(ReadRule::Once) => 0,
             Some(ReadRule::Stays) => u64::try_from(STAYS.as_millis()).expect("half a second fits"),
-            rule @ (Some(ReadRule::Unruled) | None) => {
-                panic!("{route}: the table says {rule:?}, which no runner route can follow")
-            }
+            None => panic!("{route}: the table has no such read on Android"),
         };
         assert_eq!(ms, want, "{route} against {at:?} in the table");
         judged += 1;

@@ -176,16 +176,34 @@ fn terminate(reclaim: bool) -> Vec<(Value, Platform)> {
     said
 }
 
-/// A screen read awake after the wake key on an emulator: a read no
-/// device reading has ruled on yet, so its result says nothing either way.
-fn wake() -> Vec<(Value, Platform)> {
-    let args = ["wake", "--device", EMULATOR];
-    let (said, _) = result_with(
+/// A screen read awake after the wake key, and one read off and locked
+/// after the sleep key, on an emulator; a simulator whose lock state is
+/// read locked.
+fn wake_and_lock() -> Vec<(Value, Platform)> {
+    let (woken, _) = result_with(
         "once-wake",
         "*dumpsys*power*) echo '  mWakefulness=Awake';;",
-        &args,
+        &["wake", "--device", EMULATOR],
     );
-    vec![(said, Platform::Android)]
+    let (slept, _) = result_with(
+        "once-sleep",
+        "*dumpsys*power*) echo '  mWakefulness=Asleep';;\n\
+         *dumpsys*window*) echo '    isKeyguardShowing=true';;\n\
+         *get-disabled*) echo false;;",
+        &["lock", "--device", EMULATOR],
+    );
+    assert_eq!(slept["after"]["locked"], true, "{slept}");
+    let host = Host::new("once-lock-simulator");
+    host.xcrun(&format!(
+        "simctl\\ spawn*lockstate*) echo 'com.apple.springboard.lockstate 1'; exit 0;;\n{}",
+        simulator(&host)
+    ));
+    let locked = done(&host, &["sim", "lock", "--device", SIMULATOR]);
+    vec![
+        (woken, Platform::Android),
+        (slept, Platform::Android),
+        (locked, Platform::Ios),
+    ]
 }
 
 /// A switch set on an emulator, and the app, asked through its runner,
@@ -254,7 +272,7 @@ fn verified_results(at: ReadOnceAt) -> Vec<(Value, Platform)> {
         ReadOnceAt::SystemPopupAction => popup_action(),
         ReadOnceAt::SimTerminate => terminate(false),
         ReadOnceAt::SimTerminateReclaim => terminate(true),
-        ReadOnceAt::WakeLock => wake(),
+        ReadOnceAt::WakeLock => wake_and_lock(),
         ReadOnceAt::AccessibilityAppSide => accessibility_app_side(),
         ReadOnceAt::PressKeyFocus => press_key_focus(),
         // the MCP server's result: run to `verified: true` by its own tests
@@ -285,10 +303,10 @@ fn a_verified_result_says_read_once_exactly_where_the_table_does() {
             run += 1;
         }
     }
-    // nine places, the tenth in the MCP server's tests; ten results, as
-    // `sim terminate` runs on both platforms. Without the flag: the popup
-    // on an emulator reads until it stays, and the wake is not yet ruled
-    assert_eq!((places, run, said_once), (9, 10, 8));
+    // nine places, the tenth in the MCP server's tests; twelve results, as
+    // `sim terminate` runs on both platforms and the screen is woken and
+    // locked. Without the flag: the popup on an emulator, read until it stays
+    assert_eq!((places, run, said_once), (9, 12, 11));
 }
 
 #[test]

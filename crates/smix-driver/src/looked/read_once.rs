@@ -11,8 +11,7 @@
 //! its cell). Two were not read after a `verified: true` and read once too:
 //! `window-size` (the app at hand filled the display and has no window size
 //! to set) and `sim launch` with a runner up (no launch was verified in the
-//! rounds read). `sim wake` and `sim lock` were read in part, which rules
-//! nothing: see [`ReadRule::Unruled`].
+//! rounds read). `sim wake` and `sim lock` were read in part, and read once.
 
 pub use crate::traits::Platform;
 
@@ -23,9 +22,6 @@ pub enum ReadRule {
     Stays,
     /// The first look that reads what was asked is the answer.
     Once,
-    /// Read once, and what was read on a device does not settle which of
-    /// the two it should be: the result says nothing either way.
-    Unruled,
 }
 
 /// A read-back whose answer can be undone after it is given.
@@ -91,10 +87,10 @@ impl ReadOnceAt {
             | (Self::SimTerminate | Self::AccessibilityAppSide, Ios | Android) => {
                 Some(ReadRule::Once)
             }
-            // read in part and not ruled on: an iOS lock held in the 4 rounds that
-            // could be judged, with no control round to show a lost one is seen; an
-            // Android wake held in 3; an Android screen was never read locked
-            (Self::WakeLock, Ios | Android) => Some(ReadRule::Unruled),
+            // read in part: an iOS lock held in the 4 rounds that could be judged,
+            // with no control round to show a lost one is seen; an Android wake
+            // held in 3; an Android screen was never read locked
+            (Self::WakeLock, Ios | Android) => Some(ReadRule::Once),
             // the focus is read only through an iOS runner's keyboard state
             (Self::WindowSize | Self::SimLaunchWithRunner, Ios)
             | (Self::McpLaunchApp | Self::PressKeyFocus, Android) => None,
@@ -132,7 +128,6 @@ impl ReadRule {
         match self {
             Self::Stays => "stays 0.5 s",
             Self::Once => "read once",
-            Self::Unruled => "read once, not yet said",
         }
     }
 }
@@ -170,10 +165,10 @@ mod tests {
             .flat_map(|at| [(*at, Platform::Ios), (*at, Platform::Android)])
             .filter(|(at, on)| at.says_read_once(*on))
             .collect();
-        // twenty cells: four no such read, two not yet said, one stays
-        assert_eq!(saying.len(), 13, "{saying:?}");
+        // twenty cells: four no such read, one stays
+        assert_eq!(saying.len(), 15, "{saying:?}");
         assert!(!ReadOnceAt::SystemPopupAction.says_read_once(Platform::Android));
         assert!(ReadOnceAt::SystemPopupAction.says_read_once(Platform::Ios));
-        assert!(!ReadOnceAt::WakeLock.says_read_once(Platform::Ios));
+        assert!(ReadOnceAt::WakeLock.says_read_once(Platform::Ios));
     }
 }
