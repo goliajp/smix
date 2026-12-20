@@ -97,6 +97,12 @@ pub const SCROLL_INTO_VIEW_MS: u64 = 30_000;
 /// How long iOS waits for those swipes to come to rest.
 pub const SCROLL_SETTLE_MS: u64 = 2_000;
 
+/// How far past its bound an iOS tap's look can still be waiting: the
+/// shortest `waitForExistence`, 1072 ms measured on a Settings row and
+/// doubled for load, begun just before the bound, and the 0.1 s before the
+/// one more look made when XCUITest raised out of the last.
+pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 2 * 1_072 + 100;
+
 /// What `/tap-by-id` on Android adds to its look on a screen that never goes
 /// idle: the 2 s idle waits of the last two looks, a 75 ms pause between
 /// them, and UiAutomator's 10 s idle wait in the touch lookup and again in
@@ -239,7 +245,7 @@ pub const ROUTES: &[Route] = &[
     // iOS: the system-popup walk's 11 s budget.
     r("/system-popups", ms(11_000), ms(0), true),
     r("/system-popup-action", ms(0), ms(500), true),
-    // iOS: lookBoundMs.
+    // iOS: lookBoundMs and what a look can go past it (`tap_longest`).
     r("/tap", REQ, NONE, true),
     // Both: lookBoundMs, then what follows the finding of the element
     // (`tap_by_id_longest`). Android: one look past its poll.
@@ -334,7 +340,8 @@ mod waits;
 #[cfg(test)]
 use waits::longest_with;
 pub use waits::{
-    android_longest, burst_longest, plain_wait, route_wait, tap_by_id_longest, wait_for_request,
+    android_longest, burst_longest, plain_wait, route_wait, tap_by_id_longest, tap_longest,
+    wait_for_request,
 };
 
 #[cfg(test)]

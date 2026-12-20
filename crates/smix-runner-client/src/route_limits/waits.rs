@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use super::{
-    ANDROID_LOOK_MS, ANDROID_TAP_AFTER_POLL_MS, Longest, PER_TOUCH_MS, ROUTES, Req, Route,
-    SCROLL_INTO_VIEW_MS, SCROLL_SETTLE_MS, SERVER_HANDLER_TIMEOUT_MS, XCUI_APP_CALL_MS,
-    XCUI_STALL_MS,
+    ANDROID_LOOK_MS, ANDROID_TAP_AFTER_POLL_MS, IOS_TAP_LOOK_PAST_BOUND_MS, Longest, PER_TOUCH_MS,
+    ROUTES, Req, Route, SCROLL_INTO_VIEW_MS, SCROLL_SETTLE_MS, SERVER_HANDLER_TIMEOUT_MS,
+    XCUI_APP_CALL_MS, XCUI_STALL_MS,
 };
 use crate::REQUEST_TIMEOUT;
 use crate::input_text::ANSWER_MARGIN;
@@ -113,11 +113,16 @@ pub fn burst_longest(times: u32, interval_ms: u32, hold_ms: u32) -> Duration {
     Duration::from_millis(span.saturating_add(500))
 }
 
+/// A tap's longest wait: its look, and how far that can go past its bound.
+pub fn tap_longest(look_bound: Duration) -> Duration {
+    look_bound.saturating_add(Duration::from_millis(IOS_TAP_LOOK_PAST_BOUND_MS))
+}
+
 /// A tap by id's longest wait: its look, then on the slower runner what
-/// follows the finding of the element.
+/// comes after the bound.
 pub fn tap_by_id_longest(look_bound: Duration) -> Duration {
-    let after_found = (SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS).max(ANDROID_TAP_AFTER_POLL_MS);
-    look_bound.saturating_add(Duration::from_millis(after_found))
+    let ios = IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
+    look_bound.saturating_add(Duration::from_millis(ios.max(ANDROID_TAP_AFTER_POLL_MS)))
 }
 
 /// The plain wait, for a route with nothing of its own.
@@ -133,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
-        let after = Duration::from_millis(SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS);
+        let after = Duration::from_millis(2_244 + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS);
         let stall = Duration::from_millis(XCUI_STALL_MS);
         let wait = |activates| {
             wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), activates).expect("fits")
@@ -153,11 +158,11 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_is_waited_for_through_its_look_and_one_stall() {
+    fn a_tap_is_waited_for_through_its_look_what_goes_past_it_and_one_stall() {
         let stall = Duration::from_millis(XCUI_STALL_MS);
         assert_eq!(
-            wait_for_request("/tap", LOOK, false).expect("fits"),
-            LOOK + stall + ANSWER_MARGIN
+            wait_for_request("/tap", tap_longest(LOOK), false).expect("fits"),
+            LOOK + Duration::from_millis(2_244) + stall + ANSWER_MARGIN
         );
     }
 }

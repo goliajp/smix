@@ -96,7 +96,7 @@ impl HttpRunnerClient {
         }
         let wait = route_limits::wait_for_request(
             "/tap",
-            look_bound.unwrap_or(route_limits::TAP_LOOK_WITHOUT_A_BOUND),
+            route_limits::tap_longest(look_bound.unwrap_or(route_limits::TAP_LOOK_WITHOUT_A_BOUND)),
             self.auto_activate,
         )?;
         let req = Req {
