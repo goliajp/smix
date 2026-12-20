@@ -9,6 +9,11 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome),
     };
+    let tail = smix_metro_log::MetroLogTail::new();
+    if let Err(e) = tail.set_allowlist(&args.metro_log_allowlist) {
+        let s = Stopped::new(Cause::Flow, 2, format!("error: metro log allowlist: {e}"));
+        return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome);
+    }
     let seen = match know_the_device(&args) {
         Ok(seen) => seen,
         Err((s, at)) => return stopped_before_a_step(&args, &s, at, outcome),
@@ -88,7 +93,6 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     // session closes; a metro url source stops when its handle drops,
     // since its connect runs outside any join. Standard input is among
     // the sources waited for: the next flow reads on where this one stopped.
-    let tail = smix_metro_log::MetroLogTail::new();
     let any_source = args.metro_log_url.is_some() || args.app_log || !args.log_files.is_empty();
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());

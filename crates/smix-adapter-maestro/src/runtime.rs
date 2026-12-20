@@ -215,8 +215,8 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Attached metro/expo log tail. When Some, the
     /// runtime dispatches [`Step::ExpectSignal`] / [`Step::ExpectSignals`]
     /// / [`Step::ExpectLogClean`] via [`smix_metro_log::MetroLogTail`].
-    /// None → those verbs fail immediately with an actionable hint to
-    /// configure `.smix/config.yaml` `metroLog` section.
+    /// None → those verbs fail immediately with an actionable hint that
+    /// names where a source is given.
     metro_tail: Option<smix_metro_log::MetroLogTail>,
     /// Step-end `ms_since_start` cursors. Populated at
     /// the end of each step execution; the [`SignalWindow::SinceStep`]
@@ -227,7 +227,7 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Attached fixture registry. When Some, the
     /// runtime dispatches [`Step::Fixture`] by looking up the yaml
     /// `id:` in this registry. None → the verb fails with an
-    /// actionable hint to configure `.smix/config.yaml`.
+    /// actionable hint that names the flag.
     fixture_registry: Option<smix_fixture::FixtureRegistry>,
     /// The Android launch activity `resolve_app_into_flow` put on the
     /// flow, seeded in [`Self::run`] alongside `last_bundle`.

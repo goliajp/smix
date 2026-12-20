@@ -6,6 +6,7 @@ use crate::CliError;
 use crate::fence;
 use crate::hold_run_lease;
 use crate::log_sources;
+use crate::metro_config::MetroLog;
 use crate::platform::RunPlatform;
 use crate::registry_path;
 use crate::resolve_device;
@@ -41,7 +42,7 @@ pub(crate) async fn run_sequential(
     gate_signal: Option<String>,
     gate_signal_timeout_ms: u64,
     expect_log_clean: bool,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     log_sources: log_sources::LogSources,
     fixture_registry: Option<PathBuf>,
     force_key_events: bool,
@@ -55,10 +56,7 @@ pub(crate) async fn run_sequential(
     warn_if_env: impl Fn(&smix_capsule::runner::ResolvedSwitch, &str, &str),
 ) -> Result<ExitCode, CliError> {
     // before the first adb or simctl, which would read the caller's pipe
-    if metro_log_url
-        .as_deref()
-        .is_some_and(log_sources::is_own_input)
-    {
+    if metro.url.as_deref().is_some_and(log_sources::is_own_input) {
         smix_metro_log::stdin::take();
     }
     // The verbose flag sets SMIX_LOG=debug for this process
@@ -83,7 +81,7 @@ pub(crate) async fn run_sequential(
     })?;
     let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
     log_sources.refuse_for(device.as_deref())?;
-    crate::log_sources::refuse_metro_file(metro_log_url.as_deref())?;
+    crate::log_sources::refuse_metro_file(&metro)?;
     fence::refuse_if_outside(udid.as_deref()).await?;
     before::refuse_without_opt_in(&flows, udid.as_deref(), [&sw_auto_ocr, &sw_ai_assertions])?;
     // Announce the run, and hold the device for as long as this command
@@ -135,7 +133,7 @@ pub(crate) async fn run_sequential(
         gate_signal,
         gate_signal_timeout_ms,
         expect_log_clean,
-        metro_log_url,
+        metro,
         log_sources,
         fixture_registry,
         force_key_events,
@@ -174,7 +172,7 @@ pub(crate) async fn run_batch(
     gate_signal: Option<String>,
     gate_signal_timeout_ms: u64,
     expect_log_clean: bool,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     log_sources: log_sources::LogSources,
     fixture_registry: Option<PathBuf>,
     force_key_events: bool,
@@ -259,7 +257,8 @@ pub(crate) async fn run_batch(
                 verbose,
                 format: out_fmt,
                 auto_activate: activate,
-                metro_log_url: metro_log_url.clone(),
+                metro_log_url: metro.url.clone(),
+                metro_log_allowlist: metro.allowlist.clone(),
                 app_log: log_sources.app_log,
                 log_files: log_sources.log_files.clone(),
                 await_signal: await_signal.clone(),

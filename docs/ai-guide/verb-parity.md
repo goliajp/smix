@@ -51,7 +51,7 @@ that is why.
 | `assertVisible` / `expect` | ✅ | ✅ | Visibility check via a11y tree bounds + visible flag |
 | `assertNotVisible` / `expectNotVisible` | ✅ | ✅ | |
 | `extendedWaitUntil` | ✅ | ✅ | `timeout` field; `visible`, `notVisible`, or `shown: { <selector>, atLeast | below: <fraction> }` (how much of the element is on screen — smix's own); polls at 250 ms; `ocrText` in `fallback:` fires OCR per iteration; auto-captures screenshot + tree JSON to `.smix/timeouts/` on timeout |
-| `expect: { signal }` | ✅ | ✅ | Metro log signal; consumer configures `.smix/config.json` metroLog |
+| `expect: { signal }` | ✅ | ✅ | Metro log signal; its source is `--metro-log-url` or `metroLog.url` in `.smix/config.yaml` |
 | `expect: { signals }` | ✅ | ✅ | Ordered / any-order variants |
 | `expectLogClean` | ✅ | ✅ | Allowlist multi-source merge |
 | `assertTrue` | ✅ | ✅ | Expression engine — `${output.name}`, `${env.NAME}`, arithmetic |

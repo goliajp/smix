@@ -215,7 +215,7 @@ The `- fixture: <id>` yaml verb drives a QA overlay in your app-under-test ("fir
 2. **Chip elements** — each fixture chip exposes the `testID` you register (see below).
 3. **Completion signal** — each chip logs a distinctive line the metro/log tail can match (regex), so the verb blocks until the primed state is actually written, not just until the tap landed.
 
-Registry (`fixturesRegistry` in `.smix/config.json`, JSON or lightweight TS):
+Registry (a JSON file, given as `--fixture-registry <PATH>`):
 
 ```jsonc
 {
@@ -236,7 +236,7 @@ Flow usage:
 - fixture: prime-search-history      # tap toggle → tap chip → await signal → close toggle
 ```
 
-The verb needs a metro/log tail configured (`.smix/config.json` `metroLog` or `--metro-log-url`) — without one it errors with an actionable hint rather than silently skipping the signal await.
+The verb needs a metro/log tail configured (`metroLog.url` in `.smix/config.yaml`, or `--metro-log-url`) — without one it errors with an actionable hint rather than silently skipping the signal await.
 
 > Chip-fire ≠ behavior verified. The fixture verb proves the primed state was WRITTEN; follow it with assertions on the screen where that state is CONSUMED (navigate there and assert the primed content is visible).
 

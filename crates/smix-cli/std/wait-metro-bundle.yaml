@@ -9,7 +9,7 @@
 #
 # Prerequisites:
 #   1. Metro log source configured (--metro-log-url or
-#      .smix/config.json metroLog block)
+#      metroLog.url in .smix/config.yaml)
 #   2. App emits the "bootstrap: all systems go" signal when ready
 #      (React Native / Expo default logs a similar readiness marker;
 #      override the regex below for your app's specific signal)

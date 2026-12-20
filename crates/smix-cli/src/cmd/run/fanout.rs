@@ -3,6 +3,7 @@
 use crate::CliError;
 use crate::federation;
 use crate::log_sources::LogSources;
+use crate::metro_config::MetroLog;
 use crate::parallel;
 use crate::platform::RunPlatform;
 use smix_error::Cause;
@@ -29,10 +30,10 @@ pub(crate) async fn run_nodes(
     retry: u32,
     junit: bool,
     log_sources: LogSources,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     nodes_path: &Path,
 ) -> Result<ExitCode, CliError> {
-    if let Some(why) = metro_log_url.as_deref().and_then(metro_not_for_nodes) {
+    if let Some(why) = metro_not_for_nodes(&metro) {
         crate::outcome::failure::say(Cause::Flow, &format!("error: smix run --nodes {why}"));
         return Ok(ExitCode::from(2));
     }
@@ -125,7 +126,7 @@ pub(crate) async fn run_nodes(
     let sent = crate::values_ahead::Sent::of(by_name)
         .map_err(|why| said(Cause::Flow, format!("smix run --nodes --env: {why}")))?;
     passthrough.extend(log_sources.flags());
-    passthrough.extend(metro_flags(metro_log_url));
+    passthrough.extend(metro.flags());
     let passthrough: Vec<String> = passthrough
         .iter()
         .map(|t| federation::shell_quote(t))
@@ -183,20 +184,24 @@ pub(crate) async fn run_parallel(
     fail_fast: bool,
     retry: u32,
     log_sources: LogSources,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     all_devices: Vec<String>,
     sim_count: usize,
 ) -> Result<ExitCode, CliError> {
-    if metro_log_url
+    if metro
+        .url
         .as_deref()
         .is_some_and(crate::log_sources::is_own_input)
     {
         crate::outcome::failure::say(
             Cause::Flow,
-            "error: smix run --parallel --metro-log-url -: each device's run is a process of \
-             its own, and what one of them reads of this command's input the others do not \
-             get; write the log to a file and give --metro-log-url file://<path>, which every \
-             one of them tails",
+            &format!(
+                "error: smix run --parallel {} -: each device's run is a process of its own, \
+                 and what one of them reads of this command's input the others do not get; \
+                 write the log to a file and give --metro-log-url file://<path>, which every \
+                 one of them tails",
+                metro.named()
+            ),
         );
         return Ok(ExitCode::from(2));
     }
@@ -271,7 +276,7 @@ pub(crate) async fn run_parallel(
     // each child reads its own device's app log, flow by flow, and
     // refuses a device it cannot read before it runs
     passthrough.extend(log_sources.flags());
-    passthrough.extend(metro_flags(metro_log_url));
+    passthrough.extend(metro.flags());
     // each child answers for its flows, one object a line, and this
     // process hands the lines on: it adds no object of its own
     let json = crate::outcome::json();
@@ -285,26 +290,20 @@ pub(crate) async fn run_parallel(
     Ok(std::process::ExitCode::from(code))
 }
 
-/// Why the source `url` names is not there for a run on another machine.
-fn metro_not_for_nodes(url: &str) -> Option<&'static str> {
-    if crate::log_sources::is_own_input(url) {
-        Some(
-            "--metro-log-url -: what is piped into this command is not sent to the nodes, \
-             where every flow runs; run the flows here to read it",
-        )
+/// Why the metro log source is not there for a run on another machine.
+fn metro_not_for_nodes(metro: &MetroLog) -> Option<String> {
+    let url = metro.url.as_deref()?;
+    let why = if crate::log_sources::is_own_input(url) {
+        "-: what is piped into this command is not sent to the nodes, where every flow runs; \
+         run the flows here to read it"
     } else if url.starts_with("file://") {
-        Some(
-            "--metro-log-url file://: the file is tailed by the run that reads it, and with \
-             --nodes every flow runs on another machine, where this path names nothing of \
-             this machine's; run the flows here to tail it",
-        )
+        "file://: the file is tailed by the run that reads it, and with --nodes every flow runs \
+         on another machine, where this path names nothing of this machine's; run the flows \
+         here to tail it"
     } else {
-        None
-    }
-}
-
-fn metro_flags(url: Option<String>) -> Vec<String> {
-    url.map_or_else(Vec::new, |url| vec!["--metro-log-url".into(), url])
+        return None;
+    };
+    Some(format!("{} {why}", metro.named()))
 }
 
 /// `--env` for a run started from this one. A value this process holds

@@ -77,6 +77,10 @@ impl Stage {
     }
 
     fn command(&self, flows: &[&str]) -> Command {
+        self.naming_no_source(&[&["--metro-log-url", "-"], flows].concat())
+    }
+
+    fn naming_no_source(&self, args: &[&str]) -> Command {
         let mut line = vec![
             "run",
             "--platform",
@@ -85,10 +89,8 @@ impl Stage {
             "stand-in",
             "--runner-port",
             &self.port,
-            "--metro-log-url",
-            "-",
         ];
-        line.extend(flows);
+        line.extend(args);
         let mut command = self.host.command(&line);
         command
             .env_remove("SMIX_RUNNER_PORT")
@@ -389,6 +391,43 @@ fn a_pipe_is_read_by_the_run_on_another_machine() {
     let out = ended(run);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     drop(pipe);
+}
+
+/// A run that names no source reads the one `.smix/config.yaml` names, and
+/// `expectLogClean` lets the lines of its allowlist pass.
+#[test]
+fn the_source_of_the_configuration_file_is_read() {
+    let allowed = "metroLog: { url: '-', allowlist: ['known noise'] }\n";
+    let strict = "metroLog: { url: '-' }\n";
+    for (tag, config, code) in [
+        ("file-allowed", allowed, 0),
+        ("file-strict", strict, TIMED_OUT),
+    ] {
+        let s = stage(tag);
+        let smix = s.host.dir.path().join(".smix");
+        std::fs::create_dir_all(&smix).expect("the temp dir is writable");
+        std::fs::write(smix.join("config.yaml"), config).expect("write");
+        let flow = s.flow("app");
+        let mut run = s
+            .naming_no_source(&["--expect-log-clean", &flow])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("smix starts");
+        let mut pipe = run.stdin.take().expect("the pipe");
+        pipe.write_all(b"WARN known noise\napp ready\n")
+            .expect("write");
+        drop(pipe);
+        let out = ended(run);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(code), "{tag}: {said}");
+        assert_eq!(
+            said.contains("expect.logClean failed: 1"),
+            code != 0,
+            "{said}"
+        );
+    }
 }
 
 /// Several runs cannot each read one input, and a file of this machine is

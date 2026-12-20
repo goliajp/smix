@@ -2205,6 +2205,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   child was given smix's own standard input, and `adb shell` reads what it
   is given to the end: a `while read` loop around a smix command lost its
   other lines, and a run that reads a pipe would have lost its log.
+- **`metroLog` in `.smix/config.yaml` is read.** The documentation and the
+  failure of an `expect: signal` with no source sent a reader there, and
+  nothing read it. `url` is the source when `--metro-log-url` is not given,
+  `allowlist` the lines `expectLogClean` lets pass. An unknown key, a wrong
+  type, a pattern that does not compile and a file that is not YAML are
+  refused before the run (exit 2). `Rust API:` `FlowArgs` has
+  `metro_log_allowlist`.
+- **The fixture registry is named by its flag.** The guide and the failure of
+  a `fixture:` step said `fixturesRegistry` in the configuration file, which
+  nothing reads: it is `--fixture-registry <PATH>`.
 - **`smix run --parallel` and `--nodes` hand on `--metro-log-url`.** Both
   left it out without a word, so `expect: signal` had no log to read. `-`
   is refused with both and `file://` with `--nodes`, exit 2, by name: the

@@ -40,10 +40,14 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
         say(Cause::Flow, &format!("error: --host: {why}"));
         return ExitCode::from(2);
     }
-    if let Some(why) = crate::log_sources::not_a_pipe_for_another_machine(cmd) {
-        say(Cause::Flow, &format!("error: --host: {why}"));
-        return ExitCode::from(2);
-    }
+    let given = match with_the_metro_log_of_here(cmd, argv) {
+        Ok(given) => given,
+        Err(why) => {
+            say(Cause::Flow, &format!("error: --host: {why}"));
+            return ExitCode::from(2);
+        }
+    };
+    let argv = given.as_slice();
     // a value of these never stands in the line ssh is given: they go on
     // its standard input, ahead of the caller's own
     let sent = match crate::values_ahead::Sent::of(forwarded_env(argv)) {
@@ -68,6 +72,39 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
         eprintln!("{note}");
     }
     code
+}
+
+/// `argv` of a run with what this project's `.smix/config.yaml` says of the
+/// Metro log: the file itself stays here.
+fn with_the_metro_log_of_here(cmd: &crate::Cmd, argv: &[String]) -> Result<Vec<String>, String> {
+    let crate::Cmd::Run(run) = cmd else {
+        return Ok(argv.to_vec());
+    };
+    if run.check {
+        return Ok(argv.to_vec());
+    }
+    let metro = crate::metro_config::MetroLog::resolve(
+        run.metro_log_url.clone(),
+        run.metro_log_allow.clone(),
+    )?;
+    if let Some(why) = crate::log_sources::not_a_pipe_for_another_machine(&metro) {
+        return Err(why);
+    }
+    let mut metro = metro;
+    if run.metro_log_url.is_some() {
+        metro.url = None;
+    }
+    if !run.metro_log_allow.is_empty() {
+        metro.allowlist.clear();
+    }
+    // right behind the verb: a `--` further on ends the flags
+    let mut after_value = false;
+    let verb = argv.iter().position(|a| {
+        let is_value = std::mem::replace(&mut after_value, a == "--host" || a == "--owner");
+        !is_value && a == "run"
+    });
+    let at = verb.expect("a parsed run has its verb on the line") + 1;
+    Ok([&argv[..at], &metro.flags(), &argv[at..]].concat())
 }
 
 fn send_and_run(

@@ -159,6 +159,10 @@ pub(crate) struct RunArgs {
     /// `-` (also `stdin://`) for the lines piped into this command
     #[arg(long = "metro-log-url")]
     pub(crate) metro_log_url: Option<String>,
+    /// One pattern of the allowlist, as a run started by `smix run` is
+    /// given what that one read in its `.smix/config.yaml`
+    #[arg(long = "metro-log-allow", hide = true)]
+    pub(crate) metro_log_allow: Vec<String>,
     /// Signal sources for `expect: { signal }`: the app's log, log files
     #[command(flatten)]
     pub(crate) log_sources: log_sources::LogSources,

@@ -58,6 +58,7 @@ mod keyboard_cmd;
 mod locale_cmd;
 mod lock_cmd;
 mod log_sources;
+mod metro_config;
 mod navigation_cmd;
 mod not_for_this_kind;
 mod notification_cmd;

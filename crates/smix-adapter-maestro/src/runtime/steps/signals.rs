@@ -23,7 +23,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: format!("fixture `{id}` used but no fixture registry attached"),
                 hint: Some(
-                    "set `.smix/config.yaml` `fixturesRegistry` to the JSON registry path".into(),
+                    "pass `--fixture-registry <path>`, the JSON file that names the fixtures"
+                        .into(),
                 ),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
@@ -39,7 +40,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: format!(
-                    "fixture `{id}` requires metro tail to await its signal — configure `.smix/config.yaml` `metroLog` or pass `--metro-log-url`"
+                    "fixture `{id}` requires metro tail to await its signal — set `metroLog.url` in `.smix/config.yaml` or pass `--metro-log-url`"
                 ),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
@@ -109,7 +110,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let tail = self.metro_tail.as_ref().ok_or_else(|| RunError::Sdk(
             smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
-                message: "expect.signal used but no metro log tail attached — add `metroLog` block to .smix/config.yaml or pass `--metro-log-url`".into(),
+                message: "expect.signal used but no metro log tail attached — set `metroLog.url` in `.smix/config.yaml` or pass `--metro-log-url`".into(),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             })
         ))?;

@@ -169,3 +169,79 @@ fn each_device_of_a_parallel_run_is_given_the_metro_url() {
     assert_eq!(out.status.code(), Some(USAGE), "{said}");
     assert_eq!(said.matches("is a directory").count(), 2, "{said}");
 }
+
+fn with_config(host: &Host, text: &str) {
+    let smix = host.dir.path().join(".smix");
+    std::fs::create_dir_all(&smix).expect("the temp dir is writable");
+    std::fs::write(smix.join("config.yaml"), text).expect("the temp dir is writable");
+}
+
+/// The nodes' own checkouts need not hold the file, so what it says goes
+/// with the run; a flag typed here is the one that goes instead.
+#[test]
+fn each_node_is_given_what_the_configuration_file_says() {
+    let roster = ROSTER.replace("host: lost", "host: also-near");
+    for (typed, url) in [(&[][..], "ws://in.the.file/hot"), (&METRO[..], METRO[1])] {
+        let host = Host::new("nodes-metro-file");
+        with_config(
+            &host,
+            "metroLog: { url: 'ws://in.the.file/hot', allowlist: ['^let pass'] }\n",
+        );
+        ssh(
+            &host,
+            &smix_adapter_maestro::junit_document(&[FAILED.into()]),
+            3,
+        );
+        let out = run_on_nodes_with(&host, &roster, typed);
+        assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+        let asked = asked(&host);
+        for node in ["near ", "also-near "] {
+            let line = asked.iter().find(|c| c.starts_with(node)).expect("asked");
+            assert!(line.contains(&format!("--metro-log-url={url}")), "{line}");
+            assert!(line.contains("--metro-log-allow=^let pass"), "{line}");
+            assert_eq!(line.matches("--metro-log-url").count(), 1, "{line}");
+        }
+    }
+}
+
+/// Refused as the flag is, and named by where it stands.
+#[test]
+fn a_source_in_the_configuration_file_is_refused_where_the_flag_is() {
+    let host = Host::new("metro-file-refused");
+    let flow = flow(&host);
+    let roster = host.at("nodes.yaml");
+    let named = "metroLog.url of .smix/config.yaml";
+    let folder = format!("metroLog: {{ url: 'file://{}' }}\n", host.at("."));
+    let nodes = &["run", "--nodes", &roster, &flow][..];
+    let one = &["run", "--platform", "ios", &flow][..];
+    let far = &["--host", "far-host", "run", &flow][..];
+    let rows = [
+        (nodes, "metroLog: { url: '-' }\n", "what is piped into"),
+        (
+            nodes,
+            "metroLog: { url: 'file:///x' }\n",
+            "file://: the file",
+        ),
+        (one, folder.as_str(), "is a directory"),
+    ];
+    for (line, config, why) in rows {
+        with_config(&host, config);
+        let out = host.run(line);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(USAGE), "{config}: {said}");
+        assert!(
+            said.contains(named) && said.contains(why),
+            "{config}: {said}"
+        );
+    }
+    with_config(&host, "metroLog: { uri: x }\n");
+    for line in [nodes, one, far] {
+        let out = host.run(line);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(USAGE), "{line:?}: {said}");
+        assert!(
+            said.contains(".smix/config.yaml: `metroLog.uri` is not a key of it"),
+            "{line:?}: {said}"
+        );
+    }
+}

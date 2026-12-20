@@ -78,9 +78,9 @@ fn emulator(dir: &Path, shell: &str, typed: &str) -> AdbClient {
 
 /// The shells of this machine the script is run in.
 fn shells() -> Vec<PathBuf> {
-    let found: Vec<PathBuf> = ["sh", "bash", "zsh", "dash"]
+    let found: Vec<PathBuf> = ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash"]
         .iter()
-        .map(|s| Path::new("/bin").join(s))
+        .map(PathBuf::from)
         .filter(|p| p.exists())
         .collect();
     assert!(found.len() >= 2, "only {found:?} on this machine");

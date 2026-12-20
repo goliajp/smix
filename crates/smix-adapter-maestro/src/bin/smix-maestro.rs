@@ -150,6 +150,7 @@ async fn main() -> ExitCode {
                     format: smix_adapter_maestro::OutputFormat::Human,
                     auto_activate: false,
                     metro_log_url: None,
+                    metro_log_allowlist: Vec::new(),
                     app_log: false,
                     log_files: Vec::new(),
                     await_signal: None,

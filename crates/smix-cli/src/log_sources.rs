@@ -1,5 +1,6 @@
 //! Signal sources a `smix run` reads beside `--metro-log-url`.
 
+use crate::metro_config::MetroLog;
 use crate::not_for_this_kind::Typed;
 use std::path::PathBuf;
 
@@ -109,37 +110,39 @@ pub(crate) fn is_own_input(url: &str) -> bool {
 /// input over there. What is sent there arrives as a pipe whatever it is
 /// here: a file's old lines would count as this run's, and the lines added
 /// to it later would never be sent.
-pub(crate) fn not_a_pipe_for_another_machine(cmd: &crate::Cmd) -> Option<&'static str> {
+pub(crate) fn not_a_pipe_for_another_machine(metro: &MetroLog) -> Option<String> {
     use std::io::IsTerminal;
     use std::os::fd::AsFd;
-    let crate::Cmd::Run(run) = cmd else {
-        return None;
-    };
-    if !run.metro_log_url.as_deref().is_some_and(is_own_input) {
+    if !metro.url.as_deref().is_some_and(is_own_input) {
         return None;
     }
+    let refused = |why| Some(format!("{} -: {why}", metro.named()));
     let input = std::io::stdin();
     if input.is_terminal() {
-        return Some(
-            "--metro-log-url -: standard input is a terminal with nothing piped in; pipe the \
-             log into this command",
+        return refused(
+            "standard input is a terminal with nothing piped in; pipe the log into this command",
         );
     }
     let copy = input.as_fd().try_clone_to_owned().map(std::fs::File::from);
-    copy.and_then(|f| f.metadata())
+    if !copy
+        .and_then(|f| f.metadata())
         .is_ok_and(|found| found.is_file())
-        .then_some(
-            "--metro-log-url -: standard input is a regular file, which a run on this machine \
-             reads from its end as it grows, and another machine would be sent from its start; \
-             pipe the new lines in (`tail -n 0 -F <file> | smix run …`)",
-        )
+    {
+        return None;
+    }
+    refused(
+        "standard input is a regular file, which a run on this machine reads from its end as it \
+         grows, and another machine would be sent from its start; pipe the new lines in (`tail \
+         -n 0 -F <file> | smix run …`)",
+    )
 }
 
 /// `--metro-log-url file://<path>` naming what is there and is not a
 /// regular file, refused as `--log-file` is: a fifo nobody writes to held
 /// the run open after it had answered. `-` and `stdin://` read this
 /// process's own input and are not looked at.
-pub(crate) fn refuse_metro_file(url: Option<&str>) -> Result<(), crate::CliError> {
+pub(crate) fn refuse_metro_file(metro: &MetroLog) -> Result<(), crate::CliError> {
+    let url = metro.url.as_deref();
     let Some(path) = url.and_then(|u| u.strip_prefix("file://")) else {
         return Ok(());
     };
@@ -147,8 +150,9 @@ pub(crate) fn refuse_metro_file(url: Option<&str>) -> Result<(), crate::CliError
         Ok(found) if !found.is_file() => Err(crate::CliError::not_for_this_kind(
             Typed::RunMetroLogFile,
             format!(
-                "--metro-log-url file:// tails a regular file from its end, and {path} is {}\n\
+                "{} file:// tails a regular file from its end, and {path} is {}\n\
                  Instead: write the log to a regular file and name that; it need not exist yet",
+                metro.named(),
                 kind_of(found.file_type())
             ),
         )),

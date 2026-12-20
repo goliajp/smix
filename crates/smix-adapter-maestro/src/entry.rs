@@ -113,6 +113,8 @@ pub struct FlowArgs {
     /// `file://<path>` starts a file tail. None → no metro tail
     /// (`expect.signal` verbs will error if used).
     pub metro_log_url: Option<String>,
+    /// Regular expressions of the log lines `expectLogClean` lets pass.
+    pub metro_log_allowlist: Vec<String>,
     /// Read the app's own log on its device as a signal source as well:
     /// the iOS unified log (subsystem = the app's bundle id) or Android's
     /// logcat (the app's uid), live from the start of the run.

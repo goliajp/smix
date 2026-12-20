@@ -9,6 +9,7 @@ mod not_run;
 
 use crate::CliError;
 use crate::RunArgs;
+use crate::metro_config::MetroLog;
 use crate::parallel;
 use crate::settle_flags::settle_from_flags;
 use batch::run_sequential;
@@ -43,6 +44,7 @@ pub(crate) async fn run(
         gate_signal_timeout_ms,
         expect_log_clean,
         metro_log_url,
+        metro_log_allow,
         log_sources,
         fixture_registry,
         force_key_events,
@@ -92,6 +94,16 @@ pub(crate) async fn run(
     if check {
         return run_check(flows, sw_auto_ocr, sw_ai_assertions, warn_if_env).await;
     }
+    let metro = match MetroLog::resolve(metro_log_url, metro_log_allow) {
+        Ok(metro) => metro,
+        Err(why) => {
+            crate::outcome::failure::say(
+                smix_error::Cause::Flow,
+                &format!("error: smix run: {why}"),
+            );
+            return Ok(ExitCode::from(2));
+        }
+    };
 
     // Federation lane: shard the flows across the roster yaml's nodes.
     // Devices come from the roster (`--nodes` conflicts with `--device`,
@@ -115,7 +127,7 @@ pub(crate) async fn run(
             retry,
             junit,
             log_sources,
-            metro_log_url,
+            metro,
             nodes_path,
         )
         .await;
@@ -159,7 +171,7 @@ pub(crate) async fn run(
             fail_fast,
             retry,
             log_sources,
-            metro_log_url,
+            metro,
             all_devices,
             sim_count,
         )
@@ -187,7 +199,7 @@ pub(crate) async fn run(
         gate_signal,
         gate_signal_timeout_ms,
         expect_log_clean,
-        metro_log_url,
+        metro,
         log_sources,
         fixture_registry,
         force_key_events,
