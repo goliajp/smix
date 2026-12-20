@@ -326,7 +326,16 @@ fn a_simulator_command_leaves_the_caller_s_input_alone() {
     let lines = [
         &["sim", "boot", "--device", SIMULATOR][..],
         &["sim", "openurl", "--device", SIMULATOR, "x://y"],
-        &["sim", "orientation", "--device", SIMULATOR, "portrait"],
+        // a port of this test: without one it asks the default port's runner
+        &[
+            "sim",
+            "orientation",
+            "--device",
+            SIMULATOR,
+            "--runner-port",
+            &s.port,
+            "portrait",
+        ],
     ];
     for line in lines {
         let out = with_input(s.host.command(line));

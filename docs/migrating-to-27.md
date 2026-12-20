@@ -1061,11 +1061,14 @@ and the run went on without them. It is refused before the run now (exit
 error: smix run: <dir>/.smix/config.yaml: not valid YAML: <what the parser says, with the line>
 ```
 
-With `--host` the sentence begins `error: --host:`. So are an unknown key in `metroLog`, a value of another type and a pattern
-that does not compile, each by its name. `--metro-log-url -` is refused with
-`--parallel` and `--nodes`, and `file://` with `--nodes` (exit 2); the flag
-was dropped without a word there. With `--host`, `-` is refused when
-standard input is a file or a terminal. Pipe the new lines in.
+With `--host` the sentence begins `error: --host:`.
+
+An unknown key in `metroLog`, a value of another type and a pattern that
+does not compile are refused the same way, each by its name.
+`--metro-log-url -` is refused with `--parallel` and `--nodes`, and
+`file://` with `--nodes` (exit 2); the flag was dropped without a word
+there. With `--host`, `-` is refused when standard input is a file or a
+terminal. Pipe the new lines in.
 
 ### A fill names the field it types into
 
