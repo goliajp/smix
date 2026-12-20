@@ -78,9 +78,13 @@ OCR_OF_ITS_OWN = {"SwipeOverTarget", "WaitVisibleTarget", "RunFlowGate", "Scroll
 LOOKUP_CELLS = {(s, "OcrText") for s in OCR_USERS} | {(s, "AnchorRelative") for s in ANCHOR_USERS}
 FILL_LOOKUP = {(s, f) for s, f in LOOKUP_CELLS if s == "FillTarget"}
 FILL_LOCALE = {("FillTarget", "LocalizedText")}
-READ = LOOKUP_CELLS | {(s, "OcrText") for s in OCR_OF_ITS_OWN} | FILL_LOCALE
+GATE_LOCALE = {("RunFlowGate", "LocalizedText")}
+GATE_CELLS = GATE_LOCALE | {("RunFlowGate", "OcrText")}
+READ = LOOKUP_CELLS | {(s, "OcrText") for s in OCR_OF_ITS_OWN} | FILL_LOCALE | GATE_LOCALE
 INPUT = f"{SRC}/runtime/steps/input.rs"
 TYPED_INTO = f"{SRC}/runtime/typed_into_mask.rs"
+ABSENT = f"{SRC}/runtime/absent.rs"
+CONTROL = f"{SRC}/runtime/steps/control.rs"
 
 # (what is taken out, file, the text, what stands there instead, the cells that must be named)
 BROKEN = [
@@ -126,6 +130,11 @@ BROKEN = [
      {("SwipeOverTarget", "OcrText")}),
     ("the wait's ocr reads", f"{SRC}/runtime/not_visible.rs", "self.app.find_by_text_ocr(", "nothing(",
      {("WaitVisibleTarget", "OcrText")}),
+    ("the condition's ocr reads", ABSENT, ".find_by_text_ocr(", ".nothing(", {("RunFlowGate", "OcrText")}),
+    ("the condition's locale conversion", ABSENT, "&self.desugar_localized_text(sel)", "sel", GATE_LOCALE),
+    ("the condition's way to its look", ABSENT, "this.look_once(sel)", "nothing()", {("RunFlowGate", "OcrText")}),
+    ("the condition asking its selector", CONTROL, "self.absent_now(sel)", "nothing()", GATE_CELLS),
+    ("the flow's arms asking their condition", CONTROL, "self.evaluate_optional_condition(", "nothing(", GATE_CELLS),
 ]
 
 

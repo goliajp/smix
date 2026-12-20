@@ -26,27 +26,49 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _step_arms  # noqa: E402
 from _rust_production import strip_comments, without_test_items  # noqa: E402
-from _shared_lookup import body_of, passes_typed_target, places_typed_target  # noqa: E402
+from _shared_lookup import body_of, calls, passes_typed_target, places_typed_target  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Arms that take a selector and must not desugar, with why.
 EXEMPT = {
-    # Its selector is the anchor of a coordinate shift, resolved by the
-    # arm itself through find_norm_coord after the tap dispatcher has
-    # already desugared what it was given.
-    "Repeat": "the selector is a loop condition evaluated by check_selector_visible, "
-    "which desugars for itself",
-    # Its `when.visible` / `when.notVisible` are gate selectors, evaluated
-    # by evaluate_run_flow_gate → check_selector_visible, which desugars
-    # before it looks at anything.
-    "RunFlowInline": "its gate selectors go through check_selector_visible, "
-    "which desugars for itself",
-    "RunFlowConditional": "same gate path as RunFlowInline",
+    "Repeat": "its `while` selectors go through absent_now, which desugars for itself",
+    "RunFlowInline": "its `when` selectors go through absent_now, which desugars for itself",
+    "RunFlowConditional": "its `when` selectors go through absent_now, which desugars for itself",
     # `optional: true` on a check: the arm runs the wrapped step through
     # run_step, whose own arm desugars
     "Optional": "it runs the wrapped step through run_step, whose arm desugars",
 }
+
+# The helpers between an exempt arm and what desugars for it, in call order.
+EXEMPT_WAYS = {
+    "Repeat": ("run_repeat", "evaluate_condition", "absent_now"),
+    "RunFlowInline": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
+    "RunFlowConditional": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
+    "Optional": ("run_step",),
+}
+
+
+def exemption_problems(name, arm, source):
+    """What breaks between an exempt arm and the desugar its exemption rests on."""
+    caller, body = "the arm", strip_comments(arm)
+    for callee in EXEMPT_WAYS[name]:
+        if not calls(body, callee):
+            return [f"{name} is exempt on the grounds that {EXEMPT[name]} — and {caller} does not call {callee}"]
+        caller, body = callee, body_of(source, callee)
+        if not body:
+            return [f"{name} is exempt on the grounds that {EXEMPT[name]} — and runtime has no {callee}"]
+        # a condition has two selectors, and either could be handed on raw
+        bare = re.findall(r"self\s*\.\s*app\s*\.\s*([a-z_]+)\s*\(\s*&?sel\b", body)
+        if callee != "run_step" and bare:
+            return [f"{name}: {callee} passes a selector to `App::{bare[0]}` without desugaring it"]
+    if caller == "absent_now" and "desugar_localized_text" not in body:
+        return [
+            f"{name} is exempt on the grounds that {EXEMPT[name]} — and absent_now no longer "
+            "desugars: a condition with `localizedText:` matches nothing, so `notVisible` "
+            "holds because the question went unasked"
+        ]
+    return []
 
 
 PLAIN_INPUT_TARGETS = {
@@ -117,30 +139,15 @@ def main() -> int:
     problems: list[str] = []
     checked = 0
 
-    # Four arms are exempt because their selectors go through
-    # `check_selector_visible`, which desugars before it looks at
-    # anything. That sentence is the whole of their protection, so it is
-    # checked rather than trusted: delete the desugar there and this
-    # says so, instead of four arms quietly losing cover while the gate
-    # stays green.
     runtime = []
     for rel in _step_arms.files(ROOT):
         text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         runtime.append(without_test_items(strip_comments(text)))
     source = "\n".join(runtime)
-    probes = re.findall(r"async fn check_selector_visible.*?\n    \}", source, re.S)
-    if len(probes) != 1:
-        problems.append(
-            f"check_selector_visible is defined {len(probes)} time(s) under runtime, and four "
-            f"arms are exempt on the grounds that it desugars for them. Re-verify those exemptions."
-        )
-    elif "desugar_localized_text" not in probes[0]:
-        problems.append(
-            "check_selector_visible no longer desugars, and four arms are exempt "
-            "on the grounds that it does — a gate selector with `localizedText:` "
-            "now matches nothing, so `when.notVisible` fires because the question "
-            "went unasked."
-        )
+    # The exemption of an arm is the whole of its protection, so the way to
+    # what desugars for it is walked rather than trusted.
+    for name in sorted(set(EXEMPT) & set(all_arms)):
+        problems += exemption_problems(name, all_arms[name], source)
     for name in sorted(set(EXEMPT) - set(all_arms)):
         problems.append(f"{name} is exempt and has no arm: the exemption excuses nothing")
     for name, body in sorted(all_arms.items()):

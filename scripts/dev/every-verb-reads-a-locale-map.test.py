@@ -3,7 +3,8 @@
 
 Each case copies the gate and its arm reader into a throwaway tree whose
 runtime is split the way the flow runtime is: run_step routes, the family
-methods hold the arms, check_selector_visible lives in a step module.
+methods hold the arms, and what a condition goes through lives in modules
+of its own.
 """
 
 import os
@@ -51,13 +52,18 @@ TYPED_INPUT = ("    async fn input_text(&mut self, text: &str, into: Option<&Sel
                "    }\n")
 EXEMPT_ARMS = {
     "Repeat": "            Step::Repeat { selector } => self.run_repeat(selector).await,\n",
-    "RunFlowInline": "            Step::RunFlowInline { when } => self.gate(when).await,\n",
-    "RunFlowConditional": "            Step::RunFlowConditional { when } => self.gate(when).await,\n",
+    "RunFlowInline": "            Step::RunFlowInline { when } => self.evaluate_optional_condition(when).await,\n",
+    "RunFlowConditional": "            Step::RunFlowConditional { when } => self.evaluate_optional_condition(when).await,\n",
     "Optional": "            Step::Optional(inner) => Box::pin(self.run_step(inner, warnings)).await,\n",
 }
-PROBE = ("impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {\n"
-         "    async fn check_selector_visible(&mut self, selector: &Selector) -> bool {\n"
-         "        let s = self.desugar_localized_text(selector);\n        self.app.sees(&s).await\n    }\n}\n")
+CONDITION = ("    async fn run_repeat(&mut self, c: &FlowCondition) -> bool {\n        self.evaluate_condition(c).await\n    }\n"
+             "    async fn evaluate_optional_condition(&mut self, c: &FlowCondition) -> bool {\n"
+             "        self.evaluate_condition(c).await\n    }\n"
+             "    async fn evaluate_condition(&mut self, c: &FlowCondition) -> bool {\n"
+             "        !self.absent_now(c.visible).await && self.absent_now(c.not_visible).await\n    }\n")
+ABSENT_NOW = ("    pub(crate) async fn absent_now(&self, sel: &Selector) -> Result<bool, RunError> {\n"
+              "        let sel = self.with_session_locale(&self.desugar_localized_text(sel));\n"
+              "        absence::now(self.app, &sel).await\n    }\n")
 
 
 def method(name, arms, tail=""):
@@ -68,7 +74,8 @@ def impl(*ms):
     return "impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {\n" + "".join(ms) + "}\n"
 
 
-def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS, inputs=INPUTS, plain_input=PLAIN_INPUT, typed_input=TYPED_INPUT):
+def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS, inputs=INPUTS, plain_input=PLAIN_INPUT, typed_input=TYPED_INPUT,
+         condition=CONDITION, absent_now=ABSENT_NOW):
     check = [v for v in ("AssertVisible",) if visible]
     rest = ["TapOn"] + list(inputs) + list(exempt)
     variants = check + rest
@@ -88,7 +95,8 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS, inputs=INPUTS, plain_input=PLAI
         ),
         f"{SRC}/runtime/steps/input.rs": impl(plain_input),
         f"{SRC}/runtime/typed_into_mask.rs": impl(typed_input),
-        f"{SRC}/runtime/steps/tap.rs": PROBE,
+        f"{SRC}/runtime/steps/control.rs": impl(condition),
+        f"{SRC}/runtime/absent.rs": impl(absent_now),
     }
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
@@ -127,8 +135,23 @@ def main():
                tree(), 0, ["clean — 6 selector-taking arms"])
     ok &= case("an arm that hands the selector straight to the app is named",
                tree(visible=VISIBLE_BARE), 1, ["AssertVisible passes the selector to `App::assert_visible`"])
-    ok &= case("check_selector_visible is found in a step module",
-               tree(), 0, must_not_say=["check_selector_visible is"])
+    conditions = ("Repeat", "RunFlowInline", "RunFlowConditional")
+    ok &= case("a condition that no longer desugars takes the cover from every arm that rests on it",
+               tree(absent_now=ABSENT_NOW.replace("&self.desugar_localized_text(sel)", "sel")), 1,
+               [f"{name} is exempt on the grounds that its" for name in conditions] + ["absent_now no longer desugars"])
+    ok &= case("a condition's reader that is gone is named",
+               tree(absent_now=ABSENT_NOW.replace("absent_now", "absent_then")), 1, ["runtime has no absent_now"])
+    ok &= case("a condition that does not go to its reader is named",
+               tree(condition=CONDITION.replace("self.absent_now(", "nothing(")), 1,
+               ["evaluate_condition does not call absent_now"])
+    ok &= case("a condition that hands one selector on raw is named",
+               tree(condition=CONDITION.replace("!self.absent_now(c.visible)", "self.app.find(sel)")), 1,
+               ["evaluate_condition passes a selector to `App::find`"])
+    for name, way in (("Repeat", "self.run_repeat("), ("RunFlowInline", "self.evaluate_optional_condition("),
+                      ("RunFlowConditional", "self.evaluate_optional_condition("), ("Optional", "self.run_step(")):
+        arms = EXEMPT_ARMS | {name: EXEMPT_ARMS[name].replace(way, "nothing(")}
+        ok &= case(f"{name} leaving the way its exemption names is named",
+                   tree(exempt=arms), 1, [f"{name} is exempt on the grounds that", "and the arm does not call"])
     no_repeat = {k: v for k, v in EXEMPT_ARMS.items() if k != "Repeat"}
     ok &= case("an exempt variant with no arm is named",
                tree(exempt=no_repeat), 1, ["Repeat is exempt and has no arm"])

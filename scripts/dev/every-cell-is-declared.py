@@ -65,7 +65,7 @@ SLOT_HELPERS = {
     "StaysVisibleTarget": ("run_stays",),
     "SwipeOverTarget": ("swipe_ends",),
     "WaitVisibleTarget": ("wait_for_visible_with_ocr",),
-    "RunFlowGate": ("evaluate_optional_condition", "evaluate_condition", "check_selector_visible"),
+    "RunFlowGate": ("evaluate_optional_condition", "evaluate_condition", "absent_now", "look_once"),
 }
 
 # Helpers next to the action they serve, outside the runtime module.
