@@ -94,6 +94,12 @@ impl HttpRunnerClient {
         self.json_get("/accessibility", None).await
     }
 
+    /// `GET /windows` — the windows the Android runner's accessibility
+    /// connection lists, the ones whose root it cannot read included.
+    pub async fn windows(&self) -> Result<smix_runner_wire::Windows, RunnerTransportError> {
+        self.json_get("/windows", None).await
+    }
+
     /// `POST /set-orientation` — turn the device. `orientation` literal:
     /// "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight".
     ///

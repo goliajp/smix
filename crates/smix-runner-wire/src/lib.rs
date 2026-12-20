@@ -38,6 +38,7 @@
 //! - `POST /window-size` `{package?, widthDp, heightDp}` → `{ok, widthDp, heightDp, package}` (Android)
 //! - `POST /press-key-combo` `{key, ctrl?, shift?, alt?, meta?}` → `{ok, key, keyCode}` (Android)
 //! - `POST /window-bounds` `{package?}` → `{ok, package, left, top, right, bottom, displayWidth, displayHeight}` (Android)
+//! - `GET /windows` → [`Windows`] (Android)
 //! - `POST /foreground` `{bundleId}` → `{ok}`
 //! - `POST /hide-keyboard` → `{ok}`
 //! - `POST /back` → `{ok}`
@@ -70,12 +71,14 @@ mod schema;
 mod session;
 mod touch;
 pub mod typed;
+pub mod windows;
 pub use diagnostic::*;
 pub use popups::*;
 pub use read_outcome::{ReadOutcome, ReadValue};
 pub use schema::*;
 pub use session::*;
 pub use touch::*;
+pub use windows::{Window, Windows};
 
 // -------------------- Errors --------------------------------------------
 

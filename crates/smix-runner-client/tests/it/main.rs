@@ -13,6 +13,7 @@ mod a_tapped_field_is_named_to_the_runner;
 mod a_tree_that_says_where_it_came_from;
 mod a_turn_says_its_last_two_reads;
 mod a_wait_that_is_told_not_asked;
+mod a_window_list_is_read_as_listed;
 mod an_action_is_sent_once;
 mod an_ask_for_key_events_is_one_request_long;
 mod an_older_host_reads_the_new_bodies;
