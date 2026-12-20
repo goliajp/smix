@@ -116,8 +116,6 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         ..
     } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
-    // whose a miss of the runner's read is, when the read itself failed
-    let mut runner_cause = None;
     let mut app_looked = None;
     let mut app_before = None;
     let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
@@ -135,9 +133,7 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
                 Err(e) => (Err(e), None),
             };
             app_before = before_it;
-            let (app, unread, cause) = asked_of_the_runner(port, answer, &mut missed);
-            runner_cause = cause;
-            (app, unread)
+            asked_of_the_runner(port, answer, &mut missed)
         }
         None => (None, None),
     };
@@ -163,7 +159,7 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         if !args.json {
             print(&device, platform, &read, app.as_ref(), unread, false);
         }
-        return read_only_said(&id, &missed, runner_cause);
+        return read_only_said(&id, &missed);
     }
     // the text is the same listing; with --json the result stands in for it
     print(&device, platform, &read, app.as_ref(), unread, false);
@@ -180,19 +176,24 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     Ok(())
 }
 
-/// A read that failed names its own cause; without one, the setting and what
-/// an app reads of it disagree, and both were read off the device.
-fn read_only_said(
-    id: &str,
-    missed: &[Miss],
-    runner_cause: Option<Cause>,
-) -> Result<(), crate::CliError> {
+/// The listing fails when a row does: whose it is follows the rows, the
+/// cause the rows that differ share or else the first one's, and with
+/// none that differs the first read that failed. A setting and what an app
+/// reads of it that disagree were both read off the device.
+fn read_only_said(id: &str, missed: &[Miss]) -> Result<(), crate::CliError> {
     if missed.is_empty() {
         return Ok(());
     }
-    Err(crate::CliError::said(
-        runner_cause.unwrap_or(Cause::Device),
+    let cause = crate::settings_cmd::result::top(missed)
+        .map(|(cause, _)| cause)
+        .or_else(|| missed.iter().find_map(Miss::whose))
+        // a row that neither differs nor failed to be read is never made
+        // here: nothing was asked, so it would be smix's own state
+        .unwrap_or(Cause::Smix);
+    Err(crate::CliError::missed(
+        cause,
         format!("{id}: {}", miss::words(missed)),
+        missed,
     ))
 }
 
@@ -214,6 +215,7 @@ fn said(
         .before(&switches(before))
         .after(&now)
         .read_at(app.map(|_| ReadOnceAt::AccessibilityAppSide))
+        .misses(missed)
 }
 
 /// The switches and the text size as the JSON fields this command prints.
@@ -282,38 +284,92 @@ mod tests {
     use super::*;
     use smix_runner_wire::ReadValue;
 
-    #[test]
-    fn two_readings_of_the_device_that_disagree_are_the_device_s() {
-        assert!(read_only_said("U", &[], None).is_ok());
-        let difference = Miss::beside(Unverified::differs(
-            Cause::Device,
-            ReadValue::of(
-                serde_json::json!({"switch": "screen-reader", "setting": true, "app": false}),
-            ),
-            "screen reader is on and an app reads it off",
-        ));
-        let failed = Miss::read_failed(Cause::Host, "runner read failed");
-        for (rows, runner_cause, cause, words) in [
-            (
-                vec![difference.clone()],
-                None,
-                Cause::Device,
-                "U: screen reader is on and an app reads it off",
-            ),
-            (
-                vec![difference, failed],
-                Some(Cause::Host),
-                Cause::Host,
-                "U: screen reader is on and an app reads it off; runner read failed",
-            ),
-        ] {
-            let error = read_only_said("U", &rows, runner_cause).expect_err("the listing failed");
-            let crate::CliError::Failed { said, failure } = error else {
-                panic!("expected a named failure: {error:?}");
-            };
-            assert_eq!(failure.cause(), cause);
-            assert_eq!(said, words);
+    /// The failure of a listing whose rows are `rows`, as its command prints it.
+    fn read_only_failure(rows: &[Miss]) -> (Cause, String, serde_json::Value) {
+        let error = read_only_said("U", rows).expect_err("the listing failed");
+        let crate::CliError::Failed { said, failure } = error else {
+            panic!("expected a named failure: {error:?}");
+        };
+        let printed = crate::outcome::failure::Printed {
+            verb: Some("sim accessibility"),
+            device: None,
+            failure: &failure,
+        };
+        let json = serde_json::to_value(printed).expect("a failure serializes");
+        (failure.cause(), said, json)
+    }
+
+    fn disagreement() -> Miss {
+        app::AppDisagreement {
+            key: Key::ScreenReader,
+            setting: true,
+            app: false,
         }
+        .read_once()
+    }
+
+    /// Two readings of the device that disagree are the device's; a
+    /// runner that answered with an error is the transport's; both
+    /// together are the device's, each row keeping its own.
+    #[test]
+    fn a_listing_that_fails_says_whose_by_its_rows() {
+        assert!(read_only_said("U", &[]).is_ok());
+        let failed = || Miss::read_failed(Cause::Host, "runner read failed");
+
+        let (cause, said, json) = read_only_failure(&[disagreement()]);
+        assert_eq!(cause, Cause::Device);
+        let setting = said
+            .find("the system setting reads on")
+            .expect("the setting's value");
+        let app = said.find("an app is told off").expect("the app's value");
+        assert!(setting < app, "{said}");
+        assert_eq!(json["cause"], "device", "{json}");
+        assert_eq!(json["readOutcome"], "differs", "{json}");
+        let rows = json["misses"].as_array().expect("rows");
+        assert_eq!(rows.len(), 1, "{json}");
+        assert_eq!(rows[0]["readOutcome"], "differs", "{json}");
+        assert_eq!(rows[0]["cause"], "device", "{json}");
+
+        let (cause, _, json) = read_only_failure(&[failed()]);
+        assert_eq!(cause, Cause::Host);
+        assert!(json.get("readOutcome").is_none(), "{json}");
+        let rows = json["misses"].as_array().expect("rows");
+        assert_eq!(rows.len(), 1, "{json}");
+        assert_eq!(rows[0]["readOutcome"], "unread", "{json}");
+        assert_eq!(rows[0]["cause"], "host", "{json}");
+
+        let (cause, _, json) = read_only_failure(&[failed(), disagreement()]);
+        assert_eq!(cause, Cause::Device);
+        assert_eq!(json["cause"], "device", "{json}");
+        let causes: Vec<&serde_json::Value> = json["misses"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| &row["cause"])
+            .collect();
+        assert_eq!(causes, ["host", "device"], "{json}");
+    }
+
+    /// A runner answering 500 is a status nobody named: smix not
+    /// understanding its own runner, as the one translation says.
+    #[test]
+    fn a_runner_that_answered_with_an_error_fails_the_read_with_the_transport_s_cause() {
+        use smix_runner_client::RunnerTransportError as E;
+        let refused = || E::NonSuccessStatus {
+            endpoint: "/accessibility".into(),
+            status: 500,
+            body: "refused".into(),
+        };
+        let mut missed = Vec::new();
+        assert_eq!(
+            asked_of_the_runner(41987, Err(refused()), &mut missed),
+            (None, None)
+        );
+        let [row] = missed.as_slice() else {
+            panic!("one row: {missed:?}")
+        };
+        assert_eq!(row.whose(), Some(smix_driver::transport_cause(&refused())));
+        assert_eq!(row.whose(), Some(Cause::Smix));
     }
 
     fn read(platform: Platform, screen_reader: bool, reduce_motion: bool) -> BTreeMap<Key, Value> {
@@ -361,8 +417,17 @@ mod tests {
                 "bold text is on and an app reads it off",
             ))],
             vec![Miss::beside(Unverified::unread(""))],
+            vec![
+                Miss::read_failed(Cause::Host, "runner read failed"),
+                Miss::beside(Unverified::differs(
+                    Cause::Device,
+                    ReadValue::flag(false),
+                    "bold text is on and an app reads it off",
+                )),
+            ],
         ];
         let (mut built, mut as_asked) = (0, 0);
+        let mut seen = std::collections::BTreeMap::new();
         for device in devices() {
             for read in maps() {
                 for app in &apps {
@@ -370,13 +435,16 @@ mod tests {
                         let yes = missed.is_empty();
                         let at = format!("{device:?} {read:?} {app:?} {missed:?}");
                         let device = device.clone();
-                        held("sim accessibility", yes, &at, || {
+                        let first = held("sim accessibility", yes, &at, || {
                             said(device, &BTreeMap::new(), &read, app.clone(), missed)
                         });
                         let device = crate::outcome::held::devices().remove(0);
-                        held("sim accessibility", yes, &at, || {
+                        let second = held("sim accessibility", yes, &at, || {
                             said(device, &read, &BTreeMap::new(), app.clone(), missed)
                         });
+                        for outcome in [first, second] {
+                            *seen.entry(outcome).or_insert(0) += 1;
+                        }
                         built += 2;
                         as_asked += 2 * usize::from(yes);
                     }
@@ -386,6 +454,8 @@ mod tests {
         let read = 1 + 3 * (1 + keys.len());
         assert_eq!(built, 4 * read * apps.len() * misses.len() * 2);
         assert_eq!(as_asked, 4 * read * apps.len() * 2);
+        assert!(seen.contains_key(&Some("differs")), "{seen:?}");
+        assert!(seen.contains_key(&Some("matched")), "{seen:?}");
     }
 
     #[test]
@@ -396,9 +466,8 @@ mod tests {
             endpoint: "/accessibility".into(),
             message: format!("{} http://127.0.0.1:1", smix_runner_client::NEVER_ANSWERED),
         };
-        let (app, unread, cause) = asked_of_the_runner(41987, Err(never), &mut missed);
+        let (app, unread) = asked_of_the_runner(41987, Err(never), &mut missed);
         assert_eq!(app, None);
-        assert_eq!(cause, None);
         assert_eq!(
             unread.as_deref(),
             Some(
@@ -413,9 +482,10 @@ mod tests {
         };
         assert_eq!(
             asked_of_the_runner(41987, Err(refused), &mut missed),
-            (None, None, Some(smix_error::Cause::Smix))
+            (None, None)
         );
         assert_eq!(missed.len(), 1);
+        assert_eq!(missed[0].whose(), Some(smix_error::Cause::Smix));
         assert!(
             missed[0].why().contains("answered with an error"),
             "{missed:?}"
@@ -429,8 +499,9 @@ mod tests {
         // says of the same error
         assert_eq!(
             asked_of_the_runner(41987, Err(silent), &mut missed),
-            (None, None, Some(smix_error::Cause::Host))
+            (None, None)
         );
+        assert_eq!(missed[1].whose(), Some(smix_error::Cause::Host));
         assert_eq!(
             missed[1].why(),
             "the runner on port 41987 took the /accessibility request and did not answer \

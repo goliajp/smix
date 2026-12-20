@@ -177,4 +177,13 @@ mod tests {
             assert_eq!(after_shutdown("dev-1", Ok(s)), None, "{s:?}");
         }
     }
+
+    #[test]
+    fn a_device_still_listed_running_fails_the_shutdown() {
+        let verified = read_off(Ok(true), "U", false);
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_SHUTDOWN.done(None, verified),
+            "sim shutdown",
+        );
+    }
 }

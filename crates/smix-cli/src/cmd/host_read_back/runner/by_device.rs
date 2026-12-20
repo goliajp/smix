@@ -237,4 +237,17 @@ mod tests {
         assert!(after.is_none());
         assert_eq!(verified.read_outcome(), ReadOutcome::Unread);
     }
+
+    #[test]
+    fn a_process_still_running_after_the_stop_fails_the_down() {
+        let was = ended(RowKind::Runner, Ok(true));
+        let (_, verified) =
+            stopped_by_device("DEVICE-A", PORT, was, Ok(now(None, None, false)), |_| {
+                HealthRead::Refused
+            });
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::RUNNER_DOWN.done(None, verified),
+            "runner down",
+        );
+    }
 }

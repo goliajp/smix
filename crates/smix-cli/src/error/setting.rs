@@ -97,6 +97,7 @@ impl CliError {
             super::party(inner.whose()),
             said,
         )
+        .with_misses_of(inner)
     }
 
     /// A failure of `adb`'s in its own words.

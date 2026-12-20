@@ -368,7 +368,9 @@ mod tests {
                         );
                         let json = serde_json::to_value(&said).expect("a result serializes");
                         let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
-                        assert_eq!(object["ok"], true, "{at}");
+                        // a reading that differs fails the command
+                        let ok = object["readOutcome"] != "differs";
+                        assert_eq!(object["ok"], ok, "{at}");
                         assert_eq!(object["verb"], "sim permission", "{at}");
                         let state = match read {
                             Ok(Some(state)) => Some(state.as_str()),
@@ -400,5 +402,21 @@ mod tests {
         );
         // of the states a read gives, one is the one an action asks for
         assert_eq!(as_asked, Permission::ALL.len() * ACTIONS.len() * 2);
+    }
+
+    #[test]
+    fn a_permission_read_in_another_state_fails() {
+        let (_, verified) = verdict(
+            "camera",
+            "a.b",
+            "granted",
+            || unreachable!("a state was read"),
+            None,
+            Ok(Some("denied".into())),
+        );
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_PERMISSION.done(None, verified),
+            "sim permission",
+        );
     }
 }

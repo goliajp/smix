@@ -254,4 +254,12 @@ mod tests {
         assert!(!allowed);
         assert_eq!(verified.why(), None);
     }
+
+    #[test]
+    fn a_registration_the_registry_lacks_fails() {
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_REGISTER.done(None, no_row("phone")),
+            "sim register",
+        );
+    }
 }

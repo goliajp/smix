@@ -1147,6 +1147,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- `sim accessibility` with nothing to change: a disagreement between the
+  setting and what an app is told now fails with cause `device`, a runner
+  error with the transport's cause; both were `smix`.
 - **A fill fails when the field settles on other text.** In 26 a fill
   could succeed without its final text having been read. In 27, on both
   platforms, a fill fails when two reads in a row agree on other text.

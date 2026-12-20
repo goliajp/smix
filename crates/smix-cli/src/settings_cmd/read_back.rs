@@ -661,4 +661,19 @@ mod tests {
         assert_eq!(said["readOutcome"], "differs", "{said}");
         assert!(said.get("lastReads").is_none(), "{said}");
     }
+
+    #[test]
+    fn a_setting_that_stays_otherwise_fails_the_change() {
+        let (want, read) = (Value::Text("ja".into()), Value::Text("en".into()));
+        let keyboard = super::super::hardware_keyboard::KeyboardRead::default();
+        let look = Look {
+            read: Some(&read),
+            keyboard: &keyboard,
+        };
+        let miss = miss_of(Key::Language, &want, &look, Some(&look), Ended::Bound).expect("a miss");
+        let device = crate::outcome::held::devices().remove(0);
+        let after = std::collections::BTreeMap::from([(Key::Language, read.clone())]);
+        let result = super::super::result::changed(device, &after, &after, None, &[miss]);
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim settings");
+    }
 }

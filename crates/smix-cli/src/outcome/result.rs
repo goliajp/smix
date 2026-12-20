@@ -5,6 +5,7 @@ use super::changes::{Read, ReadInPart, Unread};
 use super::read_once::ReadOnce;
 pub(crate) use super::verified::Verified;
 use super::{ExitAsked, Fields};
+use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
 use smix_error::Cause;
@@ -58,15 +59,20 @@ pub(crate) struct Outcome {
     read_once: Option<ReadOnce>,
     /// The command's own text already says the change was not verified.
     noted: bool,
+    /// Each setting that did not read as asked, in the order asked.
+    misses: Vec<Miss>,
     /// The fields the command printed before it had a result, beside it.
     own: Object,
 }
 
 const READ_OUTCOME: &str = "readOutcome";
 const LAST_READS: &str = "lastReads";
+const READ: &str = "read";
+const ALLOWED_BY: &str = "allowedBy";
+const MISSES: &str = "misses";
 
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 12] = [
+const RESULT_FIELDS: [&str; 15] = [
     "ok",
     "cause",
     "device",
@@ -77,6 +83,9 @@ const RESULT_FIELDS: [&str; 12] = [
     "why",
     READ_OUTCOME,
     LAST_READS,
+    READ,
+    ALLOWED_BY,
+    MISSES,
     "lookedMs",
     "readOnce",
 ];
@@ -87,9 +96,15 @@ impl Serialize for Outcome {
             self.verified.read_outcome() == ReadOutcome::Matched,
             self.verified.why(),
         );
+        let fails = self.ok && self.verified.fails();
+        let cause = if fails {
+            self.verified.whose()
+        } else {
+            self.cause
+        };
         let mut result = to.serialize_map(None)?;
-        result.serialize_entry("ok", &self.ok)?;
-        if let Some(cause) = self.cause {
+        result.serialize_entry("ok", &(self.ok && !fails))?;
+        if let Some(cause) = cause {
             result.serialize_entry("cause", cause.as_str())?;
         }
         result.serialize_entry("device", &self.device)?;
@@ -101,6 +116,15 @@ impl Serialize for Outcome {
         result.serialize_entry(READ_OUTCOME, &self.verified.read_outcome())?;
         if let Some(reads) = self.verified.last_reads() {
             result.serialize_entry(LAST_READS, reads)?;
+        }
+        if let Some(read) = self.verified.read() {
+            result.serialize_entry(READ, read)?;
+        }
+        if let Some(switch) = self.verified.allowed_by() {
+            result.serialize_entry(ALLOWED_BY, switch)?;
+        }
+        if !self.misses.is_empty() {
+            result.serialize_entry(MISSES, &self.misses)?;
         }
         let kind = self.device.as_ref().map(|d| d.kind);
         if verified && super::read_once::says(self.read_once, kind) {
@@ -142,6 +166,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         looked: None,
         read_once: None,
         noted,
+        misses: Vec::new(),
         own: Object::new(),
     }
 }
@@ -264,6 +289,12 @@ impl Outcome {
         self
     }
 
+    /// The settings that did not read as asked, each as a row of its own.
+    pub(crate) fn misses(mut self, rows: &[Miss]) -> Self {
+        self.misses = rows.to_vec();
+        self
+    }
+
     /// The command's text already says the change was not verified, so the
     /// text mode adds no line of its own.
     pub(crate) fn noted(mut self) -> Self {
@@ -290,6 +321,13 @@ impl Outcome {
         }
     }
 
+    /// The line on stderr of a result that fails its command.
+    fn failure_line(&self) -> Option<String> {
+        // a command that noted it says its failure itself
+        let fails = self.ok && self.verified.fails() && !self.noted;
+        fails.then(|| format!("error: {}", self.verified.why().unwrap_or_default()))
+    }
+
     fn print_asking(self, asked: &ExitAsked, code_of: fn(&Verified) -> u8) {
         // checked without --json as well, where most runs are made
         printed_by_its_command(super::running(), self.verb);
@@ -297,7 +335,9 @@ impl Outcome {
             asked.record(code_of(&self.verified));
         }
         if !super::json() {
-            if let Some(line) = self.text_line() {
+            if let Some(line) = self.failure_line() {
+                eprintln!("{line}");
+            } else if let Some(line) = self.text_line() {
                 println!("{line}");
             }
             return;

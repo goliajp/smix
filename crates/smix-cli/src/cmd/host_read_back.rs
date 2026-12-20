@@ -320,4 +320,13 @@ mod tests {
         assert!(after.is_none());
         assert!(why(&verified).contains("EIO"));
     }
+
+    #[test]
+    fn a_capsule_not_recorded_after_its_start_fails_it() {
+        let (_, verified) = capsule(true, Ok(Some(22087)), Ok(None), |_| HealthRead::Answers);
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::CAPSULE_UP.done(None, verified),
+            "capsule up",
+        );
+    }
 }

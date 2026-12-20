@@ -136,10 +136,14 @@ pub(crate) async fn finish_emulator(
         let locked = crate::boot_unlock::still_locked(&e, why);
         return Err(not_said(acted_on, locked, unrecorded));
     }
-    if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
-        let why = own_call_failed(serial, SETTINGS, &e);
-        return Err(not_said(acted_on, CliError::said_of(&e, why), unrecorded));
-    }
+    let not_read_back =
+        match crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                let why = own_call_failed(serial, SETTINGS, &e);
+                return Err(not_said(acted_on, CliError::said_of(&e, why), unrecorded));
+            }
+        };
     let again = |why: String| {
         format!(
             "{serial} answered as booted and, read once more after smix's own calls \
@@ -166,7 +170,10 @@ pub(crate) async fn finish_emulator(
             if let Some(why) = avd_unread {
                 after.insert("avdUnread".into(), why.into());
             }
-            let result = changes::SIM_BOOT.done(acted_on, verified).after(&after);
+            let result = changes::SIM_BOOT
+                .done(acted_on, verified)
+                .after(&after)
+                .misses(&not_read_back);
             with_unrecorded(result, unrecorded).print();
             Ok(ExitCode::SUCCESS)
         }
@@ -205,13 +212,20 @@ pub(crate) async fn finish_simulator(
         let why = own_call_failed(udid, "its registered locale was not put in place", &e);
         return Err(not_said(acted_on, CliError::said_of(&e, why), None));
     }
-    if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, udid).await {
-        let why = own_call_failed(udid, SETTINGS, &e);
-        return Err(not_said(acted_on, CliError::said_of(&e, why), None));
-    }
+    let not_read_back =
+        match crate::settings_cmd::defaults::apply_at_boot(simctl, device, udid).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                let why = own_call_failed(udid, SETTINGS, &e);
+                return Err(not_said(acted_on, CliError::said_of(&e, why), None));
+            }
+        };
     let verified = crate::sim_read_back::simulator_booted(simctl, udid).await;
     println!("booted: {udid}");
-    changes::SIM_BOOT.done(acted_on, verified).print();
+    changes::SIM_BOOT
+        .done(acted_on, verified)
+        .misses(&not_read_back)
+        .print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -219,17 +233,34 @@ pub(crate) async fn finish_simulator(
 /// `error` is, and the command fails with the same sentence. An emulator
 /// process that was not recorded is in it too.
 fn not_said(device: Option<Device>, error: CliError, unrecorded: Option<&str>) -> CliError {
-    let why = error.to_string();
-    let result = changes::SIM_BOOT
-        .done(device, Verified::unread(why.clone()))
-        .failed(error.whose(), why);
-    with_unrecorded(result, unrecorded).noted().print();
+    with_unrecorded(not_said_result(device, &error), unrecorded)
+        .noted()
+        .print();
     error
+}
+
+/// The result of a boot that is not said: a default setting that reads
+/// otherwise fails it as that reading, with every row.
+fn not_said_result(device: Option<Device>, error: &CliError) -> Outcome {
+    let why = error.to_string();
+    let rows = error.misses();
+    if rows.is_empty() {
+        return changes::SIM_BOOT
+            .done(device, Verified::unread(why.clone()))
+            .failed(error.whose(), why);
+    }
+    let read = crate::settings_cmd::result::read_as_asked(&(), rows);
+    changes::SIM_BOOT
+        .done(device, read.reworded(|_| why))
+        .misses(rows)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Verified, changes, services_said, warn_unrecorded, with_unrecorded};
+    use super::{
+        CliError, Verified, changes, not_said_result, services_said, warn_unrecorded,
+        with_unrecorded,
+    };
     use smix_adb::{BootReading, Service};
 
     #[test]
@@ -277,5 +308,41 @@ mod tests {
         let json = serde_json::to_value(changes::SIM_BOOT.done(None, all)).expect("serializes");
         assert_eq!(json["verified"], true, "{json}");
         assert!(json["why"].is_null(), "{json}");
+    }
+
+    /// A boot whose default setting reads otherwise fails as that reading:
+    /// its cause, the value read and every row.
+    #[test]
+    fn a_boot_failed_by_a_default_that_reads_otherwise_says_what_was_read() {
+        use crate::settings_cmd::key::{Key, Value};
+        use crate::settings_cmd::miss::Miss;
+        use smix_driver::looked::Unverified;
+        use smix_error::Cause;
+        use smix_runner_wire::ReadValue;
+        let rows = [
+            Miss::of(
+                Key::Language,
+                &Value::Text("ja".into()),
+                Unverified::unread("no read"),
+            ),
+            Miss::of(
+                Key::Appearance,
+                &Value::Text("dark".into()),
+                Unverified::differs(Cause::Device, ReadValue::word("light"), "reads light"),
+            ),
+        ];
+        let inner = CliError::missed(Cause::Device, "U: no read; reads light", &rows);
+        let error = CliError::said_of(&inner, "U is not reported as booted");
+        let json = serde_json::to_value(not_said_result(None, &error)).expect("serializes");
+        assert_eq!(json["ok"], false, "{json}");
+        assert_eq!(json["cause"], "device", "{json}");
+        assert_eq!(json["readOutcome"], "differs", "{json}");
+        assert_eq!(json["read"], "light", "{json}");
+        assert_eq!(json["why"], "U is not reported as booted", "{json}");
+        assert_eq!(json["misses"].as_array().map(Vec::len), Some(2), "{json}");
+        let plain = CliError::said(Cause::Device, "it went away");
+        let json = serde_json::to_value(not_said_result(None, &plain)).expect("serializes");
+        assert_eq!(json["readOutcome"], "unread", "{json}");
+        assert!(json.get("misses").is_none(), "{json}");
     }
 }

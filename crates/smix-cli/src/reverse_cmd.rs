@@ -186,4 +186,13 @@ mod tests {
             "adb reverse --list could not be read: device offline"
         );
     }
+
+    #[test]
+    fn a_port_missing_from_the_list_fails_the_reverse() {
+        let verified = verdict(8081, Asked::Open { host_port: 8081 }, &Ok(Vec::new()));
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_REVERSE.done(None, verified),
+            "sim reverse",
+        );
+    }
 }

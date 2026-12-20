@@ -53,6 +53,39 @@ impl Verified {
         }
     }
 
+    /// Whether the result fails its command: a reading that differs and no
+    /// switch accepted.
+    pub(crate) fn fails(&self) -> bool {
+        match self {
+            Self::Matched(_) | Self::Unread(_) => false,
+            Self::Differs(differs) => differs.allowed_by().is_none(),
+        }
+    }
+
+    /// Whose failure a reading that differs is.
+    pub(crate) fn whose(&self) -> Option<Cause> {
+        match self {
+            Self::Matched(_) | Self::Unread(_) => None,
+            Self::Differs(differs) => Some(differs.whose()),
+        }
+    }
+
+    /// The value a reading that differs read, failing or accepted.
+    pub(crate) fn read(&self) -> Option<&ReadValue> {
+        match self {
+            Self::Matched(_) | Self::Unread(_) => None,
+            Self::Differs(differs) => Some(differs.read()),
+        }
+    }
+
+    /// The switch that accepted a reading that differs.
+    pub(crate) fn allowed_by(&self) -> Option<&'static str> {
+        match self {
+            Self::Matched(_) | Self::Unread(_) => None,
+            Self::Differs(differs) => differs.allowed_by(),
+        }
+    }
+
     pub(crate) fn last_reads(&self) -> Option<&[ReadValue; 2]> {
         match self {
             Self::Matched(_) | Self::Differs(_) => None,
@@ -116,6 +149,32 @@ mod tests {
         let differs = Verified::differs(Cause::Device, ReadValue::flag(true), "still on");
         assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
         assert_eq!(differs.why(), Some("still on"));
+    }
+
+    #[test]
+    fn only_a_difference_no_switch_accepted_fails() {
+        let read = ReadValue::flag(true);
+        let differs = Verified::differs(Cause::App, read.clone(), "x");
+        assert!(differs.fails());
+        assert_eq!(differs.whose(), Some(Cause::App));
+        assert_eq!(differs.read(), Some(&read));
+        assert_eq!(differs.allowed_by(), None);
+        let allowed = Verified::from(Unverified::differs_allowed_by(
+            "S=warn",
+            Cause::App,
+            read.clone(),
+            "x",
+        ));
+        assert!(!allowed.fails());
+        assert_eq!(allowed.read(), Some(&read));
+        assert_eq!(allowed.allowed_by(), Some("S=warn"));
+        for other in [Verified::read_in_a_test(), Verified::unread("x")] {
+            assert!(!other.fails());
+            assert_eq!(
+                (other.whose(), other.read(), other.allowed_by()),
+                (None, None, None)
+            );
+        }
     }
 
     #[test]

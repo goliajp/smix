@@ -47,7 +47,7 @@ fn unread_and_differs_print_their_own_outcomes() {
     let cases = [
         (
             differs,
-            r#"{"ok":true,"device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp","readOutcome":"differs"}"#,
+            r#"{"ok":false,"cause":"device","device":null,"verb":"window-size","before":{"widthDp":400},"after":{"read":"runner-set-value","widthDp":800},"verified":false,"why":"reads back at 800x600 dp","readOutcome":"differs","read":{"widthDp":400}}"#,
         ),
         (
             Verified::unread(why),
@@ -210,4 +210,75 @@ fn only_a_reading_still_changing_prints_its_last_two_reads() {
         let said = lock(without);
         assert!(said.get("lastReads").is_none(), "{said}");
     }
+}
+
+/// A reading that differs fails its command and prints the value it read,
+/// as a value, beside the sentence; a reading as asked and one not read
+/// have no such key.
+#[test]
+fn a_reading_that_differs_fails_and_prints_its_value() {
+    use smix_runner_wire::ReadValue;
+
+    let said = |verified| {
+        serde_json::to_value(changes::SIM_SHUTDOWN.done(None, verified)).expect("a result")
+    };
+    let differs = said(Verified::differs(
+        Cause::Device,
+        ReadValue::flag(true),
+        "simctl still lists U as running",
+    ));
+    assert_eq!(differs["read"], true, "{differs}");
+    assert_eq!(
+        differs["why"], "simctl still lists U as running",
+        "{differs}"
+    );
+    for key in ["ok", "cause", "readOutcome", "verb", "read"] {
+        assert!(differs.get(key).is_some(), "{key}: {differs}");
+    }
+    assert_eq!(differs["ok"], false, "{differs}");
+    assert_eq!(differs["cause"], "device", "{differs}");
+    assert_eq!(differs["readOutcome"], "differs", "{differs}");
+    assert_eq!(differs["verb"], "sim shutdown", "{differs}");
+    let without: Vec<serde_json::Value> = [Verified::read_in_a_test(), Verified::unread("x")]
+        .into_iter()
+        .map(said)
+        .filter(|got| got.get("read").is_some())
+        .collect();
+    assert!(without.is_empty(), "{without:?}");
+}
+
+/// A reading that differs and a switch accepted keeps `ok`, names the
+/// switch and still prints the value.
+#[test]
+fn a_reading_a_switch_accepted_keeps_ok_and_names_the_switch() {
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadValue;
+
+    let allowed = Unverified::differs_allowed_by(
+        "SMIX_TAP_HIT_MISMATCH=warn",
+        Cause::App,
+        ReadValue::flag(false),
+        "the touch landed elsewhere",
+    );
+    let said = printed(&changes::TAP.done(None, allowed.into()));
+    assert!(
+        said.ends_with(
+            r#""verified":false,"why":"the touch landed elsewhere","readOutcome":"differs","read":false,"allowedBy":"SMIX_TAP_HIT_MISMATCH=warn"}"#
+        ),
+        "{said}"
+    );
+    assert!(said.starts_with(r#"{"ok":true,"device""#), "{said}");
+}
+
+/// The text of a result that fails is an error line; one a command has
+/// noted, or one that only was not read, is not.
+#[test]
+fn a_result_that_fails_says_so_in_an_error_line() {
+    use smix_runner_wire::ReadValue;
+
+    let differs = || Verified::differs(Cause::Device, ReadValue::flag(true), "x");
+    let text = |read| changes::WINDOW_SIZE.done(None, read);
+    assert_eq!(text(differs()).failure_line().as_deref(), Some("error: x"));
+    assert_eq!(text(differs()).noted().failure_line(), None);
+    assert_eq!(text(Verified::unread("x")).failure_line(), None);
 }

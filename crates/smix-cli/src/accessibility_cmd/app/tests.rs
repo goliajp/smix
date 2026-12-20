@@ -73,3 +73,24 @@ fn sim_accessibility_reads_the_same_other_value_at_its_last_two_looks() {
     assert_eq!(said["readOutcome"], "differs", "{said}");
     assert!(said.get("lastReads").is_none(), "{said}");
 }
+
+#[test]
+fn a_listing_whose_app_reads_otherwise_fails_with_what_it_read() {
+    let row = AppDisagreement {
+        key: Key::ScreenReader,
+        setting: true,
+        app: false,
+    }
+    .read_once();
+    let error = super::super::read_only_said("U", &[row]).expect_err("the listing fails");
+    let crate::CliError::Failed { failure, .. } = error else {
+        panic!("a named failure: {error:?}");
+    };
+    let printed = crate::outcome::failure::Printed {
+        verb: Some("sim accessibility"),
+        device: None,
+        failure: &failure,
+    };
+    let json = serde_json::to_value(printed).expect("a failure serializes");
+    crate::outcome::held::fails_on_what_it_read(&json, "sim accessibility");
+}

@@ -542,4 +542,13 @@ mod tests {
             "{never:?}"
         );
     }
+
+    #[test]
+    fn the_system_in_front_fails_the_launch() {
+        let not = system_in_front("System UI holds the focus".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_LAUNCH.done(None, not.into()),
+            "sim launch",
+        );
+    }
 }

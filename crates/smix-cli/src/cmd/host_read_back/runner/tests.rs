@@ -191,3 +191,12 @@ fn every_stop_ends_in_a_result_whatever_the_ledger_and_the_port_said() {
     assert_eq!(built, 4 * 2 * 3 * 3 * 2 * 5);
     assert!(as_asked > 0, "no stop was read as asked");
 }
+
+#[test]
+fn a_runner_the_ledger_does_not_record_fails_the_up() {
+    let (_, verified) = serving(22087, Ok(None), |_| true);
+    crate::outcome::held::result_fails_on_what_it_read(
+        crate::outcome::changes::RUNNER_UP.done(None, verified),
+        "runner up",
+    );
+}

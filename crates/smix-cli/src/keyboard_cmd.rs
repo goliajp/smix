@@ -207,7 +207,8 @@ mod tests {
         let held = |result: Outcome, yes: bool, at: &str| {
             let json = serde_json::to_value(&result).expect("a result serializes");
             let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
-            assert_eq!(object["ok"], true, "{at}");
+            // a reading that differs fails the command
+            assert_eq!(object["ok"], object["readOutcome"] != "differs", "{at}");
             assert_eq!(object["verb"], "sim keyboard", "{at}");
             assert_eq!(object["verified"], yes, "{at}");
             match object["why"].as_str() {
@@ -264,6 +265,15 @@ mod tests {
         assert!(
             why.starts_with("full keyboard access could not be read after it was written: "),
             "{why}"
+        );
+    }
+
+    #[test]
+    fn full_access_read_otherwise_fails_the_write() {
+        let (_, verified) = written(true, Ok(false));
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_KEYBOARD.read(None, verified),
+            "sim keyboard",
         );
     }
 }

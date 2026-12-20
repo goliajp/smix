@@ -140,3 +140,14 @@ fn a_turn_says_which_reader_its_result_stands_on() {
         serde_json::json!({ "orientation": "portrait", "read": "devicectl-display" })
     );
 }
+
+#[test]
+fn a_device_turned_otherwise_fails_the_turn() {
+    let not = turned_otherwise("portrait".into(), "reads portrait".into());
+    let result = crate::outcome::changes::SIM_ORIENTATION.done(
+        None,
+        not.into(),
+        crate::outcome::read_from::ReadFrom::RunnerSetValue,
+    );
+    crate::outcome::held::result_fails_on_what_it_read(result, "sim orientation");
+}

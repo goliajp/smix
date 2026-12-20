@@ -131,10 +131,10 @@ fn a_turn_the_runner_refused_with_a_read_is_a_read_that_did_not_match() {
     read_back(&said, Err("the runner read the device back as portrait"));
     assert_eq!(said["readOutcome"], "differs", "{said}");
     assert_eq!(said["after"]["orientation"], "portrait", "{said}");
-    // a result that passed prints no cause, as when `/coordinate-space`
-    // reads the orientation otherwise
-    assert!(said.get("cause").is_none(), "{said}");
-    assert_eq!(said["ok"], true, "{said}");
+    // the device is the one that answered otherwise, as when
+    // `/coordinate-space` reads the orientation otherwise
+    assert_eq!(said["cause"], "device", "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     let asked = asked.methods();
     assert_eq!(
         looks_after(&asked, "POST /set-orientation", "GET /coordinate-space"),

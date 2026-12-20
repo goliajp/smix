@@ -171,7 +171,7 @@ const OTHER: &str = "com.example.other";
 #[test]
 fn an_app_in_front_at_two_looks_in_a_row_and_then_not_is_not_verified() {
     let said = in_front_and_then_not(2);
-    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["after"]["front"], OTHER, "{said}");
 }
@@ -180,7 +180,7 @@ fn an_app_in_front_at_two_looks_in_a_row_and_then_not_is_not_verified() {
 fn an_app_in_front_once_after_its_notification_was_touched_is_not_verified() {
     let other = OTHER;
     let said = in_front_and_then_not(1);
-    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(
         said["why"],

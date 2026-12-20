@@ -7,7 +7,7 @@
 //! later. One read cannot tell "still leaving" from "stayed".
 
 use super::a_scope_is_taken_in_turn::machine;
-use super::an_act_is_read_back::{ok, result_of};
+use super::an_act_is_read_back::{failed_result_of, ok, result_of};
 use super::plain_runner::{Answer, runner};
 
 fn tree(children: serde_json::Value) -> Answer {
@@ -94,7 +94,7 @@ fn a_keyboard_that_never_leaves_reads_the_same_at_its_last_two_looks() {
     let m = machine("keyboard-staying");
     let (port, asked) = runner(&[("/tree", with_keyboard())], ok());
     let began = std::time::Instant::now();
-    let said = result_of(&m, &["hide-keyboard", "--platform", "ios"], port);
+    let said = failed_result_of(&m, &["hide-keyboard", "--platform", "ios"], port);
     let took = began.elapsed();
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(

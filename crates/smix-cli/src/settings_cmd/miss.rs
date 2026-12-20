@@ -1,20 +1,34 @@
 //! A setting that did not read back as asked.
 
+use serde::Serialize;
 use smix_driver::looked::Unverified;
 use smix_error::Cause;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 
 use super::key::{Key, Value};
 
 /// One miss, with the setting and value asked for when it belongs to one.
 #[derive(Debug, Clone)]
 pub(crate) struct Miss {
-    #[expect(dead_code, reason = "kept for the structured misses result")]
     setting: Option<Key>,
-    #[expect(dead_code, reason = "kept for the structured misses result")]
     asked: Option<Value>,
     not: Unverified,
-    #[expect(dead_code, reason = "kept for the structured misses result")]
     read_failed: Option<Cause>,
+}
+
+/// A miss as a result prints it. The keys keep the order they are
+/// declared in, which a map built from them would not.
+#[derive(Serialize)]
+pub(crate) struct Row<'a> {
+    setting: Option<&'static str>,
+    asked: Option<serde_json::Value>,
+    read: Option<&'a ReadValue>,
+    #[serde(rename = "readOutcome")]
+    read_outcome: ReadOutcome,
+    cause: Option<&'static str>,
+    why: &'a str,
+    #[serde(rename = "lastReads", skip_serializing_if = "Option::is_none")]
+    last_reads: Option<&'a [ReadValue; 2]>,
 }
 
 impl Miss {
@@ -52,6 +66,30 @@ impl Miss {
     pub(crate) fn why(&self) -> &str {
         self.not.why()
     }
+
+    /// Whose the miss is: a reading's that differs, or a read's that
+    /// failed in transport.
+    pub(crate) fn whose(&self) -> Option<Cause> {
+        self.not.whose().or(self.read_failed)
+    }
+
+    pub(crate) fn row(&self) -> Row<'_> {
+        Row {
+            setting: self.setting.map(Key::name),
+            asked: self.asked.as_ref().map(Value::json),
+            read: self.not.read(),
+            read_outcome: self.not.read_outcome(),
+            cause: self.whose().map(Cause::as_str),
+            why: self.not.why(),
+            last_reads: self.not.last_reads(),
+        }
+    }
+}
+
+impl Serialize for Miss {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.row().serialize(to)
+    }
 }
 
 pub(crate) fn words(missed: &[Miss]) -> String {
@@ -61,7 +99,6 @@ pub(crate) fn words(missed: &[Miss]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smix_runner_wire::{ReadOutcome, ReadValue};
 
     #[test]
     fn each_kind_of_miss_keeps_its_own_reason() {

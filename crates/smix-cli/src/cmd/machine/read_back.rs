@@ -220,4 +220,14 @@ mod tests {
                 && verified.why().is_some_and(|why| why.contains("UDID-1"))
         );
     }
+
+    #[test]
+    fn things_still_left_after_a_cleanup_fail_it() {
+        let left = crate::outcome::fields!({ "ledgers": 2 });
+        let (_, verified) = nothing_left(Ok(left), |_| 2);
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::CLEANUP.done(None, verified),
+            "cleanup",
+        );
+    }
 }

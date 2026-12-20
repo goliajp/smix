@@ -95,3 +95,15 @@ pub(in crate::lease_cmd) fn migrated(
         .with(&opt_ins)
         .print();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moved_ledger_not_found_again_fails_the_migration() {
+        let (_, verified) = arrived(&["U".to_owned()], &[], |_| Ok(false), |_| Ok(true));
+        let result = changes::LEASE_MIGRATE.done(None, verified);
+        crate::outcome::held::result_fails_on_what_it_read(result, "lease migrate");
+    }
+}

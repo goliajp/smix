@@ -122,7 +122,7 @@ fn a_popup_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
     let began = Instant::now();
     let said = result_of(&m, &args, port);
     let took = began.elapsed();
-    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     let why = said["why"].as_str().expect("a reason");
     assert!(

@@ -8,13 +8,11 @@
 //! tell the two apart.
 
 use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
-use super::a_json_answer_is_one_object::object;
 #[cfg(debug_assertions)]
 use super::a_keyboard_set_on_is_read_until_the_device_reports_it::switched_on;
 use super::a_read_back_looks_until_the_bound::{changing_after, count, took_the_bound};
-use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::an_act_is_read_back::{json, ok};
+use super::an_act_is_read_back::{ended_as_read, json, ok};
 use super::every_command_answers_in_json::EMULATOR;
 use super::host_state_is_read_back::a_process_that_has_ended;
 use super::plain_runner::runner;
@@ -75,15 +73,7 @@ pub(super) fn changed_with(host: &Host, args: &[&str], env: &[(&str, &str)]) -> 
         .expect("smix runs");
     let took = began.elapsed();
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}",
-        text(&out)
-    );
-    let said = object(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    (said, took)
+    (ended_as_read(&out, &what, ""), took)
 }
 
 const TEXT_SIZE: [&str; 5] = ["sim", "settings", "--device", EMULATOR, "text-size=1.3"];

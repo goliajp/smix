@@ -196,7 +196,12 @@ fn avd_is_gone(name: &str) -> crate::outcome::Verified {
     let Some(home) = crate::register_emulator::avd_home() else {
         return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());
     };
-    let ini = home.join(format!("{name}.ini"));
+    gone_at(&home.join(format!("{name}.ini")))
+}
+
+/// Whether `ini`, an AVD's own file, is gone.
+fn gone_at(ini: &std::path::Path) -> crate::outcome::Verified {
+    use crate::outcome::Verified;
     let there = ini.exists();
     if there {
         Verified::differs(
@@ -398,5 +403,17 @@ mod tests {
             target(dir.path(), "U-1").unwrap(),
             Target::Ios("U-1".into())
         );
+    }
+
+    #[test]
+    fn an_avd_file_still_there_fails_the_delete() {
+        use crate::outcome::{changes, held::result_fails_on_what_it_read};
+        let there = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        result_fails_on_what_it_read(
+            changes::SIM_DELETE.done(None, gone_at(&there)),
+            "sim delete",
+        );
+        let gone = there.with_file_name("no-such-avd.ini");
+        assert_eq!(gone_at(&gone), crate::outcome::Verified::read_in_a_test());
     }
 }

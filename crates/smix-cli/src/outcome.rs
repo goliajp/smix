@@ -68,10 +68,12 @@ impl ExitAsked {
 
 static EXIT_ASKED: ExitAsked = ExitAsked::new();
 
-/// The exit code a result that says `ok` gives its command.
+/// The exit code a result that says `ok` gives its command: 1 for a
+/// reading that differs and no switch accepted.
 pub(crate) fn exit_code(verified: &Verified) -> u8 {
     match verified.read_outcome() {
-        ReadOutcome::Matched | ReadOutcome::Unread | ReadOutcome::Differs => 0,
+        ReadOutcome::Matched | ReadOutcome::Unread => 0,
+        ReadOutcome::Differs => u8::from(verified.fails()),
     }
 }
 
@@ -322,13 +324,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_read_outcome_still_asks_for_exit_zero() {
+    fn only_a_difference_no_switch_accepted_asks_for_exit_one() {
+        use smix_driver::looked::Unverified;
         use smix_runner_wire::ReadValue;
 
-        assert_eq!(exit_code(&Verified::read_in_a_test()), 0);
-        assert_eq!(exit_code(&Verified::unread("x")), 0);
         let differs = Verified::differs(Cause::Device, ReadValue::flag(true), "x");
-        assert_eq!(exit_code(&differs), 0);
+        assert_eq!(exit_code(&differs), 1);
+        let allowed =
+            Unverified::differs_allowed_by("S=warn", Cause::App, ReadValue::flag(false), "x");
+        assert_eq!(exit_code(&allowed.into()), 0);
+        assert_eq!(exit_code(&Verified::unread("x")), 0);
+        assert_eq!(exit_code(&Verified::read_in_a_test()), 0);
     }
 
     #[test]
@@ -449,6 +455,9 @@ mod tests {
         }
         assert!(none > 0 && part > 0 && silent > 0, "{none} {part} {silent}");
         assert_eq!(none + part + silent, changes::ALL.len());
+        // a command added or taken away changes this count; the integration
+        // test every_changing_command_reads_back_or_says_why_not holds its read back
+        assert_eq!((none, part, silent), (17, 4, 52));
     }
 
     #[test]

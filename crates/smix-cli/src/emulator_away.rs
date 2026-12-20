@@ -404,4 +404,13 @@ mod tests {
         assert!(!is_the_recorded(77, &recorded, probe(true, false)));
         assert!(!is_the_recorded(77, &recorded, probe(false, false)));
     }
+
+    #[test]
+    fn a_process_still_running_after_the_end_fails_it() {
+        let verified = gone(4100, "emulator-5554", Ok(true), Ok::<bool, String>(false));
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_SHUTDOWN.done(None, verified),
+            "sim shutdown",
+        );
+    }
 }

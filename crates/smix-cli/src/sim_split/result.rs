@@ -94,6 +94,7 @@ mod tests {
             Verified::unread(String::new()),
         ];
         let (mut built, mut as_asked) = (0, 0);
+        let mut seen = std::collections::BTreeMap::new();
         for device in devices() {
             for before in screens() {
                 for after in screens().into_iter().map(Some).chain([None]) {
@@ -110,7 +111,8 @@ mod tests {
                             verified: verified.clone(),
                         };
                         let device = device.clone();
-                        held("sim split", yes, &at, || said.result(device));
+                        let outcome = held("sim split", yes, &at, || said.result(device));
+                        *seen.entry(outcome).or_insert(0) += 1;
                         built += 1;
                         as_asked += usize::from(yes);
                     }
@@ -120,6 +122,8 @@ mod tests {
         assert_eq!(screens().len(), 8);
         assert_eq!(built, 4 * 8 * 9 * 3);
         assert_eq!(as_asked, 4 * 8 * 9);
+        assert!(seen.contains_key(&Some("differs")), "{seen:?}");
+        assert!(seen.contains_key(&Some("matched")), "{seen:?}");
     }
 
     #[test]
@@ -136,7 +140,8 @@ mod tests {
         assert_eq!(
             got,
             serde_json::json!({
-                "ok": true,
+                "ok": false,
+                "cause": "device",
                 "device": { "id": "emulator-5998", "kind": "emulator" },
                 "verb": "sim split",
                 "before": { "split": false },
@@ -144,6 +149,7 @@ mod tests {
                 "verified": false,
                 "why": "emulator-5998 did not split",
                 "readOutcome": "differs",
+                "read": { "split": false },
             })
         );
     }

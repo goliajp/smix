@@ -547,7 +547,7 @@ mod tests {
         let got = said(Locked::ReadUnlocked(
             "U reads as not locked 5 s after its lock button".into(),
         ));
-        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["ok"], false, "{got}");
         assert_eq!(got["verified"], false, "{got}");
         assert_eq!(
             got["why"],
@@ -722,5 +722,14 @@ mod tests {
         );
         let once = wake_read(dozing, None).split().unwrap_err();
         assert_eq!((once.whose(), once.last_reads()), (None, None), "{once:?}");
+    }
+
+    #[test]
+    fn a_simulator_read_unlocked_fails_the_lock() {
+        let not = read_unlocked("the simulator reads unlocked".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_LOCK.done(None, not.into()),
+            "sim lock",
+        );
     }
 }

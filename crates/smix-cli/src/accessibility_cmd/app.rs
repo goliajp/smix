@@ -15,26 +15,21 @@ use smix_runner_wire::ReadValue;
 /// What an app reads, as the runner recorded on `port` answered. A runner
 /// that did not answer leaves the command its own outcome: the second
 /// value is the sentence for what was not read. One that answered with an
-/// error, or took the request and never answered, is a miss, and the third
-/// value is whose it is.
+/// error, or took the request and never answered, is a miss whose read
+/// failed, with the transport's cause.
 pub(super) fn asked_of_the_runner(
     port: u16,
     answer: Result<serde_json::Value, smix_runner_client::RunnerTransportError>,
     missed: &mut Vec<Miss>,
-) -> (
-    Option<serde_json::Value>,
-    Option<String>,
-    Option<smix_error::Cause>,
-) {
+) -> (Option<serde_json::Value>, Option<String>) {
     match answer {
-        Ok(app) => (Some(app), None, None),
+        Ok(app) => (Some(app), None),
         Err(e) if smix_driver::no_runner_answered(&e) => (
             None,
             Some(smix_runner_client::recorded_and_unanswered(
                 port,
                 "what an app reads",
             )),
-            None,
         ),
         Err(e) => {
             let cause = smix_driver::transport_cause(&e);
@@ -49,7 +44,7 @@ pub(super) fn asked_of_the_runner(
                 ),
             };
             missed.push(Miss::read_failed(cause, words));
-            (None, None, Some(cause))
+            (None, None)
         }
     }
 }
@@ -72,12 +67,18 @@ impl AppDisagreement {
 }
 
 impl AppDisagreement {
-    /// The disagreement in a listing, which looks once.
+    /// The disagreement in a listing, which looks once: both values, and
+    /// which is which.
     pub(super) fn read_once(&self) -> Miss {
         Miss::beside(Unverified::differs(
             Cause::Device,
             self.value(self.app),
-            self.words(),
+            format!(
+                "{}: the system setting reads {}; an app is told {}",
+                words(self.key),
+                on(self.setting),
+                on(self.app)
+            ),
         ))
     }
 

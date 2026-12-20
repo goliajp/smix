@@ -3,6 +3,7 @@
 
 use super::Fields;
 use super::result::Device;
+use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::SerializeMap;
 use smix_error::{Cause, FailureCode};
@@ -34,10 +35,12 @@ pub(crate) struct Failure {
     after: Option<Object>,
     /// The command's own fields, beside the failure's.
     own: Object,
+    /// The settings that did not read as asked, when the failure is theirs.
+    misses: Vec<Miss>,
 }
 
 /// The names a failure's own fields have.
-const FAILURE_FIELDS: [&str; 13] = [
+const FAILURE_FIELDS: [&str; 14] = [
     "ok",
     "device",
     "verb",
@@ -51,6 +54,7 @@ const FAILURE_FIELDS: [&str; 13] = [
     "visibleElements",
     "suggestions",
     "after",
+    "misses",
 ];
 
 impl Failure {
@@ -65,6 +69,7 @@ impl Failure {
             suggestions: Vec::new(),
             after: None,
             own: Object::new(),
+            misses: Vec::new(),
         }
     }
 
@@ -111,6 +116,17 @@ impl Failure {
         super::put(&printed, !super::STREAMED.load(Ordering::Relaxed));
     }
 
+    /// The settings whose reading the failure is: printed as rows, with
+    /// the value the first that differs read.
+    pub(crate) fn misses(mut self, rows: &[Miss]) -> Self {
+        self.misses = rows.to_vec();
+        self
+    }
+
+    pub(crate) fn missed(&self) -> &[Miss] {
+        &self.misses
+    }
+
     /// The state read after the failure.
     pub(crate) fn after(mut self, read: Option<Object>) -> Self {
         self.after = read;
@@ -135,6 +151,7 @@ impl From<ExpectationFailure> for Failure {
             suggestions: e.suggestions,
             after: None,
             own: Object::new(),
+            misses: Vec::new(),
         }
     }
 }
@@ -148,11 +165,11 @@ pub(crate) fn say(cause: Cause, why: &str) {
 }
 
 /// A failure as its command prints it.
-pub(super) struct Printed<'a> {
+pub(crate) struct Printed<'a> {
     /// `None` for a line whose words reached no command.
-    pub(super) verb: Option<&'a str>,
-    pub(super) device: Option<Device>,
-    pub(super) failure: &'a Failure,
+    pub(crate) verb: Option<&'a str>,
+    pub(crate) device: Option<Device>,
+    pub(crate) failure: &'a Failure,
 }
 
 impl Fields for Printed<'_> {}
@@ -177,6 +194,14 @@ impl Serialize for Printed<'_> {
         said.serialize_entry("suggestions", &f.suggestions)?;
         if let Some(after) = &f.after {
             said.serialize_entry("after", after)?;
+        }
+        if !f.misses.is_empty() {
+            let top = crate::settings_cmd::result::read_as_asked(&(), &f.misses);
+            if let Some(read) = top.read() {
+                said.serialize_entry("readOutcome", &top.read_outcome())?;
+                said.serialize_entry("read", read)?;
+            }
+            said.serialize_entry("misses", &f.misses)?;
         }
         for (name, value) in &f.own {
             said.serialize_entry(name, value)?;

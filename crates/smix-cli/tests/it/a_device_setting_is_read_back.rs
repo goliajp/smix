@@ -1,5 +1,6 @@
 //! A command that sets something on a device reads it afterwards, and a
-//! read that disagrees or fails is said by a command that still exits 0.
+//! read that disagrees fails the command with what it read, and a read that
+//! fails is said by a command that still exits 0.
 //!
 //! `sim lock` on an emulator exited 1 when the keyguard had not come up in
 //! five seconds, `sim wake` when the screen had not lit in two, and
@@ -10,6 +11,7 @@
 
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::an_act_is_read_back::{ended_as_read, without_failure_keys};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::path::Path;
 
@@ -67,16 +69,10 @@ pub(super) fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::
         .expect("smix runs");
     let asked = std::fs::read_to_string(bin.path().join("adb.log")).unwrap_or_default();
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{asked}",
-        text(&out)
-    );
-    let said = object(&out, &what);
-    let keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
+    let said = ended_as_read(&out, &what, &format!("\nadb was asked:\n{asked}"));
+    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
+    without_failure_keys(&mut keys, &said);
     assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
     assert_eq!(said["verb"], format!("sim {}", args[0]), "`{what}`: {said}");
     std::fs::remove_dir_all(&m).unwrap();
     (said, asked)
@@ -93,7 +89,7 @@ pub(super) fn why(said: &serde_json::Value) -> &str {
 }
 
 #[test]
-fn a_screen_that_did_not_come_on_is_said_by_a_wake_that_exits_0() {
+fn a_screen_that_did_not_come_on_fails_the_wake() {
     let args = ["wake", "--device", EMULATOR];
     let (said, asked) = result_with(
         "wake-asleep",
@@ -138,7 +134,7 @@ fn a_screen_that_did_not_come_on_is_said_by_a_wake_that_exits_0() {
 }
 
 #[test]
-fn a_screen_still_on_is_said_by_a_lock_that_exits_0() {
+fn a_screen_still_on_fails_the_lock() {
     let args = ["lock", "--device", EMULATOR];
     let (said, asked) = result_with(
         "lock-awake",
@@ -234,7 +230,7 @@ fn a_reverse_port_is_read_from_the_device_s_list() {
 }
 
 #[test]
-fn a_navigation_that_did_not_switch_is_said_by_a_command_that_exits_0() {
+fn a_navigation_that_did_not_switch_fails_the_command() {
     let gesture = "*navigation_mode*) echo 2;;";
     let (said, asked) = result_with(
         "navigation-already",

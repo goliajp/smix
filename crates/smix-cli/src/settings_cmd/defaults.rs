@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use smix_simctl::SimctlClient;
 
 use super::key::{self, Key, Platform, Value};
+use super::miss::Miss;
 use crate::CliError;
 use smix_error::Cause;
 
@@ -128,12 +129,14 @@ fn for_boot(device: &str, platform: Platform) -> Result<Vec<(Key, Value)>, CliEr
 }
 
 /// After a boot: apply this machine's defaults and say so, or say what the
-/// device came up with when there are none.
+/// device came up with when there are none. Gives back the defaults that
+/// were not read back, for the boot's result; one that reads otherwise
+/// fails the boot.
 pub(crate) async fn apply_at_boot(
     simctl: &SimctlClient,
     device: &str,
     id: &str,
-) -> Result<(), crate::CliError> {
+) -> Result<Vec<Miss>, crate::CliError> {
     let platform = super::platform_of(device)?;
     let asked = for_boot(device, platform)?;
     if asked.is_empty() {
@@ -145,7 +148,7 @@ pub(crate) async fn apply_at_boot(
             show(Key::Language),
             show(Key::Region)
         );
-        return Ok(());
+        return Ok(Vec::new());
     }
     let missed = super::apply(simctl, platform, id, &asked).await?.missed;
     let applied: Vec<String> = asked
@@ -156,13 +159,77 @@ pub(crate) async fn apply_at_boot(
         "settings: {id} took this machine's defaults: {}",
         applied.join(" ")
     );
-    if missed.is_empty() {
-        Ok(())
-    } else {
-        // read back, the device does not show what it was sent
-        Err(CliError::said(
-            Cause::Device,
-            format!("{id}: {}", super::miss::words(&missed)),
-        ))
+    taken(id, missed)
+}
+
+/// What the defaults a boot applied came to, by the rule `sim settings`
+/// follows: a row that reads otherwise fails the boot with every row; rows
+/// not read back are said on stderr and handed to the result.
+fn taken(id: &str, missed: Vec<Miss>) -> Result<Vec<Miss>, CliError> {
+    let said = || format!("{id}: {}", super::miss::words(&missed));
+    match super::result::read_as_asked(&(), &missed).whose() {
+        Some(whose) => Err(CliError::missed(whose, said(), &missed)),
+        None => {
+            if !missed.is_empty() {
+                eprintln!("{}", not_read_back(&said()));
+            }
+            Ok(missed)
+        }
+    }
+}
+
+fn not_read_back(said: &str) -> String {
+    format!("settings: {said} (not read back)")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadValue;
+
+    fn unread() -> Miss {
+        Miss::of(
+            Key::Language,
+            &Value::Text("ja".into()),
+            Unverified::unread("language could not be read"),
+        )
+    }
+
+    fn differs() -> Miss {
+        Miss::of(
+            Key::Appearance,
+            &Value::Text("dark".into()),
+            Unverified::differs(
+                Cause::Device,
+                ReadValue::word("light"),
+                "appearance reads light",
+            ),
+        )
+    }
+
+    /// A default not read back does not fail the boot: it is handed on and
+    /// said on one line.
+    #[test]
+    fn defaults_not_read_back_at_a_boot_are_handed_on() {
+        let rows = taken("U", vec![unread()]).expect("the boot goes on");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            not_read_back("U: language could not be read"),
+            "settings: U: language could not be read (not read back)"
+        );
+        assert!(taken("U", Vec::new()).expect("nothing missed").is_empty());
+    }
+
+    /// One default that reads otherwise fails the boot with its cause and
+    /// every row, whether or not another was not read back.
+    #[test]
+    fn a_default_that_reads_otherwise_fails_the_boot_with_every_row() {
+        for (rows, n) in [(vec![differs()], 1), (vec![unread(), differs()], 2)] {
+            let error = taken("U", rows).expect_err("the boot fails");
+            assert_eq!(error.whose(), Cause::Device);
+            assert_eq!(error.misses().len(), n);
+            assert!(error.to_string().starts_with("U: "), "{error}");
+        }
     }
 }

@@ -215,4 +215,13 @@ mod tests {
             Some(fields!({ "recording": false, "pid": 4242, "running": null }))
         );
     }
+
+    #[test]
+    fn a_recorder_still_running_after_the_stop_fails_it() {
+        let (_, verified) = recorded(Ok(None), None, Some((4242, Ok(true))));
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::RECORD_STOP.done(None, verified),
+            "record stop",
+        );
+    }
 }

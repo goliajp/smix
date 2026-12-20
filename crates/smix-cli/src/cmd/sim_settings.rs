@@ -158,7 +158,8 @@ mod tests {
                 let yes = read == Folded::Read;
                 let got = said(posture, read);
                 let object = got.as_object().unwrap_or_else(|| panic!("{at}: {got}"));
-                assert_eq!(object["ok"], true, "{at}");
+                // a reading that differs fails the command
+                assert_eq!(object["ok"], object["readOutcome"] != "differs", "{at}");
                 assert_eq!(object["verb"], "sim posture", "{at}");
                 assert_eq!(object["verified"], yes, "{at}");
                 match object["why"].as_str() {
@@ -252,5 +253,14 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 2);
+    }
+
+    #[test]
+    fn panels_lit_otherwise_fail_the_fold() {
+        let not = folded_otherwise(&[], "no panel is lit".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_POSTURE.read(None, not.into()),
+            "sim posture",
+        );
     }
 }

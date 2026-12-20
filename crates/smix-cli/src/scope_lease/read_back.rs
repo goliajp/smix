@@ -336,4 +336,14 @@ mod tests {
         assert!(why(&still.1).contains("still among"));
         assert_eq!(still.0, Some(fields!({ "declared": true })));
     }
+
+    #[test]
+    fn a_scope_held_by_another_fails_the_hold() {
+        let file = scope(json!({ "devices": ["d"], "holder": hold("a") }));
+        let (_, verified) = held(file, "b");
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::LEASE_ACQUIRE.done(None, verified),
+            "lease acquire",
+        );
+    }
 }

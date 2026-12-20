@@ -243,7 +243,7 @@ pub(crate) async fn up(
             ..Default::default()
         },
     };
-    super::up_ios::up(&root, &udid, port, request).await?;
+    let not_read_back = super::up_ios::up(&root, &udid, port, request).await?;
     // past here the runner is up and recorded: a failure says so
     let left = |why: String| {
         let left = smix_capsule::left::Left::RunnerUpAndRecorded {
@@ -270,6 +270,7 @@ pub(crate) async fn up(
     }
     read_back::runner::runner_up(&udid, port)
         .with(&crate::outcome::fields!({ "runnerBundlePrefix": said.prefix }))
+        .misses(&not_read_back)
         .print();
     Ok(ExitCode::SUCCESS)
 }

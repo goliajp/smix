@@ -121,4 +121,10 @@ mod tests {
         assert_eq!(built, 5 * 4);
         assert_eq!(as_asked, 5);
     }
+
+    #[test]
+    fn a_sandbox_still_holding_paths_fails_the_clear() {
+        let result = cleared(None, Some(Ok(vec!["Library/Preferences/a.plist".into()])));
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
+    }
 }

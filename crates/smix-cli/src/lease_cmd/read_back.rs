@@ -452,4 +452,13 @@ mod tests {
         let (_, verified) = arrived(&ledgers, &[], |_| Ok(true), |_| panic!("not asked"));
         assert_eq!(verified, Verified::read_in_a_test());
     }
+
+    #[test]
+    fn a_claim_the_ledger_does_not_hold_fails() {
+        let (_, verified) = claim(Some("lent"), Ok(None));
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::LEASE_CLAIM.done(None, verified),
+            "lease claim",
+        );
+    }
 }

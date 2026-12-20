@@ -342,18 +342,14 @@ fn a_setting_adb_reads_back_different_is_not_verified() {
             .output()
             .expect("smix runs");
         let asked = std::fs::read_to_string(bin.path().join("adb.log")).unwrap_or_default();
-        assert_eq!(
-            out.status.code(),
-            Some(0),
-            "the setting was written and the command did not exit 0: {}\nadb was asked:\n{asked}",
-            text(&out)
-        );
-        let said = object(&out, "smix sim stay-awake --json");
+        let aside = format!("\nadb was asked:\n{asked}");
+        let said = ended_as_read(&out, "smix sim stay-awake --json", &aside);
         assert!(
             said.get("verified").is_some(),
             "`smix sim stay-awake` changes state and its result has no `verified`: {said}"
         );
-        assert_eq!(said["ok"], true, "{said}");
+        // a reading that differs fails the command
+        assert_eq!(said["ok"], said["readOutcome"] != "differs", "{said}");
         assert_eq!(said["verb"], "sim stay-awake", "{said}");
         assert_eq!(
             said["device"],

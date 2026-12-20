@@ -28,6 +28,28 @@ fn repaired(verified: Verified) -> Repaired {
     }
 }
 
+/// What a store removed from a simulator that is off reads as: off, the
+/// store is only gone, and what PosterBoard writes in its place is not
+/// there to read until the simulator has booted; a configuration still
+/// there is read otherwise.
+fn removed_while_off<T: std::fmt::Display>(udid: &str, left: Option<T>) -> Repaired {
+    match left {
+        None => Repaired {
+            verified: Verified::unread(format!(
+                "the store PosterBoard could not load was removed and {udid} is shut down: \
+                 PosterBoard writes the new one at the next boot, and until then there is \
+                 no store to read"
+            )),
+            store_removed: true,
+        },
+        Some(left) => repaired(Verified::differs(
+            Cause::Device,
+            ReadValue::flag(true),
+            format!("the store was removed and a poster configuration is still there: {left}"),
+        )),
+    }
+}
+
 /// Rebuild the store, and say what was read of it afterwards.
 pub(crate) async fn repair(
     simctl: &smix_simctl::SimctlClient,
@@ -69,23 +91,10 @@ pub(crate) async fn repair(
             ))
         })?;
         println!("repaired: {udid} — PosterBoard writes a new store at the next boot");
-        // off, the store is only gone: what PosterBoard writes in its place
-        // is not there to read until the simulator has booted
-        return Ok(match poster_store::broken_posters(&data).first() {
-            None => Repaired {
-                verified: Verified::unread(format!(
-                    "the store PosterBoard could not load was removed and {udid} is shut down: \
-                     PosterBoard writes the new one at the next boot, and until then there is \
-                     no store to read"
-                )),
-                store_removed: true,
-            },
-            Some(left) => repaired(Verified::differs(
-                Cause::Device,
-                ReadValue::flag(true),
-                format!("the store was removed and a poster configuration is still there: {left}"),
-            )),
-        });
+        return Ok(removed_while_off(
+            udid,
+            poster_store::broken_posters(&data).first(),
+        ));
     }
     if let ShutdownVerdict::Refuse { message } = shutdown_verdict(ownership_of(udid), udid) {
         // smix did not boot it, or another session of this machine holds it
@@ -109,4 +118,19 @@ pub(crate) async fn repair(
     }
     println!("repaired: {udid} — shut down, store rebuilt, booted again");
     Ok(repaired(Verified::read_as_asked(&left)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::changes;
+    use crate::outcome::held::result_fails_on_what_it_read;
+
+    #[test]
+    fn a_configuration_still_there_after_the_removal_fails_the_repair() {
+        let left = removed_while_off("U", Some("poster.json"));
+        assert!(!left.store_removed);
+        result_fails_on_what_it_read(changes::SIM_REPAIR.done(None, left.verified), "sim repair");
+        assert!(removed_while_off::<&str>("U", None).store_removed);
+    }
 }

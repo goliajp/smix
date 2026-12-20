@@ -413,4 +413,13 @@ mod tests {
             .unwrap_err();
         assert_eq!((not.whose(), not.last_reads()), (None, None), "{not:?}");
     }
+
+    #[test]
+    fn a_process_still_there_fails_the_stop() {
+        let verified = held(Ok(true), false, || "still there".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_TERMINATE.done(None, verified),
+            "sim terminate",
+        );
+    }
 }

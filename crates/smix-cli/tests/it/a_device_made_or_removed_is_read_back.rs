@@ -117,11 +117,12 @@ fn a_created_simulator_is_read_back_from_the_device_list() {
 #[test]
 fn a_created_simulator_s_udid_is_the_last_line_of_the_text() {
     let mut read = 0;
-    for on_create in ["touch '{made}'", ":"] {
+    // a simulator the list does not hold fails the create
+    for (on_create, exit) in [("touch '{made}'", 0), (":", 1)] {
         let host = Host::new("sim-create-text");
         a_host_that_makes(&host, on_create, ":");
         let out = host.run(&CREATE);
-        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        assert_eq!(out.status.code(), Some(exit), "{}", text(&out));
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert_eq!(stdout.lines().last(), Some(MADE), "{}", text(&out));
         assert_eq!(

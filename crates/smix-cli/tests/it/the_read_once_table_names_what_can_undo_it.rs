@@ -354,7 +354,7 @@ fn a_popup_read_gone_and_back_again_on_an_emulator_is_not_verified() {
     ];
     let args = ["system-popup-action", "popup-1", "allow"];
     let said = act_on_emulator("once-popup-back", &paths, &args);
-    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert!(said.get("readOnce").is_none(), "{said}");
     let why = said["why"].as_str().expect("a reason");

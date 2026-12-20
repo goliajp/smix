@@ -200,6 +200,7 @@ pub(crate) fn reworded(inner: &CliError, said: String) -> CliError {
         crate::error::party(inner.whose()),
         said,
     )
+    .with_misses_of(inner)
 }
 
 #[cfg(test)]

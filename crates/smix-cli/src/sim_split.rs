@@ -432,4 +432,14 @@ mod tests {
         }
         assert_eq!(checked, 3);
     }
+
+    #[test]
+    fn a_screen_no_longer_split_fails_the_split() {
+        let unsplit = settle::tests::screen(vec![settle::tests::task(1, "app.a", 0, 1000)]);
+        let not = no_longer_split("serial", &unsplit);
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_SPLIT.done(None, not.into()),
+            "sim split",
+        );
+    }
 }

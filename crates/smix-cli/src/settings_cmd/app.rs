@@ -130,4 +130,11 @@ mod tests {
     fn an_android_app_kept_in_another_language_names_where_it_was_read() {
         held(&said(AppLanguages::Adb), "adb", "simctl");
     }
+
+    #[test]
+    fn an_app_kept_in_another_language_fails_the_setting() {
+        let not = kept_otherwise("a.b", "en", &Value::Text("ja".into()), AppLanguages::Simctl);
+        let result = crate::outcome::changes::SIM_SETTINGS.done(None, not.into());
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim settings");
+    }
 }

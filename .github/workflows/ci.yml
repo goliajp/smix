@@ -645,10 +645,6 @@ jobs:
         run: python3 scripts/dev/a-read-back-says-which-kind.py
       - name: the read-back gate can still go red
         run: python3 scripts/dev/a-read-back-says-which-kind.test.py
-      - name: the read-outcome interim ends with the flip
-        run: python3 scripts/dev/the-read-outcome-interim-ends-with-the-flip.py
-      - name: the read-outcome interim gate can still go red
-        run: python3 scripts/dev/the-read-outcome-interim-ends-with-the-flip.test.py
       # Three gates read production code through one reader that blanks each
       # `#[cfg(test)]` item rather than stopping at the first one.
       - name: the shared test-item reader can still go red

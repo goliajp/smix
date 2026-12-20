@@ -1,5 +1,5 @@
-//! A setting the device took and reads otherwise is said by a command that
-//! exits 0; a setting the device has no place for is refused before
+//! A setting the device took and reads otherwise fails the command, which
+//! says what it read; a setting the device has no place for is refused before
 //! anything is sent.
 //!
 //! `sim permission` on an emulator exited 1 when the package's line still
@@ -42,7 +42,7 @@ fn package_reads(line: &str) -> String {
 }
 
 #[test]
-fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
+fn a_permission_that_reads_otherwise_fails_the_grant() {
     let args = [
         "permission",
         "--device",
@@ -144,7 +144,7 @@ fn a_reverse_list_with_a_line_that_is_not_a_pair_is_not_read_as_closed() {
 }
 
 #[test]
-fn a_stay_awake_that_reads_off_is_said_by_a_command_that_exits_0() {
+fn a_stay_awake_that_reads_off_fails_the_command() {
     let args = ["stay-awake", "--device", EMULATOR, "on"];
     let (said, asked) = result_with(
         "stay-awake-off",

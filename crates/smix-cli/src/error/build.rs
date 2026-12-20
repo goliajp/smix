@@ -4,6 +4,7 @@
 use super::CliError;
 use crate::not_for_this_kind::{NotForThisKind, Typed};
 use crate::outcome::Failure;
+use crate::settings_cmd::miss::Miss;
 use smix_error::{Cause, FailureCode};
 
 impl CliError {
@@ -21,6 +22,45 @@ impl CliError {
         CliError::Failed {
             failure: Box::new(Failure::said(cause, FailureCode::DriverError, said.clone())),
             said,
+        }
+    }
+
+    /// A failure the command names whose reading is `rows`, the settings
+    /// that did not read as asked.
+    pub(crate) fn missed(cause: Cause, said: impl Into<String>, rows: &[Miss]) -> Self {
+        let said = said.into();
+        CliError::Failed {
+            failure: Box::new(
+                Failure::said(cause, FailureCode::DriverError, said.clone()).misses(rows),
+            ),
+            said,
+        }
+    }
+
+    /// The rows of the settings that did not read as asked, when this
+    /// failure is theirs.
+    pub(crate) fn misses(&self) -> &[Miss] {
+        match self {
+            CliError::Failed { failure, .. } => failure.missed(),
+            CliError::Simctl(_)
+            | CliError::Registry(_)
+            | CliError::DeviceInUse(_)
+            | CliError::NotForThisKind(_)
+            | CliError::NoRunnerAnswered { .. }
+            | CliError::RunnerHungUp { .. }
+            | CliError::Unjudged(_) => &[],
+        }
+    }
+
+    /// This failure, carrying the rows `inner` carries: a sentence built
+    /// around a failure keeps what was read.
+    pub(crate) fn with_misses_of(self, inner: &CliError) -> Self {
+        match self {
+            CliError::Failed { said, failure } if !inner.misses().is_empty() => CliError::Failed {
+                failure: Box::new(failure.misses(inner.misses())),
+                said,
+            },
+            other => other,
         }
     }
 

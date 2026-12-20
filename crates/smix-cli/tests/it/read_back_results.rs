@@ -5,7 +5,7 @@
 use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_read_back_says_how_long_it_looked::{Looked, result_keys_as};
-use super::a_scope_is_taken_in_turn::text;
+use super::an_act_is_read_back::{ended_as_read, without_failure_keys};
 use super::host_state_is_read_back::RESULT_KEYS;
 use serde_json::Value;
 use std::process::{Command, Output};
@@ -22,6 +22,9 @@ pub(super) fn result_as(out: &Output, what: &str, looked: Looked) -> Value {
     // a result that is not ok says whose failure it is, and no other does
     assert_eq!(said["cause"].is_string(), said["ok"] == false, "{said}");
     keys.retain(|key| *key != "cause");
+    if said["readOutcome"] == "differs" && said["ok"] == false {
+        keys.retain(|key| *key != "read");
+    }
     assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
     said
 }
@@ -37,15 +40,9 @@ pub(super) fn done_as(host: &Host, args: &[&str], looked: Looked) -> Value {
     line.push("--json");
     let out = host.run(&line);
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
+    let aside = format!("\nadb was asked:\n{}", host.asked().join("\n"));
+    ended_as_read(&out, &what, &aside);
     let said = result_as(&out, &what, looked);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
     assert_eq!(said["verb"], args[..2].join(" "), "`{what}`: {said}");
     said
 }
@@ -71,22 +68,16 @@ pub(super) fn result_with_as(
         .output()
         .expect("smix runs");
     let what = format!("smix {verb} --json");
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}",
-        text(&out)
-    );
-    let said = object(&out, &what);
+    let said = ended_as_read(&out, &what, "");
     assert!(
         said.get("verified").is_some(),
         "`{what}` changes state and its result has no `verified`: {said}"
     );
-    let keys = result_keys_as(&said, looked);
+    let mut keys = result_keys_as(&said, looked);
+    without_failure_keys(&mut keys, &said);
     let mut wanted: Vec<&str> = RESULT_KEYS.iter().chain(own).copied().collect();
     wanted.sort_unstable();
     assert_eq!(keys, wanted, "`{what}`: {said}");
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
     assert_eq!(said["verb"], verb, "`{what}`: {said}");
     said
 }
@@ -109,14 +100,7 @@ pub(super) fn said_as(host: &Host, args: &[&str], looked: Looked) -> Value {
         .output()
         .expect("smix runs");
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
-    let said = result_as(&out, &what, looked);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    said
+    let aside = format!("\nadb was asked:\n{}", host.asked().join("\n"));
+    ended_as_read(&out, &what, &aside);
+    result_as(&out, &what, looked)
 }

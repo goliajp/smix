@@ -117,6 +117,7 @@ fn said(
         )
         .before(&locale(before))
         .after(&locale(read))
+        .misses(missed)
 }
 
 /// What follows the write on a simulator.

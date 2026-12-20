@@ -214,4 +214,17 @@ mod tests {
         }
         assert_eq!(checked, 2);
     }
+
+    #[test]
+    fn a_mode_read_otherwise_fails_the_switch() {
+        let not = switched_otherwise(
+            Navigation::ThreeButton,
+            Some(48),
+            "reads three-button".into(),
+        );
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_NAVIGATION.done(None, not.into()),
+            "sim navigation",
+        );
+    }
 }

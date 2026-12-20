@@ -70,7 +70,9 @@ pub(crate) fn read_as_asked<T: ?Sized>(read: &T, missed: &[Miss]) -> Verified {
     }
 }
 
-fn top(missed: &[Miss]) -> Option<(Cause, ReadValue)> {
+/// The cause and the value of the rows that differ: the cause they share,
+/// else the first one's, and the first one's value.
+pub(crate) fn top(missed: &[Miss]) -> Option<(Cause, ReadValue)> {
     let mut differences = missed
         .iter()
         .filter_map(|row| row.not().whose().zip(row.not().read()));
@@ -99,6 +101,7 @@ pub(super) fn changed(
         .done(Some(device), read_as_asked(after, missed))
         .before(&fields!({ "settings": by_name(before) }))
         .after(&now)
+        .misses(missed)
 }
 
 /// The result of changing this machine's defaults, read again from the
@@ -221,7 +224,8 @@ mod tests {
         assert_eq!(
             said(&got),
             serde_json::json!({
-                "ok": true,
+                "ok": false,
+                "cause": "device",
                 "device": { "id": "emulator-5998", "kind": "emulator" },
                 "verb": "sim settings",
                 "before": { "settings": { "appearance": "light" } },
@@ -233,6 +237,11 @@ mod tests {
                 "verified": false,
                 "why": "appearance was set to dark and reads light",
                 "readOutcome": "differs",
+                "read": "light",
+                "misses": [{
+                    "setting": null, "asked": null, "read": "light", "readOutcome": "differs",
+                    "cause": "device", "why": "appearance was set to dark and reads light",
+                }],
             })
         );
         let after = one(Key::Appearance, Value::Text("dark".into()));
@@ -242,6 +251,109 @@ mod tests {
             got["after"],
             serde_json::json!({ "settings": { "appearance": "dark" }, "read": "settings-store" })
         );
+    }
+
+    fn emulator() -> Device {
+        Device {
+            id: "emulator-5998".into(),
+            kind: DeviceKind::Emulator,
+        }
+    }
+
+    fn printed(rows: &[Miss]) -> (String, serde_json::Value) {
+        let got = changed(emulator(), &BTreeMap::new(), &BTreeMap::new(), None, rows);
+        let text = serde_json::to_string(&got).expect("a result prints");
+        let json = serde_json::from_str(&text).expect("the printed text is json");
+        (text, json)
+    }
+
+    /// Each miss is a row of its own, in the order of the list, its keys
+    /// in one order; the top level's cause and value are the first
+    /// differing row's.
+    #[test]
+    fn each_miss_prints_as_a_row_of_six_keys_in_its_order() {
+        let rows = [
+            Miss::of(
+                Key::Appearance,
+                &Value::Text("dark".into()),
+                Unverified::differs(Cause::Device, ReadValue::word("light"), "reads light"),
+            ),
+            Miss::beside(Unverified::unread("nothing read")),
+            Miss::beside(Unverified::differs(
+                Cause::App,
+                ReadValue::word("en"),
+                "the app reads en",
+            )),
+        ];
+        let (text, json) = printed(&rows);
+        assert!(
+            text.contains(
+                r#""misses":[{"setting":"appearance","asked":"dark","read":"light","readOutcome":"differs","cause":"device","why":"reads light"},{"setting":null,"asked":null,"read":null,"readOutcome":"unread","cause":null,"why":"nothing read"},{"setting":null,"asked":null,"read":"en","readOutcome":"differs","cause":"app","why":"the app reads en"}]"#
+            ),
+            "{text}"
+        );
+        assert_eq!(json["misses"].as_array().map(Vec::len), Some(3), "{json}");
+        assert_eq!(json["ok"], false, "{json}");
+        assert_eq!(json["cause"], json["misses"][0]["cause"], "{json}");
+        assert_eq!(json["read"], json["misses"][0]["read"], "{json}");
+        assert_eq!(json["cause"], "device", "{json}");
+    }
+
+    /// One miss is still a list; a result read as asked has none; a read
+    /// that failed in transport says the transport's cause on its row.
+    #[test]
+    fn a_single_miss_is_a_list_and_a_result_read_as_asked_has_none() {
+        let (_, json) = printed(&[Miss::beside(Unverified::unread("nothing read"))]);
+        assert_eq!(json["misses"].as_array().map(Vec::len), Some(1), "{json}");
+        assert_eq!(json["ok"], true, "{json}");
+        assert_eq!(json["readOutcome"], "unread", "{json}");
+        assert_eq!(json["misses"][0]["readOutcome"], "unread", "{json}");
+        let asked_for = one(Key::Appearance, Value::Text("dark".into()));
+        let matched = changed(emulator(), &asked_for, &asked_for, None, &[]);
+        let json = said(&matched);
+        assert!(json.get("misses").is_none(), "{json}");
+        let (text, _) = printed(&[Miss::read_failed(Cause::Host, "reset")]);
+        assert!(
+            text.contains(r#""read":null,"readOutcome":"unread","cause":"host","why":"reset"}"#),
+            "{text}"
+        );
+    }
+
+    /// A row still changing at the bound carries its two last reads after
+    /// `why`; the others and the top level have no such key.
+    #[test]
+    fn only_a_row_still_changing_carries_its_last_two_reads() {
+        let rows = [
+            Miss::of(
+                Key::Appearance,
+                &Value::Text("dark".into()),
+                Unverified::differs(Cause::Device, ReadValue::word("light"), "reads light"),
+            ),
+            Miss::of(
+                Key::Language,
+                &Value::Text("ja".into()),
+                Unverified::still_changing(
+                    "still changing",
+                    ReadValue::word("en"),
+                    ReadValue::word("fr"),
+                ),
+            ),
+            Miss::beside(Unverified::unread("nothing read")),
+        ];
+        let (text, json) = printed(&rows);
+        assert!(
+            text.contains(r#""why":"still changing","lastReads":["en","fr"]}"#),
+            "{text}"
+        );
+        let keys = |row: &serde_json::Value| row.as_object().map_or(0, serde_json::Map::len);
+        let rows = json["misses"].as_array().expect("rows");
+        assert_eq!(
+            rows.iter().map(keys).collect::<Vec<_>>(),
+            [6, 7, 6],
+            "{json}"
+        );
+        assert!(json.get("lastReads").is_none(), "{json}");
+        assert_eq!(json["readOutcome"], "differs", "{json}");
     }
 
     /// A value `key` takes on `platform`, among the words settings are
@@ -268,7 +380,7 @@ mod tests {
     }
 
     /// The result of asking for `want` and reading `read`, held to what
-    /// every result says.
+    /// every result says; the outcome it read.
     fn held(
         kind: DeviceKind,
         key: Key,
@@ -276,22 +388,16 @@ mod tests {
         read: Option<&Value>,
         yes: bool,
         at: &str,
-    ) {
+    ) -> Option<&'static str> {
         let missed: Vec<Miss> = missed.into_iter().collect();
         let after: BTreeMap<Key, Value> = read.map(|v| (key, v.clone())).into_iter().collect();
         let device = Device {
             id: "D".into(),
             kind,
         };
-        let got = said(&changed(device, &BTreeMap::new(), &after, None, &missed));
-        let object = got.as_object().unwrap_or_else(|| panic!("{at}: {got}"));
-        assert_eq!(object["ok"], true, "{at}");
-        assert_eq!(object["verb"], "sim settings", "{at}");
-        assert_eq!(object["verified"], yes, "{at}");
-        match object["why"].as_str() {
-            Some(why) => assert!(!yes && !why.trim().is_empty(), "{at}: {got}"),
-            None => assert!(yes, "{at}: {got}"),
-        }
+        crate::outcome::held::held("sim settings", yes, at, || {
+            changed(device, &BTreeMap::new(), &after, None, &missed)
+        })
     }
 
     /// Every setting on both platforms, read as asked, read otherwise and
@@ -315,6 +421,7 @@ mod tests {
         ];
         let other = Value::Text("another value".into());
         let (mut built, mut refused, mut as_asked) = (0, 0, 0);
+        let mut seen = std::collections::BTreeMap::new();
         for key in Key::ALL {
             for (platform, kind) in [
                 (Platform::Ios, DeviceKind::Simulator),
@@ -337,7 +444,8 @@ mod tests {
                         let yes = read == Some(&want) && !noted;
                         let look = Look { read, keyboard };
                         let missed = miss_of(key, &want, &look, Some(&look), Ended::Bound);
-                        held(kind, key, missed, read, yes, &at);
+                        let outcome = held(kind, key, missed, read, yes, &at);
+                        *seen.entry(outcome).or_insert(0) += 1;
                         built += 1;
                         as_asked += usize::from(yes);
                     }
@@ -350,6 +458,8 @@ mod tests {
         // read as asked beside each keyboard read, but for the keyboard's
         // own setting beside a note
         assert_eq!(as_asked, taken * keyboards.len() - 1);
+        assert!(seen.contains_key(&Some("differs")), "{seen:?}");
+        assert!(seen.contains_key(&Some("matched")), "{seen:?}");
     }
 
     /// The hardware keyboard, asked on or off, with this machine's record
@@ -464,5 +574,12 @@ mod tests {
         let got = said(&defaults_changed(&before, &wrote, Err("gone".into())));
         assert!(got["after"].is_null());
         assert_eq!(got["why"], "the defaults file could not be read back: gone");
+    }
+
+    #[test]
+    fn a_defaults_file_read_otherwise_fails() {
+        let wrote = BTreeMap::from([("language".to_owned(), "en".to_owned())]);
+        let result = defaults_changed(&BTreeMap::new(), &wrote, Ok(BTreeMap::new()));
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim settings");
     }
 }
