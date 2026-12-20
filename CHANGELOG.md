@@ -215,6 +215,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   until_kept_or_settled, until_it_stays}` return a `Looked` with the last
   read in `read` and the time in `took`.
 
+- **A reading that differs fails its command.** Every result of a
+  command that changes something says in `readOutcome` what its read-back
+  came to: `matched`, `differs` or `unread`. A `differs` exits 1 with
+  `ok: false`, the `cause` of whoever answered otherwise and the value
+  read in `read`; without `--json` the command prints `error: <why>` on
+  stderr. An `unread` exits 0 with `verified: false`. A switch that
+  accepts a difference (`SMIX_TAP_HIT_MISMATCH=warn`) keeps the result
+  `ok: true`, names itself in `allowedBy` and keeps `read`. `sim
+  settings`, `sim accessibility`, `sim locale` and the default settings
+  of `sim boot` and of `runner up` on iOS list each setting that missed in
+  `misses` (`setting`, `asked`, `read`, `readOutcome`, `cause`, `why`, and
+  `lastReads` on a row still changing). A boot whose defaults could not be
+  read back, none reading otherwise, exits 0 with them in `misses` and one
+  line on stderr; one whose default reads otherwise fails. See
+  [the migration guide](docs/migrating-to-27.md#a-change-that-could-not-be-read-back-exits-0).
+
 - **At its bound a read-back is judged by its last two looks.** The
   same other value at both is `readOutcome: "differs"`; two different
   values are `unread` with `lastReads`, older first; one look, or a last
@@ -1441,10 +1457,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
     not verified); `swipe`, `pinch`, `rotate-crown`, `drag`, `hover` and
     every key but `back` say `verified: false` and why nothing can be
     read. A command addressed by runner port alone names the device whose
-    runner this machine recorded on that port. `ok: true` with
-    `verified: false` exits 0. `smix window-size` used to exit 1 when the
-    window read back at another size; it now exits 0 and reports the size
-    read as unverified.
+    runner this machine recorded on that port. A change read back as
+    another value fails the command, exit 1, as in 26; a change whose
+    read-back could not be judged is `ok: true` with `verified: false` and
+    exits 0.
   - **The `sim` commands that change a device print the same result, and a
     change that does not read as asked no longer fails.** `sim boot`,
     `shutdown`, `create`, `delete`, `install`, `uninstall`, `launch`,
@@ -1460,10 +1476,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `keyboard --full-access` carry what was read in `before` and `after`.
     Where 26 exited 1 because the read disagreed — a setting, a locale, a
     permission, a lock, a wake, stay-awake, the navigation mode, a split,
-    a posture, an orientation on Android or a foldable — 27 exits 0 with
-    `verified: false` and the value read in `why`, and prints
-    `  not verified: <why>`; a script that used the exit code reads
-    `verified`. `sim locale --reboot` does not reboot a simulator whose
+    a posture, an orientation on Android or a foldable — 27 still exits 1
+    when the value is read otherwise, and exits 0 with `verified: false`,
+    printing `  not verified: <why>`, when it could not be read or still
+    changed at the bound; a script that used the exit code as proof that
+    the change took reads `verified`. `sim locale --reboot` does not reboot a simulator whose
     locale does not read as asked. `sim permission` on Android refuses a
     permission only iOS has (exit 2), where 26 sent nothing and exited 0.
     On a simulator it refuses `bluetooth`, `health`, `faceid` and

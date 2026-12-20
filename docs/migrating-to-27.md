@@ -329,7 +329,7 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
 - **`smix sim settings appearance=` is the one way to set light or dark.**
   It reads the value back on both platforms; a device that does not have
   it is reported with `verified: false` and exit 0 (see
-  [A change that could not be confirmed exits 0](#a-change-that-could-not-be-confirmed-exits-0)).
+  [A change that could not be read back exits 0](#a-change-that-could-not-be-read-back-exits-0)).
   On an Android emulator `smix sim appearance` returned once
   `am get-config` showed the new night qualifier, the configuration apps
   redraw from, and failed after 10 s without it; `sim settings` returns
@@ -475,9 +475,10 @@ fields. Three things a 26 script has to change:
 
   The `sim` commands that change a device and the commands that change
   what this machine holds print the same result; several of them exited
-  non-zero in 26 where they now exit 0 with `verified: false`. They are
+  non-zero in 26 for a value read otherwise, as they still do, and now exit
+  0 with `verified: false` where the value could not be read. They are
   listed in
-  [A change that could not be confirmed exits 0](#a-change-that-could-not-be-confirmed-exits-0).
+  [A change that could not be read back exits 0](#a-change-that-could-not-be-read-back-exits-0).
 
 A `setEnvironment` step's entry in `timing.steps[]` gains `readBack`, one
 `{ "setting", "verified", "why" }` for each setting it named. In 26 a device
@@ -600,28 +601,32 @@ also when the device is given by a name that registry would hold. Simulators
 and emulators are not asked about. Nodes of `smix run --nodes` each need 27: an
 older smix on a node does not ask.
 
-### A change that could not be confirmed exits 0
+### A change that could not be read back exits 0
 
 In 26 a command that changed a device and then read something else back
-exited 1. In 27 the exit code says whether the command acted, and
-`verified` says whether the read made afterwards agrees: a change that
-was sent and does not read as asked exits 0, prints
-`  not verified: <why>`, and with `--json` carries `"verified": false` and
-`why`. A command that could not act at all (the device did not answer,
-the write was refused, somebody else holds the device) still exits
-non-zero.
+exited 1. In 27 it still does: a change that reads back as another value
+fails, exit 1, and with `--json` the result says `"ok": false`, `cause`,
+`"readOutcome": "differs"` and the value read in `read`. New in 27 is a
+change whose read-back could not be judged (nothing could be read, or
+what was read still changed when the looking ended): it exits 0, prints
+`  not verified: <why>`, and with `--json` carries `"verified": false`,
+`"readOutcome": "unread"` and `why`. A command that could not act at all
+(the device did not answer, the write was refused, somebody else holds the
+device) still exits non-zero.
 
-**A script that used the exit code of one of these as proof must read
-`verified` now:**
+**A script that used the exit code of one of these as proof that the
+change took must read `verified` now:**
 
 ```bash
 smix sim settings --device "$D" appearance=dark --json | jq -e '.verified' >/dev/null
 ```
 
-`jq -e` exits non-zero on `false`, which gives the 26 behaviour back.
+`jq -e` exits non-zero on `false`, which also fails a change that could
+not be read back.
 
-These exited 1 in 26 in the case named and exit 0 with `verified: false`
-in 27:
+These exited 1 in 26 in the case named. In 27 they exit 1 when the value
+is read otherwise, as in 26, and exit 0 with `verified: false` when it
+could not be read or was still changing at the bound:
 
 | Command | The case that was exit 1 |
 |---|---|
@@ -657,8 +662,8 @@ A flow's `setPermissions` naming one of the four failed in 26 with
 `cause: flow`, and nothing is sent.
 
 `smix sim boot` differs by platform. On an iOS simulator, a boot whose
-last read of simctl's device list is not `Booted` still prints
-`booted: <udid>` and exits 0, with `verified: false` and the state read.
+last read of simctl's device list is not `Booted` fails, exit 1, with
+`cause: device` and the state in `read`.
 On an Android emulator, a boot that never finishes fails with exit 1 and
 prints no `booted:`: the device does not come up within 180 s, as in 26,
 or, new in 27, it no longer answers as booted with the same boot id once
@@ -677,7 +682,13 @@ answered by then leaves the boot `verified: false` naming it, with
   is unchanged. When the locale or the default settings could not be put
   in place the line is not printed, the command exits 1, and the error
   begins `<id> is not reported as booted because …` and says the device is
-  still running.
+  still running. A default setting that reads back as another value is
+  such a case, and its `--json` result lists every default that missed in
+  `misses`. Defaults that could not be read back, none of them reading
+  otherwise, do not stop the boot: it exits 0, `booted:` is printed, the
+  result lists them in `misses`, and one line on stderr says `settings:
+  <id>: <why> (not read back)`. `runner up` on iOS treats the defaults of a
+  simulator it boots the same way.
 - An emulator that `smix sim boot` finds running and not yet booted is
   waited for, up to 180 s, before smix unlocks it or writes its settings;
   26 made those calls at once.
