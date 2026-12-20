@@ -62,7 +62,7 @@ final class FillRetapCoverTests: XCTestCase {
         s.afterCaret = 5
         s.frame = frame
         s.windows = windows
-        let a = await run(op, s, point: [0.6, (frame[1] + 20) / 800])
+        let a = await run(op, s, point: [0.6, (frame[1] + 20.0) / 800.0])
         let row = "\(op) \(name)"
         XCTAssertEqual(keys(s), ["deletes(14)", "deletes(9)"], row)
         XCTAssertEqual(a.kind, .fieldNotEmpty(remains: "me-zq"), row)
@@ -95,7 +95,7 @@ final class FillRetapCoverTests: XCTestCase {
           s.afterCaret = 5
           s.frame = frame
           s.windows = [w]
-          let a = await run(op, s, point: [0.6, (frame[1] + 20) / 800])
+          let a = await run(op, s, point: [0.6, (frame[1] + 20.0) / 800.0])
           let row = "\(op) \(shape) \(frame)"
           XCTAssertEqual(
             keys(s), ["deletes(14)", "tap(0.60,\(String(format: "%.2f", (frame[1] + 20) / 800)))", "deletes(9)"], row)
@@ -198,7 +198,7 @@ final class FillRetapCoverTests: XCTestCase {
       s.appFrame = Self.deviceApp
       s.frame = [16, 323.3, 370, 36]
       s.windows = [Self.inputHostWindow, Self.deviceKeyboardWindow(barTop: 573)]
-      let a = await run(op, s, point: [0.6, 341.3 / 874])
+      let a = await run(op, s, point: [0.6, 341.3 / 874.0])
       XCTAssertEqual(keys(s), ["deletes(14)", "tap(0.60,0.39)", "deletes(9)"], "\(op)")
       XCTAssertEqual(a.retaps, 1, "\(op)")
       XCTAssertEqual(
@@ -235,8 +235,8 @@ final class FillRetapCoverTests: XCTestCase {
       ])
     XCTAssertEqual(look.covers, [[0, 573, 402, 302]])
     let points: [(String, [Double])] = [
-      ("mv_below in the bar", [20 + 362 * 0.2, 584]), ("Emoji key", [8.477 + 34, 805.699 + 34]),
-      ("dictation key", [325.437 + 34, 805.366 + 34]), ("below the keys", [200, 830]),
+      ("mv_below in the bar", [20.0 + 362.0 * 0.2, 584.0]), ("Emoji key", [8.477 + 34.0, 805.699 + 34.0]),
+      ("dictation key", [325.437 + 34.0, 805.366 + 34.0]), ("below the keys", [200.0, 830.0]),
     ]
     for (row, point) in points {
       XCTAssertEqual(look.cover(holding: point), [0, 573, 402, 302], row)
@@ -253,7 +253,7 @@ final class FillRetapCoverTests: XCTestCase {
       s.appFrame = Self.deviceApp
       s.frame = Self.keyboardBehindField
       s.windows = [Self.deviceInputHostWindow, Self.deviceKeyboardOwnWindow]
-      let a = await run(op, s, point: [0.2, 584 / 874])
+      let a = await run(op, s, point: [0.2, 584.0 / 874.0])
       XCTAssertEqual(keys(s), ["deletes(14)", "deletes(9)"], "\(op)")
       XCTAssertEqual(a.retaps, 0, "\(op)")
       XCTAssertEqual(
