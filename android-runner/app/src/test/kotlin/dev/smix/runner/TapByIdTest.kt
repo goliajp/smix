@@ -111,8 +111,14 @@ class TapByIdTest {
     }
 
     @Test
+    fun the_largest_bound_is_taken() {
+        ask("""{"id":"go","lookBoundMs":2147483647}""") { button() }
+        assertEquals(RouteLimits.tapById(2_147_483_647), clock!!.limitMs)
+    }
+
+    @Test
     fun a_bound_that_is_no_whole_number_of_milliseconds_is_a_400_and_nothing_is_looked_for() {
-        for (raw in listOf("-1", "1.5", "true", "\"700\"")) {
+        for (raw in listOf("-1", "1.5", "true", "\"700\"", "null", "2147483648")) {
             val a = ask("""{"id":"go","lookBoundMs":$raw}""", touchable = true) { button() }
             assertEquals(raw, 400, a.status)
             val said = JSONObject(a.body)
