@@ -195,3 +195,62 @@ fn a_run_lists_its_chains_in_four_places_and_the_name_is_spelled_once() {
         .collect();
     assert_eq!(spelling, [chain]);
 }
+
+/// The keys of what was read, `read` and `lastReads`, are spelled in one
+/// place of the server, and no surface of it writes another spelling.
+#[test]
+fn the_server_spells_read_and_last_reads_once() {
+    use smix_mcp::read_back::{LAST_READS, READ, ReadBack, differs_data};
+    use smix_runner_wire::ReadValue;
+    use smix_sdk::looked::Unverified;
+    let mcp: Vec<(String, String)> = production()
+        .into_iter()
+        .filter(|(rel, _)| rel.starts_with("smix-mcp/src/"))
+        .collect();
+    assert!(mcp.len() > 10, "{} files walked", mcp.len());
+    for (name, spelled) in [(READ, "\"read\""), (LAST_READS, "\"lastReads\"")] {
+        assert_eq!(format!("\"{name}\""), spelled);
+        let at: Vec<&str> = mcp
+            .iter()
+            .filter(|(_, code)| code.contains(spelled))
+            .map(|(rel, _)| rel.as_str())
+            .collect();
+        assert_eq!(at, ["smix-mcp/src/read_back.rs"], "{spelled}");
+        let (_, code) = &mcp[mcp
+            .iter()
+            .position(|(rel, _)| rel == at[0])
+            .expect("walked")];
+        assert_eq!(code.matches(spelled).count(), 1, "{spelled}");
+    }
+    for other in [
+        "\"lastRead\"",
+        "\"last_reads\"",
+        "\"readValue\"",
+        "\"read_value\"",
+    ] {
+        for (rel, code) in &mcp {
+            assert!(!code.contains(other), "{rel} writes {other}");
+        }
+    }
+    // each surface writes the key the constant spells
+    let changing = ReadBack::from(Unverified::still_changing(
+        "x",
+        ReadValue::flag(true),
+        ReadValue::flag(false),
+    ));
+    assert!(
+        changing.fields().get(LAST_READS).is_some(),
+        "{}",
+        changing.fields()
+    );
+    let allowed = ReadBack::from(Unverified::differs_allowed_by(
+        "SMIX_TAP_HIT_MISMATCH=warn",
+        smix_sdk::Cause::App,
+        ReadValue::flag(false),
+        "x",
+    ));
+    assert!(allowed.fields().get(READ).is_some(), "{}", allowed.fields());
+    let differs = ReadBack::differs(smix_sdk::Cause::App, ReadValue::flag(false), "x");
+    let data = differs_data("smix_tap", &differs).expect("data");
+    assert!(data.get(READ).is_some(), "{data}");
+}

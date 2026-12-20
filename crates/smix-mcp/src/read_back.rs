@@ -24,6 +24,12 @@ pub const LONG_PRESS: &str = "where the press landed was checked and a miss woul
      this call, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
 
+/// The key of the value read where it differs from what was asked.
+pub const READ: &str = "read";
+
+/// The key of the last two reads of a value still changing at the bound.
+pub const LAST_READS: &str = "lastReads";
+
 /// Why a touch at a point or at text found by OCR is not verified.
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
@@ -289,10 +295,10 @@ impl ReadBack {
             fields.insert("lookedMs".into(), ms.into());
         }
         if let Some(reads) = self.last_reads() {
-            fields.insert("lastReads".into(), json!(reads));
+            fields.insert(LAST_READS.into(), json!(reads));
         }
         if let Some(read) = self.read() {
-            fields.insert("read".into(), json!(read));
+            fields.insert(READ.into(), json!(read));
         }
         if let Some(switch) = self.allowed_by() {
             fields.insert("allowedBy".into(), json!(switch));
@@ -318,7 +324,7 @@ pub fn failed_data(
     if let Some((outcome, read)) = reading {
         data.insert("readOutcome".into(), json!(outcome));
         if let Some(read) = read {
-            data.insert("read".into(), json!(read));
+            data.insert(READ.into(), json!(read));
         }
     }
     data
