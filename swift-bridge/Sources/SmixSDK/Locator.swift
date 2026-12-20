@@ -60,7 +60,7 @@ public actor Locator {
 
     /// Expect the resolver to find exactly `n` matches within `timeout`.
     /// A count of zero on a tree that holds no window of the app says
-    /// nothing; it fails `screenNotRead` if no look read the app.
+    /// nothing; it fails `screenNotRead` if the last look did not read the app.
     public func toHaveCount(_ n: Int, timeout: Duration = TargetLook.usual) async throws {
         let budget = PollBudget(limit: timeout.seconds)
         var lastTree = try await app.snapshotForLocator().tree
@@ -81,7 +81,7 @@ public actor Locator {
         if let unread {
             throw ExpectationFailure(
                 code: .screenNotRead,
-                message: "expected 0 matches, but no look read the app's screen: \(unread)",
+                message: "expected 0 matches, but the last look did not read the app's screen: \(unread)",
                 selector: selector,
                 visibleElements: lastTree.flatten().prefix(20).map { $0 },
                 suggestions: ["look again once the app is in front"]

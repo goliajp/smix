@@ -13,7 +13,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   while the element was on screen. Now a look whose tree has no
   application window, or an application window the runner could not read,
   is no answer: the check looks again and fails with the new code
-  `SCREEN_NOT_READ` when no look read the app. `when: { notVisible }`
+  `SCREEN_NOT_READ` when its last look did not read the app (a watch:
+  when none did). `when: { notVisible }`
   conditions look again for up to 3 s. `neverVisible` and `stays` do not
   count such a look. `smix wait-for --absent --json` carries
   `applicationWindows` and `unreadLooks`; `smix tree` says on its first

@@ -110,6 +110,7 @@ class LocatorToHaveMockTest {
         } catch (e: ExpectationFailure) {
             assertEquals(FailureCode.SCREEN_NOT_READ, e.code)
             assertTrue(e.message, e.message.contains(unread))
+            assertTrue(e.message, e.message.contains("the last look did not read the app's screen"))
         }
         assertTrue("the look is repeated until the timeout: ${asked.size}", asked.size >= 2)
     }

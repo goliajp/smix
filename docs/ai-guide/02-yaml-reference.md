@@ -62,8 +62,8 @@ with such a step is refused before its first step.
 `assertNotVisible` waits up to 5 s for the element to leave. It passes
 on the first look that finds it absent on a screen that holds the app.
 On Android a look whose tree has no window of the app (as for a moment
-after a launch or an activity change) answers nothing; when no look
-read the app, the step fails with `SCREEN_NOT_READ`
+after a launch or an activity change) answers nothing; when the last
+look did not read the app, the step fails with `SCREEN_NOT_READ`
 ([07-errors](07-errors.md#screen_not_read)). On iOS an absence check
 fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once the app has
 been stopped or sent to the background: stop the app after the check, not

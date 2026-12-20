@@ -46,6 +46,10 @@ final class ACountOfZeroOnAScreenNotReadTests: XCTestCase {
             let failure = error as? ExpectationFailure
             XCTAssertEqual(failure?.code, .screenNotRead, "\(error)")
             XCTAssertTrue(failure?.message.contains("com.android.systemui") == true, "\(error)")
+            XCTAssertTrue(
+                failure?.message.contains("the last look did not read the app's screen") == true,
+                "\(error)"
+            )
         }
     }
 

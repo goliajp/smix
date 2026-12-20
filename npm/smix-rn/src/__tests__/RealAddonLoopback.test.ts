@@ -312,6 +312,9 @@ describe('a count of zero judged by the addon', () => {
       code: 'SCREEN_NOT_READ',
       message: expect.stringContaining('com.android.systemui'),
     })
+    await expect(countZero(statusBarOnly)).rejects.toMatchObject({
+      message: expect.stringContaining("the last look did not read the app's screen"),
+    })
   })
 
   it('passes on an iOS tree without the element', async () => {

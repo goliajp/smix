@@ -90,7 +90,7 @@ class Locator internal constructor(
      * the standard resolver (with index modifiers) doesn't expose.
      *
      * A count of zero on a tree that holds no window of the app says
-     * nothing: it fails `SCREEN_NOT_READ` if no look read the app.
+     * nothing: it fails `SCREEN_NOT_READ` if the last look did not read the app.
      */
     suspend fun toHaveCount(n: Int, timeout: Duration = TargetLook.usual) {
         val deadline = TimeSource.Monotonic.markNow() + timeout
@@ -120,7 +120,7 @@ class Locator internal constructor(
         if (unread != null) {
             throw ExpectationFailure(
                 code = FailureCode.SCREEN_NOT_READ,
-                message = "expected 0 matches, but no look read the app's screen: $unread",
+                message = "expected 0 matches, but the last look did not read the app's screen: $unread",
                 selectorJson = encodeSelectorJson(selector),
                 visibleElements = lastTree.flatten().take(20),
                 suggestions = listOf("look again once the app is in front"),

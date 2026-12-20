@@ -1318,7 +1318,8 @@ notVisible }`, `smix wait-for --absent`, the MCP absence tools and the
 SDKs' `toHaveCount(0)`) no longer passes on a tree that has no window of
 the app, or an application window the runner could not read. It looks
 again, and fails with the new code `SCREEN_NOT_READ` (`cause: device`)
-when no look read the app. A script that branches on failure codes adds
+when its last look did not read the app (`neverVisible` and `stays`:
+when none did). A script that branches on failure codes adds
 it; Swift `ExpectationFailure.Code.screenNotRead`, Kotlin
 `FailureCode.SCREEN_NOT_READ` and TypeScript `'SCREEN_NOT_READ'` are new
 members of the code sets.

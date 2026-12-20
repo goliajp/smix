@@ -69,7 +69,7 @@ export class Locator {
    * matches. Goes through the labels resolver so the count ignores any
    * index modifier — counting asks about all matches, as in Playwright.
    * A count of zero on a tree that holds no window of the app says
-   * nothing: it fails `SCREEN_NOT_READ` if no look read the app.
+   * nothing: it fails `SCREEN_NOT_READ` if the last look did not read the app.
    */
   async toHaveCount(n: number, opts: { timeoutMs?: number } = {}): Promise<void> {
     const timeoutMs = opts.timeoutMs ?? TARGET_LOOK_USUAL_MS
@@ -103,7 +103,7 @@ export class Locator {
     if (unread !== null) {
       throw new ExpectationFailure({
         code: 'SCREEN_NOT_READ',
-        message: `expected 0 matches, but no look read the app's screen: ${unread}`,
+        message: `expected 0 matches, but the last look did not read the app's screen: ${unread}`,
         selectorJson,
         visibleElements: lastTree !== null ? flatten(lastTree).slice(0, 20) : [],
         suggestions: ['look again once the app is in front'],
