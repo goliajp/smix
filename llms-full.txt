@@ -2155,6 +2155,12 @@ A control hosted by `AndroidView` inside Compose is visible to flows
 since 11.0 — before it, the semantics probe did not walk into it, and a
 flow on an app carrying the probe could not see it under any name.
 
+On Android, in an app that carries the probe, the page inside a `WebView`
+is not part of the tree a selector is resolved on: a field of the page
+cannot be found or filled by its id or name there. `smix tree --reader
+a11y` shows the page, but `tapOn`, `inputText` and `fill` do not use that
+reader.
+
 ## Modifiers
 
 ### Spatial (works on Text / Id / Label / Role / Anchor selectors)
