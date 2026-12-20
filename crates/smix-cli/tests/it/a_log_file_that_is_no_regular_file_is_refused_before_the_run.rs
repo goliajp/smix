@@ -55,6 +55,33 @@ fn a_fifo_or_a_directory_is_a_usage_error_that_names_the_path() {
     }
 }
 
+/// `--metro-log-url file://` is refused the same way: a fifo nobody writes
+/// to kept the run from ending after it had answered.
+#[test]
+fn a_metro_log_file_that_is_no_regular_file_is_refused_too() {
+    let host = host("metro-log-file-of-another-kind");
+    let fifo = host.at("metro.fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success(), "mkfifo: {made}");
+    let url = format!("file://{fifo}");
+    let out = run(&host, &["--metro-log-url", &url]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(USAGE), "{said}");
+    assert!(
+        said.contains(&format!(
+            "--metro-log-url file:// tails a regular file from its end, and {fifo} is a fifo (a named pipe)"
+        )),
+        "{said}"
+    );
+    let good = host.at("metro.log");
+    std::fs::write(&good, "").unwrap();
+    let out = run(&host, &["--metro-log-url", &format!("file://{good}")]);
+    assert_ne!(out.status.code(), Some(USAGE), "{}", text(&out));
+}
+
 /// The premise: a file that is there, and one that is not there yet, get
 /// the same run past the refusal to the runner nobody answers for.
 #[test]

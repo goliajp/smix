@@ -76,6 +76,7 @@ pub(crate) async fn run_sequential(
     })?;
     let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
     log_sources.refuse_for(device.as_deref())?;
+    crate::log_sources::refuse_metro_file(metro_log_url.as_deref())?;
     fence::refuse_if_outside(udid.as_deref()).await?;
     before::refuse_without_opt_in(&flows, udid.as_deref(), [&sw_auto_ocr, &sw_ai_assertions])?;
     // Announce the run, and hold the device for as long as this command

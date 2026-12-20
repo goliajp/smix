@@ -30,6 +30,9 @@ pub(crate) enum Typed {
     RunAppLog,
     /// `run --log-file` for a path that is there and is no regular file.
     RunLogFile,
+    /// `run --metro-log-url file://` for a path that is there and is no
+    /// regular file.
+    RunMetroLogFile,
     /// `sim locale --reboot` for an emulator.
     LocaleReboot,
     /// A setting the device's platform does not have.

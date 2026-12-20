@@ -100,6 +100,27 @@ impl LogSources {
     }
 }
 
+/// `--metro-log-url file://<path>` naming what is there and is not a
+/// regular file, refused as `--log-file` is: a fifo nobody writes to held
+/// the run open after it had answered. `-` and `stdin://` read this
+/// process's own input and are not looked at.
+pub(crate) fn refuse_metro_file(url: Option<&str>) -> Result<(), crate::CliError> {
+    let Some(path) = url.and_then(|u| u.strip_prefix("file://")) else {
+        return Ok(());
+    };
+    match std::fs::metadata(path) {
+        Ok(found) if !found.is_file() => Err(crate::CliError::not_for_this_kind(
+            Typed::RunMetroLogFile,
+            format!(
+                "--metro-log-url file:// tails a regular file from its end, and {path} is {}\n\
+                 Instead: write the log to a regular file and name that; it need not exist yet",
+                kind_of(found.file_type())
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn kind_of(found: std::fs::FileType) -> &'static str {
     use std::os::unix::fs::FileTypeExt;
     if found.is_dir() {

@@ -742,7 +742,9 @@ the run (`window:` narrows it). `smix run` reads:
 - `--log-file <path>` (repeatable): a file tailed from the start of the run,
   such as a dev server's log. It need not exist yet. A path that is there
   and is not a regular file, such as a fifo, is refused before the run.
-- `--metro-log-url`: a Metro dev server, or a file.
+- `--metro-log-url`: a Metro dev server, or a file (`file://<path>`). A
+  `file://` path that is there and is not a regular file is refused before
+  the run, as with `--log-file`.
 
 Every source feeds the same `expect: signal`, so one run can wait on the
 app and on its server.

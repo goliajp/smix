@@ -2207,6 +2207,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   name, where it gave the value. `--reads-env` is now sent with `--host`
   as `--text-env` is; before, the command over there did not find it.
 
+- **`--metro-log-url file://` naming a fifo is refused before the run.**
+  A fifo nobody wrote to kept `smix run` from exiting after it had printed
+  its result. A `file://` path that is there and is not a regular file is
+  now refused before anything runs (exit 2), as `--log-file` is; `-` and
+  `stdin://` are not looked at.
+
 - **A ledger keeps no value of `--child-env` or of what `fill` types.**
   A device ledger records the command line that holds the device, and
   `smix status`, `smix lease`, `smix down` and `smix cleanup` show it. The
