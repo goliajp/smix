@@ -343,10 +343,10 @@ pub trait Driver: Send + Sync {
     /// `clear_first` empties the field before the text goes in; false adds to what it holds.
     ///
     /// Nothing is typed or cleared when the focused field's box does not hold the point, or no
-    /// field took the focus, and that fails. With `ask.key_events` iOS types all the same, into
-    /// whatever holds the focus, and the reading is unread. On Android the field is judged for
-    /// the clear and again for the text, so a refusal of the second leaves it emptied; with
-    /// `clear_first`, a text too long to send is refused there before the tap.
+    /// field took the focus, and that fails. With `ask.key_events` iOS appends all the same into
+    /// whatever holds the focus, clears nothing, and the reading is unread. On Android the field
+    /// is judged for the clear and again for the text, so a refusal of the second leaves it
+    /// emptied; with `clear_first`, a text too long to send is refused there before the tap.
     ///
     /// The result is what the field read back, matched only when the runner judged the focus to
     /// be at the place; other text fails with that reading. On iOS an empty `text` without

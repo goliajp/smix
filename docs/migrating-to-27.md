@@ -1152,10 +1152,11 @@ tapped is the one checked. The text is typed only when the focused field's
 frame holds that place, on Android a focused field that takes text.
 Otherwise the step fails with `ELEMENT_NOT_FOUND` and types nothing. Aim such
 a step at the field itself, not at a label beside it. On iOS
-`--force-key-events` sends the text even then, and the result is not
-verified. Such a step now replaces the field's text, as one aimed at a named
-field does: the field is emptied first, and the clear goes only where the
-text would. To keep adding to what the field holds, tap the place, then use
+`--force-key-events` sends the text even then, appended to whatever holds
+the focus with nothing cleared, and the result is not verified. Otherwise
+such a step now replaces the field's text, as one aimed at a named field
+does: the field is emptied first, and the clear goes only where the text
+would. To keep adding to what the field holds, tap the place, then use
 the plain form `inputText: "text"`. `method: setText` at a place is Android
 only, as it is at a field.
 

@@ -9,7 +9,7 @@ impl IosDriver {
     /// Tap `point`, unless `tap` says the caller did, and fill the field that
     /// took the focus there, named to the runner by that place alone. There is
     /// no field to look for again, so the reading is the runner's; iOS enters
-    /// text only by typing it.
+    /// text only by typing it. Forced key events append and clear nothing.
     pub async fn fill_at(
         &self,
         point: (f64, f64),
@@ -24,6 +24,9 @@ impl IosDriver {
         }
         let (nx, ny) = point;
         let ask = &self.in_client_mode(ask);
+        // forced keys go to whatever holds the focus, which need not be the
+        // field at the place: they add to it and delete nothing
+        let clear_first = clear_first && !ask.key_events;
         let place = Selector::Point { nx, ny };
         let field = FieldSelection::new(&place, None);
         if tap == PlaceTap::Make {

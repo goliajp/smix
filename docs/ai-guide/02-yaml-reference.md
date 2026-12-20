@@ -364,10 +364,11 @@ when that second look fails or finds nothing, the point that was tapped is
 the one checked. The text is typed only when the focused field's frame
 holds that place, on Android a focused field that takes text; otherwise the
 step fails and types nothing. On iOS `--force-key-events` sends the text
-even then, and the result is not verified. A step aimed at such a place
-replaces what the field holds: the field is emptied first, and only when it
-passes the same check, so a field that fails it is neither cleared nor
-written.
+even then, into whatever holds the focus, appends it without clearing
+anything, and the result is not verified. Otherwise a step aimed at such a
+place replaces what the field holds: the field is emptied first, and only
+when it passes the same check, so a field that fails it is neither cleared
+nor written.
 
 A typing step fails with `ASSERTION_FAILED` and cause `app` when the
 field settles on other text. With `inputText` or Android `setText`, set

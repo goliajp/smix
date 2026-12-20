@@ -248,3 +248,33 @@ async fn an_android_place_that_took_no_focus_says_it_was_tapped() {
     assert!(e.typed.is_none(), "{e:?}");
     assert_eq!(sent(&r), (0, 1));
 }
+
+/// The `/fill` body an iOS fill at [`AT`] that asks to clear first sends
+/// with `ask`.
+async fn ios_place_fill_body(ask: &TypedAsk) -> Value {
+    let view = screen(vec![field(None)]);
+    let fill = route(Platform::Ios, false);
+    let r = stand_in(&view, &field(None), &[(fill, ok(with_word(Some("inBox"))))]);
+    let _ = driver(Platform::Ios, &r)
+        .fill_at(AT, "abcdef", ask, true, Entry::Type, PlaceTap::Made)
+        .await;
+    let requests = asked(&r);
+    assert_eq!(count(&requests, fill), 1, "{requests:?}");
+    requests.into_iter().find(|(p, _)| p == fill).unwrap().1
+}
+
+#[tokio::test]
+async fn an_ios_place_fill_clears_first_unless_keys_are_forced() {
+    // what it sent before keys forced at a place stopped clearing
+    let unforced = json!({"clearBoundMs": 2000, "clearFirst": true, "focusBoundMs": 6000,
+        "readBoundMs": 3000, "readIntervalMs": 100, "selector": {"focused": true},
+        "tapped": {"point": [0.25, 0.5]}, "text": "abcdef", "typingFrequency": 10});
+    assert_eq!(ios_place_fill_body(&TypedAsk::default()).await, unforced);
+    let forced = TypedAsk {
+        key_events: true,
+        ..TypedAsk::default()
+    };
+    let mut appended = unforced;
+    appended["clearFirst"] = false.into();
+    assert_eq!(ios_place_fill_body(&forced).await, appended);
+}

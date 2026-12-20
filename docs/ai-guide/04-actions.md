@@ -352,10 +352,12 @@ already have: `tapOn` it, then the scalar form.
   typed only when the focused field's frame holds that place, on Android a
   focused field that takes text. Otherwise the step fails with
   `ELEMENT_NOT_FOUND` and types nothing. On iOS `--force-key-events` sends
-  the text even then, and the result is not verified. The step replaces
-  what the field holds, as one aimed at a named field does: the field is
-  emptied first, and the clear goes only where the text would, so a field
-  that fails the check is neither cleared nor written. To add to what the
+  the text even then, into whatever holds the focus, adds it to what that
+  field holds without clearing anything, and the result is not verified.
+  Otherwise the step replaces what the field holds, as one aimed at a named
+  field does: the field is emptied first, and the clear goes only where the
+  text would, so a field that fails the check is neither cleared nor
+  written. To add to what the
   field holds, tap the place, then use the scalar form. With
   `method: setText` the same holds, on Android only.
 - iOS, typing into the existing focus: the runner types once some element holds
