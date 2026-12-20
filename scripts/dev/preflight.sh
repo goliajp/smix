@@ -14,9 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 BASE="${1:-origin/develop}"
-
 # Crates with changed files, derived — not maintained by hand.
-#
 # All four sources matter, and the first version of this script used
 # only the first: run against a just-pushed branch it announced "no
 # crate changes" and reported clean, having skipped the uncommitted fix
@@ -455,10 +453,10 @@ python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
 # A turn series stops cleanly on load, time or an unanswered runner or console.
 python3 scripts/dev/read-back-measure-turn-stop.test.py
-# The device check's capitals field passes only on the settled answer.
+# The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
 python3 scripts/dev/read-back-rewrites.test.py
-# The device checks that accept an unverified answer say which kind it is.
 python3 scripts/dev/read-back-outcomes.test.py
+python3 scripts/dev/smoke-chain-e2e.test.py
 # CI's wait for two quick answers of the simulator list in a row, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
 # Every check of the device read-back script that judges an answer can go red, against kept answers.

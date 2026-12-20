@@ -801,6 +801,8 @@ jobs:
         run: python3 scripts/dev/read-back-rewrites.test.py
       - name: a device check that accepts an unverified answer says which kind
         run: python3 scripts/dev/read-back-outcomes.test.py
+      - name: the smoke chain keeps what each link answered
+        run: python3 scripts/dev/smoke-chain-e2e.test.py
       # Against a stand-in xcrun; the script itself runs in portable-corpus.
       - name: the simulator-list wait goes on only after two quick answers in a row
         run: bash scripts/dev/simctl-list-answers-in-time.selftest.sh
