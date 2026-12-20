@@ -8,6 +8,8 @@ fn named(package: &str) -> Resumed {
     Resumed::Named {
         package: package.into(),
         activity: ".Main".into(),
+        user: None,
+        task: None,
     }
 }
 

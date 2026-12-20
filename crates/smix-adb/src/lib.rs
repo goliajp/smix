@@ -55,6 +55,8 @@ pub mod system_ui;
 mod unlock;
 pub mod wait;
 pub use parse::*;
+mod resumed;
+pub use resumed::*;
 mod client {
     mod device;
     mod emulator;

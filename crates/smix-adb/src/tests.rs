@@ -207,11 +207,13 @@ fn resumed_activity_distinguishes_absence_from_an_unread_component() {
             Resumed::Named {
                 package: "dev.smix.fixture".into(),
                 activity: ".ComposeActivity".into(),
+                user: Some(0),
+                task: Some(2095),
             },
             Some(("dev.smix.fixture".into(), ".ComposeActivity".into())),
         ),
         ("ResumedActivity: null", Resumed::NoneResumed, None),
-        ("ResumedActivity:", Resumed::NoneResumed, None),
+        ("ResumedActivity:", Resumed::Unparsed, None),
         ("", Resumed::EmptyDump, None),
         ("\n", Resumed::EmptyDump, None),
         ("  mResumedActivity: null\n", Resumed::NoLine, None),
@@ -228,6 +230,38 @@ fn resumed_activity_distinguishes_absence_from_an_unread_component() {
         checked += 1;
     }
     assert_eq!(checked, 7);
+}
+
+#[test]
+fn the_resumed_record_names_its_user_and_task() {
+    let read = |line: &str| match parse_resumed(line) {
+        Resumed::Named { user, task, .. } => (user, task),
+        other => panic!("{line:?} read as {other:?}"),
+    };
+    assert_eq!(
+        read(
+            "  ResumedActivity: ActivityRecord{103373449 u0 dev.smix.fixture/.MainActivity t23}\n"
+        ),
+        (Some(0), Some(23))
+    );
+    assert_eq!(
+        read("  ResumedActivity: ActivityRecord{2b1 u10 dev.smix.fixture/.MainActivity t7}"),
+        (Some(10), Some(7))
+    );
+    assert_eq!(
+        read("  ResumedActivity: ActivityRecord{2b1 dev.smix.fixture/.MainActivity}"),
+        (None, None),
+        "a record without them does not say a user or a task"
+    );
+}
+
+#[test]
+fn every_resumed_activity_line_is_counted() {
+    let one = "  topResumedActivity=ActivityRecord{1 u0 a.b/.C t2}\n  mResumedActivity: null\n  ResumedActivity: ActivityRecord{1 u0 a.b/.C t2}\n";
+    assert_eq!(resumed_lines(one), 1, "only the display-level line counts");
+    let two = format!("{one}  ResumedActivity: ActivityRecord{{3 u0 d.e/.F t4}}\n");
+    assert_eq!(resumed_lines(&two), 2);
+    assert_eq!(resumed_lines("  mFocusedApp=null\n"), 0);
 }
 
 /// The whole crash buffer of emulator-5554, recorded 2026-09-23.

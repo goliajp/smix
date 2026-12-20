@@ -44,6 +44,8 @@ fn look(screen: Screen) -> Look {
             Some(package) => Resumed::Named {
                 package,
                 activity: ".Main".into(),
+                user: None,
+                task: None,
             },
             None => Resumed::NoneResumed,
         },
@@ -173,7 +175,9 @@ fn a_dump_that_was_not_read_is_not_a_dump_naming_nothing() {
         read(named),
         Ok(Resumed::Named {
             package: APP.into(),
-            activity: ".Main".into()
+            activity: ".Main".into(),
+            user: Some(0),
+            task: Some(12),
         })
     );
     assert_eq!(read("  ResumedActivity: null\n"), Ok(Resumed::NoneResumed));

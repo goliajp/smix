@@ -245,6 +245,8 @@ mod tests {
         Resumed::Named {
             package: package.into(),
             activity: ".Main".into(),
+            user: None,
+            task: None,
         }
     }
 
@@ -445,6 +447,8 @@ mod tests {
                     Resumed::Named {
                         package: OTHER.into(),
                         activity: ".Main".into(),
+                        user: None,
+                        task: None,
                     },
                     Stayed::Lost(1),
                 ),
@@ -456,6 +460,8 @@ mod tests {
                     Resumed::Named {
                         package: OTHER.into(),
                         activity: ".Main".into(),
+                        user: None,
+                        task: None,
                     },
                     Stayed::Never,
                 ),
