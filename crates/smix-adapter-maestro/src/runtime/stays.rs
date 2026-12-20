@@ -2,76 +2,21 @@
 //! read off the screen again and again.
 //!
 //! One reading is one question to the device: `AppLike::find` for
-//! `visible` / `notVisible`, the same `assertVisible` and
-//! `assertNotVisible` ask, and one tree for `shown`. There is no sleep
+//! `visible` and `AppLike::look` for `notVisible`, the same `assertVisible`
+//! and `assertNotVisible` ask, and one tree for `shown`. There is no sleep
 //! between the looks of a `stays`: the device's answer is the interval.
 
 use std::time::{Duration, Instant};
 
-use smix_driver::absence::{Look, Unread};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
 
 use super::{Adapter, RunError, RunStepReport, annotate_timeout_error, summarize_step_verb};
 use crate::watch::{Verdict, Watch};
 use crate::{AppLike, Condition, Shown, Span};
 
-/// One reading of the screen against a condition.
-struct Reading {
-    holds: bool,
-    /// What was read, in words: "showed 0.56 of itself (…)".
-    said: String,
-}
-
-fn rect(r: smix_sdk::Rect) -> String {
-    format!("{:.0},{:.0} {:.0}×{:.0}", r.x, r.y, r.w, r.h)
-}
-
-async fn read_shown<A: AppLike + ?Sized>(
-    app: &A,
-    shown: &Shown,
-) -> Result<Reading, ExpectationFailure> {
-    let tree = app.tree().await?;
-    let Some(node) = smix_selector_resolver::resolve_selector(&tree, &shown.selector) else {
-        return Ok(Reading {
-            holds: false,
-            said: "was not on the screen at all".into(),
-        });
-    };
-    let Some(f) = smix_sdk::shown_fraction(node, &tree) else {
-        return Ok(Reading {
-            holds: false,
-            said: format!("has a frame with no area ({})", rect(node.bounds)),
-        });
-    };
-    let part = node
-        .visible_bounds
-        .map_or_else(String::new, |v| format!("{} of ", rect(v)));
-    Ok(Reading {
-        holds: shown.bound.met_by(f),
-        said: format!("showed {f:.2} of itself ({part}{})", rect(node.bounds)),
-    })
-}
-
-/// One reading, or a `notVisible` look at a screen without the app.
-async fn read<A: AppLike + ?Sized>(
-    app: &A,
-    condition: &Condition,
-) -> Result<Result<Reading, Box<Unread>>, ExpectationFailure> {
-    match condition {
-        Condition::Visible(s) => Ok(Ok(Reading {
-            holds: app.find(s).await?,
-            said: "was not on screen".into(),
-        })),
-        Condition::NotVisible(s) => Ok(match app.look(s).await? {
-            Look::Unread(u) => Err(u),
-            look => Ok(Reading {
-                holds: look != Look::Seen,
-                said: "was on screen".into(),
-            }),
-        }),
-        Condition::Shown(s) => read_shown(app, s).await.map(Ok),
-    }
-}
+mod read;
+use super::never_visible::{never_read, uncounted};
+use read::{read, read_shown};
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// `extendedWaitUntil: { shown }`: read until the bound is met, or the
@@ -276,22 +221,13 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 selector: Some(condition.selector().clone()),
                 ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
-            Verdict::NeverRead { unread: n } => {
-                let u = unread.expect("an unread look is kept with its screen");
-                let mut f = smix_driver::absence::not_read_failure(
-                    condition.selector(),
-                    &u,
-                    n,
-                    span_took.as_millis(),
-                );
-                f.message = format!(
-                    "stays {} {over}: none of its looks read the app's screen: {}",
-                    condition.key(),
-                    f.message
-                );
-                f.unread_looks = Some(n);
-                Err(RunError::Sdk(f))
-            }
+            Verdict::NeverRead { unread: n } => Err(RunError::Sdk(never_read(
+                format!("stays {} {over}", condition.key()),
+                condition.selector(),
+                unread,
+                n,
+                span_took,
+            ))),
             Verdict::Clear {
                 looks,
                 failed,
@@ -307,13 +243,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if failed == 1 { "" } else { "s" }
                     )
                 };
-                let failed = if unread == 0 {
-                    failed
-                } else {
-                    format!(
-                        "{failed} ({unread} more read a screen without the app and did not count)"
-                    )
-                };
+                let failed = format!("{failed}{}", uncounted(unread));
                 warnings.push(format!(
                     "stays {} {what}: held at {looks} looks over {} ms, longest gap {} ms{failed}",
                     condition.key(),

@@ -3,12 +3,10 @@
 use super::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
-    /// The matched element's box in device-independent pixels.
-    ///
-    /// Waits for the element the way the other element verbs do. Which
-    /// box: the one the element occupies, not the part that shows — the
-    /// question is whether the layout moved, and scrolling a row half out
-    /// of view changes what shows without moving anything.
+    /// The matched element's box in device-independent pixels, waited for
+    /// as the other element verbs wait. The box it occupies, not the part
+    /// that shows: the question is whether the layout moved, and a row
+    /// scrolled half out of view shows less without moving.
     pub(crate) async fn bounds_in_points(
         &self,
         selector: &Selector,
@@ -75,10 +73,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         self
     }
 
-    /// Accumulated per-step trace records populated when
-    /// `--debug-output` is set. Available after `run()` returns
-    /// regardless of Ok/Err, so a failed run's partial trace is still
-    /// consumable by the CLI summary writer.
+    /// The per-step trace records of `--debug-output`, kept after `run()`
+    /// returns either way, so a failed run's partial trace is still read.
     pub fn debug_records(&self) -> &[StepDebugRecord] {
         &self.debug_records
     }
@@ -178,19 +174,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         self
     }
 
-    /// Enable per-step debug artifacts under `dir`. `run_steps` will
-    /// write `<dir>/step-<N>-<verb>.json` + (on fail)
-    /// `<dir>/step-<N>-fail.png`. Builder-style. `dir` is created if it
-    /// doesn't exist on first write.
+    /// Write `<dir>/step-<N>-<verb>.json` for each step, and
+    /// `<dir>/step-<N>-fail.png` for a failed one; `dir` is made at need.
     pub fn with_debug_output(mut self, dir: PathBuf) -> Self {
         self.debug_output = Some(dir);
         self
     }
 
-    /// Extract `(xx)` from `-AppleLanguages "(xx)"` pattern in a
-    /// `launchApp.arguments` array. Returns Some("xx") on match; None when
-    /// arg pair missing or shape mismatches. Used by [`Adapter::run_step`]
-    /// to update `last_locale` for [`Selector::LocalizedText`] desugar.
+    /// `xx` of `-AppleLanguages "(xx)"` in `launchApp.arguments`: the
+    /// `last_locale` a [`Selector::LocalizedText`] is desugared with.
     pub(crate) fn extract_apple_languages(args: &[String]) -> Option<String> {
         let mut iter = args.iter();
         while let Some(a) = iter.next() {
@@ -416,8 +408,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         })
     }
 
-    /// Whether `until` shows (or is gone) within `within`: `Err` with the
-    /// sentence when a wait for it to go ended on a screen not read.
+    /// Whether `until` shows (or is gone) within `within`; `Err` says a wait
+    /// for it to go ended on a screen not read.
     pub(crate) async fn effect_shows(
         &self,
         until: &Selector,

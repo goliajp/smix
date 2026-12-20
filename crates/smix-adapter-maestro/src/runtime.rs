@@ -120,8 +120,6 @@ fn launch_fresh_app_path_from_env(bundle_id: &str) -> Option<String> {
     std::env::var(&key).ok().filter(|s| !s.is_empty())
 }
 
-// AppLike trait + blanket impl for smix_sdk::App
-
 mod absent;
 mod bounds;
 mod environment;

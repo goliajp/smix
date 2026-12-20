@@ -3,6 +3,7 @@
 use super::*;
 
 type Done = Result<(), ExpectationFailure>;
+type Is<T> = Result<T, ExpectationFailure>;
 
 #[async_trait]
 impl AppLike for App {
@@ -13,10 +14,7 @@ impl AppLike for App {
         App::pixels_per_point(self).await
     }
     async fn tap(&self, selector: &Selector, look_for: Duration) -> Done {
-        // The outcome stops at the AppLike boundary for now. Carrying
-        // it into RunStepReport is what puts "what the tap landed on"
-        // into run-summary.json, and that is its own step rather than a
-        // field threaded through on the way past.
+        // what the tap landed on stops here; run-summary.json does not carry it
         App::tap(self, selector, look_for).await.map(|_| ())
     }
     async fn tap_xcui(&self, id: &str) -> Done {
@@ -26,7 +24,7 @@ impl AppLike for App {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+    ) -> Is<Option<smix_sdk::OcrFrame>> {
         App::find_by_text_ocr(self, text, locales).await
     }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
@@ -91,17 +89,10 @@ impl AppLike for App {
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
         App::find(self, selector).await
     }
-    async fn look(
-        &self,
-        selector: &Selector,
-    ) -> Result<smix_driver::absence::Look, ExpectationFailure> {
+    async fn look(&self, selector: &Selector) -> Is<smix_driver::absence::Look> {
         App::look(self, selector).await
     }
-    async fn absent(
-        &self,
-        selector: &Selector,
-        bound: Duration,
-    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+    async fn absent(&self, selector: &Selector, bound: Duration) -> Is<smix_driver::absence::Gone> {
         App::absent(self, selector, bound).await
     }
     async fn launch(&self, bundle_id: &str) -> Done {
@@ -140,20 +131,13 @@ impl AppLike for App {
     async fn system_popups(&self) -> Result<Vec<smix_sdk::SystemPopup>, ExpectationFailure> {
         App::system_popups(self).await
     }
-    async fn system_popup_action(
-        &self,
-        popup_id: &str,
-        button_id: &str,
-    ) -> Result<bool, ExpectationFailure> {
+    async fn system_popup_action(&self, popup_id: &str, button_id: &str) -> Is<bool> {
         App::system_popup_action(self, popup_id, button_id).await
     }
     async fn foreground(&self, bundle_id: &str) -> Done {
         App::foreground(self, bundle_id).await
     }
-    async fn launch_app_with_options(
-        &self,
-        opts: &LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
+    async fn launch_app_with_options(&self, opts: &LaunchAppOptions) -> Is<Vec<String>> {
         App::launch_app_with_options(self, opts).await
     }
     async fn swipe_at_coord(&self, from: (f64, f64), to: (f64, f64)) -> Done {
@@ -171,10 +155,7 @@ impl AppLike for App {
     async fn set_window_size(&self, app_id: Option<&str>, size: smix_input::WindowSize) -> Done {
         App::set_window_size(self, app_id, size).await
     }
-    async fn window_bounds(
-        &self,
-        app_id: Option<&str>,
-    ) -> Result<smix_input::WindowBounds, ExpectationFailure> {
+    async fn window_bounds(&self, app_id: Option<&str>) -> Is<smix_input::WindowBounds> {
         App::window_bounds(self, app_id).await
     }
     async fn scroll_screen(&self, direction: SwipeDirection) -> Done {
@@ -222,11 +203,7 @@ impl AppLike for App {
     async fn double_tap(&self, selector: &Selector) -> Done {
         App::double_tap(self, selector, TargetLook::usual()).await
     }
-    async fn double_tap_at_coord(
-        &self,
-        nx: f64,
-        ny: f64,
-    ) -> Result<ScreenAtTouch, ExpectationFailure> {
+    async fn double_tap_at_coord(&self, nx: f64, ny: f64) -> Is<ScreenAtTouch> {
         App::double_tap_at_coord(self, nx, ny).await
     }
     async fn long_press_at_coord(

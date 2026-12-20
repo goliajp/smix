@@ -1,6 +1,5 @@
-//! napi-rs binding of the smix wire client for the TypeScript/Node SDK.
-//!
-//! Shares the session and drive operations with the UniFFI bindings.
+//! napi-rs binding of the smix wire client for the TypeScript/Node SDK; it
+//! shares the session and drive operations with the UniFFI bindings.
 
 mod rejection;
 mod resolve;

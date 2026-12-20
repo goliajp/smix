@@ -114,17 +114,26 @@ fn status_bar_only(inside: &str) -> String {
 
 #[test]
 fn a_count_of_zero_says_nothing_on_a_tree_without_the_app() {
-    let clock = format!(r#"{{"rawType":"android.widget.TextView","identifier":"clock","text":"4:47",{NODE},"children":[]}}"#);
+    let clock = format!(
+        r#"{{"rawType":"android.widget.TextView","identifier":"clock","text":"4:47",{NODE},"children":[]}}"#
+    );
     for tree in [status_bar_only(&clock), status_bar_only("")] {
         let said = screen_unread(tree.clone()).expect("the tree decodes");
         assert!(
-            said.as_deref().is_some_and(|s| s.contains("com.android.systemui")),
+            said.as_deref()
+                .is_some_and(|s| s.contains("com.android.systemui")),
             "{said:?} for {tree}"
         );
     }
-    let ios = format!(r#"{{"rawType":"application","identifier":"com.example.app",{NODE},"children":[]}}"#);
+    let ios = format!(
+        r#"{{"rawType":"application","identifier":"com.example.app",{NODE},"children":[]}}"#
+    );
     let probe = format!(r#"{{"rawType":"SemanticsRoots",{NODE},"children":[]}}"#);
     for tree in [ios, probe, SCREEN.to_owned()] {
-        assert_eq!(screen_unread(tree.clone()).expect("the tree decodes"), None, "{tree}");
+        assert_eq!(
+            screen_unread(tree.clone()).expect("the tree decodes"),
+            None,
+            "{tree}"
+        );
     }
 }

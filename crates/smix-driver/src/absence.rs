@@ -1,12 +1,7 @@
-//! Whether something is not on screen, answered only about a screen that
-//! was read.
-//!
-//! A look that does not find its target says it is absent only when the
-//! tree held the app. An Android tree read just after a launch or an
-//! activity change can hold the status bar alone, and every selector
-//! misses on it: until this module, every negative (`assertNotVisible`,
-//! `wait-for --absent`, `when: notVisible`, `toHaveCount(0)`) passed there
-//! while the element was on screen. Every absence in smix is decided here.
+//! Every absence in smix is decided here, and only about a screen that was
+//! read: an Android tree read just after a launch or an activity change
+//! can hold the status bar alone, and a selector misses on it whether or
+//! not the element is on screen.
 
 use std::future::Future;
 use std::time::Duration;
@@ -26,8 +21,7 @@ pub enum Look {
     Seen,
     /// The target is not on a screen that was read.
     NotSeen {
-        /// How many application windows the tree held; `None` for a tree
-        /// that is not a window stack, or a reading of pixels.
+        /// Application windows in the tree; `None` off a window stack.
         application_windows: Option<u32>,
     },
     /// The target was not found on a screen that did not hold the app:
@@ -64,8 +58,7 @@ impl Look {
         }
     }
 
-    /// A look from a `find` that cannot say what it read: a miss is taken
-    /// as read, as a driver whose tree is one app's own is.
+    /// A `find` that cannot say what it read: a miss is taken as read.
     #[must_use]
     pub fn from_found(found: bool) -> Self {
         if found {
@@ -78,9 +71,8 @@ impl Look {
     }
 }
 
-/// One pass over the layers of a fallback chain: seen when any layer is
-/// seen; else unread when any layer read a screen without the app; else
-/// not seen. A layer read off the pixels (`ocrText`) is a reading.
+/// One pass over a fallback chain: seen if any layer saw it, else unread if
+/// any layer read no app, else not seen. An `ocrText` layer is a reading.
 #[must_use]
 pub fn chain(layers: impl IntoIterator<Item = Look>) -> Look {
     let mut unread = None;
@@ -107,11 +99,9 @@ pub fn chain(layers: impl IntoIterator<Item = Look>) -> Look {
 /// A wait that ended with the target gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gone {
-    /// The first look that read the screen ended it: the target was not
-    /// there as the wait began.
+    /// The first look that read the screen ended it.
     pub first_read_look: bool,
-    /// The deciding look's count of application windows; `None` for a
-    /// tree that is not a window stack, or a reading of pixels.
+    /// The deciding look's application windows; `None` off a window stack.
     pub application_windows: Option<u32>,
     /// Looks that read a screen without the app.
     pub unread_looks: u32,
@@ -177,10 +167,9 @@ where
     }
 }
 
-/// Whether `selector` is absent right now, for a caller with no limit of
-/// its own (a `when: notVisible`): the first look that reads the screen
-/// answers; a screen without the app is looked at again for as long as an
-/// app takes to come back.
+/// Whether `selector` is absent now, for a caller with no limit of its own
+/// (`when: notVisible`): the first read look answers; a screen without the
+/// app is looked at again for as long as an app takes to come back.
 ///
 /// # Errors
 /// `SCREEN_NOT_READ` when no look read the screen in that time, and a

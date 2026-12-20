@@ -1,7 +1,7 @@
 //! `neverVisible`: the inner steps run, and beside them a watch keeps
 //! asking whether the element is on screen.
 
-use smix_driver::absence::Look;
+use smix_driver::absence::{Look, Unread};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
 use super::{Adapter, RunError, RunStepReport, summarize_step_verb};
@@ -190,17 +190,13 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 selector: Some(target.clone()),
                 ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
-            crate::watch::Verdict::NeverRead { unread: n } => {
-                let u = unread.expect("an unread look is kept with its screen");
-                let mut f =
-                    smix_driver::absence::not_read_failure(&target, &u, n, span.as_millis());
-                f.message = format!(
-                    "neverVisible: none of its looks read the app's screen: {}",
-                    f.message
-                );
-                f.unread_looks = Some(n);
-                Err(RunError::Sdk(f))
-            }
+            crate::watch::Verdict::NeverRead { unread: n } => Err(RunError::Sdk(never_read(
+                "neverVisible".into(),
+                &target,
+                unread,
+                n,
+                span,
+            ))),
             crate::watch::Verdict::Clear {
                 looks,
                 failed,
@@ -216,11 +212,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if failed == 1 { "" } else { "s" }
                     )
                 };
-                let unread = if unread == 0 {
-                    String::new()
-                } else {
-                    format!(" ({unread} more read a screen without the app and did not count)")
-                };
+                let unread = uncounted(unread);
                 warnings.push(format!(
                     "neverVisible {what}: not seen — watched {looks} times over {} ms, longest gap {} ms{failed}{unread}",
                     span.as_millis(),
@@ -230,4 +222,30 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             }
         }
     }
+}
+
+/// The failure of a watch none of whose looks read the app's screen.
+pub(super) fn never_read(
+    what: String,
+    selector: &Selector,
+    unread: Option<Box<Unread>>,
+    looks: u32,
+    took: std::time::Duration,
+) -> ExpectationFailure {
+    let u = unread.expect("an unread look is kept with its screen");
+    let mut f = smix_driver::absence::not_read_failure(selector, &u, looks, took.as_millis());
+    f.message = format!(
+        "{what}: none of its looks read the app's screen: {}",
+        f.message
+    );
+    f.unread_looks = Some(looks);
+    f
+}
+
+/// Nothing, or the clause a clear watch adds for its looks that read no app.
+pub(super) fn uncounted(unread: u32) -> String {
+    if unread == 0 {
+        return String::new();
+    }
+    format!(" ({unread} more read a screen without the app and did not count)")
 }

@@ -155,9 +155,8 @@ pub trait Driver: Send + Sync {
         include: Option<IncludeScope>,
     ) -> Result<A11yNode, ExpectationFailure>;
 
-    /// Look for `selector` once: seen, not on a screen that was read, or
-    /// not found on a screen that did not hold the app. Default: a `find`,
-    /// whose miss is taken as read.
+    /// Look for `selector` once ([`crate::absence::Look`]). Default: a
+    /// `find`, whose miss is taken as read.
     async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
         self.find(selector, None)
             .await
