@@ -114,7 +114,7 @@ mod tests {
     fn a_field_read_through_the_probe_has_its_windows_frame() {
         // the device's numbers: the field at the left edge in the host's
         // read, while the runner's chain stood 184 px right as the activity
-        // slid in; the probe reads the window at rest
+        // slid in; the probe does not see the slide, only a pan
         let root = framed(
             node(
                 "androidx.compose.ui.platform.AndroidComposeView",

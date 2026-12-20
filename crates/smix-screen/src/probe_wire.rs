@@ -165,8 +165,8 @@ struct ProbeNodeWire {
     /// screen. Absent from a probe older than the field.
     #[serde(default)]
     modal: Option<bool>,
-    /// On a window's root: the frame of that window at rest, `[left, top,
-    /// right, bottom]`. Absent from a probe older than the field.
+    /// On a window's root: the frame of that window where it is drawn
+    /// (panned as its nodes are), `[left, top, right, bottom]`. Absent from a probe older than the field.
     #[serde(default, rename = "windowFrame")]
     window_frame: Option<[f64; 4]>,
 }
