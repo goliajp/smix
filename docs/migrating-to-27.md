@@ -698,7 +698,10 @@ answered by then leaves the boot `verified: false` naming it, with
   the wake key`, `stay-awake: <id> was asked for on`, `navigation: <id>
   was asked for gesture`, `orientation: <device> was sent landscapeLeft`,
   `posture: <udid> was sent open`, `split on <id>: <a> | <b> was asked
-  for`. The line `  not verified: <why>` follows.
+  for`. When the value was read otherwise, `error: <why>` follows on
+  stderr and the command exits 1; when it could not be read or still
+  changed at the bound, `  not verified: <why>` follows on stdout and the
+  command exits 0.
 - `smix sim locale --reboot` whose locale does not read as asked prints
   `  not rebooted: the locale does not read as asked, and <id> is left as
   it was read`.
