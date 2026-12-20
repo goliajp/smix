@@ -46,12 +46,25 @@ fn a_runner_is_up_when_its_row_names_the_port_and_the_port_answers() {
 const FIRST: &str = "Thu Aug  6 10:00:00 2026";
 const LATER: &str = "Thu Aug  6 10:05:00 2026";
 
+/// The looking that ended with `start`.
+fn read_last(start: Start) -> looked::Looked<Start> {
+    looked::Looked {
+        read: start,
+        took: Duration::ZERO,
+    }
+}
+
+/// No process is asked about unless the port was silent.
+fn not_asked(proc: &ProcIdentity) -> Result<bool, String> {
+    panic!("asked whether {proc:?} runs")
+}
+
 /// A cycle on 22087 of the process 41 started at [`FIRST`], whose port
 /// said `before`, read as the process `now` and `start`.
 fn a_cycle(before: Start, now: (u32, &str), start: Start) -> (serde_json::Value, Verified) {
     let was = Ok(Some(process(41, FIRST)));
     let now = Ok(Some((22087, process(now.0, now.1))));
-    let (after, verified) = cycled(22087, was, before, now, start);
+    let (after, verified) = cycled(22087, was, before, now, read_last(start), |_| Ok(true));
     (read(after), verified)
 }
 
@@ -83,7 +96,14 @@ fn a_cycle_is_told_by_the_start_the_runner_says_whatever_its_process() {
     // the ledger is not needed where the runner says its start
     let now = Ok(Some((22087, process(41, FIRST))));
     let unread = Err("EIO".into());
-    let (_, verified) = cycled(22087, unread, Start::At(1000), now, Start::At(2000));
+    let (_, verified) = cycled(
+        22087,
+        unread,
+        Start::At(1000),
+        now,
+        read_last(Start::At(2000)),
+        not_asked,
+    );
     assert_eq!(verified, Verified::read_in_a_test());
 }
 
@@ -130,41 +150,83 @@ fn a_cycle_after_which_the_ledger_or_the_port_lacks_the_runner_is_not_one() {
         Err("EIO".into()),
         Start::Unsaid,
         now(),
-        Start::Unsaid,
+        read_last(Start::Unsaid),
+        not_asked,
     );
     assert!(why(&unread.1).contains("before the cycle"));
     assert!(why(&unread.1).contains("EIO"));
 
     let was = Ok(Some(process(41, FIRST)));
-    let gone = cycled(22087, was, Start::At(1000), Ok(None), Start::At(2000));
+    let gone = cycled(
+        22087,
+        was,
+        Start::At(1000),
+        Ok(None),
+        read_last(Start::At(2000)),
+        not_asked,
+    );
     assert!(why(&gone.1).contains("records no runner"));
     assert!(read(gone.0)["pid"].is_null());
 }
 
-/// A port that closed under a cycle in place may open again later: only a
-/// runner in another process, or one that was silent before, is one that
-/// did not come up.
+/// A silent port after a cycle in place: the runner may be restarting for
+/// as long as its process is there, whatever was heard before the cycle.
 #[test]
-fn a_service_not_back_within_the_bound_is_unread_where_it_answered_before() {
-    for before in [Start::At(1000), Start::Unsaid, Start::CutShort] {
-        let (after, verified) = a_cycle(before, (41, FIRST), Start::Silent);
+fn a_service_not_back_within_the_bound_failed_only_with_its_process() {
+    let was = || Ok(Some(process(41, FIRST)));
+    let silent = |was, before, now: (u32, &str), runs: Result<bool, String>| {
+        let row = Ok(Some((22087, process(now.0, now.1))));
+        let (after, verified) =
+            cycled(22087, was, before, row, read_last(Start::Silent), |asked| {
+                assert_eq!(asked.pid, now.0);
+                runs.clone()
+            });
+        assert_eq!(read(after)["answers"], false);
+        verified
+    };
+    for before in [
+        Start::At(1000),
+        Start::Unsaid,
+        Start::CutShort,
+        Start::Silent,
+    ] {
+        let running = silent(was(), before, (41, FIRST), Ok(true));
         assert!(
-            matches!(verified, Verified::Unread(_)),
-            "{before:?}: {verified:?}"
+            matches!(running, Verified::Unread(_)),
+            "{before:?}: {running:?}"
         );
+        let said = why(&running);
         assert!(
-            why(&verified).contains("had not come back within the 8 s bound"),
-            "{verified:?}"
+            said.contains("within the 8 s bound") && said.contains("(pid 41) still runs: it may"),
+            "{said}"
         );
-        assert_eq!(after["answers"], false);
-        let (_, verified) = a_cycle(before, (57, LATER), Start::Silent);
+        assert_eq!(
+            said.contains("answered /health before the cycle"),
+            before != Start::Silent,
+            "{said}"
+        );
+        let unprobed = silent(was(), before, (41, FIRST), Err("EPERM".into()));
         assert!(
-            matches!(verified, Verified::Differs(_)),
-            "{before:?}: {verified:?}"
+            matches!(unprobed, Verified::Unread(_)),
+            "{before:?}: {unprobed:?}"
         );
+        assert!(why(&unprobed).ends_with("(pid 41) still runs could not be read: EPERM"));
+
+        let ended = silent(was(), before, (41, FIRST), Ok(false));
+        let another = silent(was(), before, (57, LATER), Ok(true));
+        for failed in [ended, another] {
+            assert!(
+                matches!(failed, Verified::Differs(_)),
+                "{before:?}: {failed:?}"
+            );
+        }
     }
-    let (_, verified) = a_cycle(Start::Silent, (41, FIRST), Start::Silent);
-    assert!(matches!(verified, Verified::Differs(_)), "{verified:?}");
+    let unread = silent(Err("EIO".into()), Start::Silent, (41, FIRST), Ok(true));
+    assert!(matches!(unread, Verified::Unread(_)), "{unread:?}");
+    assert!(why(&unread).contains("ledger could not be read before the cycle"));
+    assert!(why(&unread).ends_with("EIO"), "{unread:?}");
+    let ended = silent(Err("EIO".into()), Start::Silent, (41, FIRST), Ok(false));
+    assert!(matches!(ended, Verified::Differs(_)), "{ended:?}");
 }
 
 /// The port as a restart in place leaves it: the old service for a moment,

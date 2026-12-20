@@ -141,18 +141,66 @@ impl Start {
     }
 }
 
+/// Whether two rows name one process: a pid handed out again to a process
+/// started later is another one.
+fn same_process(was: &ProcIdentity, now: &ProcIdentity) -> bool {
+    was.pid == now.pid && was.started_at == now.started_at
+}
+
+/// What is said of a cycled runner whose port was silent until the looking
+/// ended, when that does not say its service failed. The port is closed
+/// while a restart in place waits for the requests it is still answering,
+/// which can be longer than the grace, so only a process that has ended, or
+/// another one that did not come up, has failed.
+fn not_back(
+    port: u16,
+    was: &Result<Option<ProcIdentity>, String>,
+    before: Start,
+    now: &ProcIdentity,
+    runs: Result<bool, String>,
+) -> Option<Verified> {
+    let bound = CYCLE_BOUND.as_secs();
+    let answered = if before == Start::Silent {
+        ""
+    } else {
+        " answered /health before the cycle and"
+    };
+    let pid = now.pid;
+    match (was, runs) {
+        (_, Ok(false)) => None,
+        (Err(e), Ok(true) | Err(_)) => Some(Verified::unread(format!(
+            "nothing answered /health on port {port} within the {bound} s bound, and the ledger \
+             could not be read before the cycle, so whether the runner is the one from before, \
+             still restarting, cannot be told: {e}"
+        ))),
+        (Ok(Some(was)), Ok(true)) if same_process(was, now) => Some(Verified::unread(format!(
+            "the runner on port {port}{answered} had not come back within the {bound} s bound, \
+             and its process (pid {pid}) still runs: it may still be restarting"
+        ))),
+        (Ok(Some(was)), Err(e)) if same_process(was, now) => Some(Verified::unread(format!(
+            "the runner on port {port}{answered} had not come back within the {bound} s bound, \
+             and whether its process (pid {pid}) still runs could not be read: {e}"
+        ))),
+        (Ok(Some(_) | None), Ok(true) | Err(_)) => None,
+    }
+}
+
 /// What the ledger and the port say of a runner that was cycled on
 /// `asked`. `was` is the process its row named before the cycle and
 /// `before` what its port said then. A service that started again says
 /// another start, whether or not its process is the same one; where the
 /// port did not say, only a row naming another process tells a cycle.
+/// `runs` says whether a process is there; it is asked only about a runner
+/// that was silent when the looking ended.
 pub(crate) fn cycled(
     asked: u16,
     was: Result<Option<ProcIdentity>, String>,
     before: Start,
     now: Result<Option<(u16, ProcIdentity)>, String>,
-    start: Start,
+    looked: looked::Looked<Start>,
+    runs: impl Fn(&ProcIdentity) -> Result<bool, String>,
 ) -> (Option<Object>, Verified) {
+    let start = looked.read;
     let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);
     let port = now
         .as_ref()
@@ -171,26 +219,15 @@ pub(crate) fn cycled(
         after.insert("startedAtMs".into(), start.ms().into());
         after
     });
-    let another = |was: &ProcIdentity| {
-        process
-            .as_ref()
-            .is_some_and(|now| was.pid != now.pid || was.started_at != now.started_at)
-    };
-    let in_place = matches!(&was, Ok(Some(was)) if process.is_some() && !another(was));
-    let verified = match (verified.split(), before, start) {
-        // the port is closed while a restart in place waits for the requests
-        // it is still answering, which can be longer than the grace
-        (Err(_), Start::CutShort | Start::Unsaid | Start::At(_), Start::Silent)
-            if in_place && port == asked =>
-        {
-            Verified::unread(format!(
-                "the runner on port {port} answered /health before the cycle and its process is \
-                 the same one, and its service had not come back within the {} s bound: it may \
-                 still be restarting",
-                CYCLE_BOUND.as_secs()
-            ))
+    let another = |was: &ProcIdentity| process.as_ref().is_some_and(|now| !same_process(was, now));
+    let not_back = match &process {
+        Some(now) if start == Start::Silent && port == asked => {
+            not_back(port, &was, before, now, runs(now))
         }
-        (Err(kept), _, _) => kept.into(),
+        Some(_) | None => None,
+    };
+    let verified = match (verified.split(), before, start) {
+        (Err(kept), _, _) => not_back.unwrap_or_else(|| kept.into()),
         (Ok(_), Start::At(was), Start::At(now)) if was == now => Verified::differs(
             Cause::Host,
             ReadValue::of(now.into()),
@@ -330,6 +367,13 @@ pub(crate) fn runner_up(id: &str, port: u16) -> crate::outcome::Outcome {
         .after_read(after.as_ref())
 }
 
+/// Whether the recorded process is still there, and still the same one.
+fn still_runs(proc: &ProcIdentity) -> Result<bool, String> {
+    smix_lease::holder::probe_checked(proc)
+        .map(|probe| probe.pid_exists && probe.identity_matches)
+        .map_err(|e| e.to_string())
+}
+
 /// Whether no ledger but `id`'s records something running on `port`.
 fn only_one_on(port: u16, id: &str) -> bool {
     leases().is_ok_and(|leases| {
@@ -391,7 +435,7 @@ impl Cycle {
             .and_then(Option::as_ref)
             .map_or(self.port, |(port, _)| *port);
         let looked = Start::after_a_cycle(self.start, || Start::read(port)).await;
-        let (after, verified) = cycled(self.port, self.was, self.start, now, looked.read);
+        let (after, verified) = cycled(self.port, self.was, self.start, now, looked, still_runs);
         let result = changes::RUNNER_CYCLE.done(on, verified);
         let result = match before {
             Some(before) => result.before(&before),

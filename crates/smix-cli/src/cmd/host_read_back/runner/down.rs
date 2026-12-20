@@ -2,7 +2,7 @@
 
 use super::by_device::{Ended, Now, stopped_by_device};
 use super::{Object, changes, device, known_before, leases, looked, row, stopped};
-use super::{Verified, recorded_runner, stopped_on_android};
+use super::{Verified, recorded_runner, still_runs, stopped_on_android};
 use crate::RunPlatform;
 use smix_capsule::runner_rows::{RowKind, live_on_port_except, recorded_forward};
 use smix_lease::ProcIdentity;
@@ -71,9 +71,7 @@ impl Runner {
         self.was.as_ref().map(|(what, proc)| Ended {
             what: *what,
             pid: proc.pid,
-            runs: smix_lease::holder::probe_checked(proc)
-                .map(|probe| probe.pid_exists && probe.identity_matches)
-                .map_err(|e| e.to_string()),
+            runs: still_runs(proc),
         })
     }
 

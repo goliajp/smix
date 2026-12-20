@@ -6,9 +6,11 @@ use super::a_device_change_is_read_back::read_back;
 use super::a_scope_is_taken_in_turn::smix;
 use super::host_state_is_read_back::{a_process_that_has_ended, a_workspace, result_with};
 use super::plain_runner::stand_in::serving;
-use smix_lease::Resource;
+use super::runner_down_two_live_rows::StandIn;
 use smix_lease::store::LeaseDir;
+use smix_lease::{ProcIdentity, Resource};
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 
 const CYCLED: &str = "0E0E0E0E-1111-2222-3333-555555555555";
 const FIRST: u64 = 1_765_500_000_000;
@@ -27,7 +29,17 @@ enum Says {
 /// A runner that started at [`FIRST`], and says `then(n)` to the n-th
 /// request after a `/soft-cycle`, counted from one.
 fn a_runner_that(then: impl Fn(u32) -> Says + Send + 'static) -> u16 {
+    a_runner_that_first(|_| Says::Started(FIRST), then)
+}
+
+/// [`a_runner_that`], saying `first(n)` to the n-th request up to and with
+/// the `/soft-cycle`.
+fn a_runner_that_first(
+    first: impl Fn(u32) -> Says + Send + 'static,
+    then: impl Fn(u32) -> Says + Send + 'static,
+) -> u16 {
     serving(move |incoming| {
+        let mut before_the_cycle = 0;
         let mut since_the_cycle: Option<u32> = None;
         for mut stream in incoming {
             let mut line = String::new();
@@ -39,7 +51,10 @@ fn a_runner_that(then: impl Fn(u32) -> Says + Send + 'static) -> u16 {
                     *requests += 1;
                     then(*requests)
                 }
-                None => Says::Started(FIRST),
+                None => {
+                    before_the_cycle += 1;
+                    first(before_the_cycle)
+                }
             };
             if line.starts_with("POST /soft-cycle") {
                 since_the_cycle = Some(0);
@@ -62,11 +77,20 @@ fn a_runner_that(then: impl Fn(u32) -> Says + Send + 'static) -> u16 {
 }
 
 /// The result of `runner cycle` on the runner at `port`, recorded with a
-/// process the cycle leaves as it is.
+/// process that has ended and that the cycle leaves as it is.
 fn cycled(label: &str, port: u16) -> serde_json::Value {
+    cycled_with(label, port, |_| a_process_that_has_ended())
+}
+
+/// [`cycled`], recorded with the process `launched` in the test's directory.
+fn cycled_with(
+    label: &str,
+    port: u16,
+    launched: impl FnOnce(&Path) -> ProcIdentity,
+) -> serde_json::Value {
     let (m, _) = a_workspace(label);
     let leases = LeaseDir::at(m.join("leases"));
-    let launcher = a_process_that_has_ended();
+    let launcher = launched(&m);
     let runner = Resource::Runner {
         port,
         proc: launcher.clone(),
@@ -124,22 +148,56 @@ fn the_same_start_is_a_service_that_was_not_restarted() {
 }
 
 /// The old service answers the cycle's own wait for the port, and nothing
-/// answers from then on: the service may still be restarting, and nothing
+/// answers from then on.
+fn a_runner_that_goes_silent() -> u16 {
+    a_runner_that(|request| match request {
+        1 => Says::Started(FIRST),
+        _ => Says::Nothing,
+    })
+}
+
+/// While the process runs the service may still be restarting, and nothing
 /// was read that says it is not.
 #[test]
 fn a_service_that_has_not_come_back_is_not_said_to_have_failed() {
-    let port = a_runner_that(|request| match request {
-        1 => Says::Started(FIRST),
-        _ => Says::Nothing,
+    let mut runner = None;
+    let port = a_runner_that_goes_silent();
+    let said = cycled_with("cycle-not-back", port, |m| {
+        let started = runner.insert(StandIn::called("xcodebuild-restarting", m));
+        started.proc.clone()
     });
-    let said = cycled("cycle-not-back", port);
+    assert!(runner.is_some_and(|runner| runner.runs()), "{said}");
     assert_eq!(said["readOutcome"], "unread", "{said}");
-    read_back(&said, Err("had not come back within the 8 s bound"));
+    read_back(&said, Err("still runs: it may still be restarting"));
     assert_eq!(said["after"]["answers"], false, "{said}");
     assert!(
         said["lookedMs"].as_u64().is_some_and(|ms| ms >= 8000),
         "the service was not looked for until the bound: {said}"
     );
+}
+
+#[test]
+fn a_service_whose_process_ended_in_the_cycle_has_failed() {
+    let said = cycled("cycle-died", a_runner_that_goes_silent());
+    assert_eq!(said["readOutcome"], "differs", "{said}");
+    read_back(&said, Err("nothing answered /health on port"));
+    assert_eq!(said["after"]["answers"], false, "{said}");
+}
+
+/// The start before the cycle is what the one after it is held against.
+#[test]
+fn an_answer_cut_short_before_the_cycle_is_asked_for_again() {
+    let port = a_runner_that_first(
+        |request| match request {
+            1 => Says::CutShort(FIRST),
+            _ => Says::Started(FIRST),
+        },
+        |_| Says::Started(LATER),
+    );
+    let said = cycled("cycle-cut-before", port);
+    read_back(&said, Ok(()));
+    assert_eq!(said["readOutcome"], "matched", "{said}");
+    assert_eq!(said["before"]["startedAtMs"], FIRST, "{said}");
 }
 
 #[test]
