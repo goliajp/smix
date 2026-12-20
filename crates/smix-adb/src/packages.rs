@@ -4,6 +4,8 @@ use crate::NoAnswer;
 use crate::bounded::{DEVICE_BOUND, Unfinished, output_within};
 use std::path::Path;
 
+mod processes;
+
 /// `s` as one word for the device's `sh`: single-quoted, with any single
 /// quote inside closed, escaped and reopened.
 pub(crate) fn shell_quoted(s: &str) -> String {
