@@ -272,7 +272,7 @@ async fn attributed(
     let not = match reads.processes_named(serial, &format!("{app}:")).await {
         Ok(names) if names.is_empty() => Unverified::differs(
             FailureCode::AppNotRunning.usual_cause(),
-            read,
+            differs.read().clone(),
             format!("{why}; {app} has no process (pidof, ps -A)"),
         ),
         Ok(names) => Unverified::unread(format!(
