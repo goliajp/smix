@@ -237,7 +237,9 @@ in a row, or the 3 s passed). The reads count in it, so where one read is
 slow itself (`sim settings` reads each setting with its own simctl or adb
 command) `lookedMs` is more than 3000. `sim accessibility` with a runner up
 reads twice this way, the setting and then what an app reads, and gives
-the sum. A read-back that reads once has no `lookedMs`.
+the sum. A read-back that reads once has no `lookedMs`, except `sim
+launch`, which says how long its read took whichever way it ended, a read
+that failed included.
 A read that fails is not made again: `why` is the read's error. One read
 through a runner that takes the connection and never answers can itself
 take a while, because each request to the runner is waited for its
@@ -264,9 +266,11 @@ process is gone and has its exit record; without them it fails.
 Three of them read a state the device can take back after it was read: an
 app that is listed as running and has crashed a moment later, an app that
 is resumed and hands over to another activity, a device still turning. `sim
-launch` on a simulator and on Android without a runner, `sim notification
-tap` on Android and `sim orientation` answer `verified: true` only when the
-state was read as asked at every look for 0.5 s on end; a look that reads
+launch` on Android without a runner, `sim notification tap` on Android and
+`sim orientation` answer `verified: true` only when the state was read as
+asked at every look for 0.5 s on end (`sim launch` on a simulator also looks
+at the app's process until it has stayed 0.5 s, and then needs XCUITest as
+well); a look that reads
 otherwise starts the 0.5 s again. So each of these takes at least 0.5 s
 longer than its act when it is verified. A state that was read as asked
 and lost answers `verified: false`, and `why` names both readings: `<app>
@@ -303,7 +307,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 | `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again; on Android possibly also a keyboard that was still coming up when it was asked to go, which is not known | iOS: the keyboard did not come back within 2 s in 40 of 40 rounds, on two screens (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later). Android: hidden right after the tap that raised it, it was up at the first read after the answer in 10 of 10 rounds, six of which had answered `verified: true`, and the time between the answer and that read was not recorded; hidden after it had been up for 2 s, it stayed down for 2 s in 10 of 10 |
 | `window-size` | — | read once | the app or the system resizing the window again | not read: the emulator's app filled the display and has no window size to set |
 | `sim launch (runner up)` | read once | read once | the app crashing, or another activity coming in front after the launch was read | no verified launch was read: in 20 of 20 rounds the app had handed over to the settings before the answer, which was `verified: false` |
-| `smix_launch_app` | read once | — | an app that crashes a moment after it is listed as running | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
+| `smix_launch_app` | read once | — | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
 | `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
 | `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
@@ -493,7 +497,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim delete` | a simulator: simctl no longer lists it. An AVD: its `.ini` file is gone from the AVD home, and `device` is `null` | — |
 | `sim install` | **Android**: `pm list packages -f`, read once before the install and once after, shows exactly one package in a new place (every install, a reinstall of the same file included, gives the package a new directory). No package moved, several moved, or a list that was not read is false with that reason. **iOS simulator**: the bundle id in the app's `Info.plist` has an app container on the simulator | `after.app`: the package or bundle id the device now lists |
 | `sim uninstall` | the simulator has no app container for the bundle id; `pm list packages` on Android no longer lists the package | — |
-| `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app at every look for 0.5 s (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
+| `sim launch` | **iOS simulator with a runner up for the device**: XCUITest sees the app in front, and the simulator's launchd lists its process at a look made after XCUITest answered (the process is first looked at until it has stayed 0.5 s). **iOS simulator without a runner**: whether the app is in front is not read: `verified: false`, `readOutcome: "unread"`, exit 0, and `after.running` says the process was listed. **Android with a runner up for the device**: the runner's window list has a window of the app and `adb dumpsys activity` names it resumed, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s after the launch drew. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. `--front <app>` names the app expected in front when the launched one hands over to it; the read is then of that app. A read that failed is false and says which read. A reading that differs (no process of the app, another app in front) fails the command with what it read | `after.running` (the launched app, when a read found its process), `after.front` (the app read in front), `after.readThrough`: the reads made, joined with `, ` (`the simulator's launchd`, `XCUITest`, `adb dumpsys activity`, `the runner's window list`), `after.over` (the package of an activity over the app in front) |
 | `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true. **`--signal KILL`**: each pid the signal was sent to is gone and the system's exit record of it says reason 2 with status 9, read for up to 15 s; anything else fails the command (exit 1) | `--signal KILL`: `after.exits`, one `{ "pid", "reason", "reasonName", "status", "importance", "inFront" }` for each pid, and `signalled` beside the result's own fields: the pids the signal was sent to |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. The command waits up to `--timeout-ms` (5 s by default) for the specified app's delivery. A same-title banner alone fails without a touch at the deadline, even if the banner disappears | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
@@ -720,8 +724,10 @@ was not read and empty when nothing was left unread: `notRead.app` from
 `sim accessibility` (`app` is null), `notRead["hardware-keyboard"]` from
 `sim settings`, `notRead.where` from `sim notification list` (each
 notification's `where` is null). A change (`sim accessibility --<setting>`,
-`sim settings hardware-keyboard=on`, `sim launch` on Android) is `verified:
-false` and its `why` carries the sentence.
+`sim settings hardware-keyboard=on`, `sim launch`) is `verified:
+false` and its `why` carries the sentence: `sim launch` says `its window
+list` on Android and `whether XCUITest sees the app in front` on a
+simulator.
 
 A refusal's code follows from what decided it. A value typed on the
 command line that cannot apply to this kind of device is a usage error (2),

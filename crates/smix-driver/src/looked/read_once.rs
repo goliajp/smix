@@ -36,7 +36,8 @@ pub enum ReadOnceAt {
     /// `sim launch` with a runner up: on Android the app's window read and
     /// the app resumed, on iOS XCUITest's word for the app in front.
     SimLaunchWithRunner,
-    /// MCP `smix_launch_app`: the app read among the running ones.
+    /// MCP `smix_launch_app`: XCUITest's word for the app in front and its
+    /// process listed, read before the session opens.
     McpLaunchApp,
     /// `system-popup-action`: the pressed popup read gone from the list.
     SystemPopupAction,

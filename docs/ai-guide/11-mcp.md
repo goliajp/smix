@@ -305,20 +305,21 @@ A reading still changing when the looking ended carries `lastReads`, the
 last two reads, older first. A tool whose act failed answers with an
 error, never with `ok: false` in a result.
 
-`smix_stop_app` and `smix_press_key` (tab, return and shift+tab) read
-again until they have an answer (the rows below say when), and their
-structured result also carries `lookedMs`:
+`smix_launch_app`, `smix_stop_app` and `smix_press_key` (tab, return and
+shift+tab) read again until they have an answer (the rows below say when),
+and their structured result also carries `lookedMs`:
 how long that took in whole milliseconds, from the start of the first read
 to the end of the last, whichever way it ended. A `why` at the 3 s bound
 names the bound (`after looking until the 3 s bound`), not the time taken.
 The result of `smix_fill`, whose field the runner reads, and of the other
 tools has no `lookedMs`.
 
-`smix_launch_app` and `smix_stop_app` answer at the first read that finds
-the app listed or gone, and nothing after it is read: a `verified: true`
-from them also carries `readOnce: true` in the structured result. An app
-that crashes a moment after it was listed, or that something starts again
-after it stopped, can undo it; on a simulator neither was seen in 20 and
+`smix_launch_app` answers at the read that finds the app in front and
+listed, and `smix_stop_app` at the first read that finds it gone; nothing
+after it is read: a `verified: true` from them also carries `readOnce:
+true` in the structured result. An app that crashes a moment after it was
+listed, another app that comes in front, or something that starts the app
+again after it stopped, can undo it; on a simulator neither was seen in 20 and
 10 rounds read after the answer. The same flag on the CLI is described in
 [the CLI guide](05-cli.md).
 
@@ -335,8 +336,8 @@ and say in `after.read` where their read was made.
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | the simulator lists the app among its running apps | the list could not be read. A list read without the app is an error |
-| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: an app listed at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; an app listed at the last read and not at the read before answers `verified: false` with `lastReads` |
+| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front` and `readThrough` (the reads made, joined with `, `), each where the read told it | XCUITest did not answer, or sees the app in the background (an alert over it reads the same), or the process list could not be read; `why` says which. No process of the app after the launch is an error |
+| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
