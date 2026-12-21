@@ -173,7 +173,7 @@ pub fn landing_outcome(
     if let ActVerdict::Missed(why) = &verdict
         && tap_mismatch_is_fatal()
     {
-        return Err(ExpectationFailure::new(FailureInit {
+        let mut missed = ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::TapMissed),
             message: format!(
                 "tap did not land where it aimed: {why} ({})",
@@ -188,7 +188,10 @@ pub fn landing_outcome(
                     .into(),
             ),
             ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
-        }));
+        });
+        // what a miss let through reads back as, the same value
+        missed.read = Some(smix_runner_wire::ReadValue::flag(false));
+        return Err(missed);
     }
     Ok(ActOutcome {
         target: Some(aimed),

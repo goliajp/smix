@@ -65,16 +65,13 @@ impl ReadNote {
 
 /// The failure of a change read otherwise, unless a switch accepted it.
 fn read_otherwise(verb: &str, not: &Unverified) -> Option<ExpectationFailure> {
-    if not.allowed_by().is_some() {
-        return None;
-    }
-    let (whose, read) = (not.whose()?, not.read()?);
+    let differs = not.as_differs().filter(|d| d.allowed_by().is_none())?;
     let mut failure = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::AssertionFailed),
-        message: format!("{verb}: {}", not.why()),
-        ..FailureInit::caused_by(whose)
+        message: format!("{verb}: {}", differs.words()),
+        ..FailureInit::caused_by(differs.whose())
     });
-    failure.read = Some(read.clone());
+    failure.read = Some(differs.read().clone());
     Some(failure)
 }
 
@@ -144,22 +141,27 @@ impl App {
         });
     }
 
-    /// The last note given to `verb` in place of the verb that wrote it.
-    pub(crate) fn note_as(&self, verb: &'static str) {
-        if let Some(note) = self
-            .last_read
-            .0
-            .lock()
-            .expect("read note mutex poisoned")
-            .as_mut()
-        {
-            note.verb = verb;
-        }
+    /// No note: a method that reads back starts here, so one that fails
+    /// before it reads leaves none.
+    pub(crate) fn unnoted(&self) {
+        self.last_read.put(None);
     }
 
-    /// Note what a touch read of where it landed; `None` when it read nothing.
-    pub(crate) fn note_touch(&self, verb: &'static str, verdict: Option<&smix_driver::ActVerdict>) {
-        self.last_read
-            .put(verdict.map(|verdict| ReadNote::of(verb, &verdict.read_back())));
+    /// Note what a touch read of where it landed: its verdict, or the miss
+    /// its failure carries; nothing for any other failure.
+    pub(crate) fn note_touch(
+        &self,
+        verb: &'static str,
+        out: Result<&smix_driver::ActVerdict, &ExpectationFailure>,
+    ) {
+        self.last_read.put(match out {
+            Ok(verdict) => Some(ReadNote::of(verb, &verdict.read_back())),
+            // the verdict the failure was made from
+            Err(e) if e.code == FailureCode::TapMissed => {
+                let missed = smix_driver::ActVerdict::Missed(e.message.clone());
+                Some(ReadNote::of(verb, &missed.read_back()))
+            }
+            Err(_) => None,
+        });
     }
 }

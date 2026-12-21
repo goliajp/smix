@@ -1,5 +1,7 @@
 use crate::*;
-use smix_driver::looked::Unverified;
+use foldable::{Foldable, foldable_read, read_by_runner};
+
+mod foldable;
 
 impl App {
     /// Hold the device at one coordinate. Maestro `setLocation: { latitude,
@@ -121,6 +123,7 @@ impl App {
         &self,
         orientation: MaestroOrientation,
     ) -> Result<(), ExpectationFailure> {
+        self.unnoted();
         let read = self.turned(orientation).await?;
         self.noted("set_orientation", read)
     }
@@ -129,10 +132,9 @@ impl App {
         &self,
         orientation: MaestroOrientation,
     ) -> Result<smix_driver::turn_read::TurnRead, ExpectationFailure> {
-        use smix_driver::turn_read;
         let mut may_fold = false;
         if let (Some(simctl), Some(udid)) = (self.device.as_ios_simctl(), self.udid.as_deref()) {
-            use smix_simctl::posture::{Facing, Turned};
+            use smix_simctl::posture::Facing;
             let facing = match orientation {
                 MaestroOrientation::Portrait => Facing::Portrait,
                 MaestroOrientation::PortraitUpsideDown => Facing::PortraitUpsideDown,
@@ -140,16 +142,10 @@ impl App {
                 MaestroOrientation::LandscapeRight => Facing::LandscapeRight,
             };
             match simctl.turn_foldable(udid, facing).await {
-                Ok(Turned::Done) => return Ok(Ok(())),
-                Ok(Turned::ReadOtherwise { now, why }) => {
-                    return Ok(Err(turn_read::turned_otherwise(now, why)));
-                }
-                Ok(Turned::StillChanging { older, newer, why }) => {
-                    return Ok(Err(turn_read::still_turning(older, newer, why)));
-                }
-                Ok(Turned::NotRead(why)) => return Ok(Err(Unverified::unread(why))),
-                Ok(Turned::NotFoldable) => {}
-                Ok(Turned::CannotTell) => may_fold = true,
+                Ok(turned) => match foldable_read(turned) {
+                    Foldable::Read(read) => return Ok(read),
+                    Foldable::ByRunner { may_fold: folds } => may_fold = folds,
+                },
                 Err(e) => return Err(simctl_to_failure(e)),
             }
         }
@@ -168,10 +164,7 @@ impl App {
             .driving()?
             .set_orientation(orientation.to_driver())
             .await?;
-        if may_fold {
-            return Ok(Err(Unverified::unread(turn_read::MAY_FOLD)));
-        }
-        Ok(read)
+        Ok(read_by_runner(read, may_fold))
     }
 
     /// Batch permission setter. Maestro `setPermissions: { camera:

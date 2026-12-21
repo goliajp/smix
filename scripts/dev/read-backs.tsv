@@ -244,8 +244,8 @@ crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRea
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	-	/health on port {port} gave no answer to go on after the runner was brought up: {why}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), false) => Self::unread(format!(	-	port {port} was not refused after the runner was taken down, so it cannot be said to be gone: {why}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(why) => Self::unread(why),	-	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
-crates/smix-sdk/src/app/device.rs	unread	R	-	-	Ok(Turned::NotRead(why)) => return Ok(Err(Unverified::unread(why))),	-	The posture tool did not read the orientation after the request.
-crates/smix-sdk/src/app/device.rs	unread	by-design	-	-	return Ok(Err(Unverified::unread(turn_read::MAY_FOLD)));	-	devicectl could not describe the simulator's screens, and a foldable takes the runner's turn without turning.
+crates/smix-sdk/src/app/device/foldable.rs	unread	R	-	-	Turned::NotRead(why) => Foldable::Read(Err(Unverified::unread(why))),	-	The posture tool did not read the orientation after the request.
+crates/smix-sdk/src/app/device/foldable.rs	unread	by-design	-	-	return Err(Unverified::unread(turn_read::MAY_FOLD));	-	devicectl could not describe the simulator's screens, and a foldable takes the runner's turn without turning.
 crates/smix-sdk/src/read_note.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Err(Unverified::unread(why.clone())),	-	The runner did not obtain a judgeable reading of the emptied field and explains why.
 crates/smix-target/src/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::set_and_read	ReadBack::differs(failure.cause(), read, failure.to_string())	-	from crates/smix-target/src/environment/failure.rs::PutFailure::cause
 crates/smix-target/src/environment.rs	unread	R	-	-	ReadBack::unread(PutFailure::from(not).to_string())	-	The setting was written, but a read command failed or its state could not be parsed.

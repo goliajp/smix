@@ -30,6 +30,7 @@ mod app;
 mod app_methods_that_ask;
 mod assert_screenshot_smoke;
 mod backpressure_keeps_its_name;
+mod each_change_notes_its_own_read;
 mod issued_ledger;
 mod launch_fresh_plan;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]

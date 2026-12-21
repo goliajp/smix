@@ -191,6 +191,14 @@ impl Unverified {
         }
     }
 
+    /// The differing reading, its whose, value and words together.
+    pub fn as_differs(&self) -> Option<&Differs> {
+        match self {
+            Self::Unread(_) => None,
+            Self::Differs(differs) => Some(differs),
+        }
+    }
+
     /// Whose failure it is, present when the reading differs.
     pub fn whose(&self) -> Option<Cause> {
         match self {

@@ -99,6 +99,39 @@ impl App {
         }
     }
 
+    /// [`Self::fill_with`], its reading noted for `verb`.
+    pub(crate) async fn fill_as(
+        &self,
+        verb: &'static str,
+        selector: &Selector,
+        text: &str,
+        ask: &TypedAsk,
+        look_for: Duration,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        let at = now_ms();
+        let names_a_field = !matches!(selector, Selector::Focused { .. });
+        let out = match self.driving() {
+            Ok(driver) => {
+                driver
+                    .fill_for(selector, text, ask, None, names_a_field, look_for)
+                    .await
+            }
+            Err(failure) => Err(failure),
+        };
+        if !names_a_field || keys_went_out(&out) {
+            self.ledger
+                .record_fill(at, Some(target_said(selector, text, ask)));
+        }
+        let out = without_typed_secret(out, text, ask);
+        self.note_typed(verb, &out);
+        // A fill that named nothing and was refused has two ways out and
+        // the driver's sentence mentions neither.
+        match (out, names_a_field) {
+            (Err(e), false) => Err(focused_fill_refusal(e)),
+            (other, _) => other,
+        }
+    }
+
     /// [`Self::fill_at`] without the keyboard: the text is set on the field
     /// that took the focus at `point`, in place of what it holds. iOS refuses.
     pub async fn set_text_at(

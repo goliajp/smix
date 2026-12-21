@@ -13,6 +13,7 @@ impl App {
         asked: &KeyAsked,
         typed: &str,
     ) -> Result<KeyRead, ExpectationFailure> {
+        self.unnoted();
         let pressed = smix_driver::press_key_read(self.driving()?, asked, typed).await?;
         self.noted("press_key", pressed.seen())?;
         Ok(pressed)
@@ -155,6 +156,7 @@ impl App {
         text: Option<&str>,
         ask: &smix_driver::TypedAsk,
     ) -> Result<smix_driver::TypedRead, ExpectationFailure> {
+        self.unnoted();
         let to_type = match text {
             Some(t) => {
                 self.set_clipboard(t).await?;
@@ -162,11 +164,8 @@ impl App {
             }
             None => self.get_clipboard().await?,
         };
-        let typed = self
-            .fill_with(&focused(), &to_type, ask, Duration::ZERO)
-            .await;
-        self.note_as("paste_text");
-        typed
+        self.fill_as("paste_text", &focused(), &to_type, ask, Duration::ZERO)
+            .await
     }
 
     /// Double-tap an element. Maps to maestro yaml

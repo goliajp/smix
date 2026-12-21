@@ -1,4 +1,3 @@
-use crate::set_text::{keys_went_out, target_said, without_typed_secret};
 use crate::*;
 use smix_driver::{TypedAsk, TypedRead};
 
@@ -15,11 +14,9 @@ impl App {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
+        self.unnoted();
         let out = tap_then_capture_with(self.driving()?, selector, look_for).await;
-        self.note_touch(
-            "tap_then_capture",
-            out.as_ref().ok().map(|(o, _)| &o.verdict),
-        );
+        self.note_touch("tap_then_capture", out.as_ref().map(|(o, _)| &o.verdict));
         out
     }
 
@@ -34,12 +31,13 @@ impl App {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<ActOutcome, ExpectationFailure> {
+        self.unnoted();
         let at = now_ms();
         let tapped = self.driving()?.tap_for(selector, None, look_for).await;
         if !matches!(&tapped, Err(e) if e.code.ends_a_look()) {
             self.ledger.record_tap(at, Some(format!("{selector:?}")));
         }
-        self.note_touch("tap", tapped.as_ref().ok().map(|o| &o.verdict));
+        self.note_touch("tap", tapped.as_ref().map(|o| &o.verdict));
         tapped
     }
 
@@ -126,28 +124,7 @@ impl App {
         ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<TypedRead, ExpectationFailure> {
-        let at = now_ms();
-        let names_a_field = !matches!(selector, Selector::Focused { .. });
-        let out = match self.driving() {
-            Ok(driver) => {
-                driver
-                    .fill_for(selector, text, ask, None, names_a_field, look_for)
-                    .await
-            }
-            Err(failure) => Err(failure),
-        };
-        if !names_a_field || keys_went_out(&out) {
-            self.ledger
-                .record_fill(at, Some(target_said(selector, text, ask)));
-        }
-        let out = without_typed_secret(out, text, ask);
-        self.note_typed("fill", &out);
-        // A fill that named nothing and was refused has two ways out and
-        // the driver's sentence mentions neither.
-        match (out, names_a_field) {
-            (Err(e), false) => Err(focused_fill_refusal(e)),
-            (other, _) => other,
-        }
+        self.fill_as("fill", selector, text, ask, look_for).await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
