@@ -332,7 +332,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // device's, not an assertion that failed
         // 178: a change an app method read back otherwise is the cause the
         // read carried
-        (1, 178),
+        // 179: a flow app step read otherwise fails with the cause its read
+        // carried, and a launch read otherwise in the MCP server is the
+        // device's, while the moved report tests are counted where they are
+        (1, 179),
         "literals that name the cause, and that spread it"
     );
     assert!(
