@@ -13,9 +13,11 @@ use smix_selector::{Modifiers, Pattern, Selector};
 use crate::plain_runner::{Answer, Asked, runner_that};
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
-const BOUND: Duration = Duration::from_millis(500);
-/// Generous room for one call to a runner on this machine and its pause.
-const ONE_ATTEMPT: Duration = Duration::from_millis(150);
+/// Not a whole number of pauses: a look at the bound comes only from a pause
+/// cut to what was left.
+const BOUND: Duration = Duration::from_millis(450);
+/// Room for one call to a runner on this machine, and less than a pause.
+const ONE_CALL: Duration = Duration::from_millis(60);
 
 fn ios(port: u16) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(format!(
@@ -68,7 +70,8 @@ fn bounds_sent(asked: &Asked) -> Vec<u64> {
 /// The bound sent by a call made as the tap began: the clock has moved
 /// by less than a millisecond or two, and what is sent is whole milliseconds.
 fn a_whole_bound(sent: u64) -> bool {
-    (490..=500).contains(&sent)
+    let bound = u64::try_from(BOUND.as_millis()).expect("small");
+    (bound - 10..=bound).contains(&sent)
 }
 
 async fn tap(port: u16, bound: Duration) -> smix_selector_resolver::failure::ExpectationFailure {
@@ -88,9 +91,15 @@ async fn a_target_not_found_is_looked_for_until_the_bound_and_told_what_is_left(
     let sent = bounds_sent(&asked);
     assert!(sent.len() > 1, "one call only: {sent:?}");
     assert!(took >= BOUND, "gave up after {took:?}");
-    assert!(took < BOUND + ONE_ATTEMPT, "went on for {took:?}");
+    assert!(took < BOUND + ONE_CALL, "went on for {took:?}");
     let arrived = arrived.lock().expect("arrivals");
     assert_eq!(arrived.len(), sent.len());
+    // the pause before it was cut to what was left
+    let last = arrived.last().expect("a call").duration_since(began);
+    assert!(
+        last >= BOUND && last < BOUND + ONE_CALL,
+        "the last call arrived at {last:?}"
+    );
     let mut checked = 0;
     for (at, sent) in arrived.iter().zip(&sent) {
         let left = BOUND.saturating_sub(at.duration_since(began));
