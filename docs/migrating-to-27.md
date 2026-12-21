@@ -1433,6 +1433,22 @@ tap on a field is one to read again: the keyboard was up at the first read
 after the answer in every such round. The CLI guide's table names each
 such read and what was seen to undo it.
 
+### A launch fails when its stop reads the app still running
+
+In 26 the stop `launchApp` makes before it starts the app (also with
+`clearState`, `clearKeychain` or an environment) was not read back. In 27,
+on a simulator, an emulator or an Android phone, an app that still has a
+process after that stop, such as one the system starts again, fails the
+step with `ASSERTION_FAILED`, cause `device` and `read: true`, the message
+naming the process; the start is not made. A stop that could not be read
+goes on and says so in a warning.
+
+On a physical iPhone or iPad, a stop (`killApp`, `stopApp`, or the one
+`launchApp` makes) whose runner reads the app in a state other than not
+running failed with `DRIVER_ERROR` in 26 and fails with `ASSERTION_FAILED`
+in 27, its `read` naming the state (`runningForeground`, ...). A script
+that branches on failure codes moves this case to `ASSERTION_FAILED`.
+
 ### An absence is judged only on a screen that holds the app
 
 On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {
