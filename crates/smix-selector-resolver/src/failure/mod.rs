@@ -122,6 +122,10 @@ pub struct ExpectationFailure {
     /// nothing about the target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread_looks: Option<u32>,
+    /// The value a read-back read, when this failure is a change read
+    /// back as something other than what was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<smix_runner_wire::ReadValue>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -253,6 +257,7 @@ impl ExpectationFailure {
             focus: None,
             advice_beside_key_events: None,
             unread_looks: None,
+            read: None,
         }
     }
 }

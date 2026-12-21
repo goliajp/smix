@@ -15,7 +15,7 @@ pub enum ReadOutcome {
 
 /// The value read back, in the form a result prints it under `read`,
 /// in a `misses` row, or in `lastReads`. It is never a sentence or null.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ReadValue(Value);
 

@@ -1,5 +1,6 @@
 mod a_chain_is_tried_in_order;
 mod a_failure_cannot_be_built_without_a_cause;
+mod a_failure_carries_what_was_read;
 mod a_failure_s_last_mask_shows_nothing_more;
 mod a_hidden_page_yields_to_the_shown_one;
 mod a_label_over_several_lines_resolves;
