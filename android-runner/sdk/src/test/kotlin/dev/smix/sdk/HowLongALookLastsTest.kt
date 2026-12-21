@@ -96,4 +96,57 @@ class HowLongALookLastsTest {
             assertEquals("toHaveCount with $none", 1, labels.calls.size)
         }
     }
+
+    // the runner is told what is left of the timeout after the tree look
+
+    private val act: List<Pair<String, suspend App.(Duration?) -> Unit>> = listOf(
+        "tap" to { t -> if (t == null) tap(target) else tap(target, t) },
+        "fill" to { t -> if (t == null) fill(target, "hello") else fill(target, "hello", t) },
+    )
+
+    private fun boundGiven(
+        act: suspend App.(Duration?) -> Unit,
+        timeout: Duration?,
+        treeTakes: Duration,
+    ): Duration = runBlocking {
+        val session = MockSession()
+        val app = mockApp(
+            driver = MockDriver(treeResult = screen, treeTakes = treeTakes),
+            session = session,
+            resolver = LateSelectorResolver("late", from = 1),
+        )
+        app.act(timeout)
+        assertEquals(listOf("late"), session.tapByIdCalls)
+        session.tapByIdBounds.single()
+    }
+
+    @Test
+    fun aTapGivesTheRunnerWhatIsLeftAfterTheTreeLook() {
+        for ((name, act) in act) {
+            val bound = boundGiven(act, 2000.milliseconds, treeTakes = 1200.milliseconds)
+            assertTrue("$name: $bound", bound in 700.milliseconds..800.milliseconds)
+        }
+    }
+
+    @Test
+    fun aTreeLookThatTookTheWholeTimeoutLeavesZero() {
+        for ((name, act) in act) {
+            assertEquals(name, Duration.ZERO, boundGiven(act, 2000.milliseconds, treeTakes = 2000.milliseconds))
+        }
+    }
+
+    @Test
+    fun aZeroTimeoutGivesZero() {
+        for ((name, act) in act) {
+            assertEquals(name, Duration.ZERO, boundGiven(act, Duration.ZERO, treeTakes = Duration.ZERO))
+        }
+    }
+
+    @Test
+    fun noTimeoutGivesWhatIsLeftOfTheUsualLook() {
+        for ((name, act) in act) {
+            val bound = boundGiven(act, null, treeTakes = Duration.ZERO)
+            assertTrue("$name: $bound", bound > Duration.ZERO && bound <= TargetLook.usual)
+        }
+    }
 }

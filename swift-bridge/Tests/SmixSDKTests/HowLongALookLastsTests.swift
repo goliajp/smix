@@ -39,20 +39,8 @@ private final class ScriptedDriver: SmixDriver, @unchecked Sendable {
     }
 }
 
-private final class CountingSession: SmixSession, @unchecked Sendable {
-    private(set) var taps: [String] = []
-
-    init() { super.init(noHandle: NoHandle()) }
-    required init(unsafeFromHandle handle: UInt64) { fatalError("a fake has no handle") }
-
-    override func tapById(id: String, cancel: CancelToken?) async throws -> Bool {
-        taps.append(id)
-        return true
-    }
-}
-
 final class HowLongALookLastsTests: XCTestCase {
-    private let session = CountingSession()
+    private let session = TypingSession()
     private let timeout: Duration = .milliseconds(300)
     private let slow = Read(takes: .milliseconds(400))
 
@@ -107,5 +95,60 @@ final class HowLongALookLastsTests: XCTestCase {
         }
         XCTAssertEqual(driver.reads, 1)
         XCTAssertEqual(session.taps, [])
+    }
+
+    // the runner is told what is left of the timeout after the tree look
+
+    private typealias Act = (App) async throws -> Void
+    private static let tap: Act = { try await $0.tap(.id("email_field"), timeout: .milliseconds(2000)) }
+    private static let fill: Act = {
+        try await $0.fill(.id("email_field"), "hello", timeout: .milliseconds(2000))
+    }
+
+    private func boundGiven(_ act: Act, readTaking takes: Duration) async throws -> UInt64 {
+        try await act(app(ScriptedDriver([Read(takes: takes, shows: true)])))
+        XCTAssertEqual(session.taps, ["email_field"])
+        return try XCTUnwrap(session.bounds.first)
+    }
+
+    func testTapGivesTheRunnerWhatIsLeftAfterTheTreeLook() async throws {
+        let bound = try await boundGiven(Self.tap, readTaking: .milliseconds(1200))
+        XCTAssert((700...800).contains(bound), "\(bound)")
+    }
+
+    func testFillGivesTheRunnerWhatIsLeftAfterTheTreeLook() async throws {
+        let bound = try await boundGiven(Self.fill, readTaking: .milliseconds(1200))
+        XCTAssert((700...800).contains(bound), "\(bound)")
+    }
+
+    func testTapAfterATreeLookThatTookTheWholeTimeoutGivesZero() async throws {
+        let bound = try await boundGiven(Self.tap, readTaking: .milliseconds(2000))
+        XCTAssertEqual(bound, 0)
+    }
+
+    func testFillAfterATreeLookThatTookTheWholeTimeoutGivesZero() async throws {
+        let bound = try await boundGiven(Self.fill, readTaking: .milliseconds(2000))
+        XCTAssertEqual(bound, 0)
+    }
+
+    func testTapWithZeroGivesZero() async throws {
+        let bound = try await boundGiven({ try await $0.tap(.id("email_field"), timeout: .zero) }, readTaking: .zero)
+        XCTAssertEqual(bound, 0)
+    }
+
+    func testFillWithZeroGivesZero() async throws {
+        let bound = try await boundGiven(
+            { try await $0.fill(.id("email_field"), "hello", timeout: .zero) }, readTaking: .zero)
+        XCTAssertEqual(bound, 0)
+    }
+
+    func testTapWithNoTimeoutGivesWhatIsLeftOfTheUsualLook() async throws {
+        let bound = try await boundGiven({ try await $0.tap(.id("email_field")) }, readTaking: .zero)
+        XCTAssert((1...UInt64(TargetLook.usualMs)).contains(bound), "\(bound)")
+    }
+
+    func testFillWithNoTimeoutGivesWhatIsLeftOfTheUsualLook() async throws {
+        let bound = try await boundGiven({ try await $0.fill(.id("email_field"), "hello") }, readTaking: .zero)
+        XCTAssert((1...UInt64(TargetLook.usualMs)).contains(bound), "\(bound)")
     }
 }

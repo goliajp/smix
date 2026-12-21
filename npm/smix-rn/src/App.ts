@@ -97,14 +97,21 @@ export class App {
 
   /**
    * Looks for `selector` again while it is not there, until a look that began
-   * after `timeoutMs` still misses. Any other failure ends the look.
+   * after `timeoutMs` still misses. Any other failure ends the look. Gives the
+   * id found and the whole milliseconds left of `timeoutMs`.
    */
-  private async lookForFirst(selector: Selector, timeoutMs: number, pick: PickId): Promise<string> {
+  private async lookForFirst(
+    selector: Selector,
+    timeoutMs: number,
+    pick: PickId,
+  ): Promise<{ id: string; leftMs: number }> {
     const deadline = Date.now() + timeoutMs
     while (true) {
       const last = !(Date.now() < deadline) // a NaN timeout looks once
       try {
-        return await this.resolveFirstOrThrow(selector, pick)
+        const id = await this.resolveFirstOrThrow(selector, pick)
+        const left = deadline - Date.now()
+        return { id, leftMs: left > 0 ? Math.floor(left) : 0 }
       } catch (e) {
         const absent = e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
         if (!absent || last) throw e
@@ -115,10 +122,12 @@ export class App {
 
   /**
    * Tap the first match, looking for it until `timeoutMs` is over; `0` looks once.
+   * The runner looks for the element it names for what is left of `timeoutMs`
+   * after the tree look.
    * Throws when the element has no identifier or the runner did not tap it.
    */
   async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
-    const id = await this.lookForFirst(
+    const { id, leftMs } = await this.lookForFirst(
       selector,
       opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
       async (tree, wanted) => (await this.resolver(tree, wanted))[0] ?? null,
@@ -129,7 +138,7 @@ export class App {
         'tap: the element that matched has no identifier, and this binding taps by identifier',
       )
     }
-    if (!(await this.driver.tapById(id))) {
+    if (!(await this.driver.tapById(id, leftMs))) {
       throw notActedOn(selector, `tap: ${encodeSelectorJson(selector)} ${NOT_TAPPED}`)
     }
   }
@@ -143,8 +152,9 @@ export class App {
    * the focus there: unless `focusJudged` is `in` or `inBox`, the text may
    * then have gone to another field, and the reading is not `matched`.
    *
-   * The field is looked for until `timeoutMs` is over; `0` looks once. Pass
-   * `reads` when the field rewrites the typed text, and `secret` to keep its
+   * The field is looked for until `timeoutMs` is over; `0` looks once. The
+   * runner looks for the element it taps for what is left of `timeoutMs` after
+   * the tree look. Pass `reads` when the field rewrites the typed text, and `secret` to keep its
    * contents out of failures.
    *
    * Throws an `Error` with `code` and `hint`, with nothing typed, when what it
@@ -165,7 +175,7 @@ export class App {
     }
     const { fillResolver } = this
     if (fillResolver === undefined) throw new Error(NO_FILL_RESOLVER)
-    const id = await this.lookForFirst(
+    const { id, leftMs } = await this.lookForFirst(
       selector,
       opts.timeoutMs ?? TARGET_LOOK_USUAL_MS,
       (tree, wanted) => fillResolver(tree, wanted, opts.secret ?? false),
@@ -176,7 +186,7 @@ export class App {
         'fill: the element that matched has no identifier, and this binding names a field by its identifier. To type where the keyboard focus is, use inputText',
       )
     }
-    if (!(await this.driver.tapById(id))) {
+    if (!(await this.driver.tapById(id, leftMs))) {
       const named = opts.secret ? 'the element' : encodeSelectorJson(selector)
       throw notActedOn(selector, `fill: ${named} ${NOT_TAPPED}; nothing was typed`)
     }

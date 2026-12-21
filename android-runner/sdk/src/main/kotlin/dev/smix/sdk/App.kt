@@ -57,7 +57,8 @@ class App internal constructor(
      * core, picks the first match, and taps it by accessibility id.
      *
      * The target is looked for until [timeout] is over; `Duration.ZERO`
-     * looks once.
+     * looks once. The runner looks for the element it names for what is
+     * left of [timeout] after the tree look.
      *
      * Throws when the element has no identifier or the runner did not tap it.
      * Throws [ExpectationFailure] with `code = ELEMENT_NOT_FOUND` when the
@@ -65,14 +66,14 @@ class App internal constructor(
      * the first 20 nodes from the current tree for AI agent diagnosis.
      */
     suspend fun tap(selector: Selector, timeout: Duration = TargetLook.usual) {
-        val id = lookForFirst(selector, timeout) { tree, wanted -> identifiers(tree, wanted).firstOrNull() }
+        val (id, left) = lookForFirst(selector, timeout) { tree, wanted -> identifiers(tree, wanted).firstOrNull() }
         if (id.isEmpty()) {
             throw notActedOn(
                 selector,
                 "tap: the element that matched has no identifier, and this binding taps by identifier",
             )
         }
-        if (!session.tapById(id)) throw notActedOn(selector, "tap: ${encodeSelectorJson(selector)} $NOT_TAPPED")
+        if (!session.tapById(id, left)) throw notActedOn(selector, "tap: ${encodeSelectorJson(selector)} $NOT_TAPPED")
     }
 
     /**
@@ -86,7 +87,8 @@ class App internal constructor(
      * is not `matched`.
      *
      * The field is looked for until [timeout] is over; `Duration.ZERO` looks
-     * once. Pass [reads] when the field rewrites the typed text and set
+     * once. The runner looks for the element it taps for what is left of
+     * [timeout] after the tree look. Pass [reads] when the field rewrites the typed text and set
      * [secret] to keep its contents out of failures.
      *
      * Throws `DriveException`, with nothing typed, when what it matched
@@ -105,7 +107,7 @@ class App internal constructor(
             throw notActedOn(selector, "fill names a field. To type where the keyboard focus is, use inputText")
         }
         val named = checkNotNull(fillResolver) { NO_FILL_RESOLVER }
-        val id = lookForFirst(selector, timeout) { tree, wanted ->
+        val (id, left) = lookForFirst(selector, timeout) { tree, wanted ->
             try {
                 named.resolve(tree, wanted, secret)
             } catch (e: Exception) {
@@ -121,7 +123,7 @@ class App internal constructor(
                     "by its identifier. To type where the keyboard focus is, use inputText",
             )
         }
-        if (!session.tapById(id)) {
+        if (!session.tapById(id, left)) {
             val said = if (secret) "the element" else encodeSelectorJson(selector)
             throw notActedOn(selector, "fill: $said $NOT_TAPPED; nothing was typed")
         }
@@ -184,13 +186,15 @@ class App internal constructor(
     /**
      * Looks for [selector] again while it is not there, until a look that
      * began after [timeout] still misses. Any other failure ends the look.
+     * Returns the identifier found and what is left of [timeout].
      */
-    private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): String {
+    private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): Pair<String, Duration> {
         val deadline = TimeSource.Monotonic.markNow() + timeout
         while (true) {
             val last = deadline.hasPassedNow()
             try {
-                return resolveFirstOrThrow(selector, pick)
+                val id = resolveFirstOrThrow(selector, pick)
+                return id to (-deadline.elapsedNow()).coerceAtLeast(Duration.ZERO)
             } catch (e: ExpectationFailure) {
                 if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
             }

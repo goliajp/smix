@@ -150,8 +150,12 @@ describe('smix-rn drives through the real napi addon (C4)', () => {
       const app = await Smix.launchApp(bundleId('com.acme.app'), { driver, resolver: resolver.resolve })
       expect(app).toBeInstanceOf(App)
 
-      await app.tap(Selector.id('root'))
-      expect((wire.seen['/tap-by-id'] as { id?: string })?.id).toBe('root')
+      await app.tap(Selector.id('root'), { timeoutMs: 2000 })
+      const sent = wire.seen['/tap-by-id'] as { id?: string; lookBoundMs?: number }
+      expect(sent.id).toBe('root')
+      // what is left of the timeout after the tree look
+      expect(sent.lookBoundMs).toBeGreaterThan(0)
+      expect(sent.lookBoundMs).toBeLessThanOrEqual(2000)
     } finally {
       await wire.close()
     }
@@ -202,7 +206,7 @@ describe('a fill resolved by the addon', () => {
   // one look asks for both at once, so either can arrive first
   const look = [['/probe/tree', ''], ['/tree?hollow=@probe', '']]
   const tap = [
-    ['/tap-by-id', '{"id":"a"}'],
+    ['/tap-by-id', expect.stringMatching(/^\{"id":"a","lookBoundMs":\d+\}$/)],
     ['/health', ''],
   ]
 
@@ -276,7 +280,7 @@ describe('a fill resolved by the addon', () => {
       await expect(app.fill(Selector.id('a'), 'hello')).rejects.toThrow(/Pass fillResolver to Smix\.launchApp/)
       expect(wire.asked).toEqual([])
       await app.tap(Selector.id('a'))
-      expect(wire.asked.at(-1)).toEqual(['/tap-by-id', '{"id":"a"}'])
+      expect(wire.asked.at(-1)).toEqual(['/tap-by-id', expect.stringMatching(/^\{"id":"a","lookBoundMs":\d+\}$/)])
     } finally {
       await wire.close()
     }

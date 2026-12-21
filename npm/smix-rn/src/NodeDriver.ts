@@ -15,7 +15,8 @@ export type { TypedRead }
 
 /** A live driver: the stateless act + sense verbs, plus session opening. */
 export type NodeDriver = {
-  tapById(id: string): Promise<boolean>
+  /** The runner looks for the element for `lookBoundMs`, whole milliseconds; zero is one look. */
+  tapById(id: string, lookBoundMs: number): Promise<boolean>
   fill(text: string, tappedId: string, reads?: string, secret?: boolean): Promise<TypedRead>
   inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead>
   pressKey(key: string): Promise<void>
@@ -86,8 +87,8 @@ export class MockNodeDriver implements NodeDriver {
     this.session = session
   }
 
-  async tapById(id: string): Promise<boolean> {
-    this.calls.push({ verb: 'tapById', args: [id] })
+  async tapById(id: string, lookBoundMs: number): Promise<boolean> {
+    this.calls.push({ verb: 'tapById', args: [id, lookBoundMs] })
     return this.tapByIdResult
   }
 

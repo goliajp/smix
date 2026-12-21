@@ -32,7 +32,7 @@ private final class RecordedSession: SmixSession, @unchecked Sendable {
     required init(unsafeFromHandle handle: UInt64) { fatalError("a fake has no handle") }
 
     override func id() -> String { token }
-    override func tapById(id: String, cancel: CancelToken?) async throws -> Bool {
+    override func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?) async throws -> Bool {
         taps.append(id)
         return true
     }

@@ -17,6 +17,8 @@ final class TypingSession: SmixSession, @unchecked Sendable {
         warning: nil, focusJudged: "in")
 
     private(set) var taps: [String] = []
+    /// The `lookBoundMs` each tap was given, in order.
+    private(set) var bounds: [UInt64] = []
     private(set) var fills: [Typed] = []
     private(set) var inputs: [Typed] = []
     private let tapped: Bool
@@ -30,8 +32,9 @@ final class TypingSession: SmixSession, @unchecked Sendable {
 
     required init(unsafeFromHandle handle: UInt64) { fatalError("a fake has no handle") }
 
-    override func tapById(id: String, cancel: CancelToken?) async throws -> Bool {
+    override func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?) async throws -> Bool {
         taps.append(id)
+        bounds.append(lookBoundMs)
         return tapped
     }
 

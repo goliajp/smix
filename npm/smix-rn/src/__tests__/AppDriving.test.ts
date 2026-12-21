@@ -34,7 +34,7 @@ describe('App live sense (C3)', () => {
     expect(await app.snapshotTree()).toEqual(root)
     await app.tap(selector)
     expect(resolve).toHaveBeenCalledExactlyOnceWith(JSON.stringify(root), encodeSelectorJson(selector))
-    expect(driver.calls.at(-1)?.args).toEqual(['button'])
+    expect(driver.calls.at(-1)?.args).toEqual(['button', expect.any(Number)])
   })
 
   it('systemPopups returns the wire SystemPopup list', async () => {
@@ -195,7 +195,7 @@ describe('App.fill', () => {
     await app.fill(selector, 'hello')
     expect(driver.calls).toEqual([
       { verb: 'snapshotTree', args: [] },
-      { verb: 'tapById', args: ['resolved-field'] },
+      { verb: 'tapById', args: ['resolved-field', expect.any(Number)] },
       { verb: 'fill', args: ['hello', 'resolved-field', undefined, undefined] },
     ])
   })

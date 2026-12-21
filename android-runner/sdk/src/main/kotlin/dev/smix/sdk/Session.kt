@@ -15,6 +15,7 @@
 
 package dev.smix.sdk
 
+import kotlin.time.Duration
 import uniffi.smix.TypedReadFfi
 
 /**
@@ -48,9 +49,10 @@ interface Session {
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap. This is how the SDK taps: it resolves a
      * selector to an id and passes it here, so no coordinate crosses the
-     * boundary.
+     * boundary. The runner looks for the element for [lookFor]: its last
+     * look begins at or after that and runs whole, so zero is one look.
      */
-    suspend fun tapById(id: String): Boolean
+    suspend fun tapById(id: String, lookFor: Duration): Boolean
 
     /** Tap at a normalized coordinate, both in `0.0..1.0`. */
     suspend fun tapAtNormCoord(nx: Double, ny: Double)
@@ -119,7 +121,8 @@ internal class FfiSession(private val inner: uniffi.smix.SmixSession) : Session 
 
     override suspend fun launchApp() = inner.launchApp(null)
 
-    override suspend fun tapById(id: String): Boolean = inner.tapById(id, null)
+    override suspend fun tapById(id: String, lookFor: Duration): Boolean =
+        inner.tapById(id, lookFor.inWholeMilliseconds.toULong(), null)
 
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) = inner.tapAtNormCoord(nx, ny, null)
 

@@ -6,7 +6,9 @@
 
 package dev.smix.sdk
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlin.time.Duration
 
 /**
  * The JSON the Rust library answers, as its own tests record it: `tree`,
@@ -19,10 +21,11 @@ fun libraryAnswer(name: String): String =
 
 /**
  * In-memory [Driver]: answers [treeResult], or the screen the library
- * recorded when a test names none.
+ * recorded when a test names none, each read taking [treeTakes].
  */
 class MockDriver(
     var treeResult: A11yNode? = null,
+    private val treeTakes: Duration = Duration.ZERO,
 ) : Driver {
     var listSessionsJson: String = libraryAnswer("sessions")
     var treeCallCount: Int = 0
@@ -30,6 +33,7 @@ class MockDriver(
 
     override suspend fun tree(): String {
         treeCallCount++
+        delay(treeTakes)
         return treeResult?.let { Json.encodeToString(A11yNode.serializer(), it) } ?: libraryAnswer("tree")
     }
 
@@ -82,6 +86,8 @@ class MockSession(
     )
 
     val tapByIdCalls = mutableListOf<String>()
+    /** What each tap by id was told to look for, in order. */
+    val tapByIdBounds = mutableListOf<Duration>()
     val tapAtNormCoordCalls = mutableListOf<Pair<Double, Double>>()
     val fillCalls = mutableListOf<FillCall>()
     val inputTextCalls = mutableListOf<InputTextCall>()
@@ -100,8 +106,9 @@ class MockSession(
 
     override fun id(): String = idResult
     override suspend fun launchApp() { launchAppCalls++ }
-    override suspend fun tapById(id: String): Boolean {
+    override suspend fun tapById(id: String, lookFor: Duration): Boolean {
         tapByIdCalls.add(id)
+        tapByIdBounds.add(lookFor)
         return tapByIdResult
     }
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) { tapAtNormCoordCalls.add(nx to ny) }

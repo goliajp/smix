@@ -69,3 +69,40 @@ describe.each(looks)('%s', (_, code, look) => {
     expect(took).toBeLessThan(3000)
   })
 })
+
+describe.each([
+  ['App.tap', (app: App, opts: { timeoutMs?: number }) => app.tap(target, opts)],
+  ['App.fill', (app: App, opts: { timeoutMs?: number }) => app.fill(target, 'hello', opts).then(() => {})],
+] as const)('%s tells the runner what is left of its timeout after the tree look', (_, act) => {
+  async function boundGiven(timeoutMs: number | undefined, treeTakesMs: number): Promise<number> {
+    const screen = new Screen(1, treeTakesMs)
+    const resolve = async (treeJson: string) =>
+      JSON.parse(treeJson).identifier === 'late' ? ['late'] : []
+    const fill = async (treeJson: string) => (JSON.parse(treeJson).identifier === 'late' ? 'late' : null)
+    await act(new App('bid', screen, screen.session, resolve, resolve, fill), timeoutMs === undefined ? {} : { timeoutMs })
+    const taps = screen.calls.filter((c) => c.verb === 'tapById')
+    expect(taps.map((c) => c.args[0])).toEqual(['late'])
+    return taps[0]?.args[1] as number
+  }
+
+  it('gives what is left after a tree look that took part of it', async () => {
+    const bound = await boundGiven(2000, 1200)
+    expect(bound).toBeGreaterThanOrEqual(700)
+    expect(bound).toBeLessThanOrEqual(800)
+  })
+
+  it('gives zero after a tree look that took all of it', async () => {
+    // a timer can fire a millisecond before the clock says it is due
+    expect(await boundGiven(2000, 2005)).toBe(0)
+  })
+
+  it('gives zero with a timeout of zero', async () => {
+    expect(await boundGiven(0, 0)).toBe(0)
+  })
+
+  it('gives what is left of the usual look with no timeout', async () => {
+    const bound = await boundGiven(undefined, 0)
+    expect(bound).toBeGreaterThan(0)
+    expect(bound).toBeLessThanOrEqual(5000)
+  })
+})

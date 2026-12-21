@@ -40,6 +40,8 @@ public actor App {
     /// core, picks the first match, and taps it by accessibility id.
     ///
     /// The target is looked for until `timeout` is over; `.zero` looks once.
+    /// The runner looks for the element it names for what is left of
+    /// `timeout` after the tree look.
     ///
     /// Throws when the element has no identifier or the runner did not tap it.
     /// Throws [`ExpectationFailure`] with `code: .elementNotFound` when the
@@ -47,7 +49,7 @@ public actor App {
     /// with the first 20 nodes from the current tree for AI agent
     /// diagnosis.
     public func tap(_ selector: Selector, timeout: Duration = TargetLook.usual) async throws {
-        let id = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
+        let (id, left) = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
             try self.identifiers(tree, wanted, of: selector).first
         }
         guard !id.isEmpty else {
@@ -55,7 +57,7 @@ public actor App {
                 selector,
                 "tap: the element that matched has no identifier, and this binding taps by identifier")
         }
-        guard try await session.tapById(id: id, cancel: nil) else {
+        guard try await session.tapById(id: id, lookBoundMs: left, cancel: nil) else {
             throw notActedOn(selector, "tap: \(try encodeSelector(selector)) \(notTapped)")
         }
     }
@@ -70,7 +72,8 @@ public actor App {
     /// reading is not `matched`.
     ///
     /// The field is looked for until `timeout` is over; `.zero` looks once.
-    /// Use `reads` when the field rewrites the typed text, and `secret` to
+    /// The runner looks for the element it taps for what is left of
+    /// `timeout` after the tree look. Use `reads` when the field rewrites the typed text, and `secret` to
     /// keep its contents out of failures.
     ///
     /// Throws `DriveError`, with nothing typed, when what it matched neither
@@ -89,7 +92,7 @@ public actor App {
             throw notActedOn(
                 selector, "fill names a field. To type where the keyboard focus is, use inputText")
         }
-        let id = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
+        let (id, left) = try await lookForFirst(selector, timeout: timeout) { tree, wanted in
             do {
                 return try fillIdentifier(treeJson: tree, selectorJson: wanted, secret: secret)
             } catch {
@@ -104,7 +107,7 @@ public actor App {
                 "fill: the element that matched has no identifier, and this binding names a field "
                     + "by its identifier. To type where the keyboard focus is, use inputText")
         }
-        guard try await session.tapById(id: id, cancel: nil) else {
+        guard try await session.tapById(id: id, lookBoundMs: left, cancel: nil) else {
             let named = secret ? "the element" : try encodeSelector(selector)
             throw notActedOn(selector, "fill: \(named) \(notTapped); nothing was typed")
         }
@@ -133,14 +136,17 @@ public actor App {
 
     /// Looks for `selector` again while it is not there, until a look that
     /// began after `timeout` still misses. Any other failure ends the look.
+    /// Returns the identifier found and the milliseconds left of `timeout`.
     private func lookForFirst(
         _ selector: Selector, timeout: Duration, picking pick: Pick
-    ) async throws -> String {
+    ) async throws -> (String, UInt64) {
         let budget = PollBudget(limit: timeout.seconds)
         while true {
             let began = budget.look()
             do {
-                return try await resolveFirstOrThrow(selector: selector, picking: pick)
+                let id = try await resolveFirstOrThrow(selector: selector, picking: pick)
+                let left = budget.limit - Date().timeIntervalSince(budget.start)
+                return (id, left > 0 ? UInt64(left * 1000) : 0)
             } catch let miss as ExpectationFailure
                 where miss.code == .elementNotFound && !budget.spent(by: began)
             {
