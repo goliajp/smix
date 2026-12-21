@@ -167,25 +167,11 @@ fn launch_said(
     acted_on: Option<crate::outcome::Device>,
     read: smix_sdk::lifecycle_read::LaunchRead,
 ) -> crate::outcome::Outcome {
+    let after = read.told();
     let verified = match read.verdict {
         Ok(()) => Verified::read_as_asked(&read.front),
         Err(not) => not.into(),
     };
-    let mut after = serde_json::Map::new();
-    let told = [
-        ("running", read.running.map(Into::into)),
-        ("front", read.front.map(Into::into)),
-        (
-            "readThrough",
-            (!read.read_through.is_empty()).then(|| read.read_through.clone().into()),
-        ),
-        ("over", read.over.map(Into::into)),
-    ];
-    for (key, value) in told {
-        if let Some(value) = value {
-            after.insert(key.into(), value);
-        }
-    }
     let said = changes::SIM_LAUNCH.done(acted_on, verified);
     let said = if after.is_empty() {
         said

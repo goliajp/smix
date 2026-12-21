@@ -62,7 +62,7 @@ fn an_app_listed_as_running_once_and_then_gone_is_not_a_verified_launch() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "readThrough": ["the simulator's launchd"] }),
+        serde_json::json!({ "readThrough": "the simulator's launchd" }),
         "{said}"
     );
 }

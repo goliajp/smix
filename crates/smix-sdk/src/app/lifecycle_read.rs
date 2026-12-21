@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use smix_driver::looked::Unverified;
-use smix_runner_client::{AppLaunched, HttpRunnerClient};
+use smix_runner_client::HttpRunnerClient;
 use smix_runner_wire::Windows;
 use smix_selector_resolver::failure::ExpectationFailure;
 use smix_simctl::registry::DeviceKind;
@@ -23,6 +23,7 @@ mod device;
 mod ios;
 mod stopped;
 pub use device::DeviceReads;
+pub use smix_runner_client::AppLaunched;
 
 /// Whether the launch saw the app draw its first frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +166,24 @@ pub struct LaunchRead {
     pub took: Duration,
     /// Whether a verdict of `Ok` was read once and can be undone after it.
     pub read_once: bool,
+}
+
+impl LaunchRead {
+    /// Each thing the read told, whatever the verdict: `running`, `front`,
+    /// `readThrough` (the reads made, joined with ", ") and `over`.
+    #[must_use]
+    pub fn told(&self) -> serde_json::Map<String, serde_json::Value> {
+        let read_through = (!self.read_through.is_empty()).then(|| self.read_through.join(", "));
+        [
+            ("running", self.running.clone()),
+            ("front", self.front.clone()),
+            ("readThrough", read_through),
+            ("over", self.over.clone()),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_owned(), value?.into())))
+        .collect()
+    }
 }
 
 /// A launch that was made, with what it was read back as.

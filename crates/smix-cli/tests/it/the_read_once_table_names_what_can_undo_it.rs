@@ -120,8 +120,7 @@ fn launch_with_a_runner() -> Vec<(Value, Platform)> {
         &["sim", "launch", "--device", EMULATOR, "--app", APP],
     );
     assert_eq!(
-        said["after"]["readThrough"],
-        serde_json::json!(["adb dumpsys activity", "the runner's window list"]),
+        said["after"]["readThrough"], "adb dumpsys activity, the runner's window list",
         "{said}"
     );
     vec![(said, Platform::Android)]

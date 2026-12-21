@@ -94,7 +94,7 @@ fn a_simulator_s_shutdown_is_read_back_from_the_device_list() {
 #[test]
 fn a_simulator_s_launch_is_read_back_from_its_launchd() {
     let job = format!("UIKitApplication:{APP}[ab12][rb-legacy]");
-    let through = || serde_json::json!(["the simulator's launchd"]);
+    let through = || serde_json::json!("the simulator's launchd");
     let cases = [
         (
             format!("printf '%s\\t0\\t%s\\n' 4242 '{job}'; exit 0"),
