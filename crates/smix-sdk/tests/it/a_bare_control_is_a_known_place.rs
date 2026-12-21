@@ -29,7 +29,7 @@ const TAKES: [&str; 8] = [
 /// A file, why what it has is all right, and what it has how many times.
 type Known = (&'static str, &'static str, &'static [(&'static str, usize)]);
 
-const KNOWN: [Known; 20] = [
+const KNOWN: [Known; 21] = [
     (
         "smix-adapter-maestro/src/entry/prepare.rs",
         "given to an `App`, which asks",
@@ -80,6 +80,11 @@ const KNOWN: [Known; 20] = [
         "smix-cli/src/notification_cmd/android.rs",
         "lights the screen",
         &[("AndroidDeviceControl::new(", 1)],
+    ),
+    (
+        "smix-cli/src/outcome/held/a_phone_s_stop.rs",
+        "a test: the stop goes through a stand-in runner, and the made-up phone is never asked",
+        &[("DevicectlClient::new(", 1)],
     ),
     (
         "smix-cli/src/permission_cmd.rs",
