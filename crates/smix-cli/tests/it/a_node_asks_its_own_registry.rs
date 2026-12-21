@@ -32,7 +32,7 @@ fn opt_in(host: &Host) {
 }
 
 /// Lay `node` out as a prepared checkout, and reach it from `host`.
-fn reach(host: &Host, node: &Host, adb_port: u16, runner_port: u16) {
+fn reach_the_node(host: &Host, node: &Host, adb_port: u16, runner_port: u16) {
     let repo = node.dir.path().join("repo");
     let built = repo.join("target/release");
     std::fs::create_dir_all(&built).expect("the node's checkout");
@@ -73,7 +73,7 @@ fn a_consent_on_this_machine_allows_nothing_on_the_node() {
     let node = machine("node-there");
     let adb_port = super::nobody_listens::nobody_listens();
     let runner_port = super::nobody_listens::nobody_listens();
-    reach(&here, &node, adb_port.port(), runner_port.port());
+    reach_the_node(&here, &node, adb_port.port(), runner_port.port());
     opt_in(&here);
     let line = ["run", "wipe.yaml", "--nodes", "nodes.yaml", "--json"];
 

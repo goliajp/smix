@@ -55,7 +55,6 @@ pub(super) fn recorded_on(host: &Host, device: &str, resource: &str, port: u16) 
 fn run(host: &Host, line: &[&str]) -> std::process::Output {
     host.command(line)
         .env("ANDROID_ADB_SERVER_PORT", nobody_listens())
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs")
 }

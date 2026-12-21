@@ -56,7 +56,6 @@ fn a_recorded_runner_that_still_answers_after_the_down_is_not_exit_0() {
     a_capsule(&host, port);
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_ne!(
@@ -89,7 +88,6 @@ fn an_old_file_that_does_not_read_stops_the_down_before_anything_is_stopped() {
     std::fs::write(&record, "not a capsule").expect("the temp dir is writable");
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
@@ -137,7 +135,6 @@ fn an_old_file_whose_path_is_not_utf8_is_still_named() {
     .expect("the temp dir is writable");
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-        .env_remove("SMIX_RUNNER_PORT")
         .env("SMIX_WORKSPACE", &workspace)
         .output()
         .expect("smix runs");

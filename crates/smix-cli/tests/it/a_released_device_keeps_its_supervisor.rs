@@ -34,7 +34,6 @@ fn a_supervisor_whose_runner_ended_is_ended_by_a_runner_down_after_a_release() {
 
     let out = smix(&m, &["runner", "down", "--device", B])
         .env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
         .current_dir(&*m)
         .output()
         .expect("smix runs");

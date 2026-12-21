@@ -6,7 +6,7 @@ use std::process::Output;
 use super::a_device_change_is_read_back::Host;
 use super::a_runner_failure_says_whose_it_is::{
     Row, SIMULATOR, a_forward_recorded, a_runner_recorded, driven, host, leases, registered, run,
-    with_a_simulator,
+    smix_on, with_a_simulator,
 };
 use smix_simctl::registry::DeviceKind;
 
@@ -15,8 +15,13 @@ fn down(host: &Host, more: &[&str]) -> Output {
     run(host, &[&line[..], more].concat())
 }
 
+/// `runner down` with no device and no port of any kind, an exported one
+/// included.
 fn down_naming_no_runner() -> Output {
-    run(&host("down-unnamed"), &["runner", "down", "--json"])
+    smix_on(&host("down-unnamed"), &["runner", "down", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 fn down_on_android_with_no_device() -> Output {
@@ -60,9 +65,13 @@ fn tree_of_a_device_nothing_knows() -> Output {
     run(&host("dial-unknown"), &line)
 }
 
+/// An exported port comes before the ledger, so none is exported here.
 fn tree_with_a_ledger_that_does_not_read() -> Output {
     let host = with_a_ledger_that_does_not_read("dial-unread");
-    run(&host, &["tree", "--device", "sim-a", "--json"])
+    smix_on(&host, &["tree", "--device", "sim-a", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 fn tree_of_an_emulator_that_is_not_running() -> Output {

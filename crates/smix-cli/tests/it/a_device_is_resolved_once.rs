@@ -38,7 +38,6 @@ impl Machine {
             .env("ANDROID_AVD_HOME", self.dir.join("avd"))
             .env("ANDROID_HOME", self.dir.join("sdk"))
             .env_remove("ANDROID_SDK_ROOT")
-            .env_remove("SMIX_RUNNER_PORT")
             .env("SMIX_TIMING", "1")
             .output()
             .unwrap()

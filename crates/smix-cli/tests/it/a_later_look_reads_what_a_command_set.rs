@@ -67,7 +67,6 @@ pub(super) fn changed_with(host: &Host, args: &[&str], env: &[(&str, &str)]) -> 
     let began = Instant::now();
     let out = host
         .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
         .envs(env.iter().copied())
         .output()
         .expect("smix runs");

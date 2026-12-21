@@ -171,9 +171,7 @@ fn down_by_device_stops_a_forward_recorded_with_no_runner() {
     a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
     let mut c = smix(&m, &["runner", "down", "--device", "a-phone"]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
 
@@ -201,9 +199,7 @@ fn a_device_with_neither_a_runner_nor_a_forward_keeps_its_sentence() {
     let (m, _) = a_workspace("forward-neither");
     registered(&m, "a-phone");
     let mut c = smix(&m, &["runner", "down", "--device", "a-phone"]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
     assert!(!out.status.success(), "{said}");

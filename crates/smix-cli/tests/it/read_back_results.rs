@@ -62,7 +62,6 @@ pub(super) fn result_with_as(
 ) -> Value {
     let out = command
         .arg("--json")
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .env_remove("SMIX_OWNER")
         .output()
@@ -96,7 +95,6 @@ pub(super) fn said_as(host: &Host, args: &[&str], looked: Looked) -> Value {
     let out = host
         .command(&line)
         .env("ANDROID_ADB_SERVER_PORT", &refused)
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let what = format!("smix {}", line.join(" "));

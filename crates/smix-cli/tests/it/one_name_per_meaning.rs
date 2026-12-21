@@ -234,8 +234,7 @@ fn a_runner_port_of_zero_is_refused_typed_or_exported() {
         cmd.args(args)
             .current_dir(home.path())
             .env("SMIX_MACHINE_DIR", home.path())
-            .env("HOME", home.path())
-            .env_remove("SMIX_RUNNER_PORT");
+            .env("HOME", home.path());
         if let Some(port) = exported {
             cmd.env("SMIX_RUNNER_PORT", port);
         }

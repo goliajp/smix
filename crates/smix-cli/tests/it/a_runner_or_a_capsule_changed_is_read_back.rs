@@ -182,7 +182,10 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
     host.xcrun(&simulator(&host));
     let (_, free) = a_workspace("capsule-down-port");
     a_capsule(&host, free.port());
-    let said_free = said(&host, &down);
+    // the result's keys are those of a down with no port exported
+    let mut command = host.command(&down);
+    command.env_remove("SMIX_RUNNER_PORT");
+    let said_free = result_with(command, "capsule down", &[]);
     assert_eq!(said_free["verb"], "capsule down", "{said_free}");
     assert_eq!(said_free["device"], device, "{said_free}");
     verified(&said_free);
@@ -301,11 +304,7 @@ fn an_old_capsule_file_is_named_and_is_not_an_active_capsule() {
     }
     assert_eq!(downs, 2);
 
-    let out = host
-        .command(&down)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&down).output().expect("smix runs");
     let line = text(&out);
     assert_eq!(out.status.code(), Some(0), "{line}");
     for part in [
@@ -327,7 +326,6 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     let record = an_old_record(&host, port);
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     // what a runner still answering after a down is everywhere: not done
@@ -359,7 +357,6 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     // in text the reason is said once
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));

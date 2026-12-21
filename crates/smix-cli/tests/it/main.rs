@@ -232,6 +232,7 @@ mod the_opt_in_has_one_reader;
 mod the_read_bounds_the_docs_state_are_counted;
 mod the_read_once_table_names_what_can_undo_it;
 mod the_smix_binary;
+mod the_smix_binary_keeps_its_port;
 mod timing_is_reported;
 mod up_force_says_what_it_does;
 mod up_retries_as_attach;

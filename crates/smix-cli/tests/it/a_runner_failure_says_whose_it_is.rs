@@ -33,7 +33,6 @@ pub(super) struct Row {
 pub(super) fn smix_on(host: &Host, line: &[&str]) -> std::process::Command {
     let mut command = host.command(line);
     command
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_RUNNER_PROJECT")
         .env_remove("SMIX_RUNNER_UP_TIMEOUT_SECS")
         .env_remove("XDG_DATA_HOME");

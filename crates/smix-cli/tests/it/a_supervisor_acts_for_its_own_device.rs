@@ -422,7 +422,6 @@ fn a_supervisor_that_restarted_its_runner_is_ended_by_a_runner_down_typed_elsewh
     let out = s
         .host
         .command(&["runner", "down", "--device", SIMULATOR])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let ended = supervisor.child.try_wait().expect("this test's child");

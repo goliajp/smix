@@ -116,9 +116,7 @@ pub(super) fn registered(m: &Path) {
 
 fn command(m: &Path, args: &[&str]) -> Command {
     let mut c = smix(m, args);
-    c.env("HOME", m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(m);
+    c.env("HOME", m).current_dir(m);
     c
 }
 
@@ -394,7 +392,6 @@ fn a_port_an_old_capsule_file_names_is_asked_though_another_is_recorded_on_it() 
 
         let out = host
             .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-            .env_remove("SMIX_RUNNER_PORT")
             .output()
             .expect("smix runs");
         let said = text(&out);

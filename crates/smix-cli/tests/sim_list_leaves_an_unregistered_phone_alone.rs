@@ -79,9 +79,11 @@ fn an_unregistered_phone_is_listed_and_not_asked() {
     // the stand-in is the only adb asked: the machine's own server would
     // list its real emulators, whose consoles smix then dials
     let adb_server = nobody_listens::nobody_listens();
+    let runner = nobody_listens::nobody_listens();
     let out = Command::new(env!("CARGO_BIN_EXE_smix"))
         .args(["sim", "list", "--json"])
         .env("ANDROID_ADB_SERVER_PORT", adb_server.port().to_string())
+        .env("SMIX_RUNNER_PORT", runner.port().to_string())
         .env_remove("SMIX_DEVICE")
         .env_remove("ANDROID_SERIAL")
         .env("PATH", path)
