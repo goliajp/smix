@@ -1196,6 +1196,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
   key events, so each surface can name its own option
   (`--force-key-events`, `forceKeyEvents`, `with_force_key_events(true)`)
   or leave it out, as on Android.
+- **A tap by identifier names how long the runner looks for the element.**
+  For the library crates: `HttpRunnerClient::tap` and `tap_by_id` are gone;
+  use `tap_within` and `tap_by_id_within`, which take the bound as their last
+  argument, and read `.ok` of what `tap_by_id_within` returns for the old
+  `bool`. `BindingDriver::tap_by_id` takes `look_for: Duration` after the id.
+  UniFFI's `tap_by_id` takes `look_bound_ms` after the id, so Swift's
+  `SmixSession.tapById` is `tapById(id:lookBoundMs:cancel:)`; Kotlin's
+  `Session.tapById` takes `lookFor: Duration` and refuses a negative one; the
+  Node addon's `SmixNodeDriver.tapById` and the TypeScript `NodeDriver.tapById`
+  take `lookBoundMs` and refuse one that is not a whole number of
+  milliseconds from zero up. A bound longer than the runner lets one request
+  run is refused unsent. `Duration::ZERO` or `0` looks once. `App.tap` and
+  `App.fill` in the three SDKs pass what is left of their timeout, at most
+  that longest bound, and need no change.
 
 ### Changed
 

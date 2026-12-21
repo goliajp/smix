@@ -1708,6 +1708,24 @@ and treat zero as one look. Calls that omit the timeout still compile.
 | Kotlin | `app.tap(selector, timeout = 2.seconds)` | `app.fill(selector, value, timeout = 2.seconds)` |
 | TypeScript | `app.tap(selector, { timeoutMs: 2000 })` | `app.fill(selector, value, { timeoutMs: 2000 })` |
 
+### Tapping by identifier through a session or a driver
+
+A tap by identifier now says how long the runner looks for the element.
+Zero looks once. Code that calls `App.tap` or `App.fill` needs no change:
+they pass what is left of their timeout.
+
+| 26 | 27 |
+|---|---|
+| Rust `HttpRunnerClient::tap(selector, mode, include)` | `tap_within(selector, mode, include, look_bound)` |
+| Rust `HttpRunnerClient::tap_by_id(id)` → `bool` | `tap_by_id_within(id, look_bound)`, and read `.ok` of its answer |
+| Rust `BindingDriver::tap_by_id(id)` | `tap_by_id(id, look_for)` |
+| Swift `session.tapById(id: id, cancel: nil)` | `session.tapById(id: id, lookBoundMs: 2000, cancel: nil)` |
+| Kotlin `session.tapById(id)` | `session.tapById(id, 2.seconds)`; a negative bound is refused |
+| TypeScript `driver.tapById(id)` on a `NodeDriver` or `SmixNodeDriver` | `driver.tapById(id, 2000)`; a bound that is not a whole number of milliseconds from zero up is refused |
+
+A bound longer than the runner lets one request run, about eight minutes,
+is refused before anything is sent.
+
 ## Maestro steps in Rust
 
 The 61 named-field variants of `smix_adapter_maestro::Step` now each wrap a
