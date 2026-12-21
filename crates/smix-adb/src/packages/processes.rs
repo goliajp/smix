@@ -1,5 +1,5 @@
 //! Which processes the device runs under a package's other names, and
-//! which user a process runs for.
+//! which user a process runs for, and which user is in front.
 
 use crate::AdbError;
 
@@ -36,6 +36,26 @@ impl crate::AdbClient {
             .await?;
         Ok(android_user(&out))
     }
+
+    /// The user in front, as `am get-current-user` prints it; `None` when
+    /// it printed something that is not a user number.
+    ///
+    /// # Errors
+    ///
+    /// adb or am failed.
+    pub async fn current_user(&self, serial: &str) -> Result<Option<u32>, AdbError> {
+        let out = self.shell(serial, &["am", "get-current-user"]).await?;
+        Ok(user_number(&out))
+    }
+}
+
+/// One line holding only a user number.
+fn user_number(said: &str) -> Option<u32> {
+    let said = said.trim();
+    if said.is_empty() || !said.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    said.parse().ok()
 }
 
 /// The names in `ps -o NAME` output that start with `prefix`; `None` when
@@ -88,6 +108,15 @@ mod tests {
             None,
             "an error ps printed is not an empty list"
         );
+    }
+
+    #[test]
+    fn the_current_user_is_read_only_from_a_number() {
+        assert_eq!(user_number("0\n"), Some(0));
+        assert_eq!(user_number("10"), Some(10));
+        for not in ["", "u0", "0 10", "Error: no service", "-1"] {
+            assert_eq!(user_number(not), None, "{not:?}");
+        }
     }
 
     #[test]
