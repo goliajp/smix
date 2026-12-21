@@ -60,7 +60,8 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 385 -> 386: `sim terminate --signal`, the signal an app is ended with.
 # 386 -> 388: `runner supervise --device`, the device whose runner it watches, and
 # `runner_port_from_env` beside it, as `runner cycle` has.
-EXPECTED_FIELDS = (388, 4)
+# 388 -> 389: `sim launch --front`, the app expected in front after the launch.
+EXPECTED_FIELDS = (389, 4)
 EXPECTED_HIDDEN = 17
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

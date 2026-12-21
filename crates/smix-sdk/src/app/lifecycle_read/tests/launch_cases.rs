@@ -19,7 +19,7 @@ const UNPARSED: &str = "  ResumedActivity: ActivityRecord{91f u0 nothing}\n";
 async fn on_android(stand_in: &StandIn, with_runner: bool) -> LaunchRead {
     let client = runner();
     let asked = Asked::of(
-        "emulator-5554",
+        "emulator-6554",
         DeviceKind::Emulator,
         APP,
         with_runner.then_some(&client),
