@@ -33,8 +33,8 @@ pub enum ReadOnceAt {
     HideKeyboard,
     /// `window-size`: the app's window read at the size asked for.
     WindowSize,
-    /// `sim launch` with a runner up on Android: the app's window read
-    /// and the app resumed.
+    /// `sim launch` with a runner up: on Android the app's window read and
+    /// the app resumed, on iOS XCUITest's word for the app in front.
     SimLaunchWithRunner,
     /// MCP `smix_launch_app`: the app read among the running ones.
     McpLaunchApp,
@@ -82,6 +82,9 @@ impl ReadOnceAt {
             // in every round read, the app had handed over to another activity
             // before the answer, which was not verified
             (Self::SimLaunchWithRunner, Android) => Some(ReadRule::Once),
+            // XCUITest seeing the app in front is asked once: a second ask waits
+            // up to 5 s more, and an app handing over after it is not looked for
+            (Self::SimLaunchWithRunner, Ios) => Some(ReadRule::Once),
             // a sticky service brought the process back after 734 and 3731 ms
             (Self::SimTerminateReclaim, Android)
             | (Self::WindowSize, Android)
@@ -95,8 +98,7 @@ impl ReadOnceAt {
             // held in 3; an Android screen was never read locked
             (Self::WakeLock, Ios | Android) => Some(ReadRule::Once),
             // the focus is read only through an iOS runner's keyboard state
-            (Self::WindowSize | Self::SimLaunchWithRunner, Ios)
-            | (Self::McpLaunchApp | Self::PressKeyFocus, Android) => None,
+            (Self::WindowSize, Ios) | (Self::McpLaunchApp | Self::PressKeyFocus, Android) => None,
         }
     }
 
@@ -168,8 +170,9 @@ mod tests {
             .flat_map(|at| [(*at, Platform::Ios), (*at, Platform::Android)])
             .filter(|(at, on)| at.says_read_once(*on))
             .collect();
-        // twenty cells: four no such read, one stays
-        assert_eq!(saying.len(), 15, "{saying:?}");
+        // twenty cells: three no such read, one stays
+        assert_eq!(saying.len(), 16, "{saying:?}");
+        assert!(ReadOnceAt::SimLaunchWithRunner.says_read_once(Platform::Ios));
         assert!(!ReadOnceAt::SystemPopupAction.says_read_once(Platform::Android));
         assert!(ReadOnceAt::SystemPopupAction.says_read_once(Platform::Ios));
         assert!(ReadOnceAt::WakeLock.says_read_once(Platform::Ios));

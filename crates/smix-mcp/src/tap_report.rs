@@ -149,7 +149,7 @@ mod tests {
         let fields = once(&ReadBack::unread("x"), ReadOnceAt::McpLaunchApp);
         assert!(fields.get("readOnce").is_none(), "{fields}");
         let read = ReadBack::of_launched_app("x", Ok(true));
-        let fields = once(&read, ReadOnceAt::SimLaunchWithRunner);
+        let fields = once(&read, ReadOnceAt::WindowSize);
         assert!(fields.get("readOnce").is_none(), "{fields}");
     }
 
