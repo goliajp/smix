@@ -8,7 +8,7 @@
 //! `SMIX_TIMING` report.
 
 use std::path::Path;
-use std::process::Output;
+use std::process::{Command, Output};
 
 struct Machine {
     dir: super::scratch::Scratch,
@@ -30,17 +30,21 @@ impl Machine {
         Machine { dir }
     }
 
-    fn smix(&self, args: &[&str]) -> Output {
-        super::the_smix_binary::smix()
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = super::the_smix_binary::smix();
+        command
             .args(args)
             .current_dir(self.dir.join("work"))
             .env("SMIX_MACHINE_DIR", self.dir.join("machine"))
             .env("ANDROID_AVD_HOME", self.dir.join("avd"))
             .env("ANDROID_HOME", self.dir.join("sdk"))
             .env_remove("ANDROID_SDK_ROOT")
-            .env("SMIX_TIMING", "1")
-            .output()
-            .unwrap()
+            .env("SMIX_TIMING", "1");
+        command
+    }
+
+    fn smix(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
     }
 }
 
@@ -79,7 +83,13 @@ fn tap_tree_and_resolve_each_read_the_registry_once() {
         &["tap", "--device", "phone-emu", "id:nothing"][..],
         &["sim", "resolve", "--device", "phone-emu"][..],
     ] {
-        let out = m.smix(args);
+        // an exported port answers before the ledger and the registry are
+        // read, so none is exported: the port is the registration's
+        let out = m
+            .command(args)
+            .env_remove("SMIX_RUNNER_PORT")
+            .output()
+            .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
             stderr.contains("timing: total"),

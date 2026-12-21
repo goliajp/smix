@@ -78,7 +78,12 @@ fn tree_of_an_emulator_that_is_not_running() -> Output {
     let host = host("dial-emulator-away");
     let avd = Some("made-up-avd-c12");
     registered(&host, "pixel", "emulator-5996", DeviceKind::Emulator, avd);
-    run(&host, &["tree", "--device", "pixel", "--json"])
+    // with no port exported the ladder asks adb where the alias runs
+    // before it reads the registry
+    smix_on(&host, &["tree", "--device", "pixel", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 const ROWS: [Row; 9] = [
@@ -125,7 +130,7 @@ const ROWS: [Row; 9] = [
         drive: down_with_a_ledger_that_does_not_read,
     },
     Row {
-        origin: "smix-target port.rs:target (NoPlatform::Device)",
+        origin: "smix-target port.rs:platform (NoPlatform::Device)",
         fails: "the caller names a device nothing registered and no tool lists",
         cause: "flow",
         says: "made-up-name",

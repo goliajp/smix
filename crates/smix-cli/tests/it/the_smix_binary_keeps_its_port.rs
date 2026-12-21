@@ -9,10 +9,25 @@
 //! times the rest of the tests name it, so a new removal inside it, or a
 //! new caller of a shared helper that drops the port, is not let through
 //! by the entry of the old ones.
+//!
+//! Every `env_remove` call is read, whatever it is handed: a variable
+//! written out, or held by a constant of the same file, is checked by its
+//! value, and any other name has to be listed in `BY_NAME`. Clearing is
+//! found in method and in path form (`Command::env_clear(&mut c)`).
+//!
+//! The walk does not see: a name listed in `BY_NAME` that comes to hold
+//! the port's name, a `--runner-port 22087` or `28080`
+//! typed as an argument, a ledger row or a registration that records
+//! either port, a command built from another's program
+//! (`get_program()`) without its environment, and a test process that
+//! sets or removes the variable for itself.
 
 use std::path::Path;
 
 use super::source_tree::{code_only, files};
+
+mod by_name;
+use by_name::{BY_NAME, removed_by_name};
 
 const VARIABLE: &str = "SMIX_RUNNER_PORT";
 
@@ -41,7 +56,7 @@ impl Drop {
     fn written(self) -> String {
         match self {
             Self::Removed => format!("env_remove(\"{VARIABLE}\")"),
-            Self::Cleared => format!("env_{}()", "clear"),
+            Self::Cleared => format!("env_{}(", "clear"),
             Self::Started => format!("env!(\"CARGO_BIN_EXE_{}\")", "smix"),
         }
     }
@@ -50,14 +65,14 @@ impl Drop {
     /// the call's distinctive word, and what stands right before or
     /// after it read over any white space.
     fn counted(self, code: &str) -> usize {
-        let (word, before, after) = match self {
-            Self::Removed => (format!("\"{VARIABLE}\""), "env_remove(", ")"),
-            Self::Cleared => ("env_clear".to_string(), "", "()"),
-            Self::Started => ("\"CARGO_BIN_EXE_smix\"".to_string(), "env!(", ")"),
+        let (word, before, after): (String, &[&str], _) = match self {
+            Self::Removed => (format!("\"{VARIABLE}\""), &["env_remove("], ")"),
+            Self::Cleared => ("env_clear".to_string(), &[".", "::"], "("),
+            Self::Started => ("\"CARGO_BIN_EXE_smix\"".to_string(), &["env!("], ")"),
         };
         code.match_indices(&word)
             .filter(|(at, _)| {
-                code[..*at].trim_end().ends_with(before)
+                before.iter().any(|b| code[..*at].trim_end().ends_with(b))
                     && code[at + word.len()..].trim_start().starts_with(after)
             })
             .count()
@@ -76,6 +91,25 @@ struct Kept {
 }
 
 const KEPT: &[Kept] = &[
+    Kept {
+        file: "smix-cli/tests/it/a_device_is_resolved_once.rs",
+        function: "tap_tree_and_resolve_each_read_the_registry_once",
+        drops: 1,
+        named: 0,
+        why: "the registration names port 1, nobody listens; the test counts the registry \
+              opens of the ladder's ledger and registry rungs, which an exported port skips \
+              (smix-target port.rs `port`)",
+    },
+    Kept {
+        file: "smix-cli/tests/it/a_runner_failure_says_whose_it_is_down_and_dial.rs",
+        function: "tree_of_an_emulator_that_is_not_running",
+        drops: 1,
+        named: 1,
+        why: "the row drives the ladder's ledger rung, which asks adb where the alias's \
+              emulator runs (smix-target port.rs `recorded_runner_port`); it is not running, \
+              so the command is refused when it names the device (runner_target.rs \
+              name_the_device, TargetError::Emulator) before a runner is dialled",
+    },
     Kept {
         file: "smix-cli/tests/it/a_runner_failure_says_whose_it_is_down_and_dial.rs",
         function: "down_naming_no_runner",
@@ -295,6 +329,8 @@ fn no_test_command_drops_the_port_nobody_listens_on() {
     let mut kept_found = vec![0; KEPT.len()];
     let mut unlisted = Vec::new();
     let mut defaults = Vec::new();
+    let mut by_call = 0;
+    let mut by_name_found = vec![0; BY_NAME.len()];
     for (file, text) in &files {
         let drops: Vec<Drop> = Drop::ALL
             .into_iter()
@@ -302,6 +338,19 @@ fn no_test_command_drops_the_port_nobody_listens_on() {
             .collect();
         let code = code_only(text);
         by_name += drops.iter().map(|d| d.counted(&code)).sum::<usize>();
+        let (named_here, port) = removed_by_name(&code);
+        by_call += port;
+        for (argument, n) in named_here {
+            match BY_NAME
+                .iter()
+                .position(|b| b.file == file && b.argument == argument)
+            {
+                Some(entry) => by_name_found[entry] += n,
+                None => unlisted.push(format!(
+                    "{file}: env_remove({argument}) {n} time(s), a variable named by a binding no constant of the file gives; list it in BY_NAME with the reason it is not the port"
+                )),
+            }
+        }
         for site in sites(text, &drops) {
             by_line += 1;
             if site.set_again {
@@ -323,6 +372,12 @@ fn no_test_command_drops_the_port_nobody_listens_on() {
     assert_eq!(
         by_line, by_name,
         "the line walk found {by_line} drops of {VARIABLE} and the call search {by_name}"
+    );
+    let removed = sites_of(&files, Drop::Removed);
+    assert_eq!(
+        by_call, removed,
+        "the calls handed {VARIABLE}, written out or as a constant, are {by_call}, and the \
+         line walk found {removed}; a removal by a constant's name drops the port as well"
     );
     assert!(
         by_line > 0,
@@ -354,5 +409,26 @@ fn no_test_command_drops_the_port_nobody_listens_on() {
             })
         })
         .collect();
+    let wrong_by_name: Vec<String> = BY_NAME
+        .iter()
+        .zip(&by_name_found)
+        .filter(|(b, found)| **found != b.count)
+        .map(|(b, found)| {
+            format!(
+                "{} env_remove({}): listed {} times, found {found}; check the new ones \
+                 against: {}",
+                b.file, b.argument, b.count, b.why
+            )
+        })
+        .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(wrong_by_name.is_empty(), "{}", wrong_by_name.join("\n"));
+}
+
+/// How many drops of kind `drop` the line walk finds in `files`.
+fn sites_of(files: &[(String, String)], drop: Drop) -> usize {
+    files
+        .iter()
+        .map(|(_, text)| sites(text, &[drop]).len())
+        .sum()
 }
