@@ -183,7 +183,7 @@ fn app_launching(
     };
     let udid = match platform {
         smix_driver::Platform::Ios => "SIM-1",
-        smix_driver::Platform::Android => "emulator-5554",
+        smix_driver::Platform::Android => "emulator-6554",
     };
     let app = App::new_with(driver, Box::new(device))
         .with_udid(udid)
@@ -306,7 +306,7 @@ fn android_app(client: HttpRunnerClient) -> App {
         reads: Arc::new(StandIn::new()),
         launched: Arc::new(AtomicBool::new(false)),
     };
-    App::new_with(Box::new(AndroidDriver::new(client)), Box::new(device)).with_udid("emulator-5554")
+    App::new_with(Box::new(AndroidDriver::new(client)), Box::new(device)).with_udid("emulator-6554")
 }
 
 #[tokio::test]

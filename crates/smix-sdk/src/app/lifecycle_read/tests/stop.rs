@@ -10,7 +10,7 @@ use super::super::{Asked, StopRead, stopped_with};
 use super::{APP, StandIn};
 
 async fn stop_of(stand_in: &StandIn, kind: DeviceKind) -> StopRead {
-    stopped_with(&Asked::of("emulator-5554", kind, APP, None), stand_in).await
+    stopped_with(&Asked::of("emulator-6554", kind, APP, None), stand_in).await
 }
 
 fn outcome(read: &StopRead) -> Option<ReadOutcome> {

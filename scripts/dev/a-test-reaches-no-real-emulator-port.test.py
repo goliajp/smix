@@ -180,6 +180,9 @@ expect("a client built with the adb smix resolves",
 expect("a test that runs the adb smix resolves",
        run({"crates/a/tests/t.rs": test('Command::new(&smix_adb::adb_path().0).arg("devices").output()')}), 1,
        ["crates/a/tests/t.rs: does not name ANDROID_HOME: calls adb_path, which reaches adb"])
+expect("a function whose message names a server-asking function in words does not call it",
+       run(adb_crate(ASKS + 'pub fn judge() -> String {\n    "the rows (two) were not read".into()\n}\n',
+                     "smix_adb::judge()")), 0, ["clean"])
 expect("a call that does not ask the server",
        run(adb_crate(ASKS, "smix_adb::install()")), 0, ["clean"])
 expect("a smix-adb whose source names no server question",

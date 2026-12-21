@@ -48,8 +48,9 @@ does), and each at least once when it does the third:
 * it calls a public function of smix-adb that asks the adb server or runs
   the adb client. That list is read from smix-adb's source: every function
   whose body calls `host_query`, `std_command`, `device_command`, or starts
-  `adb_path()`'s binary, or calls a function that does. A call that
-  reaches adb through another crate's code is not seen here;
+  `adb_path()`'s binary, or calls a function that does; a string literal
+  that spells a call is not one. A call that reaches adb through another
+  crate's code is not seen here;
 * it calls `adb_path()` itself, to run the adb smix resolves.
 
 Count: every `#[test]` / `#[tokio::test]` attribute under `crates/` is read
@@ -241,7 +242,7 @@ def asking_the_server(root: Path, built_with_binary: bool = False) -> dict[str, 
     found: list[tuple[str, tuple[str, str], str, bool]] = []  # name, patterns, body, public
     src = root / "crates" / "smix-adb" / "src"
     for path in sorted(src.rglob("*.rs")):
-        text = without_comments(path.read_text(encoding="utf-8"))
+        text = without_comments(path.read_text(encoding="utf-8"), keep_literals=False)
         module = path.parent.name if path.name == "mod.rs" else path.stem
         impls = [(im.end() - 1, balanced(text, im.end() - 1), im.group(1)) for im in IMPL.finditer(text)]
         for m in FN.finditer(text):

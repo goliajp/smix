@@ -18,7 +18,7 @@ async fn read_of(stand_in: &StandIn, drew: Drew, with_runner: bool) -> LaunchRea
 async fn read_front(stand_in: &StandIn, drew: Drew, with_runner: bool, front: &str) -> LaunchRead {
     let client = runner();
     let asked = Asked::of(
-        "emulator-5554",
+        "emulator-6554",
         DeviceKind::Emulator,
         APP,
         with_runner.then_some(&client),
