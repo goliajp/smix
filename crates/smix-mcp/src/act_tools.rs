@@ -1,6 +1,7 @@
 use crate::*;
 use smix_mcp::read_back::{self, ReadBack};
 use smix_mcp::{bounded, key_report, timeout};
+use smix_runner_wire::ReadValue;
 use smix_sdk::looked::ReadOnceAt;
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
@@ -92,7 +93,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Launch an app by bundle id, stopping it first if it runs, and read whether it is in front. Then opens the runner session the other tools drive through, without bringing the app forward again — call this before smix_describe / smix_tap / etc. Answers verified: true when XCUITest sees the app in front and the simulator's launchd lists its process; verified: false with the reason when the front could not be read (XCUITest did not answer, or sees the app in the background, which an alert over it reads the same as). Fails when the app has no process after the launch: the error's data says ok: false, cause, readOutcome: differs, verb, read and why. A launch or a stop before it that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
+        description = "Launch an app by bundle id as it is: an app already running is launched again where it is, never stopped first. Reads whether it is in front, then opens the runner session the other tools drive through, without bringing the app forward again — call this before smix_describe / smix_tap / etc. Answers verified: true when XCUITest sees the app in front and the simulator's launchd lists its process; verified: false with the reason when the front could not be read (XCUITest did not answer, or sees the app in the background, which an alert over it reads the same as). The structured result carries after: what the read told (running, front, readThrough). Fails when the app has no process after the launch: the error's data says ok: false, cause, readOutcome: differs, verb, read and why. A launch that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim launch
     async fn smix_launch_app(
@@ -102,7 +103,7 @@ impl SmixMcpService {
         const VERB: &str = "smix_launch_app";
         let mut app = self.bound_app_mut().await?;
         let launched = app
-            .launch_and_read(&launch_options(&params.bundle_id))
+            .start_and_read(&params.bundle_id)
             .await
             .map_err(|e| failure(VERB, &e))?;
         // opened after the read and not activated: bringing the app forward
@@ -110,12 +111,13 @@ impl SmixMcpService {
         app.open_session_in_place(&params.bundle_id, false)
             .await
             .map_err(|e| failure(VERB, &e))?;
+        let after = launched.read.told();
         let read = ReadBack::from_verdict(launched.read.verdict).looked(Some(launched.read.took));
         let said = std::iter::once(format!("launched: {}", params.bundle_id))
             .chain(launched.warnings)
             .collect::<Vec<_>>()
             .join("\n");
-        let answered = tap_report::acted(VERB, said, &read)?;
+        let answered = tap_report::with_after(tap_report::acted(VERB, said, &read)?, after);
         Ok(if launched.read.read_once {
             tap_report::read_once(answered, &read, ReadOnceAt::McpLaunchApp)
         } else {
@@ -166,25 +168,26 @@ impl SmixMcpService {
     }
 }
 
-/// A plain launch of `bundle`: nothing cleared, granted or passed to it.
-fn launch_options(bundle: &str) -> smix_sdk::LaunchAppOptions {
-    smix_sdk::LaunchAppOptions {
-        bundle_id: bundle.to_owned(),
-        clear_state: false,
-        clear_keychain: false,
-        arguments: Vec::new(),
-        permissions: Vec::new(),
-        app_path: None,
-        environment: Vec::new(),
-        launch_activity: None,
-    }
+/// The error of `verb` whose act could not be made: its message, and the
+/// data every failing tool gives; a failure that carries what it read
+/// gives that reading too, with its why.
+fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
+    let data = match e.read.clone() {
+        Some(read) => differed(verb, e, read),
+        None => Some(serde_json::Value::Object(read_back::failed_data(
+            verb, e.cause, None,
+        ))),
+    };
+    McpError::internal_error(e.to_prompt(), data)
 }
 
-/// The error of `verb` whose act could not be made: its message, and the
-/// data every failing tool gives.
-fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
-    let data = read_back::failed_data(verb, e.cause, None);
-    McpError::internal_error(e.to_prompt(), Some(serde_json::Value::Object(data)))
+/// The data of `e`, which read `read`: the keys of a reading that differs.
+fn differed(
+    verb: &str,
+    e: &smix_sdk::ExpectationFailure,
+    read: ReadValue,
+) -> Option<serde_json::Value> {
+    read_back::differs_data(verb, &ReadBack::differs(e.cause, read, &*e.message))
 }
 
 /// `secret` may be left out of a call that types one: no text is said.
@@ -210,6 +213,44 @@ impl std::fmt::Debug for FillParams {
 #[cfg(test)]
 mod tests {
     use crate::FillParams;
+    use smix_runner_wire::ReadValue;
+    use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+
+    #[test]
+    fn a_failure_that_read_something_gives_its_reading_and_why() {
+        let mut e = ExpectationFailure::new(FailureInit {
+            message: "stopping com.example.app: still has a process".into(),
+            ..FailureInit::caused_by(smix_sdk::Cause::Device)
+        });
+        e.read = Some(ReadValue::flag(true));
+        let data = super::failure("smix_launch_app", &e)
+            .data
+            .expect("the error's data");
+        let keys: Vec<&str> = data
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            ["cause", "ok", "read", "readOutcome", "verb", "why"],
+            "{data}"
+        );
+        assert_eq!(data["readOutcome"], "differs", "{data}");
+        assert_eq!(data["read"], serde_json::json!(true), "{data}");
+        assert_eq!(data["why"], e.message, "{data}");
+        let mut unread = e.clone();
+        unread.read = None;
+        let data = super::failure("smix_launch_app", &unread)
+            .data
+            .expect("the error's data");
+        assert_eq!(
+            data.as_object().map(serde_json::Map::len),
+            Some(3),
+            "{data}"
+        );
+    }
 
     #[test]
     fn a_fill_printed_for_debugging_says_its_field_and_not_its_text() {

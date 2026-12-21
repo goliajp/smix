@@ -48,6 +48,20 @@ pub fn read_once(mut result: CallToolResult, read: &ReadBack, at: ReadOnceAt) ->
     result
 }
 
+/// `result` with `after`, what a read told, added to its structured fields
+/// when it told anything.
+pub fn with_after(
+    mut result: CallToolResult,
+    after: serde_json::Map<String, serde_json::Value>,
+) -> CallToolResult {
+    if !after.is_empty()
+        && let Some(serde_json::Value::Object(fields)) = &mut result.structured_content
+    {
+        fields.insert("after".into(), after.into());
+    }
+    result
+}
+
 /// `result` with how the chain ended and how long it was walked added to its
 /// structured fields; `ok`, `verified` and `why` stay.
 pub fn with_chain(

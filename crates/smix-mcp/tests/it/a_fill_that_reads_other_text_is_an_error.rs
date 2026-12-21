@@ -19,7 +19,7 @@ const OLDER: &str = "the runner on this port is older than this smix: replace it
      (with `--platform android` for an Android device that is not registered)";
 
 /// A simulator whose launchd lists the app after a launch where `listed`,
-/// and lists another app where not.
+/// and lists another app where not; every call is logged to `xcrun.log`.
 fn fake_simulator(machine: &Path, listed: bool) {
     let device = serde_json::from_value(json!({
         "deviceName": "mcp-fill", "kind": "simulator", "udid": UDID,
@@ -33,9 +33,10 @@ fn fake_simulator(machine: &Path, listed: bool) {
     // `listed` false none comes up; PATH holds only this directory, so the
     // script uses nothing but the shell
     let up = machine.join("up").display().to_string();
+    let called = machine.join("xcrun.log").display().to_string();
     let launched = if listed { "up" } else { "down" };
     let script = format!(
-        "#!/bin/sh\ncase \"$*\" in\n\
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{called}'\ncase \"$*\" in\n\
          'simctl terminate {UDID} {BUNDLE}') echo down > '{up}' ;;\n\
          'simctl launch {UDID} {BUNDLE}'*) echo {launched} > '{up}'; \
          printf '%s\\n' '{BUNDLE}: 123' ;;\n\

@@ -7,7 +7,7 @@ fn the_tool_that_stops_reads_through_this() {
     let tools = super::tool_bodies::tools();
     assert_eq!(tools["smix_stop_app"].matches("stop_and_read(").count(), 1);
     assert_eq!(
-        tools["smix_launch_app"].matches("launch_and_read(").count(),
+        tools["smix_launch_app"].matches("start_and_read(").count(),
         1
     );
     assert_eq!(tools["smix_fill"].matches("ReadBack::of_typed(").count(), 1);

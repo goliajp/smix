@@ -54,6 +54,30 @@ impl App {
         Ok(Launched { warnings, read })
     }
 
+    /// Start `bundle_id` as it is, running or not, and read whether it is in
+    /// front after it: no stop before the start, no state cleared.
+    ///
+    /// # Errors
+    ///
+    /// What stopped the start.
+    pub async fn start_and_read(&self, bundle_id: &str) -> Result<Launched, ExpectationFailure> {
+        let udid = self.require_udid()?.to_owned();
+        self.device
+            .launch_with_args(&udid, bundle_id, &[], None)
+            .await
+            .map_err(simctl_to_failure)?;
+        let launched = self.device.take_launched(&udid).await;
+        let warnings = Vec::from_iter(
+            launched
+                .as_ref()
+                .and_then(|l| crate::android_device::not_drawn_note(bundle_id, l)),
+        );
+        let read = self
+            .read_launch(&udid, bundle_id, Drew::of(launched.as_ref()))
+            .await;
+        Ok(Launched { warnings, read })
+    }
+
     /// Bring `bundle_id` to the front as [`Self::foreground`] does and read
     /// whether it, or `front` when given, is there. The runner's start says
     /// nothing of a draw, so none is taken as confirmed.
