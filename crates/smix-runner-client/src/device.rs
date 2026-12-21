@@ -100,24 +100,6 @@ impl HttpRunnerClient {
         self.json_get("/windows", None).await
     }
 
-    /// `POST /set-orientation` — turn the device. `orientation` literal:
-    /// "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight".
-    ///
-    /// The iOS runner reads the device's orientation back and answers it as
-    /// `read`; a refusal that carries one says what the device reported. A
-    /// runner built before it sends no `read` and its refusal reads as before.
-    pub async fn set_orientation(&self, orientation: &str) -> Result<(), RunnerTransportError> {
-        match self.turn_answer(orientation).await? {
-            TurnAnswer::Turned => Ok(()),
-            TurnAnswer::ReadOtherwise { read, .. } => Err(RunnerTransportError::Refused {
-                endpoint: "/set-orientation".to_string(),
-                saw: Some(format!(
-                    "the device reported {read} after the turn to {orientation}"
-                )),
-            }),
-        }
-    }
-
     async fn turned(&self, orientation: &str) -> Result<Turned, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {

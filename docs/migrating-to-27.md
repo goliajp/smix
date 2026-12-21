@@ -1390,6 +1390,11 @@ not of the app's layout: a flow against an app that only lays out
 portrait passes as before. A flow that needs the app to have turned
 asserts on something the turned layout shows.
 
+`HttpRunnerClient::set_orientation` is gone. Call
+`HttpRunnerClient::turn_answer` on an iOS runner, which returns the
+orientation reported as `TurnAnswer::ReadOtherwise` in place of a
+`Refused` error, or `HttpRunnerClient::turn` on an Android runner.
+
 Some turns that failed in 26 now pass, because nothing that can be judged
 was read: a foldable simulator whose facing was still changing when the
 wait ended, or whose screens could not be read after the turn, and an

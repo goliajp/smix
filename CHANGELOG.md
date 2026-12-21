@@ -1196,6 +1196,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   key events, so each surface can name its own option
   (`--force-key-events`, `forceKeyEvents`, `with_force_key_events(true)`)
   or leave it out, as on Android.
+- **For the library crates: `HttpRunnerClient::set_orientation` is
+  removed.** Nothing in smix called it. Use `turn_answer` on an iOS
+  runner, which returns an orientation reported otherwise as
+  `TurnAnswer::ReadOtherwise` rather than a `Refused` error, or `turn` on
+  an Android runner.
 - **A tap by identifier names how long the runner looks for the element.**
   For the library crates: `HttpRunnerClient::tap` and `tap_by_id` are gone;
   use `tap_within` and `tap_by_id_within`, which take the bound as their last
