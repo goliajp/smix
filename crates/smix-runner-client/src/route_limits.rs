@@ -100,8 +100,8 @@ pub const SCROLL_SETTLE_MS: u64 = 2_000;
 /// more; when XCUITest raises out of that last one, one more again: three
 /// looks and two pauses. One look took at most 29 ms on an idle iOS
 /// simulator with a small tree; a loaded machine or a big screen takes far
-/// longer, and the shortest `waitForExistence` measured under load, 1072 ms
-/// on a Settings row, stands for one look here. Too short a number gives up
+/// longer, and the shortest `waitForExistence`, 1072 ms on a Settings row
+/// whose element was already there, stands for one look on a loaded machine. Too short a number gives up
 /// on a runner that still answers, after a tap that may have landed; too
 /// long a one only waits longer when the tap fails.
 pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
