@@ -6,7 +6,7 @@ import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { FillResolver, LabelsResolver, ScreenReading, SelectorResolver } from './SelectorResolver.js'
 import { addonScreenReading } from './loadNodeDriver.js'
 import type { SystemPopup } from './SystemPopup.js'
-import { TARGET_LOOK_USUAL_MS } from './targetLook.js'
+import { TAP_BY_ID_BOUND_MAX_MS, TARGET_LOOK_USUAL_MS } from './targetLook.js'
 
 type KeyName =
   | 'return'
@@ -98,7 +98,8 @@ export class App {
   /**
    * Looks for `selector` again while it is not there, until a look that began
    * after `timeoutMs` still misses. Any other failure ends the look. Gives the
-   * id found and the whole milliseconds left of `timeoutMs`.
+   * id found and the whole milliseconds left of `timeoutMs`, at most the longest
+   * look a tap by id is sent with.
    */
   private async lookForFirst(
     selector: Selector,
@@ -111,7 +112,7 @@ export class App {
       try {
         const id = await this.resolveFirstOrThrow(selector, pick)
         const left = deadline - Date.now()
-        return { id, leftMs: left > 0 ? Math.floor(left) : 0 }
+        return { id, leftMs: left > 0 ? Math.min(Math.floor(left), TAP_BY_ID_BOUND_MAX_MS) : 0 }
       } catch (e) {
         const absent = e instanceof ExpectationFailure && e.code === 'ELEMENT_NOT_FOUND'
         if (!absent || last) throw e

@@ -151,4 +151,22 @@ final class HowLongALookLastsTests: XCTestCase {
         let bound = try await boundGiven({ try await $0.fill(.id("email_field"), "hello") }, readTaking: .zero)
         XCTAssert((1...UInt64(TargetLook.usualMs)).contains(bound), "\(bound)")
     }
+
+    func testTapWithAHugeTimeoutGivesTheLongestLookTheRunnerTakes() async throws {
+        let bound = try await boundGiven(
+            { try await $0.tap(.id("email_field"), timeout: .seconds(Int64.max)) }, readTaking: .zero)
+        XCTAssertEqual(bound, TargetLook.tapByIdBoundMaxMs)
+    }
+
+    func testTapWithATimeoutPastWhatTheRunnerTakesGivesTheLongestLook() async throws {
+        let bound = try await boundGiven(
+            { try await $0.tap(.id("email_field"), timeout: .seconds(600)) }, readTaking: .zero)
+        XCTAssertEqual(bound, TargetLook.tapByIdBoundMaxMs)
+    }
+
+    func testFillWithAHugeTimeoutGivesTheLongestLookTheRunnerTakes() async throws {
+        let bound = try await boundGiven(
+            { try await $0.fill(.id("email_field"), "hello", timeout: .seconds(Int64.max)) }, readTaking: .zero)
+        XCTAssertEqual(bound, TargetLook.tapByIdBoundMaxMs)
+    }
 }

@@ -186,7 +186,8 @@ class App internal constructor(
     /**
      * Looks for [selector] again while it is not there, until a look that
      * began after [timeout] still misses. Any other failure ends the look.
-     * Returns the identifier found and what is left of [timeout].
+     * Returns the identifier found and what is left of [timeout], at most the
+     * longest look a tap by id is sent with.
      */
     private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): Pair<String, Duration> {
         val deadline = TimeSource.Monotonic.markNow() + timeout
@@ -194,7 +195,7 @@ class App internal constructor(
             val last = deadline.hasPassedNow()
             try {
                 val id = resolveFirstOrThrow(selector, pick)
-                return id to (-deadline.elapsedNow()).coerceAtLeast(Duration.ZERO)
+                return id to (-deadline.elapsedNow()).coerceIn(Duration.ZERO, TargetLook.tapByIdBoundMax)
             } catch (e: ExpectationFailure) {
                 if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
             }

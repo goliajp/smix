@@ -136,7 +136,8 @@ public actor App {
 
     /// Looks for `selector` again while it is not there, until a look that
     /// began after `timeout` still misses. Any other failure ends the look.
-    /// Returns the identifier found and the milliseconds left of `timeout`.
+    /// Returns the identifier found and the milliseconds left of `timeout`, at
+    /// most the longest look a tap by id is sent with.
     private func lookForFirst(
         _ selector: Selector, timeout: Duration, picking pick: Pick
     ) async throws -> (String, UInt64) {
@@ -146,7 +147,8 @@ public actor App {
             do {
                 let id = try await resolveFirstOrThrow(selector: selector, picking: pick)
                 let left = budget.limit - Date().timeIntervalSince(budget.start)
-                return (id, left > 0 ? UInt64(left * 1000) : 0)
+                let most = Double(TargetLook.tapByIdBoundMaxMs)
+                return (id, left > 0 ? UInt64(min(left * 1000, most)) : 0)
             } catch let miss as ExpectationFailure
                 where miss.code == .elementNotFound && !budget.spent(by: began)
             {

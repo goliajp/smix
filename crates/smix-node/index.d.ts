@@ -48,6 +48,8 @@ export declare class SmixNodeDriver {
    * the SDK layer, so no selector crosses the boundary (parity with the
    * UniFFI surface). The runner looks for it for `lookBoundMs`: its last
    * look begins at or after that and runs whole, so zero is one look.
+   * A bound that is not a whole number of milliseconds from zero up is
+   * refused before any request.
    */
   tapById(id: string, lookBoundMs: number): Promise<boolean>
   /**

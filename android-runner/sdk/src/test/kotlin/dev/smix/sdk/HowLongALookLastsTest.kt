@@ -10,6 +10,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import uniffi.smix.DriveException
 
 /** Answers its first look only after [firstTakesMs], without [id]; every later look has it. */
 private class SlowFirstLook(private val id: String, private val firstTakesMs: Long) :
@@ -140,6 +141,25 @@ class HowLongALookLastsTest {
         for ((name, act) in act) {
             assertEquals(name, Duration.ZERO, boundGiven(act, Duration.ZERO, treeTakes = Duration.ZERO))
         }
+    }
+
+    @Test
+    fun aHugeTimeoutGivesTheLongestLookTheRunnerTakes() {
+        for ((name, act) in act) {
+            for (huge in listOf(Duration.INFINITE, 600.seconds)) {
+                val bound = boundGiven(act, huge, treeTakes = Duration.ZERO)
+                assertEquals("$name with $huge", TargetLook.tapByIdBoundMax, bound)
+            }
+        }
+    }
+
+    @Test
+    fun aNegativeBoundIsRefusedByName() {
+        val thrown = assertThrows(DriveException.Transport::class.java) { lookBoundMs((-1).milliseconds) }
+        assertEquals("tapById: lookFor -1ms is negative", thrown.detail)
+        assertEquals(null, thrown.code)
+        assertEquals("flow", thrown.whose)
+        assertEquals(750uL, lookBoundMs(750.milliseconds))
     }
 
     @Test

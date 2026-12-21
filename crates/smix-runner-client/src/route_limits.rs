@@ -109,12 +109,20 @@ pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 2 * 1_072 + 100;
 /// its click (`RouteLimits.tapById`, which adds the one look past the poll).
 pub const ANDROID_TAP_AFTER_POLL_MS: u64 = 24_075;
 
+// the runners' wait for a request naming no bound (an older host); for runner-waits-fit-the-host
+
 /// How long `/tap` on iOS looks when the request names no bound.
 pub const TAP_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(3);
 
 /// How long `/tap-by-id` looks when the request names no bound: 2 s for a
 /// button and 3 s for any element on iOS, less on Android.
 pub const TAP_BY_ID_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(2 + 3);
+
+/// The longest look a tap by id is sent with, whether or not the host
+/// activates the app: a longer one is refused as outlasting the runner. The
+/// SDKs bring what is left of a caller's timeout down to it; they carry it
+/// as a generated constant.
+pub const TAP_BY_ID_LOOK_BOUND_MAX_MS: u64 = 484_755;
 
 /// How a route's longest wait is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -521,6 +529,25 @@ mod tests {
         assert!(
             (1..=1000).contains(&TYPED_READ_REST_MS),
             "{TYPED_READ_REST_MS}"
+        );
+    }
+
+    #[test]
+    fn the_longest_look_of_a_tap_by_id_is_the_longest_the_host_sends() {
+        let most = Duration::from_millis(TAP_BY_ID_LOOK_BOUND_MAX_MS);
+        let sent = |look: Duration, activates| {
+            wait_for_request("/tap-by-id", tap_by_id_longest(look), activates)
+        };
+        for activates in [false, true] {
+            assert!(sent(most, activates).is_ok(), "activates: {activates}");
+        }
+        let past = sent(most + Duration::from_millis(1), true);
+        assert!(
+            matches!(
+                past,
+                Err(crate::RunnerTransportError::OutlastsTheRunner { .. })
+            ),
+            "{past:?}"
         );
     }
 

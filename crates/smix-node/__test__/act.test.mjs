@@ -56,6 +56,30 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
   }
 })
 
+test('a tap bound that is not whole milliseconds from zero up is refused unsent', async () => {
+  const taps = []
+  const server = routing({ '/tap-by-id': (b) => (taps.push(b), { ok: true }) })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  try {
+    const { SmixNodeDriver } = await import('../index.js')
+    const d = new SmixNodeDriver(server.address().port)
+    for (const bound of [-1, 750.9, Number.NaN, Infinity, -Infinity]) {
+      await assert.rejects(d.tapById('x', bound), (e) => {
+        assert.match(e.message, /^tapById: lookBoundMs \S+ is not a whole number of milliseconds from 0 up$/)
+        assert.strictEqual(e.code, null)
+        assert.strictEqual(e.cause, 'flow')
+        return true
+      }, String(bound))
+    }
+    // past 32 bits it is not wrapped to a short bound; past what the runner
+    // takes it is refused as too long
+    await assert.rejects(d.tapById('x', 2 ** 32 + 1000), /not sent — the host would wait/)
+    assert.deepStrictEqual(taps, [])
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+})
+
 test('inputText rejects a different read and sends the tapped id for a focus refusal', async () => {
   const inputs = []
   const server = routing({

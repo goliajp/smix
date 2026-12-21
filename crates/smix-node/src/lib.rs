@@ -24,6 +24,18 @@ use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
 use touch::{swiped, tap};
 
+/// `lookBoundMs` as the client takes it. A JS number can be anything, and
+/// napi would wrap or truncate one that is not a `u32`.
+fn look_bound(ms: f64) -> Result<Duration, Rejection> {
+    if !ms.is_finite() || ms < 0.0 || ms.fract() != 0.0 {
+        return Err(Rejection::refused(format!(
+            "tapById: lookBoundMs {ms} is not a whole number of milliseconds from 0 up"
+        )));
+    }
+    // a whole number past u64 saturates, and the client refuses it as too long
+    Ok(Duration::from_millis(ms as u64))
+}
+
 fn asking(reads: Option<String>, secret: Option<bool>) -> TypedAsk {
     TypedAsk {
         reads,
@@ -103,18 +115,22 @@ impl SmixNodeDriver {
     /// the SDK layer, so no selector crosses the boundary (parity with the
     /// UniFFI surface). The runner looks for it for `lookBoundMs`: its last
     /// look begins at or after that and runs whole, so zero is one look.
+    /// A bound that is not a whole number of milliseconds from zero up is
+    /// refused before any request.
     #[napi(ts_return_type = "Promise<boolean>")]
     pub fn tap_by_id<'env>(
         &self,
         env: &'env Env,
         id: String,
-        look_bound_ms: u32,
+        look_bound_ms: f64,
     ) -> napi::Result<PromiseRaw<'env, bool>> {
         let client = Arc::clone(&self.client);
-        let look_for = Duration::from_millis(u64::from(look_bound_ms));
         settle(
             env,
-            async move { told(&client, client.tap_by_id(&id, look_for).await).await },
+            async move {
+                let look_for = look_bound(look_bound_ms)?;
+                told(&client, client.tap_by_id(&id, look_for).await).await
+            },
             Ok,
         )
     }

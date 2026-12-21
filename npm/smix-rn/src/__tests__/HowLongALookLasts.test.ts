@@ -3,6 +3,7 @@ import { App } from '../App.js'
 import { ExpectationFailure } from '../ExpectationFailure.js'
 import { MockNodeDriver } from '../NodeDriver.js'
 import { Selector } from '../Selector.js'
+import { TAP_BY_ID_BOUND_MAX_MS } from '../targetLook.js'
 
 const target = Selector.id('late')
 const TIMEOUT_MS = 300
@@ -99,6 +100,13 @@ describe.each([
   it('gives zero with a timeout of zero', async () => {
     expect(await boundGiven(0, 0)).toBe(0)
   })
+
+  it.each([Infinity, 2 ** 32 + 1000, Number.MAX_VALUE])(
+    'gives the longest look the runner takes with a timeout of %d',
+    async (timeoutMs) => {
+      expect(await boundGiven(timeoutMs, 0)).toBe(TAP_BY_ID_BOUND_MAX_MS)
+    },
+  )
 
   it('gives what is left of the usual look with no timeout', async () => {
     const bound = await boundGiven(undefined, 0)
