@@ -190,12 +190,13 @@ class App internal constructor(
      * longest look a tap by id is sent with.
      */
     private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): Pair<String, Duration> {
-        val deadline = TimeSource.Monotonic.markNow() + timeout
+        val began = TimeSource.Monotonic.markNow()
+        val deadline = began + timeout
         while (true) {
             val last = deadline.hasPassedNow()
             try {
                 val id = resolveFirstOrThrow(selector, pick)
-                return id to (-deadline.elapsedNow()).coerceIn(Duration.ZERO, TargetLook.tapByIdBoundMax)
+                return id to (timeout - began.elapsedNow()).coerceIn(Duration.ZERO, TargetLook.tapByIdBoundMax)
             } catch (e: ExpectationFailure) {
                 if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
             }
