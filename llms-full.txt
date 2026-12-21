@@ -7486,7 +7486,11 @@ Codes fall into two kinds, and `smix run --json` says which in
 | `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` `SCREEN_NOT_READ` |
 
 The first kind is an answer about the app; the second is about the
-machinery between you and it. A flow treats them differently:
+machinery between you and it. One `ASSERTION_FAILED` is neither: a change
+read back as something other than asked (a `setEnvironment` setting, or
+the app's process after `launchApp`, `stopApp` or `killApp`) carries the
+value it read in `read` and says `judgesTheScreen: false`, since it is
+about the device, not the screen. A flow treats them differently:
 
 - **`optional: true`** tolerates only the first kind. A block that failed
   because the runner went away still fails the step.
