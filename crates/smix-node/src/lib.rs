@@ -13,6 +13,7 @@ mod typed_read;
 pub use typed_read::TypedRead;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use napi::Env;
 use napi::bindgen_prelude::PromiseRaw;
@@ -100,17 +101,20 @@ impl SmixNodeDriver {
     /// Tap the element with accessibility identifier `id`. Returns whether a
     /// matching element was found and tapped — selectors resolve to an id in
     /// the SDK layer, so no selector crosses the boundary (parity with the
-    /// UniFFI surface).
+    /// UniFFI surface). The runner looks for it for `lookBoundMs`: its last
+    /// look begins at or after that and runs whole, so zero is one look.
     #[napi(ts_return_type = "Promise<boolean>")]
     pub fn tap_by_id<'env>(
         &self,
         env: &'env Env,
         id: String,
+        look_bound_ms: u32,
     ) -> napi::Result<PromiseRaw<'env, bool>> {
         let client = Arc::clone(&self.client);
+        let look_for = Duration::from_millis(u64::from(look_bound_ms));
         settle(
             env,
-            async move { told(&client, client.tap_by_id(&id).await).await },
+            async move { told(&client, client.tap_by_id(&id, look_for).await).await },
             Ok,
         )
     }

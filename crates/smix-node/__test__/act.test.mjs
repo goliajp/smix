@@ -36,9 +36,9 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
     const { SmixNodeDriver } = await import('../index.js')
     const d = new SmixNodeDriver(port)
 
-    const ok = await d.tapById('btn-ok')
+    const ok = await d.tapById('btn-ok', 750)
     assert.strictEqual(ok, true)
-    assert.strictEqual(seen.tap.id, 'btn-ok')
+    assert.deepStrictEqual(seen.tap, { id: 'btn-ok', lookBoundMs: 750 })
 
     const read = await d.inputText('hello')
     assert.strictEqual(read.readOutcome, 'matched')

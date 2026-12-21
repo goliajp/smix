@@ -4,6 +4,8 @@
 //! 1:1 with the TS runner-client. Not real-sim — real-sim binding lives
 //! in c-final capstone alongside swift-bridge build verification.
 
+use std::time::Duration;
+
 use smix_input::{KeyName, SwipeDirection};
 use smix_runner_client::{HttpRunnerClient, IncludeScope, TapMode};
 use smix_screen::{A11yNode, Rect};
@@ -370,7 +372,8 @@ async fn tap_posts_selector_and_mode_resolve_camel_case() {
         .and(path("/tap"))
         .and(body_json(serde_json::json!({
             "selector": {"text": "OK"},
-            "mode": "resolve"
+            "mode": "resolve",
+            "lookBoundMs": 0
         })))
         .respond_with(ResponseTemplate::new(200).set_body_string(
             r#"{"ok":true,"matchedLabel":"OK","frame":{"x":20.00,"y":118.50,"w":353.00,"h":44.00},"appFrame":{"x":0.00,"y":0.00,"w":393.00,"h":852.00},"stages":{"resolveMs":12.5,"tapCallMs":0.0,"totalMs":12.5}}"#,
@@ -379,7 +382,7 @@ async fn tap_posts_selector_and_mode_resolve_camel_case() {
         .await;
     let client = HttpRunnerClient::with_base(server.uri());
     let result = client
-        .tap(&text_sel("OK"), TapMode::Resolve, None)
+        .tap_within(&text_sel("OK"), TapMode::Resolve, None, Duration::ZERO)
         .await
         .expect("tap ok");
     // The whole point of mode=resolve is the frame coming back — assert

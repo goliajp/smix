@@ -63,13 +63,6 @@ async fn a_tap_sends_a_bound_of_zero_as_zero() {
 }
 
 #[tokio::test]
-async fn a_tap_by_id_given_no_bound_names_none() {
-    let (client, asked) = answering("/tap-by-id", r#"{"ok":true}"#);
-    assert!(client.tap_by_id("x").await.expect("answered"));
-    assert_eq!(sent(&asked), [("/tap-by-id".into(), json!({"id": "x"}))]);
-}
-
-#[tokio::test]
 async fn what_the_runner_says_of_its_look_is_read() {
     let (client, _) = answering(
         "/tap-by-id",

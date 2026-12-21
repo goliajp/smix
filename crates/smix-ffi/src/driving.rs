@@ -14,6 +14,7 @@ mod error;
 mod typed_read;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cancel::until_cancelled;
 pub use error::DriveError;
@@ -190,15 +191,20 @@ impl SmixSession {
     /// Tap the element with this accessibility id. Returns whether the
     /// runner found one to tap.
     ///
+    /// The runner looks for it for `look_bound_ms`: its last look begins at
+    /// or after that and runs whole, so zero is one look.
+    ///
     /// This is how the SDKs tap: they resolve a selector to an id and pass
     /// it here, so no coordinate crosses the boundary. There is deliberately
     /// no absolute-pixel tap — the runner does not take one.
     pub async fn tap_by_id(
         &self,
         id: String,
+        look_bound_ms: u64,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<bool, DriveError> {
-        self.told(cancel, self.session.driver().tap_by_id(&id))
+        let look_for = Duration::from_millis(look_bound_ms);
+        self.told(cancel, self.session.driver().tap_by_id(&id, look_for))
             .await
     }
 

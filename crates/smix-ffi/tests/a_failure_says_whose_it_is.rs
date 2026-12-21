@@ -70,7 +70,7 @@ async fn nothing_on_the_port_is_the_machine_s() {
 async fn a_route_the_runner_lacks_names_the_runner() {
     let (session, asked) = session_without_routes("26.16.0").await;
     let err = session
-        .tap_by_id("save".to_string(), None)
+        .tap_by_id("save".to_string(), 0, None)
         .await
         .expect_err("no /tap-by-id route");
     let (code, cause, hint, detail) = read(err);

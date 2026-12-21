@@ -151,22 +151,24 @@ async fn launching_goes_through_a_session_and_the_runner_sees_it() {
 
 /// tap_by_id, the replacement for the old absolute-pixel tap: the SDK
 /// resolves a selector to an id and taps that, with no coordinate leaving
-/// the process.
+/// the process, and says how long the runner is to look for it.
 #[tokio::test]
 async fn tap_by_id_hits_the_runner() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/tap-by-id"))
-        .and(wiremock::matchers::body_string_contains(
-            r#""id":"btn-login""#,
-        ))
+        .and(wiremock::matchers::body_json(serde_json::json!({
+            "id": "btn-login",
+            "lookBoundMs": 750
+        })))
         .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
+        .expect(1)
         .mount(&server)
         .await;
 
     let session = open_session(&server).await;
     let hit = session
-        .tap_by_id("btn-login".to_string(), None)
+        .tap_by_id("btn-login".to_string(), 750, None)
         .await
         .expect("tap reaches the runner");
     assert!(hit, "the runner said it hit");

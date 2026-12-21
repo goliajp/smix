@@ -3,6 +3,7 @@
 //! fetch, and none reports the status with an empty body.
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::time::Duration;
 
 use crate::plain_runner::stand_in::serving;
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError, TapMode};
@@ -59,7 +60,12 @@ async fn a_status_whose_body_was_cut_short_is_a_failed_fetch() {
     let failed = || cutting("500 Internal Server Error", NOT_FOUND);
     checked += failed_fetch(
         not_found()
-            .tap(&email(), TapMode::DaemonProxySynthesize, None)
+            .tap_within(
+                &email(),
+                TapMode::DaemonProxySynthesize,
+                None,
+                Duration::ZERO,
+            )
             .await,
         "/tap",
     );

@@ -53,22 +53,13 @@ impl HttpRunnerClient {
         Ok(resp.ok)
     }
 
-    /// `POST /tap` — selector → element tap. Errors:
+    /// `POST /tap` — selector → element tap, the runner told how long to go
+    /// on making new looks for the target (`lookBoundMs`). The last look
+    /// begins at or after the bound and runs whole, so zero is one look.
+    /// Errors:
     /// - 404 → [`TapNotFoundError`] returned via `Err(.. Other ..)`. We
     ///   keep the simple `RunnerTransportError + body inspection`
     ///   pattern. Driver layer wraps with ExpectationFailure.
-    pub async fn tap(
-        &self,
-        selector: &Selector,
-        mode: TapMode,
-        include: Option<IncludeScope>,
-    ) -> Result<TapResult, RunnerTransportError> {
-        self.tap_looking(selector, mode, include, None).await
-    }
-
-    /// [`Self::tap`], told how long to go on making new looks for the
-    /// target (`lookBoundMs`). The last look begins at or after the bound
-    /// and runs whole, so zero is one look.
     pub async fn tap_within(
         &self,
         selector: &Selector,
@@ -76,33 +67,22 @@ impl HttpRunnerClient {
         include: Option<IncludeScope>,
         look_bound: Duration,
     ) -> Result<TapResult, RunnerTransportError> {
-        self.tap_looking(selector, mode, include, Some(look_bound))
-            .await
-    }
-
-    async fn tap_looking(
-        &self,
-        selector: &Selector,
-        mode: TapMode,
-        include: Option<IncludeScope>,
-        look_bound: Option<Duration>,
-    ) -> Result<TapResult, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             selector: &'a Selector,
             mode: TapMode,
-            #[serde(rename = "lookBoundMs", skip_serializing_if = "Option::is_none")]
-            look_bound_ms: Option<u64>,
+            #[serde(rename = "lookBoundMs")]
+            look_bound_ms: u64,
         }
         let wait = route_limits::wait_for_request(
             "/tap",
-            route_limits::tap_longest(look_bound.unwrap_or(route_limits::TAP_LOOK_WITHOUT_A_BOUND)),
+            route_limits::tap_longest(look_bound),
             self.auto_activate,
         )?;
         let req = Req {
             selector,
             mode,
-            look_bound_ms: look_bound.map(in_ms),
+            look_bound_ms: in_ms(look_bound),
         };
         self.json_post_within("/tap", &req, include, wait).await
     }
@@ -110,47 +90,34 @@ impl HttpRunnerClient {
     /// `POST /tap-by-id` — `XCUIElement.tap()` via the XCTest
     /// gesture-recognizer chain. Drives SwiftUI `.sheet` / `.alert` /
     /// `.confirmationDialog` / `.fullScreenCover` dismiss bindings that the
-    /// default host-HID-at-coord path can't trigger. Returns
-    /// `Ok(true)` when the element was found and tapped, `Ok(false)` when
-    /// the runner reported `ok=false` (element not found / NSException
-    /// surfaced through `smixGuarded`). Parallel to
+    /// default host-HID-at-coord path can't trigger. Parallel to
     /// `tap_at_norm_coord`; the existing `/tap` envelope stays untouched.
-    pub async fn tap_by_id(&self, id: &str) -> Result<bool, RunnerTransportError> {
-        Ok(self.tap_by_id_looking(id, None).await?.ok)
-    }
-
-    /// [`Self::tap_by_id`], told how long to go on making new looks for the
-    /// element (`lookBoundMs`), with what the runner says of its look. The
-    /// last look begins at or after the bound and runs whole, so zero is
-    /// one look. Bringing the element into view comes after the bound.
+    ///
+    /// The runner is told how long to go on making new looks for the
+    /// element (`lookBoundMs`) and says what it found of its look; `ok` is
+    /// false when the element was not found or an NSException surfaced
+    /// through `smixGuarded`. The last look begins at or after the bound
+    /// and runs whole, so zero is one look. Bringing the element into view
+    /// comes after the bound.
     pub async fn tap_by_id_within(
         &self,
         id: &str,
         look_bound: Duration,
     ) -> Result<TapByIdAnswer, RunnerTransportError> {
-        self.tap_by_id_looking(id, Some(look_bound)).await
-    }
-
-    async fn tap_by_id_looking(
-        &self,
-        id: &str,
-        look_bound: Option<Duration>,
-    ) -> Result<TapByIdAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             id: &'a str,
-            #[serde(rename = "lookBoundMs", skip_serializing_if = "Option::is_none")]
-            look_bound_ms: Option<u64>,
+            #[serde(rename = "lookBoundMs")]
+            look_bound_ms: u64,
         }
-        let look = look_bound.unwrap_or(route_limits::TAP_BY_ID_LOOK_WITHOUT_A_BOUND);
         let wait = route_limits::wait_for_request(
             "/tap-by-id",
-            route_limits::tap_by_id_longest(look),
+            route_limits::tap_by_id_longest(look_bound),
             self.auto_activate,
         )?;
         let req = Req {
             id,
-            look_bound_ms: look_bound.map(in_ms),
+            look_bound_ms: in_ms(look_bound),
         };
         self.json_post_within("/tap-by-id", &req, None, wait).await
     }

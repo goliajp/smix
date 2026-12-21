@@ -14,6 +14,7 @@ use smix_runner_wire::{SessionListResponse, SessionOpenRequest, SystemPopup, Tap
 use smix_screen::A11yNode;
 use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::OnceCell;
 
 mod fill;
@@ -193,9 +194,15 @@ impl BindingDriver {
         .await
     }
 
-    /// Tap an accessibility identifier.
-    pub async fn tap_by_id(&self, id: &str) -> Result<bool, RunnerTransportError> {
-        self.runner.tap_by_id(id).await
+    /// Tap an accessibility identifier, the runner looking for it for
+    /// `look_for`. Its last look begins at or after that and runs whole, so
+    /// zero is one look.
+    pub async fn tap_by_id(
+        &self,
+        id: &str,
+        look_for: Duration,
+    ) -> Result<bool, RunnerTransportError> {
+        Ok(self.runner.tap_by_id_within(id, look_for).await?.ok)
     }
 
     /// The screen a refusal shows. It can expose a stored secret in an

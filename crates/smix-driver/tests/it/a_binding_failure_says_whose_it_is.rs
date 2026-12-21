@@ -303,7 +303,7 @@ async fn a_call_the_runner_has_no_route_for_names_the_runner() {
     );
     let driver = BindingDriver::new(port);
     let failure = driver
-        .told(driver.tap_by_id("save").await)
+        .told(driver.tap_by_id("save", Duration::ZERO).await)
         .await
         .expect_err("no /tap-by-id route");
     assert_eq!(failure.message, "runner /tap-by-id returned status 404: ");
