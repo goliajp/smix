@@ -1,24 +1,38 @@
 use crate::*;
 
+/// What `/app/launched` answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppLaunched {
+    /// XCUITest's word for the app it was asked about.
+    pub seen: String,
+    /// The bundle the word is about; `None` from a runner that does not
+    /// say.
+    pub of: Option<String>,
+}
+
 impl HttpRunnerClient {
     /// `POST /app/launched` — tell the runner the host just launched
-    /// `bundle_id` itself, and wait (up to 5 s) for XCUITest to see it in
-    /// front. Answers the state XCUITest saw: `running-foreground`,
-    /// `running-background`, `not-running`, `unknown`, or `not-asked` from
-    /// a runner that cannot wait.
-    pub async fn app_launched(&self, bundle_id: &str) -> Result<String, RunnerTransportError> {
-        let said: serde_json::Value = self
-            .json_post(
-                "/app/launched",
-                &serde_json::json!({ "bundleId": bundle_id }),
-                None,
-            )
-            .await?;
-        Ok(said
-            .get("seen")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown")
-            .to_owned())
+    /// `bundle_id` itself, and wait (up to 5 s) for XCUITest to see `front`
+    /// in front, or `bundle_id` when `front` is `None`. Answers the state
+    /// XCUITest saw: `running-foreground`, `running-background`,
+    /// `not-running`, `unknown`, or `not-asked` from a runner that cannot
+    /// wait; with the bundle the word is about, which an older runner does
+    /// not say.
+    pub async fn app_launched(
+        &self,
+        bundle_id: &str,
+        front: Option<&str>,
+    ) -> Result<AppLaunched, RunnerTransportError> {
+        let mut asked = serde_json::json!({ "bundleId": bundle_id });
+        if let Some(front) = front {
+            asked["front"] = front.into();
+        }
+        let said: serde_json::Value = self.json_post("/app/launched", &asked, None).await?;
+        let text = |key: &str| said.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+        Ok(AppLaunched {
+            seen: text("seen").unwrap_or_else(|| "unknown".to_owned()),
+            of: text("of"),
+        })
     }
 
     /// `POST /session/open` — reserve a runner-side XCUIApplication

@@ -218,6 +218,43 @@ impl HttpRunnerClient {
         Ok(())
     }
 
+    /// [`Self::foreground`] on the Android runner, which answers `ok: false`
+    /// both for a package it could not start (`no_launcher`, an error) and
+    /// for a start made while another package stayed current, which is
+    /// `Ok(Some(saw))` with what the runner read: the start was made, and
+    /// what is in front is for a read of the front to say.
+    pub async fn foreground_started(
+        &self,
+        bundle_id: &str,
+    ) -> Result<Option<String>, RunnerTransportError> {
+        #[derive(Serialize)]
+        struct Req<'a> {
+            #[serde(rename = "bundleId")]
+            bundle_id: &'a str,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(default)]
+            status: Option<String>,
+            #[serde(flatten)]
+            envelope: OkEnvelope,
+        }
+        let body: Answer = self
+            .json_post("/foreground", &Req { bundle_id }, None)
+            .await?;
+        let envelope = body.envelope;
+        if envelope.ok == Some(false)
+            && envelope.error.is_none()
+            && body.status.as_deref() == Some("not_in_foreground")
+        {
+            return Ok(Some(
+                envelope.saw.unwrap_or_else(|| "no detail given".to_owned()),
+            ));
+        }
+        envelope.require_ok("/foreground")?;
+        Ok(None)
+    }
+
     /// `POST /back` — back gesture.
     pub async fn back(&self) -> Result<(), RunnerTransportError> {
         self.back_settled().await.map(|_| ())

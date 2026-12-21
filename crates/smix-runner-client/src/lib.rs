@@ -89,9 +89,12 @@ mod client {
     mod record;
     pub(crate) mod scroll;
     mod session;
+    pub use session::AppLaunched;
     mod touch;
     mod transport;
 }
+
+pub use client::AppLaunched;
 
 type SharedError = Arc<dyn std::error::Error + Send + Sync>;
 
