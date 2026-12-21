@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde_json::json;
 use smix_adb::front::{self, Judged, Look, WindowList};
 use smix_adb::{Resumed, parse_resumed};
+use smix_driver::ReadOutcome;
 use smix_driver::looked::{self, AtDeadline, Unverified};
 use smix_error::FailureCode;
 use smix_runner_wire::ReadValue;
@@ -105,7 +106,9 @@ pub(super) async fn launched(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> L
         tokio::time::sleep(LOOK_AGAIN).await;
     };
     let verdict = match verdict {
-        Err(not @ Unverified::Differs(_)) => Err(attributed(asked, user, not, reads).await),
+        Err(not) if not.read_outcome() == ReadOutcome::Differs => {
+            Err(attributed(asked, user, not, reads).await)
+        }
         verdict => verdict,
     };
     let matched = verdict.is_ok();
@@ -216,7 +219,7 @@ async fn attributed(
     not: Unverified,
     reads: &dyn LifecycleReads,
 ) -> Unverified {
-    let Unverified::Differs(differs) = &not else {
+    let Some(read) = not.read().cloned() else {
         return not;
     };
     let (app, serial, why) = (asked.front, asked.device, not.why());
@@ -244,7 +247,7 @@ async fn attributed(
     match reads.processes_named(serial, &format!("{app}:")).await {
         Ok(names) if names.is_empty() => Unverified::differs(
             FailureCode::AppNotRunning.usual_cause(),
-            differs.read().clone(),
+            read,
             format!("{why}; {app} has no process (pidof, ps -A)"),
         ),
         Ok(names) => Unverified::unread(format!(

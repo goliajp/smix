@@ -33,7 +33,7 @@ impl App {
         let read = stop_through_runner(runner, session_id, bundle_id).await?;
         match read.verdict {
             Ok(()) => Ok(None),
-            Err(not @ Unverified::Unread(_)) => {
+            Err(not) if not.read_outcome() == ReadOutcome::Unread => {
                 Ok(Some(format!("stopping {bundle_id}: {}", not.why())))
             }
             Err(not) => Err(stop_failed(bundle_id, &not)),
@@ -174,7 +174,7 @@ fn stop_said(
 ) -> Result<Option<String>, ExpectationFailure> {
     match verdict {
         Ok(()) => Ok(None),
-        Err(not @ Unverified::Unread(_)) => Ok(Some(format!(
+        Err(not) if not.read_outcome() == ReadOutcome::Unread => Ok(Some(format!(
             "launchApp: stopping {bundle_id}: {}",
             not.why()
         ))),

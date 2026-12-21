@@ -3,7 +3,7 @@
 use smix_error::FailureCode;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
-use smix_driver::looked::Unverified;
+use smix_driver::ReadOutcome;
 use smix_simctl::registry::DeviceKind;
 
 use crate::{App, Permission, PermissionAction};
@@ -74,7 +74,7 @@ impl App {
             .await;
         let said = match stop.verdict {
             Ok(()) => None,
-            Err(not @ Unverified::Unread(_)) => Some(format!(
+            Err(not) if not.read_outcome() == ReadOutcome::Unread => Some(format!(
                 "launchApp: stopping {} before the start with its environment: {}",
                 opts.bundle_id,
                 not.why()

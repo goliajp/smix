@@ -198,8 +198,8 @@ pub(crate) fn stop_failed(bundle_id: &str, not: &Unverified) -> ExpectationFailu
             not.whose().unwrap_or(smix_error::Cause::Unknown),
         )
     });
-    if let Unverified::Differs(differs) = not {
-        failure.read = Some(differs.read().clone());
+    if let Some(read) = not.read() {
+        failure.read = Some(read.clone());
     }
     failure
 }
