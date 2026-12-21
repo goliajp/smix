@@ -4,6 +4,8 @@
 use crate::outcome::Verified;
 use crate::outcome::looked::{self, AtDeadline, Stayed};
 use crate::outcome::read_from::ReadFrom;
+use smix_driver::turn_read::{read_back_otherwise, rotated_otherwise, sent_as};
+pub(super) use smix_driver::turn_read::{still_turning, turned_otherwise};
 use smix_driver::{Orientation, Turn, looked::Unverified};
 use smix_error::Cause;
 use smix_runner_wire::{ReadValue, Rect};
@@ -67,27 +69,6 @@ pub(super) fn turned_to(device_orientation: &str) -> Option<Orientation> {
     }
 }
 
-/// The orientation `/set-orientation` names in `read`: the names a turn is
-/// sent in, so not swapped as `/coordinate-space`'s are. `faceUp`,
-/// `faceDown` and `unknown` are no orientation a turn asks for.
-fn sent_as(read: &str) -> Option<Orientation> {
-    match read {
-        "portrait" => Some(Orientation::Portrait),
-        "portraitUpsideDown" => Some(Orientation::PortraitUpsideDown),
-        "landscapeLeft" => Some(Orientation::LandscapeLeft),
-        "landscapeRight" => Some(Orientation::LandscapeRight),
-        _ => None,
-    }
-}
-
-pub(super) fn turned_otherwise(now: String, why: String) -> Unverified {
-    Unverified::differs(Cause::Device, ReadValue::word(now), why)
-}
-
-pub(super) fn still_turning(older: String, newer: String, why: String) -> Unverified {
-    Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))
-}
-
 /// The orientation read after the turn, when one was, and whether it is
 /// the one asked for.
 pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
@@ -97,11 +78,7 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
             (Some(asked.as_wire()), Verified::read_as_asked(&read))
         }
         Read::DevicectlNot(not) => (None, not.into()),
-        Read::MayFold => unread(
-            "devicectl could not read this simulator's screens, so smix cannot tell whether it \
-             folds, and a foldable takes the runner's turn without turning"
-                .into(),
-        ),
+        Read::MayFold => unread(smix_driver::turn_read::MAY_FOLD.into()),
         Read::AndroidRunner(Turn::ReadOtherwise {
             saw,
             rotation,
@@ -154,61 +131,6 @@ pub(super) fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, 
             (turned_to(&said).map(|now| now.as_wire()), not.into())
         }
     }
-}
-
-/// What the Android runner's last two looks at the display's rotation came
-/// to, neither being a rotation that stayed as asked.
-fn rotated_otherwise(rotation: Option<i64>, previous: Option<i64>, saw: &str) -> Unverified {
-    let words = |at: AtDeadline<'_, i64>| {
-        let reads = match (at, rotation) {
-            (AtDeadline::Changed(older), Some(newer)) => {
-                format!("read {}", looked::at_two_looks(older, newer))
-            }
-            (AtDeadline::Changed(_) | AtDeadline::Same | AtDeadline::OneLook, _) => {
-                "reads otherwise".to_owned()
-            }
-        };
-        format!("the turn was made and the display's rotation {reads}: {saw}")
-    };
-    let Some(last) = rotation else {
-        return Unverified::unread(format!(
-            "the turn was made and the display's rotation was not read: {saw}"
-        ));
-    };
-    Unverified::at_the_deadline(
-        (&last, previous.as_ref()),
-        Cause::Device,
-        |rotation| ReadValue::of((*rotation).into()),
-        words,
-        |a, b| a == b,
-    )
-}
-
-/// What the iOS runner's own last two reads after its turn came to. As in
-/// [`facing_otherwise`], a last word that names no orientation is no read
-/// of one.
-fn read_back_otherwise(asked: Orientation, read: &String, previous: Option<&String>) -> Unverified {
-    let words = |at: AtDeadline<'_, String>| {
-        let read = match at {
-            AtDeadline::Same | AtDeadline::OneLook => read.clone(),
-            AtDeadline::Changed(older) => looked::at_two_looks(older, read),
-        };
-        format!(
-            "asked for {} and the runner read the device back as {read} after the turn",
-            asked.as_wire()
-        )
-    };
-    let changed = previous.is_some_and(|older| older != read);
-    if sent_as(read).is_none() && !changed {
-        return Unverified::unread(words(AtDeadline::Same));
-    }
-    Unverified::at_the_deadline(
-        (read, previous),
-        Cause::Device,
-        |read| ReadValue::word(read),
-        words,
-        |a, b| a == b,
-    )
 }
 
 /// What the last two looks at a facing that is not the one asked for came

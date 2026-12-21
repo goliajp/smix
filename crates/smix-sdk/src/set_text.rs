@@ -91,7 +91,9 @@ impl App {
             self.ledger
                 .record_fill(at, Some(target_said(selector, text, ask)));
         }
-        match (without_typed_secret(out, text, ask), names_a_field) {
+        let out = without_typed_secret(out, text, ask);
+        self.note_typed("set_text", &out);
+        match (out, names_a_field) {
             (Err(e), false) => Err(focused_fill_refusal(e)),
             (other, _) => other,
         }

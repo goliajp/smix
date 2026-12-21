@@ -330,7 +330,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 176: an absence on a screen without the app is the device's
         // 177: an effect meant to go whose last look read no screen is the
         // device's, not an assertion that failed
-        (1, 177),
+        // 178: a change an app method read back otherwise is the cause the
+        // read carried
+        (1, 178),
         "literals that name the cause, and that spread it"
     );
     assert!(

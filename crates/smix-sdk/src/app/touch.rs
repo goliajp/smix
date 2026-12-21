@@ -15,7 +15,12 @@ impl App {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
-        tap_then_capture_with(self.driving()?, selector, look_for).await
+        let out = tap_then_capture_with(self.driving()?, selector, look_for).await;
+        self.note_touch(
+            "tap_then_capture",
+            out.as_ref().ok().map(|(o, _)| &o.verdict),
+        );
+        out
     }
 
     /// Tap a selector, looked for for `look_for` (zero is one look), and
@@ -34,6 +39,7 @@ impl App {
         if !matches!(&tapped, Err(e) if e.code.ends_a_look()) {
             self.ledger.record_tap(at, Some(format!("{selector:?}")));
         }
+        self.note_touch("tap", tapped.as_ref().ok().map(|o| &o.verdict));
         tapped
     }
 
@@ -135,6 +141,7 @@ impl App {
                 .record_fill(at, Some(target_said(selector, text, ask)));
         }
         let out = without_typed_secret(out, text, ask);
+        self.note_typed("fill", &out);
         // A fill that named nothing and was refused has two ways out and
         // the driver's sentence mentions neither.
         match (out, names_a_field) {

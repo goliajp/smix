@@ -32,8 +32,9 @@ fn turns(asked: &Asked) -> usize {
 
 #[tokio::test]
 async fn a_turn_the_device_read_otherwise_fails_naming_what_it_read() {
-    let (asked, app) =
-        app_answering(r#"{"ok":false,"orientation":"landscapeLeft","read":"portrait"}"#);
+    let (asked, app) = app_answering(
+        r#"{"ok":false,"orientation":"landscapeLeft","read":"portrait","previousRead":"portrait"}"#,
+    );
     let failed = app
         .set_orientation(MaestroOrientation::LandscapeLeft)
         .await

@@ -1,4 +1,5 @@
 use crate::*;
+use smix_driver::looked::Unverified;
 
 impl App {
     /// Hold the device at one coordinate. Maestro `setLocation: { latitude,
@@ -107,8 +108,10 @@ impl App {
     /// Rotate sim. Maestro `setOrientation: portrait |
     /// portraitUpsideDown | landscapeLeft | landscapeRight`.
     /// Walks `driver.set_orientation` → POST /set-orientation → swift
-    /// `XCUIDevice.shared.orientation`; a device read back otherwise fails naming its
-    /// orientation (the device's, not the app's layout, which may stay portrait).
+    /// `XCUIDevice.shared.orientation`; the device's orientation as the runner
+    /// read it back (the device's, not the app's layout, which may stay
+    /// portrait) is noted in [`Self::last_read`], and one read otherwise fails
+    /// with `AssertionFailed` and what was read.
     ///
     /// A foldable simulator ignores `XCUIDevice.orientation`, folded or
     /// not, so on one the turn goes through
@@ -118,6 +121,16 @@ impl App {
         &self,
         orientation: MaestroOrientation,
     ) -> Result<(), ExpectationFailure> {
+        let read = self.turned(orientation).await?;
+        self.noted("set_orientation", read)
+    }
+
+    async fn turned(
+        &self,
+        orientation: MaestroOrientation,
+    ) -> Result<smix_driver::turn_read::TurnRead, ExpectationFailure> {
+        use smix_driver::turn_read;
+        let mut may_fold = false;
         if let (Some(simctl), Some(udid)) = (self.device.as_ios_simctl(), self.udid.as_deref()) {
             use smix_simctl::posture::{Facing, Turned};
             let facing = match orientation {
@@ -127,27 +140,16 @@ impl App {
                 MaestroOrientation::LandscapeRight => Facing::LandscapeRight,
             };
             match simctl.turn_foldable(udid, facing).await {
-                Ok(Turned::Done) => return Ok(()),
-                // a step fails on a turn it could not read back
-                Ok(Turned::ReadOtherwise { why, .. } | Turned::StillChanging { why, .. }) => {
-                    return Err(simctl_to_failure(
-                        smix_simctl::DeviceControlError::Posture {
-                            udid: udid.to_string(),
-                            posture: facing.devicectl_name(),
-                            detail: why,
-                        },
-                    ));
+                Ok(Turned::Done) => return Ok(Ok(())),
+                Ok(Turned::ReadOtherwise { now, why }) => {
+                    return Ok(Err(turn_read::turned_otherwise(now, why)));
                 }
-                Ok(Turned::NotRead(detail)) => {
-                    return Err(simctl_to_failure(
-                        smix_simctl::DeviceControlError::Posture {
-                            udid: udid.to_string(),
-                            posture: facing.devicectl_name(),
-                            detail,
-                        },
-                    ));
+                Ok(Turned::StillChanging { older, newer, why }) => {
+                    return Ok(Err(turn_read::still_turning(older, newer, why)));
                 }
-                Ok(Turned::NotFoldable | Turned::CannotTell) => {}
+                Ok(Turned::NotRead(why)) => return Ok(Err(Unverified::unread(why))),
+                Ok(Turned::NotFoldable) => {}
+                Ok(Turned::CannotTell) => may_fold = true,
                 Err(e) => return Err(simctl_to_failure(e)),
             }
         }
@@ -162,9 +164,14 @@ impl App {
                 .await
                 .map_err(simctl_to_failure)?;
         }
-        self.driving()?
+        let read = self
+            .driving()?
             .set_orientation(orientation.to_driver())
-            .await
+            .await?;
+        if may_fold {
+            return Ok(Err(Unverified::unread(turn_read::MAY_FOLD)));
+        }
+        Ok(read)
     }
 
     /// Batch permission setter. Maestro `setPermissions: { camera:

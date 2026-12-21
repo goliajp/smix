@@ -9,6 +9,7 @@ use crate::key_route::KeyAsked;
 use crate::looked::Unverified;
 use crate::{Driver, KeyPressed};
 use smix_input::KeyName;
+use smix_input::unread::PRESS_KEY;
 use smix_selector_resolver::failure::ExpectationFailure;
 
 /// What a key press read around it.
@@ -48,6 +49,24 @@ impl BackPressed {
             None => Err(Unverified::unread(
                 "the runner did not say what it saw after the back press",
             )),
+        }
+    }
+}
+
+impl KeyRead {
+    /// Whether the press was seen to do what it asks: back as
+    /// [`BackPressed::seen`] judges it, any other key by the focused element
+    /// read after it being another one than before.
+    pub fn seen(&self) -> Result<(), Unverified> {
+        let pressed = match self {
+            Self::Back(back) => return back.seen(),
+            Self::Key(pressed) => pressed.focus_moved(),
+            Self::Nothing => None,
+        };
+        match pressed {
+            Some(Ok(())) => Ok(()),
+            Some(Err(stayed)) => Err(Unverified::unread(stayed)),
+            None => Err(Unverified::unread(PRESS_KEY)),
         }
     }
 }

@@ -13,7 +13,7 @@ use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::Orientation;
+use crate::{Orientation, turn_read::TurnRead};
 
 mod crown_turn;
 mod platform;
@@ -474,8 +474,8 @@ pub trait Driver: Send + Sync {
     /// [`Driver::back`], and the runner's reading that settled it (`settledBy`), if it says.
     async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure>;
 
-    /// Rotate the device.
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure>;
+    /// Rotate the device, and what the runner read of it after the turn.
+    async fn set_orientation(&self, to: Orientation) -> Result<TurnRead, ExpectationFailure>;
 
     /// Turn the Digital Crown `rotations` turns (one is a full turn), at `velocity` turns a
     /// second when given; a positive turn scrolls a list on towards its later rows. Callers

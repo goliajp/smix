@@ -6,13 +6,16 @@ impl App {
     /// by ([`BackPressed::seen`] judges it); on an iPhone or iPad, how any
     /// other key was sent and what had focus before and after; on Android,
     /// nothing for any other key. `typed` is the key as the caller named
-    /// it, and how a refusal names it.
+    /// it, and how a refusal names it. What [`KeyRead::seen`] makes of the
+    /// reading is noted in [`Self::last_read`].
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,
         typed: &str,
     ) -> Result<KeyRead, ExpectationFailure> {
-        smix_driver::press_key_read(self.driving()?, asked, typed).await
+        let pressed = smix_driver::press_key_read(self.driving()?, asked, typed).await?;
+        self.noted("press_key", pressed.seen())?;
+        Ok(pressed)
     }
 
     /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`]:
@@ -159,8 +162,11 @@ impl App {
             }
             None => self.get_clipboard().await?,
         };
-        self.fill_with(&focused(), &to_type, ask, Duration::ZERO)
-            .await
+        let typed = self
+            .fill_with(&focused(), &to_type, ask, Duration::ZERO)
+            .await;
+        self.note_as("paste_text");
+        typed
     }
 
     /// Double-tap an element. Maps to maestro yaml

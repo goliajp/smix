@@ -8,16 +8,10 @@ impl App {
     /// `IosDriver`) and `SimctlClient`; internally wraps into
     /// `Box<dyn Driver>` and `Box::new(IosDeviceControl::with_client(...))`.
     pub fn new(driver: SimctlDriver, simctl: SimctlClient) -> Self {
-        App {
-            driver: Box::new(driver),
-            device: user_state::guarded(Box::new(IosDeviceControl::with_client(simctl))),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-            reads: None,
-        }
+        App::new_with(
+            Box::new(driver),
+            Box::new(IosDeviceControl::with_client(simctl)),
+        )
     }
 
     /// Generic constructor for cross-platform tests. Use this when
@@ -41,6 +35,7 @@ impl App {
             device: user_state::guarded(device),
             udid: None,
             ledger: IssuedLedger::new(),
+            last_read: Default::default(),
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
@@ -290,16 +285,10 @@ impl App {
                 &e,
             )
         })?;
-        Ok(App {
-            driver: Box::new(SimctlDriver::new(client)),
-            device: user_state::guarded(Box::new(IosDeviceControl::new())),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-            reads: None,
-        })
+        Ok(App::new_with(
+            Box::new(SimctlDriver::new(client)),
+            Box::new(IosDeviceControl::new()),
+        ))
     }
 
     /// Like [`Self::connect_to_runner`] but WITHOUT the startup health
@@ -321,16 +310,10 @@ impl App {
             named_device.map(str::to_string),
             smix_driver::OwnerProbe::Ios.checker(),
         );
-        App {
-            driver: Box::new(SimctlDriver::new(client)),
-            device: user_state::guarded(Box::new(IosDeviceControl::new())),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-            reads: None,
-        }
+        App::new_with(
+            Box::new(SimctlDriver::new(client)),
+            Box::new(IosDeviceControl::new()),
+        )
     }
 
     /// Connect to an Android Kotlin runner on `127.0.0.1:{port}`
@@ -358,16 +341,10 @@ impl App {
                 &e,
             )
         })?;
-        Ok(App {
-            driver: Box::new(AndroidDriver::new(client)),
-            device: user_state::guarded(Box::new(AndroidDeviceControl::new())),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-            reads: None,
-        })
+        Ok(App::new_with(
+            Box::new(AndroidDriver::new(client)),
+            Box::new(AndroidDeviceControl::new()),
+        ))
     }
 
     /// Bind a UDID for lifecycle operations (launch/terminate/install/etc.).

@@ -14,7 +14,7 @@
 use crate::workspace_sources::{Source, enclosing_fn, mentions, production};
 
 /// Calls of `usual_cause()` in each file's production code.
-const TAKEN: [(&str, usize); 50] = [
+const TAKEN: [(&str, usize); 51] = [
     ("smix-adapter-maestro/src/drag.rs", 1),
     ("smix-adapter-maestro/src/hover.rs", 1),
     ("smix-adapter-maestro/src/mouse.rs", 1),
@@ -34,6 +34,7 @@ const TAKEN: [(&str, usize); 50] = [
     ("smix-cli/src/notification_cmd/opened.rs", 2),
     ("smix-cli/src/sim_launch/read_back.rs", 7),
     ("smix-driver/src/absence.rs", 2),
+    ("smix-driver/src/act_outcome.rs", 1),
     ("smix-driver/src/aim.rs", 2),
     ("smix-driver/src/android_input.rs", 2),
     ("smix-driver/src/android/control.rs", 1),

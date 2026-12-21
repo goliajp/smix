@@ -36,7 +36,7 @@ use tokio::time::{Instant, sleep};
 
 mod orientation;
 pub mod tv_swipe;
-pub use orientation::{Orientation, Turn};
+pub use orientation::{Orientation, Turn, turn_read};
 
 pub use smix_runner_client::{
     Earlier, HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, Resized,
@@ -167,11 +167,11 @@ mod traits;
 mod typed;
 #[doc(hidden)]
 pub use landed::landed;
-pub use smix_runner_wire::ReadOutcome;
 pub use smix_runner_wire::bring_up;
 pub use smix_runner_wire::typed::{
     ClearRead, Cleared, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk, TypedRead,
 };
+pub use smix_runner_wire::{ReadOutcome, ReadValue};
 
 pub use android::AndroidDriver;
 pub use android_input::Entry;

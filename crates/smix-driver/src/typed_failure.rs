@@ -45,6 +45,7 @@ pub(super) fn differs_failure(
         suggestions: suggestion,
         ..FailureInit::caused_by(whose)
     });
+    failure.read = said.read().cloned();
     failure.typed = Some(typed);
     failure.typed_verb = Some(verb.to_string());
     failure

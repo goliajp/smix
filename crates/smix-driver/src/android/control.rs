@@ -408,12 +408,12 @@ impl Driver for AndroidDriver {
         AndroidDriver::back_saying(self).await
     }
 
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
-        self.told(
-            "set_orientation",
-            self.runner.set_orientation(orientation.as_wire()).await,
-        )
-        .await
+    async fn set_orientation(
+        &self,
+        orientation: Orientation,
+    ) -> Result<crate::turn_read::TurnRead, ExpectationFailure> {
+        let turn = self.turn(orientation).await?;
+        Ok(crate::turn_read::of_android_runner(turn))
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {

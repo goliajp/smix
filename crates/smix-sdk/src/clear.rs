@@ -31,6 +31,8 @@ impl App {
         ask: &TypedAsk,
         look_for: Duration,
     ) -> Result<Cleared, ExpectationFailure> {
-        self.driving()?.clear(selector, ask, None, look_for).await
+        let out = self.driving()?.clear(selector, ask, None, look_for).await;
+        self.note_cleared("clear", &out);
+        out
     }
 }

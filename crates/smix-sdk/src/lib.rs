@@ -46,10 +46,12 @@ pub mod issued_ledger;
 
 mod keyboard_note;
 mod orientation;
+mod read_note;
 mod set_text;
 pub use issued_ledger::{IssuedAction, IssuedKind, IssuedLedger};
 pub use keyboard_note::keyboard_minimized_note;
 pub use orientation::MaestroOrientation;
+pub use read_note::ReadNote;
 
 // DeviceControl trait + cross-platform Permission enum + iOS impl.
 // Two-trait architecture pair with smix-driver::Driver.
@@ -140,7 +142,8 @@ pub use smix_driver::{
     SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
 };
 pub use smix_driver::{
-    ClearRead, Cleared, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome, TypedAsk, TypedRead,
+    ClearRead, Cleared, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome, ReadValue,
+    TypedAsk, TypedRead,
 };
 pub use smix_error::{
     Cause, FailureCode, edit_distance, mask_declared_field, mask_declared_secret, mask_secret,
@@ -211,6 +214,7 @@ pub struct App {
     /// which is reconciled against EventRecorder 1018 focus-change events.
     /// Capacity LRU 1024.
     ledger: IssuedLedger,
+    last_read: read_note::LastRead,
     /// v2 break #3: `assert_screenshot` strict-mode override, injected by
     /// the CLI from `.smix/config.yaml switches.assertScreenshotNoAutorecord`.
     /// `Some` wins; `None` (non-CLI callers) falls back to the

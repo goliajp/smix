@@ -88,6 +88,10 @@ impl App {
         tap: PlaceTap,
     ) -> Result<TypedRead, ExpectationFailure> {
         let at = now_ms();
+        let verb = match entry {
+            smix_driver::Entry::Type => "fill_at",
+            smix_driver::Entry::Set => "set_text_at",
+        };
         let out = match self.driving() {
             Ok(driver) => driver.fill_at((nx, ny), text, ask, true, entry, tap).await,
             Err(failure) => Err(failure),
@@ -97,6 +101,8 @@ impl App {
             self.ledger
                 .record_fill(at, Some(target_said(&place, text, ask)));
         }
-        without_typed_secret(out, text, ask)
+        let out = without_typed_secret(out, text, ask);
+        self.note_typed(verb, &out);
+        out
     }
 }

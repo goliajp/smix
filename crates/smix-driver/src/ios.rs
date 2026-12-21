@@ -348,8 +348,12 @@ impl Driver for IosDriver {
         IosDriver::back_saying(self).await
     }
 
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
-        IosDriver::set_orientation(self, orientation).await
+    async fn set_orientation(
+        &self,
+        orientation: Orientation,
+    ) -> Result<crate::turn_read::TurnRead, ExpectationFailure> {
+        let answer = self.turn(orientation).await?;
+        Ok(crate::turn_read::of_ios_runner(orientation, answer))
     }
 
     async fn rotate_crown(

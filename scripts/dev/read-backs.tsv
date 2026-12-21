@@ -117,13 +117,7 @@ crates/smix-cli/src/navigation_cmd.rs	unread	R	-	-	Unverified::still_changing(	-
 crates/smix-cli/src/navigation_cmd.rs	differs	D	device	from crates/smix-cli/src/navigation_cmd.rs::setting_and_bar	Unverified::differs(Cause::Device, setting_and_bar((setting, bar_px)), why)	compares	The navigation setting or the bar is not as asked, the same at the last two looks; test: a_bar_and_a_mode_read_two_ways_at_the_last_two_looks_are_still_changing
 crates/smix-cli/src/notification_cmd/opened.rs	unread	R	-	-	Verified::unread(format!(	-	the notification was touched and left the shade; the read of the app in front failed: {e}
 crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNot(Unverified::unread(why));	-	The posture tool did not read the orientation after the request.
-crates/smix-cli/src/orientation_cmd/read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	compares	The posture tool reports the same other orientation at its last two looks; test: two_facings_at_the_last_two_looks_are_still_changing
-crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))	-	The posture tool read two orientations at the last two looks.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	-	The caller's reason describes why the orientation could not be read.
-crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::of((*rotation).into())	Unverified::at_the_deadline(	compares	The Android runner turned the device and its last two looks read the display's rotation otherwise: {saw}
-crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(format!(	-	The Android runner turned the device and no look at the display's rotation finished.
-crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(read)	Unverified::at_the_deadline(	compares	asked for {} and the runner read the device back as {read} after the turn
-crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The iOS runner's last two reads of its own turn named no orientation.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The runner's final orientation could not be mapped to a supported turn.
 crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(facing_named(said))	Unverified::at_the_deadline(	compares	asked for {} and the runner {}
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why the command has no read-back.
@@ -216,9 +210,19 @@ crates/smix-cli/src/sim_split/settle.rs	unread	R	-	-	return Ok(Err(Unverified::s
 crates/smix-cli/src/window_cmd.rs	differs	D	device	from crates/smix-cli/src/window_cmd.rs::size_read	(Err(why), Some(true)) => return Verified::differs(Cause::Device, size_read(&got), why),	compares	The runner read the window staying at a size other than the one asked for in dp; test: a_window_is_verified_only_when_dp_and_pixels_both_agree
 crates/smix-cli/src/window_cmd.rs	unread	R	-	-	return Verified::unread(	-	the runner did not say whether the window it read is, in pixels, the size it set
 crates/smix-cli/src/window_cmd.rs	as-ended	by-ending	device	from crates/smix-cli/src/window_cmd.rs::size_read	Unverified::at_the_deadline(	compares	The window did not stay at the size asked for, in dp or in the runner's pixels, at the runner's last two looks.
+crates/smix-driver/src/act_outcome.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	Self::Missed(what) => Err(Unverified::differs_allowed_by(	-	the touch missed: {what}
+crates/smix-driver/src/act_outcome.rs	unread	R	-	-	Self::Unconfirmable(why) => Err(Unverified::unread(why.clone())),	-	The landing check could not establish where the touch landed.
 crates/smix-driver/src/key_read.rs	unread	R	-	-	Some("gaveUp") => Err(Unverified::unread(	-	the runner saw no change until its deadline passed after the back press (gaveUp)
 crates/smix-driver/src/key_read.rs	unread	R	-	-	Some(other) => Err(Unverified::unread(format!(	-	the runner did not see the screen change after the back press: it settled by {other}
 crates/smix-driver/src/key_read.rs	unread	R	-	-	None => Err(Unverified::unread(	-	the runner did not say what it saw after the back press
+crates/smix-driver/src/key_read.rs	unread	R	-	-	Some(Err(stayed)) => Err(Unverified::unread(stayed)),	-	The key left focus without a readable change.
+crates/smix-driver/src/key_read.rs	unread	by-design	-	-	None => Err(Unverified::unread(PRESS_KEY)),	-	The key has no readable focus result on this platform.
+crates/smix-driver/src/orientation/turn_read.rs	differs	D	device	ReadValue::word(now)	Unverified::differs(Cause::Device, ReadValue::word(now), why)	compares	The posture tool reports the same other orientation at its last two looks; test: two_facings_at_the_last_two_looks_are_still_changing
+crates/smix-driver/src/orientation/turn_read.rs	unread	R	-	-	Unverified::still_changing(why, ReadValue::word(older), ReadValue::word(newer))	-	The posture tool read two orientations at the last two looks.
+crates/smix-driver/src/orientation/turn_read.rs	as-ended	by-ending	device	ReadValue::of((*rotation).into())	Unverified::at_the_deadline(	compares	The Android runner turned the device and its last two looks read the display's rotation otherwise: {saw}
+crates/smix-driver/src/orientation/turn_read.rs	unread	R	-	-	return Unverified::unread(format!(	-	The Android runner turned the device and no look at the display's rotation finished.
+crates/smix-driver/src/orientation/turn_read.rs	as-ended	by-ending	device	ReadValue::word(read)	Unverified::at_the_deadline(	compares	asked for {} and the runner read the device back as {read} after the turn
+crates/smix-driver/src/orientation/turn_read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The iOS runner's last two reads of its own turn named no orientation.
 crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	one-look	a field reads other text than was typed or was to be read
 crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	-	A chain fell through to a point, without an element for a landing check.
 crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
@@ -240,5 +244,8 @@ crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRea
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	-	/health on port {port} gave no answer to go on after the runner was brought up: {why}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), false) => Self::unread(format!(	-	port {port} was not refused after the runner was taken down, so it cannot be said to be gone: {why}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(why) => Self::unread(why),	-	The port is also recorded for another device, or another ledger could not be read, so the port was not asked.
+crates/smix-sdk/src/app/device.rs	unread	R	-	-	Ok(Turned::NotRead(why)) => return Ok(Err(Unverified::unread(why))),	-	The posture tool did not read the orientation after the request.
+crates/smix-sdk/src/app/device.rs	unread	by-design	-	-	return Ok(Err(Unverified::unread(turn_read::MAY_FOLD)));	-	devicectl could not describe the simulator's screens, and a foldable takes the runner's turn without turning.
+crates/smix-sdk/src/read_note.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Err(Unverified::unread(why.clone())),	-	The runner did not obtain a judgeable reading of the emptied field and explains why.
 crates/smix-target/src/environment.rs	differs	carried	carried	from crates/smix-target/src/environment.rs::set_and_read	ReadBack::differs(failure.cause(), read, failure.to_string())	-	from crates/smix-target/src/environment/failure.rs::PutFailure::cause
 crates/smix-target/src/environment.rs	unread	R	-	-	ReadBack::unread(PutFailure::from(not).to_string())	-	The setting was written, but a read command failed or its state could not be parsed.
