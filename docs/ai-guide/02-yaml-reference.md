@@ -30,6 +30,7 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
     clearState: true                     # wipe NSUserDefaults / shared prefs
     clearKeychain: true                  # iOS keychain wipe
     arguments: ["--debug", "--env=prod"]      # launch args
+    front: com.acme.home                 # the app expected in front after the launch, when the launched one hands over to it
 
 - killApp                                # force-quit current app
 - killApp: com.acme.other               # force-quit specific
@@ -49,6 +50,18 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
       - "expo.devlauncher.pendingDeepLink"
     bundleId: com.acme.app               # optional; default = flow appId
 ```
+
+`launchApp` reads back which app is in front after the launch: the launched
+app, or the one `front:` names. With `front:` the verdict is about that app
+alone. With `stopApp: false` the app is brought to the front and read the
+same way. `stopApp` and `killApp` read back whether the app is still running after the stop. A read
+that differs fails the step with `ASSERTION_FAILED`, the cause the read
+carries (`app` for another app of the device in front, `device` for an app
+that still runs), and `read`, the value read. A step that could not be read
+passes with `verified: false`, `readOutcome: "unread"` and `why` in its
+entry of `timing.steps[]`, and a `<step> <app>: not verified: …` warning. A
+step that read back as asked has `verified: true` and `readOutcome:
+"matched"`.
 
 On a physical iPhone or Android phone, `clearState`, `clearKeychain` (as steps
 or under `launchApp`), `clearAppData`, `clearUserDefaults` and `resetAppData`
@@ -830,17 +843,22 @@ setting named:
 
 ```json
 "readBack": [
-  { "setting": "appearance", "verified": true, "why": null },
-  { "setting": "locale", "verified": false,
+  { "setting": "appearance", "verified": true, "why": null, "readOutcome": "matched" },
+  { "setting": "locale", "verified": false, "readOutcome": "unread",
     "why": "a launch argument cannot be read back: locale is handed to the app this launch starts (-AppleLanguages and -AppleLocale) and written nowhere on the simulator, so there is nothing to read" }
 ]
 ```
 
 `verified` is true when the setting read back as the value asked for. A
-setting that reads back as something else, or that cannot be read after it
-was set, does not fail the step: `verified` is false, `why` says what was
-read, and stderr has a `setEnvironment: not verified: …` line. A setting
-that cannot be set at all fails the step. When the run ends — passed, failed or timed out — every setting it changed is
+setting that reads back as something else fails the step with
+`ASSERTION_FAILED`, the cause of the read (`device` for a value the device
+holds otherwise) and `read`, the value read; its row has `verified: false`,
+`readOutcome: "differs"`, `read` and `why`. A setting that cannot be read
+after it was set passes: its row has `verified: false`, `readOutcome:
+"unread"` and `why`, and stderr has a `setEnvironment: not verified: …`
+line. A setting that cannot be set at all fails the step. Either way the
+step's entry, and the failure under `smix run --json`, keep the row of each
+setting set before the step failed. When the run ends — passed, failed or timed out — every setting it changed is
 put back to what it read before, newest first, and a setting that cannot
 be put back fails the run, with the cause of the first one not put back
 (`host` when adb could not be had or started, `device` when it reads back

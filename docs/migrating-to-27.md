@@ -481,11 +481,22 @@ fields. Three things a 26 script has to change:
   [A change that could not be read back exits 0](#a-change-that-could-not-be-read-back-exits-0).
 
 A `setEnvironment` step's entry in `timing.steps[]` gains `readBack`, one
-`{ "setting", "verified", "why" }` for each setting it named. In 26 a device
-setting that read back as another value failed the step; in 27 the step
-passes with `verified: false` and `why` naming the value read, so a script
-that relied on the failure reads `readBack`. A language or time zone on an
-iOS simulator is a launch argument and is always `verified: false`.
+`{ "setting", "verified", "readOutcome", "why" }` for each setting it
+named, with `read` beside a value read otherwise. A device setting that
+reads back as another value still fails the step, now with
+`ASSERTION_FAILED`, the cause of the read and `read`, the value read; the
+step's entry and the `--json` failure keep the row of each setting set
+before it failed. A setting that cannot be read after it was set passes
+with `verified: false` and `readOutcome: "unread"`. A language or time zone
+on an iOS simulator is a launch argument and is always `verified: false`.
+
+`launchApp`, `stopApp` and `killApp` read back what they did: which app is
+in front after a launch (the launched app, or the one `launchApp`'s new
+`front:` key names), and whether the app still runs after a stop. In 26
+these steps passed without a read. In 27 a read that differs fails the
+step with `ASSERTION_FAILED`, the cause the read carries and `read`; one
+that could not be read passes, and the step's entry has `verified: false`,
+`readOutcome: "unread"` and `why`.
 
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
