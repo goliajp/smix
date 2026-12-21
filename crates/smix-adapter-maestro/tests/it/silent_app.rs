@@ -9,6 +9,11 @@ use smix_sdk::{ExpectationFailure, KeyName, Selector, SwipeDirection};
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[path = "silent_app_touches.rs"]
+mod touches;
+use touches::not_found;
+pub(crate) use touches::{Tapped, Touch};
+
 #[derive(Default)]
 pub(crate) struct SilentMockApp {
     /// Captures fail-path env (e.g. SMIX_APP_PATH_* unset) signals that
@@ -33,19 +38,16 @@ pub(crate) struct SilentMockApp {
     pub(crate) unread_looks: Mutex<u32>,
     /// What `tree` answers when set, ahead of `tree_unread`.
     pub(crate) screen: Option<smix_sdk::A11yNode>,
+    /// How long a read of `screen` takes.
+    pub(crate) tree_takes: Duration,
+    /// When each read of `screen` began.
+    pub(crate) tree_reads: Mutex<Vec<tokio::time::Instant>>,
     /// Ids a tap by id does not find.
     pub(crate) by_id_absent: Vec<String>,
-    /// Every tap by selector and by id, in order.
+    /// Every tap by selector and by id asked for, in order.
     pub(crate) taps: Mutex<Vec<Tapped>>,
-}
-
-/// One tap asked for: `by_id` is a tap by id, else by selector.
-#[derive(Debug, Clone)]
-pub(crate) struct Tapped {
-    pub(crate) by_id: bool,
-    pub(crate) target: String,
-    pub(crate) look_for: Duration,
-    pub(crate) at: tokio::time::Instant,
+    /// Every touch a device would have received, from any entry, in order.
+    pub(crate) touches: Mutex<Vec<Touch>>,
 }
 
 /// The status bar alone: a tree read right after a launch on Android.
@@ -63,15 +65,6 @@ impl SilentMockApp {
         self.calls.lock().unwrap().push(format!("{verb} {said}"));
         seen
     }
-
-    fn tapped(&self, by_id: bool, target: String, look_for: Duration) {
-        self.taps.lock().unwrap().push(Tapped {
-            by_id,
-            target,
-            look_for,
-            at: tokio::time::Instant::now(),
-        });
-    }
 }
 
 #[async_trait]
@@ -87,26 +80,32 @@ impl AppLike for SilentMockApp {
     }
     async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
         self.tapped(false, smix_sdk::describe_selector(selector), look_for);
+        self.touched("tap", selector);
         Ok(())
     }
     async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
         self.tapped(true, id.to_string(), look_for);
         if self.by_id_absent.iter().any(|a| a == id) {
-            return Err(ExpectationFailure::new(smix_sdk::FailureInit {
-                code: Some(smix_sdk::FailureCode::ElementNotFound),
-                message: format!("tap_by_id: element not found — id=\"{id}\""),
-                ..smix_sdk::FailureInit::caused_by(
-                    smix_sdk::FailureCode::ElementNotFound.usual_cause(),
-                )
-            }));
+            return Err(not_found(id));
         }
+        // as a runner answers: an element found where no touch reaches it,
+        // and with nothing to scroll it into reach, is not tapped
+        let by_id = smix_sdk::id(id);
+        if self
+            .node_of(&by_id)
+            .is_some_and(|n| n.hittable == Some(false))
+        {
+            return Err(not_found(id));
+        }
+        self.touched("tap_by_id", &by_id);
         Ok(())
     }
     async fn tap_with_mode(
         &self,
-        _: &Selector,
+        selector: &Selector,
         _: smix_sdk::TapMode,
     ) -> Result<(), ExpectationFailure> {
+        self.touched("tap_with_mode", selector);
         Ok(())
     }
     async fn clear_user_defaults(&self, _: &str, _: &[String]) -> Result<(), ExpectationFailure> {
@@ -125,24 +124,27 @@ impl AppLike for SilentMockApp {
     }
     async fn tap_at_coord(
         &self,
-        _: f64,
-        _: f64,
+        nx: f64,
+        ny: f64,
     ) -> Result<smix_driver::ScreenAtTouch, ExpectationFailure> {
+        self.touched_at("tap_at_coord", nx, ny);
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
     async fn double_tap_at_coord(
         &self,
-        _nx: f64,
-        _ny: f64,
+        nx: f64,
+        ny: f64,
     ) -> Result<smix_driver::ScreenAtTouch, ExpectationFailure> {
+        self.touched_at("double_tap_at_coord", nx, ny);
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
     async fn long_press_at_coord(
         &self,
-        _nx: f64,
-        _ny: f64,
+        nx: f64,
+        ny: f64,
         _duration_ms: u64,
     ) -> Result<smix_driver::ScreenAtTouch, ExpectationFailure> {
+        self.touched_at("long_press_at_coord", nx, ny);
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
     async fn fill(
@@ -251,6 +253,11 @@ impl AppLike for SilentMockApp {
     }
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
         if let Some(screen) = &self.screen {
+            self.tree_reads
+                .lock()
+                .unwrap()
+                .push(tokio::time::Instant::now());
+            tokio::time::sleep(self.tree_takes).await;
             return Ok(screen.clone());
         }
         if self.tree_unread {
@@ -338,46 +345,33 @@ impl AppLike for SilentMockApp {
     }
     async fn tap_burst(
         &self,
-        _selector: &Selector,
+        selector: &Selector,
         _times: u32,
         _interval_ms: Option<u32>,
         _hold_ms: Option<u32>,
     ) -> Result<(), ExpectationFailure> {
+        self.touched("tap_burst", selector);
         Ok(())
     }
 
-    async fn double_tap(&self, _: &Selector) -> Result<(), ExpectationFailure> {
+    async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+        self.touched("double_tap", selector);
         Ok(())
     }
     async fn go_back(&self) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn long_press(&self, _: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
+    async fn long_press(&self, selector: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
+        self.touched("long_press", selector);
         Ok(())
     }
     async fn long_press_capturing(
         &self,
-        _: &Selector,
+        selector: &Selector,
         duration: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
-        Ok(smix_sdk::PressCapture {
-            timing: smix_driver::PressTiming {
-                sent_ms: 1_000,
-                received_ms: 1_400 + duration.as_millis() as u64,
-                latest_down_offset_ms: 300,
-                earliest_up_offset_ms: 300 + duration.as_millis() as u64,
-                handler_wall_ms: 400 + duration.as_millis() as u64,
-            },
-            frames: vec![smix_sdk::PressFrame {
-                span: smix_driver::CaptureSpan {
-                    start_ms: 1_400,
-                    end_ms: 1_630,
-                },
-                placement: smix_driver::FramePlacement::DuringPress,
-                png: b"\x89PNG\r\n\x1a\n".to_vec(),
-            }],
-            capture_stopped: None,
-        })
+        self.touched("long_press_capturing", selector);
+        Ok(touches::press_capture(duration))
     }
     async fn set_location(&self, _: f64, _: f64) -> Result<(), ExpectationFailure> {
         Ok(())
