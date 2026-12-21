@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use smix_driver::looked::Unverified;
 use smix_driver::phases::Phase;
-use smix_runner_wire::{ReadOutcome, typed::TypedRead};
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadOutcome, typed::TypedRead};
 
 /// One step's time, with the steps it ran under it.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,7 +76,7 @@ pub(crate) fn read_back_json(read: &[SettingReadBack]) -> Value {
 
 /// A typing result's fields, shared by step records, timing and failures.
 pub(crate) fn write_typing_read(entry: &mut Value, read: &TypedRead, include_read: bool) {
-    entry["readOutcome"] = json!(read.read_outcome());
+    entry[READ_OUTCOME] = json!(read.read_outcome());
     entry["before"] = json!(read.before());
     entry["after"] = json!(read.remains().or(read.after()));
     entry["identifiedBy"] = json!(read.identified_by());
@@ -85,10 +85,10 @@ pub(crate) fn write_typing_read(entry: &mut Value, read: &TypedRead, include_rea
         entry["focusJudged"] = json!(judged);
     }
     if let Some(last_reads) = read.last_reads() {
-        entry["lastReads"] = json!(last_reads);
+        entry[LAST_READS] = json!(last_reads);
     }
     if include_read && let Some(value) = read.read_value() {
-        entry["read"] = json!(value);
+        entry[READ] = json!(value);
     }
 }
 

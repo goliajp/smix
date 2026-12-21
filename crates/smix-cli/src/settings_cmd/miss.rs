@@ -1,9 +1,10 @@
 //! A setting that did not read back as asked.
 
 use serde::Serialize;
+use serde::ser::SerializeStruct;
 use smix_driver::looked::Unverified;
 use smix_error::Cause;
-use smix_runner_wire::{ReadOutcome, ReadValue};
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadOutcome, ReadValue};
 
 use super::key::{Key, Value};
 
@@ -16,19 +17,32 @@ pub(crate) struct Miss {
     read_failed: Option<Cause>,
 }
 
-/// A miss as a result prints it. The keys keep the order they are
-/// declared in, which a map built from them would not.
-#[derive(Serialize)]
+/// A miss as a result prints it, its keys in the order of its fields.
 pub(crate) struct Row<'a> {
     setting: Option<&'static str>,
     asked: Option<serde_json::Value>,
     read: Option<&'a ReadValue>,
-    #[serde(rename = "readOutcome")]
     read_outcome: ReadOutcome,
     cause: Option<&'static str>,
     why: &'a str,
-    #[serde(rename = "lastReads", skip_serializing_if = "Option::is_none")]
     last_reads: Option<&'a [ReadValue; 2]>,
+}
+
+impl Serialize for Row<'_> {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut row = to.serialize_struct("Row", 7)?;
+        row.serialize_field("setting", &self.setting)?;
+        row.serialize_field("asked", &self.asked)?;
+        row.serialize_field(READ, &self.read)?;
+        row.serialize_field(READ_OUTCOME, &self.read_outcome)?;
+        row.serialize_field("cause", &self.cause)?;
+        row.serialize_field("why", self.why)?;
+        match self.last_reads {
+            Some(reads) => row.serialize_field(LAST_READS, reads)?,
+            None => row.skip_field(LAST_READS)?,
+        }
+        row.end()
+    }
 }
 
 impl Miss {

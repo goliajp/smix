@@ -197,7 +197,8 @@ fn a_run_lists_its_chains_in_four_places_and_the_name_is_spelled_once() {
 }
 
 /// The keys of what was read, `read` and `lastReads`, are spelled in one
-/// place of the server, and no surface of it writes another spelling.
+/// place, the wire crate every surface shares, and no surface of the server
+/// writes them or another spelling.
 #[test]
 fn the_server_spells_read_and_last_reads_once() {
     use smix_mcp::read_back::{LAST_READS, READ, ReadBack, differs_data};
@@ -205,9 +206,11 @@ fn the_server_spells_read_and_last_reads_once() {
     use smix_sdk::looked::Unverified;
     let mcp: Vec<(String, String)> = production()
         .into_iter()
-        .filter(|(rel, _)| rel.starts_with("smix-mcp/src/"))
+        .filter(|(rel, _)| {
+            rel.starts_with("smix-mcp/src/") || rel.starts_with("smix-runner-wire/src/")
+        })
         .collect();
-    assert!(mcp.len() > 10, "{} files walked", mcp.len());
+    assert!(mcp.len() > 20, "{} files walked", mcp.len());
     for (name, spelled) in [(READ, "\"read\""), (LAST_READS, "\"lastReads\"")] {
         assert_eq!(format!("\"{name}\""), spelled);
         let at: Vec<&str> = mcp
@@ -215,7 +218,7 @@ fn the_server_spells_read_and_last_reads_once() {
             .filter(|(_, code)| code.contains(spelled))
             .map(|(rel, _)| rel.as_str())
             .collect();
-        assert_eq!(at, ["smix-mcp/src/read_back.rs"], "{spelled}");
+        assert_eq!(at, ["smix-runner-wire/src/read_outcome.rs"], "{spelled}");
         let (_, code) = &mcp[mcp
             .iter()
             .position(|(rel, _)| rel == at[0])

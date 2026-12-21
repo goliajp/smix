@@ -74,7 +74,7 @@ pub mod typed;
 pub mod windows;
 pub use diagnostic::*;
 pub use popups::*;
-pub use read_outcome::{ReadOutcome, ReadValue};
+pub use read_outcome::{LAST_READS, READ, READ_OUTCOME, ReadOutcome, ReadValue};
 pub use schema::*;
 pub use session::*;
 pub use touch::*;

@@ -24,11 +24,8 @@ pub const LONG_PRESS: &str = "where the press landed was checked and a miss woul
      this call, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
 
-/// The key of the value read where it differs from what was asked.
-pub const READ: &str = "read";
-
-/// The key of the last two reads of a value still changing at the bound.
-pub const LAST_READS: &str = "lastReads";
+/// The keys a read-back is said under, spelled once for every surface.
+pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
 
 /// Why a touch at a point or at text found by OCR is not verified.
 pub const NO_TARGET: &str =
@@ -288,7 +285,7 @@ impl ReadBack {
             ("ok".into(), json!(true)),
             ("verified".into(), json!(self.is_verified())),
             ("why".into(), json!(self.why())),
-            ("readOutcome".into(), json!(self.read_outcome())),
+            (READ_OUTCOME.into(), json!(self.read_outcome())),
         ]);
         if let Some(took) = self.looked {
             let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
@@ -322,7 +319,7 @@ pub fn failed_data(
         ("verb".into(), json!(verb)),
     ]);
     if let Some((outcome, read)) = reading {
-        data.insert("readOutcome".into(), json!(outcome));
+        data.insert(READ_OUTCOME.into(), json!(outcome));
         if let Some(read) = read {
             data.insert(READ.into(), json!(read));
         }

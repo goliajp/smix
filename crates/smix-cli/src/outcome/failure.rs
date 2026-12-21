@@ -7,6 +7,7 @@ use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::SerializeMap;
 use smix_error::{Cause, FailureCode};
+use smix_runner_wire::{READ, READ_OUTCOME};
 use smix_screen::{ElementSummary, WindowInfo};
 use smix_selector_resolver::failure::ExpectationFailure;
 
@@ -198,8 +199,8 @@ impl Serialize for Printed<'_> {
         if !f.misses.is_empty() {
             let top = crate::settings_cmd::result::read_as_asked(&(), &f.misses);
             if let Some(read) = top.read() {
-                said.serialize_entry("readOutcome", &top.read_outcome())?;
-                said.serialize_entry("read", read)?;
+                said.serialize_entry(READ_OUTCOME, &top.read_outcome())?;
+                said.serialize_entry(READ, read)?;
             }
             said.serialize_entry("misses", &f.misses)?;
         }

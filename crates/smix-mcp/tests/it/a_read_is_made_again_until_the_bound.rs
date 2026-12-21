@@ -68,7 +68,10 @@ fn the_tool_that_stops_reads_through_this() {
     let source = |file: &str| std::fs::read_to_string(src_dir.join(file)).expect("MCP source");
     let again = source("read_again.rs");
     assert_eq!(again.matches("fn after_a_stop").count(), 1);
-    assert_eq!(source("read_back.rs").matches("lastReads").count(), 1);
+    assert_eq!(
+        source("read_back.rs").matches("LAST_READS.into()").count(),
+        1
+    );
     assert_eq!(source("act_tools.rs").matches("lastReads").count(), 0);
     for obsolete in ["after_a_fill", "of_fill"] {
         let calls: usize = src

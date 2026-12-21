@@ -1,6 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// The key a result says its [`ReadOutcome`] under, on every surface: a
+/// command's `--json`, a tool's result and error data, a flow's step.
+pub const READ_OUTCOME: &str = "readOutcome";
+
+/// The key of the [`ReadValue`] read where it differs from what was asked.
+pub const READ: &str = "read";
+
+/// The key of the last two reads of a value still changing at the bound.
+pub const LAST_READS: &str = "lastReads";
+
 /// What a read-back could establish about the requested change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

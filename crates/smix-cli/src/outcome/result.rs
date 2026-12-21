@@ -9,7 +9,7 @@ use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
 use smix_error::Cause;
-use smix_runner_wire::ReadOutcome;
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadOutcome};
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -65,9 +65,6 @@ pub(crate) struct Outcome {
     own: Object,
 }
 
-const READ_OUTCOME: &str = "readOutcome";
-const LAST_READS: &str = "lastReads";
-const READ: &str = "read";
 const ALLOWED_BY: &str = "allowedBy";
 const MISSES: &str = "misses";
 

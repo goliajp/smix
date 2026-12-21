@@ -1,8 +1,8 @@
 use super::*;
 use crate::outcome::{Fields, fields};
 use smix_driver::looked::Unverified;
-use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{Held, TypedAsk, TypedRead};
+use smix_runner_wire::{READ, READ_OUTCOME, ReadOutcome};
 use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 
 /// `smix tap <selector>` — host-resolve + tap_at_norm_coord on the running
@@ -288,9 +288,10 @@ pub(super) fn fill_failure(failure: ExpectationFailure) -> ActError {
         return ActError::line(failure);
     };
     let mut own = fill_fields(read);
-    own.extend(fields!({ "readOutcome": read.read_outcome(), "before": read.before() }));
+    own.insert(READ_OUTCOME.into(), serde_json::json!(read.read_outcome()));
+    own.extend(fields!({ "before": read.before() }));
     if let Some(value) = read.read_value() {
-        own.insert("read".into(), serde_json::json!(value));
+        own.insert(READ.into(), serde_json::json!(value));
     }
     let after = read.remains().or(read.after()).cloned();
     ActError::Failed {
