@@ -112,12 +112,13 @@ pub(super) async fn launched(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> L
         previous = Some(seen);
         tokio::time::sleep(LOOK_AGAIN).await;
     };
-    let (verdict, pid) = match verdict {
-        Err(Unverified::Differs(differs)) => {
+    let (verdict, pid) = match verdict.map_err(Unverified::into_differs) {
+        Ok(()) => (Ok(()), None),
+        Err(Ok(differs)) => {
             let (not, pid) = attributed(asked, &user, differs, reads).await;
             (Err(not), pid)
         }
-        verdict @ (Ok(()) | Err(Unverified::Unread(_))) => (verdict, None),
+        Err(Err(unread)) => (Err(unread), None),
     };
     let matched = verdict.is_ok();
     let over = match &seen.judged {
@@ -256,9 +257,7 @@ async fn attributed(
     };
     if let Some(&pid) = pids.first() {
         let not = match (reads.user_of(serial, pid).await, user) {
-            (Ok(Some(of)), Ok(Some(launched_for))) if of == *launched_for => {
-                Unverified::Differs(differs)
-            }
+            (Ok(Some(of)), Ok(Some(launched_for))) if of == *launched_for => differs.into(),
             (Ok(of), user) => Unverified::unread(format!(
                 "{why}; {app} has process {pid}, run for {}, and the launch was for {}",
                 user_words(&Ok(of)),

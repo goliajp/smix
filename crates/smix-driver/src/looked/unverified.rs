@@ -231,6 +231,14 @@ impl Unverified {
         }
     }
 
+    /// The reading that differed, or this when nothing judgeable was read.
+    pub fn into_differs(self) -> Result<Differs, Self> {
+        match self {
+            Self::Differs(differs) => Ok(differs),
+            unread @ Self::Unread(_) => Err(unread),
+        }
+    }
+
     /// The same outcome and readings with its words passed through `f`.
     pub fn reworded(self, f: impl FnOnce(String) -> String) -> Self {
         match self {
@@ -243,6 +251,12 @@ impl Unverified {
                 Self::Differs(differs)
             }
         }
+    }
+}
+
+impl From<Differs> for Unverified {
+    fn from(differs: Differs) -> Self {
+        Self::Differs(differs)
     }
 }
 
