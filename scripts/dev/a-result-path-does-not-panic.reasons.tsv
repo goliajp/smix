@@ -323,6 +323,8 @@ crates/smix-sdk/src/issued_ledger.rs	IssuedLedger::clear	expect	let mut q = self
 crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let b = data[idx] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
 crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let g = data[idx + 1] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
 crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let r = data[idx + 2] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
+crates/smix-sdk/src/read_note.rs	LastRead::put	expect	*self.0.lock().expect("read note mutex poisoned") = note;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-sdk/src/read_note.rs	App::last_read	expect	.expect("read note mutex poisoned")	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-sdk/src/screenshot_compare.rs	RgbImage::at	index	self.px[y * self.w + x]	RgbImage is built only with px.len() == w * h, and callers pass x < w, y < h
 crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	let px = buf[..info.buffer_size()]	buf was sized by the png decoder's output_buffer_size, at least info.buffer_size()
 crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	1 | 2 => [c[0], c[0], c[0]],	chunks_exact(channels) yields chunks of channels elements, 1 or 2 in this arm
