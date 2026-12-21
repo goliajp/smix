@@ -128,3 +128,35 @@ async fn a_clear_that_lost_its_field_before_a_secret_quotes_no_part_of_it() {
         );
     }
 }
+
+/// A declared secret the field reads otherwise leaves no part of it in the
+/// value read either: the failure's `read` is the length the reading kept.
+#[tokio::test]
+async fn a_secret_read_otherwise_says_only_its_length() {
+    let [tree, tap] = email_on_screen();
+    let differs = serde_json::json!({"ok": false, "error": "text_did_not_land",
+        "readOutcome": "differs", "masked": false, "typedLength": 9, "beforeLength": 0,
+        "heldLength": 8, "heldText": "s3cretPI", "focusJudged": "in"});
+    let (port, _) = runner(
+        &[
+            tree,
+            tap,
+            ("/fill", Answer::new("200 OK", differs.to_string())),
+        ],
+        Answer::new("404 Not Found", ""),
+    );
+    let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    client.set_session_id("test-session");
+    let app = App::new(SimctlDriver::new(client), smix_sdk::SimctlClient::new());
+    let secret = TypedAsk {
+        secret: true,
+        ..TypedAsk::default()
+    };
+    let e = app
+        .fill_with(&email(), "s3cretPIN", &secret, Duration::from_secs(1))
+        .await
+        .expect_err("the field read other text");
+    assert_eq!(e.read, Some(smix_sdk::ReadValue::chars(8)), "{}", e.message);
+    let said = format!("{e:?}\n{}", serde_json::to_string(&e).expect("json"));
+    assert!(!said.to_lowercase().contains("s3cr"), "{said}");
+}

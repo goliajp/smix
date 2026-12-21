@@ -17,7 +17,8 @@ impl ExpectationFailure {
     /// A reading this failure carries (`typed`) that holds the secret in
     /// any case, or a piece of it, loses its text and the message is built
     /// again from the lengths: an exact-case mask would leave `HUNTER2`
-    /// for `hunter2`.
+    /// for `hunter2`. The value read (`read`) is then that reading's, the
+    /// length in place of the text.
     ///
     /// The rest holds no typed text: an element's type and role are the
     /// platform's words, and a window is named by its app's package. A
@@ -42,6 +43,10 @@ impl ExpectationFailure {
             } else {
                 typed_without_secret(typed, secret)
             };
+            // `read` was taken from the reading before it lost its text
+            if self.read.is_some() {
+                self.read = typed.read_value();
+            }
             self.typed = Some(typed);
         }
         self.mask_sentences(|said| mask_declared_secret(said, secret));
@@ -227,6 +232,24 @@ mod tests {
                 e.message
             );
         }
+    }
+
+    #[test]
+    fn the_value_read_of_a_secret_is_its_length() {
+        let mut e = read_as(9, "s3cretPI");
+        e.read = e.typed.as_ref().and_then(TypedRead::read_value);
+        let e = e.without_secret("s3cretPIN");
+        assert_eq!(e.read, Some(smix_runner_wire::ReadValue::chars(8)));
+        let said = format!("{e:?}\n{}", serde_json::to_string(&e).unwrap());
+        assert!(!said.to_lowercase().contains("s3cr"), "{said}");
+        // the pair: a reading that holds no part of the secret keeps its text
+        let mut e = read_as(9, "other");
+        e.read = e.typed.as_ref().and_then(TypedRead::read_value);
+        let e = e.without_secret("s3cretPIN");
+        assert_eq!(
+            e.read,
+            Some(smix_runner_wire::ReadValue::of("other".into()))
+        );
     }
 
     #[test]
