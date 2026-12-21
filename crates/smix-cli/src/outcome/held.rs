@@ -6,6 +6,7 @@ use smix_simctl::registry::DeviceKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod a_result_is_built_for_every_variant;
+mod lifecycle_reads;
 
 /// Every kind of device, each as a device a result names. A kind added to
 /// the enum stops this compiling until it is matched here.
