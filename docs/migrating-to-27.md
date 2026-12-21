@@ -1367,14 +1367,25 @@ In 26 the flow step `setOrientation` on an iPhone or iPad that does not
 fold set the device's orientation, waited 0.2 s and passed without reading
 anything. In 27 the runner reads the orientation back for up to 3 s, and
 a step whose device reported another orientation fails with
-`DRIVER_ERROR` (exit 1) and cause `device`, the message naming the
-orientation reported. `smix sim orientation` answers the same turn with
+`ASSERTION_FAILED` (exit 1) and cause `device`, the message naming the
+orientation reported. In Rust, `App::set_orientation` returns that
+failure with `read` holding the orientation reported, and
+`App::last_read` says what the turn read. `smix sim orientation` answers the same turn with
 exit 0 and `verified: false`, the orientation reported in
 `after.orientation` (a result that passes prints no cause). The
 read is of the device's orientation, the value the runner has just set,
 not of the app's layout: a flow against an app that only lays out
 portrait passes as before. A flow that needs the app to have turned
 asserts on something the turned layout shows.
+
+Some turns that failed in 26 now pass, because nothing that can be judged
+was read: a foldable simulator whose facing was still changing when the
+wait ended, or whose screens could not be read after the turn, and an
+Android turn whose display rotation the runner did not read. An iPhone or
+iPad runner answer that holds a single reading of another orientation
+passes the same way, since one reading cannot tell a turn still under way
+from one that did not happen. In Rust, `App::last_read` gives each of these
+as `ReadOutcome::Unread`, the reason in `why`.
 
 The iOS runner's `/set-orientation` answer gains `orientation` and
 `read`; a host reads `read` as optional. In Rust,
