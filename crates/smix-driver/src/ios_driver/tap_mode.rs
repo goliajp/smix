@@ -22,30 +22,34 @@ impl IosDriver {
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         require_runner_resolvable_selector(selector, "/tap")?;
-        let start = Instant::now();
         // the runner answers 404 not_found until the target is on screen, so
-        // this loop is the tap's look for its target
-        let timeout = look_for;
-
+        // this loop is the tap's look for its target; each call is told what
+        // is left of the bound and looks that long by the same rule
+        let budget = poll::Budget::new(look_for);
         loop {
-            match self.runner.tap(selector, mode, include).await {
+            let look = budget.look();
+            let e = match self
+                .runner
+                .tap_within(selector, mode, include, budget.left())
+                .await
+            {
                 Ok(_result) => return Ok(()),
-                Err(e) => {
-                    // a 4xx refuses the request's shape and a runner without
-                    // the route has none: neither answers otherwise next time
-                    let permanent = crate::absent_route::route(&e).is_some()
-                        || matches!(
-                            &e,
-                            RunnerTransportError::NonSuccessStatus { status, .. }
-                                if (400..500).contains(status) && *status != 404
-                        );
-                    if permanent || start.elapsed() > timeout {
-                        return Err(self.failed(e).await);
-                    }
-                    sleep(poll::pause_after(start.elapsed())).await;
-                    continue;
-                }
+                Err(e) => e,
+            };
+            // a 4xx refuses the request's shape, a runner without the route
+            // has none, and a bound too long for the runner was never sent:
+            // none answers otherwise next time
+            let permanent = crate::absent_route::route(&e).is_some()
+                || matches!(&e, RunnerTransportError::OutlastsTheRunner { .. })
+                || matches!(
+                    &e,
+                    RunnerTransportError::NonSuccessStatus { status, .. }
+                        if (400..500).contains(status) && *status != 404
+                );
+            if permanent || budget.spent_by(look) {
+                return Err(self.failed(e).await);
             }
+            sleep(budget.pause_within()).await;
         }
     }
 }

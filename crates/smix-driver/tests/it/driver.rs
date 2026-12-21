@@ -929,7 +929,9 @@ async fn android_sends_the_target_package_to_the_runner() {
 
     let mut driver = AndroidDriver::new(HttpRunnerClient::new(port));
     driver.set_target_bundle_id("jp.golia.app");
-    let _ = driver.tap_by_id("submit").await;
+    let _ = driver
+        .tap_by_id("submit", smix_driver::TargetLook::usual())
+        .await;
 
     let request = recorder.join().expect("recorder");
     let header = request

@@ -63,6 +63,19 @@ impl Budget {
         self.limit
     }
 
+    /// What is left of the budget now; zero once it is spent.
+    #[must_use]
+    pub fn left(&self) -> Duration {
+        self.limit.saturating_sub(self.elapsed())
+    }
+
+    /// How long to wait before the next look, cut to what is left, so the
+    /// next look begins no later than the budget's end.
+    #[must_use]
+    pub fn pause_within(&self) -> Duration {
+        self.pause().min(self.left())
+    }
+
     /// How long to wait before the next look; see [`pause_after`].
     #[must_use]
     pub fn pause(&self) -> Duration {

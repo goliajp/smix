@@ -125,7 +125,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_modal_dismiss_id(id)
         {
-            return match self.app.tap_xcui(id).await {
+            return match self.app.tap_xcui(id, look_for).await {
                 Ok(()) => Ok(RunStepReport::Ok),
                 Err(e) if optional && e.code == FailureCode::ElementNotFound => {
                     Ok(RunStepReport::skipped(format!(
@@ -148,7 +148,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_navigation_or_tab_id(id)
         {
-            return match self.app.tap_xcui(id).await {
+            return match self.app.tap_xcui(id, look_for).await {
                 Ok(()) => Ok(RunStepReport::Ok),
                 Err(e) if optional && e.code == FailureCode::ElementNotFound => {
                     Ok(RunStepReport::skipped(format!(

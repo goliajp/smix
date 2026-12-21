@@ -21,7 +21,11 @@ impl AppLike for MockApp {
         self.record(MockCall::Tap(selector.clone()));
         Ok(())
     }
-    async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure> {
+    async fn tap_xcui(
+        &self,
+        id: &str,
+        _look_for: std::time::Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::TapXcui(id.to_string()));
         Ok(())
     }

@@ -31,6 +31,21 @@ pub(crate) struct SilentMockApp {
     pub(crate) read_after: Option<u32>,
     /// The looks that read a screen without the app so far.
     pub(crate) unread_looks: Mutex<u32>,
+    /// What `tree` answers when set, ahead of `tree_unread`.
+    pub(crate) screen: Option<smix_sdk::A11yNode>,
+    /// Ids a tap by id does not find.
+    pub(crate) by_id_absent: Vec<String>,
+    /// Every tap by selector and by id, in order.
+    pub(crate) taps: Mutex<Vec<Tapped>>,
+}
+
+/// One tap asked for: `by_id` is a tap by id, else by selector.
+#[derive(Debug, Clone)]
+pub(crate) struct Tapped {
+    pub(crate) by_id: bool,
+    pub(crate) target: String,
+    pub(crate) look_for: Duration,
+    pub(crate) at: tokio::time::Instant,
 }
 
 /// The status bar alone: a tree read right after a launch on Android.
@@ -48,6 +63,15 @@ impl SilentMockApp {
         self.calls.lock().unwrap().push(format!("{verb} {said}"));
         seen
     }
+
+    fn tapped(&self, by_id: bool, target: String, look_for: Duration) {
+        self.taps.lock().unwrap().push(Tapped {
+            by_id,
+            target,
+            look_for,
+            at: tokio::time::Instant::now(),
+        });
+    }
 }
 
 #[async_trait]
@@ -61,10 +85,21 @@ impl AppLike for SilentMockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(1.0)
     }
-    async fn tap(&self, _: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
+    async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
+        self.tapped(false, smix_sdk::describe_selector(selector), look_for);
         Ok(())
     }
-    async fn tap_xcui(&self, _: &str) -> Result<(), ExpectationFailure> {
+    async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        self.tapped(true, id.to_string(), look_for);
+        if self.by_id_absent.iter().any(|a| a == id) {
+            return Err(ExpectationFailure::new(smix_sdk::FailureInit {
+                code: Some(smix_sdk::FailureCode::ElementNotFound),
+                message: format!("tap_by_id: element not found — id=\"{id}\""),
+                ..smix_sdk::FailureInit::caused_by(
+                    smix_sdk::FailureCode::ElementNotFound.usual_cause(),
+                )
+            }));
+        }
         Ok(())
     }
     async fn tap_with_mode(
@@ -215,6 +250,9 @@ impl AppLike for SilentMockApp {
         })
     }
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        if let Some(screen) = &self.screen {
+            return Ok(screen.clone());
+        }
         if self.tree_unread {
             return Ok(status_bar_only());
         }

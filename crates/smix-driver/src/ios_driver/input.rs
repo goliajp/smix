@@ -52,11 +52,14 @@ impl IosDriver {
     /// `.confirmationDialog` / `.fullScreenCover` dismiss buttons need
     /// this path because the default host-HID-at-coord injects an
     /// IOKit-level touch that doesn't fire the modal's SwiftUI binding
-    /// closure. Returns `ElementNotFound` when the runner reports
+    /// closure. The runner looks for the element for `look_for`, zero
+    /// being one look. Returns `ElementNotFound` when the runner reports
     /// `ok=false`.
-    pub async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        let ok = self.told(self.runner.tap_by_id(id).await).await?;
-        if !ok {
+    pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        let answer = self
+            .told(self.runner.tap_by_id_within(id, look_for).await)
+            .await?;
+        if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("tap_by_id: element not found — id=\"{id}\""),

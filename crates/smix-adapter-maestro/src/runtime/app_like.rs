@@ -26,8 +26,9 @@ pub trait AppLike: Send + Sync {
     /// XCUIElement-anchored coord.tap). `Step::TapOn` calls this when
     /// the selector is `Selector::Id` and the id matches the SwiftUI
     /// modal dismiss whitelist (see `is_swiftui_modal_dismiss_id`),
-    /// keeping capability parity with the SDK self-path.
-    async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure>;
+    /// keeping capability parity with the SDK self-path. The runner looks
+    /// for the element for `look_for`, zero being one look.
+    async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure>;
     /// Tap with an explicit [`smix_sdk::TapMode`]. Mirrors
     /// [`App::tap_with_mode`]. Used by `tapOn: { dispatch: daemonProxy }`
     /// (XCTRunnerDaemonSession synthesize for stubborn RN Pressables).

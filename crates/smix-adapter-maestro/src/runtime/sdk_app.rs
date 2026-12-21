@@ -19,8 +19,8 @@ impl AppLike for App {
         // field threaded through on the way past.
         App::tap(self, selector, look_for).await.map(|_| ())
     }
-    async fn tap_xcui(&self, id: &str) -> Done {
-        App::tap_xcui(self, id).await
+    async fn tap_xcui(&self, id: &str, look_for: Duration) -> Done {
+        App::tap_xcui(self, id, look_for).await
     }
     async fn find_by_text_ocr(
         &self,

@@ -201,13 +201,16 @@ impl Driver for AndroidDriver {
         self.tap_at_point(nx, ny).await
     }
 
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        // POST /tap-by-id with {id}. Kotlin side finds
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        // POST /tap-by-id with {id, lookBoundMs}. Kotlin side finds
         // UiObject2 via By.res(short or fully-qualified) and clicks.
-        let ok = self
-            .told("tap_by_id", self.runner.tap_by_id(id).await)
+        let answer = self
+            .told(
+                "tap_by_id",
+                self.runner.tap_by_id_within(id, look_for).await,
+            )
             .await?;
-        if !ok {
+        if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),

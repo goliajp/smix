@@ -10,6 +10,7 @@ mod a_report_a_test_framework_can_read;
 mod a_screen_not_read_answers_no_absence;
 mod a_setting_says_whether_it_was_read_back;
 mod a_stop_not_read_back_passes_and_says_so;
+mod a_tap_by_id_looks_as_long_as_its_step_says;
 mod a_television_refuses_a_swipe;
 mod a_typed_secret_stays_masked;
 mod a_verb_refuses_a_form_it_cannot_read;

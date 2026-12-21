@@ -208,8 +208,8 @@ impl Driver for IosDriver {
         IosDriver::tap_at_norm_coord(self, nx, ny).await
     }
 
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_by_id(self, id).await
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        IosDriver::tap_by_id(self, id, look_for).await
     }
 
     async fn double_tap(

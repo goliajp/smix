@@ -65,6 +65,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         // an element that is not there.
                         let budget =
                             smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
+                        // cut to what is left, so the last attempt begins
+                        // no later than the bound's end
+                        let pause = || std::time::Duration::from_millis(100).min(budget.left());
                         let tapped = loop {
                             let look = budget.look();
                             // Not while something covers it: a sheet still
@@ -74,15 +77,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             if !self.ready_to_touch(desugared.as_ref()).await
                                 && !budget.spent_by(look)
                             {
-                                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                                tokio::time::sleep(pause()).await;
                                 continue;
                             }
-                            match self.app.tap_xcui(id).await {
+                            // the runner looks for what is left of the bound
+                            match self.app.tap_xcui(id, budget.left()).await {
                                 Err(e)
                                     if e.code == FailureCode::ElementNotFound
                                         && !budget.spent_by(look) =>
                                 {
-                                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                                    tokio::time::sleep(pause()).await;
                                 }
                                 other => break other,
                             }

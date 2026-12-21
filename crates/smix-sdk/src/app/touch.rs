@@ -194,10 +194,12 @@ impl App {
     ///
     /// Use `tap(&selector)` for everything else — the default path is faster
     /// and works on non-modal SwiftUI / UIKit hierarchies.
-    pub async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure> {
+    ///
+    /// The runner looks for the element for `look_for`, zero being one look.
+    pub async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("tap_xcui id={id}")));
-        self.driving()?.tap_by_id(id).await
+        self.driving()?.tap_by_id(id, look_for).await
     }
 
     /// Apple Vision OCR find. Returns the matching text observation's

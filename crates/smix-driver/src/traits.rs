@@ -262,9 +262,9 @@ pub trait Driver: Send + Sync {
         Err(unsupported::long_press())
     }
 
-    /// Tap by accessibility identifier via the swift `/tap-by-id`
-    /// route (IOHID synthesize at element-frame center).
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure>;
+    /// Tap by accessibility identifier via the `/tap-by-id` route, the
+    /// runner looking for the element for `look_for`; zero is one look.
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure>;
 
     /// Double-tap a selector, looked for for `look_for`; zero is one look.
     async fn double_tap(
