@@ -487,8 +487,6 @@ mod tests {
         assert_eq!(args, ["override", "--time", "9:41"]);
     }
 
-    // `--child-env KEY=VAL` repeatable flag on `sim launch` composes
-    // `SIMCTL_CHILD_*` envp at dispatch time.
     #[test]
     fn sim_launch_takes_the_app_expected_in_front() {
         let cli = parsed::cli([
@@ -513,6 +511,8 @@ mod tests {
         assert_eq!(front.as_deref(), Some("com.apple.Preferences"));
     }
 
+    // `--child-env KEY=VAL` repeatable flag on `sim launch` composes
+    // `SIMCTL_CHILD_*` envp at dispatch time.
     #[test]
     fn sim_launch_parses_repeated_child_env_flags() {
         let cli = parsed::cli([
