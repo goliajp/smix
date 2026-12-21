@@ -35,6 +35,10 @@ pub struct LaunchAppArgs {
     /// and return as soon as the app reaches foreground.
     #[serde(default)]
     pub wait_for_interactive_ms: Option<u64>,
+    /// `front: <appId>`: the app expected in front after the launch, when
+    /// the launched one hands over to it. `None` expects the launched app.
+    #[serde(default)]
+    pub front: Option<String>,
 }
 
 /// Arguments for [`Step::ClearAppData`].

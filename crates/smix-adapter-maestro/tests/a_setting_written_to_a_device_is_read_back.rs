@@ -2,9 +2,11 @@
 //! entry of the run's JSON, whether it read back as asked.
 //!
 //! The device is a script standing in for `adb`, holding one font scale. A
-//! setting that reads back as another value, or cannot be read after it was
-//! set, leaves the step passing with `verified: false` and the reason; the
-//! run still puts the value from before back when it ends.
+//! setting that reads back as another value fails the step with the device's
+//! cause, and its entry keeps the row with the value read; one that cannot be
+//! read after it was set leaves the step passing with `verified: false` and
+//! the reason. Either way the run puts the value from before back when it
+//! ends.
 //!
 //! Its own test binary: it sets `SMIX_MACHINE_DIR`, where the values from
 //! before are kept, which other tests in a shared binary would read.
@@ -66,8 +68,15 @@ fn device(
 }
 
 /// Run a flow that sets the text size to extra large (font scale 1.15) on
-/// `serial`; the one `readBack` entry of its step.
-async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> serde_json::Value {
+/// `serial`; how the run ended, and its one step's entry.
+async fn run_extra_large(
+    serial: &str,
+    on_set: &str,
+    on_get: &str,
+) -> (
+    Result<smix_adapter_maestro::RunReport, smix_adapter_maestro::RunError>,
+    serde_json::Value,
+) {
     let _machine = isolated_ledger();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("flow.yaml");
@@ -81,9 +90,7 @@ async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> s
     let mut adapter = Adapter::new(&app, dir.path().to_path_buf())
         .with_device_id(serial)
         .with_settings_adb(device(dir.path(), on_set, on_get));
-    if let Err(e) = adapter.run(&flow).await {
-        panic!("the setting was set and the run failed instead of answering verified: {e}");
-    }
+    let ran = adapter.run(&flow).await;
     assert_eq!(
         std::fs::read_to_string(dir.path().join("value")).expect("the scale after"),
         "1.0\n",
@@ -91,7 +98,16 @@ async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> s
     );
     let steps = adapter.step_timings();
     assert_eq!(steps.len(), 1);
-    let step = steps[0].to_json();
+    (ran, steps[0].to_json())
+}
+
+/// The one `readBack` entry of the step of [`run_extra_large`], which
+/// passed.
+async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> serde_json::Value {
+    let (ran, step) = run_extra_large(serial, on_set, on_get).await;
+    if let Err(e) = ran {
+        panic!("the setting was set and the run failed instead of answering verified: {e}");
+    }
     assert_eq!(step["verdict"], "ok", "{step}");
     let Some(read) = step["readBack"].as_array() else {
         panic!("the setEnvironment step's entry has no readBack: {step}");
@@ -109,17 +125,41 @@ async fn a_setting_the_device_took_is_verified() {
 }
 
 #[tokio::test]
-async fn a_setting_the_device_did_not_take_passes_and_says_what_was_read() {
-    let entry = read_back_of_extra_large("emulator-6556", "true", "cat value").await;
+async fn a_setting_the_device_did_not_take_fails_and_says_what_was_read() {
+    let (ran, step) = run_extra_large("emulator-6556", "true", "cat value").await;
+    let Err(smix_adapter_maestro::RunError::Sdk(failure)) = ran else {
+        panic!("1.15 was asked for, 1.0 read back, and the run did not fail: {ran:?}");
+    };
     assert_eq!(
-        entry["verified"], false,
-        "1.15 was asked for, 1.0 read back, and the step said verified: {entry}"
+        failure.cause,
+        smix_sdk::Cause::Device,
+        "{}",
+        failure.message
     );
-    let why = entry["why"]
-        .as_str()
-        .expect("an unverified setting says why");
+    assert_eq!(failure.code, smix_sdk::FailureCode::AssertionFailed);
+    assert_eq!(
+        failure.read,
+        Some(smix_runner_wire::ReadValue::word("1.0")),
+        "{}",
+        failure.message
+    );
+    assert_eq!(step["verdict"], "failed", "{step}");
+    assert_eq!(step["cause"], "device", "{step}");
+    assert_eq!(step["readOutcome"], "differs", "{step}");
+    assert_eq!(step["read"], "1.0", "{step}");
+    let rows = step["readBack"]
+        .as_array()
+        .expect("the failed step keeps its row");
+    assert_eq!(rows.len(), 1, "{step}");
+    let row = &rows[0];
+    assert_eq!(row["setting"], "textSize", "{row}");
+    assert_eq!(row["verified"], false, "{row}");
+    assert_eq!(row["readOutcome"], "differs", "{row}");
+    assert_eq!(row["read"], "1.0", "{row}");
+    let why = row["why"].as_str().expect("an unverified setting says why");
     assert!(why.contains("\"1.15\""), "what was asked for: {why}");
     assert!(why.contains("reads back \"1.0\""), "what was read: {why}");
+    assert_eq!(step["why"], row["why"], "{step}");
 }
 
 #[tokio::test]

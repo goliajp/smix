@@ -288,8 +288,16 @@ impl AppLike for MockApp {
         self.record(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, _bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
-        Ok(None)
+    async fn stop_and_read(
+        &self,
+        _bundle_id: &str,
+    ) -> Result<smix_sdk::lifecycle_read::StopRead, ExpectationFailure> {
+        Ok(smix_sdk::lifecycle_read::StopRead {
+            verdict: Ok(()),
+            read_through: "the mock",
+            took: Duration::ZERO,
+            read_once: true,
+        })
     }
     async fn launch_fresh(
         &self,
@@ -325,15 +333,22 @@ impl AppLike for MockApp {
     ) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
-    async fn foreground(&self, _bundle_id: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        _front: Option<&str>,
+    ) -> Result<smix_sdk::lifecycle_read::LaunchRead, ExpectationFailure> {
+        Ok(super::mock::in_front(bundle_id))
     }
-    async fn launch_app_with_options(
+    async fn launch_and_read(
         &self,
         opts: &smix_sdk::LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
+    ) -> Result<smix_sdk::lifecycle_read::Launched, ExpectationFailure> {
         self.record(MockCall::Launch(format!("{opts:?}")));
-        Ok(vec![])
+        Ok(smix_sdk::lifecycle_read::Launched {
+            warnings: vec![],
+            read: super::mock::in_front(&opts.bundle_id),
+        })
     }
     async fn pinch(&self, _pinch: &smix_input::Pinch) -> Result<(), ExpectationFailure> {
         Ok(())

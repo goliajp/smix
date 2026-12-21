@@ -164,6 +164,7 @@ pub static VERB_KEYS: &[VerbKeys] = &[
             "arguments",
             "permissions",
             "waitForInteractiveMs",
+            "front",
         ],
     ),
     only("stopApp", BARE | SCALAR, &["appId"]),

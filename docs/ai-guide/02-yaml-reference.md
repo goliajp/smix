@@ -1377,7 +1377,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `hoverOn` | scalar, selector | — |
 | `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` |
 | `killApp` | nothing, scalar, mapping | `appId` |
-| `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` |
+| `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
 | `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
 | `mouseDrag` | mapping | `from` `to` `by` |
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |

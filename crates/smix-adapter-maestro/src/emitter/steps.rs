@@ -216,6 +216,7 @@ pub(super) fn emit_app_step(step: &Step) -> Result<Value, EmitError> {
             arguments,
             stop_app,
             wait_for_interactive_ms,
+            front,
         }) => {
             let mut inner = Mapping::new();
             inner.insert(Value::String("appId".into()), Value::String(app_id.clone()));
@@ -249,6 +250,9 @@ pub(super) fn emit_app_step(step: &Step) -> Result<Value, EmitError> {
                     Value::String("waitForInteractiveMs".into()),
                     Value::Number(Number::from(*ms)),
                 );
+            }
+            if let Some(front) = front {
+                inner.insert(Value::String("front".into()), Value::String(front.clone()));
             }
             Ok(single("launchApp", Value::Mapping(inner)))
         }

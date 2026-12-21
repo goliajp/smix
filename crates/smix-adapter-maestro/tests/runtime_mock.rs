@@ -90,9 +90,9 @@ enum MockCall {
     HideKeyboard,
     /// `App::screenshot`.
     Screenshot,
-    /// `App::foreground(bundle)`.
+    /// `App::foreground_and_read(bundle, front)`.
     Foreground(String),
-    /// `App::launch_app_with_options(opts)`.
+    /// `App::launch_and_read(opts)`.
     LaunchAppWithOptions(smix_sdk::LaunchAppOptions),
     /// `App::set_clipboard(text)`.
     SetClipboard(String),
@@ -472,6 +472,19 @@ impl MockApp {
 
     fn calls(&self) -> Vec<MockCall> {
         self.calls.lock().unwrap().clone()
+    }
+}
+
+/// A launch read back with `app` in front.
+fn in_front(app: &str) -> smix_sdk::lifecycle_read::LaunchRead {
+    smix_sdk::lifecycle_read::LaunchRead {
+        verdict: Ok(()),
+        running: Some(app.to_string()),
+        front: Some(app.to_string()),
+        read_through: vec!["the mock"],
+        over: None,
+        took: Duration::ZERO,
+        read_once: false,
     }
 }
 
@@ -868,12 +881,20 @@ impl AppLike for MockApp {
             .push(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
+    async fn stop_and_read(
+        &self,
+        bundle_id: &str,
+    ) -> Result<smix_sdk::lifecycle_read::StopRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::Terminate(bundle_id.to_string()));
-        Ok(None)
+        Ok(smix_sdk::lifecycle_read::StopRead {
+            verdict: Ok(()),
+            read_through: "the mock",
+            took: Duration::ZERO,
+            read_once: true,
+        })
     }
     async fn launch_fresh(
         &self,
@@ -927,22 +948,29 @@ impl AppLike for MockApp {
     ) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
-    async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        _front: Option<&str>,
+    ) -> Result<smix_sdk::lifecycle_read::LaunchRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::Foreground(bundle_id.to_string()));
-        Ok(())
+        Ok(in_front(bundle_id))
     }
-    async fn launch_app_with_options(
+    async fn launch_and_read(
         &self,
         opts: &smix_sdk::LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
+    ) -> Result<smix_sdk::lifecycle_read::Launched, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::LaunchAppWithOptions(opts.clone()));
-        Ok(Vec::new())
+        Ok(smix_sdk::lifecycle_read::Launched {
+            warnings: Vec::new(),
+            read: in_front(&opts.bundle_id),
+        })
     }
     async fn set_window_size(
         &self,
@@ -1958,7 +1986,7 @@ async fn mock_run_kill_app() {
     let app = MockApp::new();
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("killApp dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::Terminate("com.target.app".to_string())]
@@ -2014,7 +2042,7 @@ async fn mock_run_clear_keychain_after_launch() {
         .await
         .expect("clearKeychain after launch");
     assert_eq!(report.steps.len(), 2);
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert!(matches!(report.steps[1], RunStepReport::Ok));
     let calls = app.calls();
     assert_eq!(calls.len(), 2, "two LaunchFresh calls, got {calls:?}");
@@ -2151,7 +2179,7 @@ async fn mock_run_launch_app_stop_app_true_default_uses_options() {
         .run(&flow)
         .await
         .expect("launchApp default dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     let calls = app.calls();
     assert_eq!(calls.len(), 1);
     match &calls[0] {
@@ -2180,7 +2208,7 @@ async fn mock_run_launch_app_stop_app_false_uses_foreground() {
         .run(&flow)
         .await
         .expect("launchApp stopApp=false dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::Foreground("com.target.app".to_string())]
@@ -2204,7 +2232,7 @@ async fn mock_run_launch_app_with_arguments() {
         .run(&flow)
         .await
         .expect("launchApp arguments dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             assert_eq!(opts.arguments, vec!["-debug".to_string(), "1".to_string()]);
@@ -2234,7 +2262,7 @@ async fn mock_run_launch_app_with_arguments_mapping_form() {
         .run(&flow)
         .await
         .expect("launchApp arguments mapping-form dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             // Mapping iteration order is yaml insertion order (serde_yaml
@@ -2291,7 +2319,7 @@ async fn mock_run_launch_app_with_permissions() {
         .run(&flow)
         .await
         .expect("launchApp permissions dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             assert_eq!(opts.permissions.len(), 3);
@@ -3325,6 +3353,7 @@ async fn run_flow_conditional_when_false_swallows_find_error() {
         RunStepReport::Skipped { .. }
         | RunStepReport::Ok
         | RunStepReport::Typed(_)
+        | RunStepReport::Read(_)
         | RunStepReport::Set(_) => (),
     }
 }

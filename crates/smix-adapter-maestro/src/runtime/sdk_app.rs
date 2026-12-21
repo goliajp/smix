@@ -107,8 +107,11 @@ impl AppLike for App {
     async fn launch(&self, bundle_id: &str) -> Done {
         App::launch(self, bundle_id).await
     }
-    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
-        App::terminate(self, bundle_id).await
+    async fn stop_and_read(
+        &self,
+        bundle_id: &str,
+    ) -> Result<smix_sdk::lifecycle_read::StopRead, ExpectationFailure> {
+        App::stop_and_read(self, bundle_id).await
     }
     async fn launch_fresh(
         &self,
@@ -147,14 +150,18 @@ impl AppLike for App {
     ) -> Result<bool, ExpectationFailure> {
         App::system_popup_action(self, popup_id, button_id).await
     }
-    async fn foreground(&self, bundle_id: &str) -> Done {
-        App::foreground(self, bundle_id).await
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        front: Option<&str>,
+    ) -> Result<smix_sdk::lifecycle_read::LaunchRead, ExpectationFailure> {
+        App::foreground_and_read(self, bundle_id, front).await
     }
-    async fn launch_app_with_options(
+    async fn launch_and_read(
         &self,
         opts: &LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
-        App::launch_app_with_options(self, opts).await
+    ) -> Result<smix_sdk::lifecycle_read::Launched, ExpectationFailure> {
+        App::launch_and_read(self, opts).await
     }
     async fn swipe_at_coord(&self, from: (f64, f64), to: (f64, f64)) -> Done {
         super::refused::swipe(App::swipe_at_coord(self, from, to).await, from, to)

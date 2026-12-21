@@ -5,6 +5,8 @@
 use async_trait::async_trait;
 use smix_adapter_maestro::AppLike;
 use smix_driver::absence::{Gone, Look};
+use smix_driver::looked::Unverified;
+use smix_sdk::lifecycle_read::{LaunchRead, Launched, StopRead};
 use smix_sdk::{ExpectationFailure, KeyName, Selector, SwipeDirection};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -25,8 +27,14 @@ pub(crate) struct SilentMockApp {
     pub(crate) asserts_fail: bool,
     /// The waits and looks asked for, in order.
     pub(crate) calls: Mutex<Vec<String>>,
-    /// What `terminate` says when the stop was not read back.
-    pub(crate) stop_not_read: Option<String>,
+    /// What a launch, or a bringing to the front, reads back other than
+    /// the app in front; in front by default.
+    pub(crate) launch_read: Option<Unverified>,
+    /// What a stop reads back other than the app ended; ended by default.
+    pub(crate) stop_read: Option<Unverified>,
+    /// The launches, bringings to the front, stops and fresh launches
+    /// asked for, in order, each with the app it was for.
+    pub(crate) lifecycle: Mutex<Vec<String>>,
     /// Looked for, by `describe_selector`, on a screen without the app.
     pub(crate) unread: Vec<String>,
     /// `tree` answers the status bar alone; it fails by default.
@@ -59,6 +67,18 @@ fn status_bar_only() -> smix_sdk::A11yNode {
 }
 
 impl SilentMockApp {
+    fn read_of_launch(&self, front: &str) -> LaunchRead {
+        LaunchRead {
+            read_once: self.launch_read.is_none(),
+            verdict: self.launch_read.clone().map_or(Ok(()), Err),
+            running: Some(front.to_string()),
+            front: Some(front.to_string()),
+            read_through: vec!["the stand-in"],
+            over: None,
+            took: Duration::ZERO,
+        }
+    }
+
     fn shows(&self, verb: &str, selector: &Selector) -> bool {
         let said = smix_sdk::describe_selector(selector);
         let seen = self.on_screen.contains(&said);
@@ -271,17 +291,26 @@ impl AppLike for SilentMockApp {
     async fn launch(&self, _: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn terminate(&self, _: &str) -> Result<Option<String>, ExpectationFailure> {
-        Ok(self.stop_not_read.clone())
+    async fn stop_and_read(&self, app: &str) -> Result<StopRead, ExpectationFailure> {
+        self.lifecycle.lock().unwrap().push(format!("stop {app}"));
+        Ok(StopRead {
+            read_once: self.stop_read.is_none(),
+            verdict: self.stop_read.clone().map_or(Ok(()), Err),
+            read_through: "the stand-in",
+            took: Duration::ZERO,
+        })
     }
     async fn launch_fresh(
         &self,
-        _: &str,
-        _: bool,
-        _: bool,
+        app: &str,
+        clear_state: bool,
+        clear_keychain: bool,
         _: Option<&str>,
         _: &[String],
     ) -> Result<Vec<String>, ExpectationFailure> {
+        self.lifecycle.lock().unwrap().push(format!(
+            "launch fresh {app} state {clear_state} keychain {clear_keychain}"
+        ));
         Ok(Vec::new())
     }
     async fn open_url(&self, _: &str) -> Result<(), ExpectationFailure> {
@@ -300,14 +329,31 @@ impl AppLike for SilentMockApp {
     ) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
-    async fn foreground(&self, _: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
-    }
-    async fn launch_app_with_options(
+    async fn foreground_and_read(
         &self,
-        _: &smix_sdk::LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
-        Ok(Vec::new())
+        app: &str,
+        front: Option<&str>,
+    ) -> Result<LaunchRead, ExpectationFailure> {
+        let front = front.unwrap_or(app);
+        self.lifecycle
+            .lock()
+            .unwrap()
+            .push(format!("foreground {app} front {front}"));
+        Ok(self.read_of_launch(front))
+    }
+    async fn launch_and_read(
+        &self,
+        opts: &smix_sdk::LaunchAppOptions,
+    ) -> Result<Launched, ExpectationFailure> {
+        let front = opts.front.as_deref().unwrap_or(&opts.bundle_id);
+        self.lifecycle.lock().unwrap().push(format!(
+            "launch {} front {front} state {} keychain {}",
+            opts.bundle_id, opts.clear_state, opts.clear_keychain
+        ));
+        Ok(Launched {
+            warnings: Vec::new(),
+            read: self.read_of_launch(front),
+        })
     }
     async fn pinch(&self, _: &smix_input::Pinch) -> Result<(), ExpectationFailure> {
         Ok(())

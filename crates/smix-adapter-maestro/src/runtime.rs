@@ -135,6 +135,7 @@ mod video;
 
 mod adapter;
 mod app_like;
+mod app_read;
 mod classes;
 mod diagnostic_secret;
 mod report;
@@ -207,6 +208,9 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     running_step: usize,
     /// The run failed once its steps had all passed, putting settings back.
     failed_after_the_steps: bool,
+    /// What the step running now read back, when a read-back failed it:
+    /// set where the failure is made, taken when the step's time is kept.
+    read_failed: Option<crate::timing::ReadFailed>,
     /// Last `-AppleLanguages` value seen in a `launchApp.arguments`
     /// step (e.g. "en" / "ja" / "es"). Used by [`Selector::LocalizedText`]
     /// desugar to pick the right per-locale text. Defaults to "en" when no

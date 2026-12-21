@@ -9,6 +9,10 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+// the flow tests' stand-in app names this crate as an outside crate does
+#[cfg(test)]
+extern crate self as smix_adapter_maestro;
+
 use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use std::path::PathBuf;
@@ -72,7 +76,7 @@ pub use parser::{
 };
 pub use runtime::{Adapter, AppLike, RunError, RunReport, RunStepReport, StepDebugRecord};
 pub use stays::{Condition, Shown, ShownBound, Span};
-pub use timing::{RunTiming, SettingReadBack, StepTiming};
+pub use timing::{RunTiming, SettingReadBack, StepRead, StepTiming};
 
 mod annotation;
 pub use annotation::*;

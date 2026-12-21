@@ -39,6 +39,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             step_index: 0,
             running_step: 0,
             failed_after_the_steps: false,
+            read_failed: None,
             last_locale: "en".to_string(),
             metro_tail: None,
             step_ms_cursors: vec![0],
@@ -106,16 +107,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> (Result<RunStepReport, RunError>, u64) {
         self.timing.push(Vec::new());
+        self.read_failed = None;
         let started = std::time::Instant::now();
         let (result, phases) = smix_driver::phases::record(self.run_step(step, warnings)).await;
         let result = match result {
             Err(RunError::Sdk(e)) => Err(RunError::Sdk(self.without_secrets(e))),
             other => other,
         };
+        let failed = self.read_failed.take().filter(|_| result.is_err());
         let wall_ms = started.elapsed().as_millis() as u64;
         let steps = self.timing.pop().expect("pushed above");
         let summary = crate::entry::summarize_step(step);
-        let timing = crate::StepTiming::of(index, summary, &result, wall_ms, phases, steps);
+        let timing = crate::StepTiming::of(index, summary, &result, failed, wall_ms, phases, steps);
         self.timing
             .last_mut()
             .expect("the flow's own level is never popped")

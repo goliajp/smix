@@ -99,7 +99,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     (
         "launchApp",
         &[
-            "{ appId: com.o, clearState: true, clearKeychain: true, stopApp: false, arguments: { a: b }, permissions: { camera: allow }, waitForInteractiveMs: 900 }",
+            "{ appId: com.o, clearState: true, clearKeychain: true, stopApp: false, arguments: { a: b }, permissions: { camera: allow }, waitForInteractiveMs: 900, front: com.f }",
         ],
     ),
     ("stopApp", &["{ appId: com.o }"]),

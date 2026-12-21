@@ -97,7 +97,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         .await
                 }
                 Err(e) => {
-                    self.write_step_debug(idx, &step_summary, StepOutcome::Failed(e), wall_ms)
+                    let read = self.timing.last().and_then(|steps| steps.last());
+                    let failed =
+                        StepOutcome::Failed(e, read.and_then(crate::StepTiming::read_failed));
+                    self.write_step_debug(idx, &step_summary, failed, wall_ms)
                         .await
                 }
             };
@@ -174,7 +177,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 rep.write_into(&mut record);
                 rep.verdict().to_string()
             }
-            StepOutcome::Failed(err) => {
+            StepOutcome::Failed(err, read) => {
                 let kind = failure_kind(err);
                 let message = err.to_string();
                 failure_kind_rec = Some(kind.clone());
@@ -187,6 +190,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     && let Some(read) = &f.typed
                 {
                     crate::timing::write_typing_read(&mut fail["typed"], read, true);
+                }
+                if let (RunError::Sdk(f), Some(read)) = (err, read) {
+                    fail["code"] = serde_json::json!(f.code.as_str());
+                    fail["cause"] = serde_json::json!(f.cause.as_str());
+                    read.write_into(&mut fail);
                 }
                 let png_path = base.with_extension("fail.png");
                 match self.app.screenshot().await {

@@ -264,6 +264,10 @@ pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
 mod typing_tests;
 
 #[cfg(test)]
+#[path = "entry/tests/read_back.rs"]
+mod read_back_tests;
+
+#[cfg(test)]
 mod json_failure {
     use super::*;
     use smix_driver::chain::{Ended, FIELD, listed};

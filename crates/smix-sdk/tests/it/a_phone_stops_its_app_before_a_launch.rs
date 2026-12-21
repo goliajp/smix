@@ -59,6 +59,7 @@ fn options() -> LaunchAppOptions {
         app_path: None,
         environment: Vec::new(),
         launch_activity: None,
+        front: None,
     }
 }
 

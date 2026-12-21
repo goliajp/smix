@@ -46,7 +46,8 @@ impl App {
         let udid = self.require_udid()?.to_owned();
         let (warnings, drew) = self.launch_unread(&udid, opts).await?;
         let appearing = std::time::Instant::now();
-        let read = self.read_launch(&udid, &opts.bundle_id, drew).await;
+        let front = opts.front.as_deref();
+        let read = self.read_launch(&udid, &opts.bundle_id, front, drew).await;
         if self.device.platform() == smix_driver::Platform::Ios {
             smix_driver::phases::mark("appear", appearing);
         }
@@ -54,8 +55,8 @@ impl App {
     }
 
     /// Bring `bundle_id` to the front as [`Self::foreground`] does and read
-    /// whether it is there. The runner's start says nothing of a draw, so
-    /// none is taken as confirmed.
+    /// whether it, or `front` when given, is there. The runner's start says
+    /// nothing of a draw, so none is taken as confirmed.
     ///
     /// # Errors
     ///
@@ -63,10 +64,13 @@ impl App {
     pub async fn foreground_and_read(
         &self,
         bundle_id: &str,
+        front: Option<&str>,
     ) -> Result<LaunchRead, ExpectationFailure> {
         self.foreground(bundle_id).await?;
         let udid = self.require_udid()?.to_owned();
-        Ok(self.read_launch(&udid, bundle_id, Drew::NotConfirmed).await)
+        Ok(self
+            .read_launch(&udid, bundle_id, front, Drew::NotConfirmed)
+            .await)
     }
 
     /// End `bundle_id` and read whether it has ended. On a physical iPhone
@@ -95,13 +99,20 @@ impl App {
         lifecycle_read::stopped_with(&asked, self.lifecycle_reads()).await
     }
 
-    async fn read_launch(&self, udid: &str, app: &str, drew: Drew) -> LaunchRead {
+    async fn read_launch(
+        &self,
+        udid: &str,
+        app: &str,
+        front: Option<&str>,
+        drew: Drew,
+    ) -> LaunchRead {
         let asked = Asked::of(
             udid,
             self.device_kind(udid),
             app,
             self.driver.runner_client(),
         )
+        .in_front(front.unwrap_or(app))
         .drew(drew);
         lifecycle_read::launched_with(&asked, self.lifecycle_reads()).await
     }

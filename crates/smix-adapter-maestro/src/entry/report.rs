@@ -136,10 +136,20 @@ pub(super) fn json_failure_line(
     timing: &crate::RunTiming,
 ) -> serde_json::Value {
     let mut payload = json_failure_payload(flow, err, failed_step, recorded);
+    if let (crate::RunError::Sdk(f), Some(read)) = (err, failed_read(timing)) {
+        let failure = &mut payload["failure"];
+        failure["code"] = serde_json::json!(f.code.as_str());
+        read.write_into(failure);
+    }
     payload["ok"] = false.into();
     payload["cause"] = cause_of(err).as_str().into();
     payload["timing"] = timing.to_json();
     payload
+}
+
+/// What a read-back read in the step the run stopped in, when one failed it.
+fn failed_read(timing: &crate::RunTiming) -> Option<crate::timing::ReadFailed> {
+    timing.steps.last().and_then(crate::StepTiming::read_failed)
 }
 
 /// Whose failure a run that stopped in a step is: the step's own failure

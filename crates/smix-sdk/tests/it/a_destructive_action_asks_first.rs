@@ -143,6 +143,7 @@ async fn through(app: App, way: &str) -> Result<(), smix_sdk::ExpectationFailure
         permissions: vec![(Permission::Camera, PermissionAction::Grant)],
         app_path: Some("Sample.app".into()),
         launch_activity: None,
+        front: None,
         environment: Vec::new(),
     };
     let reinstalling = way.ends_with("reinstalling");

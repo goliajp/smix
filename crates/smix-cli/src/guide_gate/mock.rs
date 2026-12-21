@@ -112,3 +112,16 @@ impl MockApp {
         self.calls.lock().expect("mock lock").push(call);
     }
 }
+
+/// A launch read back with `app` in front.
+pub(super) fn in_front(app: &str) -> smix_sdk::lifecycle_read::LaunchRead {
+    smix_sdk::lifecycle_read::LaunchRead {
+        verdict: Ok(()),
+        running: Some(app.to_string()),
+        front: Some(app.to_string()),
+        read_through: vec!["the mock"],
+        over: None,
+        took: std::time::Duration::ZERO,
+        read_once: false,
+    }
+}

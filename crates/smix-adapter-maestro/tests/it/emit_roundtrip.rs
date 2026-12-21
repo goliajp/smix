@@ -37,6 +37,7 @@ fn launch(app_id: &str) -> Step {
         arguments: Vec::new(),
         stop_app: true,
         wait_for_interactive_ms: None,
+        front: None,
     })
 }
 
@@ -316,4 +317,34 @@ fn a_launch_that_does_not_say_stop_app_stops_it() {
         ),
         "got {step:?}"
     );
+}
+
+/// `front:` names the app expected in front after a launch: it is read
+/// beside an `appId` taken from the flow's header and beside
+/// `stopApp: false`, and is written back as it was read.
+#[test]
+fn the_app_named_in_front_round_trips() {
+    let yaml = "appId: com.x\n---\n- launchApp: { front: com.y }\n\
+                - launchApp: { appId: com.z, stopApp: false, front: com.y }\n- launchApp\n";
+    let flow = parse_flow_yaml(yaml).expect("the flow parses");
+    let read: Vec<_> = flow
+        .steps
+        .iter()
+        .map(|step| match step {
+            Step::LaunchApp(args) => (args.app_id.as_str(), args.stop_app, args.front.as_deref()),
+            other => panic!("not a launch: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("com.x", true, Some("com.y")),
+            ("com.z", false, Some("com.y")),
+            ("com.x", true, None),
+        ]
+    );
+    let emitted = emit_flow_yaml(&flow.steps, "com.x").expect("the launches emit");
+    let again = parse_flow_yaml(&emitted).expect("the emitted flow parses");
+    assert_eq!(again.steps, flow.steps, "{emitted}");
+    assert_eq!(emitted.matches("front: com.y").count(), 2, "{emitted}");
 }

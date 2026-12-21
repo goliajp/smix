@@ -76,7 +76,8 @@ impl DeviceControl for Device {
         unreachable!()
     }
     async fn keychain_reset(&self, _: &str) -> Result<(), DeviceControlError> {
-        unreachable!()
+        self.act("keychain reset");
+        Ok(())
     }
     async fn privacy_reset_all(&self, _: &str, _: &str) -> Result<(), DeviceControlError> {
         self.act("privacy reset");
@@ -201,6 +202,7 @@ fn options(clear_state: bool) -> LaunchAppOptions {
         app_path: None,
         environment: Vec::new(),
         launch_activity: None,
+        front: None,
     }
 }
 
@@ -238,6 +240,36 @@ async fn launch_fresh_makes_no_launch_read_and_reads_its_stop_once() {
         .await
         .expect("launched");
     assert_eq!(launch_and_stop_reads(&reads), (0, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn launch_fresh_clearing_the_keychain_makes_no_launch_read_and_reads_its_stop_once() {
+    let (app, reads) = app_on(smix_driver::Platform::Android, StandIn::new());
+    app.launch_fresh(APP, false, true, None, &[])
+        .await
+        .expect("launched");
+    assert_eq!(launch_and_stop_reads(&reads), (0, 1));
+}
+
+/// The app named in front is the one the read judges: another package
+/// resumed in front is that app, and without the name it is not told.
+#[tokio::test(start_paused = true)]
+async fn a_launch_naming_the_app_in_front_reads_that_app() {
+    for (front, matched) in [(Some(super::OTHER), true), (None, false)] {
+        let stand_in = StandIn {
+            dump: Box::new(|_| Ok(super::resumed(super::OTHER))),
+            windows: Box::new(|_| Ok(super::windows_of(super::OTHER))),
+            ..StandIn::new()
+        };
+        let (app, _) = app_on(smix_driver::Platform::Android, stand_in);
+        let opts = LaunchAppOptions {
+            front: front.map(str::to_owned),
+            ..options(false)
+        };
+        let read = app.launch_and_read(&opts).await.expect("launched").read;
+        assert_eq!(read.verdict.is_ok(), matched, "{front:?}: {read:?}");
+        assert_eq!(read.front.as_deref(), Some(super::OTHER), "{read:?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

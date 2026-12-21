@@ -2,6 +2,7 @@
 
 use super::*;
 use smix_driver::absence::{Gone, Look};
+use smix_sdk::lifecycle_read::{LaunchRead, Launched, StopRead};
 
 /// What typing into a field read back, or the failure it is.
 pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
@@ -131,8 +132,9 @@ pub trait AppLike: Send + Sync {
     }
     /// Launch the app by bundle id. Mirrors [`App::launch`].
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
-    /// Mirrors [`App::terminate`]: `Ok(Some(note))` is a stop not read back.
-    async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure>;
+    /// End the app and read whether it has ended. Mirrors
+    /// [`App::stop_and_read`].
+    async fn stop_and_read(&self, bundle_id: &str) -> Result<StopRead, ExpectationFailure>;
     /// Atomic fresh launch with state/keychain wipe. Mirrors
     /// [`App::launch_fresh`](smix_sdk::App::launch_fresh). Returns the
     /// warnings the planner emitted (e.g. graceful fallback when
@@ -176,16 +178,21 @@ pub trait AppLike: Send + Sync {
         popup_id: &str,
         button_id: &str,
     ) -> Result<bool, ExpectationFailure>;
-    /// Bring an already-installed bundle to foreground without
-    /// restart. Mirrors [`App::foreground`]. Used by `Step::LaunchApp`
+    /// Bring an already-installed bundle to foreground without restart, and
+    /// read whether it, or `front` when given, is in front. Mirrors
+    /// [`App::foreground_and_read`]. Used by `Step::LaunchApp`
     /// `stopApp=false` arm.
-    async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
-    /// Typed `launchApp` dispatch entry for the sub-parameter set. Mirrors
-    /// [`App::launch_app_with_options`].
-    async fn launch_app_with_options(
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        front: Option<&str>,
+    ) -> Result<LaunchRead, ExpectationFailure>;
+    /// Typed `launchApp` dispatch entry for the sub-parameter set, with its
+    /// read back. Mirrors [`App::launch_and_read`].
+    async fn launch_and_read(
         &self,
         opts: &LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure>;
+    ) -> Result<Launched, ExpectationFailure>;
     /// Swipe between two normalized coordinates. Mirrors
     /// [`App::swipe_at_coord`] escape hatch.
     async fn swipe_at_coord(

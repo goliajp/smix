@@ -304,6 +304,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                 Ok(
                     RunStepReport::Set(_)
                     | RunStepReport::Typed(_)
+                    | RunStepReport::Read(_)
                     | RunStepReport::ExpandedSubflow { .. },
                 ) => self
                     .trace

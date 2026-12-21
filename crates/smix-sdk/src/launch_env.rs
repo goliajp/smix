@@ -42,6 +42,9 @@ pub struct LaunchAppOptions {
     /// wants a specific one. iOS ignores it — a bundle id already
     /// names what to launch.
     pub launch_activity: Option<String>,
+    /// The app expected in front after the launch, when the launched app
+    /// hands over to another; `None` expects the launched app itself.
+    pub front: Option<String>,
 }
 
 impl App {

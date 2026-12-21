@@ -224,6 +224,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 not_verified: unverified_setting(&read),
             });
         }
+        let differs = read_back.iter().find_map(|row| {
+            let differs = row.not_verified.as_ref()?.as_differs()?;
+            Some((row.setting.clone(), differs.clone()))
+        });
+        if let Some((setting, differs)) = differs {
+            let message = format!("setEnvironment: {setting}: {}", differs.words());
+            return Err(self.failed_on_read(message, differs, read_back));
+        }
         Ok(RunStepReport::Set(read_back))
     }
 
