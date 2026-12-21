@@ -142,6 +142,13 @@ pub(super) fn listed() -> String {
     format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;")
 }
 
+/// The arms a launch or stop read asks beyond the activity manager and
+/// `pidof`: the user in front is 0, every app process runs for it, and ps
+/// lists no process under another name of a package.
+pub(super) const USERS: &str = "*get-current-user*) echo 0; exit 0;;\n\
+     *ps\\ -A\\ -o\\ NAME*) echo NAME; exit 0;;\n\
+     *ps\\ -o\\ USER=*) echo u0_a187; exit 0;;";
+
 pub(super) const OFFLINE: &str = "echo 'error: device offline' >&2; exit 1";
 
 fn emulator() -> serde_json::Value {
@@ -198,17 +205,19 @@ fn an_uninstall_is_read_back_from_the_package_list() {
 
 #[test]
 fn a_terminate_is_read_back_from_the_process_list() {
-    use super::a_read_back_says_how_long_it_looked::Looked::{ByVerb, FailedRead};
-    let offline = "the read back failed: adb shell pidof com.example.app exited 1: error: \
-                   device offline\n";
+    use super::a_read_back_says_how_long_it_looked::Looked::ByVerb;
+    // a look that failed ends the read, which still says how long it took
     let cases = [
-        ("echo 4242; exit 0", Err("still running"), ByVerb),
+        ("echo 4242; exit 0", Err("still has a process"), ByVerb),
         ("exit 1", Ok(()), ByVerb),
-        (OFFLINE, Err("device offline"), FailedRead(offline)),
+        (OFFLINE, Err("device offline"), ByVerb),
     ];
     let mut read = 0;
     for (pidof, want, looked) in cases {
-        let host = Host::with_adb("terminate", &format!("{}\n*pidof*) {pidof};;", listed()));
+        let host = Host::with_adb(
+            "terminate",
+            &format!("{}\n*pidof*) {pidof};;\n{USERS}", listed()),
+        );
         let args = ["sim", "terminate", "--device", EMULATOR, "--app", APP];
         let said = super::read_back_results::done_as(&host, &args, looked);
         assert_eq!(said["device"], emulator(), "{said}");

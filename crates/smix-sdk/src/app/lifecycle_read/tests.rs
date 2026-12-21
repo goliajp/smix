@@ -15,6 +15,7 @@ use super::{LifecycleReads, Seen};
 mod android;
 mod app;
 mod ios;
+mod launch_cases;
 mod stop;
 
 pub(crate) const APP: &str = "dev.smix.fixture";

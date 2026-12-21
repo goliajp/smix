@@ -4,7 +4,7 @@
 //! are `verified: true` only when the app was read at every look for half
 //! a second on end.
 
-use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
+use super::a_device_change_is_read_back::{APP, Host, USERS, done, listed, read_back};
 use super::a_later_look_reads_the_change::tapped_on_android;
 use super::a_read_back_looks_until_the_bound::{changing_after, count, looks_after};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
@@ -54,27 +54,38 @@ fn an_app_listed_as_running_once_and_then_gone_is_not_a_verified_launch() {
     let launchctl = changing_after(&host.at("looks"), 1, &job("4242"), &job("-"));
     let said = launched_on_a_simulator(&host, &launchctl);
     assert_eq!(said["verified"], false, "{said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
     assert_eq!(
         said["why"],
-        format!(
-            "{APP} had a process on {SIMULATOR} (the simulator's launchd) {DID_NOT_STAY} it has \
-             none"
-        ),
+        format!("{APP} has no process on {SIMULATOR} (the simulator's launchd)"),
         "{said}"
     );
-    assert!(said["after"].is_null(), "{said}");
+    assert_eq!(
+        said["after"],
+        serde_json::json!({ "readThrough": ["the simulator's launchd"] }),
+        "{said}"
+    );
 }
 
+/// A process is not the front: with no runner to ask, a launch whose
+/// process stayed is not verified, and says what was read of it.
 #[test]
-fn an_app_that_stays_listed_as_running_is_a_verified_launch() {
+fn an_app_that_stays_listed_as_running_with_no_runner_is_an_unread_launch() {
     let host = Host::new("sim-launch-staying");
     let began = std::time::Instant::now();
     let said = launched_on_a_simulator(&host, &job("4242"));
     held_since(began, &said);
-    read_back(&said, Ok(()));
+    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    read_back(
+        &said,
+        Err("whether it is in front was not read: no runner is up for the device"),
+    );
+    assert_eq!(said["after"]["running"], APP, "{said}");
     let asked = host.asked_xcrun();
+    // the looks until it stayed, and one more after the reads
     let looks = count(&asked, "launchctl list");
-    assert!(stayed(looks), "{looks} looks: {asked:?}");
+    assert!(stayed(looks - 1), "{looks} looks: {asked:?}");
 }
 
 const RUNS: &str = "echo 4242; exit 0";
@@ -93,12 +104,15 @@ fn launched_on_an_emulator(host: &Host, front: &str, pidof: &str) -> serde_json:
          echo 'Activity: {APP}/.Main'; echo 'TotalTime: 100'; echo 'WaitTime: 120'; \
          echo 'Complete'; exit 0;;\n\
          *pidof*) {pidof};;\n\
-         *dumpsys\\ activity\\ activities*) {front};;\n{}",
+         *dumpsys\\ activity\\ activities*) {front};;\n{USERS}\n{}",
         listed()
     ));
     done(host, &["sim", "launch", "--device", EMULATOR, "--app", APP])
 }
 
+/// Another app resumed after the launch may be the app's own permission
+/// dialog or another app's screen; which task it runs in is not read, so
+/// the launch is not judged either way.
 #[test]
 fn an_app_resumed_once_that_hands_over_to_another_is_not_a_verified_launch() {
     let host = Host::new("launch-handing-over");
@@ -106,20 +120,18 @@ fn an_app_resumed_once_that_hands_over_to_another_is_not_a_verified_launch() {
     let front = changing_after(&host.at("looks"), 1, &resumed(APP), &resumed(other));
     let said = launched_on_an_emulator(&host, &front, RUNS);
     assert_eq!(said["verified"], false, "{said}");
-    assert_eq!(said["readOutcome"], "differs", "{said}");
-    assert_eq!(
-        said["why"],
-        format!(
-            "adb dumpsys activity said {APP} was resumed {DID_NOT_STAY} {other} is resumed (no \
-             runner is up for the device, so its window list was not read)"
-        ),
-        "{said}"
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    read_back(
+        &said,
+        Err(&format!(
+            "{other} is resumed; whether it runs in a task of {APP}"
+        )),
     );
+    assert_eq!(said["after"]["front"], other, "{said}");
 }
 
-/// The launcher comes back in front of an app that crashed as it does over
-/// one that was left, and `pidof` matches one process name: with none found,
-/// whether the app ended is not known.
+/// The launcher in front of an app that crashed reads as it does over one
+/// that was left: unread, and no process is read to tell them apart.
 #[test]
 fn an_app_that_left_the_front_with_no_process_found_was_not_read_back() {
     let host = Host::new("launch-ending");
@@ -127,19 +139,8 @@ fn an_app_that_left_the_front_with_no_process_found_was_not_read_back() {
     let front = changing_after(&host.at("looks"), 1, &resumed(APP), &resumed(other));
     let said = launched_on_an_emulator(&host, &front, HAS_NONE);
     assert_eq!(said["readOutcome"], "unread", "{said}");
-    let why = said["why"].as_str().expect("a reason");
-    assert!(
-        why.contains(&format!("{DID_NOT_STAY} {other} is resumed")),
-        "{said}"
-    );
-    assert!(
-        why.ends_with(&format!(
-            "; pidof found no process named {APP}, which does not tell an app that ended from one \
-             whose process has another name"
-        )),
-        "{said}"
-    );
-    assert_eq!(count(&host.asked(), "pidof"), 1, "{:?}", host.asked());
+    read_back(&said, Err(&format!("{other} is resumed")));
+    assert_eq!(count(&host.asked(), "pidof"), 0, "{:?}", host.asked());
 }
 
 #[test]
@@ -150,8 +151,9 @@ fn an_app_that_stays_resumed_is_a_verified_launch() {
     held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked();
+    // the launch read looks every 50 ms until the half second has passed
     let looks = looks_after(&asked, "am start", "dumpsys activity activities");
-    assert!(stayed(looks), "{looks} looks: {asked:?}");
+    assert!((2..=11).contains(&looks), "{looks} looks: {asked:?}");
 }
 
 /// The app in front at the first `looks` looks after its notification was

@@ -89,34 +89,31 @@ fn a_simulator_s_shutdown_is_read_back_from_the_device_list() {
 }
 
 /// A launch is read back from the simulator's launchd: the app's job has
-/// a pid while it runs.
+/// a pid while it runs. A process is not the front, and with no runner up
+/// nothing reads the front, so a process that stayed is not verified.
 #[test]
 fn a_simulator_s_launch_is_read_back_from_its_launchd() {
-    use super::a_read_back_says_how_long_it_looked::Looked::{ByVerb, FailedRead};
     let job = format!("UIKitApplication:{APP}[ab12][rb-legacy]");
-    let unanswered = format!(
-        "the read back failed: xcrun simctl spawn {SIMULATOR} launchctl list exited 1 (…ms): \
-         launchd is not answering\n"
-    );
+    let through = || serde_json::json!(["the simulator's launchd"]);
     let cases = [
         (
             format!("printf '%s\\t0\\t%s\\n' 4242 '{job}'; exit 0"),
-            Ok(()),
-            ByVerb,
+            Err("whether it is in front was not read: no runner is up for the device"),
+            serde_json::json!({ "running": APP, "readThrough": through() }),
         ),
         (
             format!("printf '%s\\t0\\t%s\\n' - '{job}'; exit 0"),
             Err("has no process"),
-            ByVerb,
+            serde_json::json!({ "readThrough": through() }),
         ),
         (
             "echo 'launchd is not answering' >&2; exit 1".to_string(),
             Err("launchd is not answering"),
-            FailedRead(&unanswered),
+            serde_json::json!({ "readThrough": through() }),
         ),
     ];
     let mut read = 0;
-    for (launchctl, want, looked) in cases {
+    for (launchctl, want, after) in cases {
         let host = Host::new("sim-launch");
         host.xcrun(&format!(
             "simctl\\ launch*) echo '{APP}: 4242'; exit 0;;\n\
@@ -124,18 +121,10 @@ fn a_simulator_s_launch_is_read_back_from_its_launchd() {
             simulator(&host)
         ));
         let args = ["sim", "launch", "--device", SIMULATOR, "--app", APP];
-        let said = super::read_back_results::done_as(&host, &args, looked);
+        let said = done(&host, &args);
         assert_eq!(said["device"], device(), "{said}");
         read_back(&said, want);
-        if want.is_ok() {
-            assert_eq!(
-                said["after"],
-                serde_json::json!({ "running": APP, "readThrough": "the simulator's launchd" }),
-                "{said}"
-            );
-        } else {
-            assert!(said["after"].is_null(), "{said}");
-        }
+        assert_eq!(said["after"], after, "{said}");
         let asked = host.asked_xcrun();
         let (launch, _) = calls(&asked, "simctl launch");
         let (_, listed) = calls(&asked, "launchctl list");

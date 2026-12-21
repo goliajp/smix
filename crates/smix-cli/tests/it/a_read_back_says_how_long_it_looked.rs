@@ -114,7 +114,8 @@ fn a_launch_read_through_a_runner_s_window_list_says_how_long_it_looked() {
         "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
          *am\\ start*) echo 'Status: ok'; echo 'Activity: {APP}/.Main'; echo 'Complete'; exit 0;;\n\
          *dumpsys\\ activity*) echo '    ResumedActivity: ActivityRecord{{27c u0 {APP}/.Main t12}}'; \
-         exit 0;;\n{}",
+         exit 0;;\n{}\n{}",
+        super::a_device_change_is_read_back::USERS,
         emulator_with_a_notification(&host)
     ));
     let windows = format!(

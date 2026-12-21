@@ -5,7 +5,7 @@
 //! `verified: true` against stand-ins to see the flag where the table puts
 //! it and nowhere else.
 
-use super::a_device_change_is_read_back::{APP, Host, done, listed};
+use super::a_device_change_is_read_back::{APP, Host, USERS, done, listed};
 use super::a_device_setting_is_read_back::result_with;
 use super::a_failure_says_whose_it_is::emulator_with_a_notification;
 use super::a_json_answer_is_one_object::object;
@@ -107,7 +107,7 @@ fn launch_with_a_runner() -> Vec<(Value, Platform)> {
         "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
          *am\\ start*) echo 'Status: ok'; echo 'Activity: {APP}/.Main'; echo 'Complete'; exit 0;;\n\
          *dumpsys\\ activity*) echo '    ResumedActivity: ActivityRecord{{27c u0 {APP}/.Main t12}}'; \
-         exit 0;;\n{}",
+         exit 0;;\n{USERS}\n{}",
         emulator_with_a_notification(&host)
     ));
     let windows = format!(
@@ -120,7 +120,8 @@ fn launch_with_a_runner() -> Vec<(Value, Platform)> {
         &["sim", "launch", "--device", EMULATOR, "--app", APP],
     );
     assert_eq!(
-        said["after"]["readThrough"], "the runner's window list",
+        said["after"]["readThrough"],
+        serde_json::json!(["adb dumpsys activity", "the runner's window list"]),
         "{said}"
     );
     vec![(said, Platform::Android)]
@@ -145,7 +146,7 @@ fn popup_action() -> Vec<(Value, Platform)> {
 fn terminate(reclaim: bool) -> Vec<(Value, Platform)> {
     let flag: &[&str] = if reclaim { &["--reclaim"] } else { &[] };
     let host = Host::new("once-stop-emulator");
-    host.adb(&format!("{}\n*pidof*) exit 1;;", listed()));
+    host.adb(&format!("{}\n*pidof*) exit 1;;\n{USERS}", listed()));
     let mut args = vec![
         "sim",
         "terminate",
@@ -307,8 +308,24 @@ fn a_verified_result_says_read_once_exactly_where_the_table_does() {
 
 #[test]
 fn a_read_that_stays_or_that_was_not_verified_does_not_say_read_once() {
-    // a launch on a simulator reads the app's process until it stays
+    // a launch on an emulator with no runner reads the app resumed until it stays
     let host = Host::new("once-not-launch");
+    host.adb(&format!(
+        "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
+         *am\\ start*) echo 'Status: ok'; echo 'Activity: {APP}/.Main'; echo 'Complete'; exit 0;;\n\
+         *dumpsys\\ activity*) echo '    ResumedActivity: ActivityRecord{{27c u0 {APP}/.Main t12}}'; \
+         exit 0;;\n{USERS}\n{}",
+        listed()
+    ));
+    let launched = done(
+        &host,
+        &["sim", "launch", "--device", EMULATOR, "--app", APP],
+    );
+    assert_eq!(launched["verified"], true, "{launched}");
+    assert!(launched.get("readOnce").is_none(), "{launched}");
+
+    // a launch on a simulator with no runner is not verified: nothing read once
+    let host = Host::new("once-not-launch-sim");
     let job = format!("UIKitApplication:{APP}[ab12][rb-legacy]");
     host.xcrun(&format!(
         "simctl\\ launch*) echo '{APP}: 4242'; exit 0;;\n\
@@ -319,7 +336,7 @@ fn a_read_that_stays_or_that_was_not_verified_does_not_say_read_once() {
         &host,
         &["sim", "launch", "--device", SIMULATOR, "--app", APP],
     );
-    assert_eq!(launched["verified"], true, "{launched}");
+    assert_eq!(launched["verified"], false, "{launched}");
     assert!(launched.get("readOnce").is_none(), "{launched}");
 
     let (turned, _, _) =
@@ -329,7 +346,10 @@ fn a_read_that_stays_or_that_was_not_verified_does_not_say_read_once() {
 
     // an app whose process never leaves: not verified, so nothing read once
     let host = Host::new("once-not-stopped");
-    host.adb(&format!("{}\n*pidof*) echo 4242; exit 0;;", listed()));
+    host.adb(&format!(
+        "{}\n*pidof*) echo 4242; exit 0;;\n{USERS}",
+        listed()
+    ));
     let stayed = done(
         &host,
         &["sim", "terminate", "--device", EMULATOR, "--app", APP],

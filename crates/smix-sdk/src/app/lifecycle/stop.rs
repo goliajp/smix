@@ -10,7 +10,7 @@ use super::stop_failed;
 use crate::lifecycle_read::StopRead;
 use crate::*;
 use smix_driver::looked::Unverified;
-use smix_runner_wire::ReadValue;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 
 /// `XCUIApplication.State.notRunning`, as the runner sends it.
 const NOT_RUNNING: u8 = 1;

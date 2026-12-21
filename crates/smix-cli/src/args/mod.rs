@@ -490,6 +490,30 @@ mod tests {
     // `--child-env KEY=VAL` repeatable flag on `sim launch` composes
     // `SIMCTL_CHILD_*` envp at dispatch time.
     #[test]
+    fn sim_launch_takes_the_app_expected_in_front() {
+        let cli = parsed::cli([
+            "smix",
+            "sim",
+            "launch",
+            "--device",
+            "02",
+            "--app",
+            "com.example.app",
+            "--front",
+            "com.apple.Preferences",
+        ])
+        .expect("parse sim launch with --front");
+        let Cmd::Sim {
+            action: SimAction::Launch { app, front, .. },
+        } = cli.cmd
+        else {
+            panic!("expected sim launch");
+        };
+        assert_eq!(app, "com.example.app");
+        assert_eq!(front.as_deref(), Some("com.apple.Preferences"));
+    }
+
+    #[test]
     fn sim_launch_parses_repeated_child_env_flags() {
         let cli = parsed::cli([
             "smix",
@@ -510,6 +534,7 @@ mod tests {
                 SimAction::Launch {
                     device,
                     app,
+                    front,
                     child_env,
                     launch_args,
                 },
@@ -519,6 +544,7 @@ mod tests {
         };
         assert_eq!(device, "02");
         assert_eq!(app, "com.example.app");
+        assert_eq!(front, None);
         assert_eq!(
             child_env,
             vec![

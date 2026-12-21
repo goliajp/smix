@@ -2,7 +2,7 @@
 //! they have acted: the package list, the process list, the device list.
 //! Each answer is what was read, never that the action returned.
 
-use crate::outcome::{Device, Verified, looked};
+use crate::outcome::{Device, Verified};
 use serde_json::json;
 use smix_driver::looked::Unverified;
 use smix_error::Cause;
@@ -81,51 +81,20 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
     })
 }
 
-/// Whether `app` has no process on the device after it was stopped. A
-/// process ends a moment after the call that stopped it has returned, so
-/// the list is read until the app is off it or the bound has passed; with
-/// the verdict, how long that took.
+/// Whether `app` has no process on the device after it was stopped: the
+/// SDK's stop read, with how long it looked. An iPhone's stop is made by
+/// devicectl, which reads nothing back.
 pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> (Verified, Option<Duration>) {
-    let differs =
-        |list: &str| looked::for_the_bound(format!("{app} is still running on {id} ({list}),"));
-    match kind {
-        DeviceKind::Simulator => {
-            let simctl = &smix_simctl::SimctlClient::new();
-            let look = || async move { simctl.app_is_running(id, app).await };
-            let read = looked::until(look, |is| !*is).await;
-            looked_held(read.map_err(|e| e.to_string()), || {
-                differs("the simulator's launchd")
-            })
-        }
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
-            let adb = &smix_adb::AdbClient::new();
-            let look = || async move { adb.process_running(id, app).await };
-            let read = looked::until(look, |is| !*is).await;
-            looked_held(read.map_err(|e| e.to_string()), || differs("pidof"))
-        }
-        DeviceKind::PhysicalIos => (Verified::unread(NO_PHONE_READ), None),
+    if kind == DeviceKind::PhysicalIos {
+        return (Verified::unread(NO_PHONE_READ), None);
     }
-}
-
-/// A process read until it was gone, with how long it was read.
-fn looked_held(
-    read: Result<looked::Looked<bool>, String>,
-    still_runs: impl Fn() -> String,
-) -> (Verified, Option<Duration>) {
-    let (read, took) = looked::last_two(read);
-    let verified = match read {
-        Ok((is @ false, _)) => Verified::read_as_asked(&is),
-        Ok((is, previous)) => Unverified::at_the_deadline(
-            (&is, previous.as_ref()),
-            Cause::Device,
-            |is| ReadValue::flag(*is),
-            |_| still_runs(),
-            |a, b| a == b,
-        )
-        .into(),
-        Err(e) => Verified::unread(format!("the read back failed: {e}")),
+    let asked = smix_sdk::lifecycle_read::Asked::of(id, kind, app, None);
+    let read = smix_sdk::lifecycle_read::stopped(&asked).await;
+    let verified = match read.verdict {
+        Ok(()) => Verified::read_as_asked(read.read_through),
+        Err(not) => not.into(),
     };
-    (verified, took)
+    (verified, Some(read.took))
 }
 
 /// Whether simctl lists `udid`, held against `want`.
@@ -392,26 +361,6 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 5);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stopped_app_s_process_reads_the_same_at_its_last_two_looks() {
-        let read = looked::until(|| async { Ok::<_, String>(true) }, |is| !*is).await;
-        let (verified, took) = looked_held(read, || "still running".into());
-        let not = verified.split().unwrap_err();
-        assert_eq!(not.read(), Some(&ReadValue::flag(true)));
-        assert_eq!(not.why(), "still running");
-        assert!(took.is_some());
-        let once = looked::Looked {
-            read: true,
-            previous: None,
-            took: Duration::ZERO,
-        };
-        let not = looked_held(Ok(once), || "still running".into())
-            .0
-            .split()
-            .unwrap_err();
-        assert_eq!((not.whose(), not.last_reads()), (None, None), "{not:?}");
     }
 
     #[test]

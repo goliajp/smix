@@ -222,11 +222,14 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
         &["sim", "launch", "--device", SIMULATOR, "--app", APP],
     );
     super::a_value_read_once_and_lost_is_not_verified::held_since(began, &said);
-    read_back(&said, Ok(()));
+    // with no runner to ask, what is in front is not read
+    read_back(&said, Err("whether it is in front was not read"));
+    assert_eq!(said["after"]["running"], APP, "{said}");
     let asked = host.asked_xcrun();
-    // read until the process has stayed listed: one look before it is, then the span's looks
+    // read until the process has stayed listed: one look before it is, the
+    // span's looks, and one more after the reads
     let looks = looks_after(&asked, "simctl launch", "launchctl list");
-    assert!((3..=7).contains(&looks), "{looks} reads: {asked:?}");
+    assert!((4..=8).contains(&looks), "{looks} reads: {asked:?}");
 }
 
 /// Connected through CoreSimulator, a keyboard the runner reports a look

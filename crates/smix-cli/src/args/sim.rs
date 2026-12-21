@@ -157,6 +157,12 @@ pub(crate) enum SimAction {
         /// The app to launch.
         #[arg(long)]
         app: String,
+        /// The app expected in front after the launch, when the launched
+        /// one hands over to another. The read is then about this app
+        /// alone: in front is verified whether or not the launched app
+        /// still runs, and it does not say the launched app brought it there.
+        #[arg(long, value_name = "APP")]
+        front: Option<String>,
         /// `--child-env KEY=VAL` (repeatable). KEY is the bare name the
         /// app reads; the `SIMCTL_CHILD_` prefix is added automatically.
         /// Already-prefixed keys pass through unchanged.

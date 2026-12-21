@@ -1,6 +1,7 @@
 //! `smix sim launch`: start an app on any kind of device.
 
 use smix_driver::looked::Unverified;
+use smix_sdk::lifecycle_read::{Drew, LaunchRead};
 use smix_simctl::registry::DeviceKind;
 use smix_simctl::{LaunchResult, SimctlClient};
 
@@ -8,17 +9,14 @@ use crate::not_for_this_kind::Typed;
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
 mod read_back;
-pub(crate) use read_back::RUNNER_WINDOW_LIST;
 use read_back::read_back;
 
 /// A launch that was carried out.
 pub(crate) struct Launched {
     /// The device it ran on.
     pub(crate) id: String,
-    /// What read the app as running afterwards, or why nothing did.
-    pub(crate) read: Result<&'static str, Unverified>,
-    /// How long the read looked, when it was read again until it stayed.
-    pub(crate) looked: Option<std::time::Duration>,
+    /// What the launch read came to, or why it could not be made.
+    pub(crate) read: Result<LaunchRead, Unverified>,
 }
 
 /// Start the app and say so, for a command that reports something else:
@@ -36,21 +34,32 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// Start the app, read it as running, and say it was launched.
+/// Start the app, read whether the app expected in front is there, and say
+/// it was launched. `front` is that app when it is another than the one
+/// launched.
 pub(crate) async fn launch(
     simctl: &SimctlClient,
     device: &str,
     bundle_id: &str,
+    front: Option<&str>,
     child_env: &[(String, String)],
     launch_args: &[String],
 ) -> Result<Launched, CliError> {
     let started = start(simctl, device, bundle_id, child_env, launch_args).await?;
-    let (read, looked) = read_back(device, started.kind, &started.udid, bundle_id).await;
+    let front = front.unwrap_or(bundle_id);
+    let read = read_back(
+        device,
+        started.kind,
+        &started.udid,
+        bundle_id,
+        front,
+        started.drew,
+    )
+    .await;
     started.say(bundle_id);
     Ok(Launched {
         id: started.udid,
         read,
-        looked,
     })
 }
 
@@ -59,6 +68,8 @@ struct Started {
     kind: DeviceKind,
     udid: String,
     pid: u32,
+    /// Whether the launch saw the app draw its first frame.
+    drew: Drew,
 }
 
 impl Started {
@@ -111,15 +122,22 @@ async fn start(
         ));
     }
     let udid = resolve_device(device)?;
-    let pid = if kind == DeviceKind::Simulator {
+    let (pid, drew) = if kind == DeviceKind::Simulator {
         let LaunchResult { pid } = simctl
             .launch_with_args_and_env(&udid, bundle_id, launch_args, &pairs)
             .await?;
-        pid
+        (pid, Drew::NotConfirmed)
     } else {
-        device_control_for(kind, &udid)
+        let control = device_control_for(kind, &udid);
+        let pid = control
             .launch_with_args(&udid, bundle_id, launch_args, None)
-            .await?
+            .await?;
+        (pid, Drew::of(control.take_launched(&udid).await.as_ref()))
     };
-    Ok(Started { kind, udid, pid })
+    Ok(Started {
+        kind,
+        udid,
+        pid,
+        drew,
+    })
 }

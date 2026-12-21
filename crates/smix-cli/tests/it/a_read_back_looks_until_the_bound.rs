@@ -7,7 +7,7 @@
 //! the press, answered `verified: true`. A stopped app's process and a
 //! dismissed popup leave a moment after the call that asked for it.
 
-use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
+use super::a_device_change_is_read_back::{APP, Host, USERS, done, listed, read_back};
 use super::a_scope_is_taken_in_turn::machine;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok, result_of};
@@ -147,7 +147,7 @@ fn emulator_stopping(tag: &str, looks_alive: u32) -> (Host, serde_json::Value, D
         "echo 4242; exit 0",
         "exit 1",
     );
-    host.adb(&format!("{}\n*pidof*) {pidof};;", listed()));
+    host.adb(&format!("{}\n*pidof*) {pidof};;\n{USERS}", listed()));
     let began = Instant::now();
     let said = done(
         &host,
@@ -203,14 +203,14 @@ fn a_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
 
 fn never_leaves_an_emulator() {
     let (host, said, took) = emulator_stopping("running-on", u32::MAX);
-    read_back(&said, Err("is still running"));
+    read_back(&said, Err("still has a process"));
     took_the_bound(&said, took);
     assert!(count(&host.asked(), "pidof") > 1, "{:?}", host.asked());
 }
 
 fn never_leaves_a_simulator() {
     let (host, said, took) = simulator_stopping("sim-running-on", u32::MAX);
-    read_back(&said, Err("is still running"));
+    read_back(&said, Err("still has a process"));
     took_the_bound(&said, took);
     let asked = host.asked_xcrun();
     assert!(count(&asked, "launchctl list") > 1, "{asked:?}");
@@ -248,7 +248,7 @@ fn an_app_resumed_a_moment_after_its_start_is_read_again() {
         &resumed(APP),
     );
     host.adb(&format!(
-        "{started}\n*dumpsys\\ activity\\ activities*) {front};;\n{}",
+        "{started}\n*dumpsys\\ activity\\ activities*) {front};;\n{USERS}\n{}",
         listed()
     ));
     let said = done(&host, &launch);
@@ -261,12 +261,19 @@ fn an_app_resumed_a_moment_after_its_start_is_read_again() {
 
     let host = Host::new("launch-not-arriving");
     host.adb(&format!(
-        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n*pidof*) echo 4242; exit 0;;\n{}",
+        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n*pidof*) echo 4242; exit 0;;\n\
+         {USERS}\n{}",
         resumed("com.example.launcher"),
         listed()
     ));
     let began = Instant::now();
     let said = done(&host, &launch);
-    read_back(&said, Err("com.example.launcher is resumed, not"));
-    took_the_bound(&said, began.elapsed());
+    // after a draw another app resumed for 2 s ends the looking, and whose
+    // task it runs in is not read
+    read_back(&said, Err("com.example.launcher is resumed"));
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    assert!(
+        began.elapsed() >= Duration::from_secs(2),
+        "it answered before the 2 s: {said}"
+    );
 }

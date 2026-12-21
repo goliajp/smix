@@ -23,28 +23,25 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::Launch {
             device,
             app: bundle_id,
+            front,
             child_env,
             launch_args,
         } => {
             let child_env: Vec<_> = child_env.into_iter().map(|(k, v)| (k, v.0)).collect();
-            let launched =
-                sim_launch::launch(&simctl, &device, &bundle_id, &child_env, &launch_args).await?;
+            let launched = sim_launch::launch(
+                &simctl,
+                &device,
+                &bundle_id,
+                front.as_deref(),
+                &child_env,
+                &launch_args,
+            )
+            .await?;
             let acted_on = sim_read_back::device(&device, &launched.id);
             match launched.read {
-                Ok(through) => {
-                    let read = changes::SIM_LAUNCH
-                        .done(acted_on, Verified::read_as_asked(&through))
-                        .after(&fields!({ "running": bundle_id, "readThrough": through }));
-                    // the window list is read until it has the app, and not after
-                    if through == crate::sim_launch::RUNNER_WINDOW_LIST {
-                        read.read_at(crate::outcome::read_once::ReadOnceAt::SimLaunchWithRunner)
-                    } else {
-                        read
-                    }
-                }
+                Ok(read) => launch_said(acted_on, read),
                 Err(not) => changes::SIM_LAUNCH.done(acted_on, not.into()),
             }
-            .looked(launched.looked)
             .print();
         }
         SimAction::Terminate(args) => terminate_cmd::run(args).await?,
@@ -162,4 +159,77 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// A launch's result from its read: the verdict, and in `after` each thing
+/// the read told, whatever the verdict.
+fn launch_said(
+    acted_on: Option<crate::outcome::Device>,
+    read: smix_sdk::lifecycle_read::LaunchRead,
+) -> crate::outcome::Outcome {
+    let verified = match read.verdict {
+        Ok(()) => Verified::read_as_asked(&read.front),
+        Err(not) => not.into(),
+    };
+    let mut after = serde_json::Map::new();
+    let told = [
+        ("running", read.running.map(Into::into)),
+        ("front", read.front.map(Into::into)),
+        (
+            "readThrough",
+            (!read.read_through.is_empty()).then(|| read.read_through.clone().into()),
+        ),
+        ("over", read.over.map(Into::into)),
+    ];
+    for (key, value) in told {
+        if let Some(value) = value {
+            after.insert(key.into(), value);
+        }
+    }
+    let said = changes::SIM_LAUNCH.done(acted_on, verified);
+    let said = if after.is_empty() {
+        said
+    } else {
+        said.after(&after)
+    };
+    // only a verdict of in front is read once, at the look that saw it
+    let said = if read.read_once {
+        said.read_at(crate::outcome::read_once::ReadOnceAt::SimLaunchWithRunner)
+    } else {
+        said
+    };
+    said.looked(Some(read.took))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadValue;
+    use smix_sdk::lifecycle_read::LaunchRead;
+
+    fn read(verdict: Result<(), Unverified>) -> LaunchRead {
+        LaunchRead {
+            verdict,
+            running: None,
+            front: Some("com.example.other".into()),
+            read_through: vec!["adb dumpsys activity"],
+            over: None,
+            took: std::time::Duration::from_millis(500),
+            read_once: false,
+        }
+    }
+
+    #[test]
+    fn a_launch_read_that_differs_fails_the_launch() {
+        let not = Unverified::differs(
+            smix_error::Cause::App,
+            ReadValue::of(serde_json::json!({ "resumed": null })),
+            "no activity is resumed",
+        );
+        crate::outcome::held::result_fails_on_what_it_read(
+            launch_said(None, read(Err(not))),
+            "sim launch",
+        );
+    }
 }

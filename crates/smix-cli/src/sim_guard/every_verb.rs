@@ -102,6 +102,7 @@ mod tests {
                 SimAction::Launch {
                     device: d(),
                     app: d(),
+                    front: None,
                     child_env: Vec::new(),
                     launch_args: Vec::new(),
                 },
