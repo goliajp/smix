@@ -104,7 +104,7 @@ async fn a_tap_notes_where_it_landed_and_a_miss_is_read_otherwise() {
 #[tokio::test]
 async fn a_tap_then_capture_notes_where_it_landed() {
     let frame = ("/screenshot", Answer::bytes("200 OK", b"\x89PNG".to_vec()));
-    let app = app_on(Platform::Ios, &[frame.clone()]);
+    let app = app_on(Platform::Ios, std::slice::from_ref(&frame));
     app.tap_then_capture(&email(), LOOK).await.expect("landed");
     let note = noted(&app);
     assert_eq!(
