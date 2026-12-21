@@ -367,4 +367,3 @@ crates/smix-adb/src/packages/processes.rs	user.parse().ok()	optional	the user pa
 crates/smix-adb/src/resumed.rs	n.parse().ok()	optional	a u or t token that is empty or too large for u32 names no user or task; the record is still read and the number is reported as absent
 crates/smix-runner-wire/src/windows.rs	let doc: Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not JSON is not the /windows list and yields None, as the doc comment states
 crates/smix-runner-wire/src/windows.rs	Self::try_from(doc).ok()	optional	JSON that is not the /windows shape is not the window list and yields None, as the doc comment states
-crates/smix-sdk/src/app/lifecycle_read/android.rs	let user = reads.current_user(asked.device).await.ok().flatten();	optional	a user that could not be read is None, and the judge then says the launch's user was not read instead of passing on another user's activity
