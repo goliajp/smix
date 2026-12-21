@@ -343,7 +343,7 @@ fn block_outcome(
     result: Result<RunStepReport, RunError>,
 ) -> Result<RunStepReport, RunError> {
     match result {
-        Err(RunError::Sdk(f)) if opts.optional && f.code.judges_the_screen() => {
+        Err(RunError::Sdk(f)) if opts.optional && f.judges_the_screen() => {
             let target = f
                 .selector
                 .as_ref()
@@ -373,7 +373,7 @@ fn block_outcome(
 fn was_seen(look: Result<bool, ExpectationFailure>) -> Result<bool, RunError> {
     match look {
         Ok(seen) => Ok(seen),
-        Err(f) if f.code.judges_the_screen() => Ok(false),
+        Err(f) if f.judges_the_screen() => Ok(false),
         Err(f) => Err(RunError::Sdk(f)),
     }
 }

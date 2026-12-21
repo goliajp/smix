@@ -2265,6 +2265,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An `optional: true` block no longer skips a change read back as
+  another value.** A `setEnvironment` setting, or the app's process after
+  `launchApp`, `stopApp` or `killApp`, read back as something other than
+  asked fails as `ASSERTION_FAILED` with the value in `read`; it said
+  `judgesTheScreen: true`, so an optional `runFlow` around the step
+  skipped the failure and the run went on. It now says
+  `judgesTheScreen: false` and fails the block. In Rust,
+  `ExpectationFailure::judges_the_screen` says this of one failure.
 - **`smix run --metro-log-url -` reads what is piped into it.** No line of
   a pipe was ever read: the input was opened anew every 100 ms and sought
   in, which a pipe refuses, and every `expect: signal` reported a line

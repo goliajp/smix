@@ -260,4 +260,13 @@ impl ExpectationFailure {
             read: None,
         }
     }
+
+    /// Whether this failure is a verdict about the screen. A change read
+    /// back as something other than asked is a verdict about the device's
+    /// setting or the app's process, whatever its code, so an `optional`
+    /// block does not skip it.
+    #[must_use]
+    pub fn judges_the_screen(&self) -> bool {
+        self.read.is_none() && self.code.judges_the_screen()
+    }
 }

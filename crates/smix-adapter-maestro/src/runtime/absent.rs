@@ -10,7 +10,7 @@ use crate::AppLike;
 /// A look whose failure judges the screen saw nothing on a screen it read.
 fn read_miss(look: Result<Look, ExpectationFailure>) -> Result<Look, ExpectationFailure> {
     match look {
-        Err(f) if f.code.judges_the_screen() => Ok(Look::from_found(false)),
+        Err(f) if f.judges_the_screen() => Ok(Look::from_found(false)),
         other => other,
     }
 }

@@ -136,6 +136,7 @@ async fn a_step_that_read_otherwise_says_what_it_read_in_each_output() {
         ] {
             assert_eq!(said(entry), want, "{steps}: {surface}: {entry}");
         }
+        assert_eq!(line["failure"]["judgesTheScreen"], false, "{steps}: {line}");
         walked += 1;
     }
     assert_eq!(walked, 4);
@@ -215,6 +216,7 @@ async fn a_setting_read_otherwise_is_said_with_its_row_in_the_failure() {
         .with_settings_ledger(smix_lease::store::LeaseDir::at(dir.path().join("leases")));
     let steps = "- setEnvironment:\n    textSize: extraLarge\n";
     let (line, _, record) = failed_outputs(adapter, &debug, steps, "setenvironment").await;
+    assert_eq!(line["failure"]["judgesTheScreen"], false, "{line}");
     for (surface, failure) in [
         ("--json, the failure", &line["failure"]),
         ("the step's record", &record["outcome"]["failed"]),
@@ -229,4 +231,39 @@ async fn a_setting_read_otherwise_is_said_with_its_row_in_the_failure() {
         assert_eq!(rows[0][READ_OUTCOME], "differs", "{surface}: {failure}");
         assert_eq!(rows[0][READ], "1.0", "{surface}: {failure}");
     }
+}
+
+/// A setting read back as another value says nothing of the screen, so an
+/// optional block fails on it rather than skipping it.
+#[tokio::test]
+async fn an_optional_block_does_not_skip_a_setting_read_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = silent_app::SilentMockApp::default();
+    let mut adapter = Adapter::new(&app, dir.path().into())
+        .with_device_id("emulator-6566")
+        .with_settings_adb(a_scale_that_stays(dir.path()))
+        .with_settings_ledger(smix_lease::store::LeaseDir::at(dir.path().join("leases")));
+    let flow = crate::parse_flow_yaml(
+        "appId: com.t.p\n---\n- runFlow:\n    optional: true\n    commands:\n      \
+         - setEnvironment:\n          textSize: extraLarge\n",
+    )
+    .unwrap();
+    let failure = adapter
+        .run(&flow)
+        .await
+        .expect_err("the setting read otherwise fails the block");
+    let crate::RunError::Sdk(f) = &failure else {
+        panic!("a failure of the step: {failure:?}");
+    };
+    assert_eq!(
+        f.code,
+        smix_sdk::FailureCode::AssertionFailed,
+        "{}",
+        f.message
+    );
+    assert!(
+        f.message.starts_with("setEnvironment: textSize"),
+        "{}",
+        f.message
+    );
 }

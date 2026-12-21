@@ -182,7 +182,7 @@ pub(super) fn json_failure_payload(
             "failure": {
                 "code": format!("{:?}", f.code),
                 "cause": f.cause.as_str(),
-                "judgesTheScreen": f.code.judges_the_screen(),
+                "judgesTheScreen": f.judges_the_screen(),
                 "message": f.message,
                 "stepIndex": failed_step,
                 "selector": f.selector.as_ref().map(|s| format!("{s:?}")),
