@@ -48,7 +48,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         });
         failure.read = Some(differs.read().clone());
         self.read_failed = Some(ReadFailed {
-            read: differs.into(),
+            read: Some(differs.into()),
             rows,
         });
         RunError::Sdk(failure)

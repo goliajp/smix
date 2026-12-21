@@ -14,6 +14,7 @@ use smix_runner_wire::ReadOutcome;
 use smix_target::environment::{self, commands, tag};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
+use crate::timing::ReadFailed;
 use crate::{AppLike, SettingReadBack};
 use smix_sdk::Cause;
 
@@ -32,6 +33,9 @@ pub(super) struct EnvState {
     launched: bool,
     /// This machine's adb, unless the caller gave another.
     adb: AdbMaker,
+    /// The ledger the values from before are kept in, when not this
+    /// machine's.
+    ledger: Option<smix_lease::store::LeaseDir>,
 }
 
 impl Default for EnvState {
@@ -42,7 +46,17 @@ impl Default for EnvState {
             launch: BTreeMap::new(),
             launched: false,
             adb: std::sync::Arc::new(smix_adb::std_command),
+            ledger: None,
         }
+    }
+}
+
+impl EnvState {
+    fn ledger(&self) -> Result<smix_lease::store::LeaseDir, String> {
+        self.ledger
+            .clone()
+            .or_else(smix_lease::store::LeaseDir::machine)
+            .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
     }
 }
 
@@ -56,11 +70,6 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|e| (Cause::Smix, format!("settings command panicked: {e}")))?
-}
-
-fn ledger() -> Result<smix_lease::store::LeaseDir, String> {
-    smix_lease::store::LeaseDir::machine()
-        .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
 }
 
 /// What `setting` holds now. A setting the device does not keep is the
@@ -148,6 +157,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         self
     }
 
+    /// Keep the values from before in `dir` in place of this machine's
+    /// ledger.
+    #[cfg(test)]
+    pub(crate) fn with_settings_ledger(mut self, dir: smix_lease::store::LeaseDir) -> Self {
+        self.environment.ledger = Some(dir);
+        self
+    }
+
     pub(super) async fn set_environment(
         &mut self,
         settings: &[(String, String)],
@@ -159,28 +176,55 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             )
             .into());
         };
+        let mut read_back = Vec::with_capacity(settings.len());
+        if let Err(e) = self.set_each(&device, settings, &mut read_back).await {
+            // the settings set before the refusal stay in the step's records
+            self.read_failed = Some(ReadFailed {
+                read: None,
+                rows: read_back,
+            });
+            return Err(e);
+        }
+        let differs = read_back.iter().find_map(|row| {
+            let differs = row.not_verified.as_ref()?.as_differs()?;
+            Some((row.setting.clone(), differs.clone()))
+        });
+        if let Some((setting, differs)) = differs {
+            let message = format!("setEnvironment: {setting}: {}", differs.words());
+            return Err(self.failed_on_read(message, differs, read_back));
+        }
+        Ok(RunStepReport::Set(read_back))
+    }
+
+    /// Set each of `settings` on `device` in turn, adding its row to
+    /// `read_back` once it is set and read.
+    async fn set_each(
+        &mut self,
+        device: &str,
+        settings: &[(String, String)],
+        read_back: &mut Vec<SettingReadBack>,
+    ) -> Result<(), RunError> {
         let fail = |(cause, e): Refusal| -> RunError {
             refused(cause, format!("setEnvironment: {e}")).into()
         };
         let flow = |e: String| (Cause::Flow, e);
         let host = |e: String| (Cause::Host, e);
-        let mut read_back = Vec::with_capacity(settings.len());
         for (setting, value) in settings {
-            let wanted = commands::device_value(&device, setting, value).or_else(|e| {
-                if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
+            let wanted = commands::device_value(device, setting, value).or_else(|e| {
+                if commands::is_ios(device) && matches!(setting.as_str(), "locale" | "timeZone") {
                     Ok(value.clone())
                 } else {
                     Err(e)
                 }
             });
             let wanted = wanted.map_err(flow).map_err(fail)?;
-            if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
+            if commands::is_ios(device) && matches!(setting.as_str(), "locale" | "timeZone") {
                 if self.environment.launched {
                     return Err(fail(flow(format!(
                         "on an iOS simulator this step hands {setting} to the app when it \
                          launches, and this run has launched it already — put \
                          setEnvironment before launchApp. {}",
-                        whole_simulator(&device, setting, &wanted)
+                        whole_simulator(device, setting, &wanted)
                     ))));
                 }
                 self.environment.launch.insert(setting.clone(), wanted);
@@ -193,7 +237,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             let app = (setting == "locale")
                 .then(|| self.last_bundle.clone())
                 .flatten();
-            let (d, s, a) = (device.clone(), setting.clone(), app.clone());
+            let (d, s, a) = (device.to_owned(), setting.clone(), app.clone());
             let adb = self.environment.adb.clone();
             let before = blocking(move || current(&d, &s, a.as_deref(), &*adb))
                 .await
@@ -203,12 +247,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 before,
                 app: app.clone(),
             };
-            let dir = ledger().map_err(host).map_err(fail)?;
-            ledger_environment::record(&dir, &device, change.clone())
+            let dir = self.environment.ledger().map_err(host).map_err(fail)?;
+            ledger_environment::record(&dir, device, change.clone())
                 .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
-            let (d, s) = (device.clone(), setting.clone());
+            let (d, s) = (device.to_owned(), setting.clone());
             let adb = self.environment.adb.clone();
             // the setting and its value were accepted above: what fails here is a command
             let read = blocking(move || {
@@ -224,15 +268,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 not_verified: unverified_setting(&read),
             });
         }
-        let differs = read_back.iter().find_map(|row| {
-            let differs = row.not_verified.as_ref()?.as_differs()?;
-            Some((row.setting.clone(), differs.clone()))
-        });
-        if let Some((setting, differs)) = differs {
-            let message = format!("setEnvironment: {setting}: {}", differs.words());
-            return Err(self.failed_on_read(message, differs, read_back));
-        }
-        Ok(RunStepReport::Set(read_back))
+        Ok(())
     }
 
     /// The variables an iOS launch carries: `TZ` for a time zone.
@@ -289,7 +325,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     )]
                 });
         if failed.is_empty()
-            && let Err(e) = ledger()
+            && let Err(e) = self
+                .environment
+                .ledger()
                 .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
         {
             return vec![(

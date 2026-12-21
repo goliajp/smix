@@ -53,18 +53,20 @@ impl StepRead {
     }
 }
 
-/// What a step that failed on a read-back read: the read that failed it,
-/// and each setting it set before that.
+/// What a step that failed read back: the read that failed it, if one did,
+/// and each setting it set before it failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReadFailed {
-    pub(crate) read: Unverified,
+    pub(crate) read: Option<Unverified>,
     pub(crate) rows: Vec<SettingReadBack>,
 }
 
 impl ReadFailed {
     /// Write what was read into a failure's object.
     pub(crate) fn write_into(&self, failure: &mut Value) {
-        write_read(failure, Some(&self.read));
+        if let Some(read) = &self.read {
+            write_read(failure, Some(read));
+        }
         if !self.rows.is_empty() {
             failure["readBack"] = read_back_json(&self.rows);
         }
@@ -172,8 +174,8 @@ impl StepTiming {
                 "failed",
                 failed.rows,
                 None,
-                Some(StepRead {
-                    not_verified: Some(failed.read),
+                failed.read.map(|read| StepRead {
+                    not_verified: Some(read),
                 }),
             ),
             (Err(_), None) => ("failed", Vec::new(), None, None),
@@ -204,8 +206,9 @@ impl StepTiming {
         }
     }
 
-    /// What failed the step, when a read-back did: the deepest step that
-    /// failed, for a step that ran others.
+    /// What failed the step, when a read-back did, and the settings it set
+    /// before it failed: the deepest step that failed, for a step that ran
+    /// others.
     pub(crate) fn read_failed(&self) -> Option<ReadFailed> {
         if self.verdict != "failed" {
             return None;
@@ -213,7 +216,13 @@ impl StepTiming {
         if let Some(inner) = self.steps.last().and_then(StepTiming::read_failed) {
             return Some(inner);
         }
-        let read = self.read.as_ref()?.not_verified.clone()?;
+        let read = self
+            .read
+            .as_ref()
+            .and_then(|read| read.not_verified.clone());
+        if read.is_none() && self.read_back.is_empty() {
+            return None;
+        }
         Some(ReadFailed {
             read,
             rows: self.read_back.clone(),

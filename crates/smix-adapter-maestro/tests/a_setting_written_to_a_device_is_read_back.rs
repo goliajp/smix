@@ -122,6 +122,11 @@ async fn a_setting_the_device_took_is_verified() {
     let entry = read_back_of_extra_large("emulator-6554", "echo 1.15 > value", "cat value").await;
     assert_eq!(entry["verified"], true, "{entry}");
     assert!(entry["why"].is_null(), "{entry}");
+    assert_eq!(entry["readOutcome"], "matched", "{entry}");
+    assert!(
+        entry.get("read").is_none(),
+        "nothing read otherwise: {entry}"
+    );
 }
 
 #[tokio::test]
@@ -180,6 +185,53 @@ async fn a_setting_that_cannot_be_read_after_it_was_set_passes_and_says_so() {
         .as_str()
         .expect("an unverified setting says why");
     assert!(why.contains("could not be read back"), "{why}");
+    assert_eq!(entry["readOutcome"], "unread", "{entry}");
+    assert!(entry.get("read").is_none(), "nothing was read: {entry}");
+}
+
+#[tokio::test]
+async fn a_setting_refused_after_another_was_set_keeps_the_row_of_that_one() {
+    let _machine = isolated_ledger();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("flow.yaml");
+    std::fs::write(
+        &path,
+        "appId: com.t.p\n---\n- setEnvironment:\n    textSize: extraLarge\n    \
+         timeZone: not a zone\n",
+    )
+    .expect("write flow");
+    let flow = parse_flow_file(&path).expect("the flow parses");
+    let app = SilentMockApp::default();
+    let mut adapter = Adapter::new(&app, dir.path().to_path_buf())
+        .with_device_id("emulator-6564")
+        .with_settings_adb(device(dir.path(), "true", "cat value"));
+    let ran = adapter.run(&flow).await;
+    let Err(smix_adapter_maestro::RunError::Sdk(failure)) = ran else {
+        panic!("the time zone was refused and the run did not fail: {ran:?}");
+    };
+    assert!(
+        failure.message.contains("not a language tag or zone id"),
+        "the refusal is the time zone's: {}",
+        failure.message
+    );
+    assert_eq!(failure.cause, smix_sdk::Cause::Flow, "{}", failure.message);
+    let steps = adapter.step_timings();
+    assert_eq!(steps.len(), 1);
+    let step = steps[0].to_json();
+    assert_eq!(step["verdict"], "failed", "{step}");
+    assert!(
+        step.get("read").is_none(),
+        "the refusal read nothing: {step}"
+    );
+    let Some(rows) = step["readBack"].as_array() else {
+        panic!("the step dropped the row of the setting it set before the refusal: {step}");
+    };
+    assert_eq!(rows.len(), 1, "only the text size was set: {step}");
+    let row = &rows[0];
+    assert_eq!(row["setting"], "textSize", "{row}");
+    assert_eq!(row["verified"], false, "{row}");
+    assert_eq!(row["readOutcome"], "differs", "{row}");
+    assert_eq!(row["read"], "1.0", "{row}");
 }
 
 /// The failure of a run that sets the text size to extra large through
