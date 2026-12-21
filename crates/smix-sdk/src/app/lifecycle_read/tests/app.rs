@@ -225,6 +225,9 @@ async fn a_launch_reads_its_stop_once_and_itself_once() {
     let names = reads.names();
     let stop = names.iter().position(|c| c == &format!("terminate {APP}"));
     let start = names.iter().position(|c| c == &format!("launch {APP}"));
+    let (Some(stop), Some(start)) = (stop, start) else {
+        panic!("a stop and a start were both made: {names:?}");
+    };
     assert!(stop < start, "{names:?}");
 }
 
