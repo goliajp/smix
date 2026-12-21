@@ -242,7 +242,7 @@ fn a_flow_says_its_typing_reads_under_the_shared_names_on_every_surface() {
     ];
     let out = host
         .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
+        .env("SMIX_RUNNER_PORT", &port)
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(3), "{}", stderr(&out));
