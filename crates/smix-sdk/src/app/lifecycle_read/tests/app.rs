@@ -10,8 +10,6 @@ use std::time::Duration;
 use smix_driver::{AndroidDriver, SimctlDriver};
 use smix_runner_client::HttpRunnerClient;
 use smix_simctl::{DeviceControlError, SimctlClient};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{APP, StandIn, runner};
 use crate::device_control::{CrashReport, Frontmost};
@@ -286,15 +284,19 @@ async fn a_stop_read_still_running_before_an_environment_relaunch_fails_before_t
     );
 }
 
-async fn runner_answering(body: serde_json::Value) -> (MockServer, HttpRunnerClient) {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/foreground"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(body))
-        .mount(&server)
-        .await;
-    let client = HttpRunnerClient::with_base(server.uri());
-    (server, client)
+#[path = "../../../../../smix-runner-client/tests/it/plain_runner.rs"]
+mod plain_runner;
+
+fn runner_answering(body: serde_json::Value) -> (plain_runner::Asked, HttpRunnerClient) {
+    let (port, asked) = plain_runner::runner(
+        &[(
+            "/foreground",
+            plain_runner::Answer::new("200 OK", body.to_string()),
+        )],
+        plain_runner::Answer::new("404 Not Found", ""),
+    );
+    let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    (asked, client)
 }
 
 fn android_app(client: HttpRunnerClient) -> App {
@@ -309,24 +311,23 @@ fn android_app(client: HttpRunnerClient) -> App {
 
 #[tokio::test]
 async fn foreground_with_another_package_current_after_the_start_is_not_an_error() {
-    let (_server, client) = runner_answering(serde_json::json!({
+    let (asked, client) = runner_answering(serde_json::json!({
         "ok": false, "status": "not_in_foreground", "error": null,
         "bundleId": APP, "saw": "foreground=com.android.settings"
-    }))
-    .await;
+    }));
     android_app(client)
         .foreground(APP)
         .await
         .expect("the start was made");
+    assert_eq!(asked.methods(), ["POST /foreground"]);
 }
 
 #[tokio::test]
 async fn foreground_of_a_package_with_no_launcher_is_an_error() {
-    let (_server, client) = runner_answering(serde_json::json!({
+    let (_, client) = runner_answering(serde_json::json!({
         "ok": false, "status": "not_in_foreground", "error": "no_launcher",
         "bundleId": APP, "saw": "no launcher activity"
-    }))
-    .await;
+    }));
     let failed = android_app(client)
         .foreground(APP)
         .await

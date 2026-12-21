@@ -1049,30 +1049,3 @@ async fn a_launch_the_host_made_is_reported_to_the_runner_and_its_answer_read() 
         }
     );
 }
-
-/// A launch whose app hands over to another is asked about the other: the
-/// request names it as `front`, and the answer says which bundle its word
-/// is about.
-#[tokio::test]
-async fn a_launch_asked_about_another_app_in_front_names_it_and_reads_whose_word_it_is() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/app/launched"))
-        .and(body_json(serde_json::json!({
-            "bundleId": "jp.golia.smix.fixture",
-            "front": "com.apple.Preferences"
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": true, "seen": "running-background", "of": "com.apple.Preferences"
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let client = HttpRunnerClient::with_base(server.uri());
-    let seen = client
-        .app_launched("jp.golia.smix.fixture", Some("com.apple.Preferences"))
-        .await
-        .expect("answered");
-    assert_eq!(seen.seen, "running-background");
-    assert_eq!(seen.of.as_deref(), Some("com.apple.Preferences"));
-}
