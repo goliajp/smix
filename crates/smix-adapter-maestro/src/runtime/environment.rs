@@ -53,10 +53,11 @@ impl Default for EnvState {
 
 impl EnvState {
     fn ledger(&self) -> Result<smix_lease::store::LeaseDir, String> {
-        self.ledger
-            .clone()
-            .or_else(smix_lease::store::LeaseDir::machine)
-            .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
+        let dir = match &self.ledger {
+            Some(dir) => Some(dir.clone()),
+            None => smix_lease::store::LeaseDir::machine(),
+        };
+        dir.ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
     }
 }
 
