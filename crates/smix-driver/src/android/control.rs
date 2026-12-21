@@ -418,8 +418,9 @@ impl Driver for AndroidDriver {
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         // the runner starts the package's launcher activity with
-        // `--activity-single-top`, the iOS activate semantic
-        let Err(e) = self.runner.foreground(bundle_id).await else {
+        // `--activity-single-top`, the iOS activate semantic; another
+        // package current after the start is for the launch read to judge
+        let Err(e) = self.runner.foreground_started(bundle_id).await else {
             return Ok(());
         };
         Err(self.failed_as(e, |e| foreground_failure(&e)).await)
