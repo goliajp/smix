@@ -532,8 +532,7 @@ impl AppLike for MockApp {
         }
         Ok(())
     }
-    async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
-        self.tap_look_fors.lock().unwrap().push(look_for);
+    async fn tap_xcui(&self, id: &str, _: Duration) -> Result<(), ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
