@@ -50,13 +50,51 @@ pub enum TaskOwner {
     Of(String),
 }
 
-/// The owner of the task `task` as the dump names it.
+/// The owner of the task `task` as the dump names it: the package of the
+/// task's root activity.
 ///
-/// The owner line of the dump is not parsed yet, so this answers
-/// [`TaskOwner::NotTold`] for every dump.
+/// Measured on API 36, each activity record in a task block reads
+///
+/// ```text
+///     * Hist  #0: ActivityRecord{122619943 u0 dev.smix.fixture/.MainActivity t570}
+///       packageName=dev.smix.fixture processName=dev.smix.fixture
+///       rootOfTask=true task=Task{64c8ad4 #570 type=standard A=10250:dev.smix.fixture}
+/// ```
+///
+/// The task's affinity (`A=<uid>:<affinity>`) is not the owner: Settings
+/// runs in `A=1000:com.android.settings.root`. A record is the root of
+/// `task` when its `rootOfTask=true` line names `#<task>`, and its
+/// `packageName=` line, above that one in the same record, is the owner.
+/// No such record, a root record without a package, or two root records
+/// naming different packages is [`TaskOwner::NotTold`].
 #[must_use]
-pub fn owner_of_task(_dump: &str, _task: Option<u32>) -> TaskOwner {
-    TaskOwner::NotTold
+pub fn owner_of_task(dump: &str, task: Option<u32>) -> TaskOwner {
+    let Some(task) = task else {
+        return TaskOwner::NotTold;
+    };
+    let number = format!("#{task}");
+    let mut package: Option<&str> = None;
+    let mut owners: Vec<&str> = Vec::new();
+    for line in dump.lines().map(str::trim) {
+        if line.starts_with("* Hist") || line.starts_with("* Task{") {
+            package = None;
+        } else if let Some(rest) = line.strip_prefix("packageName=") {
+            package = rest.split_whitespace().next();
+        } else if let Some(rest) = line.strip_prefix("rootOfTask=true task=Task{")
+            && rest.split_whitespace().nth(1) == Some(number.as_str())
+        {
+            match package {
+                Some(package) => owners.push(package),
+                None => return TaskOwner::NotTold,
+            }
+        }
+    }
+    match owners.split_first() {
+        Some((first, rest)) if rest.iter().all(|other| other == first) => {
+            TaskOwner::Of((*first).to_owned())
+        }
+        Some(_) | None => TaskOwner::NotTold,
+    }
 }
 
 /// What one look says about the app asked for.

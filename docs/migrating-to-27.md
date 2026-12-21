@@ -496,7 +496,12 @@ in front after a launch (the launched app, or the one `launchApp`'s new
 these steps passed without a read. In 27 a read that differs fails the
 step with `ASSERTION_FAILED`, the cause the read carries and `read`; one
 that could not be read passes, and the step's entry has `verified: false`,
-`readOutcome: "unread"` and `why`.
+`readOutcome: "unread"` and `why`. A system alert over the app does not take
+it out of front: on iOS the app under it still reads as in front, and on
+Android a permission dialog in the app's own task is the app in front. An
+app XCUITest sees in the background on iOS, or another app's task resumed
+on Android, is a reading that differs and fails with the cause of
+`APP_NOT_IN_FOREGROUND` (`device`).
 
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot

@@ -56,8 +56,12 @@ app, or the one `front:` names. With `front:` the verdict is about that app
 alone. With `stopApp: false` the app is brought to the front and read the
 same way. `stopApp` and `killApp` read back whether the app is still running after the stop. A read
 that differs fails the step with `ASSERTION_FAILED`, the cause the read
-carries (`app` for another app of the device in front, `device` for an app
-that still runs), and `read`, the value read. A step that could not be read
+carries (`device` for another app in front or an app that still runs after
+a stop, `app` for an app with no process after a launch), and `read`, the value read. A system alert over the app
+does not take it out of front: on iOS the app under it still reads as in
+front, and on Android a permission dialog in the app's own task is the app
+in front. On iOS an app XCUITest sees in the background differs, with
+`read: "running-background"`. A step that could not be read
 passes with `verified: false`, `readOutcome: "unread"` and `why` in its
 entry of `timing.steps[]`, and a `<step> <app>: not verified: …` warning. A
 step that read back as asked has `verified: true` and `readOutcome:

@@ -38,35 +38,16 @@ fn with_resumed(resumed: &str) -> String {
     format!("{head}{resumed}\n")
 }
 
-/// The permission dialog over the fixture: the permission controller's
-/// activity resumed in the fixture's own task.
-fn permission_over_the_app() -> String {
-    let grant = format!(
-        "{PERMISSION}/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity"
-    );
-    format!(
-        "{HEAD}  * Task{{6b5e1c2 #23 type=standard A=10187:{APP} U=0 visible=true \
-         visibleRequested=true mode=fullscreen translucent=false sz=2}}\n\
-         \x20   topResumedActivity=ActivityRecord{{77a1 u0 {grant} t23}}\n\
-         \x20   * Hist  #1: ActivityRecord{{77a1 u0 {grant} t23}}\n\
-         \x20   * Hist  #0: ActivityRecord{{103373449 u0 {APP}/.MainActivity t23}}\n\
-         \n\
-         \x20 ResumedActivity: ActivityRecord{{77a1 u0 {grant} t23}}\n"
-    )
-}
+/// The permission dialog over the fixture, as API 36 printed it: the
+/// permission controller's activity resumed in the fixture's own task, whose
+/// root activity is the fixture's.
+const PERMISSION_OVER_THE_APP: &str =
+    include_str!("../../tests/fixtures/dumpsys-activities-permission-over-app-api36.txt");
 
-/// Settings in a task of its own over the fixture's.
-fn settings_over_the_app() -> String {
-    format!(
-        "{HEAD}  * Task{{8c03 #24 type=standard A=1000:{SETTINGS} U=0 visible=true sz=1}}\n\
-         \x20   topResumedActivity=ActivityRecord{{91f u0 {SETTINGS}/.Settings t24}}\n\
-         \x20   * Hist  #0: ActivityRecord{{91f u0 {SETTINGS}/.Settings t24}}\n\
-         \x20 * Task{{6b5e1c2 #23 type=standard A=10187:{APP} U=0 visible=false sz=1}}\n\
-         \x20   * Hist  #0: ActivityRecord{{103373449 u0 {APP}/.MainActivity t23}}\n\
-         \n\
-         \x20 ResumedActivity: ActivityRecord{{91f u0 {SETTINGS}/.Settings t24}}\n"
-    )
-}
+/// Settings started over the fixture, as API 36 printed it: a task of its
+/// own, whose affinity is `com.android.settings.root`.
+const SETTINGS_OVER_THE_APP: &str =
+    include_str!("../../tests/fixtures/dumpsys-activities-settings-over-app-api36.txt");
 
 fn window(kind: u64, package: &str, readable: bool, focused: bool) -> Window {
     Window {
@@ -244,17 +225,74 @@ fn row_5_the_app_resumed_before_its_window_can_be_read_is_not_yet() {
     assert!(why.contains(APP) && why.contains(LAUNCHER), "{why}");
 }
 
-/// Whether the dump names the owner of a resumed task is not known yet:
-/// a dialog in the app's own task is not told apart, and is unread.
 #[test]
-fn row_6_a_permission_dialog_in_the_apps_task_is_unread_while_the_owner_is_not_told() {
-    let dump = permission_over_the_app();
-    assert_eq!(owner_of_task(&dump, Some(23)), TaskOwner::NotTold);
-    let Judged::OwnerNotTold { package, why } = judged(dump, WindowList::NoRunner) else {
-        panic!("expected the owner not told");
-    };
-    assert_eq!(package, PERMISSION);
-    assert!(why.contains("whether it runs in a task of"), "{why}");
+fn the_owner_of_a_task_is_the_package_of_its_root_activity() {
+    assert_eq!(
+        owner_of_task(PERMISSION_OVER_THE_APP, Some(570)),
+        TaskOwner::Of(APP.into())
+    );
+    assert_eq!(
+        owner_of_task(SETTINGS_OVER_THE_APP, Some(571)),
+        TaskOwner::Of(SETTINGS.into()),
+        "the affinity com.android.settings.root is not the owner"
+    );
+    assert_eq!(
+        owner_of_task(SETTINGS_OVER_THE_APP, Some(570)),
+        TaskOwner::Of(APP.into())
+    );
+}
+
+#[test]
+fn a_task_the_dump_does_not_root_is_not_told() {
+    assert_eq!(
+        owner_of_task(PERMISSION_OVER_THE_APP, Some(999)),
+        TaskOwner::NotTold,
+        "task absent"
+    );
+    assert_eq!(
+        owner_of_task(PERMISSION_OVER_THE_APP, None),
+        TaskOwner::NotTold
+    );
+    let no_root = PERMISSION_OVER_THE_APP.replace("rootOfTask=true", "rootOfTask=false");
+    assert_eq!(owner_of_task(&no_root, Some(570)), TaskOwner::NotTold);
+    let no_package = PERMISSION_OVER_THE_APP.replace(
+        "packageName=dev.smix.fixture",
+        "processName=dev.smix.fixture",
+    );
+    assert_eq!(owner_of_task(&no_package, Some(570)), TaskOwner::NotTold);
+    let other_shape = PERMISSION_OVER_THE_APP.replace(
+        "rootOfTask=true task=Task{64c8ad4 #570 ",
+        "rootOfTask=true task=#570 ",
+    );
+    assert_eq!(owner_of_task(&other_shape, Some(570)), TaskOwner::NotTold);
+    assert_eq!(owner_of_task(&app_in_front(), Some(23)), TaskOwner::NotTold);
+}
+
+#[test]
+fn two_roots_of_one_task_naming_different_packages_are_not_told() {
+    let two = format!(
+        "{PERMISSION_OVER_THE_APP}\n\
+         \x20   * Hist  #0: ActivityRecord{{91f u0 {SETTINGS}/.Settings t570}}\n\
+         \x20     packageName={SETTINGS} processName={SETTINGS}\n\
+         \x20     rootOfTask=true task=Task{{8c03 #570 type=standard A=1000:{SETTINGS}}}\n"
+    );
+    assert_eq!(owner_of_task(&two, Some(570)), TaskOwner::NotTold);
+}
+
+#[test]
+fn row_6_a_permission_dialog_in_the_apps_task_is_the_app_in_front_under_it() {
+    let windows = listed(vec![
+        window(1, PERMISSION, true, true),
+        window(1, APP, true, false),
+    ]);
+    for windows in [WindowList::NoRunner, windows] {
+        assert_eq!(
+            judged(PERMISSION_OVER_THE_APP.into(), windows),
+            Judged::InFront {
+                over: Some(PERMISSION.into())
+            }
+        );
+    }
 }
 
 #[test]
@@ -263,23 +301,21 @@ fn row_7_another_package_whose_task_is_not_told_is_unread() {
         "  ResumedActivity: ActivityRecord{{58210373 u0 {LAUNCHER}/.uioverrides.QuickstepLauncher t20}}"
     ));
     let windows = listed(vec![window(1, LAUNCHER, true, true)]);
-    assert!(matches!(
-        judged(launcher, windows),
-        Judged::OwnerNotTold { package, .. } if package == LAUNCHER
-    ));
+    let Judged::OwnerNotTold { package, why } = judged(launcher, windows) else {
+        panic!("expected the owner not told");
+    };
+    assert_eq!(package, LAUNCHER);
+    assert!(why.contains("whether it runs in a task of"), "{why}");
 }
 
-/// The same while the owner is not told: another app's own task reads as
-/// row 7, not as a difference.
 #[test]
-fn row_8_another_apps_task_is_unread_while_the_owner_is_not_told() {
-    let dump = settings_over_the_app();
-    assert_eq!(owner_of_task(&dump, Some(24)), TaskOwner::NotTold);
+fn row_8_another_apps_task_is_elsewhere() {
     let windows = listed(vec![window(1, SETTINGS, true, true)]);
-    assert!(matches!(
-        judged(dump, windows),
-        Judged::OwnerNotTold { package, .. } if package == SETTINGS
-    ));
+    let Judged::Elsewhere { package, read } = judged(SETTINGS_OVER_THE_APP.into(), windows) else {
+        panic!("expected elsewhere");
+    };
+    assert_eq!(package, SETTINGS);
+    assert_eq!(read.json(), &json!({ "resumed": SETTINGS }));
 }
 
 #[test]

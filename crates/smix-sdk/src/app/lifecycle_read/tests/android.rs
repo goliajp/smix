@@ -9,7 +9,7 @@ use smix_runner_wire::{ReadOutcome, ReadValue, Window, Windows};
 use smix_simctl::registry::DeviceKind;
 
 use super::super::{Asked, Drew, LaunchRead, launched_with};
-use super::{APP, LAUNCHER, OTHER, StandIn, resumed, resumed_null, runner};
+use super::{APP, LAUNCHER, OTHER, StandIn, resumed, resumed_in_task, resumed_null, runner};
 
 async fn read_of(stand_in: &StandIn, drew: Drew, with_runner: bool) -> LaunchRead {
     read_front(stand_in, drew, with_runner, APP).await
@@ -134,13 +134,21 @@ async fn row_5_the_app_resumed_and_its_window_never_readable_is_unread_at_twenty
     );
 }
 
-/// Rows 6 and 8 wait for the owner of a task to be read from the dump:
-/// until then a permission dialog in the app's own task and another app's
-/// task are both row 7, unread.
+const PERMISSION: &str = "com.google.android.permissioncontroller";
+
+/// Another app in its own task, with a process of the app run for the
+/// launch's user: the app is behind it.
+fn behind(dump: impl Fn(Duration) -> String + Send + Sync + 'static) -> StandIn {
+    StandIn {
+        pids: Box::new(|_, _| Ok(vec![4242])),
+        ..showing(dump)
+    }
+}
+
+/// Row 7: a package resumed in a task the dump names no owner of is unread.
 #[tokio::test(start_paused = true)]
-async fn rows_6_7_and_8_another_package_resumed_is_unread_while_its_task_s_owner_is_not_read() {
-    let permission = "com.google.android.permissioncontroller";
-    for package in [permission, OTHER] {
+async fn row_7_another_package_resumed_is_unread_while_its_task_s_owner_is_not_read() {
+    for package in [PERMISSION, OTHER] {
         let stand_in = showing(move |_| resumed(package));
         let read = read_of(&stand_in, Drew::Drawn, true).await;
         let not = read.verdict.expect_err(package);
@@ -155,9 +163,78 @@ async fn rows_6_7_and_8_another_package_resumed_is_unread_while_its_task_s_owner
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn row_6_a_permission_dialog_in_the_apps_task_is_matched_with_what_is_over_it() {
+    for with_runner in [true, false] {
+        let stand_in = showing(|_| resumed_in_task(PERMISSION, 23, APP));
+        let read = read_of(&stand_in, Drew::Drawn, with_runner).await;
+        assert_eq!(read.verdict, Ok(()), "runner: {with_runner}");
+        assert_eq!(read.over.as_deref(), Some(PERMISSION));
+        assert_eq!(read.running.as_deref(), Some(APP));
+    }
+}
+
+/// Row 8: another app's own task, held for 2 s after the launch drew,
+/// differs.
+#[tokio::test(start_paused = true)]
+async fn row_8_another_apps_task_for_two_seconds_after_the_draw_is_not_in_front() {
+    let stand_in = behind(|_| resumed_in_task(OTHER, 24, OTHER));
+    let read = read_of(&stand_in, Drew::Drawn, true).await;
+    assert_eq!(read.took, Duration::from_secs(2));
+    let not = read.verdict.expect_err("differs");
+    assert_eq!(not.read_outcome(), ReadOutcome::Differs, "{not:?}");
+    assert_eq!(
+        not.whose(),
+        Some(FailureCode::AppNotInForeground.usual_cause())
+    );
+    let crate::looked::Unverified::Differs(differs) = &not else {
+        unreachable!()
+    };
+    assert_eq!(differs.read(), &ReadValue::of(json!({ "resumed": OTHER })));
+    assert!(
+        not.why()
+            .contains("has been resumed for 2 s after the launch drew"),
+        "{}",
+        not.why()
+    );
+    assert_eq!(read.over, None);
+    assert_eq!(read.front.as_deref(), Some(OTHER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn row_8_another_apps_task_that_changes_package_restarts_the_two_seconds() {
+    let stand_in = behind(|at| {
+        if at < Duration::from_millis(1500) {
+            resumed_in_task(LAUNCHER, 20, LAUNCHER)
+        } else {
+            resumed_in_task(OTHER, 24, OTHER)
+        }
+    });
+    let read = read_of(&stand_in, Drew::Drawn, true).await;
+    assert_eq!(read.took, Duration::from_millis(3500));
+    let not = read.verdict.expect_err("differs");
+    assert_eq!(not.read_outcome(), ReadOutcome::Differs, "{not:?}");
+    assert!(not.why().contains(OTHER), "{}", not.why());
+}
+
+/// Not drawn, the 2 s do not end the looking: the 20 s bound does, and
+/// the same app at the last two looks differs.
+#[tokio::test(start_paused = true)]
+async fn row_8_a_launch_not_drawn_is_judged_at_the_twenty_second_bound() {
+    let stand_in = behind(|_| resumed_in_task(OTHER, 24, OTHER));
+    let read = read_of(&stand_in, Drew::NotConfirmed, true).await;
+    assert!(read.took >= Duration::from_secs(20), "{:?}", read.took);
+    let not = read.verdict.expect_err("differs");
+    assert_eq!(not.read_outcome(), ReadOutcome::Differs, "{not:?}");
+    assert_eq!(
+        not.whose(),
+        Some(FailureCode::AppNotInForeground.usual_cause())
+    );
+}
+
 /// After a known draw another app held for 2 s ends the looking. With the
 /// owner of its task not read this is row 7, so the answer is unread at
-/// 2 s, not the `differs` row 8 will give.
+/// 2 s.
 #[tokio::test(start_paused = true)]
 async fn after_a_draw_another_app_for_two_seconds_ends_the_looking() {
     let stand_in = showing(|_| resumed(OTHER));

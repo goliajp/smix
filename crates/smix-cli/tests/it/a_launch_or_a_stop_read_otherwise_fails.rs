@@ -104,6 +104,11 @@ fn front_names_the_app_the_launch_is_read_for() {
             ],
         );
         read_back(&said, want);
+        if seen == "running-background" {
+            fails_on_what_it_read(&said, "sim launch");
+            assert_eq!(said["read"], "running-background", "{said}");
+            assert_eq!(said["cause"], "device", "{said}");
+        }
         if want.is_ok() {
             assert_eq!(said["after"]["front"], front, "{said}");
             assert_eq!(said["readOnce"], true, "{said}");

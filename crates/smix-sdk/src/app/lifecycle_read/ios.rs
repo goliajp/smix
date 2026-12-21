@@ -17,6 +17,7 @@ use super::{Asked, LaunchRead, LifecycleReads, Seen};
 
 const LAUNCHD: &str = "the simulator's launchd";
 const XCUITEST: &str = "XCUITest";
+const BACKGROUND: &str = "running-background";
 
 /// XCUITest's word for the app expected in front.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,18 +79,21 @@ fn word(asked: &Asked<'_>, seen: Seen) -> Word {
     }
     match said.seen.as_str() {
         "running-foreground" => Word::Foreground,
-        "running-background" => Word::Background,
+        BACKGROUND => Word::Background,
         _ => Word::Other(said.seen),
     }
 }
 
-/// XCUITest sees the app expected in front in the background. An app under
-/// a system alert may read the same, so in front or not is not told.
+/// XCUITest sees the app expected in front in the background: not in front.
+/// An app under a system alert reads `running-foreground` (iOS 26
+/// simulator, SpringBoard's notifications prompt over the app), so the
+/// alert is not this word.
 fn seen_in_the_background(front: &str) -> Unverified {
-    Unverified::unread(format!(
-        "XCUITest sees {front} in the background; a system alert over it reads the same, so \
-         whether it is in front was not told"
-    ))
+    Unverified::differs(
+        FailureCode::AppNotInForeground.usual_cause(),
+        ReadValue::word(BACKGROUND),
+        format!("XCUITest sees {front} in the background ({BACKGROUND}), not in front"),
+    )
 }
 
 fn read(asked: &Asked<'_>, verdict: Result<(), Unverified>, began: Instant) -> LaunchRead {
@@ -117,7 +121,8 @@ impl LaunchRead {
 }
 
 /// A physical iPhone has no simulator launchd: the front is judged by
-/// XCUITest's word alone, and anything short of in front is unread.
+/// XCUITest's word alone, in the background is not in front, and any other
+/// word is unread.
 fn on_a_phone(asked: &Asked<'_>, word: &Word, began: Instant) -> LaunchRead {
     let front = asked.front;
     let verdict = match word {

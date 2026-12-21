@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use smix_error::FailureCode;
-use smix_runner_wire::ReadOutcome;
+use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_simctl::registry::DeviceKind;
 
 use super::super::{Asked, LaunchRead, Seen, launched_with};
@@ -60,11 +60,35 @@ async fn no_process_at_the_last_look_is_an_app_not_running_whatever_xcuitest_sai
     }
 }
 
+fn assert_in_the_background(read: &LaunchRead, of: &str) {
+    let not = read.verdict.as_ref().expect_err("differs");
+    assert_eq!(not.read_outcome(), ReadOutcome::Differs, "{not:?}");
+    assert_eq!(
+        not.whose(),
+        Some(FailureCode::AppNotInForeground.usual_cause())
+    );
+    let crate::looked::Unverified::Differs(differs) = not else {
+        unreachable!()
+    };
+    assert_eq!(differs.read(), &ReadValue::word("running-background"));
+    assert!(not.why().contains(of), "{}", not.why());
+}
+
+/// An app under a system alert reads `running-foreground`, so
+/// `running-background` is an app not in front.
 #[tokio::test(start_paused = true)]
-async fn a_process_seen_in_the_background_is_not_told_from_one_under_an_alert() {
+async fn a_process_seen_in_the_background_is_not_in_front() {
     let read = read_of(&word("running-background"), DeviceKind::Simulator, X, true).await;
-    assert_eq!(outcome(&read), Some(ReadOutcome::Unread));
-    assert!(read.verdict.unwrap_err().why().contains("system alert"));
+    assert_in_the_background(&read, X);
+    assert_eq!(read.running.as_deref(), Some(X));
+    assert_eq!(read.front, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_app_named_in_front_seen_in_the_background_is_not_in_front() {
+    let stand_in = front_says("running-background", Some(Y), true, true);
+    let read = read_of(&stand_in, DeviceKind::Simulator, Y, true).await;
+    assert_in_the_background(&read, Y);
 }
 
 #[tokio::test(start_paused = true)]
@@ -230,13 +254,21 @@ async fn an_answer_that_does_not_say_whose_word_it_is_or_names_another_is_unread
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_phone_is_judged_by_xcuitest_alone_and_unread_short_of_in_front() {
+async fn a_phone_is_judged_by_xcuitest_alone_and_in_the_background_is_not_in_front() {
     let phone = word("running-foreground");
     let read = read_of(&phone, DeviceKind::PhysicalIos, X, true).await;
     assert_eq!(read.verdict, Ok(()));
     assert_eq!(read.read_through, ["XCUITest"]);
     assert!(!phone.names().iter().any(|c| c.starts_with("launchd")));
-    for seen in ["running-background", "not-running", "unknown"] {
+    let read = read_of(
+        &word("running-background"),
+        DeviceKind::PhysicalIos,
+        X,
+        true,
+    )
+    .await;
+    assert_in_the_background(&read, X);
+    for seen in ["not-running", "unknown"] {
         let read = read_of(&word(seen), DeviceKind::PhysicalIos, X, true).await;
         assert_eq!(outcome(&read), Some(ReadOutcome::Unread), "{seen}");
     }

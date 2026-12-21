@@ -96,6 +96,37 @@ pub(crate) fn resumed(package: &str) -> String {
     )
 }
 
+/// A dump in the shape API 36 prints a task in: `package` resumed in task
+/// `task`, whose root activity is `owner`'s.
+pub(crate) fn resumed_in_task(package: &str, task: u32, owner: &str) -> String {
+    let over = if package == owner {
+        String::new()
+    } else {
+        format!(
+            "    * Hist  #1: ActivityRecord{{2346 u0 {package}/.Main t{task}}}\n\
+             \x20     packageName={package} processName={package}\n\
+             \x20     rootOfTask=false task=Task{{64c8ad4 #{task} type=standard A=10250:{owner}}}\n"
+        )
+    };
+    let top = if package == owner { "1226" } else { "2346" };
+    let activity = if package == owner {
+        ".MainActivity"
+    } else {
+        ".Main"
+    };
+    format!(
+        "ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n\
+         Display #0 (activities from top to bottom):\n\
+         \x20 * Task{{64c8ad4 #{task} type=standard A=10250:{owner} U=0 visible=true sz=2}}\n\
+         {over}\
+         \x20   * Hist  #0: ActivityRecord{{1226 u0 {owner}/.MainActivity t{task}}}\n\
+         \x20     packageName={owner} processName={owner}\n\
+         \x20     rootOfTask=true task=Task{{64c8ad4 #{task} type=standard A=10250:{owner}}}\n\
+         \n\
+         \x20 ResumedActivity: ActivityRecord{{{top} u0 {package}/{activity} t{task}}}\n"
+    )
+}
+
 pub(crate) fn resumed_null() -> String {
     "ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n  ResumedActivity: null\n".into()
 }
