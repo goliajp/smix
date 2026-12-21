@@ -120,7 +120,9 @@ fn through_an_app() -> Vec<String> {
         .flat_map(|method| {
             let when: &[&str] = match method.as_str() {
                 "launch_fresh" => &[" clearing state", " reinstalling", " clearing the keychain"],
-                "launch_app_with_options" => &[" clearing state", " reinstalling"],
+                "launch_app_with_options" | "launch_and_read" => {
+                    &[" clearing state", " reinstalling"]
+                }
                 _ => &[""],
             };
             when.iter().map(move |when| format!("{method}{when}"))
@@ -158,6 +160,9 @@ async fn through(app: App, way: &str) -> Result<(), smix_sdk::ExpectationFailure
             .map(|_| ()),
         "launch_app_with_options clearing state" | "launch_app_with_options reinstalling" => {
             app.launch_app_with_options(&options).await.map(|_| ())
+        }
+        "launch_and_read clearing state" | "launch_and_read reinstalling" => {
+            app.launch_and_read(&options).await.map(|_| ())
         }
         "clear_user_defaults" => app.clear_user_defaults(APP, &["k".into()]).await,
         "clear_app_data" => app.clear_app_data().await.map(|_| ()),

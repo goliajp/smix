@@ -88,10 +88,10 @@ pub trait DeviceControl: Send + Sync {
 
     // === Lifecycle ===
 
-    /// What the last launch on `udid` left undone, handed over once: on
-    /// Android, an app that had not drawn when the launch stopped waiting.
-    /// `None` when it finished, and where the platform cannot tell.
-    async fn take_launch_note(&self, _udid: &str) -> Option<String> {
+    /// What the last launch on `udid` said of the app's first frame,
+    /// handed over once: on Android, whether `am start -W` saw it draw.
+    /// `None` where the platform does not tell.
+    async fn take_launched(&self, _udid: &str) -> Option<smix_adb::Launched> {
         None
     }
 

@@ -106,10 +106,13 @@ mod app {
     mod device;
     mod gesture;
     mod lifecycle;
+    pub mod lifecycle_read;
     mod read;
     mod touch;
     mod wait;
 }
+
+pub use app::lifecycle_read;
 
 use std::time::Duration;
 
@@ -229,6 +232,8 @@ pub struct App {
     /// the MCP server — announce their sessions, and so refuse to run
     /// over each other.
     lease: Option<LeaseHold>,
+    /// What the launch and stop reads ask; the device itself when `None`.
+    reads: Option<std::sync::Arc<dyn lifecycle_read::LifecycleReads>>,
 }
 
 /// Proof that an `App` holds a device's lease, and what it needs to give

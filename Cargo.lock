@@ -3130,6 +3130,7 @@ dependencies = [
  "smix-input",
  "smix-lease",
  "smix-runner-client",
+ "smix-runner-wire",
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",

@@ -18,6 +18,7 @@ use crate::android_refusal::refused_here;
 mod control;
 #[path = "android_launch.rs"]
 mod launch;
+pub(crate) use launch::not_drawn_note;
 mod location;
 mod recording;
 mod wake;
@@ -55,8 +56,9 @@ pub struct AndroidDeviceControl {
     /// CoreSimulator and forgets it; here nothing on the device walks a
     /// route, so this process does the walking.
     travel: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    /// Per serial, what the last launch left undone, until it is read.
-    launch_notes: Mutex<std::collections::HashMap<String, String>>,
+    /// Per serial, what the last launch said of the app's first frame,
+    /// until it is read.
+    launches: Mutex<std::collections::HashMap<String, smix_adb::Launched>>,
 }
 
 impl Default for AndroidDeviceControl {
@@ -72,7 +74,7 @@ impl AndroidDeviceControl {
             client: AdbClient::new(),
             recording: Mutex::new(None),
             travel: Mutex::new(None),
-            launch_notes: Mutex::default(),
+            launches: Mutex::default(),
         }
     }
 
@@ -130,7 +132,7 @@ impl AndroidDeviceControl {
             client,
             recording: Mutex::new(None),
             travel: Mutex::new(None),
-            launch_notes: Mutex::default(),
+            launches: Mutex::default(),
         }
     }
 }

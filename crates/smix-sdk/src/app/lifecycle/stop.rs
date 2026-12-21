@@ -6,7 +6,11 @@
 //! state is a stop whose result was not read, which is said and does not
 //! fail.
 
+use super::stop_failed;
+use crate::lifecycle_read::StopRead;
 use crate::*;
+use smix_driver::looked::Unverified;
+use smix_runner_wire::ReadValue;
 
 /// `XCUIApplication.State.notRunning`, as the runner sends it.
 const NOT_RUNNING: u8 = 1;
@@ -26,30 +30,36 @@ impl App {
             return self.end_by_device(udid, bundle_id).await;
         }
         let (runner, session_id) = self.phone_session(bundle_id)?;
-        end_through_runner(runner, session_id, bundle_id).await
+        let read = stop_through_runner(runner, session_id, bundle_id).await?;
+        match read.verdict {
+            Ok(()) => Ok(None),
+            Err(not @ Unverified::Unread(_)) => {
+                Ok(Some(format!("stopping {bundle_id}: {}", not.why())))
+            }
+            Err(not) => Err(stop_failed(bundle_id, &not)),
+        }
     }
 
-    /// End `bundle_id` before `launchApp` starts it again. A stop that
-    /// did not happen fails the launch; a phone with no session for this
-    /// app launches it as it is and says how to have it stopped first.
+    /// End `bundle_id` before `launchApp` starts it again, and read the
+    /// stop back. A stop read as not done fails the launch; one not read
+    /// goes on and says so; a phone with no session for this app launches
+    /// it as it is and says how to have it stopped first.
     pub(crate) async fn stop_before_launch(
         &self,
-        udid: &str,
         bundle_id: &str,
     ) -> Result<Option<String>, ExpectationFailure> {
-        if !self.is_physical_apple() {
-            return self.end_by_device(udid, bundle_id).await;
-        }
-        let said = match self.phone_session(bundle_id) {
-            Ok((runner, session_id)) => end_through_runner(runner, session_id, bundle_id).await?,
-            Err(why) => Some(format!(
-                "{bundle_id} was not stopped before the launch; if it was running it carries on \
-                 as it was. {}\nInstead: {}",
+        if self.is_physical_apple()
+            && let Err(why) = self.phone_session(bundle_id)
+        {
+            return Ok(Some(format!(
+                "launchApp: {bundle_id} was not stopped before the launch; if it was running it \
+                 carries on as it was. {}\nInstead: {}",
                 why.message,
                 why.hint.unwrap_or_default()
-            )),
-        };
-        Ok(said.map(|note| format!("launchApp: {note}")))
+            )));
+        }
+        let read = self.stop_and_read(bundle_id).await?;
+        stop_said(bundle_id, read.verdict)
     }
 
     /// An Apple device with no simulator behind it: a physical iPhone or
@@ -73,7 +83,7 @@ impl App {
 
     /// The runner and the session id, when the session was opened for
     /// `bundle_id`; otherwise why the runner cannot end it.
-    fn phone_session(
+    pub(super) fn phone_session(
         &self,
         bundle_id: &str,
     ) -> Result<(&HttpRunnerClient, String), ExpectationFailure> {
@@ -115,11 +125,12 @@ impl App {
 }
 
 /// Ask the runner to end the session's app and read its state back.
-async fn end_through_runner(
+pub(super) async fn stop_through_runner(
     runner: &HttpRunnerClient,
     session_id: String,
     bundle_id: &str,
-) -> Result<Option<String>, ExpectationFailure> {
+) -> Result<StopRead, ExpectationFailure> {
+    let began = tokio::time::Instant::now();
     let req = smix_runner_client::SessionAppLifecycleRequest {
         session_id,
         ..Default::default()
@@ -127,25 +138,47 @@ async fn end_through_runner(
     let answer = runner.terminate_session_app(&req).await.map_err(|e| {
         smix_driver::runner_call_failure(format!("stopping {bundle_id}: {e}"), None, &e)
     })?;
-    match (answer.ok, answer.terminal_state) {
-        (true, NOT_RUNNING) => Ok(None),
-        (false, _) => Ok(Some(format!(
-            "stopping {bundle_id}: the runner answered ok:false and gave no reason, so the stop \
-             was not read back"
-        ))),
-        (true, 0) => Ok(Some(format!(
-            "stopping {bundle_id}: the runner was asked to end the app and gave no state for \
-             it, so the stop was not read back"
-        ))),
-        (true, state) => Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "stopping {bundle_id}: the runner was asked to end the app and then read its \
-                 state as {}, not notRunning",
+    let verdict = match (answer.ok, answer.terminal_state) {
+        (true, NOT_RUNNING) => Ok(()),
+        (false, _) => Err(Unverified::unread(
+            "the runner answered ok:false and gave no reason, so the stop was not read back",
+        )),
+        (true, 0) => Err(Unverified::unread(
+            "the runner was asked to end the app and gave no state for it, so the stop was not \
+             read back",
+        )),
+        (true, state) => Err(Unverified::differs(
+            smix_error::Cause::Device,
+            ReadValue::word(state_name(state)),
+            format!(
+                "the runner was asked to end the app and then read its state as {}, not \
+                 notRunning",
                 state_name(state)
             ),
-            ..FailureInit::caused_by(smix_error::Cause::Device)
-        })),
+        )),
+    };
+    Ok(StopRead {
+        read_once: verdict.is_ok(),
+        verdict,
+        read_through: "the runner",
+        took: began.elapsed(),
+    })
+}
+
+/// What a stop read comes to for a caller that says only whether it was
+/// read: nothing when it was, a note when it was not read, and the failure
+/// when it read otherwise.
+fn stop_said(
+    bundle_id: &str,
+    verdict: Result<(), Unverified>,
+) -> Result<Option<String>, ExpectationFailure> {
+    match verdict {
+        Ok(()) => Ok(None),
+        Err(not @ Unverified::Unread(_)) => Ok(Some(format!(
+            "launchApp: stopping {bundle_id}: {}",
+            not.why()
+        ))),
+        Err(not) => Err(stop_failed(bundle_id, &not)),
     }
 }
 

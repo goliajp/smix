@@ -40,8 +40,8 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
         ("is_physical", [Yes, Yes, Yes, Yes]),
         ("authorization_device", [Yes, Yes, Yes, Yes]),
         ("allows", [Yes, Yes, Yes, Yes]),
-        // `None` where a launch cannot be told apart from a finished one.
-        ("take_launch_note", [Yes, Yes, Yes, Yes]),
+        // `None` where the platform does not say whether the app drew.
+        ("take_launched", [Yes, Yes, Yes, Yes]),
         // The app under test. This half is what "physical devices are a
         // first-class backend" rests on, and it is whole.
         ("launch", [Yes, Yes, Yes, Yes]),

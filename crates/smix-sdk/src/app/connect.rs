@@ -16,6 +16,7 @@ impl App {
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         }
     }
 
@@ -43,6 +44,7 @@ impl App {
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         }
     }
 
@@ -296,6 +298,7 @@ impl App {
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         })
     }
 
@@ -326,6 +329,7 @@ impl App {
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         }
     }
 
@@ -362,6 +366,7 @@ impl App {
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         })
     }
 

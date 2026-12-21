@@ -10,8 +10,8 @@ impl DeviceControl for AndroidDeviceControl {
         android_kind(serial).is_physical()
     }
 
-    async fn take_launch_note(&self, serial: &str) -> Option<String> {
-        self.launch_notes.lock().await.remove(serial)
+    async fn take_launched(&self, serial: &str) -> Option<smix_adb::Launched> {
+        self.launches.lock().await.remove(serial)
     }
 
     // === Lifecycle ===

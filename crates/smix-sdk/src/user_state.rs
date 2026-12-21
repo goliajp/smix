@@ -92,8 +92,8 @@ impl DeviceControl for UserStateGuard {
         self.inner.as_ios_simctl()
     }
 
-    async fn take_launch_note(&self, udid: &str) -> Option<String> {
-        self.inner.take_launch_note(udid).await
+    async fn take_launched(&self, udid: &str) -> Option<smix_adb::Launched> {
+        self.inner.take_launched(udid).await
     }
 
     async fn launch(&self, udid: &str, bundle_id: &str) -> Result<u32, DeviceControlError> {

@@ -3,6 +3,9 @@
 use smix_error::FailureCode;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
+use smix_driver::looked::Unverified;
+use smix_simctl::registry::DeviceKind;
+
 use crate::{App, Permission, PermissionAction};
 
 /// Typed shape of maestro yaml `launchApp:` mapping. Adapter assembles this
@@ -44,12 +47,14 @@ pub struct LaunchAppOptions {
 impl App {
     /// Start the app again with `opts.environment` set: the launch before
     /// this one cleared or started it the ordinary way, and only
-    /// `simctl launch` can hand a process its variables.
+    /// `simctl launch` can hand a process its variables. The stop between
+    /// the two is read back, and a stop read as not done fails before the
+    /// second start; what it leaves to say is returned.
     pub(crate) async fn relaunch_with_environment(
         &self,
         udid: &str,
         opts: &LaunchAppOptions,
-    ) -> Result<(), ExpectationFailure> {
+    ) -> Result<Option<String>, ExpectationFailure> {
         if self.device.platform() != smix_driver::Platform::Ios || udid.starts_with("emulator-") {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
@@ -59,21 +64,26 @@ impl App {
                 ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
-        let simctl = smix_simctl::SimctlClient::new();
         // the launch just before started it, and it has to end before the relaunch carries the env
-        simctl
+        self.device
             .terminate(udid, &opts.bundle_id)
             .await
             .map_err(crate::simctl_to_failure)?;
-        let env: Vec<(&str, &str)> = opts
-            .environment
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-        simctl
-            .launch_with_args_and_env(udid, &opts.bundle_id, &opts.arguments, &env)
-            .await
-            .map(|_| ())
-            .map_err(crate::simctl_to_failure)
+        let stop = self
+            .read_stop(udid, DeviceKind::Simulator, &opts.bundle_id)
+            .await;
+        let said = match stop.verdict {
+            Ok(()) => None,
+            Err(not @ Unverified::Unread(_)) => Some(format!(
+                "launchApp: stopping {} before the start with its environment: {}",
+                opts.bundle_id,
+                not.why()
+            )),
+            Err(not) => return Err(crate::lifecycle_read::stop_failed(&opts.bundle_id, &not)),
+        };
+        self.lifecycle_reads()
+            .launch_with_environment(udid, &opts.bundle_id, &opts.arguments, &opts.environment)
+            .await?;
+        Ok(said)
     }
 }

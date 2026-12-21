@@ -36,7 +36,7 @@ pub const ACTION_LEVELS: &[(&str, ActionLevel)] = &[
     ("is_physical", ActionLevel::Observe),
     ("authorization_device", ActionLevel::Observe),
     ("allows", ActionLevel::Observe),
-    ("take_launch_note", ActionLevel::Observe),
+    ("take_launched", ActionLevel::Observe),
     // The app under test.
     ("launch", ActionLevel::App),
     ("launch_with_args", ActionLevel::App),
