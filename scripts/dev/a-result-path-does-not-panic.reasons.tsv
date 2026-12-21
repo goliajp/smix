@@ -83,6 +83,7 @@ crates/smix-cli/src/notification_cmd.rs	middle	division	((b.y + b.h / 2.0 - r.y)
 crates/smix-cli/src/notification_cmd.rs	row_of	index	let n = &all[i];	row_of is called with i from which() over the same list, below all.len()
 crates/smix-cli/src/notification_cmd.rs	row_of	index	let newer = all[..i]	row_of is called with i from which() over the same list, below all.len()
 crates/smix-cli/src/outcome/failure.rs	Failure::with	panic!	panic!("a command's own field is named `{taken}`, which the failure has");	the own field names are literals in the command's code, none of them a failure field; the result call-site tests build each
+crates/smix-cli/src/outcome/failure.rs	Failure::with	panic!	panic!("a command's own field is named `{taken}`, which the failure's reading has");	a command adds a reading's field to its own only when the failure it built carries no reading; the fill failure's tests build both kinds
 crates/smix-cli/src/outcome/result.rs	state	expect	serde_json::to_value(fields).expect("a command's fields serialize")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
 crates/smix-cli/src/outcome/result.rs	state	panic!	panic!("a state read before or after a change is an object");	Fields is implemented only for structs and json!({..}) maps, which serialize to objects
 crates/smix-cli/src/outcome/result.rs	state	assert!	assert!(	whether a state has fields is fixed by the command's code (a struct or json! map), not by what a run read
