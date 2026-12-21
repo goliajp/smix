@@ -73,7 +73,7 @@ impl App {
                 .and_then(|l| crate::android_device::not_drawn_note(bundle_id, l)),
         );
         let read = self
-            .read_launch(&udid, bundle_id, Drew::of(launched.as_ref()))
+            .read_launch(&udid, bundle_id, None, Drew::of(launched.as_ref()))
             .await;
         Ok(Launched { warnings, read })
     }
