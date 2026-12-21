@@ -89,3 +89,27 @@ async fn a_simulator_app_is_read_gone_by_launchd_or_differs_at_the_bound() {
     let read = stop_of(&StandIn::new(), DeviceKind::Simulator).await;
     assert_eq!(outcome(&read), Some(ReadOutcome::Differs));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_process_still_listed_at_one_look_that_outlasts_the_bound_is_unread() {
+    let stand_in = StandIn {
+        process_takes: crate::looked::BOUND + Duration::from_secs(1),
+        ..StandIn::new()
+    };
+    let read = stop_of(&stand_in, DeviceKind::Simulator).await;
+    let not = read.verdict.expect_err("unread");
+    assert_eq!(not.read_outcome(), ReadOutcome::Unread, "{not:?}");
+    assert_eq!(stand_in.count(&format!("launchd {APP}")), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_changes_between_the_last_two_looks_is_unread() {
+    let stand_in = StandIn {
+        pids: Box::new(|_, at| Ok(vec![4242 + u32::from(at.as_millis() % 200 >= 100)])),
+        ..StandIn::new()
+    };
+    let read = stop_of(&stand_in, DeviceKind::Emulator).await;
+    let not = read.verdict.expect_err("unread");
+    assert_eq!(not.read_outcome(), ReadOutcome::Unread, "{not:?}");
+    assert_eq!(not.last_reads().map(|_| ()), Some(()), "{not:?}");
+}

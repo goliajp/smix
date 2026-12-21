@@ -23,7 +23,7 @@ fn ledger() -> Vec<Vec<String>> {
 /// Each file with `D` rows, the file holding its test, and the test.
 /// Rows of the MCP server are its own surface's and are left out here, as
 /// is the stop of a phone through its runner, which only a flow makes.
-const TESTED: [(&str, &str, &str); 36] = [
+const TESTED: [(&str, &str, &str); 34] = [
     (
         "crates/smix-cli/src/accessibility_cmd/app.rs",
         "crates/smix-cli/src/accessibility_cmd/app/tests.rs",
@@ -180,11 +180,6 @@ const TESTED: [(&str, &str, &str); 36] = [
         "a_simulator_launch_whose_app_has_no_process_fails_with_what_it_read",
     ),
     (
-        "crates/smix-sdk/src/app/lifecycle_read/stopped.rs",
-        "crates/smix-cli/tests/it/a_launch_or_a_stop_read_otherwise_fails.rs",
-        "a_stop_whose_process_stays_fails_with_what_it_read",
-    ),
-    (
         "crates/smix-driver/src/typed_failure.rs",
         "crates/smix-cli/tests/it/a_result_that_differs_fails.rs",
         "a_fill_and_a_result_that_differ_print_the_same_five_keys",
@@ -198,11 +193,6 @@ const TESTED: [(&str, &str, &str); 36] = [
         "crates/smix-sdk/src/app/lifecycle_read/ios.rs",
         "crates/smix-cli/src/outcome/held/lifecycle_reads.rs",
         "a_simulator_launch_whose_app_has_no_process_fails_the_launch",
-    ),
-    (
-        "crates/smix-sdk/src/app/lifecycle_read/stopped.rs",
-        "crates/smix-cli/src/outcome/held/lifecycle_reads.rs",
-        "a_stopped_app_still_running_at_the_bound_fails_the_stop",
     ),
 ];
 

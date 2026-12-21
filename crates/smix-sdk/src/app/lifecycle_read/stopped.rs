@@ -36,13 +36,24 @@ pub(super) async fn stopped(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> St
     }
 }
 
-fn still_running(app: &str, device: &str, through: &str) -> Unverified {
-    Unverified::differs(
+/// A process still listed at the bound, judged by the last two looks: listed
+/// the same at both differs; one look, or a change between them, is unread.
+fn still_running<T: PartialEq>(
+    (last, previous): (&T, Option<&T>),
+    app: &str,
+    device: &str,
+    through: &str,
+) -> Unverified {
+    Unverified::at_the_deadline(
+        (last, previous),
         Cause::Device,
-        ReadValue::flag(true),
-        looked::for_the_bound(format_args!(
-            "{app} still has a process on {device} ({through}),"
-        )),
+        |_| ReadValue::flag(true),
+        |_| {
+            looked::for_the_bound(format_args!(
+                "{app} still has a process on {device} ({through}),"
+            ))
+        },
+        |a, b| a == b,
     )
 }
 
@@ -50,7 +61,12 @@ async fn on_a_simulator(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> Result
     let (app, device) = (asked.launched, asked.device);
     match looked::until(|| reads.has_process(device, app), |is| !*is).await {
         Ok(looked::Looked { read: false, .. }) => Ok(()),
-        Ok(_) => Err(still_running(app, device, LAUNCHD)),
+        Ok(looked::Looked { read, previous, .. }) => Err(still_running(
+            (&read, previous.as_ref()),
+            app,
+            device,
+            LAUNCHD,
+        )),
         Err(e) => Err(Unverified::unread(format!(
             "whether {app} still has a process was not read ({LAUNCHD}): {e}"
         ))),
@@ -59,8 +75,8 @@ async fn on_a_simulator(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> Result
 
 async fn on_android(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> Result<(), Unverified> {
     let (app, serial) = (asked.launched, asked.device);
-    let pids = match looked::until(|| reads.pids(serial, app), Vec::is_empty).await {
-        Ok(looked) => looked.read,
+    let (pids, previous) = match looked::until(|| reads.pids(serial, app), Vec::is_empty).await {
+        Ok(looked) => (looked.read, looked.previous),
         Err(e) => {
             return Err(Unverified::unread(format!(
                 "whether {app} still has a process was not read: {e}"
@@ -82,7 +98,12 @@ async fn on_android(asked: &Asked<'_>, reads: &dyn LifecycleReads) -> Result<(),
     let of = reads.user_of(serial, pid).await;
     let user = reads.current_user(serial).await;
     match (of, user) {
-        (Ok(Some(of)), Ok(Some(user))) if of == user => Err(still_running(app, serial, PIDOF)),
+        (Ok(Some(of)), Ok(Some(user))) if of == user => Err(still_running(
+            (&pids, previous.as_ref()),
+            app,
+            serial,
+            PIDOF,
+        )),
         (Ok(Some(of)), Ok(Some(user))) => Err(Unverified::unread(format!(
             "{app} still has process {pid}, run for user {of}, and the stop was for user {user}"
         ))),
