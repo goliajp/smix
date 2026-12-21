@@ -296,6 +296,16 @@ impl HttpRunnerClient {
         &self.base
     }
 
+    /// The port of [`Self::base`], when it names one.
+    pub fn port(&self) -> Option<u16> {
+        self.base
+            .rsplit_once(':')?
+            .1
+            .trim_end_matches('/')
+            .parse()
+            .ok()
+    }
+
     // ---- low-level helpers ----
 
     pub(crate) fn url(&self, endpoint: &str, include: Option<IncludeScope>) -> String {

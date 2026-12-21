@@ -133,7 +133,7 @@ fn row_1_a_failed_read_is_unread_and_no_runner_is_not_one() {
     );
     let list_failed = look(
         app_in_front(),
-        WindowList::Unread("the runner did not answer".into()),
+        WindowList::Unread("the runner's window list was not read: it did not answer".into()),
     );
     let why = unread_why(judge(&list_failed, &for_user_0()));
     assert!(why.contains("window list was not read"), "{why}");

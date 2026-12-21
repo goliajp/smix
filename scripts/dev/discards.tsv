@@ -248,6 +248,7 @@ crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	bes
 crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
 crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
 crates/smix-runner-client/src/acts.rs	serde_json::from_value(v.get("space")?.clone()).ok()	optional	a mismatch body without a readable space field is not the structured refusal, and the original transport error stands
+crates/smix-runner-client/src/client/config.rs	.ok()	optional	a base that names no port has none to say, and the caller says the runner's own error instead
 crates/smix-runner-client/src/client/transport.rs	.and_then(|r| r.ok())	optional	a /health request that fails within 1 s is the answer: the runner is not alive
 crates/smix-runner-client/src/client/transport.rs	.ok()	optional	a /health request that does not finish within 1 s is the answer: the runner is not alive
 crates/smix-runner-client/src/lib.rs	raw.and_then(|s| s.trim().parse::<u16>().ok())	optional	SMIX_WEBVIEW_BRIDGE_PORT is optional; documented fallback to the default port, same as SMIX_RUNNER_PORT

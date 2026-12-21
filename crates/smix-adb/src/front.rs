@@ -25,7 +25,8 @@ pub struct Asked<'a> {
 pub enum WindowList {
     /// No runner is up for the device, so no list was asked for.
     NoRunner,
-    /// A runner is up and its list could not be read: why.
+    /// A runner is up and its list could not be read: why, as the whole
+    /// sentence a look that judged nothing says.
     Unread(String),
     /// The list the runner answered.
     Read(Windows),
@@ -117,9 +118,7 @@ pub fn judge(look: &Look, asked: &Asked<'_>) -> Judged {
     };
     let windows = match &look.windows {
         WindowList::NoRunner => None,
-        WindowList::Unread(why) => {
-            return unread(format!("the runner's window list was not read: {why}"));
-        }
+        WindowList::Unread(why) => return unread(why.clone()),
         WindowList::Read(windows) => Some(windows),
     };
     let lines = resumed_lines(dump);

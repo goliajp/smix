@@ -198,10 +198,9 @@ fn the_text_of_each_carries_the_same_sentence() {
 }
 
 /// `sim launch` on Android reads the app's window through a recorded
-/// runner: with it not answering the app was still started, and the launch
-/// read says which read failed and the port it asked.
+/// runner: with it not answering the app was still started.
 #[test]
-fn a_launch_on_android_is_unverified_naming_the_runner_it_did_not_reach() {
+fn a_launch_on_android_is_unverified_with_the_same_sentence() {
     let host = Host::new("unanswered-launch");
     host.adb(&format!(
         "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
@@ -218,14 +217,32 @@ fn a_launch_on_android_is_unverified_naming_the_runner_it_did_not_reach() {
     );
     assert_eq!(said["verb"], "sim launch", "{said}");
     assert_eq!(said["verified"], false, "{said}");
-    let why = said["why"].as_str().expect("a reason");
-    assert!(
-        why.starts_with("the runner's window list was not read:")
-            && why.contains(&format!("127.0.0.1:{}", port.port())),
-        "{said}"
-    );
+    assert_eq!(said["why"], sentence(&port, "its window list"), "{said}");
     // a look that failed ended the read, which says how long it took
     assert!(said["lookedMs"].is_u64(), "{said}");
+}
+
+/// `sim launch` on a simulator asks XCUITest through a recorded runner:
+/// with it not answering the app was still started, and why says so in
+/// the same sentence.
+#[test]
+fn a_launch_on_a_simulator_is_unverified_with_the_same_sentence() {
+    let host = Host::new("unanswered-sim-launch");
+    host.xcrun(&format!(
+        "simctl\\ launch*) echo '{APP}: 4242'; exit 0;;\n\
+         simctl\\ spawn*launchctl\\ list*) echo '4242 0 UIKitApplication:{APP}[test]'; exit 0;;\n{}",
+        simulator(&host)
+    ));
+    let port = recorded(&host, SIMULATOR, "runner");
+    let said = finished(
+        &host,
+        &["sim", "launch", "--device", SIMULATOR, "--app", APP],
+    );
+    assert_eq!(said["verb"], "sim launch", "{said}");
+    assert_eq!(said["verified"], false, "{said}");
+    let why = said["why"].as_str().expect("a reason");
+    let sentence = sentence(&port, "whether XCUITest sees the app in front");
+    assert!(why.contains(&sentence), "{said}");
 }
 
 /// A recorded runner that answers with an error is not one that did not

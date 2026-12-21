@@ -24,7 +24,10 @@ impl LifecycleReads for DeviceReads {
     }
 
     async fn windows(&self, runner: &HttpRunnerClient) -> Result<Windows, String> {
-        runner.windows().await.map_err(|e| e.to_string())
+        runner.windows().await.map_err(|e| {
+            not_reached(runner, &e, "its window list")
+                .unwrap_or_else(|| format!("the runner's window list was not read: {e}"))
+        })
     }
 
     async fn current_user(&self, serial: &str) -> Result<Option<u32>, String> {
@@ -74,7 +77,10 @@ impl LifecycleReads for DeviceReads {
                 Seen::NotAsked("the runner cannot wait for an app to come in front".into())
             }
             Ok(said) => Seen::Said(said),
-            Err(e) => Seen::NotAsked(format!("the runner was not answered: {e}")),
+            Err(e) => Seen::NotAsked(
+                not_reached(runner, &e, "whether XCUITest sees the app in front")
+                    .unwrap_or_else(|| format!("the runner was not answered: {e}")),
+            ),
         }
     }
 
@@ -92,4 +98,16 @@ impl LifecycleReads for DeviceReads {
             .map(|_| ())
             .map_err(crate::simctl_to_failure)
     }
+}
+
+/// The sentence every command gives for `what`, when `e` says no runner
+/// ever answered on `runner`'s port.
+fn not_reached(
+    runner: &HttpRunnerClient,
+    e: &smix_runner_client::RunnerTransportError,
+    what: &str,
+) -> Option<String> {
+    let port = runner.port()?;
+    smix_driver::no_runner_answered(e)
+        .then(|| smix_runner_client::recorded_and_unanswered(port, what))
 }
