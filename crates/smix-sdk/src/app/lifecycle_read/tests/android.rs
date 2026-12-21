@@ -84,6 +84,18 @@ async fn row_4_the_app_resumed_for_another_user_is_unread() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn row_4_a_user_in_front_that_was_not_read_is_unread_with_why() {
+    let stand_in = StandIn {
+        user: Err("adb: device offline".into()),
+        ..StandIn::new()
+    };
+    let read = read_of(&stand_in, Drew::Drawn, true).await;
+    let not = read.verdict.expect_err("unread");
+    assert_eq!(not.read_outcome(), ReadOutcome::Unread);
+    assert!(not.why().contains("adb: device offline"), "{}", not.why());
+}
+
+#[tokio::test(start_paused = true)]
 async fn row_5_the_app_resumed_with_its_window_is_in_front_at_once_with_a_runner() {
     let stand_in = StandIn::new();
     let read = read_of(&stand_in, Drew::Drawn, true).await;
@@ -229,6 +241,33 @@ async fn row_9_none_resumed_with_a_process_of_the_user_is_not_in_front() {
     };
     assert_eq!(differs.read(), &ReadValue::of(json!({ "resumed": null })));
     assert!(stand_in.names().contains(&"user of 4242".to_owned()));
+    assert_eq!(read.running.as_deref(), Some(APP));
+    assert!(read.took >= Duration::from_secs(20), "{:?}", read.took);
+}
+
+#[tokio::test(start_paused = true)]
+async fn row_9_a_process_of_the_app_handed_over_to_is_not_said_of_the_launched_one() {
+    let stand_in = StandIn {
+        pids: Box::new(|app, _| Ok(if app == OTHER { vec![4242] } else { Vec::new() })),
+        ..none_resumed()
+    };
+    let read = read_front(&stand_in, Drew::Drawn, true, OTHER).await;
+    assert_eq!(outcome(&read), Some(ReadOutcome::Differs));
+    assert_eq!(read.running, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn row_9_a_process_with_the_user_in_front_not_read_is_unread_with_why() {
+    let stand_in = StandIn {
+        pids: Box::new(|_, _| Ok(vec![4242])),
+        user: Err("adb: device offline".into()),
+        ..none_resumed()
+    };
+    let read = read_of(&stand_in, Drew::Drawn, true).await;
+    let not = read.verdict.expect_err("unread");
+    assert_eq!(not.read_outcome(), ReadOutcome::Unread);
+    assert!(not.why().contains("adb: device offline"), "{}", not.why());
+    assert_eq!(read.running.as_deref(), Some(APP));
 }
 
 #[tokio::test(start_paused = true)]

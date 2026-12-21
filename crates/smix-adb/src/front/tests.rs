@@ -105,7 +105,7 @@ fn look(dump: String, windows: WindowList) -> Look {
 fn for_user_0() -> Asked<'static> {
     Asked {
         front: APP,
-        user: Some(0),
+        user: Ok(Some(0)),
     }
 }
 
@@ -184,13 +184,19 @@ fn row_4_another_user_or_an_unread_one_is_unread() {
     assert!(why.contains("user 10") && why.contains("user 0"), "{why}");
     let not_read = Asked {
         front: APP,
-        user: None,
+        user: Ok(None),
     };
     let why = unread_why(judge(
         &look(app_in_front(), app_window_readable()),
         &not_read,
     ));
     assert!(why.contains("was not read"), "{why}");
+    let failed = Asked {
+        front: APP,
+        user: Err("adb: device offline"),
+    };
+    let why = unread_why(judge(&look(app_in_front(), app_window_readable()), &failed));
+    assert!(why.contains("adb: device offline"), "{why}");
     let no_user = with_resumed(&format!(
         "  ResumedActivity: ActivityRecord{{103373449 {APP}/.MainActivity t23}}"
     ));
@@ -204,7 +210,7 @@ fn row_4_another_user_or_an_unread_one_is_unread() {
 fn row_4_an_unread_user_does_not_hide_no_activity_resumed() {
     let not_read = Asked {
         front: APP,
-        user: None,
+        user: Ok(None),
     };
     let none = with_resumed("  ResumedActivity: null");
     let Judged::NoneResumed { read } = judge(&look(none, WindowList::NoRunner), &not_read) else {

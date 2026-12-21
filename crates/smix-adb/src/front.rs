@@ -15,8 +15,9 @@ use crate::{Resumed, parse_resumed, resumed_lines};
 pub struct Asked<'a> {
     /// The package expected in front.
     pub front: &'a str,
-    /// The user the launch was for; `None` when it could not be read.
-    pub user: Option<u32>,
+    /// The user the launch was for: `Ok(None)` when what was printed is not
+    /// one, `Err` with the error when it was not read.
+    pub user: Result<Option<u32>, &'a str>,
 }
 
 /// The runner's window list at this look.
@@ -208,17 +209,24 @@ pub fn judge(look: &Look, asked: &Asked<'_>) -> Judged {
 
 /// Why the resumed activity's user does not answer for the launch's, or
 /// `None` when the two are the same user.
-fn another_user(package: &str, on: Option<u32>, launched_for: Option<u32>) -> Option<String> {
+fn another_user(
+    package: &str,
+    on: Option<u32>,
+    launched_for: Result<Option<u32>, &str>,
+) -> Option<String> {
     match (on, launched_for) {
-        (Some(on), Some(launched_for)) if on == launched_for => None,
-        (Some(on), Some(launched_for)) => Some(format!(
+        (Some(on), Ok(Some(launched_for))) if on == launched_for => None,
+        (Some(on), Ok(Some(launched_for))) => Some(format!(
             "{package} is resumed for user {on}, and the launch was for user {launched_for}"
         )),
         (None, _) => Some(format!(
             "{package} is resumed, and its record names no user"
         )),
-        (Some(_), None) => Some(format!(
+        (Some(_), Ok(None)) => Some(format!(
             "{package} is resumed, and the user the launch was for was not read"
+        )),
+        (Some(_), Err(why)) => Some(format!(
+            "{package} is resumed, and the user the launch was for was not read: {why}"
         )),
     }
 }
