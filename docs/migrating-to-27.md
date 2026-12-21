@@ -500,8 +500,11 @@ that could not be read passes, and the step's entry has `verified: false`,
 it out of front: on iOS the app under it still reads as in front, and on
 Android a permission dialog in the app's own task is the app in front. An
 app XCUITest sees in the background on iOS, or another app's task resumed
-on Android, is a reading that differs and fails with the cause of
-`APP_NOT_IN_FOREGROUND` (`device`).
+on Android for 2 s after the launch drew while the app still has a process,
+is a reading that differs and fails with the cause of
+`APP_NOT_IN_FOREGROUND` (`device`); an Android app with no process left
+fails with the cause of `APP_NOT_RUNNING` (`app`), and a process run for
+another user is unread.
 
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
