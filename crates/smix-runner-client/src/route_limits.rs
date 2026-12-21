@@ -95,12 +95,16 @@ pub const SCROLL_INTO_VIEW_MS: u64 = 2 * 4_341;
 /// How long iOS waits for those swipes to come to rest.
 pub const SCROLL_SETTLE_MS: u64 = 2_000;
 
-/// How far past its bound an iOS tap can still be looking. One look took at
-/// most 29 ms on an iOS simulator, doubled for load. The looks are 0.1 s
-/// apart, and a look begun just before the bound is followed by one more;
-/// when XCUITest raises out of that last one, one more again: three looks
-/// and two pauses.
-pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 2 * 29 + 2 * 100;
+/// How far past its bound an iOS tap can still be looking. The looks are
+/// 0.1 s apart, and a look begun just before the bound is followed by one
+/// more; when XCUITest raises out of that last one, one more again: three
+/// looks and two pauses. One look took at most 29 ms on an idle iOS
+/// simulator with a small tree; a loaded machine or a big screen takes far
+/// longer, and the shortest `waitForExistence` measured under load, 1072 ms
+/// on a Settings row, stands for one look here. Too short a number gives up
+/// on a runner that still answers, after a tap that may have landed; too
+/// long a one only waits longer when the tap fails.
+pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
 
 /// What `/tap-by-id` on Android adds to its look on a screen that never goes
 /// idle: the 2 s idle waits of the last two looks, a 75 ms pause between
