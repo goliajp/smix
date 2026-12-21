@@ -6,23 +6,6 @@ import Foundation
 /// them only when its look began at or after the bound (`PollBudget`), so a
 /// bound of zero is one whole look.
 public enum TargetLook {
-  /// How the loop comes to its next look.
-  public enum Method: String, Sendable {
-    /// ask `exists` again after a pause
-    case again
-    /// let `waitForExistence` run for what is left, then evaluate the query.
-    /// One such wait takes about a second at least, so a bound can be passed
-    /// by that much.
-    case wait
-
-    // NOT SETTLED: no device has shown yet whether a repeated `exists` sees an
-    // element that appeared since the one before. Until one has, a request can
-    // ask for either with `Look-Method: again` or `wait`. To settle it, name
-    // the one that works here and remove the other with the header
-    // (`RequestContext.lookMethod`).
-    public static let unlessAsked = Method.again
-  }
-
   /// What one look saw.
   public enum Saw<Element> {
     case nothing
@@ -41,12 +24,6 @@ public enum TargetLook {
       }
     }
   }
-
-  /// What a wait between two looks waits for.
-  public enum Missing: String, Sendable { case any, preferred }
-
-  /// How a wait between two looks ended.
-  public enum Waited: String, Sendable { case came, no, raised }
 
   /// The clock the loop reads and pauses by.
   public struct Clock {
@@ -84,14 +61,15 @@ public enum TargetLook {
   public static let unboundedTapMs: Int = 3000
 
   /// Look until something is taken or the bound ends it. `name` goes into the
-  /// line logged for each look and each wait: when it began, what it took and
-  /// what it saw. A look XCUITest raised out of is no "not yet": when it would
-  /// have been the last, one more is made, and only one.
+  /// line logged for each look: when it began, what it took and
+  /// what it saw. Between two looks the loop pauses and asks `exists` again,
+  /// which sees what came since the look before. A look XCUITest raised out of
+  /// is no "not yet": when it would have been the last, one more is made, and
+  /// only one.
   public static func run<Element>(
-    _ name: String, boundMs: Int, method: Method, clock: Clock = .steady(),
+    _ name: String, boundMs: Int, clock: Clock = .steady(),
     log: (String) -> Void = logToStandardError,
-    look: () -> Saw<Element>,
-    wait: (Missing, TimeInterval) -> Waited
+    look: () -> Saw<Element>
   ) -> Element? {
     let budget = PollBudget(limit: Double(boundMs) / 1000, start: clock.now())
     var onlyOthersSince: Date?
@@ -103,47 +81,23 @@ public enum TargetLook {
       let ended = clock.now()
       count += 1
       log(
-        "look \(name) method=\(method.rawValue) boundMs=\(boundMs) n=\(count) at=\(epochMs(began))"
+        "look \(name) boundMs=\(boundMs) n=\(count) at=\(epochMs(began))"
           + " sinceMs=\(ms(budget.start, began)) tookMs=\(ms(began, ended)) saw=\(saw.word)")
       let last = budget.spent(by: began)
-      var left = budget.limit - ended.timeIntervalSince(budget.start)
-      let missing: Missing
       switch saw {
       case .preferred(let element): return element
       case .other(let element):
         let since = onlyOthersSince ?? ended
         if last || began.timeIntervalSince(since) >= preferredFor { return element }
         onlyOthersSince = since
-        left = min(left, preferredFor - ended.timeIntervalSince(since))
-        missing = .preferred
       case .raised:
         if last && raisedAtTheLast { return nil }
         raisedAtTheLast = last
-        clock.pause(pauseBetween)
-        continue
       case .nothing:
         if last { return nil }
         onlyOthersSince = nil
-        missing = .any
       }
-      switch method {
-      case .again: clock.pause(pauseBetween)
-      case .wait:
-        // what is under a millisecond is the next look's, not a wait's: the
-        // shortest `waitForExistence` takes about a second
-        let leftMs = Int((left * 1000).rounded())
-        guard leftMs > 0 else {
-          clock.pause(0.001)
-          continue
-        }
-        let waited = wait(missing, Double(leftMs) / 1000)
-        let after = clock.now()
-        log(
-          "wait \(name) for=\(missing.rawValue) at=\(epochMs(ended)) upToMs=\(leftMs)"
-            + " tookMs=\(ms(ended, after)) ended=\(waited.rawValue)")
-        // it ends at once when the app is gone
-        if waited != .came && ms(ended, after) < leftMs { clock.pause(pauseBetween) }
-      }
+      clock.pause(pauseBetween)
     }
   }
 

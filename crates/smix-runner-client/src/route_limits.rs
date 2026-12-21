@@ -88,20 +88,19 @@ pub const BURST_INTERVAL_MS: u32 = 80;
 pub const BURST_HOLD_MS: u32 = 50;
 
 /// How long `/tap-by-id` on iOS goes on starting swipes to bring an
-/// element into view.
-///
-/// NOT MEASURED: a placeholder for twice the longest time seen over eight
-/// rounds of swipes. The iOS runner has to stop by the same number.
-pub const SCROLL_INTO_VIEW_MS: u64 = 30_000;
+/// element into view: twice the 4341 ms eight rounds of swipes took on an
+/// iOS simulator. The iOS runner stops by the same number (`limitMs`).
+pub const SCROLL_INTO_VIEW_MS: u64 = 2 * 4_341;
 
 /// How long iOS waits for those swipes to come to rest.
 pub const SCROLL_SETTLE_MS: u64 = 2_000;
 
-/// How far past its bound an iOS tap's look can still be waiting: the
-/// shortest `waitForExistence`, 1072 ms measured on a Settings row and
-/// doubled for load, begun just before the bound, and the 0.1 s before the
-/// one more look made when XCUITest raised out of the last.
-pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 2 * 1_072 + 100;
+/// How far past its bound an iOS tap can still be looking. One look took at
+/// most 29 ms on an iOS simulator, doubled for load. The looks are 0.1 s
+/// apart, and a look begun just before the bound is followed by one more;
+/// when XCUITest raises out of that last one, one more again: three looks
+/// and two pauses.
+pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 2 * 29 + 2 * 100;
 
 /// What `/tap-by-id` on Android adds to its look on a screen that never goes
 /// idle: the 2 s idle waits of the last two looks, a 75 ms pause between
@@ -122,7 +121,7 @@ pub const TAP_BY_ID_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(2 + 3);
 /// activates the app: a longer one is refused as outlasting the runner. The
 /// SDKs bring what is left of a caller's timeout down to it; they carry it
 /// as a generated constant.
-pub const TAP_BY_ID_LOOK_BOUND_MAX_MS: u64 = 484_755;
+pub const TAP_BY_ID_LOOK_BOUND_MAX_MS: u64 = 494_924;
 
 /// How a route's longest wait is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

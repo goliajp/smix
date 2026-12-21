@@ -65,30 +65,11 @@ final class LookBoundRouteTests: XCTestCase {
     }
   }
 
-  func test_theRequestNamesTheLookMethod() async throws {
-    let bounds = Bounds()
-    try await serving(bounds) { port in
-      for asked in ["again", "wait", nil] {
-        _ = try await self.post(port, "/tap-by-id", #"{"id":"x"}"#, lookMethod: asked)
-        _ = try await self.post(port, "/tap", #"{"selector":{"text":"x"}}"#, lookMethod: asked)
-      }
-    }
-    let seen = await bounds.methods
-    XCTAssertEqual(seen, [.again, .again, .wait, .wait, .unlessAsked, .unlessAsked])
-  }
-
   actor Bounds {
     private(set) var byId: [Int?] = []
     private(set) var tap: [Int?] = []
-    private(set) var methods: [TargetLook.Method] = []
-    func byId(_ bound: Int?, _ method: TargetLook.Method) {
-      byId.append(bound)
-      methods.append(method)
-    }
-    func tap(_ bound: Int?, _ method: TargetLook.Method) {
-      tap.append(bound)
-      methods.append(method)
-    }
+    func byId(_ bound: Int?) { byId.append(bound) }
+    func tap(_ bound: Int?) { tap.append(bound) }
   }
 
   private func serving(_ bounds: Bounds, _ body: (UInt16) async throws -> Void) async throws {
@@ -97,13 +78,13 @@ final class LookBoundRouteTests: XCTestCase {
       try await SmixRunnerServer().runForever(
         port: port,
         tapHandler: { request, _ in
-          await bounds.tap(request.lookBoundMs, SmixRunnerServer.currentContext.lookMethod)
+          await bounds.tap(request.lookBoundMs)
           return .notFound
         },
         snapshotHandler: { _ in nil },
         hittableHandler: { _ in .found(hittable: true) },
         tapByIdHandler: { _, bound in
-          await bounds.byId(bound, SmixRunnerServer.currentContext.lookMethod)
+          await bounds.byId(bound)
           return .init(
             ok: false, lookedMs: 41, scroll: .init(rounds: 8, swipes: 9, ms: 6200), settleMs: 300)
         })
@@ -114,13 +95,10 @@ final class LookBoundRouteTests: XCTestCase {
     await RouteHarness.shutdown(port, task)
   }
 
-  private func post(
-    _ port: UInt16, _ path: String, _ body: String, lookMethod: String? = nil
-  ) async throws -> (Int, String) {
+  private func post(_ port: UInt16, _ path: String, _ body: String) async throws -> (Int, String) {
     var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(path)")!)
     request.httpMethod = "POST"
     request.httpBody = Data(body.utf8)
-    if let lookMethod { request.setValue(lookMethod, forHTTPHeaderField: "Look-Method") }
     let (data, response) = try await URLSession.shared.data(for: request)
     return (try XCTUnwrap(response as? HTTPURLResponse).statusCode, String(decoding: data, as: UTF8.self))
   }

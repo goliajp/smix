@@ -37,7 +37,7 @@ TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS_DIR + "/ScrollIntoView.swift"
 LOOK = IOS_DIR + "/TargetLook.swift"
 
-SWIPES = "public static let limitMs: Int? = "
+SWIPES = "public static let limitMs: Int = "
 
 # (name, file, old, new, what the verdict must mention)
 RED = [
@@ -139,7 +139,7 @@ RED = [
      LIMITS, "fun tapById(boundMs: Long): Long = boundMs +", "fun tapById(boundMs: Long): Long = more(boundMs) +",
      "tapById could not be read"),
     ("swipes into view with no limit",
-     SCROLL, SWIPES + "42_000", SWIPES + "nil",
+     SCROLL, SWIPES + "42_000", "public static let limitMs: Int? = nil",
      "tap parts: limitMs of " + SCROLL + " is not set (nil)"),
     ("a limit of the swipes into view that nobody measured",
      TABLE, "pub const SCROLL_INTO_VIEW_MS", "/// NOT MEASURED: a placeholder\n/// for now.\npub const SCROLL_INTO_VIEW_MS",

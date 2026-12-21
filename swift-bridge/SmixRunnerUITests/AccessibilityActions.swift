@@ -34,7 +34,7 @@ extension SmixRunnerUITests {
     let element0: XCUIElement? = seeThrough ? nil : query.firstMatch
     let tBeforeWait = Date()
     if let element0,
-       !smixAppears(element0, of: query, name: req.selector.raw, lookBoundMs: req.lookBoundMs) {
+       !smixAppears(element0, name: req.selector.raw, lookBoundMs: req.lookBoundMs) {
       return .notFound
     }
     // Every XCUITest access is wrapped in the ObjC trampoline span

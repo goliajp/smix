@@ -136,9 +136,7 @@ extension RunnerActions {
   var tapByIdHandler: SmixRunnerServer.TapByIdHandler {
     { identifier, lookBoundMs in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixTapById(
-        on: app, identifier: identifier, lookBoundMs: lookBoundMs,
-        method: SmixRunnerServer.currentContext.lookMethod)
+      return await smixTapById(on: app, identifier: identifier, lookBoundMs: lookBoundMs)
     }
   }
 

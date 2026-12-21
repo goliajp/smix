@@ -5,10 +5,9 @@ public enum ScrollIntoView {
   /// One round swipes every scroll view the element lies outside of.
   public static let maxRounds = 8
 
-  // NOT SETTLED: SCROLL_INTO_VIEW_MS, how long new swipes go on being sent. nil
-  // is no limit but the rounds. It is to be twice the `scroll.ms` a device
-  // reads on a target that takes all the rounds.
-  public static let limitMs: Int? = nil
+  /// How long new swipes go on being sent: twice the 4341 ms eight rounds of
+  /// swipes took on an iOS simulator. The host's `SCROLL_INTO_VIEW_MS`.
+  public static let limitMs: Int = 8682
 
   /// The longest wait for the glide after the last swipe to end.
   public static let settleMs: Int = 2000
@@ -18,7 +17,7 @@ public enum ScrollIntoView {
   /// element is not outside it. The limit is read before each swipe and not
   /// each round, since one round can be several swipes.
   public static func run<View>(
-    limitMs: Int? = ScrollIntoView.limitMs, record: TapByIdRecord,
+    limitMs: Int = ScrollIntoView.limitMs, record: TapByIdRecord,
     reached: () -> Bool, views: () -> [View], towards: (View) -> (() -> Void)?
   ) -> Bool {
     record.scrollBegan()
@@ -27,7 +26,7 @@ public enum ScrollIntoView {
       var swiped = false
       for view in views() {
         guard let swipe = towards(view) else { continue }
-        if let limitMs, record.scrollMs >= limitMs { break rounds }
+        if record.scrollMs >= limitMs { break rounds }
         record.swipe(opensRound: !swiped)
         swiped = true
         swipe()

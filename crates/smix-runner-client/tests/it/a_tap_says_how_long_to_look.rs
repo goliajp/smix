@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::plain_runner::{Answer, Asked, runner};
 use serde_json::json;
 use smix_runner_client::route_limits::{
-    SCROLL_INTO_VIEW_MS, SERVER_HANDLER_TIMEOUT_MS, wait_for_request,
+    IOS_TAP_LOOK_PAST_BOUND_MS, SCROLL_INTO_VIEW_MS, SERVER_HANDLER_TIMEOUT_MS, wait_for_request,
 };
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError, TapMode};
 use smix_selector::{Modifiers, Pattern, Selector};
@@ -107,10 +107,10 @@ async fn a_bound_the_runner_would_cut_off_is_refused_unsent() {
         .tap_by_id_within("x", bound)
         .await
         .expect_err("too long");
-    // a second short of the limit, which only the time an ios look takes past
-    // its bound fills
+    // short of the limit by less than the time an ios look takes past its
+    // bound
     let bound = Duration::from_millis(SERVER_HANDLER_TIMEOUT_MS)
-        - Duration::from_secs(1)
+        - Duration::from_millis(IOS_TAP_LOOK_PAST_BOUND_MS - 1)
         - wait_for_request("/tap", Duration::ZERO, false).expect("fits");
     let by_selector = client
         .tap_within(&ok(), TapMode::Resolve, None, bound)

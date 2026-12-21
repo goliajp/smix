@@ -138,7 +138,12 @@ mod tests {
 
     #[test]
     fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
-        let after = Duration::from_millis(2_244 + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS);
+        // ios follows its look with 374 + 8682 + 2000 ms, android with more
+        assert_eq!(
+            IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS,
+            11_056
+        );
+        let after = Duration::from_millis(ANDROID_TAP_AFTER_POLL_MS);
         let stall = Duration::from_millis(XCUI_STALL_MS);
         let wait = |activates| {
             wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), activates).expect("fits")
@@ -162,7 +167,7 @@ mod tests {
         let stall = Duration::from_millis(XCUI_STALL_MS);
         assert_eq!(
             wait_for_request("/tap", tap_longest(LOOK), false).expect("fits"),
-            LOOK + Duration::from_millis(2_244) + stall + ANSWER_MARGIN
+            LOOK + Duration::from_millis(374) + stall + ANSWER_MARGIN
         );
     }
 }

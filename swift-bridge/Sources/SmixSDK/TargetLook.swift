@@ -6,5 +6,5 @@ public enum TargetLook {
     public static let usual: Duration = .milliseconds(usualMs)
 
     /// The longest look a tap by id is sent with; a longer one outlasts the runner.
-    public static let tapByIdBoundMaxMs: UInt64 = 484755
+    public static let tapByIdBoundMaxMs: UInt64 = 494924
 }

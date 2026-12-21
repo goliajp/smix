@@ -154,7 +154,7 @@ func smixHittable(on app: XCUIApplication, identifier: String) -> HittableRoute.
 }
 
 func smixTapById(
-  on app: XCUIApplication, identifier: String, lookBoundMs: Int?, method: TargetLook.Method
+  on app: XCUIApplication, identifier: String, lookBoundMs: Int?
 ) async -> TapByIdRoute.Answer {
   // The tap goes out via the IOHID daemonProxy synthesize path, outside the
   // guards, so SwiftUI bindings fire on iOS 17+ (XCUI coordinate-anchored tap
@@ -163,7 +163,7 @@ func smixTapById(
   // + Button[0.50,0.50] synthesize logged, but @State lastTapped
   // stays nil).
   let record = TapByIdRecord()
-  let found = smixReachableById(app, identifier, lookBoundMs: lookBoundMs, method: method)
+  let found = smixReachableById(app, identifier, lookBoundMs: lookBoundMs)
   record.lookEnded()
   guard let found else { return record.answer(ok: false) }
   var at = CGPoint.zero

@@ -17,7 +17,7 @@ final class ScrollIntoViewTests: XCTestCase {
       (self.needs, self.swipeTakes, self.views) = (needs, swipeTakes, views)
     }
 
-    func run(limitMs: Int?) -> Bool {
+    func run(limitMs: Int = ScrollIntoView.limitMs) -> Bool {
       ScrollIntoView.run(
         limitMs: limitMs, record: record, reached: { self.swipes >= self.needs },
         views: { self.views },
@@ -31,13 +31,13 @@ final class ScrollIntoViewTests: XCTestCase {
 
   func test_itStopsWhenATouchReachesTheElement() {
     let g = Glass(needs: 3)
-    XCTAssertTrue(g.run(limitMs: nil))
+    XCTAssertTrue(g.run())
     XCTAssertEqual(g.scroll, .init(rounds: 3, swipes: 3, ms: 1500))
   }
 
-  func test_withoutALimitTheRoundsEndItAndAreCounted() {
+  func test_roundsThatTakeLessThanTheLimitEndItAndAreCounted() {
     let g = Glass(needs: .max, views: ["outer", "beside", "inner"])
-    XCTAssertFalse(g.run(limitMs: nil))
+    XCTAssertFalse(g.run())
     XCTAssertEqual(g.scroll, .init(rounds: 8, swipes: 16, ms: 8000))
   }
 
@@ -56,7 +56,7 @@ final class ScrollIntoViewTests: XCTestCase {
 
   func test_withNothingToSwipeItEndsAtOnce() {
     let g = Glass(needs: .max, views: ["beside"])
-    XCTAssertFalse(g.run(limitMs: nil))
+    XCTAssertFalse(g.run())
     XCTAssertEqual(g.scroll, .init(rounds: 0, swipes: 0, ms: 0))
   }
 

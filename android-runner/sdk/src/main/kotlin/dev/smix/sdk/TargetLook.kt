@@ -11,6 +11,6 @@ object TargetLook {
     val usual: Duration = USUAL_MS.milliseconds
 
     /** The longest look a tap by id is sent with; a longer one outlasts the runner. */
-    const val TAP_BY_ID_BOUND_MAX_MS: Long = 484755L
+    const val TAP_BY_ID_BOUND_MAX_MS: Long = 494924L
     val tapByIdBoundMax: Duration = TAP_BY_ID_BOUND_MAX_MS.milliseconds
 }
