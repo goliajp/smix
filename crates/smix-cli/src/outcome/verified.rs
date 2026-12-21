@@ -1,8 +1,12 @@
 //! Whether what a command changed was read back as asked.
 
+use serde::ser::SerializeMap;
 use smix_driver::looked::{Differs, NotRead, Unverified};
 use smix_error::Cause;
-use smix_runner_wire::{ReadOutcome, ReadValue};
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadOutcome, ReadValue};
+
+/// The key of the switch that accepted a reading that differs.
+pub(super) const ALLOWED_BY: &str = "allowedBy";
 
 /// What a verified result is built from. Only this file makes one, and it
 /// makes one only when handed a value that was read back.
@@ -91,6 +95,23 @@ impl Verified {
             Self::Matched(_) | Self::Differs(_) => None,
             Self::Unread(unread) => unread.last_reads(),
         }
+    }
+
+    /// Write `why`, `readOutcome` and, when there, `lastReads`, `read` and
+    /// `allowedBy`: the one writer of these keys for a result and a failure.
+    pub(crate) fn write<M: SerializeMap>(&self, to: &mut M) -> Result<(), M::Error> {
+        to.serialize_entry("why", &self.why())?;
+        to.serialize_entry(READ_OUTCOME, &self.read_outcome())?;
+        if let Some(reads) = self.last_reads() {
+            to.serialize_entry(LAST_READS, reads)?;
+        }
+        if let Some(read) = self.read() {
+            to.serialize_entry(READ, read)?;
+        }
+        if let Some(switch) = self.allowed_by() {
+            to.serialize_entry(ALLOWED_BY, switch)?;
+        }
+        Ok(())
     }
 
     /// What was read as asked, or why it could not be verified.

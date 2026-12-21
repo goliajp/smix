@@ -21,9 +21,8 @@ fn ledger() -> Vec<Vec<String>> {
 }
 
 /// Each file with `D` rows, the file holding its test, and the test.
-/// Rows of the MCP server are its own surface's and are left out here, as
-/// is the stop of a phone through its runner, which only a flow makes.
-const TESTED: [(&str, &str, &str); 34] = [
+/// Rows of the MCP server are its own surface's and are left out here.
+const TESTED: [(&str, &str, &str); 35] = [
     (
         "crates/smix-cli/src/accessibility_cmd/app.rs",
         "crates/smix-cli/src/accessibility_cmd/app/tests.rs",
@@ -185,6 +184,11 @@ const TESTED: [(&str, &str, &str); 34] = [
         "a_fill_and_a_result_that_differ_print_the_same_five_keys",
     ),
     (
+        "crates/smix-sdk/src/app/lifecycle/stop.rs",
+        "crates/smix-cli/src/outcome/held/a_phone_s_stop.rs",
+        "a_phone_s_app_read_back_running_fails_the_stop_with_what_it_read",
+    ),
+    (
         "crates/smix-sdk/src/app/lifecycle_read/android.rs",
         "crates/smix-cli/src/outcome/held/lifecycle_reads.rs",
         "an_android_launch_whose_app_has_no_process_fails_the_launch",
@@ -226,12 +230,10 @@ fn every_file_whose_reading_can_differ_has_a_test_that_fails_on_it() {
     );
     // a phone's stop through its runner is made by a flow, and no command
     // reaches it: the SDK's own tests fail on it
-    let flow_only = "crates/smix-sdk/src/app/lifecycle/stop.rs";
-    assert!(with_d.contains(flow_only), "{flow_only} has no D row");
     let wanted: BTreeSet<&str> = with_d
         .iter()
         .copied()
-        .filter(|file| !file.starts_with(mcp) && *file != flow_only)
+        .filter(|file| !file.starts_with(mcp))
         .collect();
     let tested: BTreeSet<&str> = TESTED.iter().map(|(file, _, _)| *file).collect();
     assert_eq!(wanted, tested, "files with D rows and files with a test");

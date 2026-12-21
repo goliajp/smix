@@ -510,7 +510,8 @@ commands other than `run` printed nothing on stdout when they failed, or
 text; a script that took empty stdout for failure reads `ok` instead. In
 27 every command that ends in an error prints `ok: false`, `device`,
 `verb`, `cause`, `code`, `message`, `hint`, `stepIndex`, `windows`,
-`visibleTotal`, `visibleElements` and `suggestions`
+`visibleTotal`, `visibleElements` and `suggestions`, and one decided by
+a reading that differs also `readOutcome: "differs"`, `read` and `why`
 ([the CLI reference](ai-guide/05-cli.md) lists which errors carry which
 `cause`). This holds for a command line that was refused, exit 2: stdout
 was empty in 26 and carries the object in 27 when `--json` is among the

@@ -132,7 +132,10 @@ protocol on stdin and its exit code).
   (null: a command is not inside a flow), `windows`, `visibleTotal`,
   `visibleElements` and `suggestions`. `windows`, `visibleTotal` and
   `visibleElements` are null when the screen was not read for the failure.
-  These are `tap`, `long-press`, `fill`, `scroll`, `swipe`, `press-key`,
+  A failure decided by a reading that differs from what was asked (a
+  `TAP_MISSED`, a `fill` whose field reads other text) also has
+  `readOutcome: "differs"`, `read`, the value read, and `why`, the same
+  sentence as `message`. These are `tap`, `long-press`, `fill`, `scroll`, `swipe`, `press-key`,
   `drag`, `pinch`, `hover`, `rotate-crown`, `window-size`,
   `hide-keyboard`, `system-popup-action`, and `find`, `tree`, `describe`
   and `system-popups` when they fail. A `hide-keyboard` the runner refused

@@ -5,6 +5,7 @@ use super::{Device, Outcome};
 use smix_simctl::registry::DeviceKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod a_phone_s_stop;
 mod a_result_is_built_for_every_variant;
 mod lifecycle_reads;
 

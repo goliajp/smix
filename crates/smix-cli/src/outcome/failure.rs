@@ -1,13 +1,14 @@
 //! What a command that failed prints with `--json`: whose failure it is,
 //! its code and message, and the screen it failed on when one was read.
 
-use super::Fields;
 use super::result::Device;
+use super::verified::ALLOWED_BY;
+use super::{Fields, Verified};
 use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::SerializeMap;
 use smix_error::{Cause, FailureCode};
-use smix_runner_wire::{READ, READ_OUTCOME};
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadValue};
 use smix_screen::{ElementSummary, WindowInfo};
 use smix_selector_resolver::failure::ExpectationFailure;
 
@@ -38,6 +39,9 @@ pub(crate) struct Failure {
     own: Object,
     /// The settings that did not read as asked, when the failure is theirs.
     misses: Vec<Miss>,
+    /// The reading that differs, when the driver's failure is one: the
+    /// value read, whose it is and the failure's sentence.
+    read: Option<Verified>,
 }
 
 /// The names a failure's own fields have.
@@ -58,6 +62,9 @@ const FAILURE_FIELDS: [&str; 14] = [
     "misses",
 ];
 
+/// The names [`Verified::write`] gives a failure's reading.
+const READING_FIELDS: [&str; 5] = ["why", READ_OUTCOME, LAST_READS, READ, ALLOWED_BY];
+
 impl Failure {
     /// A failure no driver built: the command's own words for it.
     pub(crate) fn said(cause: Cause, code: FailureCode, message: String) -> Self {
@@ -71,6 +78,7 @@ impl Failure {
             after: None,
             own: Object::new(),
             misses: Vec::new(),
+            read: None,
         }
     }
 
@@ -79,11 +87,16 @@ impl Failure {
     ///
     /// # Panics
     ///
-    /// When one of them has a failure field's name: a mistake in the
-    /// command.
+    /// When one of them has a failure field's name, or a reading's when
+    /// the failure carries one: a mistake in the command.
     pub(crate) fn with(mut self, own: Object) -> Self {
         if let Some(taken) = own.keys().find(|k| FAILURE_FIELDS.contains(&k.as_str())) {
             panic!("a command's own field is named `{taken}`, which the failure has");
+        }
+        if self.read.is_some()
+            && let Some(taken) = own.keys().find(|k| READING_FIELDS.contains(&k.as_str()))
+        {
+            panic!("a command's own field is named `{taken}`, which the failure's reading has");
         }
         self.own.extend(own);
         self
@@ -138,13 +151,18 @@ impl Failure {
 impl From<ExpectationFailure> for Failure {
     fn from(e: ExpectationFailure) -> Self {
         // a failure built without a screen has no count and no elements
-        let read = e.visible_total.is_some() || !e.visible_elements.is_empty();
+        let looked = e.visible_total.is_some() || !e.visible_elements.is_empty();
+        // the driver sets `read` only on a reading that differs, after any
+        // secret in it was masked
+        let read = e
+            .read
+            .map(|read: ReadValue| Verified::differs(e.cause, read, e.message.clone()));
         Failure {
             cause: e.cause,
             code: e.code,
             message: e.message,
             hint: e.hint,
-            screen: read.then_some(Screen {
+            screen: looked.then_some(Screen {
                 windows: e.windows,
                 total: e.visible_total,
                 elements: e.visible_elements,
@@ -153,6 +171,7 @@ impl From<ExpectationFailure> for Failure {
             after: None,
             own: Object::new(),
             misses: Vec::new(),
+            read,
         }
     }
 }
@@ -203,6 +222,8 @@ impl Serialize for Printed<'_> {
                 said.serialize_entry(READ, read)?;
             }
             said.serialize_entry("misses", &f.misses)?;
+        } else if let Some(read) = &f.read {
+            read.write(&mut said)?;
         }
         for (name, value) in &f.own {
             said.serialize_entry(name, value)?;
@@ -284,5 +305,43 @@ mod tests {
         assert_eq!(said["windows"], serde_json::json!([]));
         assert_eq!(said["suggestions"], serde_json::json!(["id:near"]));
         assert_eq!(said["after"], serde_json::json!({ "keyboard": true }));
+        // no reading, so none of a reading's keys
+        for key in READING_FIELDS {
+            assert!(said.get(key).is_none(), "{key}: {said}");
+        }
+    }
+
+    fn read_otherwise() -> ExpectationFailure {
+        let mut built = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::AssertionFailed),
+            message: "reads off".into(),
+            ..FailureInit::caused_by(Cause::Device)
+        });
+        built.read = Some(smix_runner_wire::ReadValue::word("off"));
+        built
+    }
+
+    #[test]
+    fn a_driver_s_failure_on_a_reading_that_differs_says_what_it_read_once() {
+        let said = printed(&Failure::from(read_otherwise()));
+        crate::outcome::held::fails_on_what_it_read(&said, "tap");
+        assert_eq!(said["readOutcome"], "differs");
+        assert_eq!(said["read"], "off");
+        assert_eq!(said["why"], "reads off");
+        let text = serde_json::to_string(&Printed {
+            verb: Some("tap"),
+            device: None,
+            failure: &Failure::from(read_otherwise()),
+        })
+        .expect("a failure serializes");
+        assert_eq!(text.matches(r#""readOutcome":"#).count(), 1, "{text}");
+        assert_eq!(text.matches(r#""read":"#).count(), 1, "{text}");
+    }
+
+    #[test]
+    #[should_panic(expected = "named `readOutcome`, which the failure's reading has")]
+    fn an_own_field_cannot_take_a_reading_s_name_when_there_is_a_reading() {
+        let _ = Failure::from(read_otherwise())
+            .with(crate::outcome::fields!({ "readOutcome": "unread" }));
     }
 }

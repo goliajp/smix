@@ -65,7 +65,7 @@ pub(crate) struct Outcome {
     own: Object,
 }
 
-const ALLOWED_BY: &str = "allowedBy";
+use super::verified::ALLOWED_BY;
 const MISSES: &str = "misses";
 
 /// The names a result's own fields have.
@@ -89,10 +89,7 @@ const RESULT_FIELDS: [&str; 15] = [
 
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let (verified, why) = (
-            self.verified.read_outcome() == ReadOutcome::Matched,
-            self.verified.why(),
-        );
+        let verified = self.verified.read_outcome() == ReadOutcome::Matched;
         let fails = self.ok && self.verified.fails();
         let cause = if fails {
             self.verified.whose()
@@ -109,17 +106,7 @@ impl Serialize for Outcome {
         result.serialize_entry("before", &self.before)?;
         result.serialize_entry("after", &self.after)?;
         result.serialize_entry("verified", &verified)?;
-        result.serialize_entry("why", &why)?;
-        result.serialize_entry(READ_OUTCOME, &self.verified.read_outcome())?;
-        if let Some(reads) = self.verified.last_reads() {
-            result.serialize_entry(LAST_READS, reads)?;
-        }
-        if let Some(read) = self.verified.read() {
-            result.serialize_entry(READ, read)?;
-        }
-        if let Some(switch) = self.verified.allowed_by() {
-            result.serialize_entry(ALLOWED_BY, switch)?;
-        }
+        self.verified.write(&mut result)?;
         if !self.misses.is_empty() {
             result.serialize_entry(MISSES, &self.misses)?;
         }

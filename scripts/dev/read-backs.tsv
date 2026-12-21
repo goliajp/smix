@@ -120,6 +120,7 @@ crates/smix-cli/src/orientation_cmd.rs	unread	R	-	-	let read = Read::DevicectlNo
 crates/smix-cli/src/orientation_cmd/read.rs	unread	passes-on	-	-	let unread = |why: String| (None, Verified::unread(why));	-	The caller's reason describes why the orientation could not be read.
 crates/smix-cli/src/orientation_cmd/read.rs	unread	R	-	-	return Unverified::unread(words(AtDeadline::Same));	-	The runner's final orientation could not be mapped to a supported turn.
 crates/smix-cli/src/orientation_cmd/read.rs	as-ended	by-ending	device	ReadValue::word(facing_named(said))	Unverified::at_the_deadline(	compares	asked for {} and the runner {}
+crates/smix-cli/src/outcome/failure.rs	differs	carried	carried	from crates/smix-cli/src/outcome/failure.rs::read	.map(|read: ReadValue| Verified::differs(e.cause, read, e.message.clone()));	-	from crates/smix-selector-resolver/src/failure/mod.rs::ExpectationFailure::new
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why the command has no read-back.
 crates/smix-cli/src/outcome/result.rs	unread	by-design	-	-	let why = Verified::unread(self.why());	-	The verb's own reason explains why this route has no read-back.
 crates/smix-cli/src/outcome/result.rs	unread	failed	-	-	self.verified = Verified::unread(stated(why));	-	A failed result carries the failure's explanation without claiming verification.

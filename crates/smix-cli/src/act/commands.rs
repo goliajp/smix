@@ -288,9 +288,13 @@ pub(super) fn fill_failure(failure: ExpectationFailure) -> ActError {
         return ActError::line(failure);
     };
     let mut own = fill_fields(read);
-    own.insert(READ_OUTCOME.into(), serde_json::json!(read.read_outcome()));
+    // a failure that carries the value read prints its reading itself
+    let said_here = failure.read.is_none();
+    if said_here {
+        own.insert(READ_OUTCOME.into(), serde_json::json!(read.read_outcome()));
+    }
     own.extend(fields!({ "before": read.before() }));
-    if let Some(value) = read.read_value() {
+    if let Some(value) = read.read_value().filter(|_| said_here) {
         own.insert(READ.into(), serde_json::json!(value));
     }
     let after = read.remains().or(read.after()).cloned();
