@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 52
+COUNT = 53
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -161,6 +161,9 @@ PLACES = [
      "a test: how long a program or a stop may take before it counts as hung"),
     ("crates/smix-adapter-maestro/src/entry/run/sources.rs", "const HUNG_AFTER: Duration = Duration::from_secs(5);",
      "a test: how long a stop of the log sources may take before it counts as hung"),
+    ("crates/smix-sdk/src/app/lifecycle_read/tests/ios.rs",
+     'seen: (Duration::from_secs(5), said("not-running", None)),',
+     "a test: when a stand-in XCUITest answers, well after the app's process is gone"),
 ]
 
 # (file, text on the line, what it reads, why): every code read of
