@@ -801,7 +801,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_tap_at_norm_coord(`ptr`: Long,`nx`: Double,`ny`: Double,`cancel`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_smix_ffi_fn_method_smixsession_tap_by_id(`ptr`: Long,`id`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
+    external fun uniffi_smix_ffi_fn_method_smixsession_tap_by_id(`ptr`: Long,`id`: RustBuffer.ByValue,`lookBoundMs`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_terminate_app(`ptr`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
@@ -1000,7 +1000,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 30230) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 47587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
@@ -1253,6 +1253,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
     }
 }
 
@@ -2240,11 +2263,14 @@ public interface SmixSessionInterface {
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap.
      *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
+     *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-    suspend fun `tapById`(`id`: kotlin.String, `cancel`: CancelToken?): kotlin.Boolean
+    suspend fun `tapById`(`id`: kotlin.String, `lookBoundMs`: kotlin.ULong, `cancel`: CancelToken?): kotlin.Boolean
     
     /**
      * Terminate the session's app.
@@ -2678,19 +2704,23 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap.
      *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
+     *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `tapById`(`id`: kotlin.String, `cancel`: CancelToken?) : kotlin.Boolean {
+    override suspend fun `tapById`(`id`: kotlin.String, `lookBoundMs`: kotlin.ULong, `cancel`: CancelToken?) : kotlin.Boolean {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_smix_ffi_fn_method_smixsession_tap_by_id(
                 uniffiHandle,
                 
         FfiConverterString.lower(`id`),
+        FfiConverterULong.lower(`lookBoundMs`),
         FfiConverterOptionalTypeCancelToken.lower(`cancel`),
             )
         },

@@ -46,9 +46,10 @@ export declare class SmixNodeDriver {
    * Tap the element with accessibility identifier `id`. Returns whether a
    * matching element was found and tapped — selectors resolve to an id in
    * the SDK layer, so no selector crosses the boundary (parity with the
-   * UniFFI surface).
+   * UniFFI surface). The runner looks for it for `lookBoundMs`: its last
+   * look begins at or after that and runs whole, so zero is one look.
    */
-  tapById(id: string): Promise<boolean>
+  tapById(id: string, lookBoundMs: number): Promise<boolean>
   /**
    * Empty the field the caller tapped, type `text` into it, and return
    * what the field read. `tappedId` is the identifier of that field; an

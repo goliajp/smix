@@ -365,7 +365,7 @@ uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_at_norm_coord(uint64_t ptr, d
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TAP_BY_ID
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TAP_BY_ID
-uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_by_id(uint64_t ptr, RustBuffer id, RustBuffer cancel
+uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_by_id(uint64_t ptr, RustBuffer id, uint64_t look_bound_ms, RustBuffer cancel
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TERMINATE_APP

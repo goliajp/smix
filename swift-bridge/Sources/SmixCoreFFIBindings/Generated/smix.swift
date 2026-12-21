@@ -498,6 +498,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -1070,11 +1086,14 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap.
      *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
+     *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-    func tapById(id: String, cancel: CancelToken?) async throws  -> Bool
+    func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?) async throws  -> Bool
     
     /**
      * Terminate the session's app.
@@ -1374,16 +1393,19 @@ open func tapAtNormCoord(nx: Double, ny: Double, cancel: CancelToken?)async thro
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap.
      *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
+     *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-open func tapById(id: String, cancel: CancelToken?)async throws  -> Bool  {
+open func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?)async throws  -> Bool  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_smix_ffi_fn_method_smixsession_tap_by_id(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterOptionTypeCancelToken.lower(cancel)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterUInt64.lower(lookBoundMs),FfiConverterOptionTypeCancelToken.lower(cancel)
                 )
             },
             pollFunc: ffi_smix_ffi_rust_future_poll_i8,
@@ -2084,7 +2106,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 54376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 30230) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 47587) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 14976) {
