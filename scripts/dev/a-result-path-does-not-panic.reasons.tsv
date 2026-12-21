@@ -161,7 +161,6 @@ crates/smix-mcp/src/session.rs	SessionState::current	expect	self.bound.lock().ex
 crates/smix-mcp/src/session.rs	SessionState::release	expect	self.bound.lock().expect("session lock").take()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/session.rs	SessionState::let_go	expect	*self.let_go.lock().expect("session lock") = Some(why);	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
 crates/smix-mcp/src/session.rs	SessionState::require	expect	.expect("session lock")	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
-crates/smix-capsule/src/android_foreground.rs	parse_windows	index	let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/runner/bring_up/forwarder.rs	tail_for_error	index	lines[start..]	the start is len.saturating_sub(n), never past the end
 crates/smix-capsule/src/device_build_log.rs	preflight_block	index	let rest = &text[at + "NSLocalizedRecoverySuggestion=".len()..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/device_build_log.rs	preflight_block	index	rest[..end].trim().to_string()	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
