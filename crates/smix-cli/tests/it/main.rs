@@ -73,6 +73,7 @@ mod a_phone_is_never_the_default_device;
 mod a_phone_s_app_log_is_refused_before_the_run;
 mod a_phone_whose_registry_tore_between_two_flows;
 mod a_push_or_an_opened_notification_is_read_back;
+mod a_read_back_key_is_spelled_once;
 mod a_read_back_looks_until_the_bound;
 mod a_read_back_says_how_long_it_looked;
 mod a_reader_that_left;
