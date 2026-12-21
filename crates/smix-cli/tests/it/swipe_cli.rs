@@ -167,7 +167,6 @@ fn a_direction_is_sent_as_the_fingers_path_on_both_platforms() {
             let machine = tempfile::tempdir().expect("isolated device ledger");
             let out = smix()
                 .env("SMIX_MACHINE_DIR", machine.path())
-                .env_remove("SMIX_RUNNER_PORT")
                 .args([
                     "swipe",
                     "--direction",
@@ -229,7 +228,6 @@ fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
             let machine = tempfile::tempdir().expect("isolated device ledger");
             let out = smix()
                 .env("SMIX_MACHINE_DIR", machine.path())
-                .env_remove("SMIX_RUNNER_PORT")
                 .arg("swipe")
                 .args(&how)
                 .args(["--runner-port", &port.to_string(), "--platform", "ios"])

@@ -33,7 +33,6 @@ impl Machine {
             .args(args)
             .current_dir(self.dir.join("work"))
             .env("SMIX_MACHINE_DIR", self.dir.join("machine"))
-            .env_remove("SMIX_RUNNER_PORT")
             .output()
             .unwrap()
     }

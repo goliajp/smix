@@ -75,11 +75,7 @@ fn act_on_emulator(tag: &str, paths: &[(&str, Answer)], args: &[&str]) -> Value 
     let port = port.to_string();
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     object(&out, &format!("smix {}", line.join(" ")))
 }
 

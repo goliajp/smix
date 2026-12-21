@@ -19,9 +19,7 @@ fn down(tag: &str, port: u16) -> Output {
         &m,
         &["runner", "down", "--runner-port", &port_text, "--json"],
     );
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     c.output().expect("smix runs")
 }
 

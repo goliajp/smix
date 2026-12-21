@@ -86,11 +86,7 @@ fn a_health_error_the_runner_wrote_itself_is_kept_whole() {
         "--json",
         &flow,
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert!(
         asked.targets().iter().any(|t| t.ends_with("/health")),
         "the runner's health was never asked: {:?}: {}",

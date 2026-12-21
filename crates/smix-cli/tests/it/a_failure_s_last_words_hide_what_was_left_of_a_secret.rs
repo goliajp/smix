@@ -70,9 +70,7 @@ fn run(host: &Host, second: &str, (secret, page): (&str, &str), report: &str) ->
         &["--env", &env, "--debug-output", &debug, &path],
     ]
     .concat();
-    let mut run = host.command(&line);
-    run.env_remove("SMIX_RUNNER_PORT");
-    run.output().expect("smix runs")
+    host.command(&line).output().expect("smix runs")
 }
 
 /// The line a failed run prints about itself.

@@ -96,11 +96,7 @@ fn with_a_timeout_of_0_a_notification_not_yet_delivered_is_not_there() {
     let (port, asked) = runner(&[], ok());
     let port = port.to_string();
     let line = line(&port, "T2", &["--timeout-ms", "0", "--json"]);
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("it has none"), "{}", text(&out));
     assert_eq!(read_count(&reads), 1);
@@ -170,7 +166,6 @@ fn a_banner_without_a_delivery_from_the_requested_app_is_never_touched() {
                 title,
                 &["--timeout-ms", timeout, "--json"],
             ))
-            .env_remove("SMIX_RUNNER_PORT")
             .output()
             .expect("smix runs");
         let said = object(&out, "notification tap");
@@ -200,11 +195,7 @@ fn a_tree_read_never_answered_says_what_to_look_at() {
     let (port, asked) = runner(&[("/tree", never)], ok());
     let port = port.to_string();
     let line = line(&port, "T2", &["--json"]);
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let said = super::a_json_answer_is_one_object::object(&out, "smix sim notification tap");
     assert_eq!(said["cause"], "host", "{said}");

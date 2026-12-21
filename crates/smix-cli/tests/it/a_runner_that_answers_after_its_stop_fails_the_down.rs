@@ -40,9 +40,7 @@ fn a_recorded_runner_that_still_answers_after_its_stop_is_a_failed_down() {
         &m,
         &["runner", "down", "--runner-port", &port_text, "--json"],
     );
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
 

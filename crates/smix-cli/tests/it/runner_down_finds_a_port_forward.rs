@@ -226,9 +226,7 @@ fn a_forward_on_a_device_somebody_else_drives_is_refused_by_name_until_taken_ove
         let mut args = vec!["runner", "down", "--runner-port", &port_text];
         args.extend(more);
         let mut c = smix(&m, &args);
-        c.env("HOME", &*m)
-            .env_remove("SMIX_RUNNER_PORT")
-            .current_dir(&*m);
+        c.env("HOME", &*m).current_dir(&*m);
         c.output().expect("smix runs")
     };
 
@@ -280,9 +278,7 @@ fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
             &other,
         ],
     );
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
 

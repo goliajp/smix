@@ -92,7 +92,6 @@ fn waited(tag: &str, said: Said) -> (String, usize) {
             &port,
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");

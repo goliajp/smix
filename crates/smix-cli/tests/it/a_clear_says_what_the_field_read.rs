@@ -97,7 +97,6 @@ fn ran_answered(
     let m = machine("clear-reading");
     let out = smix(&m, &line)
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     std::fs::remove_dir_all(&m).expect("the test's own machine directory");

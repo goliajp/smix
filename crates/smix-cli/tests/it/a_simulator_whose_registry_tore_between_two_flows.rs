@@ -79,11 +79,7 @@ fn two_wipes(host: &Host, device: &str, platform: &str) -> (Value, Output) {
         "--animations",
         "--json",
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     let said = answers(&out);
     assert_eq!(said.len(), 2, "{}", text(&out));
     (said[1].clone(), out)

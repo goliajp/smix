@@ -31,7 +31,6 @@ fn a_runner_that_did_not_stop_says_whose_failure_it_is() {
         &["runner", "down", "--runner-port", &port_text, "--json"],
     )
     .env("HOME", &*m)
-    .env_remove("SMIX_RUNNER_PORT")
     .current_dir(&*m)
     .output()
     .expect("smix runs");

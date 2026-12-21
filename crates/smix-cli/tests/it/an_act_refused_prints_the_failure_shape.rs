@@ -43,7 +43,6 @@ fn failure_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

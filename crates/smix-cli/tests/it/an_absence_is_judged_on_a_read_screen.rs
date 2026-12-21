@@ -84,7 +84,6 @@ fn run_on(
     let mut all: Vec<&str> = args.to_vec();
     all.extend(["--runner-port", &port]);
     let out = smix(&m, &all)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

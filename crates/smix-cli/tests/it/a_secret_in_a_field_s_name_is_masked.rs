@@ -155,9 +155,7 @@ pub(super) fn flow(host: &Host, hit: &str, body: &Value, report: &str, more: &[&
         &[&path],
     ]
     .concat();
-    let mut run = host.command(&line);
-    run.env_remove("SMIX_RUNNER_PORT");
-    run
+    host.command(&line)
 }
 
 #[test]

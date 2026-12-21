@@ -58,7 +58,6 @@ pub(super) fn failed_tap(
     ]
     .concat();
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -209,7 +208,6 @@ fn on_ios_the_bound_given_is_the_bound_used() {
         ];
         let line = [&line[..], &["--runner-port", &port, "--json"]].concat();
         let out = smix(&m, &line)
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
             .expect("smix runs");

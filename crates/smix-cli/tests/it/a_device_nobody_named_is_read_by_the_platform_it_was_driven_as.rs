@@ -126,7 +126,6 @@ fn what_an_android_runner_did_to_the_keyboard_is_printed_on_a_bare_port() {
         ok(),
     );
     let out = smix(&m, &["hide-keyboard", "--runner-port", &port.to_string()])
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

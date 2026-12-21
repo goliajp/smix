@@ -80,7 +80,6 @@ impl Machine {
             .env("ANDROID_HOME", sdk)
             .env_remove("ANDROID_SDK_ROOT")
             .env("SMIX_MACHINE_DIR", at("machine"))
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_LEASE_HOLDER")
             .env_remove("SMIX_OWNER")
             .env_remove("SMIX_HOST")

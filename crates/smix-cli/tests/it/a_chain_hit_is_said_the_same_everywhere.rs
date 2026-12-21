@@ -71,10 +71,7 @@ pub(super) fn run(host: &Host, flow: &str, port: u16, extra: &[&str]) -> Output 
         &[path.as_str()],
     ]
     .concat();
-    host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs")
+    host.command(&line).output().expect("smix runs")
 }
 
 const FLOW_1: &str = "appId: jp.example.app\n---\n\

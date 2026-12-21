@@ -36,7 +36,6 @@ fn down(machine: &std::path::Path, port: u16) -> Output {
         .args(["runner", "down", "--runner-port", &port.to_string()])
         .current_dir(machine)
         .env("SMIX_MACHINE_DIR", machine)
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("run smix")
 }

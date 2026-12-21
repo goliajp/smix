@@ -131,8 +131,7 @@ fn failed(row: &Row) -> serde_json::Value {
         .arg("--json")
         .env("SMIX_MACHINE_DIR", dir.join("machine"))
         .env("SMIX_SIMS_JSON", registry)
-        .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT");
+        .env_remove("SMIX_DEVICE");
     let runner = super::nobody_listens::nobody_listens();
     if !words.iter().any(|word| word == "--nodes") {
         smix.args(["--runner-port", &*runner]);

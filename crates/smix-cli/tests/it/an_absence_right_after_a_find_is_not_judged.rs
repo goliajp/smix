@@ -67,7 +67,6 @@ fn run(tag: &str, look: &str, args: &[&str]) -> Output {
     let mut all = args.to_vec();
     all.extend(["--platform", "android", "--runner-port", &port]);
     let out = smix(&m, &all)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

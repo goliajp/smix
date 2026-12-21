@@ -115,11 +115,7 @@ fn notification_tap(extra: &[&str]) -> (std::process::Output, u32, u32, usize) {
         &["--json"],
     ]
     .concat();
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     let taps = asked.methods().iter().filter(|m| *m == TAP).count();
     (out, reads(&host, "before"), reads(&host, "again"), taps)
 }
@@ -177,7 +173,6 @@ fn find(tag: &str, words: &[&str]) -> (std::process::Output, Vec<String>) {
     ]
     .concat();
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

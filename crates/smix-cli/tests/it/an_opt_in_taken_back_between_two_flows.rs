@@ -33,7 +33,6 @@ pub(super) fn recorded(host: &Host) -> Vec<(String, String)> {
     let nobody = super::nobody_listens::nobody_listens();
     let out = host
         .command(&["diagnostic", "dump", "--json", "--runner-port", &nobody])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let said = object(&out, "smix diagnostic dump");

@@ -33,7 +33,6 @@ fn pinch(tag: &str, trees: &[Answer]) -> (Option<i32>, Value, Vec<String>) {
         "--json",
     ];
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

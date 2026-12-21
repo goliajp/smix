@@ -124,7 +124,6 @@ fn a_runner_that_cannot_soft_cycle_is_stopped_and_started_again() {
         .command(&["runner", "cycle", "--runner-port", &port_text, "--json"])
         .env("SMIX_RUNNER_PROJECT", &project)
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let pids = stop_the_xcodebuilds(&host, &stop);

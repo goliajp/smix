@@ -29,7 +29,6 @@ fn stopped_at_the_first(dir: &Path, format: &[&str]) -> (Output, [String; 3]) {
         .env("SMIX_MACHINE_DIR", dir.join("machine"))
         .env("SMIX_SIMS_JSON", dir.join("sims.json"))
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(

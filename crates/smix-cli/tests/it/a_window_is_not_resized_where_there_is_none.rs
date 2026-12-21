@@ -22,7 +22,6 @@ fn a_window_is_not_resized_where_there_is_none() {
             "--json",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");

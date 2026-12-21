@@ -123,7 +123,6 @@ fn the_app_log_program_is_gone_when_the_session_is_closed() {
             "--app-log",
             &flow,
         ])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));

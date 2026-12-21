@@ -28,7 +28,6 @@ pub(super) fn result_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -56,7 +55,6 @@ pub(super) fn failed_result_of(m: &Path, args: &[&str], port: u16) -> serde_json
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -203,7 +201,6 @@ fn a_command_addressed_by_port_names_the_device_whose_runner_is_on_it() {
         .env("PATH", path)
         .env("ANDROID_HOME", &sdk)
         .env_remove("ANDROID_SDK_ROOT")
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .env("HOME", &m)
         .current_dir(bin.path())

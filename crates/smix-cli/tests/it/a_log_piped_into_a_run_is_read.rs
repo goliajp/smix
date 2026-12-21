@@ -92,10 +92,7 @@ impl Stage {
         ];
         line.extend(args);
         let mut command = self.host.command(&line);
-        command
-            .env_remove("SMIX_RUNNER_PORT")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
         command
     }
 
@@ -408,7 +405,6 @@ fn over_there(tag: &str, line: impl Fn(&Stage, &str) -> Command) {
     let mut run = far
         .args(&args)
         .env("SMIX_HOST_SMIX", near.get_program())
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("BENCH_LOCK_KEY")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

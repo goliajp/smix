@@ -28,7 +28,6 @@ fn fill(platform: &str, selector: &str, port: u16, flags: &[&str], env: &[(&str,
     line.extend_from_slice(flags);
     smix(&m, &line)
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .envs(env.iter().copied())
         .output()
         .expect("smix runs")

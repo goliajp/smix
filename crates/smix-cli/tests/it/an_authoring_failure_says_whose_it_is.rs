@@ -227,7 +227,6 @@ fn failed(row: &Row) -> (serde_json::Value, String) {
     let line: Vec<&str> = line.iter().map(String::as_str).collect();
     let mut command = smix(&m, &line);
     command
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .env_remove("SMIX_SIMS_JSON");
     let tools = m.join("tools");

@@ -189,7 +189,6 @@ fn a_fill_is_verified_by_the_runners_read_and_the_host_reads_no_tree() {
             ],
         )
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
         assert_eq!(out.status.code(), Some(0), "{}", text(&out));

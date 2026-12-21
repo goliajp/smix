@@ -108,7 +108,6 @@ impl Supervised {
             .command(&[&args[..], &["--runner-port", &port]].concat())
             .env("SMIX_RUNNER_PROJECT", &project)
             .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
-            .env_remove("SMIX_RUNNER_PORT")
             .stdout(out.try_clone().expect("the same log"))
             .stderr(out)
             .spawn()

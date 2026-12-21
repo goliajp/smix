@@ -60,7 +60,6 @@ fn failing(m: &std::path::Path, line: &[&str], port: u16) -> std::process::Outpu
     let port = port.to_string();
     let line = [line, &["--platform", "android", "--runner-port", &port]].concat();
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

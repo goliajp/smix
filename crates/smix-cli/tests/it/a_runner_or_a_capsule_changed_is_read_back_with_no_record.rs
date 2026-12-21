@@ -29,7 +29,6 @@ fn a_typed_port_with_no_record_to_compare_against_is_said() {
             "--runner-port",
             &typed,
         ])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));

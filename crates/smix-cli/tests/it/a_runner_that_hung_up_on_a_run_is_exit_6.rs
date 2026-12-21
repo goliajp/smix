@@ -35,10 +35,7 @@ fn run(host: &Host, platform: &str, port: u16, flow: &str) -> Output {
         "--json",
         &path,
     ];
-    host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs")
+    host.command(&line).output().expect("smix runs")
 }
 
 /// How many times `asked` holds `request`.

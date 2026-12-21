@@ -103,11 +103,7 @@ fn two_flows(host: &Host, phone: &str, steps: &str) -> (Value, Vec<String>) {
         &port,
         "--json",
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     let (adb, xcrun) = asked.try_recv().expect("the runner was asked once");
     let said = answers(&out);
     assert_eq!(said.len(), 2, "{}", text(&out));

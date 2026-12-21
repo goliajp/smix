@@ -136,7 +136,6 @@ fn a_batch_answers_for_every_flow_even_one_that_does_not_parse() {
             &nobody,
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");
@@ -180,7 +179,6 @@ fn a_parallel_run_prints_one_object_a_flow_and_none_for_itself() {
             "FAKE-UDID-2",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .current_dir(&m)
     .output()
@@ -220,7 +218,6 @@ fn a_parallel_run_with_junit_is_refused_by_name() {
             "FAKE-UDID-2",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .current_dir(&m)
     .output()
@@ -331,7 +328,6 @@ fn a_runner_command_keeps_its_progress_lines_off_stdout() {
         args.extend(json);
         smix(&m, &args)
             .env("HOME", &m)
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .current_dir(&m)
             .output()

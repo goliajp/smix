@@ -38,7 +38,6 @@ fn refused(m: &Path, key: &str, port: u16) -> String {
             &port,
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");

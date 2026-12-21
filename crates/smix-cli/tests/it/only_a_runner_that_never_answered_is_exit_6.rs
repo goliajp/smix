@@ -29,7 +29,6 @@ fn recorded_class(host: &Host) -> String {
     let nobody = super::nobody_listens::nobody_listens();
     let out = host
         .command(&["diagnostic", "dump", "--json", "--runner-port", &nobody])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let said = object(&out, "smix diagnostic dump");
@@ -85,7 +84,6 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
     let out = host
         .command(&line)
         .env("ANDROID_ADB_SERVER_PORT", &nobody)
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let (said, error) = stopped(&out, "smix run on a port of another device");
@@ -130,11 +128,7 @@ fn a_runner_that_answered_and_opens_no_session_is_a_failure_that_names_its_versi
         "--json",
         &flow,
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert!(
         asked.targets().iter().any(|t| t.ends_with("/session/open")),
         "the runner was never asked for a session: {:?}: {}",
@@ -172,7 +166,6 @@ fn a_flow_file_that_cannot_be_read_is_recorded_as_a_failure_to_read() {
     let missing = host.at("not-there.yaml");
     let out = host
         .command(&["run", "--platform", "ios", "--runner-port", &port, &missing])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(FAILED), "{}", text(&out));
@@ -208,11 +201,7 @@ fn a_runner_whose_health_answers_500_is_a_failure_with_its_status_and_body() {
         "--json",
         &flow,
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert!(
         asked.targets().iter().any(|t| t.ends_with("/health")),
         "the runner's health was never asked: {:?}: {}",

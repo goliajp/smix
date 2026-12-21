@@ -41,9 +41,7 @@ fn a_cycle_of_a_recorded_phone_runner(
 
     let port_text = port.to_string();
     let mut c = smix(&m, &["runner", "cycle", "--runner-port", &port_text]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     before(&m);
     let out = c.output().expect("smix runs");
     (m, leases, out)

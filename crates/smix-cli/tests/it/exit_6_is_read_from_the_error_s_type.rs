@@ -72,10 +72,7 @@ pub(super) fn run_on(host: &Host, port: &str) -> Output {
         "--json",
         &flow,
     ];
-    host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs")
+    host.command(&line).output().expect("smix runs")
 }
 
 /// `smix wait-for <selector>` on the Android runner at `port`, with `--json`.
@@ -93,7 +90,6 @@ fn waited(m: &std::path::Path, selector: &str, port: u16) -> (Option<i32>, Value
         "--json",
     ];
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

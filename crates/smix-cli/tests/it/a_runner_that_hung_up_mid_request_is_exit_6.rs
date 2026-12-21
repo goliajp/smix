@@ -33,7 +33,6 @@ fn a_tap_the_runner_hung_up_on_is_exit_6_with_the_sentence_that_says_so() {
         "--json",
     ];
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

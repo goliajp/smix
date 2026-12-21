@@ -60,7 +60,6 @@ impl Place {
             .env("ANDROID_HOME", self.dir.path().join("sdk"))
             .env_remove("ANDROID_SDK_ROOT")
             .env_remove("SMIX_SIMS_JSON")
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
             .expect("run smix")

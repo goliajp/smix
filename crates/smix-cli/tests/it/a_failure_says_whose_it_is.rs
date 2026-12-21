@@ -95,7 +95,6 @@ pub(super) fn each_is_exit_6_at<P: AsRef<OsStr>>(tag: &str, at: impl Fn() -> P +
         let mut line = args.to_vec();
         line.extend(["--runner-port", port, "--json"]);
         let out = smix(&m, &line)
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
             .expect("smix runs");
@@ -150,7 +149,6 @@ fn a_runner_that_answered_with_a_refusal_is_a_failure_and_not_a_missing_runner()
             "--json",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");
@@ -290,7 +288,6 @@ fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
     )
     .current_dir(dir)
     .env_remove("SMIX_DEVICE")
-    .env_remove("SMIX_RUNNER_PORT")
     .output()
     .unwrap()
 }
@@ -488,11 +485,7 @@ pub(super) fn each_other_command_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(
             } else {
                 &host
             };
-            let o = on
-                .command(&line)
-                .env_remove("SMIX_RUNNER_PORT")
-                .output()
-                .expect("smix runs");
+            let o = on.command(&line).output().expect("smix runs");
             assert_eq!(o.status.code(), Some(NO_RUNNER), "{line:?}: {}", text(&o));
             // the object says whose failure it is, the same from each of them
             let stdout = String::from_utf8_lossy(&o.stdout);

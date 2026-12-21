@@ -71,7 +71,6 @@ fn a_tap_on_a_button_the_keyboard_covers_is_refused_and_touches_nothing() {
         "--json",
     ];
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

@@ -310,7 +310,6 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
         &nobody,
     ];
     let out = smix(&m, &args)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

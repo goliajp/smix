@@ -61,7 +61,6 @@ fn a_fill_and_a_result_that_differ_print_the_same_five_keys() {
     ];
     let out = smix(&m, &line)
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));

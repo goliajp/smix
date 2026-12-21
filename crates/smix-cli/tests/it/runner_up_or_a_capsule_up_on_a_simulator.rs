@@ -54,7 +54,6 @@ fn bring_up(tag: &str, line: &[&str]) -> Brought {
         .command(&line)
         .env("SMIX_RUNNER_PROJECT", &project)
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let started = stop_the_xcodebuilds(&host, &stop);

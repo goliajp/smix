@@ -53,7 +53,6 @@ fn drag(tag: &str, port: u16) -> std::process::Output {
             "--json",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");

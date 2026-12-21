@@ -47,10 +47,7 @@ pub(super) fn run(host: &Host, extra: &[&str]) -> std::process::Output {
     ];
     line.extend_from_slice(extra);
     line.push(&flow);
-    host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs")
+    host.command(&line).output().expect("smix runs")
 }
 
 #[test]

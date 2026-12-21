@@ -55,7 +55,6 @@ fn asked(m: &std::path::Path, args: &[&str], port: u16) -> (Option<i32>, Value) 
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -163,7 +162,6 @@ fn a_search_that_found_nothing_is_an_answer_with_an_empty_list() {
         "--json",
     ];
     let out = smix(&m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");

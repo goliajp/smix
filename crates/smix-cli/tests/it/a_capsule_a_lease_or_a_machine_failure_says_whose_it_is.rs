@@ -239,7 +239,6 @@ fn failed(row: &Row) -> serde_json::Value {
         .arg("--json")
         .env_remove("SMIX_LEASE_HOLDER")
         .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT")
         .env("SMIX_SIMS_JSON", m.join("sims.json"));
     if row.home {
         smix.env("SMIX_MACHINE_DIR", &m);

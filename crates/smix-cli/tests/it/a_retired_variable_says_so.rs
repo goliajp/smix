@@ -35,7 +35,6 @@ fn run_with(tag: &str, last: &str, set: Option<&str>, files: usize, extra: &[&st
     line.extend(extra);
     line.extend(vec![flow.as_str(); files]);
     let mut command = host.command(&line);
-    command.env_remove("SMIX_RUNNER_PORT");
     match set {
         Some(value) => command.env(NAME, value),
         None => command.env_remove(NAME),
