@@ -1,5 +1,4 @@
 use crate::*;
-use smix_mcp::read_again;
 use smix_mcp::read_back::{self, ReadBack};
 use smix_mcp::{bounded, key_report, timeout};
 use smix_sdk::looked::ReadOnceAt;
@@ -93,58 +92,61 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Answers verified: true when the simulator lists the app among its running apps afterwards, and fails when the list is read and does not hold it: the error's data says ok: false, cause, readOutcome: differs, verb, read and why. Needs a device bound with smix_use."
+        description = "Launch an app by bundle id, stopping it first if it runs, and read whether it is in front. Then opens the runner session the other tools drive through, without bringing the app forward again — call this before smix_describe / smix_tap / etc. Answers verified: true when XCUITest sees the app in front and the simulator's launchd lists its process; verified: false with the reason when the front could not be read (XCUITest did not answer, or sees the app in the background, which an alert over it reads the same as). Fails when the app has no process after the launch: the error's data says ok: false, cause, readOutcome: differs, verb, read and why. A launch or a stop before it that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim launch
     async fn smix_launch_app(
         &self,
         Parameters(params): Parameters<BundleParams>,
     ) -> Result<CallToolResult, McpError> {
+        const VERB: &str = "smix_launch_app";
         let mut app = self.bound_app_mut().await?;
-        app.launch(&params.bundle_id)
+        let launched = app
+            .launch_and_read(&launch_options(&params.bundle_id))
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        // iOS driving requires a live runner session (v2 break #1). Bind
-        // one to the launched bundle so the sense/act tools below drive
-        // through it instead of the removed legacy per-request path.
-        app.open_session_in_place(&params.bundle_id, true)
+            .map_err(|e| failure(VERB, &e))?;
+        // opened after the read and not activated: bringing the app forward
+        // again would show the next tool a screen the read did not see
+        app.open_session_in_place(&params.bundle_id, false)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let read = running(app.udid(), &params.bundle_id).await;
-        let read = ReadBack::of_launched_app(&params.bundle_id, read);
-        let said = tap_report::acted(
-            "smix_launch_app",
-            format!("launched: {}", params.bundle_id),
-            &read,
-        )?;
-        Ok(tap_report::read_once(said, &read, ReadOnceAt::McpLaunchApp))
+            .map_err(|e| failure(VERB, &e))?;
+        let read = ReadBack::from_verdict(launched.read.verdict).looked(Some(launched.read.took));
+        let said = std::iter::once(format!("launched: {}", params.bundle_id))
+            .chain(launched.warnings)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let answered = tap_report::acted(VERB, said, &read)?;
+        Ok(if launched.read.read_once {
+            tap_report::read_once(answered, &read, ReadOnceAt::McpLaunchApp)
+        } else {
+            answered
+        })
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read for up to 3 s after the stop. An app listed at the last two reads fails, with the error's data naming what was read; one listed at the last read and not at the read before answers verified: false with the last two reads. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator's launchd no longer lists a process of the app; it is read for up to 3 s after the stop, and lookedMs says how long. A process still listed at the last look fails, with the error's data naming what was read; a stop that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(
         &self,
         Parameters(params): Parameters<BundleParams>,
     ) -> Result<CallToolResult, McpError> {
+        const VERB: &str = "smix_stop_app";
         let app = self.bound_app().await?;
         if app.udid().is_none() {
             return Err(missing_udid_error());
         }
-        // an app that was not running comes back Ok; an error is a stop that did not happen
-        app.terminate(&params.bundle_id)
+        let stopped = app
+            .stop_and_read(&params.bundle_id)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
-        let (read, took) = smix_sdk::looked::last_two(read);
-        let read = ReadBack::of_stopped_app(&params.bundle_id, read).looked(took);
-        let said = tap_report::acted(
-            "smix_stop_app",
-            format!("stopped: {}", params.bundle_id),
-            &read,
-        )?;
-        Ok(tap_report::read_once(said, &read, ReadOnceAt::SimTerminate))
+            .map_err(|e| failure(VERB, &e))?;
+        let read = ReadBack::from_verdict(stopped.verdict).looked(Some(stopped.took));
+        let said = tap_report::acted(VERB, format!("stopped: {}", params.bundle_id), &read)?;
+        Ok(if stopped.read_once {
+            tap_report::read_once(said, &read, ReadOnceAt::SimTerminate)
+        } else {
+            said
+        })
     }
 
     #[tool(
@@ -164,14 +166,25 @@ impl SmixMcpService {
     }
 }
 
-/// Whether the simulator lists `bundle` among its running apps, read from
-/// its launchd through simctl.
-async fn running(udid: Option<&str>, bundle: &str) -> Result<bool, String> {
-    let udid = udid.ok_or("no simulator UDID is bound to ask")?;
-    smix_simctl::SimctlClient::new()
-        .app_is_running(udid, bundle)
-        .await
-        .map_err(|e| e.to_string())
+/// A plain launch of `bundle`: nothing cleared, granted or passed to it.
+fn launch_options(bundle: &str) -> smix_sdk::LaunchAppOptions {
+    smix_sdk::LaunchAppOptions {
+        bundle_id: bundle.to_owned(),
+        clear_state: false,
+        clear_keychain: false,
+        arguments: Vec::new(),
+        permissions: Vec::new(),
+        app_path: None,
+        environment: Vec::new(),
+        launch_activity: None,
+    }
+}
+
+/// The error of `verb` whose act could not be made: its message, and the
+/// data every failing tool gives.
+fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
+    let data = read_back::failed_data(verb, e.cause, None);
+    McpError::internal_error(e.to_prompt(), Some(serde_json::Value::Object(data)))
 }
 
 /// `secret` may be left out of a call that types one: no text is said.

@@ -29,16 +29,13 @@ fn a_launch_the_simulator_does_not_list_is_an_error_named_like_a_fill_s() {
     );
     drop(server);
     let launched = error(&reply);
-    assert!(
-        message(launched).contains("is not among the simulator's running apps"),
-        "{reply}"
-    );
+    assert!(message(launched).contains("has no process"), "{reply}");
     let launch = &launched["data"];
     assert_eq!(launch["ok"], false, "{reply}");
     assert_eq!(launch["cause"], "app", "{reply}");
     assert_eq!(launch["readOutcome"], "differs", "{reply}");
     assert_eq!(launch["verb"], "smix_launch_app", "{reply}");
-    assert_eq!(launch["read"], false, "{reply}");
+    assert_eq!(launch["read"], json!({ "running": null }), "{reply}");
     assert!(
         launch["why"]
             .as_str()

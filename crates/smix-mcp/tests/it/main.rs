@@ -10,6 +10,7 @@ mod a_handler_goes_through_its_row;
 mod a_key_claims_no_read_it_did_not_make;
 mod a_key_says_what_it_asks;
 mod a_launch_and_a_stop_say_they_were_read_once;
+mod a_launch_reads_before_it_opens_the_session;
 mod a_read_is_made_again_until_the_bound;
 mod a_read_made_again_says_how_long;
 mod a_reading_that_differs_fails_with_the_keys_a_fill_has;
@@ -24,6 +25,8 @@ mod an_absence_on_a_screen_not_read_is_an_error;
 mod bound_runner;
 mod documented_tools_exist;
 mod no_adb_sdk;
+#[path = "../../../smix-cli/tests/it/one_launch_read.rs"]
+mod one_launch_read;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod point_selector;

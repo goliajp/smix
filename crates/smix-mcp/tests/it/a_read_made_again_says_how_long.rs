@@ -2,42 +2,16 @@
 //! looked, as `lookedMs`, whichever way the looking ended; a read made
 //! once says no time.
 
-use std::cell::Cell;
 use std::time::Duration;
 
-use smix_mcp::read_again::after_a_stop;
 use smix_mcp::read_back::ReadBack;
-/// `read(n)` as the answer to the n-th look, counted in `looks`.
-fn counted<T>(
-    looks: &Cell<u32>,
-    read: impl Fn(u32) -> Result<T, String>,
-) -> impl FnMut() -> std::future::Ready<Result<T, String>> {
-    move || {
-        looks.set(looks.get() + 1);
-        std::future::ready(read(looks.get()))
-    }
-}
 
-fn looked_ms(fields: &serde_json::Value) -> Duration {
-    let ms = fields["lookedMs"]
-        .as_u64()
-        .unwrap_or_else(|| panic!("no lookedMs: {fields}"));
-    Duration::from_millis(ms)
-}
-
-#[tokio::test]
-async fn a_stop_read_again_says_how_long_it_took() {
-    let looks = Cell::new(0);
-    let read = after_a_stop(counted(&looks, |n| Ok(n < 2)))
-        .await
-        .expect("the list reads");
-    assert_eq!(looks.get(), 2);
-    let fields = ReadBack::of_stopped_app("com.example.app", Ok((read.read, read.previous)))
-        .looked(Some(read.took))
-        .fields();
+#[test]
+fn a_read_made_again_says_how_long_it_took() {
+    let took = Duration::from_millis(250);
+    let fields = ReadBack::from_verdict(Ok(())).looked(Some(took)).fields();
     assert_eq!(fields["verified"], true, "{fields}");
-    let took = u64::try_from(read.took.as_millis()).expect("a short look");
-    assert_eq!(looked_ms(&fields), Duration::from_millis(took));
+    assert_eq!(fields["lookedMs"], 250, "{fields}");
 }
 
 #[test]
@@ -48,11 +22,20 @@ fn a_read_made_once_says_no_time() {
 }
 
 #[test]
-fn the_tool_that_stops_says_how_long_it_looked() {
+fn the_tools_that_launch_and_stop_say_how_long_they_looked() {
     let tools = super::tool_bodies::tools();
     assert_eq!(
-        tools["smix_stop_app"].matches(".looked(took)").count(),
+        tools["smix_stop_app"]
+            .matches(".looked(Some(stopped.took))")
+            .count(),
         1,
         "a stop carries the time of its read"
+    );
+    assert_eq!(
+        tools["smix_launch_app"]
+            .matches(".looked(Some(launched.read.took))")
+            .count(),
+        1,
+        "a launch carries the time of its read"
     );
 }

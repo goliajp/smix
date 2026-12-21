@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead, looked};
+use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead};
 use std::time::Duration;
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
@@ -184,47 +184,13 @@ impl ReadBack {
         back
     }
 
-    /// An app after a launch: `read` is whether the simulator lists it
-    /// among its running apps.
+    /// What a launch or stop read of the SDK came to.
     #[must_use]
-    pub fn of_launched_app(bundle: &str, read: Result<bool, String>) -> Self {
-        match read {
-            Err(e) => Self::apps_unread(&e),
-            Ok(running @ true) => Self::verified(&running),
-            Ok(false) => Self::differs(
-                FailureCode::AppNotRunning.usual_cause(),
-                ReadValue::flag(false),
-                format!("{bundle} is not among the simulator's running apps after the launch"),
-            ),
+    pub fn from_verdict(verdict: Result<(), Unverified>) -> Self {
+        match verdict {
+            Ok(()) => Self::verified(&verdict),
+            Err(not) => not.into(),
         }
-    }
-
-    /// An app after a stop: `read` is whether the simulator listed it among
-    /// its running apps at the last look, and at the look before it.
-    #[must_use]
-    pub fn of_stopped_app(bundle: &str, read: Result<(bool, Option<bool>), String>) -> Self {
-        match read {
-            Err(e) => Self::apps_unread(&e),
-            Ok((running @ false, _)) => Self::verified(&running),
-            Ok((running, previous)) => Unverified::at_the_deadline(
-                (&running, previous.as_ref()),
-                Cause::Device,
-                |running| ReadValue::flag(*running),
-                |_| {
-                    looked::for_the_bound(format_args!(
-                        "{bundle} is still among the simulator's running apps"
-                    ))
-                },
-                |a, b| a == b,
-            )
-            .into(),
-        }
-    }
-
-    fn apps_unread(e: &str) -> Self {
-        Self::unread(format!(
-            "the simulator's running apps could not be read: {e}"
-        ))
     }
 
     /// A runner after it was brought up (`wanted_up`) or taken down:
@@ -485,36 +451,15 @@ mod tests {
     }
 
     #[test]
-    fn an_app_is_verified_by_the_simulators_list_of_running_apps() {
-        let b = "com.example.app";
-        assert_eq!(
-            ReadBack::of_launched_app(b, Ok(true)),
-            ReadBack::verified("read")
-        );
-        assert_eq!(
-            ReadBack::of_stopped_app(b, Ok((false, Some(true)))),
-            ReadBack::verified("read")
-        );
-        let not_up = ReadBack::of_launched_app(b, Ok(false));
-        assert!(
-            not_up
-                .why()
-                .is_some_and(|w| w.contains("is not among") && w.contains(b))
-        );
-        let still_up = ReadBack::of_stopped_app(b, Ok((true, Some(true))));
-        assert!(
-            still_up
-                .why()
-                .is_some_and(|w| w.contains("is still among") && w.contains(b))
-        );
-        let failed = "simctl exited 1".to_owned();
-        for unread in [
-            ReadBack::of_launched_app(b, Err(failed.clone())),
-            ReadBack::of_stopped_app(b, Err(failed)),
-        ] {
-            assert!(!unread.is_verified());
-            assert!(unread.why().is_some_and(|w| w.contains("simctl exited 1")));
-        }
+    fn a_launch_or_stop_read_is_answered_as_the_sdk_read_it() {
+        assert_eq!(ReadBack::from_verdict(Ok(())), ReadBack::verified("read"));
+        let not = Unverified::differs(Cause::App, ReadValue::flag(false), "gone");
+        let differs = ReadBack::from_verdict(Err(not.clone()));
+        assert_eq!(differs, ReadBack::from(not));
+        assert!(differs.fails());
+        let unread = ReadBack::from_verdict(Err(Unverified::unread("not asked")));
+        assert_eq!(unread.why(), Some("not asked"));
+        assert!(!unread.fails());
     }
 
     #[test]

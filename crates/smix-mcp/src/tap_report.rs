@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn a_verified_launch_or_stop_on_a_simulator_says_read_once() {
         for at in [ReadOnceAt::McpLaunchApp, ReadOnceAt::SimTerminate] {
-            let fields = once(&ReadBack::of_launched_app("x", Ok(true)), at);
+            let fields = once(&ReadBack::from_verdict(Ok(())), at);
             assert_eq!(fields["readOnce"], true, "{at:?}: {fields}");
         }
     }
@@ -148,7 +148,7 @@ mod tests {
     fn an_unverified_read_or_one_a_simulator_does_not_make_says_nothing() {
         let fields = once(&ReadBack::unread("x"), ReadOnceAt::McpLaunchApp);
         assert!(fields.get("readOnce").is_none(), "{fields}");
-        let read = ReadBack::of_launched_app("x", Ok(true));
+        let read = ReadBack::from_verdict(Ok(()));
         let fields = once(&read, ReadOnceAt::WindowSize);
         assert!(fields.get("readOnce").is_none(), "{fields}");
     }

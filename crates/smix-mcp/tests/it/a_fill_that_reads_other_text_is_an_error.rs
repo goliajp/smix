@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use tempfile::TempDir;
 
-const UDID: &str = "00000000-0000-4000-8000-0000000005F5";
+pub(super) const UDID: &str = "00000000-0000-4000-8000-0000000005F5";
 pub(super) const BUNDLE: &str = "com.example.fill";
 const INPUT: &str = "5551234";
 pub(super) const HELD: &str = "555-1234";
@@ -29,11 +29,19 @@ fn fake_simulator(machine: &Path, listed: bool) {
     smix_simctl::registry::SimRegistry::register(&machine.join("devices"), "mcp-fill", device)
         .expect("register in the test's machine directory");
     let xcrun = machine.join("xcrun");
-    let running = if listed { BUNDLE } else { "com.example.other" };
+    // the app has a process from its launch until it is stopped, and with
+    // `listed` false none comes up; PATH holds only this directory, so the
+    // script uses nothing but the shell
+    let up = machine.join("up").display().to_string();
+    let launched = if listed { "up" } else { "down" };
     let script = format!(
         "#!/bin/sh\ncase \"$*\" in\n\
-         'simctl launch {UDID} {BUNDLE}') printf '%s\\n' '{BUNDLE}: 123' ;;\n\
-         'simctl spawn {UDID} launchctl list') printf '%s\\n' '123 0 UIKitApplication:{running}[test]' ;;\n\
+         'simctl terminate {UDID} {BUNDLE}') echo down > '{up}' ;;\n\
+         'simctl launch {UDID} {BUNDLE}'*) echo {launched} > '{up}'; \
+         printf '%s\\n' '{BUNDLE}: 123' ;;\n\
+         'simctl spawn {UDID} launchctl list') s=; [ -e '{up}' ] && read s < '{up}'; \
+         if [ \"$s\" = up ]; then app={BUNDLE}; else app=com.example.other; fi; \
+         printf '%s\\n' \"123 0 UIKitApplication:$app[test]\" ;;\n\
          'simctl list devices -j') printf '%s\\n' '{{\"devices\":{{}}}}' ;;\n\
          *) printf 'unexpected xcrun: %s\\n' \"$*\" >&2; exit 1 ;;\n\
          esac\n"
@@ -103,6 +111,10 @@ pub(super) fn unlaunched(
         (
             "/session/open",
             answer(json!({"sessionId":"S1","activatedOnce":true})),
+        ),
+        (
+            "/app/launched",
+            answer(json!({"seen": "running-foreground"})),
         ),
         ("/tree", answer(serde_json::to_value(tree).expect("tree"))),
         ("/tap-at-norm-coord", landed_on("phone")),

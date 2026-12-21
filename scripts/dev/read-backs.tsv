@@ -225,9 +225,6 @@ crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	-	The landing check could not establish where the touch landed.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	-	The field still changed at the bound and the last two readings are known.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	-	The runner did not report a judgeable reading of the field.
-crates/smix-mcp/src/read_back.rs	differs	D	code:AppNotRunning	ReadValue::flag(false)	Ok(false) => Self::differs(	one-look	{bundle} is not among the simulator's running apps after the launch
-crates/smix-mcp/src/read_back.rs	as-ended	by-ending	device	ReadValue::flag(*running)	Ok((running, previous)) => Unverified::at_the_deadline(	two-valued	{bundle} is still among the simulator's running apps; test: a_stopped_app_still_listed_reads_the_same_at_its_last_two_looks
-crates/smix-mcp/src/read_back.rs	unread	R	-	-	Self::unread(format!(	-	the simulator's running apps could not be read: {e}
 crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(false)	(HealthRead::Refused, true) => Self::differs(	one-look	nothing answers /health on port {port} after the runner was brought up
 crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(true)	(HealthRead::Answers, false) => Self::differs(	one-look	a runner still answers /health on port {port} after it was taken down
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	(HealthRead::Inconclusive(why), true) => Self::unread(format!(	-	/health on port {port} gave no answer to go on after the runner was brought up: {why}
