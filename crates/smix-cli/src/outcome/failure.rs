@@ -217,9 +217,8 @@ impl Serialize for Printed<'_> {
         }
         if !f.misses.is_empty() {
             let top = crate::settings_cmd::result::read_as_asked(&(), &f.misses);
-            if let Some(read) = top.read() {
-                said.serialize_entry(READ_OUTCOME, &top.read_outcome())?;
-                said.serialize_entry(READ, read)?;
+            if top.read().is_some() {
+                top.write(&mut said)?;
             }
             said.serialize_entry("misses", &f.misses)?;
         } else if let Some(read) = &f.read {
@@ -336,6 +335,53 @@ mod tests {
         .expect("a failure serializes");
         assert_eq!(text.matches(r#""readOutcome":"#).count(), 1, "{text}");
         assert_eq!(text.matches(r#""read":"#).count(), 1, "{text}");
+    }
+
+    /// A failure of settings that read otherwise says why beside the value
+    /// read, as a failure on one reading does, and each once.
+    #[test]
+    fn a_failure_of_settings_read_otherwise_says_why_beside_what_it_read() {
+        use crate::settings_cmd::key::{Key, Value};
+        use smix_driver::looked::Unverified;
+        let rows = [
+            Miss::of(
+                Key::Appearance,
+                &Value::Text("dark".into()),
+                Unverified::differs(
+                    Cause::Device,
+                    smix_runner_wire::ReadValue::word("light"),
+                    "appearance reads light",
+                ),
+            ),
+            Miss::beside(Unverified::unread("nothing read")),
+        ];
+        let failure =
+            Failure::said(Cause::Device, FailureCode::DriverError, "m".into()).misses(&rows);
+        let said = printed(&failure);
+        crate::outcome::held::fails_on_what_it_read(&said, "tap");
+        assert_eq!(said["readOutcome"], "differs", "{said}");
+        assert_eq!(said["read"], "light", "{said}");
+        assert_eq!(
+            said["why"], "appearance reads light; nothing read",
+            "{said}"
+        );
+        let text = serde_json::to_string(&Printed {
+            verb: Some("tap"),
+            device: None,
+            failure: &failure,
+        })
+        .expect("a failure serializes");
+        assert_eq!(
+            text.matches(r#""readOutcome":"differs","#).count(),
+            2,
+            "{text}"
+        );
+        assert_eq!(
+            text.matches(r#""why":"appearance reads light; nothing read""#)
+                .count(),
+            1,
+            "{text}"
+        );
     }
 
     #[test]
