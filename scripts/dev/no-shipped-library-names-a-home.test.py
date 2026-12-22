@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Does the library gate go red on the libraries that made it necessary?
+"""Does the library gate go red on a home path and on a packer's name?
 
-The four libraries of commit BEFORE were built on somebody's machine
-before the build scripts mapped its paths away, and are read from git's
-history rather than stored a second time. The small cases use stub
-libraries: the first bytes of a real one, then the text under test. The two
-runner source packages of the same commit name their packer.
+Every subject is made here: stub libraries, which are the first bytes of a
+real one and then the text under test, and small tars. Each red one has a
+clean counterpart, and what the gate counted is checked in both.
 """
 
 from __future__ import annotations
@@ -24,25 +22,6 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-library-homes-test-")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "no-shipped-library-names-a-home.py")
-ROOT = os.path.dirname(os.path.dirname(HERE))
-
-BEFORE = "f5f0d64b7810c380fa5a5b30cb3cae7467b65ef2"
-JNI = "android-runner/sdk/src/main/jniLibs"
-XCF = "swift-bridge/SmixCoreFFI.xcframework"
-# file -> how many home paths it held
-SHIPPED = {
-    f"{JNI}/arm64-v8a/libuniffi_smix.so": 298,
-    f"{JNI}/x86_64/libuniffi_smix.so": 299,
-    f"{XCF}/ios-arm64-simulator/libsmix_ffi.a": 963,
-    f"{XCF}/macos-arm64/libsmix_ffi.a": 964,
-}
-
-DATA = "crates/smix-runner-sources/data"
-# package -> how many tar headers named its packer
-PACKED = {
-    f"{DATA}/android-runner-sources.tar.gz": 229,
-    f"{DATA}/swift-runner-sources.tar.gz": 333,
-}
 
 
 def elf(machine: int, text: bytes = b"") -> bytes:
@@ -55,6 +34,19 @@ STUBS = {
     "a/one.a": b"!<arch>\n/cargo/registry/src/x/a.rs",
     "a/two.a": b"!<arch>\n/rustc/abc/library/core/src/x.rs",
 }
+
+
+def built_in(cargo: bytes) -> dict:
+    """The four libraries the SDKs ship, their panic locations under [cargo]."""
+    text = b"".join(
+        cargo + b"/registry/src/index/" + f for f in (b"tokio/src/a.rs", b"mio/src/b.rs", b"mio/src/c.rs")
+    )
+    return {
+        "a/one.so": elf(0xB7, text),
+        "a/two.so": elf(0x3E, text + cargo + b"/x.rs"),
+        "a/one.a": b"!<arch>\n" + text,
+        "a/two.a": b"!<arch>\n" + text + b"\0" + text,
+    }
 
 
 def tree(files: dict) -> str:
@@ -75,14 +67,15 @@ def zipped(name: str, data: bytes) -> bytes:
     return out.getvalue()
 
 
-def tarred(name: str, data: bytes, user: str = "", group: str = "", pax: dict | None = None) -> bytes:
+def tarred(name: str, data: bytes, user: str = "", group: str = "", pax: dict | None = None, times: int = 1) -> bytes:
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as t:
         info = tarfile.TarInfo(name)
         info.pax_headers = pax or {}
         info.size = len(data)
         info.uname, info.gname = user, group
-        t.addfile(info, io.BytesIO(data))
+        for _ in range(times):
+            t.addfile(info, io.BytesIO(data))
     return out.getvalue()
 
 
@@ -102,39 +95,20 @@ def case(name: str, root: str, code: int, *must_say: str, says_not: str = "") ->
     return True
 
 
-def git_show(rel: str) -> bytes:
-    p = subprocess.run(["git", "show", f"{BEFORE}:{rel}"], cwd=ROOT, capture_output=True)
-    if p.returncode != 0:
-        print(
-            f"library-homes.test: CANNOT RUN — git has no {BEFORE}:{rel}; "
-            f"this needs the full history: {p.stderr.decode().strip()}"
-        )
-        sys.exit(2)
-    return p.stdout
-
-
 def main() -> int:
     ok = True
 
-    before = {rel: git_show(rel) for rel in SHIPPED}
     ok &= case(
-        "the four libraries as they were shipped", tree(before), 1,
+        "libraries built under a home", tree(built_in(b"/Users/someone/.cargo")), 1,
         "read 4 native libraries",
-        *(f"{rel} holds {n} of /Users/<name>/" for rel, n in SHIPPED.items()),
+        "a/one.so holds 3 of /Users/<name>/", "a/two.so holds 4 of /Users/<name>/",
+        "a/one.a holds 3 of /Users/<name>/", "a/two.a holds 6 of /Users/<name>/",
+        says_not="someone",
     )
-    now = {}
-    for rel in SHIPPED:
-        with open(os.path.join(ROOT, rel), "rb") as fh:
-            now[rel] = fh.read()
-    ok &= case("the same four rebuilt", tree(now), 0, "GREEN — read 4 native libraries")
     ok &= case(
-        "the two packages as they were shipped",
-        tree({**STUBS, **{rel: git_show(rel) for rel in PACKED}}), 1,
-        "and 562 tar headers",
-        *(f"{rel}: {n} tar headers name a person" for rel, n in PACKED.items()),
+        "the same with the home mapped away", tree(built_in(b"/cargo")), 0,
+        "GREEN — read 4 native libraries (1 ELF arm64, 1 ELF x86_64, 2 ar archive)", "and 0 tar headers",
     )
-    ok &= case("this repository", ROOT, 0, "GREEN — read ")
-
     ok &= case("the stubs alone", tree(STUBS), 0, "read 4 native libraries")
     ok &= case(
         "no library at all", tree({"a.txt": b"/Users/someone/x"}), 1,
@@ -191,6 +165,16 @@ def main() -> int:
             "t.rs": b'"/Users/someone/x"',
         }), 0,
         "read 5 native libraries",
+    )
+    ok &= case(
+        "a package of five files with its packer's name beside one without",
+        tree({
+            **STUBS,
+            "p.tgz": tarred("x.rs", b"x", "someone", "staff", times=5),
+            "q.tgz": tarred("x.rs", b"x", "root", "root", times=2),
+        }), 1,
+        "and 7 tar headers", "p.tgz: 5 tar headers name a person",
+        says_not="q.tgz",
     )
     for user, group in (("someone", "wheel"), ("root", "someone")):
         ok &= case(

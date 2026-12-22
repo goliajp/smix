@@ -14,6 +14,9 @@ the SDKs need, is red: a scan that reads nothing finds nothing.
 A tar names the owner of every file it holds, so the user and group names
 in the headers of every tracked tar are read too.
 
+Not read: source files, also inside a tar, where made-up home paths are
+test data; zstd archives; compressed sections of a library; UTF-16 text.
+
 /Users/runner is the CI machine's account and is allowed. The name found
 is not printed: this output is public.
 
@@ -52,6 +55,8 @@ HOMES = {
         rb"[A-Za-z]:(?:\\\\?|/)Users(?:\\\\?|/)" + NAME + rb"(?:\\|/|\x00|\Z)"
     ),
 }
+
+REST = re.compile(rb"(?:(?!/Users/|/home/|[A-Za-z]:[\\/])[\x21-\x7e]){0,60}")
 
 NOBODY = {"", "root", "wheel", "runner"}
 
@@ -116,7 +121,8 @@ def homes_in(data: bytes) -> list[str]:
     for label, pattern in HOMES.items():
         found = list(pattern.finditer(data))
         if found:
-            rest = re.match(rb"[\x21-\x7e]{0,60}", data[found[0].end():]).group()
+            # the next path can stand right after this one, with the name in it
+            rest = REST.match(data, found[0].end()).group()
             said.append(f"{len(found)} of {label}, the first going on {rest.decode()!r}")
     return said
 
