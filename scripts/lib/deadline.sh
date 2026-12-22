@@ -43,14 +43,15 @@ with_group_deadline() {
   local pid
   perl -e 'my ($left, $grace, $over) = (int shift @ARGV, shift @ARGV, shift @ARGV);
     my ($asks, $pid) = (getppid, 0);
-    $SIG{TERM} = $SIG{HUP} = $SIG{INT} = sub { $over = 143; die "ended\n" };
+    # a signal the script ignores stays ignored, here and in the command
+    my @told = grep { ($SIG{$_} || "") ne "IGNORE" } qw(TERM HUP INT);
+    $SIG{$_} = sub { $over = 143; die "ended\n" } for @told;
     my $ended = 0;
     eval {
       $pid = fork;
       defined $pid or die "with_group_deadline: cannot fork: $!\n";
       if (!$pid) {
-        $SIG{TERM} = $SIG{HUP} = "DEFAULT";
-        $SIG{INT} = "IGNORE";
+        $SIG{$_} = "DEFAULT" for @told;
         setpgrp(0, 0);
         exec @ARGV or do {
           my $errno = $! + 0;
@@ -67,6 +68,8 @@ with_group_deadline() {
       alarm 0;
     };
     my $said = $?;
+    # told twice: the group is still ended to the last
+    $SIG{$_} = "IGNORE" for @told;
     alarm 0;
     $pid or die $@;
     if ($ended) { exit($said & 127 ? 128 + ($said & 127) : $said >> 8) }
@@ -77,7 +80,7 @@ with_group_deadline() {
       select undef, undef, undef, 0.2;
     }
     kill "KILL", -$pid;
-    exit $over' "$1" "$GROUP_GRACE_S" "$DEADLINE_STATUS" "${@:2}" &
+    exit $over' -- "$1" "$GROUP_GRACE_S" "$DEADLINE_STATUS" "${@:2}" &
   pid=$!
   wait "$pid"
 }
@@ -130,6 +133,34 @@ if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == "--selftest" ]]; then
   if kill -0 "$left" 2>/dev/null; then
     kill -KILL "$left"
     echo "deadline.sh: a command under a group deadline outlived the script that asked" >&2
+    exit 1
+  fi
+  # a script that ignores TERM has its steps finished, not cut
+  ran="$(mktemp -d)"
+  bash -c 'source "$1"; trap "" TERM; with_group_deadline 20 sh -c "echo \$PPID >\"$2/pid\"; sleep 1; exit 7"; echo "$?" >"$2/said"' asks "${BASH_SOURCE[0]}" "$ran" &
+  asks=$!
+  until [[ -s "$ran/pid" ]]; do sleep 0.1; done
+  kill -TERM "$(cat "$ran/pid")"
+  wait "$asks"
+  said="$(cat "$ran/said")"
+  # told to end twice, over a command that ignores it: the command is gone
+  bash -c 'source "$1"; with_group_deadline 60 sh -c "trap \"\" TERM; echo \$\$ \$PPID >\"$2/two\"; while :; do sleep 1; done"; echo "$?" >"$2/said"' asks "${BASH_SOURCE[0]}" "$ran" &
+  asks=$!
+  until [[ -s "$ran/two" ]]; do sleep 0.1; done
+  read -r left asked <"$ran/two"
+  kill -TERM "$asked"
+  sleep 1
+  kill -TERM "$asked"
+  wait "$asks"
+  twice="$(cat "$ran/said")"
+  rm -rf "${ran:?}"
+  if [[ "$said" != 7 ]]; then
+    echo "deadline.sh: a step of a script that ignores TERM ended $said after a TERM, not 7" >&2
+    exit 1
+  fi
+  if kill -0 "$left" 2>/dev/null || [[ "$twice" != 143 ]]; then
+    kill -KILL "$left" 2>/dev/null
+    echo "deadline.sh: told to end twice it said $twice, not 143, or left its command running" >&2
     exit 1
   fi
   echo "deadline.sh: a command past its deadline exits $DEADLINE_STATUS; one inside it keeps its own status"
