@@ -253,10 +253,12 @@ test('a television refuses a swipe and names a key press that goes through', asy
   }
 })
 
-test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE', async () => {
+test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE, one read nowhere SCREEN_NOT_READ', async () => {
   const answers = [
     { ok: false, lookedMs: 5012, seen: 'not-hittable' },
+    { ok: false, lookedMs: 5012, timeRanOut: true },
     { ok: false, lookedMs: 5012, seen: 'nothing' },
+    { ok: false, lookedMs: 5012, seen: 'nothing', timeRanOut: true },
     { ok: false, lookedMs: 12 },
   ]
   const server = routing({ '/tap-by-id': () => answers.shift() })
@@ -270,7 +272,15 @@ test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE
       assert.match(e.message, /saw id="arrive-press", not hittable after 5012 ms/)
       return true
     })
-    // nothing seen, and a runner that does not say, answer false as before
+    // a time that ran out before any look was read is no "not found"
+    await assert.rejects(d.tapById('arrive-press', 5000), (e) => {
+      assert.strictEqual(e.code, 'SCREEN_NOT_READ')
+      assert.match(e.message, /ran out after 5012 ms before a look was read/)
+      return true
+    })
+    // nothing seen, with or without the time run out, and a runner that does
+    // not say, answer false as before
+    assert.strictEqual(await d.tapById('arrive-press', 5000), false)
     assert.strictEqual(await d.tapById('arrive-press', 5000), false)
     assert.strictEqual(await d.tapById('arrive-press', 5000), false)
   } finally {

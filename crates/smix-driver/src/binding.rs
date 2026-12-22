@@ -197,12 +197,15 @@ impl BindingDriver {
     /// Tap an accessibility identifier, the runner looking for it for
     /// `look_for`. Its last look begins at or after that and runs whole, so
     /// zero is one look. Whether it was tapped; a `NotVisible` failure when
-    /// the runner's last look saw the element and no touch reached it.
+    /// the runner's last look saw the element and no touch reached it, and
+    /// a `ScreenNotRead` failure when its time ran out before a look was
+    /// read. `false` is a last look that found nothing, or an answer that
+    /// says nothing of what was seen, as runners older than 27 give.
     pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<bool, BindingFailure> {
         let answer = self
             .told(self.runner.tap_by_id_within(id, look_for).await)
             .await?;
-        match crate::by_id_refused::not_hittable(id, &answer) {
+        match crate::by_id_refused::refused(id, &answer) {
             Some(failure) => Err(failure.into()),
             None => Ok(answer.ok),
         }

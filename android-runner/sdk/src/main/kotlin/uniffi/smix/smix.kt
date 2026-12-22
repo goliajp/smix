@@ -1000,7 +1000,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 11102) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 1295) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
@@ -2262,7 +2262,8 @@ public interface SmixSessionInterface {
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it.
+     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
+     * when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -2704,7 +2705,8 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it.
+     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
+     * when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.

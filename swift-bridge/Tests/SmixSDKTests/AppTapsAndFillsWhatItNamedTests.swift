@@ -102,7 +102,7 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
         let refused = try await refusal { try await app.fill(.label("Email"), "hello", timeout: .zero) }
         XCTAssertEqual(
             refused.message,
-            #"fill: {"label":"Email"} was found in the tree and the runner could not tap it; nothing was typed"#)
+            #"fill: {"label":"Email"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look; nothing was typed"#)
         XCTAssertEqual(refused.selector, .label("Email"))
         XCTAssertEqual(session.taps, ["email_field"])
         XCTAssertEqual(session.fills, [])
@@ -115,7 +115,7 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
         }
         XCTAssertEqual(
             refused.message,
-            "fill: the element was found in the tree and the runner could not tap it; nothing was typed")
+            "fill: the element was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look; nothing was typed")
     }
 
     func testASelectorIsEncodedInOneOrderWithItsSlashesPlain() async throws {
@@ -140,7 +140,7 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
         let refused = try await refusal { try await app.tap(.label("Submit"), timeout: .zero) }
         XCTAssertEqual(
             refused.message,
-            #"tap: {"label":"Submit"} was found in the tree and the runner could not tap it"#)
+            #"tap: {"label":"Submit"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look"#)
         XCTAssertEqual(refused.selector, .label("Submit"))
         XCTAssertEqual(session.taps, ["submit_button"])
     }
@@ -161,6 +161,27 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
                 XCTAssertEqual(failure.message, sentence)
                 XCTAssertEqual(failure.suggestions, ["wait"])
                 XCTAssertNotNil(failure.selector)
+            }
+            XCTAssertEqual(session.fills, [])
+        }
+    }
+
+    func testATapWhoseTimeRanOutBeforeAnyLookWasReadIsNotRead() async throws {
+        let sentence =
+            #"tap_by_id: could not tell whether id="submit_button" is there, nothing pressed: the time past the bound ran out after 19100 ms before a look was read"#
+        let unread = DriveError.Transport(detail: sentence, code: "SCREEN_NOT_READ", whose: "app", hint: "longer")
+        for act in [
+            { (app: App) in try await app.tap(.label("Submit"), timeout: .zero) },
+            { (app: App) in _ = try await app.fill(.label("Email"), "hello", timeout: .zero) },
+        ] {
+            let session = TypingSession(tapThrows: unread)
+            do {
+                try await act(app(session))
+                XCTFail("not refused")
+            } catch let failure as ExpectationFailure {
+                XCTAssertEqual(failure.code, .screenNotRead)
+                XCTAssertEqual(failure.message, sentence)
+                XCTAssertEqual(failure.suggestions, ["longer"])
             }
             XCTAssertEqual(session.fills, [])
         }

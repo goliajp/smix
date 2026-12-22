@@ -1,11 +1,12 @@
 //! A tap by id that touched nothing is read by what the runner's last look
-//! saw: an element seen and not hittable is `NOT_VISIBLE`; nothing seen, or
-//! a runner that does not say, is `ELEMENT_NOT_FOUND` as before.
+//! saw: an element seen and not hittable is `NOT_VISIBLE`; a time that ran
+//! out before any look was read is `SCREEN_NOT_READ`; nothing seen, or a
+//! runner that does not say, is `ELEMENT_NOT_FOUND` as before.
 
 use std::time::Duration;
 
-use smix_driver::IosDriver;
 use smix_driver::binding::BindingDriver;
+use smix_driver::{Driver, IosDriver};
 use smix_error::FailureCode;
 use smix_runner_client::HttpRunnerClient;
 
@@ -116,6 +117,9 @@ async fn ios_time_that_ran_out_is_said_and_not_called_not_hittable() {
         "tap_by_id: element not found — id=\"arrive-press\"; the time past the bound ran out \
          after 19100 ms"
     );
+    let hint = failure.hint.unwrap_or_default();
+    assert!(!hint.contains("spelling"), "{hint}");
+    assert!(hint.contains("longer timeout"), "{hint}");
 }
 
 #[tokio::test]
@@ -132,4 +136,52 @@ async fn a_binding_tap_whose_time_ran_out_says_so() {
         "{}",
         failure.message
     );
+}
+
+const RAN_OUT_UNREAD: &str = r#"{"ok":false,"lookedMs":19100,"timeRanOut":true}"#;
+
+#[tokio::test]
+async fn a_time_run_out_before_any_look_was_read_is_not_read_and_not_not_found() {
+    let failure = ios(RAN_OUT_UNREAD).await;
+    assert_eq!(failure.code, FailureCode::ScreenNotRead);
+    assert_eq!(
+        failure.message,
+        "tap_by_id: could not tell whether id=\"arrive-press\" is there, nothing pressed: the \
+         time past the bound ran out after 19100 ms before a look was read"
+    );
+    let failure = BindingDriver::new(answering(RAN_OUT_UNREAD))
+        .tap_by_id("arrive-press", Duration::from_secs(5))
+        .await
+        .expect_err("nothing was read");
+    assert_eq!(failure.code, FailureCode::ScreenNotRead);
+}
+
+#[tokio::test]
+async fn a_binding_tap_whose_last_read_look_found_nothing_answers_false_when_time_ran_out() {
+    let tapped = BindingDriver::new(answering(RAN_OUT_UNSEEN))
+        .tap_by_id("arrive-press", Duration::from_secs(5))
+        .await
+        .expect("an answer");
+    assert!(!tapped);
+}
+
+#[tokio::test]
+async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_nothing() {
+    let body = r#"{"ok":false,"id":"arrive-press","path":"none","saw_node":true,"saw_action_click":true,"lookedMs":28075,"seen":"not-hittable","timeRanOut":true}"#;
+    let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(answering(body)))
+        .tap_by_id("arrive-press", Duration::ZERO)
+        .await
+        .expect_err("nothing pressed");
+    assert_eq!(failure.code, FailureCode::NotVisible);
+    assert_eq!(
+        failure.message,
+        "tap_by_id: saw id=\"arrive-press\", nothing pressed: the time past the bound ran out \
+         after 28075 ms"
+    );
+    let missed = r#"{"ok":false,"id":"arrive-press","path":"none","saw_node":false,"saw_action_click":false,"lookedMs":50}"#;
+    let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(answering(missed)))
+        .tap_by_id("arrive-press", Duration::ZERO)
+        .await
+        .expect_err("not there");
+    assert_eq!(failure.code, FailureCode::ElementNotFound);
 }

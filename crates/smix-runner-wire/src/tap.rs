@@ -59,13 +59,15 @@ pub struct TapByIdAnswer {
     /// What the last look saw of an element it did not tap. Absent when the
     /// runner did not say what the last look saw (an exception, a request
     /// without `lookBoundMs` whose look found nothing, or a failure after the
-    /// element was reached),
-    /// and from runners older than 27 and the Android runner, which say
-    /// nothing here about what they saw.
+    /// element was reached), and from runners older than 27. The Android
+    /// runner says it only when its time ran out, as `not-hittable`: the
+    /// element was found and nothing was pressed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TapByIdSeen>,
     /// The time the runner allows itself past the bound ran out and nothing
-    /// was pressed; `seen` then says what the last look that was read saw.
+    /// was pressed; `seen` then says what the last look that was read saw,
+    /// and its absence that no look was read. Runners older than 27 never
+    /// say it, so an answer without it reads as it did before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub time_ran_out: bool,
 }

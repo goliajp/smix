@@ -15,7 +15,7 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 import uniffi.smix.TypedReadFfi
 
-private const val NOT_TAPPED = "was found in the tree and the runner could not tap it"
+private const val NOT_TAPPED = "was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look"
 
 private const val NO_FILL_RESOLVER =
     "fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp: " +

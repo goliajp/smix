@@ -158,7 +158,7 @@ class AppTapMockTest {
         val refused = refusalOf(mockApp(session = session, resolver = resolver), Selector.Label("Submit"))
 
         assertEquals(
-            """tap: {"label":"Submit"} was found in the tree and the runner could not tap it""",
+            """tap: {"label":"Submit"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look""",
             refused.message,
         )
         assertEquals("""{"label":"Submit"}""", refused.selectorJson)

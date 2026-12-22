@@ -35,9 +35,16 @@ function notActedOn(selector: Selector, message: string): ExpectationFailure {
   })
 }
 
-const NOT_TAPPED = 'was found in the tree and the runner could not tap it'
+const NOT_TAPPED =
+  'was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look'
 
-/** `driver.tapById`, an element the runner saw and could not touch thrown as the failure of `selector`. */
+/** The failures of a tap by id thrown as the failure of the selector rather than answered `false`. */
+const TAP_REFUSALS = ['NOT_VISIBLE', 'SCREEN_NOT_READ'] as const
+
+/**
+ * `driver.tapById`, an element the runner saw and could not touch, or a time
+ * that ran out before any look was read, thrown as the failure of `selector`.
+ */
 async function tappedById(
   driver: NodeDriver,
   selector: Selector,
@@ -47,10 +54,12 @@ async function tappedById(
   try {
     return await driver.tapById(id, leftMs)
   } catch (e) {
-    if (!(e instanceof Error) || (e as { code?: unknown }).code !== 'NOT_VISIBLE') throw e
+    const code = (e as { code?: unknown }).code
+    const refused = TAP_REFUSALS.find((c) => c === code)
+    if (!(e instanceof Error) || refused === undefined) throw e
     const hint = (e as { hint?: unknown }).hint
     throw new ExpectationFailure({
-      code: 'NOT_VISIBLE',
+      code: refused,
       message: e.message,
       selectorJson: encodeSelectorJson(selector),
       suggestions: typeof hint === 'string' ? [hint] : [],
@@ -147,7 +156,8 @@ export class App {
    * The runner looks for the element it names for what is left of `timeoutMs`
    * after the tree look.
    * Throws when the element has no identifier or the runner did not tap it:
-   * `NOT_VISIBLE` when the runner's last look saw it and no touch reached it.
+   * `NOT_VISIBLE` when the runner's last look saw it and no touch reached it,
+   * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
    */
   async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
     const { id, leftMs } = await this.lookForFirst(

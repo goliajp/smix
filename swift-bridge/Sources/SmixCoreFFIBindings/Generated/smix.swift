@@ -1085,7 +1085,8 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it.
+     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
+     * when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -1393,7 +1394,8 @@ open func tapAtNormCoord(nx: Double, ny: Double, cancel: CancelToken?)async thro
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it.
+     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
+     * when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -2108,7 +2110,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 54376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 11102) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 1295) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 14976) {

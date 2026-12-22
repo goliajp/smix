@@ -85,7 +85,7 @@ describe('App act verbs (C3)', () => {
     await expect(app.tap(Selector.id('btn-ok'))).rejects.toMatchObject({
       name: 'ExpectationFailure',
       code: 'ELEMENT_NOT_FOUND',
-      message: 'tap: {"id":"btn-ok"} was found in the tree and the runner could not tap it',
+      message: 'tap: {"id":"btn-ok"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look',
       selectorJson: '{"id":"btn-ok"}',
     })
   })
@@ -105,6 +105,26 @@ describe('App act verbs (C3)', () => {
         message,
         selectorJson: '{"id":"btn-ok"}',
         suggestions: ['wait'],
+      })
+      expect(driver.calls.filter((c) => c.verb === 'fill')).toEqual([])
+    }
+  })
+
+  it('tap and fill reject SCREEN_NOT_READ when the time ran out before any look was read', async () => {
+    const message =
+      'tap_by_id: could not tell whether id="btn-ok" is there, nothing pressed: the time past the bound ran out after 19100 ms before a look was read'
+    for (const act of [
+      (app: App) => app.tap(Selector.id('btn-ok')),
+      (app: App) => app.fill(Selector.id('btn-ok'), 'x'),
+    ]) {
+      const { app, driver, resolver } = makeApp()
+      resolver.registerHit(encodeSelectorJson(Selector.id('btn-ok')), 'btn-ok')
+      driver.tapByIdResult = Object.assign(new Error(message), { code: 'SCREEN_NOT_READ', hint: 'longer' })
+      await expect(act(app)).rejects.toMatchObject({
+        name: 'ExpectationFailure',
+        code: 'SCREEN_NOT_READ',
+        message,
+        suggestions: ['longer'],
       })
       expect(driver.calls.filter((c) => c.verb === 'fill')).toEqual([])
     }
@@ -265,7 +285,7 @@ describe('App.fill', () => {
     driver.tapByIdResult = false
     await expect(app.fill(selector, 'hello', { secret: true })).rejects.toMatchObject({
       message:
-        'fill: the element was found in the tree and the runner could not tap it; nothing was typed',
+        'fill: the element was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look; nothing was typed',
     })
   })
 
@@ -276,7 +296,7 @@ describe('App.fill', () => {
       name: 'ExpectationFailure',
       code: 'ELEMENT_NOT_FOUND',
       message:
-        'fill: {"id":"field"} was found in the tree and the runner could not tap it; nothing was typed',
+        'fill: {"id":"field"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look; nothing was typed',
       selectorJson: '{"id":"field"}',
     })
     expect(driver.calls.map((c) => c.verb)).toEqual(['snapshotTree', 'tapById'])

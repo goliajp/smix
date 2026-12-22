@@ -4,6 +4,11 @@ use smix_error::FailureCode;
 use smix_runner_wire::{TapByIdAnswer, TapByIdSeen};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
+/// What to do about a tap whose time past the bound ran out.
+pub(crate) const RAN_OUT_HINT: &str = "the runner stops a set time after the tap's timeout and \
+     presses nothing past it; a loaded machine makes each look slow. Give the tap a longer \
+     timeout";
+
 /// The failure `answer` is when its last look found `id` and nothing was
 /// pressed; `None` for any other answer, which keeps the reading it had
 /// before the runner said what it saw.
@@ -21,11 +26,7 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
             message: format!(
                 "tap_by_id: saw id=\"{id}\", nothing pressed: the time past the bound ran out{after}"
             ),
-            hint: Some(
-                "the runner stops a set time after the tap's timeout and presses nothing past \
-                 it; a loaded machine makes each look slow. Give the tap a longer timeout"
-                    .into(),
-            ),
+            hint: Some(RAN_OUT_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }));
     }
@@ -47,6 +48,36 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
         ),
         ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
     }))
+}
+
+/// The failure `answer` is when the time past the bound ran out before any
+/// look was read: nothing was pressed and nothing is known of the element.
+/// Only a runner that says `timeRanOut` can say this; an `ok:false` without
+/// `seen` or `timeRanOut` cannot be told apart from an older runner's "not
+/// found", so it keeps that reading.
+pub(crate) fn not_read(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure> {
+    if answer.ok || answer.seen.is_some() || !answer.time_ran_out {
+        return None;
+    }
+    let after = answer
+        .looked_ms
+        .map(|ms| format!(" after {ms} ms"))
+        .unwrap_or_default();
+    Some(ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::ScreenNotRead),
+        message: format!(
+            "tap_by_id: could not tell whether id=\"{id}\" is there, nothing pressed: the time \
+             past the bound ran out{after} before a look was read"
+        ),
+        hint: Some(RAN_OUT_HINT.into()),
+        ..FailureInit::caused_by(FailureCode::ScreenNotRead.usual_cause())
+    }))
+}
+
+/// The failure an `ok:false` answer is when it says what was seen or that
+/// nothing was read; `None` keeps the reading of an answer that says neither.
+pub(crate) fn refused(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure> {
+    not_hittable(id, answer).or_else(|| not_read(id, answer))
 }
 
 /// What a failure adds when the time past the bound ran out; empty when it
@@ -111,5 +142,38 @@ mod tests {
         ] {
             assert!(not_hittable("x", &answer(body)).is_none(), "{body}");
         }
+    }
+
+    #[test]
+    fn a_time_run_out_before_any_look_was_read_is_not_read() {
+        let failure = not_read(
+            "arrive-press",
+            &answer(r#"{"ok":false,"lookedMs":19100,"timeRanOut":true}"#),
+        )
+        .expect("a failure");
+        assert_eq!(failure.code, FailureCode::ScreenNotRead);
+        assert!(
+            failure.message.contains("after 19100 ms"),
+            "{}",
+            failure.message
+        );
+        assert_eq!(
+            refused("arrive-press", &answer(r#"{"ok":false,"timeRanOut":true}"#)).map(|f| f.code),
+            Some(FailureCode::ScreenNotRead)
+        );
+    }
+
+    #[test]
+    fn a_look_that_was_read_or_an_answer_without_the_time_is_not_unread() {
+        for body in [
+            r#"{"ok":false}"#,
+            r#"{"ok":false,"lookedMs":800}"#,
+            r#"{"ok":false,"seen":"nothing","timeRanOut":true}"#,
+            r#"{"ok":false,"seen":"not-hittable","timeRanOut":true}"#,
+            r#"{"ok":true,"timeRanOut":true}"#,
+        ] {
+            assert!(not_read("x", &answer(body)).is_none(), "{body}");
+        }
+        assert!(refused("x", &answer(r#"{"ok":false}"#)).is_none());
     }
 }

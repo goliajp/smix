@@ -45,7 +45,9 @@ public actor App {
     ///
     /// Throws when the element has no identifier or the runner did not tap it.
     /// Throws [`ExpectationFailure`] with `code: .notVisible` when the
-    /// runner's last look saw the element and no touch reached it.
+    /// runner's last look saw the element and no touch reached it, and with
+    /// `code: .screenNotRead` when the runner's time ran out before any look
+    /// was read.
     /// Throws [`ExpectationFailure`] with `code: .elementNotFound` when the
     /// last look still has zero matches — populates `visibleElements`
     /// with the first 20 nodes from the current tree for AI agent
@@ -134,18 +136,26 @@ public actor App {
         ExpectationFailure(code: .elementNotFound, message: message, selector: selector)
     }
 
-    /// The session's tap, an element it saw and could not touch thrown as
-    /// the failure of `selector`.
+    /// The session's tap, an element it saw and could not touch, or a time
+    /// that ran out before any look was read, thrown as the failure of
+    /// `selector`.
     private func tapById(_ id: String, _ left: UInt64, of selector: Selector) async throws -> Bool {
+        func failure(_ code: FailureCode, _ detail: String, _ hint: String?) -> ExpectationFailure {
+            ExpectationFailure(code: code, message: detail, selector: selector, suggestions: hint.map { [$0] } ?? [])
+        }
         do {
             return try await session.tapById(id: id, lookBoundMs: left, cancel: nil)
         } catch DriveError.Transport(let detail, let code, _, let hint) where code == FailureCode.notVisible.rawValue {
-            throw ExpectationFailure(
-                code: .notVisible, message: detail, selector: selector, suggestions: hint.map { [$0] } ?? [])
+            throw failure(.notVisible, detail, hint)
+        } catch DriveError.Transport(let detail, let code, _, let hint) where code == FailureCode.screenNotRead.rawValue {
+            throw failure(.screenNotRead, detail, hint)
         }
     }
 
-    private var notTapped: String { "was found in the tree and the runner could not tap it" }
+    private var notTapped: String {
+        "was found in the tree and the runner did not find it in its last look, also when its time "
+            + "past the timeout ran out after that look"
+    }
 
     /// Looks for `selector` again while it is not there, until a look that
     /// began after `timeout` still misses. Any other failure ends the look.

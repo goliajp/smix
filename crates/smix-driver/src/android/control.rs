@@ -210,6 +210,9 @@ impl Driver for AndroidDriver {
                 self.runner.tap_by_id_within(id, look_for).await,
             )
             .await?;
+        if let Some(failure) = crate::by_id_refused::refused(id, &answer) {
+            return Err(failure);
+        }
         if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),

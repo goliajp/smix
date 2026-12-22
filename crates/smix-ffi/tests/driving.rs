@@ -178,13 +178,24 @@ async fn tap_by_id_hits_the_runner() {
 /// tap with `NOT_VISIBLE`; nothing seen, or no word, answers false as before.
 #[tokio::test]
 async fn tap_by_id_reads_what_the_last_look_saw() {
-    for (body, not_visible) in [
+    for (body, refused) in [
         (
             r#"{"ok":false,"lookedMs":5012,"seen":"not-hittable"}"#,
-            true,
+            Some(("NOT_VISIBLE", "not hittable after 5012 ms")),
         ),
-        (r#"{"ok":false,"lookedMs":5012,"seen":"nothing"}"#, false),
-        (r#"{"ok":false,"lookedMs":12}"#, false),
+        (
+            r#"{"ok":false,"lookedMs":5012,"timeRanOut":true}"#,
+            Some((
+                "SCREEN_NOT_READ",
+                "ran out after 5012 ms before a look was read",
+            )),
+        ),
+        (r#"{"ok":false,"lookedMs":5012,"seen":"nothing"}"#, None),
+        (
+            r#"{"ok":false,"lookedMs":5012,"seen":"nothing","timeRanOut":true}"#,
+            None,
+        ),
+        (r#"{"ok":false,"lookedMs":12}"#, None),
     ] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -196,12 +207,12 @@ async fn tap_by_id_reads_what_the_last_look_saw() {
         let tapped = session
             .tap_by_id("arrive-press".to_string(), 5000, None)
             .await;
-        match (tapped, not_visible) {
-            (Err(DriveError::Transport { code, detail, .. }), true) => {
-                assert_eq!(code.as_deref(), Some("NOT_VISIBLE"), "{body}");
-                assert!(detail.contains("not hittable after 5012 ms"), "{detail}");
+        match (tapped, refused) {
+            (Err(DriveError::Transport { code, detail, .. }), Some((want, said))) => {
+                assert_eq!(code.as_deref(), Some(want), "{body}");
+                assert!(detail.contains(said), "{detail}");
             }
-            (Ok(false), false) => {}
+            (Ok(false), None) => {}
             (other, _) => panic!("{body}: {other:?}"),
         }
     }
