@@ -88,9 +88,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // run never reaches the end; and a subflow's warnings live in
             // its own report, which the end of the run does not read
             for w in &report.warnings[warned..] {
-                let said = self.unsaid(w);
-                (self.warn)(&said);
-                self.warned.push(said);
+                (self.warn)(&self.unsaid(w));
+                // as it came: `***` for one secret would hide the start of a
+                // longer one typed later (see `warnings`)
+                self.warned.push(w.clone());
             }
             let debug_record = match &outcome_result {
                 Ok(outcome) => {

@@ -14,7 +14,27 @@ struct Ran {
 
 async fn ran(app: &MockApp, body: &str, logged: &[&str]) -> Ran {
     let printed: Arc<Mutex<Vec<String>>> = Arc::default();
-    let heard = Arc::clone(&printed);
+    let mut adapter = adapter(app, logged, &printed);
+    let result = adapter.run(&flow(body)).await;
+    let kept = adapter.warnings();
+    let printed = printed.lock().unwrap().clone();
+    Ran {
+        result,
+        printed,
+        kept,
+    }
+}
+
+fn flow(body: &str) -> smix_adapter_maestro::Flow {
+    parse_inline(&format!("appId: com.t.u\n---\n{body}"))
+}
+
+fn adapter<'a>(
+    app: &'a MockApp,
+    logged: &[&str],
+    printed: &Arc<Mutex<Vec<String>>>,
+) -> Adapter<'a, MockApp> {
+    let heard = Arc::clone(printed);
     let tail = MetroLogTail::new();
     for line in logged {
         tail.push(LogLevel::Warn, (*line).to_string());
@@ -26,23 +46,16 @@ async fn ran(app: &MockApp, body: &str, logged: &[&str]) -> Ran {
     ]
     .map(|(name, value)| (name.to_string(), value.to_string()))
     .into();
-    let mut adapter = Adapter::new(app, fixtures_dir())
+    Adapter::new(app, fixtures_dir())
         .with_env(env)
         .with_metro_tail(tail)
-        .with_warn(move |w| heard.lock().unwrap().push(w.to_string()));
-    let result = adapter
-        .run(&parse_inline(&format!("appId: com.t.u\n---\n{body}")))
-        .await;
-    let kept = adapter.warnings();
-    let printed = printed.lock().unwrap().clone();
-    Ran {
-        result,
-        printed,
-        kept,
-    }
+        .with_warn(move |w| heard.lock().unwrap().push(w.to_string()))
 }
 
 const TYPE: &str = "- inputText: { secret: E2E_PW }\n";
+/// Warns, quoting what a secret is.
+const QUOTES: &str =
+    "- runFlow:\n    when:\n      true: \"${output['hunter2-secret']}\"\n    commands: [back]\n";
 const CLEAN: &str = "- expect: { logClean: true }\n";
 
 #[tokio::test]
@@ -116,4 +129,36 @@ async fn a_one_digit_secret_leaves_the_number_of_the_step() {
     assert_eq!(ran.kept.len(), 1, "{:?}", ran.kept);
     assert!(ran.kept[0].starts_with("step 2, "), "{:?}", ran.kept);
     assert_eq!(ran.kept, ran.printed);
+}
+
+/// The shorter was known when the warning came, the longer only after it.
+#[tokio::test]
+async fn a_longer_secret_typed_after_the_warning_leaves_nothing_of_it() {
+    let app = MockApp::new();
+    let body = format!("- inputText: {{ secret: SHORTER }}\n{QUOTES}{TYPE}");
+    let ran = ran(&app, &body, &[]).await;
+    assert_eq!(ran.kept.len(), 1, "{:?}", ran.kept);
+    assert!(ran.kept[0].contains("***"), "{:?}", ran.kept);
+    assert!(!ran.kept[0].contains("secret"), "{:?}", ran.kept);
+}
+
+/// A signal drops the run where it stands, and its list is read then.
+#[tokio::test]
+async fn a_run_dropped_in_a_step_keeps_no_secret() {
+    let app = MockApp::new();
+    let printed = Arc::default();
+    let mut adapter = adapter(&app, &[], &printed);
+    let body = format!("{QUOTES}{TYPE}- expect: {{ signal: never, timeoutMs: 60000 }}\n");
+    let flow = flow(&body);
+    let run = adapter.run(&flow);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), run)
+            .await
+            .is_err(),
+        "the run ended by itself"
+    );
+    let kept = adapter.warnings();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(printed.lock().unwrap()[0].contains("hunter2-secret"));
+    assert!(!kept[0].contains("hunter2"), "{kept:?}");
 }

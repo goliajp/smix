@@ -1848,9 +1848,9 @@ The whole set, with the codes that did not change:
 | 6 | `smix run`: no runner answered, the runner port reaches another device, or the runner could not open a session; `smix sim push`: the payload was refused | no runner answered on the runner port the command resolved, from the commands that do their work through a runner |
 | 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
 | 75 | `smix lease acquire`: the scope is held | not used |
-| 130 | `smix run` ended by SIGINT | the same, and any command under `--host` stopped by SIGINT, which gave 143 |
+| 130 | `smix run` ended by SIGINT | the same, and any command under `--host` stopped by SIGINT, which gave 143, or 255 when the ssh at the same terminal ended first |
 | 143 | `smix run` ended by SIGTERM; a command under `--host` stopped by any signal | `smix run` ended by SIGTERM; a command under `--host` stopped by SIGTERM or SIGHUP |
-| 255 | `--host` or `run --nodes`: ssh could not reach the machine | unchanged |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine; also `--host` stopped with Ctrl-C when ssh ended first | `--host` or `run --nodes`: ssh could not reach the machine |
 
 `smix lease owner`, which answered in codes 0, 3 and 4, is gone: `smix
 status --device <DEVICE>` exits 0 and answers in its `owner` field (see

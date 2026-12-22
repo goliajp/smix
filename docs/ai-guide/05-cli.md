@@ -1154,7 +1154,8 @@ smix lease status --scope qa --host build-mac
 - **Stopping.** Stopping the command here (Ctrl-C, SIGTERM) stops it there.
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,
   and the command there runs until it ends by itself.
-- **Exit code** is the command's own; 255 means ssh could not reach the
+- **Exit code** is the command's own, or 130 (Ctrl-C) or 143 (SIGTERM,
+  SIGHUP) when it was stopped here; 255 means ssh could not reach the
   machine or the connection went, and 1 with `--host: ssh to <machine> was
   stopped by signal <n>` on stderr means ssh itself was stopped. When the
   other machine runs a different smix version, a note on stderr says so.
@@ -1163,7 +1164,8 @@ smix lease status --scope qa --host build-mac
 - **`--json`.** Stdout is held until ssh has ended, then printed as the
   command there printed it. When ssh ended with 255 or by a signal, what
   the command had printed may be cut off: it goes to stderr after a line
-  saying so, and stdout is one failure object, `cause: "host"`, whose
+  saying so, also after a Ctrl-C here, and stdout is one failure object,
+  `cause: "host"`, whose
   `message` is the sentence on stderr after `error: `. Without `--json`
   the output is passed on line by line while the command runs.
 - **A boot** waits for room first holding no lock (`smix sim budget --device

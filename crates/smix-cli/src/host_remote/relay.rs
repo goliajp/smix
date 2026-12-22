@@ -19,7 +19,18 @@ pub(super) struct Relayed {
     pub(super) unwritable: Option<crate::stdout::Unwritable>,
 }
 
+/// Whether ssh ended by itself or was stopped, and not with the command's
+/// own code: what the command printed may be cut off.
+fn cut_off(ssh: std::process::ExitStatus) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    ssh.code() == Some(255) || ssh.signal().is_some()
+}
+
 impl Relayed {
+    pub(super) fn cut_off(&self) -> bool {
+        cut_off(self.status)
+    }
+
     /// Print the held stdout as it came.
     pub(super) fn release(&self) {
         for line in &self.held {
@@ -139,9 +150,8 @@ pub(super) fn relay(
 /// and this process together, and ssh can be gone before the signal here is
 /// looked at; it would then read as a connection that failed.
 fn settle(watch: &tokio::task::JoinHandle<()>, ssh: std::process::ExitStatus) {
-    use std::os::unix::process::ExitStatusExt;
     let look = std::time::Duration::from_millis(10);
-    if ssh.code() == Some(255) || ssh.signal().is_some() {
+    if cut_off(ssh) {
         for _ in 0..30 {
             if STOPPED.get().is_some() {
                 break;

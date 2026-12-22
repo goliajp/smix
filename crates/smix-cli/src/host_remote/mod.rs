@@ -143,8 +143,14 @@ fn send_and_run(
         }
         Ok(relayed) => match STOPPED.get() {
             Some(code) => {
-                relayed.release();
-                eprintln!("smix: stopped; the command on {host} was stopped too");
+                let why = format!("stopped; the command on {host} was stopped too");
+                if crate::outcome::json() && relayed.cut_off() {
+                    relayed.keep_on_stderr();
+                    say(Cause::Host, &format!("error: --host: {why}"));
+                } else {
+                    relayed.release();
+                    eprintln!("smix: {why}");
+                }
                 ExitCode::from(*code)
             }
             None => ended(host, &relayed),
