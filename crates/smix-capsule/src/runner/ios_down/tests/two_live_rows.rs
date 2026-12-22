@@ -3,8 +3,8 @@
 //! else, and one that names only the port says how to name a device.
 //!
 //! Every process is a script of the test's own, so the stop goes through the
-//! real signals; the port is never asked, and a probe of it panics unless a
-//! case says otherwise.
+//! real signals; the port is closed, and a probe of it panics unless a case
+//! says otherwise.
 
 use super::*;
 use crate::runner::HealthRead;
@@ -74,13 +74,6 @@ struct Two {
     b: StandIn,
 }
 
-fn a_free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("an ephemeral port")
-        .port()
-}
-
 fn runner(port: u16, proc: &ProcIdentity) -> Resource {
     Resource::Runner {
         port,
@@ -102,7 +95,7 @@ impl Two {
     fn recorded(row: impl Fn(u16, &ProcIdentity) -> Resource) -> Self {
         let dir = tempfile::tempdir().expect("a disposable machine directory");
         let leases = LeaseDir::at(dir.path().join("leases"));
-        let port = a_free_port();
+        let port = crate::standins::a_port_answering_now(false);
         let [a, b] = ["xcodebuild-a", "xcodebuild-b"].map(|name| StandIn::called(name, dir.path()));
         for (udid, stand_in) in [(A, &a), (B, &b)] {
             add_resource(&leases, udid, row(port, &stand_in.proc)).expect("record the row");

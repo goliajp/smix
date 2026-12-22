@@ -47,10 +47,7 @@ fn this_process() -> smix_lease::ProcIdentity {
 fn up_on_with_drives_the_attempter_and_returns_on_up() {
     let root = tempfile::tempdir().expect("tempdir");
     // A free port so the "already up" health short-circuit does not fire.
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-        l.local_addr().expect("addr").port()
-    };
+    let port = crate::standins::a_port_answering_now(false);
     let mut fake = FakeUp {
         attach_flags: Vec::new(),
     };
@@ -86,10 +83,7 @@ fn no_bundle_is_refused_before_any_attempt() {
         "this test reads the default; the bypass variable must be unset"
     );
     let root = tempfile::tempdir().expect("tempdir");
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-        l.local_addr().expect("addr").port()
-    };
+    let port = crate::standins::a_port_answering_now(false);
     let mut fake = FakeUp {
         attach_flags: Vec::new(),
     };

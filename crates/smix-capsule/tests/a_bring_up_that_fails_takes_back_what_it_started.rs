@@ -20,8 +20,8 @@ use smix_capsule::runner::{
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use standins::{
-    CASE, Started, WAITS, a_port_answering_once, answer_as_a_runner, bring_up_in, executable,
-    forwards, gone_within, pids_in, running,
+    CASE, Started, WAITS, a_port_answering_now, a_port_answering_once, answer_as_a_runner,
+    bring_up_in, executable, forwards, gone_within, pids_in, running,
 };
 use std::path::Path;
 use std::process::Command;
@@ -203,10 +203,7 @@ fn the_emulator_bring_up() {
         "a made-up emulator behind a stand-in adb",
     )
     .expect("claim it");
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        l.local_addr().expect("addr").port()
-    };
+    let port = a_port_answering_now(false);
     println!("host-port={port}");
     let result = smix_capsule::runner_android::up_with_options(
         &root,

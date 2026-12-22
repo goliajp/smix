@@ -6,7 +6,9 @@
 //! own with stand-ins for the tools it starts. The stand-in `xcodebuild`
 //! puts another bring-up's files in place once its own row is there.
 
-use super::standins::{CASE, Started, WAITS, bring_up_in, executable, gone_within, pids_in, rows};
+use super::standins::{
+    CASE, Started, WAITS, a_port_answering_now, bring_up_in, executable, gone_within, pids_in, rows,
+};
 use smix_capsule::runner::{
     BringUpForwardingThrough, RunnerTarget, UpOptions, build_record, machine_leases, up_on_with,
 };
@@ -48,9 +50,7 @@ fn the_bring_up() {
     let case = std::env::var(CASE).expect("the case");
     let [_, _, health, _] = ENDS.into_iter().find(|e| e[0] == case).expect("a case");
     let root = std::env::current_dir().expect("cwd");
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    drop(listener);
+    let port = a_port_answering_now(false);
     let at = root.clone();
     std::thread::spawn(move || {
         while !at.join("forwarder.pids").exists() {

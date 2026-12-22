@@ -11,10 +11,8 @@ use smix_lease::store::{self, add_resource};
 use smix_lease::{Lease, Resource};
 use std::process::{Command, Stdio};
 
-#[path = "../../../../tests/standins/mod.rs"]
-mod standins;
-use standins::{
-    CASE, RECORDS_AND_LISTS, Started, a_port_answering_now, bring_up_in, ended, executable,
+use crate::standins::{
+    self, CASE, RECORDS_AND_LISTS, Started, a_port_answering_now, bring_up_in, ended, executable,
 };
 
 mod holder;

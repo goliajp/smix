@@ -49,6 +49,9 @@ pub mod shutdown_gate;
 pub mod signing;
 mod sim_after_up;
 pub mod simulator_boot;
+#[cfg(test)]
+#[path = "../tests/standins/mod.rs"]
+mod standins;
 mod test_apk;
 mod xctest_log;
 

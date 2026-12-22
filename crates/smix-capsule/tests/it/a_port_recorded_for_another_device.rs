@@ -5,8 +5,8 @@
 //! and from then on the port could speak for neither of them.
 
 use super::standins::{
-    CASE, RECORDS_AND_LISTS, Started, WAITS, a_port_answering_once, bring_up_in, ended, executable,
-    gone_within, listing, pids_in, rows, running,
+    CASE, RECORDS_AND_LISTS, Started, WAITS, a_port_answering_now, a_port_answering_once,
+    bring_up_in, ended, executable, gone_within, listing, pids_in, rows, running,
 };
 use smix_capsule::runner::{
     Attempt, AttemptError, BringUpAttempter, BringUpForwardingThrough, RealBringUp, RunnerTarget,
@@ -103,11 +103,6 @@ fn forward(port: u16, proc: ProcIdentity) -> Resource {
     }
 }
 
-fn free_port() -> u16 {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    l.local_addr().expect("addr").port()
-}
-
 /// `runner up` for [`ASKED`] on `port`, with an attempt that only says so.
 fn up(root: &Path, port: u16) -> UpError {
     up_on_with(
@@ -133,7 +128,7 @@ fn another_device_s_running_row_refuses_the_port_before_anything_starts() {
     ] {
         let dir = tempfile::tempdir().expect("tempdir");
         let leases = LeaseDir::at(dir.path().join("leases"));
-        let port = free_port();
+        let port = a_port_answering_now(false);
         let me = this_process();
         add_resource(&leases, device, row(port, me.clone())).expect("record it");
         let said = up(dir.path(), port);
@@ -162,7 +157,7 @@ fn another_device_s_running_row_refuses_the_port_before_anything_starts() {
 fn a_refused_port_names_the_runner_the_device_already_has() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path().join("leases"));
-    let (port, own) = (free_port(), free_port());
+    let (port, own) = (a_port_answering_now(false), a_port_answering_now(false));
     add_resource(&leases, OTHER, runner(port, this_process())).expect("record the other");
     add_resource(&leases, ASKED, runner(own, this_process())).expect("record its own");
     let said = up(dir.path(), port).to_string();
@@ -176,9 +171,14 @@ fn a_refused_port_names_the_runner_the_device_already_has() {
 fn a_row_whose_process_ended_or_on_another_port_stops_no_bring_up() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path().join("leases"));
-    let port = free_port();
+    let port = a_port_answering_now(false);
     add_resource(&leases, OTHER, runner(port, ended())).expect("record the ended one");
-    add_resource(&leases, PHONE, forward(free_port(), this_process())).expect("record a forward");
+    add_resource(
+        &leases,
+        PHONE,
+        forward(a_port_answering_now(false), this_process()),
+    )
+    .expect("record a forward");
     let said = up(dir.path(), port).to_string();
     assert!(said.contains(REACHED), "{said}");
 }
@@ -273,7 +273,12 @@ fn gives_way(name: &str, udid: &str, what: &str, program: &str) {
 #[test]
 fn a_runner_recorded_while_this_one_was_starting_keeps_the_port() {
     if std::env::var(CASE).is_ok() {
-        return overtaken(ASKED, free_port(), RealBringUp, RunnerTarget::Simulator);
+        return overtaken(
+            ASKED,
+            a_port_answering_now(false),
+            RealBringUp,
+            RunnerTarget::Simulator,
+        );
     }
     gives_way(
         "a_runner_recorded_while_this_one_was_starting_keeps_the_port",
@@ -309,14 +314,15 @@ fn a_runner_recorded_while_a_phone_s_forward_was_starting_keeps_the_port() {
 fn a_ledger_that_does_not_read_is_named_and_the_bring_up_goes_on() {
     if std::env::var(CASE).is_ok() {
         let root = std::env::current_dir().expect("cwd");
-        let port = free_port();
+        let port = a_port_answering_now(false);
         println!("port={port}");
         println!("bring-up ended: {}", up(&root, port));
         return;
     }
     let (dir, _started) = a_checkout();
     let leases = LeaseDir::at(dir.path().join("leases"));
-    add_resource(&leases, OTHER, runner(free_port(), ended())).expect("a ledger to damage");
+    add_resource(&leases, OTHER, runner(a_port_answering_now(false), ended()))
+        .expect("a ledger to damage");
     std::fs::write(
         dir.path().join("leases").join(format!("{OTHER}.json")),
         "{not a ledger",
