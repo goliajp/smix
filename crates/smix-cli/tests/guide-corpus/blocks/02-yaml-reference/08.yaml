@@ -5,6 +5,7 @@
 - inputText:
     id: "input-password"
     secret: E2E_PASSWORD                 # the value comes from --env or the environment, never the flow
+- inputText: { text: "123456", forceKeyEvents: true }   # as key events, into whatever holds the focus
 
 - eraseText: 5                           # backspace N chars (default 50)
 - copyTextFrom:

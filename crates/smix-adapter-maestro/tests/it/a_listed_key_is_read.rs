@@ -39,9 +39,13 @@ const SAMPLES: &[(&str, &[&str])] = &[
             "{ id: a, secret: E2E_PASSWORD }",
             "{ id: a, text: x, method: setText, reads: X }",
             "{ id: a, secret: E2E_PASSWORD, readsSecret: E2E_READ }",
+            "{ id: a, text: x, forceKeyEvents: true }",
         ],
     ),
-    ("pasteText", &["{ text: x, reads: X }"]),
+    (
+        "pasteText",
+        &["{ text: x, reads: X }", "{ text: x, forceKeyEvents: true }"],
+    ),
     ("assertVisible", &["{ id: a, optional: true }"]),
     ("assertNotVisible", &["{ id: a, optional: true }"]),
     (

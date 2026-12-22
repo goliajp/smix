@@ -2058,6 +2058,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   where it does not. `smix guard lifecycle`, `smix runner forward`, `smix
   runner supervise` and `smix sim exec` say in `--help` why they have no
   `--json`.
+
+- **A flow's typing step can ask for key-events mode on its own.**
+  `forceKeyEvents: true` in the mapping form of `inputText` (with `text:` or
+  `secret:`) and of `pasteText` does for that one step what
+  `--force-key-events` does for the whole run. `inputText: { text: "…",
+  forceKeyEvents: true }` with no element named types into whatever holds
+  the focus: the form for a field the accessibility tree cannot report. It
+  is a parse error beside `method: setText`, and `eraseText` does not take
+  it. A typing step that fails because the focus was not seen names the key
+  in its hint, and the warning of a fill typed unverified in that mode says
+  ``typed with --force-key-events or `forceKeyEvents` ``.
+
 - **Both runners' `/health` say when their service began serving, as
   `startedAtMs`** (milliseconds since the epoch). A restart of the service
   inside the same process gives another value. Rust:

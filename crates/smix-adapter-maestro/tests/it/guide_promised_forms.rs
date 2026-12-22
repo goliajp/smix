@@ -27,6 +27,7 @@ fn input_text_takes_a_target_selector() {
             selector: smix_sdk::id("form-email-input"),
             text: "alice@example.com".into(),
             reads: None,
+            force_key_events: false,
         })],
         "selector and text must both survive parsing"
     );

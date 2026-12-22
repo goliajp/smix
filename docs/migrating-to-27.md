@@ -1251,7 +1251,8 @@ a `fillResolver` too; without it `fill` throws and says so. In TypeScript
 Fix the step the way the message says: name the input field itself, or
 wait for the screen to settle before the fill. On iOS, a field whose
 focus the accessibility tree cannot report can be filled with
-`--force-key-events` (`forceKeyEvents` in `smix_fill`,
+`--force-key-events` (`forceKeyEvents: true` on one step of a flow and in
+`smix_fill`,
 `with_force_key_events(true)` in Rust). The runner then looks once and,
 when it does not see the focus in the field, sends 4 delete keys and the
 text anyway. The result is not verified, and text the field already held

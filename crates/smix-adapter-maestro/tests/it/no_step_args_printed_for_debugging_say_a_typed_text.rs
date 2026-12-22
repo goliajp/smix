@@ -29,6 +29,7 @@ fn a_text_typed_into_a_field() {
             selector: smix_sdk::id("password-field"),
             text: SECRET.into(),
             reads: Some(SECRET.into()),
+            force_key_events: false,
         },
         &[
             "InputTextIntoArgs",
@@ -57,6 +58,7 @@ fn a_text_pasted() {
         &PasteTextArgs {
             text: Some(SECRET.into()),
             reads: None,
+            force_key_events: false,
         },
         &["PasteTextArgs", "text: Some(", "reads: None"],
     );

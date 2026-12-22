@@ -885,7 +885,7 @@ focus for 6 s. The failure lists the elements on screen at that moment.
 is not editable yet; a screen still loading is worth one more run. On
 iOS, a field whose focus the accessibility tree cannot report (a React
 Native hidden input) can be filled by the same named step with
-`--force-key-events`: the field is looked for and tapped as without the
+`forceKeyEvents: true`, or in a run with `--force-key-events`: the field is looked for and tapped as without the
 flag, and when the runner does not see the focus in it the keys are sent
 anyway. The result is then not verified, and text the field already
 held may remain. On Android the flag does not change whether the focus

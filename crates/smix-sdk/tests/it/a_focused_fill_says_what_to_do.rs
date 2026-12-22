@@ -53,6 +53,21 @@ fn it_says_the_flag_skips_the_focus_question_on_ios_only() {
 }
 
 #[test]
+fn it_names_the_option_as_the_caller_s_surface_spells_it() {
+    for platform in [smix_driver::Platform::Ios, smix_driver::Platform::Android] {
+        let f = smix_sdk::key_events_hint(
+            focused_fill_refusal(not_found()),
+            platform,
+            "set forceKeyEvents",
+        );
+        let hint = f.hint.unwrap_or_default();
+        assert_eq!(hint.matches("tap it and set forceKeyEvents: ").count(), 1);
+        assert_eq!(hint.matches("--force-key-events").count(), 0, "{hint}");
+        assert!(hint.contains("On Android"), "{hint}");
+    }
+}
+
+#[test]
 fn it_keeps_the_code_a_caller_branches_on() {
     let f = focused_fill_refusal(not_found());
     assert_eq!(

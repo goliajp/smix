@@ -26,6 +26,9 @@ fn masks(n: &A11yNode) -> bool {
             .any(|t| !t.is_empty() && t.chars().all(|c| BULLETS.contains(&c)))
 }
 
+/// The key-events option as a flow asks for it.
+const KEY_EVENTS: &str = "give this step `forceKeyEvents: true`, or run with --force-key-events";
+
 /// Whether the field holding the focus in `tree` masks what it holds.
 pub(super) fn focus_masks(tree: &A11yNode) -> bool {
     (tree.has_focus && masks(tree)) || tree.children.iter().any(focus_masks)
@@ -88,7 +91,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         Ok(TypedInto::Place(now.unwrap_or((nx, ny)), tap))
     }
 
-    pub(crate) fn typed_ask(&self, text: Option<&str>, reads: Option<String>) -> TypedAsk {
+    pub(crate) fn typed_ask(
+        &self,
+        text: Option<&str>,
+        reads: Option<String>,
+        key_events: bool,
+    ) -> TypedAsk {
         let secret = [text, reads.as_deref()]
             .into_iter()
             .flatten()
@@ -96,7 +104,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         TypedAsk {
             reads,
             secret,
-            ..Default::default()
+            key_events,
         }
     }
 
@@ -136,8 +144,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     ) -> Result<RunStepReport, RunError> {
         self.keep_if_masked([text, ask.reads.as_deref()]).await;
         let read = done.map_err(|e| {
-            let e =
-                smix_sdk::key_events_hint(e, self.app.platform(), "run with --force-key-events");
+            let e = smix_sdk::key_events_hint(e, self.app.platform(), KEY_EVENTS);
             let e = match text {
                 Some(text) => e.without_typed(text),
                 None => e,

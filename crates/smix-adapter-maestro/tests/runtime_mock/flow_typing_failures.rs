@@ -275,7 +275,7 @@ async fn a7_a_field_that_took_no_focus_names_the_run_s_flag_on_ios_only() {
         (
             smix_driver::Platform::Ios,
             "Look again. If the accessibility tree cannot report this field's focus (a React Native \
-             hidden input is the usual case), run with --force-key-events: the keys are then sent even where the focus is not seen in the field, so they can go \
+             hidden input is the usual case), give this step `forceKeyEvents: true`, or run with --force-key-events: the keys are then sent even where the focus is not seen in the field, so they can go \
              to another field and old text may remain.",
         ),
         (smix_driver::Platform::Android, "Look again."),

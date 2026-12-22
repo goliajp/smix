@@ -23,6 +23,9 @@ pub struct InputTextIntoArgs {
     /// The text the field is expected to read back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reads: Option<String>,
+    /// Send this step's text as key events, whatever the run's own mode is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force_key_events: bool,
 }
 
 /// The text can be a password whatever the field: only that there is one is said.
@@ -32,11 +35,13 @@ impl fmt::Debug for InputTextIntoArgs {
             selector,
             text: _,
             reads,
+            force_key_events,
         } = self;
         f.debug_struct("InputTextIntoArgs")
             .field("selector", selector)
             .field("text", &format_args!(".."))
             .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .field("force_key_events", force_key_events)
             .finish()
     }
 }
@@ -82,6 +87,9 @@ pub struct InputSecretArgs {
     pub reads_secret: Option<String>,
     /// `method: setText`: put it in without the keyboard.
     pub set: bool,
+    /// Send this step's text as key events, whatever the run's own mode is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force_key_events: bool,
 }
 
 /// Arguments for [`Step::PasteText`].
@@ -93,15 +101,23 @@ pub struct PasteTextArgs {
     /// The text the field is expected to read back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reads: Option<String>,
+    /// Send this step's text as key events, whatever the run's own mode is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force_key_events: bool,
 }
 
 /// The text can be a password whatever the field: only that there is one is said.
 impl fmt::Debug for PasteTextArgs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let PasteTextArgs { text, reads } = self;
+        let PasteTextArgs {
+            text,
+            reads,
+            force_key_events,
+        } = self;
         f.debug_struct("PasteTextArgs")
             .field("text", &text.as_ref().map(|_| format_args!("..")))
             .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .field("force_key_events", force_key_events)
             .finish()
     }
 }

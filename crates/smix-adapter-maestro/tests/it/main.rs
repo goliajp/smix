@@ -14,6 +14,7 @@ mod a_stop_not_read_back_passes_and_says_so;
 mod a_tap_by_id_looks_as_long_as_its_step_says;
 mod a_television_refuses_a_swipe;
 mod a_typed_secret_stays_masked;
+mod a_typing_step_asks_for_key_events;
 mod a_verb_refuses_a_form_it_cannot_read;
 mod a_wait_for_nothing_is_said;
 mod ai_verbs;

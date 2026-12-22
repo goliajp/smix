@@ -48,7 +48,7 @@ pub(super) fn forced_why(
     // on ios only a binding sends `/input-text`
     let how = match (asked_by, route) {
         (AskedBy::Binding, _) | (AskedBy::Option, "/input-text") => "in key-events mode",
-        (AskedBy::Option, _) => "with --force-key-events",
+        (AskedBy::Option, _) => "with --force-key-events or `forceKeyEvents`",
     };
     format!("typed {how}: the keyboard focus was not seen in {said}{elsewhere}; {left}")
 }

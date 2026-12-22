@@ -97,13 +97,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let ask = smix_sdk::TypedAsk {
                     reads,
                     secret: true,
-                    ..Default::default()
+                    key_events: args.force_key_events,
                 };
                 self.input_text(&text, into.as_ref(), "inputSecret", args.set, ask, warnings)
                     .await
             }
             Step::InputText(text) => {
-                self.run_plain_input(text, None, None, false, warnings)
+                self.run_plain_input(text, None, None, false, false, warnings)
                     .await
             }
             Step::InputTextInto(args) => {
@@ -112,6 +112,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     args.reads.as_deref(),
                     Some(&args.selector),
                     false,
+                    args.force_key_events,
                     warnings,
                 )
                 .await
@@ -122,6 +123,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     args.reads.as_deref(),
                     args.selector.as_ref(),
                     true,
+                    false,
                     warnings,
                 )
                 .await
@@ -162,7 +164,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::PasteText(args) => {
                 let text = self.expand_typing_text(args.text.as_deref())?;
                 let reads = self.expand_typing_text(args.reads.as_deref())?;
-                let ask = self.typed_ask(text.as_deref(), reads);
+                let ask = self.typed_ask(text.as_deref(), reads, args.force_key_events);
                 let done = self.app.paste_text(text.as_deref(), &ask).await;
                 self.finish_typing(done, text.as_deref(), &ask, warnings)
                     .await
@@ -182,11 +184,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         reads: Option<&str>,
         selector: Option<&Selector>,
         set: bool,
+        key_events: bool,
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         let text = self.expand_template(text)?;
         let reads = self.expand_typing_text(reads)?;
-        let ask = self.typed_ask(Some(&text), reads);
+        let ask = self.typed_ask(Some(&text), reads, key_events);
         let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());
         let verb = if set { "setText" } else { "inputText" };
         self.input_text(&text, into.as_ref(), verb, set, ask, warnings)

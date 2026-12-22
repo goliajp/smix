@@ -392,7 +392,8 @@ already have: `tapOn` it, then the scalar form.
   on a field, and makes the app focus a field that then moves away from the
   place of the tap, is refused as well: smix does not take a field for the
   one the tap was for only because the app focused it. Name the field itself.
-- iOS, `--force-key-events`: the runner looks for the focus once and, when
+- iOS, `--force-key-events`, or `forceKeyEvents: true` on the one step: the
+  runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. A fill by id clears blind
   this way: the 4 backward deletes go into whatever field holds the focus,
@@ -406,6 +407,9 @@ already have: `tapOn` it, then the scalar form.
   by `inputText` with no selector, while a keyboard is up. This types after
   what the field holds and clears nothing. On Android there is no such way:
   `inputText` with no selector needs a focused field that takes text too.
+- When neither a focus nor a keyboard is seen, tap the field and type with
+  `inputText: { text: "…", forceKeyEvents: true }`: on iOS the keys then go
+  to whatever holds the focus.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the

@@ -40,10 +40,10 @@ which words, is in the [capability matrix](capability-matrix.md).
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
+| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events`, or `forceKeyEvents: true` on one step, sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
 | `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android selects all the text and deletes it by keys, or for a Compose field, before Android 14, or where that did not empty it, sets it to nothing (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
-| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
+| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text, and `{text, forceKeyEvents: true}` to type where the tree reports no focus. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |
 

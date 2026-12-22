@@ -536,6 +536,7 @@ point is used directly.
 - inputText:
     id: "input-password"
     secret: E2E_PASSWORD                 # the value comes from --env or the environment, never the flow
+- inputText: { text: "123456", forceKeyEvents: true }   # as key events, into whatever holds the focus
 
 - eraseText: 5                           # backspace N chars (default 50)
 - copyTextFrom:
@@ -572,6 +573,25 @@ variables as `text:` does. With `inputText: { secret: NAME }`, use
 On iOS, `pasteText` also
 takes `{text, reads}`. Its scalar and clipboard forms still work.
 
+`forceKeyEvents: true` puts one typing step in key-events mode, as
+`--force-key-events` puts every typing step of a run; a step gets the mode
+when either asks for it. The mapping forms of `inputText`, with `text:` or
+with `secret:`, and `pasteText` with a `text:` take it.
+
+With no element named, `inputText: { text: "123456", forceKeyEvents: true }`,
+the text goes to the field that holds the focus. That is the form for a
+field the accessibility tree cannot report (a React Native hidden input is
+the usual case), which no `id:` reaches: on iOS the keys go to whatever
+holds the focus without asking the tree. With an element named, the step
+looks for it and taps it first, and on iOS it then types even when the focus
+was not seen there, and the result is not verified. On Android the key
+changes only how the characters are sent: the focus is checked as without
+it, and text past plain ASCII is refused. Beside `method: setText`, which
+uses no keys, `forceKeyEvents` is a parse error.
+
+`eraseText` has no `forceKeyEvents` key: it presses the Delete key, once per
+character, and sends no fill request that could be put in key-events mode.
+
 A field that does not mask its text is printed as read when it differs
 unless you declare the input as a secret, in which case only lengths are
 printed. Declare a secret with `inputText: { secret: NAME }`.
@@ -586,7 +606,7 @@ is still changing, with the older reading first. Read these keys. Do
 not take the value out of the message. In the typed reading,
 `focusJudged` is `in` or `inBox` when focus is where the tap went. A
 named fill types only then, and otherwise fails the step. On iOS with
-`--force-key-events` it types anyway: the reading is then unread,
+`forceKeyEvents: true` or `--force-key-events` it types anyway: the reading is then unread,
 `focusJudged` is what the runner's one look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), and text the field already held may
 remain. The answer of a 26.16 runner leaves the key out, and the reading
@@ -1577,7 +1597,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `hideKeyboard` | nothing | — |
 | `hoverAway` | nothing | — |
 | `hoverOn` | scalar, selector | — |
-| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` |
+| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
 | `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
@@ -1585,7 +1605,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
 | `openLink` | scalar, mapping | `link` |
-| `pasteText` | nothing, scalar, mapping | `text` `reads` |
+| `pasteText` | nothing, scalar, mapping | `text` `reads` `forceKeyEvents` |
 | `pinch` | mapping | `over` `at` `from` `to` `fromSpan` `toSpan` `duration` `pan` `panDuration` `runUp` |
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
@@ -2722,7 +2742,8 @@ already have: `tapOn` it, then the scalar form.
   on a field, and makes the app focus a field that then moves away from the
   place of the tap, is refused as well: smix does not take a field for the
   one the tap was for only because the app focused it. Name the field itself.
-- iOS, `--force-key-events`: the runner looks for the focus once and, when
+- iOS, `--force-key-events`, or `forceKeyEvents: true` on the one step: the
+  runner looks for the focus once and, when
   it does not see it in the field, sends the keys anyway: 4 delete keys
   when the step clears first, then the text. A fill by id clears blind
   this way: the 4 backward deletes go into whatever field holds the focus,
@@ -2736,6 +2757,9 @@ already have: `tapOn` it, then the scalar form.
   by `inputText` with no selector, while a keyboard is up. This types after
   what the field holds and clears nothing. On Android there is no such way:
   `inputText` with no selector needs a focused field that takes text too.
+- When neither a focus nor a keyboard is seen, tap the field and type with
+  `inputText: { text: "…", forceKeyEvents: true }`: on iOS the keys then go
+  to whatever holds the focus.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -8363,7 +8387,7 @@ focus for 6 s. The failure lists the elements on screen at that moment.
 is not editable yet; a screen still loading is worth one more run. On
 iOS, a field whose focus the accessibility tree cannot report (a React
 Native hidden input) can be filled by the same named step with
-`--force-key-events`: the field is looked for and tapped as without the
+`forceKeyEvents: true`, or in a run with `--force-key-events`: the field is looked for and tapped as without the
 flag, and when the runner does not see the focus in it the keys are sent
 anyway. The result is then not verified, and text the field already
 held may remain. On Android the flag does not change whether the focus
@@ -11254,10 +11278,10 @@ which words, is in the [capability matrix](capability-matrix.md).
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
+| `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events`, or `forceKeyEvents: true` on one step, sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
 | `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android selects all the text and deletes it by keys, or for a Compose field, before Android 14, or where that did not empty it, sets it to nothing (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
-| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
+| `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text, and `{text, forceKeyEvents: true}` to type where the tree reports no focus. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |
 

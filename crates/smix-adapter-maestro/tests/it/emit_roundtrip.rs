@@ -64,6 +64,7 @@ fn emit_core_steps_round_trip() {
             selector: id("email"),
             text: "a@b.com".to_string(),
             reads: None,
+            force_key_events: false,
         }),
         Step::InputText("hello world".to_string()),
         Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {

@@ -45,8 +45,8 @@ fn parse_input_mapping(map: &serde_norway::Mapping) -> Result<Step, ParseError> 
                 .into(),
         })?;
     let reads = typing_scalar(map, "inputText", "reads")?;
-    let set = input_method(map)?;
-    let selector = typing_selector(map, &["text", "method", "reads"])?;
+    let (set, force_key_events) = how_typed(map)?;
+    let selector = typing_selector(map, &["text", "method", "reads", FORCE_KEY_EVENTS])?;
     if set {
         return Ok(Step::SetText(crate::SetTextArgs {
             selector,
@@ -56,7 +56,7 @@ fn parse_input_mapping(map: &serde_norway::Mapping) -> Result<Step, ParseError> 
     }
     let selector = match selector {
         Some(selector) => selector,
-        None if reads.is_some() => smix_sdk::focused(),
+        None if reads.is_some() || force_key_events => smix_sdk::focused(),
         None => {
             return Err(ParseError::InvalidValue {
                 field: "inputText".into(),
@@ -73,6 +73,7 @@ fn parse_input_mapping(map: &serde_norway::Mapping) -> Result<Step, ParseError> 
         selector,
         text,
         reads,
+        force_key_events,
     }))
 }
 
@@ -122,13 +123,15 @@ pub(crate) fn parse_input_secret(map: &serde_norway::Mapping) -> Result<Step, Pa
     let env = typing_env(map, "secret")?
         .ok_or_else(|| ParseError::MissingField("inputText.secret".into()))?;
     let reads_secret = typing_env(map, "readsSecret")?;
-    let set = input_method(map)?;
-    let selector = typing_selector(map, &["secret", "method", "readsSecret"])?;
+    let (set, force_key_events) = how_typed(map)?;
+    let own_keys = ["secret", "method", "readsSecret", FORCE_KEY_EVENTS];
+    let selector = typing_selector(map, &own_keys)?;
     Ok(Step::InputSecret(crate::InputSecretArgs {
         selector,
         env,
         reads_secret,
         set,
+        force_key_events,
     }))
 }
 
@@ -146,6 +149,24 @@ fn typing_env(map: &serde_norway::Mapping, key: &str) -> Result<Option<String>, 
                      the value itself is never written in a flow"
                 .into(),
         })
+}
+
+const FORCE_KEY_EVENTS: &str = "forceKeyEvents";
+
+/// Whether an `inputText` mapping sets its text without the keyboard, and
+/// whether it forces its keys.
+fn how_typed(map: &serde_norway::Mapping) -> Result<(bool, bool), ParseError> {
+    let set = input_method(map)?;
+    let forced = opt_bool(map, "inputText", FORCE_KEY_EVENTS)?;
+    if set && forced.is_some() {
+        return Err(ParseError::InvalidValue {
+            field: "inputText.forceKeyEvents".into(),
+            reason: "give `forceKeyEvents` or `method: setText`, not both: `setText` puts the \
+                     text in without the keyboard, so there are no key events to send"
+                .into(),
+        });
+    }
+    Ok((set, forced == Some(true)))
 }
 
 /// Whether `inputText`'s `method:` asks for the text to be set rather
@@ -229,29 +250,34 @@ pub(crate) fn parse_set_clipboard(v: &Value) -> Result<Step, ParseError> {
 }
 
 pub(crate) fn parse_paste_text(v: &Value) -> Result<Step, ParseError> {
-    let (text, reads) = match v {
-        Value::Null => (None, None),
-        Value::String(s) => (Some(s.clone()), None),
-        Value::Mapping(map) => (
-            Some(
-                typing_scalar(map, "pasteText", "text")?
-                    .ok_or_else(|| ParseError::MissingField("pasteText.text".into()))?,
-            ),
-            Some(
-                typing_scalar(map, "pasteText", "reads")?
-                    .ok_or_else(|| ParseError::MissingField("pasteText.reads".into()))?,
-            ),
-        ),
+    let (text, reads, force_key_events) = match v {
+        Value::Null => (None, None, false),
+        Value::String(s) => (Some(s.clone()), None, false),
+        Value::Mapping(map) => {
+            let text = typing_scalar(map, "pasteText", "text")?
+                .ok_or_else(|| ParseError::MissingField("pasteText.text".into()))?;
+            let reads = typing_scalar(map, "pasteText", "reads")?;
+            let forced = opt_bool(map, "pasteText", FORCE_KEY_EVENTS)? == Some(true);
+            if reads.is_none() && !forced {
+                return Err(ParseError::MissingField("pasteText.reads".into()));
+            }
+            (Some(text), reads, forced)
+        }
         other => {
             return Err(ParseError::InvalidValue {
                 field: "pasteText".into(),
                 reason: format!(
-                    "expected null, a string, or a {{text, reads}} mapping, got {other:?}"
+                    "expected null, a string, or a mapping of text with reads or \
+                     forceKeyEvents, got {other:?}"
                 ),
             });
         }
     };
-    Ok(Step::PasteText(crate::PasteTextArgs { text, reads }))
+    Ok(Step::PasteText(crate::PasteTextArgs {
+        text,
+        reads,
+        force_key_events,
+    }))
 }
 
 // CopyTextFrom uses the same selector-extraction pattern as

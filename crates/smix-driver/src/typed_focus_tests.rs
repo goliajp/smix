@@ -279,8 +279,7 @@ fn a_word_this_smix_s_runner_refuses_with_is_called_older_unless_ios_was_forced(
     }
 }
 
-const FORCED: &str =
-    "typed with --force-key-events: the keyboard focus was not seen in { text=\"Email\" }";
+const FORCED: &str = "typed with --force-key-events or `forceKeyEvents`: the keyboard focus was not seen in { text=\"Email\" }";
 const OLD_TEXT: &str = "old text may remain in the field";
 
 /// What iOS answers in key-events mode when its one look did not see the

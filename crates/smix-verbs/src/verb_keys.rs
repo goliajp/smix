@@ -63,7 +63,7 @@ pub static VERB_KEYS: &[VerbKeys] = &[
     selector(
         "inputText",
         SCALAR,
-        &["secret", "method", "reads", "readsSecret"],
+        &["secret", "method", "reads", "readsSecret", "forceKeyEvents"],
     ),
     row(
         "eraseText",
@@ -72,7 +72,11 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         &[],
         "it takes a count of characters — `eraseText: 5` — or nothing, for 50",
     ),
-    only("pasteText", BARE | SCALAR, &["text", "reads"]),
+    only(
+        "pasteText",
+        BARE | SCALAR,
+        &["text", "reads", "forceKeyEvents"],
+    ),
     row(
         "setClipboard",
         SCALAR,

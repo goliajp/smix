@@ -44,6 +44,7 @@ fn fixture_flow() -> Vec<Step> {
             selector: id("email"),
             text: "x".to_string(),
             reads: None,
+            force_key_events: false,
         }),
         Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
             selector: text("Done"),

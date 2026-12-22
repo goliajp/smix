@@ -362,6 +362,7 @@ point is used directly.
 - inputText:
     id: "input-password"
     secret: E2E_PASSWORD                 # the value comes from --env or the environment, never the flow
+- inputText: { text: "123456", forceKeyEvents: true }   # as key events, into whatever holds the focus
 
 - eraseText: 5                           # backspace N chars (default 50)
 - copyTextFrom:
@@ -398,6 +399,25 @@ variables as `text:` does. With `inputText: { secret: NAME }`, use
 On iOS, `pasteText` also
 takes `{text, reads}`. Its scalar and clipboard forms still work.
 
+`forceKeyEvents: true` puts one typing step in key-events mode, as
+`--force-key-events` puts every typing step of a run; a step gets the mode
+when either asks for it. The mapping forms of `inputText`, with `text:` or
+with `secret:`, and `pasteText` with a `text:` take it.
+
+With no element named, `inputText: { text: "123456", forceKeyEvents: true }`,
+the text goes to the field that holds the focus. That is the form for a
+field the accessibility tree cannot report (a React Native hidden input is
+the usual case), which no `id:` reaches: on iOS the keys go to whatever
+holds the focus without asking the tree. With an element named, the step
+looks for it and taps it first, and on iOS it then types even when the focus
+was not seen there, and the result is not verified. On Android the key
+changes only how the characters are sent: the focus is checked as without
+it, and text past plain ASCII is refused. Beside `method: setText`, which
+uses no keys, `forceKeyEvents` is a parse error.
+
+`eraseText` has no `forceKeyEvents` key: it presses the Delete key, once per
+character, and sends no fill request that could be put in key-events mode.
+
 A field that does not mask its text is printed as read when it differs
 unless you declare the input as a secret, in which case only lengths are
 printed. Declare a secret with `inputText: { secret: NAME }`.
@@ -412,7 +432,7 @@ is still changing, with the older reading first. Read these keys. Do
 not take the value out of the message. In the typed reading,
 `focusJudged` is `in` or `inBox` when focus is where the tap went. A
 named fill types only then, and otherwise fails the step. On iOS with
-`--force-key-events` it types anyway: the reading is then unread,
+`forceKeyEvents: true` or `--force-key-events` it types anyway: the reading is then unread,
 `focusJudged` is what the runner's one look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), and text the field already held may
 remain. The answer of a 26.16 runner leaves the key out, and the reading
@@ -1403,7 +1423,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `hideKeyboard` | nothing | — |
 | `hoverAway` | nothing | — |
 | `hoverOn` | scalar, selector | — |
-| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` |
+| `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
 | `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
@@ -1411,7 +1431,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
 | `openLink` | scalar, mapping | `link` |
-| `pasteText` | nothing, scalar, mapping | `text` `reads` |
+| `pasteText` | nothing, scalar, mapping | `text` `reads` `forceKeyEvents` |
 | `pinch` | mapping | `over` `at` `from` `to` `fromSpan` `toSpan` `duration` `pan` `panDuration` `runUp` |
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
