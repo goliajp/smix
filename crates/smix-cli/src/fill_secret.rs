@@ -32,7 +32,8 @@ pub(crate) fn parse_or_exit() -> Cli {
         std::process::exit(0);
     }
     let cli = crate::outcome::with_json_everywhere(Cli::command());
-    let parsed = crate::outcome::with_read_backs_said(cli)
+    let cli = crate::outcome::with_read_backs_said(cli);
+    let parsed = crate::args::with_the_tables_said(cli)
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {
             crate::outcome::adopt(&matches);

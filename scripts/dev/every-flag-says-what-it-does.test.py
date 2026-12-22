@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The flag-description gate can still go red.
 
-A fixture tree (`main.rs`, a clap struct in `args/run.rs`, a blank field in
-`lease_action.rs` exempt until C12), each case one thing away from the
+A fixture tree (`main.rs`, a clap struct in `args/run.rs`, a field in
+`lease_action.rs` whose attribute spans lines), each case one thing away from the
 complete tree, run against a copy of the gate holding the fixture's own
 counts. Some have to be refused and some have to pass — a gate that cannot
 be made to fail is indistinguishable from one that always passes, and one
@@ -63,7 +63,11 @@ LEASE_RS = """\
 pub enum LeaseAction {
     /// Renew a scope.
     Renew {
-        #[arg(long)]
+        /// The scope.
+        #[arg(
+            long,
+            requires = "holder"
+        )]
         scope: String,
         /// Who renews it.
         #[arg(long)]
@@ -90,14 +94,13 @@ pub fn not_clap(x: Foo) -> Bar {
 """
 
 # The fixture's own numbers, written into a copy of the gate: the complete
-# tree has 48 described fields in main.rs, 2 in args/run.rs and 1 in
-# lease_action.rs, 1 blank-until-C12 field and 1 hidden one. Each constant
+# tree has 48 described fields in main.rs, 2 in args/run.rs and 2 in
+# lease_action.rs, and 1 hidden one. Each constant
 # is found by its name, whatever the real tree's count is today: a copy of
 # that count here went stale the first time a field left the surface.
 CONFIG = [
-    (r"(?m)^EXPECTED_FIELDS = \(\d+, \d+\)$", "EXPECTED_FIELDS = (51, 1)"),
+    (r"(?m)^EXPECTED_FIELDS = \d+$", "EXPECTED_FIELDS = 52"),
     (r"(?m)^EXPECTED_HIDDEN = \d+$", "EXPECTED_HIDDEN = 1"),
-    (r"(?m)^EXEMPT_COUNT = \d+$", "EXEMPT_COUNT = 1"),
 ]
 
 
@@ -116,15 +119,6 @@ def configured_gate(dest):
                 f"the gate assigns `{after.split(' = ')[0]}` {replaced} time(s); the "
                 "fixture's count is written over exactly one assignment"
             )
-    a = text.find("BLANK_UNTIL_C12 = {")
-    if a < 0:
-        stop("the gate has no `BLANK_UNTIL_C12` table to put the fixture's one exemption in")
-    b = text.index("}\n", a) + 2
-    text = text[:a] + (
-        "BLANK_UNTIL_C12 = {\n"
-        '    "lease_action.rs::LeaseAction::Renew::scope": "fixture",\n'
-        "}\n"
-    ) + text[b:]
     with open(dest, "w", encoding="utf-8") as fh:
         fh.write(text)
 
@@ -218,7 +212,7 @@ CASES = [
         # described flag undescribed — which is how a gate starts refusing
         # correct code, and why removing that rule has to break something.
         True,
-        "51 described",
+        "52 described",
     ),
     (
         "a positional with no description",
@@ -246,7 +240,7 @@ fn build() -> RunLease {
         # arguments, and the first draft judged six of them because it
         # matched on indentation alone.
         True,
-        "51 described",
+        "52 described",
     ),
     (
         "a file with no clap definition in it",
@@ -258,7 +252,7 @@ fn build() -> RunLease {
         False,
         "reading nothing",
     ),
-    ("the complete file", [], True, "51 described"),
+    ("the complete file", [], True, "52 described"),
     (
         "a clap struct field with no description",
         ([], {"args/run.rs": RUN_RS.replace("    /// Stop at the first failure.\n", "")}),
@@ -269,14 +263,13 @@ fn build() -> RunLease {
         "a struct literal in a function body next to a clap struct",
         ([], {"args/run.rs": RUN_RS}),
         True,
-        "51 described",
+        "52 described",
     ),
     (
-        "an exemption whose field is described now",
-        ([], {"lease_action.rs": LEASE_RS.replace(
-            "        #[arg(long)]\n        scope", "        /// The scope.\n        #[arg(long)]\n        scope")}),
+        "a field with no description under an attribute that spans lines",
+        ([], {"lease_action.rs": LEASE_RS.replace("        /// The scope.\n", "")}),
         False,
-        "no such blank field is in the source any more",
+        "`scope` reaches the surface with no description",
     ),
     (
         "a field leaves the surface",

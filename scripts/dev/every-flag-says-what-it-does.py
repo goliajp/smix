@@ -38,7 +38,7 @@ ROOT = (
 SRC = os.path.join("crates", "smix-cli", "src")
 
 # Every field this scan judges, counted when it was widened from `main.rs` to
-# the whole crate: described and exempt apart. A split that only moves code
+# the whole crate. A split that only moves code
 # leaves both numbers where they are, so a change here means a field came or
 # went, and which one is the first thing to find out.
 # 373 -> 374: `capsule down` gained `runner_port_from_env`, the field that
@@ -61,24 +61,10 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 386 -> 388: `runner supervise --device`, the device whose runner it watches, and
 # `runner_port_from_env` beside it, as `runner cycle` has.
 # 388 -> 389: `sim launch --front`, the app expected in front after the launch.
-EXPECTED_FIELDS = (389, 4)
+# 389 -> 393: `lease release --device`, `lease renew --scope` and `--holder` got their
+# descriptions, and `lease scope --device`, whose attribute spans lines, is read.
+EXPECTED_FIELDS = 393
 EXPECTED_HIDDEN = 17
-
-# Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`
-# (`-` for a struct's own field). Describing them changes `--help`, and the
-# split that widened this scan must leave `--help` byte for byte as it was,
-# so the descriptions wait for the checkpoint that derives `--help` from code.
-# Each entry must still name a real field, and the table holds exactly four.
-BLANK_UNTIL_C12 = {
-    "lease_action.rs::LeaseAction::Release::device": "`lease release --device <DEVICE>` has no description",
-    "lease_action.rs::LeaseAction::Renew::scope": "`lease renew --scope` has no description",
-    "lease_action.rs::LeaseAction::Renew::holder": "`lease renew --holder` has no description",
-    "lease_action.rs::LeaseAction::Scope::devices": (
-        "`lease scope --device` is described, but its `#[arg(...)]` spans several "
-        "lines and this scan's upward walk stops at the attribute's last line"
-    ),
-}
-EXEMPT_COUNT = 4
 
 ATTR = re.compile(r"^\s*#\[")
 DOC = re.compile(r"^\s*///")
@@ -96,7 +82,6 @@ STRUCT_FIELD = re.compile(r"^    (?:pub(?:\([a-z]+\))? )?([a-z_][a-z0-9_]*)\s*:\
 # Where clap's surface is declared. Anything outside these is code.
 DERIVE = re.compile(r"^#\[derive\([^)]*\b(Parser|Subcommand|Args)\b")
 HEAD = re.compile(r"^(?:pub(?:\([a-z]+\))? )?(enum|struct) ([A-Z]\w*)")
-VARIANT = re.compile(r"^    ([A-Z]\w*)")
 
 
 def sources() -> list[str]:
@@ -113,10 +98,23 @@ def sources() -> list[str]:
     return sorted(n for n in names if n.endswith(".rs"))
 
 
+def above_attributes(lines: list[str], field: int) -> int:
+    """The line above the attributes of the field on line `field`; an attribute may span lines."""
+    k = field - 1
+    while k >= 0:
+        if ATTR.match(lines[k]):
+            k -= 1
+        elif lines[k].strip() == ")]":
+            while k >= 0 and not ATTR.match(lines[k]):
+                k -= 1
+        else:
+            break
+    return k
+
+
 problems = []
 flags = 0
 hidden = 0
-exempt_seen = set()
 files = sources()
 regions_total = 0
 
@@ -129,7 +127,7 @@ for rel in files:
     lines = open(os.path.join(ROOT, rel), encoding="utf-8").read().splitlines()
     short = os.path.relpath(rel, SRC)
     # Which line ranges are clap definitions: from a qualifying `#[derive(...)]`
-    # to the closing brace at column 0, with the type's kind and name.
+    # to the closing brace at column 0, with the type's kind.
     regions = []
     for i, line in enumerate(lines):
         if not DERIVE.match(line):
@@ -142,18 +140,13 @@ for rel in files:
         while k < len(lines) and not lines[k].startswith("}"):
             k += 1
         if head:
-            regions.append((j, k, head.group(1), head.group(2)))
+            regions.append((j, k, head.group(1)))
     regions_total += len(regions)
 
-    for a, b, kind, name in regions:
-        variant = "-"
+    for a, b, kind in regions:
         for i in range(a + 1, b):
             line = lines[i]
             if kind == "enum":
-                v = VARIANT.match(line)
-                if v:
-                    variant = v.group(1)
-                    continue
                 m = VARIANT_FIELD.match(line)
             else:
                 m = STRUCT_FIELD.match(line)
@@ -162,19 +155,13 @@ for rel in files:
             field = m.group(1)
             # Walk up past this field's own attribute lines, however many, to
             # whatever precedes them.
-            k = i - 1
-            while k >= 0 and ATTR.match(lines[k]):
-                k -= 1
+            k = above_attributes(lines, i)
             attrs = "\n".join(lines[k + 1 : i])
             if "hide = true" in attrs or "command(subcommand)" in attrs or "command(flatten)" in attrs:
                 hidden += 1
                 continue
             flags += 1
             if k >= 0 and DOC.match(lines[k]):
-                continue
-            key = f"{short}::{name}::{variant}::{field}"
-            if key in BLANK_UNTIL_C12:
-                exempt_seen.add(key)
                 continue
             problems.append(
                 f"{short}:{i + 1} `{field}` reaches the surface with no "
@@ -190,23 +177,10 @@ if regions_total == 0:
         "matching and this scan would pass by reading nothing"
     )
 
-for key in sorted(set(BLANK_UNTIL_C12) - exempt_seen):
+if (flags, hidden) != (EXPECTED_FIELDS, EXPECTED_HIDDEN) and not problems:
     problems.append(
-        f"{key} is exempt as blank until C12 and no such blank field is in the "
-        "source any more. An exemption that excludes nothing reads like a "
-        "considered decision; take it out of BLANK_UNTIL_C12"
-    )
-if len(BLANK_UNTIL_C12) != EXEMPT_COUNT:
-    problems.append(
-        f"BLANK_UNTIL_C12 holds {len(BLANK_UNTIL_C12)} entries, expected exactly "
-        f"{EXEMPT_COUNT}: descriptions wait for C12, because adding one now changes `--help`"
-    )
-
-described = flags - len(exempt_seen)
-if (described, len(exempt_seen), hidden) != EXPECTED_FIELDS + (EXPECTED_HIDDEN,) and not problems:
-    problems.append(
-        f"found {described} described, {len(exempt_seen)} exempt and {hidden} hidden "
-        f"field(s); expected {EXPECTED_FIELDS[0]}, {EXPECTED_FIELDS[1]} and {EXPECTED_HIDDEN}. "
+        f"found {flags} described and {hidden} hidden field(s); expected "
+        f"{EXPECTED_FIELDS} and {EXPECTED_HIDDEN}. "
         "A field came or went: find which one first, then change this number"
     )
 
@@ -217,6 +191,6 @@ if problems:
     sys.exit(1)
 
 print(
-    f"every-flag-says-what-it-does: clean — {flags} flags in {len(files)} files, "
-    f"{described} described, {len(exempt_seen)} blank until C12, {hidden} hidden"
+    f"every-flag-says-what-it-does: clean — {flags} described in {len(files)} files, "
+    f"{hidden} hidden"
 )

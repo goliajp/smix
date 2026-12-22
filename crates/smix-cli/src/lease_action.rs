@@ -51,6 +51,7 @@ pub enum LeaseAction {
     /// Removes only the claim. A device this machine really did boot
     /// keeps saying so, because that row answers a different question.
     Release {
+        /// The claimed device, by UDID, serial or registry alias.
         #[arg(long, required_unless_present = "scope", conflicts_with = "scope")]
         device: Option<String>,
         /// The scope to give up.
@@ -77,8 +78,10 @@ pub enum LeaseAction {
     /// Renew a scope this holder has, for a long step that runs no device
     /// command (a build). Exits 1 when it does not hold it.
     Renew {
+        /// The scope to renew.
         #[arg(long)]
         scope: String,
+        /// Who holds it, as it was given to `lease acquire`.
         #[arg(long)]
         holder: String,
         /// Replace when the holder expects to be done, as for `acquire`;

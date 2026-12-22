@@ -227,8 +227,11 @@ pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliErro
         .map_err(|e| CliError::said(crate::error::simctl_cause(&e), e.to_string()))
 }
 
+mod by_name;
+pub(crate) use by_name::sim_row_named;
+
 #[cfg(test)]
-mod every_verb;
+pub(crate) mod every_verb;
 
 #[cfg(test)]
 mod one_row_each;

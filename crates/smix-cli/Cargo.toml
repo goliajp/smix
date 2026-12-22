@@ -31,6 +31,7 @@ smix-selector-resolver.workspace = true
 smix-simctl.workspace = true
 smix-adb.workspace = true
 smix-sdk.workspace = true
+smix-verbs.workspace = true
 smix-runner-client.workspace = true
 smix-runner-sources.workspace = true
 smix-runner-wire.workspace = true

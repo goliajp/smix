@@ -1290,6 +1290,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`smix --help` lists every command by family, each `smix sim` command's
+  help says which kinds of device it works on, and `smix run --help` says
+  how many flow verbs there are.** The three are worked out from the
+  command tree, the platform tables and the verb table. The list of
+  categories in 26 left out twenty commands. `smix sim keychain-reset`,
+  `smix lease release --device` and `smix lease renew` describe what they
+  take, `smix sim install` no longer says it refuses an iPhone, and `smix
+  sim locale` says which of its words are about a simulator.
 - **Every `smix sim` refusal says why and what to do instead.** `boot`,
   `shutdown`, `delete`, `erase`, `repair`, `posture`, `lock`,
   `notification`, `orientation`, `accessibility`, `settings`, `locale`,

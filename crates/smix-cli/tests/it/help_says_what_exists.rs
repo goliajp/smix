@@ -158,3 +158,81 @@ fn the_run_flag_table_names_run_flags_and_their_env() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The commands a help text lists, each with its one line.
+fn commands_of(help: &str) -> Vec<(&str, &str)> {
+    help.lines()
+        .skip_while(|l| *l != "Commands:")
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   "))
+        .map(|l| l.trim().split_once(' ').unwrap_or((l.trim(), "")))
+        .filter(|(name, _)| *name != "help")
+        .collect()
+}
+
+#[test]
+fn every_command_is_in_exactly_one_family() {
+    let help = help_for(&[]).expect("smix --help prints");
+    let commands: Vec<&str> = commands_of(&help).iter().map(|(name, _)| *name).collect();
+    assert_eq!(commands.len(), 35, "{commands:?}");
+    let families = help
+        .split_once("Commands by family:")
+        .expect("the help lists the commands by family")
+        .1;
+    let mut placed: Vec<&str> = families
+        .lines()
+        .filter(|l| l.starts_with("    "))
+        .flat_map(|l| l.trim().split(", "))
+        .collect();
+    placed.sort_unstable();
+    let mut wanted = commands;
+    wanted.sort_unstable();
+    assert_eq!(
+        placed, wanted,
+        "each command in one family, and no other name"
+    );
+}
+
+#[test]
+fn every_command_the_help_lists_is_described() {
+    let mut walked = 0;
+    for path in [&[][..], &["sim"], &["lease"], &["runner"]] {
+        let help = help_for(path).expect("help prints");
+        for (name, said) in commands_of(&help) {
+            assert!(!said.trim().is_empty(), "`smix {} {name}`", path.join(" "));
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 92);
+}
+
+#[test]
+fn the_printed_help_of_every_sim_command_on_a_device_says_where_it_works() {
+    let sim = help_for(&["sim"]).expect("smix sim --help prints");
+    let mut said = 0;
+    for (name, _) in commands_of(&sim) {
+        let help = help_for(&["sim", name]).expect("help prints");
+        let below = commands_of(&help);
+        let helps = match below.as_slice() {
+            [] => vec![help.clone()],
+            more => more
+                .iter()
+                .map(|(sub, _)| help_for(&["sim", name, sub]).expect("help prints"))
+                .collect(),
+        };
+        said += helps.iter().filter(|h| h.contains("Works on: ")).count();
+    }
+    assert_eq!(said, 33);
+}
+
+#[test]
+fn the_number_of_flow_verbs_is_the_table_s() {
+    let help = help_for(&["run"]).expect("smix run --help prints");
+    let said: Vec<usize> = help
+        .lines()
+        .filter_map(|l| l.split_once(" flow verbs"))
+        .filter_map(|(before, _)| before.split(' ').next_back()?.parse().ok())
+        .collect();
+    assert_eq!(said, [smix_verbs::VERB_TABLE.len()]);
+}

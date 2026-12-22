@@ -3,6 +3,7 @@
 mod act;
 mod authoring;
 mod capsule;
+mod families;
 mod machine;
 #[cfg(test)]
 pub(crate) mod parsed;
@@ -14,6 +15,7 @@ mod values;
 pub(crate) use act::*;
 pub(crate) use authoring::*;
 pub(crate) use capsule::*;
+pub(crate) use families::with_the_tables_said;
 pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
@@ -71,17 +73,6 @@ Quick start:
   smix find --device <DEVICE> id:<a11y-id>   # ad-hoc probe (one-shot)
   smix tree --device <DEVICE> --json         # inspect current a11y tree
   smix runner down --device <DEVICE>         # teardown
-
-Subcommand categories:
-  Environment:
-    doctor, sim, runner, capsule, down
-
-  Flow execution:
-    run             (maestro-format yaml flow)
-
-  Live probes (require a running runner):
-    tap, find, wait-for, fill, press-key, scroll, hide-keyboard,
-    tree, describe, system-popups
 
 Documentation:
   - Quickstart:         docs/ai-guide/01-quickstart.md

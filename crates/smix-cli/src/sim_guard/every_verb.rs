@@ -1,5 +1,5 @@
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use crate::Cli;
     use crate::SimAction;
     use crate::accessibility_cmd;
@@ -28,7 +28,7 @@ pub(super) mod tests {
     /// clap builds from the enum itself. A verb that leaves this list
     /// takes its reconciliation with it, silently, which is exactly the
     /// failure the reconciliation exists to catch.
-    pub(in crate::sim_guard) fn every_sim_action() -> Vec<(&'static str, SimAction)> {
+    pub(crate) fn every_sim_action() -> Vec<(&'static str, SimAction)> {
         [
             list_to_install(),
             uninstall_to_budget(),
@@ -37,6 +37,17 @@ pub(super) mod tests {
         .into_iter()
         .flatten()
         .collect()
+    }
+
+    /// The words after `smix sim` that parse to `action`.
+    pub(crate) fn typed(verb: &'static str, action: &SimAction) -> &'static str {
+        match action {
+            SimAction::Notification(args) => match args.action {
+                notification_cmd::NotificationAction::List { .. } => "notification list",
+                notification_cmd::NotificationAction::Tap { .. } => "notification tap",
+            },
+            _ => verb,
+        }
     }
 
     fn list_to_install() -> Vec<(&'static str, SimAction)> {

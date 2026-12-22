@@ -2860,6 +2860,7 @@ dependencies = [
  "smix-target",
  "smix-timing",
  "smix-usbmux",
+ "smix-verbs",
  "tempfile",
  "thiserror",
  "tokio",

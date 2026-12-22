@@ -177,14 +177,12 @@ pub(crate) enum SimAction {
     },
     /// Terminate an app by bundle id.
     Terminate(terminate_cmd::TerminateArgs),
-    /// Put an app on a device: an `.app` on a simulator, an `.apk` on an
-    /// Android emulator or phone.
+    /// Put an app on a device: an `.app` on a simulator, an iPhone or an
+    /// iPad, an `.apk` on an Android emulator or phone.
     ///
     /// A simulator goes through `simctl`, an emulator or an Android
-    /// phone through `adb`. A physical iPhone has no path here and is
-    /// refused rather than attempted — installing on one needs
-    /// `devicectl` and a provisioning profile, which nothing in smix
-    /// wires up.
+    /// phone through `adb`, an iPhone or iPad through `devicectl`, which
+    /// takes only an app signed for that device.
     ///
     /// adb's own failures are passed through as it reports them: an
     /// `.apk` signed by a different key does not replace the installed
@@ -348,7 +346,7 @@ pub(crate) enum SimAction {
         #[arg(long)]
         device: String,
     },
-    /// Print an emulator's log (logcat), narrowed by app, time, text and priority, once or followed for a set time.
+    /// Print an Android device's log (logcat), narrowed by app, time, text and priority, once or followed for a set time.
     Log(sim_log::LogArgs),
     /// Put two apps side by side on an emulator at a chosen share of the screen, or end the split (`--exit`).
     Split(sim_split::SplitArgs),
@@ -363,19 +361,19 @@ pub(crate) enum SimAction {
         /// The alias to forget.
         alias: String,
     },
+    /// Empty a simulator's keychain: every password, key and certificate saved in it.
     KeychainReset {
         /// Which device, by UDID or registry alias.
         #[arg(long)]
         device: String,
     },
-    /// Set the sim's locale (`AppleLanguages` + `AppleLocale`
-    /// NSGlobalDomain). By default writes the values but
-    /// does NOT reboot; running apps cache locale at process-start so
-    /// they'll continue in the old locale until relaunched. Pass
-    /// `--reboot` to have smix shut the sim down and boot it back up
-    /// so the next app launch picks up the new locale cleanly. A sim
-    /// that is shut down has its preferences file written instead, and
-    /// starts with the new locale.
+    /// Set the locale of a simulator or an emulator. An emulator's apps
+    /// see it as soon as it is set. On a simulator (`AppleLanguages` and
+    /// `AppleLocale` of its global domain) an app reads it when it
+    /// starts, so a running one keeps the old locale until relaunched;
+    /// `--reboot`, for simulators alone, shuts the simulator down and
+    /// boots it again. One that is shut down has its preferences file
+    /// written instead, and starts with the new locale.
     ///
     /// Note: a locale registered with the device (`smix sim register
     /// --locale`) is applied at the next boot (`smix runner up` / `smix
