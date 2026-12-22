@@ -2426,7 +2426,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **A warning does not show a secret the flow typed.** `expect: { logClean:
   true }` quotes the app's log lines in its warnings, and a line that held a
   value typed with `secret:` had it in full on stderr. It is `***` there and
-  in `warnings`, as in a failure.
+  in `warnings`, as in a failure. Logs kept from runs of an earlier version
+  can hold such a value: look for `log-hygiene:` in them.
 - **A passing run's `warnings` hold a subflow's.** A `runFlow` of a file with a
   condition kept its warnings to itself: they were on stderr and not in
   `--json`.
