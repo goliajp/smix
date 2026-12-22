@@ -375,8 +375,11 @@ its text. A runner older than 27.0 never says `select-delete`. The key is
 left out on iOS.
 
 A keyboard that has just started can refuse the first keys typed after a
-View's text was set. The keys of `select-delete` do not cause that. What is
-left of it:
+View's text was set. Measured on an API 36 emulator with Gboard: keys were
+refused in 20 fills of 20 when the fill's own tap was what first showed the
+new keyboard process, and in none of 26 when that keyboard had been shown
+before the tap. The keys of `select-delete` do not cause it. What is left of
+it:
 
 - a field cleared by `set-text`, which before Android 14 is every field that
   held text: there a keyboard that has just started can still refuse the

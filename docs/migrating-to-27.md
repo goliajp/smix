@@ -1328,9 +1328,11 @@ backward delete keys only.
 ### An Android clear deletes by keys
 
 Before typing, 26 emptied an Android field by setting its text to nothing.
-In a View that makes the keyboard start its input again, and a keyboard that
-had itself just started did so late: the app refused the first keys typed
-and the text landed without them.
+In a View that makes the keyboard start its input again, and a keyboard whose
+process had just started, and which the fill's own tap showed for the first
+time, did so late: the app refused the first keys typed and the text landed
+without them. On an API 36 emulator with Gboard it refused keys in 20 fills of
+20, and in none of 26 when that keyboard had been shown before the tap.
 
 In 27 the runner selects all the text with `Ctrl+A`, and when the field then
 reads all of it selected, presses Delete. A Compose field is still cleared

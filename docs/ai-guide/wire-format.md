@@ -336,8 +336,9 @@ a caller that cannot tell the two apart cannot know which answer it got.
 One run of delete keys stops after 2.5 s.
 
 After a `set-text` a View's keyboard starts its input again, and one that
-has itself just started does so late: until then the app refuses the keys
-typed. No key is lost that way after `select-delete`. By what happened:
+has itself just started can do so late: until then the app refuses the keys
+typed. No key is lost that way
+after `select-delete`. By what happened:
 
 | what happened | answer | what the keys typed next risk |
 |---|---|---|
