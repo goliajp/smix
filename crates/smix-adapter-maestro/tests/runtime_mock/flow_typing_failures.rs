@@ -328,3 +328,70 @@ async fn a8_the_run_s_flag_is_named_whatever_secret_was_typed() {
     }
     assert_eq!(walked, 4);
 }
+
+/// The hints a typing step fails with when the focus was not seen: in the
+/// field it tapped, and for a step that names no field.
+fn refused_for_the_focus() -> [ExpectationFailure; 2] {
+    let refused = || {
+        ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "no focus".into(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        })
+    };
+    let mut tapped = refused();
+    tapped.hint_key_events("Look again.", "use `with_force_key_events(true)`");
+    [tapped, smix_sdk::focused_fill_refusal(refused())]
+}
+
+/// For each step, how often its two hints name the step's key and the run's
+/// flag.
+async fn assert_named(steps: &[&str], key: usize, flag: usize) {
+    let mut walked = 0;
+    for step in steps {
+        for refused in refused_for_the_focus() {
+            let app = answers([Err(refused)]).with_platform(smix_driver::Platform::Ios);
+            let mut adapter = Adapter::new(&app, fixtures_dir())
+                .with_env([("P".into(), "hunter2".into())].into());
+            let RunError::Sdk(failure) = adapter.run(&flow(step)).await.unwrap_err() else {
+                panic!("expected the SDK failure");
+            };
+            let hint = failure.hint.expect("a hint");
+            let said = |word: &str| hint.matches(word).count();
+            assert_eq!(said("forceKeyEvents"), key, "{step}{hint}");
+            assert_eq!(said("--force-key-events"), flag, "{step}{hint}");
+            assert_eq!(said("with_force_key_events"), 0, "{step}{hint}");
+            assert_eq!(said("Look again.") + said("Name the field"), 1, "{hint}");
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 2 * steps.len());
+}
+
+#[tokio::test]
+async fn a9_a_step_that_can_take_the_key_is_told_of_it() {
+    let steps = [
+        "- inputText: hi\n",
+        "- inputText: { id: f, text: hi }\n",
+        "- inputText: { secret: P }\n",
+        "- pasteText: hi\n",
+    ];
+    assert_named(&steps, 1, 1).await;
+}
+
+#[tokio::test]
+async fn a10_a_paste_of_the_clipboard_has_no_key_and_is_told_of_the_flag_only() {
+    assert_named(&["- pasteText\n"], 0, 1).await;
+}
+
+#[tokio::test]
+async fn a11_a_step_that_sets_or_forces_already_is_told_of_neither() {
+    let steps = [
+        "- inputText: { id: f, text: hi, method: setText }\n",
+        "- inputText: { secret: P, method: setText }\n",
+        "- inputText: { text: hi, forceKeyEvents: true }\n",
+        "- inputText: { id: f, secret: P, forceKeyEvents: true }\n",
+        "- pasteText: { text: hi, forceKeyEvents: true }\n",
+    ];
+    assert_named(&steps, 0, 0).await;
+}

@@ -47,13 +47,13 @@ async fn each_refusal_for_the_focus_names_the_surface_s_own_option_on_ios_only()
         assert_eq!(own.count(), 1, "{drivers}");
         assert_eq!(drivers.matches("--force-key-events").count(), 0);
 
-        let ios = key_events_hint(failure.clone(), Platform::Ios, "set forceKeyEvents");
+        let ios = key_events_hint(failure.clone(), Platform::Ios, Some("set forceKeyEvents"));
         let hint = ios.hint.expect("a hint");
         assert_eq!(hint.matches("with_force").count(), 0, "{hint}");
         assert_eq!(hint.matches(" set forceKeyEvents: ").count(), 1, "{hint}");
         assert!(hint.ends_with("old text may remain."), "{hint}");
 
-        let android = key_events_hint(failure, Platform::Android, "set forceKeyEvents");
+        let android = key_events_hint(failure, Platform::Android, Some("set forceKeyEvents"));
         let hint = android.hint.expect("a hint");
         assert_eq!(hint.to_lowercase().matches("key").count(), 0, "{hint}");
         assert!(hint.ends_with("the screen was still loading."), "{hint}");
@@ -80,7 +80,7 @@ async fn a_hint_that_names_no_option_is_left_as_it_is() {
             .is_some_and(|h| h.contains("name the field itself"))
     );
     for platform in [Platform::Ios, Platform::Android] {
-        let after = key_events_hint(failure.clone(), platform, "set forceKeyEvents");
+        let after = key_events_hint(failure.clone(), platform, Some("set forceKeyEvents"));
         assert_eq!(after.hint, hint);
     }
 }

@@ -58,7 +58,7 @@ fn it_names_the_option_as_the_caller_s_surface_spells_it() {
         let f = smix_sdk::key_events_hint(
             focused_fill_refusal(not_found()),
             platform,
-            "set forceKeyEvents",
+            Some("set forceKeyEvents"),
         );
         let hint = f.hint.unwrap_or_default();
         assert_eq!(hint.matches("tap it and set forceKeyEvents: ").count(), 1);

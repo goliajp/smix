@@ -2,9 +2,13 @@
 //! it comes back as it went out, names no element, and lets a mapping with
 //! no target mean the focused field.
 
+use crate::plain_runner::{Answer, runner};
+use serde_json::json;
 use smix_adapter_maestro::{
-    InputSecretArgs, InputTextIntoArgs, PasteTextArgs, Step, emit_flow_yaml, parse_flow_yaml,
+    Adapter, InputSecretArgs, InputTextIntoArgs, PasteTextArgs, RunError, Step, emit_flow_yaml,
+    parse_flow_yaml,
 };
+use smix_sdk::{AndroidDeviceControl, AndroidDriver, App, HttpRunnerClient};
 
 fn steps(body: &str) -> Vec<Step> {
     parse_flow_yaml(&format!("appId: com.t\n---\n{body}"))
@@ -167,4 +171,93 @@ fn erase_text_has_no_such_key_and_the_reference_says_why() {
     let sentence = "`eraseText` has no `forceKeyEvents` key: it presses the Delete key, once per \
                     character, and sends no fill request that could be put in key-events mode.";
     assert_eq!(page.matches(sentence).count(), 1, "{sentence}");
+}
+
+/// What the Android runner says of a text `input text` cannot type, read
+/// from its source: the words smix rewrites are its own.
+fn the_runner_s_refusal() -> String {
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../android-runner/app/src/main/kotlin/dev/smix/runner/InputDispatch.kt"
+    ))
+    .expect("the runner's source");
+    let (_, arm) = source.split_once("!typable ->").expect("the arm");
+    let (arm, _) = arm.split_once("else -> null").expect("the arm's end");
+    arm.split('"').skip(1).step_by(2).collect()
+}
+
+#[tokio::test]
+async fn a_text_android_cannot_send_as_keys_names_what_asked_for_keys() {
+    let refusal = the_runner_s_refusal();
+    assert_eq!(refusal.matches("drop --force-key-events").count(), 1);
+    let field = json!({
+        "identifier": "name", "label": "Name", "rawType": "textField", "role": "textField",
+        "enabled": true, "selected": false, "hasFocus": true, "visible": true,
+        "bounds": {"x": 20, "y": 30, "w": 100, "h": 40}, "children": []
+    });
+    let screen = json!({
+        "rawType": "application", "enabled": true, "selected": false, "hasFocus": false,
+        "visible": true, "bounds": {"x": 0, "y": 0, "w": 400, "h": 800}, "children": [field]
+    });
+    let ok = |body: serde_json::Value| Answer::new("200 OK", body.to_string());
+    let refused = json!({"ok": false, "error": "bad_request", "message": refusal});
+    let mut walked = 0;
+    for (key, flag, named, unnamed) in [
+        (
+            ", forceKeyEvents: true",
+            false,
+            "drop `forceKeyEvents` ",
+            "--force-key-events",
+        ),
+        ("", true, "drop --force-key-events ", "forceKeyEvents"),
+    ] {
+        let (port, _) = runner(
+            &[
+                ("/tree", ok(screen.clone())),
+                (
+                    "/display",
+                    ok(json!({"width": 400, "height": 800, "pixelsPerPoint": 1})),
+                ),
+                (
+                    "/tap-at-norm-coord",
+                    ok(json!({"ok": true, "complete": true})),
+                ),
+                (
+                    "/clear-text",
+                    ok(
+                        json!({"ok": true, "status": "ok", "held": 0, "heldLength": 0,
+                        "beforeLength": 0, "focusJudged": "in"}),
+                    ),
+                ),
+                (
+                    "/input-text",
+                    Answer::new("400 Bad Request", refused.to_string()),
+                ),
+            ],
+            Answer::new("404 Not Found", ""),
+        );
+        let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+        client.set_session_id("test-session");
+        let app = App::new_with(
+            Box::new(AndroidDriver::new(client)),
+            Box::new(AndroidDeviceControl::new()),
+        )
+        .with_force_key_events(flag);
+        let flow = parse_flow_yaml(&format!(
+            "appId: com.t\n---\n- inputText: {{ id: name, text: \"café\"{key} }}\n"
+        ))
+        .expect("the flow parses");
+        let base = tempfile::tempdir().expect("a base directory");
+        let ran = Adapter::new(&app, base.path().to_path_buf())
+            .run(&flow)
+            .await;
+        let Err(RunError::Sdk(failure)) = ran else {
+            panic!("{ran:?}");
+        };
+        let said = failure.to_string();
+        assert_eq!(said.matches(named).count(), 1, "{said}");
+        assert_eq!(said.matches(unnamed).count(), 0, "{said}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
 }

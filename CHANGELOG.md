@@ -2066,8 +2066,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   forceKeyEvents: true }` with no element named types into whatever holds
   the focus: the form for a field the accessibility tree cannot report. It
   is a parse error beside `method: setText`, and `eraseText` does not take
-  it. A typing step that fails because the focus was not seen names the key
-  in its hint, and the warning of a fill typed unverified in that mode says
+  it. A typing step that can take the key and fails because the focus was
+  not seen names it in its hint; on Android, a text that cannot be sent as
+  keys is refused naming the key when the step gave it. The
+  warning of a fill typed unverified in that mode says
   ``typed with --force-key-events or `forceKeyEvents` ``.
 
 - **Both runners' `/health` say when their service began serving, as

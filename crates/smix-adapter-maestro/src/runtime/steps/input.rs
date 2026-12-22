@@ -1,5 +1,6 @@
 //! Typing, keys and the clipboard, and the locale a selector is read in.
 
+use crate::runtime::typed_into_mask::KeyEventsLeft;
 use crate::runtime::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
@@ -166,7 +167,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let reads = self.expand_typing_text(args.reads.as_deref())?;
                 let ask = self.typed_ask(text.as_deref(), reads, args.force_key_events);
                 let done = self.app.paste_text(text.as_deref(), &ask).await;
-                self.finish_typing(done, text.as_deref(), &ask, warnings)
+                let left = KeyEventsLeft::of_paste(text.as_deref(), &ask);
+                self.finish_typing(done, text.as_deref(), &ask, left, warnings)
                     .await
             }
             Step::CopyTextFrom(crate::CopyTextFromArgs { selector }) => {

@@ -283,7 +283,7 @@ pub(super) fn in_this_surface_s_words(
     failure: ExpectationFailure,
     platform: Platform,
 ) -> ExpectationFailure {
-    smix_sdk::key_events_hint(failure, platform, "pass --force-key-events")
+    smix_sdk::key_events_hint(failure, platform, Some("pass --force-key-events"))
 }
 
 pub(super) fn fill_failure(failure: ExpectationFailure) -> ActError {

@@ -91,16 +91,19 @@ pub fn focused_fill_refusal(f: ExpectationFailure) -> ExpectationFailure {
          is nothing here to type into",
         out.message
     );
-    out.hint = Some(focused_fill_hint(PASS_THE_FLAG));
+    out.hint = Some(focused_fill_hint(Some(PASS_THE_FLAG)));
     out
 }
 
 const PASS_THE_FLAG: &str = "pass --force-key-events";
 
-fn focused_fill_hint(option: &str) -> String {
+fn focused_fill_hint(option: Option<&str>) -> String {
+    let name_it = "Name the field — `inputText: { id: \"...\", text: \"...\" }` — or tap it first.";
+    let Some(option) = option else {
+        return name_it.to_string();
+    };
     format!(
-        "Name the field — `inputText: {{ id: \"...\", text: \"...\" }}` — or tap \
-         it first. If the accessibility tree cannot address it (a React \
+        "{name_it} If the accessibility tree cannot address it (a React \
          Native hidden input is the usual case), tap it and {option}: on iOS \
          the text then goes as key events to whatever holds focus without \
          asking the tree. On Android that changes only how the characters \
@@ -109,10 +112,11 @@ fn focused_fill_hint(option: &str) -> String {
     )
 }
 
-/// The hint of [`focused_fill_refusal`] with the option as `option` says it.
+/// The hint of [`focused_fill_refusal`] with the option as `option` says it,
+/// or left out for `None`.
 /// It words Android apart itself, so it is the same on both platforms.
-pub(crate) fn name_focused_fill_option(f: &mut ExpectationFailure, option: &str) {
-    if f.hint.as_deref() == Some(focused_fill_hint(PASS_THE_FLAG).as_str()) {
+pub(crate) fn name_focused_fill_option(f: &mut ExpectationFailure, option: Option<&str>) {
+    if f.hint.as_deref() == Some(focused_fill_hint(Some(PASS_THE_FLAG)).as_str()) {
         f.hint = Some(focused_fill_hint(option));
     }
 }

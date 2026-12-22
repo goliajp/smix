@@ -26,8 +26,65 @@ fn masks(n: &A11yNode) -> bool {
             .any(|t| !t.is_empty() && t.chars().all(|c| BULLETS.contains(&c)))
 }
 
-/// The key-events option as a flow asks for it.
-const KEY_EVENTS: &str = "give this step `forceKeyEvents: true`, or run with --force-key-events";
+/// What a typing step can still do to get key-events mode.
+pub(crate) enum KeyEventsLeft {
+    /// Its own key, or the run's flag.
+    KeyOrFlag,
+    /// The flag alone: a paste of the clipboard has no form that takes the key.
+    FlagOnly,
+    /// Nothing: the step is in the mode by its own key.
+    AlreadyForced,
+    /// Nothing: a text that is set uses no keys.
+    SetsText,
+}
+
+impl KeyEventsLeft {
+    fn of_input(set: bool, ask: &TypedAsk) -> Self {
+        match (set, ask.key_events) {
+            (true, _) => Self::SetsText,
+            (false, true) => Self::AlreadyForced,
+            (false, false) => Self::KeyOrFlag,
+        }
+    }
+
+    pub(crate) fn of_paste(text: Option<&str>, ask: &TypedAsk) -> Self {
+        match (text, ask.key_events) {
+            (_, true) => Self::AlreadyForced,
+            (Some(_), false) => Self::KeyOrFlag,
+            (None, false) => Self::FlagOnly,
+        }
+    }
+
+    fn option(&self) -> Option<&'static str> {
+        match self {
+            Self::KeyOrFlag => {
+                Some("give this step `forceKeyEvents: true`, or run with --force-key-events")
+            }
+            Self::FlagOnly => Some("run with --force-key-events"),
+            Self::AlreadyForced | Self::SetsText => None,
+        }
+    }
+
+    /// `failure` in the words of this step: its hint, and Android's refusal
+    /// of a text it cannot send as keys, which names the run's flag whatever
+    /// asked for the mode.
+    fn in_this_step_s_words(
+        &self,
+        failure: ExpectationFailure,
+        platform: smix_driver::Platform,
+    ) -> ExpectationFailure {
+        let mut failure = smix_sdk::key_events_hint(failure, platform, self.option());
+        match self {
+            Self::AlreadyForced => {
+                failure.message = failure
+                    .message
+                    .replace("drop --force-key-events", "drop `forceKeyEvents`");
+            }
+            Self::KeyOrFlag | Self::FlagOnly | Self::SetsText => {}
+        }
+        failure
+    }
+}
 
 /// Whether the field holding the focus in `tree` masks what it holds.
 pub(super) fn focus_masks(tree: &A11yNode) -> bool {
@@ -132,7 +189,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             (TypedInto::Place(at, tap), true) => self.app.set_text_at(at, text, &ask, tap).await,
             (TypedInto::Place(at, tap), false) => self.app.fill_at(at, text, &ask, tap).await,
         };
-        self.finish_typing(done, Some(text), &ask, warnings).await
+        let left = KeyEventsLeft::of_input(set, &ask);
+        self.finish_typing(done, Some(text), &ask, left, warnings)
+            .await
     }
 
     pub(crate) async fn finish_typing(
@@ -140,11 +199,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         done: super::app_like::Typed,
         text: Option<&str>,
         ask: &TypedAsk,
+        left: KeyEventsLeft,
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         self.keep_if_masked([text, ask.reads.as_deref()]).await;
         let read = done.map_err(|e| {
-            let e = smix_sdk::key_events_hint(e, self.app.platform(), KEY_EVENTS);
+            let e = left.in_this_step_s_words(e, self.app.platform());
             let e = match text {
                 Some(text) => e.without_typed(text),
                 None => e,
