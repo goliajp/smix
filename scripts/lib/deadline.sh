@@ -45,7 +45,10 @@ with_group_deadline() {
     my ($asks, $pid) = (getppid, 0);
     # a signal the script ignores stays ignored, here and in the command
     my @told = grep { ($SIG{$_} || "") ne "IGNORE" } qw(TERM HUP INT);
-    $SIG{$_} = sub { $over = 143; die "ended\n" } for @told;
+    # what ends the wait is heard once, or a second one would end this
+    # before the group is ended
+    my $deaf = sub { $SIG{$_} = "IGNORE" for @told, "ALRM" };
+    $SIG{$_} = sub { $deaf->(); $over = 143; die "ended\n" } for @told;
     my $ended = 0;
     eval {
       $pid = fork;
@@ -61,18 +64,22 @@ with_group_deadline() {
       }
       # both sides set the group, so it is there whichever runs first
       setpgrp($pid, $pid);
-      $SIG{ALRM} = sub { die "over\n" if --$left <= 0 || getppid != $asks; alarm 1 };
+      $SIG{ALRM} = sub {
+        if (--$left <= 0 || getppid != $asks) { $deaf->(); die "over\n" }
+        alarm 1;
+      };
       die "over\n" if $left <= 0;
       alarm 1;
       $ended = waitpid($pid, 0) == $pid;
       alarm 0;
     };
     my $said = $?;
-    # told twice: the group is still ended to the last
-    $SIG{$_} = "IGNORE" for @told;
+    $deaf->();
     alarm 0;
     $pid or die $@;
     if ($ended) { exit($said & 127 ? 128 + ($said & 127) : $said >> 8) }
+    # told right after the fork, neither side may have set the group yet
+    setpgrp($pid, $pid);
     kill "TERM", -$pid;
     for (1 .. $grace * 5) {
       waitpid($pid, 1);    # WNOHANG
@@ -80,6 +87,7 @@ with_group_deadline() {
       select undef, undef, undef, 0.2;
     }
     kill "KILL", -$pid;
+    waitpid($pid, 0);
     exit $over' -- "$1" "$GROUP_GRACE_S" "$DEADLINE_STATUS" "${@:2}" &
   pid=$!
   wait "$pid"
