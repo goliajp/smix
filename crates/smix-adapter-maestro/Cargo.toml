@@ -34,7 +34,6 @@ smix-ai-tier.workspace = true
 smix-simctl.workspace = true
 smix-store.workspace = true
 async-trait.workspace = true
-clap = { workspace = true, features = ["env"] }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

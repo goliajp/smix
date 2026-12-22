@@ -3510,8 +3510,8 @@ async fn clear_user_defaults_bundle_override_wins() {
     }
 }
 
-/// The step runs under `smix run`, `smix-maestro` and callers with no
-/// command line at all, so its hint is one all of them can follow: what
+/// The step runs under `smix run` and callers with no
+/// command line at all, so its hint is one both can follow: what
 /// to write in the flow, and no flag.
 #[tokio::test]
 async fn clear_user_defaults_with_no_app_names_no_flag() {

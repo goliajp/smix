@@ -6,6 +6,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`smix-maestro test` runs nothing.** The binary was a second name for `smix
+  run`. It exits 2 and names the `smix run` spelling of each option and
+  variable it was given, and 28 drops it. `smix run` takes everything it took,
+  `--udid` as `--device` and `--bundle-id` as `--app`.
 - **A `drag` on an Apple TV is refused by name.** The runner sent a touch to
   a device with no touch screen and answered that it went in, so the step
   passed whatever it did. `drag` in a flow, `smix drag`, `smix_drag` and

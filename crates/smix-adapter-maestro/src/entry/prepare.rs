@@ -1,19 +1,16 @@
 use super::*;
 use smix_simctl::registry::DeviceKind;
 
-/// What a flow with no app says, in the words of the command line it was run from.
-pub(super) fn no_app_to_open(flow: &Path, front: FrontEnd) -> String {
+pub(super) fn no_app_to_open(flow: &Path) -> String {
     format!(
-        "error: {} declares no appId (or app:) and no {} was given — there is no app \
+        "error: {} declares no appId (or app:) and no --app was given — there is no app \
          to open the session for",
-        flow.display(),
-        front.app_flag()
+        flow.display()
     )
 }
 
 pub(super) fn read_flow(
     args: &FlowArgs,
-    front: FrontEnd,
 ) -> Result<(crate::Flow, Option<AppsConfig>, String), Stopped> {
     // 1. parse yaml — BEFORE any wire traffic, because the flow's own
     // `appId:` is the default app to open the session for. The session
@@ -94,11 +91,7 @@ pub(super) fn read_flow(
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
     let Some(bundle_id) = app_under_test(args.bundle_id.as_deref(), &mut flow) else {
-        return Err(Stopped::new(
-            Cause::Flow,
-            2,
-            no_app_to_open(&args.flow, front),
-        ));
+        return Err(Stopped::new(Cause::Flow, 2, no_app_to_open(&args.flow)));
     };
     Ok((flow, apps, bundle_id))
 }
@@ -349,26 +342,10 @@ mod tests {
         assert_eq!(none.app_id, "");
     }
 
-    /// One refusal per command line, each naming that one's flag and not the other's.
     #[test]
-    fn a_flow_with_no_app_is_told_the_flag_of_the_command_that_ran_it() {
-        let flags = [
-            (FrontEnd::SmixRun, "--app"),
-            (FrontEnd::SmixMaestro, "--bundle-id"),
-        ];
-        for (front, flag) in flags {
-            let said = no_app_to_open(Path::new("flows/login.yaml"), front);
-            assert!(
-                said.contains(&format!("no {flag} was given")),
-                "{front:?}: {said}"
-            );
-            assert!(said.contains("flows/login.yaml"), "{front:?}: {said}");
-            for (_, other) in flags.iter().filter(|(f, _)| *f != front) {
-                assert!(
-                    !said.contains(&format!("{other} ")),
-                    "{front:?} names {other}: {said}"
-                );
-            }
-        }
+    fn a_flow_with_no_app_is_told_the_flag_that_names_one() {
+        let said = no_app_to_open(Path::new("flows/login.yaml"));
+        assert!(said.contains("no --app was given"), "{said}");
+        assert!(said.contains("flows/login.yaml"), "{said}");
     }
 }

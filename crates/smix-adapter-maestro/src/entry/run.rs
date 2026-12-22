@@ -3,9 +3,9 @@ use super::*;
 mod sources;
 use sources::*;
 
-pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut FlowOutcome) -> u8 {
+pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) -> u8 {
     let run_began = std::time::Instant::now();
-    let (flow, apps, bundle_id) = match read_flow(&args, by) {
+    let (flow, apps, bundle_id) = match read_flow(&args) {
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome),
     };

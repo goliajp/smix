@@ -1,6 +1,5 @@
-//! Flow execution entry point — shared by `smix run` (in smix-cli) and
-//! the legacy `smix-maestro test` binary. Both call [`run_flow`] with
-//! the same args; the surface routing stays in their respective binaries.
+//! Flow execution entry point of `smix run` (in smix-cli) and of callers
+//! that link this crate.
 
 use crate::{Adapter, AppsConfig, RunError, RunReport, RunStepReport, parse_flow_file};
 use smix_driver::Platform as DriverPlatform;
@@ -156,8 +155,8 @@ pub struct FlowArgs {
     pub no_fail_annotate: bool,
     /// v2 break #3 switch injection. Each `Some` is a CLI-resolved value
     /// from `.smix/config.yaml switches.*` (config > `SMIX_*` env >
-    /// default); `None` leaves the consumer on its own env fallback (the
-    /// legacy `smix-maestro` binary passes `None`). `auto_ocr_fallback`
+    /// default); `None` leaves the consumer on its own env fallback.
+    /// `auto_ocr_fallback`
     /// and `ai_assertions` are set on the parser's thread-local override
     /// seam immediately before parse; the other two ride the App builder.
     pub auto_ocr_fallback: Option<bool>,
@@ -184,34 +183,6 @@ pub struct FlowArgs {
 /// - 6  runner unreachable
 pub async fn run_flow(args: FlowArgs) -> ExitCode {
     ExitCode::from(run_flow_code(args).await)
-}
-
-/// The command line a flow run was started from. A message that tells
-/// somebody which flag to pass names that command line's flag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FrontEnd {
-    /// `smix run`.
-    SmixRun,
-    /// `smix-maestro test`.
-    SmixMaestro,
-}
-
-impl FrontEnd {
-    /// The flag that names the app under test.
-    pub(crate) fn app_flag(self) -> &'static str {
-        match self {
-            Self::SmixRun => "--app",
-            Self::SmixMaestro => "--bundle-id",
-        }
-    }
-}
-
-/// [`run_flow`] for a command line other than `smix run`, which is the
-/// one every other entry here speaks for.
-pub async fn run_flow_from(front: FrontEnd, args: FlowArgs) -> ExitCode {
-    let mut outcome = FlowOutcome::default();
-    outcome.code = run_flow_inner(front, args, &mut outcome).await;
-    ExitCode::from(printed(outcome))
 }
 
 /// [`run_flow`] returning the raw exit code. `ExitCode` deliberately
@@ -255,7 +226,7 @@ pub struct FlowOutcome {
 /// is printed as before.
 pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
     let mut outcome = FlowOutcome::default();
-    outcome.code = run_flow_inner(FrontEnd::SmixRun, args, &mut outcome).await;
+    outcome.code = run_flow_inner(args, &mut outcome).await;
     outcome
 }
 

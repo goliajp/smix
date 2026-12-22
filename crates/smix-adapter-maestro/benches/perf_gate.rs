@@ -1,5 +1,5 @@
 //! Hot path: `parse_flow_yaml` is the single per-flow entry point for
-//! every `smix-maestro` invocation; the per-step helpers
+//! every `smix run`; the per-step helpers
 //! `text_to_pattern` + `visible_to_selector` run once per step inside
 //! the parse loop. Together they bound the host-side cost before the
 //! adapter starts dispatching actions to the runner.

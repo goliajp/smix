@@ -41,8 +41,8 @@ these (so every start sets both, or goes through the shared helper that
 does), and each at least once when it does the third:
 
 * it starts a binary of the workspace (`CARGO_BIN_EXE_smix`,
-  `CARGO_BIN_EXE_smix-mcp`, `CARGO_BIN_EXE_smix-maestro`; each reaches
-  smix-adb) itself, not through the shared helper;
+  `CARGO_BIN_EXE_smix-mcp`, `CARGO_BIN_EXE_smix-maestro`; the first two
+  reach smix-adb) itself, not through the shared helper;
 * it clears the environment of a command it starts (`env_clear`), which
   drops what the helper set;
 * it calls a public function of smix-adb that asks the adb server or runs
@@ -88,7 +88,7 @@ VARIABLES = ("ANDROID_ADB_SERVER_PORT", "ANDROID_HOME")
 SEEDS = re.compile(r"\b(?:host_query|std_command|device_command)\s*\(|Command::new\(&(?:crate::)?adb_path\b|adb_path\(\)\.0")
 # a test that runs the adb smix resolves itself, as `Command::new(&smix_adb::adb_path().0)`
 RESOLVED = re.compile(r"\badb_path\s*\(\s*\)")
-# every binary of the workspace: smix, smix-mcp and smix-maestro all reach smix-adb
+# every binary of the workspace: smix and smix-mcp reach smix-adb
 BINARY = re.compile(r'CARGO_BIN_EXE_(smix[\w-]*)"')
 # test files that may hold a number in the range: they are about the range itself
 ALLOWED = {

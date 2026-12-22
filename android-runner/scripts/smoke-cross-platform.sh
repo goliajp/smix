@@ -2,7 +2,7 @@
 # Cross-platform yaml smoke (Android side).
 # Mirror harness of the iOS path; runs the SAME yaml flow
 # (00_cross_platform_smoke.yaml) against Android emulator via
-# smix-maestro --platform android.
+# smix run --platform android.
 
 set -euo pipefail
 
@@ -21,8 +21,8 @@ APK="android-runner/app/build/outputs/apk/androidTest/debug/app-debug-androidTes
 if [ ! -f "$APK" ]; then
   (cd android-runner && ./gradlew :app:assembleDebugAndroidTest)
 fi
-if [ ! -x target/release/smix-maestro ]; then
-  cargo build --release -p smix-adapter-maestro
+if [ ! -x target/release/smix ]; then
+  cargo build --release -p smix-cli
 fi
 
 echo "=== 1-2. emulator up (through smix; SERIAL is set by the lifecycle) ==="
@@ -42,8 +42,9 @@ sleep 5
 
 curl -sf http://127.0.0.1:$PORT/health >/dev/null && echo "/health OK"
 
-echo "=== 5. smix-maestro test --platform android ==="
-target/release/smix-maestro test \
+echo "=== 5. smix run --platform android ==="
+target/release/smix run \
+  --device "$SERIAL" \
   --platform android \
   --apps-config "$APPS_CONFIG" \
   --runner-port $PORT \

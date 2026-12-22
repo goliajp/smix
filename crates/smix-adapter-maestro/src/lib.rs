@@ -49,9 +49,8 @@ mod window_size;
 pub use emitter::{EmitError, emit_flow_yaml};
 
 pub use entry::{
-    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, Registration, StoppedAt,
-    parse_error_exit, registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome,
-    unstarted_report,
+    FlowArgs, FlowOutcome, FlowPlatform, OutputFormat, Registration, StoppedAt, parse_error_exit,
+    registered_device, run_flow, run_flow_code, run_flow_outcome, unstarted_report,
 };
 pub use opt_in::refuse_without_opt_in;
 

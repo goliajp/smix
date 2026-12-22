@@ -2706,7 +2706,6 @@ name = "smix-adapter-maestro"
 version = "27.0.0"
 dependencies = [
  "async-trait",
- "clap",
  "criterion",
  "png",
  "regex",

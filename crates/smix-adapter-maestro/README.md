@@ -8,15 +8,13 @@ Kotlin CLI.
 ## Usage
 
 ```bash
-SMIX_RUNNER_PORT=22087 \
-SMIX_UDID=<udid> \
-SMIX_BUNDLE_ID=com.example.app \
-  smix-adapter-maestro run path/to/flow.yaml
+smix run --device <device> path/to/flow.yaml
 ```
 
-The CLI reads the env vars, parses the yaml, walks each step, dispatches
-to `smix-sdk` actions, and reports a junit-xml-compatible report on
-stdout.
+`smix run` (in the `smix-cli` crate) calls this library: it parses the
+yaml, walks each step and dispatches to `smix-sdk` actions. `--json` and
+`--junit` choose what it prints on stdout. A program can link the library
+and call `run_flow`.
 
 ## Design
 

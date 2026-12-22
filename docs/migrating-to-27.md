@@ -40,9 +40,8 @@ it is the name being given, not the device being addressed.
 hardware profile. It is `--profile` now:
 `smix sim create --ios --profile "iPhone 16" --name x`.
 
-`SMIX_UDID` is still what `smix-mcp` and `smix-maestro` read, and what the
-SDK snippets use as an example variable of their own; only the `smix`
-command line renamed it.
+`SMIX_UDID` is still what `smix-mcp` reads, and what the SDK snippets use as
+an example variable of their own; only the `smix` command line renamed it.
 
 ### The app under test is always `--app`
 
@@ -336,6 +335,27 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   once `cmd uimode night` reads back the stored setting, which can be
   before a resumed activity has the new configuration. A flow that asserts
   on colours right after it waits for the screen itself.
+
+### `smix-maestro test` is `smix run`
+
+`smix-maestro`, the second binary that ran a flow, runs nothing in 27. It says
+what to write instead on stderr and exits 2; 28 drops it. `smix run` takes
+everything it took:
+
+| 26 | 27 |
+|---|---|
+| `smix-maestro test flow.yaml` | `smix run flow.yaml` |
+| `smix-maestro test --udid <UDID>` | `smix run --device <UDID>` |
+| `smix-maestro test --bundle-id com.example.app` | `smix run --app com.example.app` |
+| `--runner-port`, `--no-launch`, `--platform`, `--apps-config` | the same on `smix run` |
+| `SMIX_UDID` | `SMIX_DEVICE` |
+| `SMIX_BUNDLE_ID` | `smix run --app` |
+
+Without `--device`, `smix run` takes the project's default device from the
+registry, where `smix-maestro` went by the runner's port alone; name the device.
+
+The exit codes of a flow are those of `smix run`, which `smix-maestro` already
+gave. A script that treats 2 as "no app to open" sees it for every call now.
 
 ### A phone's opt-in is given on this machine, once for all its names
 
