@@ -20,8 +20,11 @@
 # existed, and three Swift files reached a release branch without ever
 # entering the tarball a consumer builds.
 #
-# Reproducibility: gzip -n strips the mtime header so the tarball is
-# byte-identical when the input files are byte-identical.
+# gzip -n keeps the file name and time out of the gzip header, and the
+# owner written for every file is root, not whoever packed it. Two packs of
+# one tree still differ: each entry carries its file's modification time.
+# That stays: a device's derived data outlives a reinstall over the same
+# directory, and Xcode tells a changed source by its time.
 
 set -euo pipefail
 
@@ -50,7 +53,11 @@ mkdir -p "$DST_DIR"
 #                       previous backups. Must be BEFORE the .
 #   .                 : entire cwd (after cd), respecting excludes.
 #
-# gzip -n : no filename / no mtime → reproducible byte output.
+#   --owner/--group   : root for every file; the archive is published, and
+#                       tar would write the packer's name.
+#   --no-xattrs       : no extended attributes, which macOS sets per machine.
+#
+# gzip -n : no filename / no mtime in the gzip header.
 #
 # The tar options work on both macOS (bsdtar) and GNU tar with the
 # same semantics for --exclude, -C, and .-final.
@@ -100,6 +107,7 @@ COPYFILE_DISABLE=1 tar \
   --exclude='./.smix' \
   --exclude='./.DS_Store' \
   --exclude='./__MACOSX' \
+  --owner=root:0 --group=root:0 --no-xattrs \
   -cf - -C "$STAGE/tree" . \
   | gzip -n -9 > "$DST_TAR"
 

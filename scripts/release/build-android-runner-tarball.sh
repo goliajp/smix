@@ -39,9 +39,8 @@ trap 'rm -rf "$STAGE"' EXIT
 # COPYFILE_DISABLE=1 / gzip -n mirror the iOS script: without the
 # former, bsdtar packs macOS extended attributes as `._*` companions
 # that ship to every consumer; without the latter the gzip header
-# carries a name and mtime, so identical sources produce different
-# bytes and the content digest that decides "is the installed copy
-# stale" flips on every repack.
+# carries a name and the time of packing. Two packs of one tree still
+# differ by the files' modification times.
 COPYFILE_DISABLE=1 tar cf - -C "$SRC" \
   --exclude='./*/build' --exclude='./build' --exclude='./.gradle' \
   --exclude='./.kotlin' --exclude='./local.properties' --exclude='./.idea' \
@@ -53,7 +52,10 @@ grep -v '^include("\:sdk")' "$SRC/settings.gradle.kts" > "$STAGE/settings.gradle
 grep -q '^include("\:app")' "$STAGE/settings.gradle.kts" \
   || { echo "settings.gradle.kts lost :app while dropping :sdk" >&2; exit 1; }
 
-COPYFILE_DISABLE=1 tar cf - -C "$STAGE" . | gzip -n -9 > "$DST_TAR"
+# Root owns every file, not whoever packed it: the archive is published.
+# No extended attributes either, which macOS sets per machine.
+COPYFILE_DISABLE=1 tar --owner=root:0 --group=root:0 --no-xattrs -cf - -C "$STAGE" . \
+  | gzip -n -9 > "$DST_TAR"
 shasum -a 256 "$DST_TAR" | awk '{print $1"  android-runner-sources.tar.gz"}' > "$DST_TAR.sha256"
 
 printf 'smix-runner-sources: wrote %s (%s bytes)\n' "$DST_TAR" "$(wc -c < "$DST_TAR" | tr -d ' ')"
