@@ -111,14 +111,23 @@ final class HowLongALookLastsTests: XCTestCase {
         return try XCTUnwrap(session.bounds.first)
     }
 
+    // of 2000 ms a look of 1200 leaves 800 at most, and no less than the whole act left:
+    // a slow machine takes longer over both
+    private func assertWhatIsLeftIsGiven(_ act: Act, line: UInt = #line) async throws {
+        let began = ContinuousClock.now
+        let bound = try await boundGiven(act, readTaking: .milliseconds(1200))
+        let took = began.duration(to: .now) / .milliseconds(1)
+        XCTAssertLessThanOrEqual(bound, 800, line: line)
+        XCTAssertGreaterThanOrEqual(Double(bound), (2000 - took).rounded(.down), "the act took \(took) ms", line: line)
+        XCTAssertGreaterThan(bound, 0, "the act took \(took) ms", line: line)
+    }
+
     func testTapGivesTheRunnerWhatIsLeftAfterTheTreeLook() async throws {
-        let bound = try await boundGiven(Self.tap, readTaking: .milliseconds(1200))
-        XCTAssert((700...800).contains(bound), "\(bound)")
+        try await assertWhatIsLeftIsGiven(Self.tap)
     }
 
     func testFillGivesTheRunnerWhatIsLeftAfterTheTreeLook() async throws {
-        let bound = try await boundGiven(Self.fill, readTaking: .milliseconds(1200))
-        XCTAssert((700...800).contains(bound), "\(bound)")
+        try await assertWhatIsLeftIsGiven(Self.fill)
     }
 
     func testTapAfterATreeLookThatTookTheWholeTimeoutGivesZero() async throws {
