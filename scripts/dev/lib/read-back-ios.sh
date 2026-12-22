@@ -31,13 +31,8 @@ pid_alive() { SAW="pid $1"; kill -0 "$1" 2>/dev/null; }
 pid_gone() { ! pid_alive "$1"; }
 file_gone() { SAW="$1"; [ ! -e "$1" ]; }
 
-# launch_fresh <tag> [launch arguments…]: end the app and launch it again
-launch_fresh() {
-  local tag="$1"
-  shift
-  ask "$tag-TERMINATE" 90 sim terminate --device "$UDID" --app "$IOS_APPID"
-  ask "$tag" 120 sim launch --device "$UDID" --app "$IOS_APPID" "$@"
-}
+# shellcheck source=read-back-ios-launch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-launch.sh"
 
 # `sim permission notifications` both ways, each read from the app's own
 # label, and `sim launch` read from launchd. The permission is refused
@@ -47,11 +42,7 @@ ios_permission_and_launch() {
   verified IOS-PERMISSION-REVOKE "sim permission notifications revoke"
   holds IOS-PERMISSION-REVOKE-STATE IOS-PERMISSION-REVOKE "after.state is denied" 'r["after"]["state"] == "denied"'
 
-  ask IOS-LAUNCH 120 sim launch --device "$UDID" --app "$IOS_APPID"
-  verified IOS-LAUNCH "sim launch"
-  holds IOS-LAUNCH-FIELDS IOS-LAUNCH "after.running names what runs, read through the simulator's launchd" \
-    'bool(r["after"]["running"]) and r["after"]["readThrough"] == a' "the simulator's launchd"
-  witness IOS-LAUNCH-WITNESS-LAUNCHD same-source "launchd on the simulator lists a process of the app" 15 ios_running
+  launch_without_a_runner
 
   ask IOS-RUNNER-UP 900 runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT"
   IOS_UP=1
@@ -278,11 +269,7 @@ ios_runner_cycle() {
 
 # ios_families: what --only names, on the simulator booted and the app on it
 ios_families() {
-  if wants launch; then
-    ask IOS-LAUNCH 120 sim launch --device "$UDID" --app "$IOS_APPID"
-    verified IOS-LAUNCH "sim launch"
-    witness IOS-LAUNCH-WITNESS-LAUNCHD same-source "launchd on the simulator lists a process of the app" 15 ios_running
-  fi
+  ! wants launch || launch_without_a_runner
   wants runner-cycle || return 0
   ask IOS-RUNNER-UP 900 runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT"
   IOS_UP=1

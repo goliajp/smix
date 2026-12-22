@@ -5,11 +5,11 @@
 #
 # The fixture's `fixture_hand_over_next_launch` leaves a mark, and the
 # app's next cold start opens the system settings at once and clears it.
-# `sim launch` with the runner up then waits for a window of the app that
-# is never listed: the answer is ok, not verified, and its `why` names the
-# package resumed instead. A launch that answered `verified: true` without
-# reading the window list is red here, where a launch that did come up
-# cannot tell it from one that read.
+# The settings run in a task of their own, so `sim launch` with the runner
+# up reads another app in front: once it has stayed resumed for 2 s the
+# launch fails (exit 1) and names it in `read`. A launch that answered
+# `verified: true` without reading is red here, where a launch that did
+# come up cannot tell it from one that read.
 #
 # Needs scripts/dev/lib/read-back-checks.sh, the script's `and_sh` and
 # `resumed_has`, SERIAL, AND_PORT and AND_APPID.
@@ -33,21 +33,22 @@ and_launch_window() {
     look "$SERIAL" "$AND_PORT"
     own="$(tree_counts fixture_)"
     took="$took $(cat "$WORK/AND-LAUNCH-$i.took")"
-    if [ "$RC" = 0 ] && is "AND-LAUNCH-$i" 'r["verified"] is True and r["after"]["readThrough"] == a' "the runner's window list" && [ "${own%% *}" -gt 0 ] && [ "${gone%% *}" = 0 ]; then
+    if [ "$RC" = 0 ] && is "AND-LAUNCH-$i" 'r["verified"] is True and r["after"]["readThrough"] == a' "adb dumpsys activity, the runner's window list" && [ "${own%% *}" -gt 0 ] && [ "${gone%% *}" = 0 ]; then
       pass "AND-LAUNCH-WIN-$i" "sim launch took $(cat "$WORK/AND-LAUNCH-$i.took") s and the tree read next has ${own%% *} element(s) of $AND_APPID (elements, all, keyboards: $own); after the terminate it had ${gone%% *} ($gone)"
     else
       flunk "AND-LAUNCH-WIN-$i" "sim launch exit $RC in $(cat "$WORK/AND-LAUNCH-$i.took") s :: $(said "AND-LAUNCH-$i") :: the tree read next has (elements of $AND_APPID, all, keyboards) = ($own), and after the terminate ($gone) $(tail -1 "$WORK/tree.err")"
     fi
   done
+  holds AND-LAUNCH-READ-ONCE AND-LAUNCH-1 "a launch with a runner up says with readOnce that it was read once" \
+    'r["verified"] is True and r["readOnce"] is True'
   note AND-LAUNCH-WIN-TOOK "seconds each sim launch took:$took"
-  witness AND-LAUNCH-WITNESS independent "adb dumpsys activity names the app as resumed (the product read the runner's window list)" 15 resumed_has " $AND_APPID/"
+  witness AND-LAUNCH-WITNESS same-source "adb dumpsys activity names the app as resumed (the product reads it too, and the runner's window list)" 15 resumed_has " $AND_APPID/"
 }
 
-# hands_over_said <tag>: the answer a launch into the hand-over gives; the
-# package named resumed is package-shaped, so a why that says which app is
-# resumed was not read names none
+# hands_over_said <tag>: the answer a launch into the hand-over gives:
+# another app read in front, in a task of its own and not over the app's
 hands_over_said() {
-  is "$1" 'r["ok"] is True and r["verified"] is False and any(p != a for p in __import__("re").findall(r"([A-Za-z]\w*(?:\.\w+)+) is resumed", r["why"] or ""))' "$AND_APPID"
+  is "$1" 'r["ok"] is False and r["verified"] is False and r["readOutcome"] == "differs" and r["cause"] == "device" and r["read"] == {"resumed": a} and r["after"]["front"] == a and "over" not in r["after"]' com.android.settings
 }
 
 and_launch_hands_over() {
@@ -58,12 +59,12 @@ and_launch_hands_over() {
   [ "$RC" = 0 ] || { flunk "$tag" "the hand-over was not armed: tap id:fixture_hand_over_next_launch exit $RC :: $(said "$tag-ARM")" "$tag-ARM"; return 0; }
   ask "$tag-TERMINATE" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
   ask "$tag" 120 sim launch --device "$SERIAL" --app "$AND_APPID"
-  if [ "$RC" = 0 ] && hands_over_said "$tag"; then
-    pass "$tag" "sim launch into an app that hands over to another package: exit 0, ok, not verified, and why names the package resumed instead :: $(said "$tag")"
+  if [ "$RC" = 1 ] && hands_over_said "$tag"; then
+    pass "$tag" "sim launch into an app that hands over to another package: exit 1, not ok, not verified, differs, and read and after.front name the settings :: $(said "$tag")"
   else
-    flunk "$tag" "sim launch into an app that hands over to another package: exit $RC, expected ok, verified false and a why naming another package as resumed, not $AND_APPID :: $(said "$tag")"
+    flunk "$tag" "sim launch into an app that hands over to another package: exit $RC, expected exit 1, ok false, verified false, readOutcome differs, cause device, read {\"resumed\": \"com.android.settings\"}, after.front com.android.settings and no after.over :: $(said "$tag")"
   fi
-  witness "$tag-WITNESS" independent "adb dumpsys activity names the system settings as resumed" 15 resumed_has " com.android.settings/"
+  witness "$tag-WITNESS" same-source "adb dumpsys activity names the system settings as resumed" 15 resumed_has " com.android.settings/"
   # the mark is cleared by the start that handed over: the next one is the app's own
   ask "$tag-BACK-TERMINATE" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
   ask "$tag-BACK" 120 sim launch --device "$SERIAL" --app "$AND_APPID"

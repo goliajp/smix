@@ -79,14 +79,13 @@ tell() {
 # whole <tag> <json|out|err>: all the command printed there, for a line
 whole() { tr '\n' ' ' <"$WORK/$1.$2"; }
 
-# said <tag>: the answer's result fields on one line, or what was printed instead
+# said <tag>: the answer's result fields it has, on one line, or what was printed instead
 said() {
   python3 -c '
 import json, sys
-text = open(sys.argv[1]).read()
 try:
-    r = json.loads(text)
-    print(json.dumps({k: r.get(k) for k in ("ok", "verified", "readOutcome", "why", "before", "after")}, ensure_ascii=False)[:700])
+    text = open(sys.argv[1]).read(); r = json.loads(text)
+    print(json.dumps({k: r[k] for k in ("ok", "verified", "readOutcome", "readOnce", "cause", "read", "why", "before", "after") if k in r}, ensure_ascii=False)[:700])
 except ValueError:
     print("stdout is not one JSON object: %r" % text[:200])' "$WORK/$1.json"
   [ ! -s "$WORK/$1.err" ] || printf ' stderr: %s' "$(tail -2 "$WORK/$1.err" | cut -c1-300)"

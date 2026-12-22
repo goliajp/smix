@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 E2E = os.path.join(HERE, "v27.0-c11-what-a-command-says-is-read-back-e2e.sh")
 KEYS = os.path.join(HERE, "hardware-keys-follow-the-setting-e2e.sh")
 CYCLE = os.path.join(ROOT, "crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs")
+UNREAD = os.path.join(ROOT, "crates/smix-input/src/unread.rs")
 CHANGES = os.path.join(ROOT, "crates/smix-cli/src/outcome/changes.rs")
 
 # a stand-in for `ask`: the next answer written for the tag, and its exit code
@@ -30,8 +31,10 @@ source "$ROOT/scripts/lib/deadline.sh"
 source "$ROOT/scripts/dev/lib/read-back-checks.sh"
 source "$ROOT/scripts/dev/lib/read-back-android-turn.sh"
 source "$ROOT/scripts/dev/lib/read-back-ios.sh"
+source "$ROOT/scripts/dev/lib/read-back-android-launch.sh"
 : >"$WORK/verbs"
 DEV=dev-1 PORT=4001 UDID=dev-1 IOS_PORT=4001 IOS_APPID=app AND_APPID=app AND_TURNED=0
+SERIAL=dev-1 AND_PORT=4001 POPUP=p BUTTON=b
 ask() {
   LAST_ASKED="$1"
   cp "$WORK/$1.kept" "$WORK/$1.json"; : >"$WORK/$1.err"; echo 0.1 >"$WORK/$1.took"
@@ -187,7 +190,9 @@ def cycled() -> int:
     lost = copy.deepcopy(again[1])
     lost["readOutcome"] = "unread"
     held("cycle of an ended runner", drive("ios_runner_cycle", {tag: soft, hard: (0, lost)}), {hard: "FAIL"})
-    return len(not_obtained) + len(cases) + 1
+    same = said("matched", (41, None), (41, 9))
+    held("cycle of an ended runner, the same process", drive("ios_runner_cycle", {tag: soft, hard: (0, same)}), {hard: "FAIL"})
+    return len(not_obtained) + len(cases) + 2
 
 
 def placeholders() -> int:
@@ -241,9 +246,122 @@ def returned() -> int:
     return len(cases)
 
 
+def without(said: dict, key: str, within: str | None = None) -> dict:
+    said = copy.deepcopy(said)
+    del (said[within] if within else said)[key]
+    return said
+
+
+def after(said: dict, **more: object) -> dict:
+    return {**said, "after": {**said["after"], **more}}
+
+
+WINDOWS = "the runner's window list"
+DUMPSYS_AND_WINDOWS = f"adb dumpsys activity, {WINDOWS}"
+LAUNCHD = "the simulator's launchd"
+SETTINGS = "com.android.settings"
+
+
+def launched_in_a_window() -> int:
+    """Twenty launches a run, each given its own answer and trees."""
+    good = answer("matched", after={"front": "app", "readThrough": DUMPSYS_AND_WINDOWS, "running": "app"}, readOnce=True)
+    wrong = [(0, after(good, readThrough=WINDOWS)), (0, after(good, readThrough="adb dumpsys activity")),
+             (0, without(good, "readThrough", "after")), (1, good), (0, {**good, "verified": False}),
+             (0, {**answer("unread", "x"), "after": good["after"]})]
+    trees = ("and_sh() { :; }; tree_counts() { case $LAST_ASKED in AND-LAUNCH-19 | *TERMINATE-[1-9] | *TERMINATE-1[0-9]) "
+             'echo "0 1 0" ;; *) echo "1 1 0" ;; esac; }; and_launch_window')
+    answers = {f"AND-LAUNCH-{i}": (0, good) for i in range(1, 21)}
+    answers.update({f"AND-LAUNCH-{i}": said for i, said in enumerate(wrong, 2)})
+    want = {f"AND-LAUNCH-WIN-{i}": "PASS" for i in range(1, 19)}
+    # 19: no element of the app after the launch; 20: one left after the terminate
+    want.update({f"AND-LAUNCH-WIN-{i}": "FAIL" for i in [*range(2, 2 + len(wrong)), 19, 20]})
+    held("launch, a window", drive(trees, answers), {**want, "AND-LAUNCH-READ-ONCE": "PASS"})
+    for once in (without(good, "readOnce"), {**good, "readOnce": False}):
+        got = drive(trees, {**answers, "AND-LAUNCH-1": (0, once)})
+        held("launch, readOnce", got, {"AND-LAUNCH-WIN-1": "PASS", "AND-LAUNCH-READ-ONCE": "FAIL"})
+    return len(want) + 2
+
+
+def handed_over() -> int:
+    tag = "AND-LAUNCH-HANDS-OVER"
+    good = differs(f"{SETTINGS} has been resumed for 2 s after the launch drew", read={"resumed": SETTINGS},
+                   after={"front": SETTINGS, "readThrough": DUMPSYS_AND_WINDOWS, "running": "app"})
+    old = answer("unread", f"no window of app was listed; {SETTINGS} is resumed",
+                 after={"readThrough": WINDOWS, "running": "app"})
+    unlooked = answer("matched", after=good["after"], readOnce=True)
+    wrong = [(0, old), (0, unlooked), (0, after(unlooked, front="app")), (0, {**unlooked, "read": good["read"]}),
+             (1, {**good, "verified": True, "readOutcome": "matched"}),
+             (0, good), (1, {**good, "ok": True}), (1, {**good, "verified": True}),
+             (1, {**good, "readOutcome": "unread"}), (1, without(good, "readOutcome")),
+             (1, {**good, "read": {"resumed": "com.example.other"}}), (1, {**good, "read": {"resumed": "app"}}),
+             (1, {**good, "read": {"resumed": None}}), (1, without(good, "read")),
+             (1, {**good, "cause": "app"}), (1, without(good, "cause")),
+             (1, without(good, "front", "after")), (1, after(good, front="app")), (1, after(good, over=SETTINGS))]
+    armed = {f"{tag}-ARM": (0, answer("matched"))}
+    for rc, said, verdict in [(1, good, "PASS"), *((rc, said, "FAIL") for rc, said in wrong)]:
+        got = drive("and_launch_hands_over", {**armed, tag: (rc, said)})
+        held(f"launch, handed over, exit {rc} {said}", got, {tag: verdict})
+    got = drive("and_launch_hands_over", {**armed, tag: (0, good)})[tag]
+    for part in ("expected exit 1", '"cause": "device"', '"read": {"resumed": "com.android.settings"}'):
+        assert part in got, f"the line of a hand-over that fails does not say {part}: {got}"
+    return 1 + len(wrong)
+
+
+def launched_without_a_runner() -> int:
+    """`sim launch` on a simulator before `runner up`, in both places it is asked."""
+    good = answer("unread", f"app has a process ({LAUNCHD}); whether it is in front was not read: no runner is up for the device",
+                  after={"readThrough": LAUNCHD, "running": "app"})
+    old = answer("matched", after=good["after"])
+    both, only, fields = ("FAIL", "FAIL"), ("FAIL", "PASS"), ("PASS", "FAIL")
+    cases = [(0, good, ("PASS", "PASS")), (0, old, only), (0, without(old, "readOutcome"), only), (1, good, only),
+             (0, {**good, "ok": False}, only), (0, {**good, "verified": True}, only),
+             (0, {**good, "readOutcome": "matched"}, only), (0, without(good, "readOutcome"), only),
+             (0, {**good, "why": "whether app has a process was not read"}, only), (0, {**good, "why": None}, only),
+             (1, {**differs("app has no process"), "after": {"readThrough": LAUNCHD}}, both),
+             (0, after(good, running="other"), fields), (0, without(good, "running", "after"), fields),
+             (0, after(good, readThrough=f"{LAUNCHD}, XCUITest"), fields)]
+    calls = ["runner_fields() { :; }; ios_permission_and_launch", 'wants() { [ "$1" = launch ]; }; ios_families']
+    for call in calls:
+        for rc, said, (one, two) in cases:
+            held(f"launch without a runner, exit {rc} {said}, by {call}", drive(call, {"IOS-LAUNCH": (rc, said)}),
+                 {"IOS-LAUNCH": one, "IOS-LAUNCH-FIELDS": two})
+    return len(calls) * len(cases)
+
+
+def launched_with_a_runner() -> int:
+    """`sim launch` on a simulator whose runner is up: XCUITest sees the app in front."""
+    tag = "IOS-LAUNCH-ASK"
+    good = answer("matched", after={"front": "app", "readThrough": f"{LAUNCHD}, XCUITest", "running": "app"}, readOnce=True)
+    old = answer("matched", after={"readThrough": LAUNCHD, "running": "app"})
+    unread = answer("unread", "whether it is in front was not read: no runner is up for the device", after=old["after"])
+    wrong = [(0, old), (0, unread), (1, good), (0, {**good, "ok": False}), (0, {**good, "verified": False}),
+             (0, {**good, "readOutcome": "unread"}), (0, without(good, "readOutcome")), (0, without(good, "readOnce")),
+             (0, {**good, "readOnce": False}), (0, without(good, "front", "after")), (0, after(good, front="other")),
+             (0, after(good, readThrough=LAUNCHD)), (0, {**good, "why": "x"})]
+    for rc, said, verdict in [(0, good, "PASS"), *((rc, said, "FAIL") for rc, said in wrong)]:
+        held(f"launch with a runner, exit {rc} {said}", drive("ios_ask", {tag: (rc, said)}), {tag: verdict})
+    return 1 + len(wrong)
+
+
+def key_pressed() -> int:
+    """The script's own lines around `press-key tab` on Android."""
+    tag = "AND-PRESS-KEY-TAB"
+    lines = re.findall(rf"^  on {tag} .*?(?=^  if until_ok)", open(E2E).read(), re.M | re.S)
+    assert len(lines) == 1, lines
+    why = re.findall(r'pub const PRESS_KEY: &str =\s*"([^"]*)"', open(UNREAD).read())
+    assert len(why) == 1, why
+    good = answer("unread", why[0])
+    wrong = [(0, answer("matched", readOnce=True)), (1, good), (0, {**good, "verified": True}), (1, differs(why[0])),
+             (0, {**good, "ok": False}), (0, without(good, "readOutcome")), (0, {**good, "why": "x"})]
+    for rc, said, verdict in [(0, good, "PASS"), *((rc, said, "FAIL") for rc, said in wrong)]:
+        held(f"press-key tab, exit {rc} {said}", drive(lines[0], {tag: (rc, said)}), {tag: verdict})
+    return 1 + len(wrong)
+
+
 def main() -> int:
-    ran = [never_read(), reconciled(), cycled(), placeholders(), turned(), returned()]
-    assert ran == [5, 13, 13, 9, 6, 4], ran
+    ran = [never_read(), reconciled(), cycled(), placeholders(), turned(), returned(), launched_in_a_window(),
+           handed_over(), launched_without_a_runner(), launched_with_a_runner(), key_pressed()]
+    assert ran == [5, 13, 14, 9, 6, 4, 22, 20, 28, 14, 8], ran
     print(f"read-back-outcomes.test: ok ({sum(ran)} answers)")
     return 0
 

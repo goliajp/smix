@@ -252,10 +252,9 @@ android_leg() {
   wants rest || return 0
 
   fill_checks AND fixture_input "$TYPED"
-  # the field just filled has the focus, and the next field takes it on tab: the keyboard stays for the check after
+  # on android a key other than back leaves nothing smix reads; the next field takes the focus, so the keyboard stays for the check after
   on AND-PRESS-KEY-TAB 90 press-key tab
-  holds AND-PRESS-KEY-READ-ONCE AND-PRESS-KEY-TAB "press-key tab is verified, and says with readOnce that the focus it read was read once" \
-    'r["ok"] is True and r["verified"] is True and r.get("readOnce") is True'
+  unverified AND-PRESS-KEY-TAB "press-key tab" press-key
   if until_ok 10 ime_shown true; then
     on AND-HIDE-KEYBOARD 90 hide-keyboard
     verified AND-HIDE-KEYBOARD "hide-keyboard"

@@ -23,7 +23,8 @@
 # A check the device passed that the replay cannot pass with the answers
 # as kept is named in STALE below, with the reason; the list is held to
 # what the replay reads, so it cannot keep a name that passes again. Those
-# that ask for readOutcome or kept go red in read-back-outcomes.test.py.
+# that ask for readOutcome or kept, and the launches, go red in
+# read-back-outcomes.test.py.
 #
 # Nothing here starts smix, adb or simctl: stand-ins for all three are first
 # on PATH, `kill` and `sleep` are inert, and the replay only reads files.
@@ -50,13 +51,18 @@ ios IOS-KEYCHAIN-RESET the kept run answered before a result said readOutcome, a
 ios IOS-RUNNER-CYCLE the kept run answered before a result said readOutcome, and the check asks for it
 ios IOS-RUNNER-CYCLE-FIELDS the kept run answered before a result said readOutcome, and the check asks for it
 android AND-RECONCILE the kept run answered a runner left serving as not verified; since then it is verified and listed under kept
-ios IOS-RECONCILE the kept run answered a runner left serving as not verified; since then it is verified and listed under kept"
+ios IOS-RECONCILE the kept run answered a runner left serving as not verified; since then it is verified and listed under kept
+ios IOS-LAUNCH the kept run answered a launch with no runner up as verified; since then the front is not read without one, and the answer is unread"
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  STALE="$STALE
+android AND-LAUNCH-WIN-$n the kept run read a launch through the window list alone; since then it is read through dumpsys activity as well, and says so"
+done
 
 # what the kept run holds, per platform: the checks its script.out passed,
 # and of those the ones replayed (judged an answer, not stale); a set that
 # shrinks or empties without this changing is red, not a smaller pass
-COUNTS="android 88 60
-ios 104 55"
+COUNTS="android 88 40
+ios 104 54"
 
 # the changes, one a run; `none` replays the answers as kept
 KINDS="rc ok verified why after before text"

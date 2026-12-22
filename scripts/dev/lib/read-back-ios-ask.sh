@@ -10,7 +10,7 @@
 # reached the button, the system answered without prompting, or a prompt
 # stands that the runner does not list.
 #
-# Needs read-back-checks.sh, `launch_fresh`, the script's `on`, and UDID,
+# Needs read-back-checks.sh, read-back-ios-launch.sh, the script's `on`, and UDID,
 # IOS_APPID, IOS_PORT, DEV, PORT, TYPED.
 
 NOTIFICATIONS_ALLOWED=0 NOTIFICATIONS_SAID="nothing: the label was never read"
@@ -51,6 +51,7 @@ notifications_read() {
 ios_ask() {
   local tag=IOS-POPUP-ACTION before kb after why
   launch_fresh IOS-LAUNCH-ASK
+  launch_with_a_runner IOS-LAUNCH-ASK
   until_ok 30 app_says fixture-ask-count "asks 0 unanswered" || { flunk "$tag" "the first screen did not come up with its ask count at zero :: $SAW"; return 0; }
   keyboard_in_tree no
   kb="$SAW"
