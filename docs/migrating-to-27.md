@@ -2455,6 +2455,13 @@ prints three fields more: `avdHomeOnly` (`true` or `false`), `avdHome`
 (`null` when the variable is not in effect) and `notCounted` (a list of
 `serial` and `avd`, empty when the variable is not in effect).
 
+An emulator started under a wrapper that carries its command line
+(`sh -c 'qemu-system… -avd phone …; …'`, `caffeinate …`) was weighed twice in
+26 and is weighed once in 27. A budget raised with `SMIX_DEVICE_BUDGET_GIB`
+to make room for the second can go back. A script of your own that stands in
+for an emulator counts only when its first argument, the program name, is
+`qemu-system…` (`exec -a`).
+
 ## Flow files: a key smix does not read stops the flow
 
 Until 27 a flow could carry keys the parser walked past: a maestro header

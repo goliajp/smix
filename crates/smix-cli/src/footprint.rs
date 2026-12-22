@@ -54,8 +54,12 @@ fn simulator_pids(
 
 /// The `qemu` process serving `emulator-<port>`: the emulator itself,
 /// not a forked child still under its command line.
-fn emulator_pid(rows: &[ProcRow], serial: &str) -> Option<u32> {
-    smix_adb::emulators_of(rows)
+fn emulator_pid(
+    rows: &[ProcRow],
+    serial: &str,
+    args_of: impl Fn(u32) -> Option<Vec<String>>,
+) -> Option<u32> {
+    smix_adb::emulators_of(rows, args_of)
         .into_iter()
         .find(|e| e.serial().as_deref() == Some(serial))
         .map(|e| e.pid)
@@ -66,13 +70,14 @@ fn emulator_pid(rows: &[ProcRow], serial: &str) -> Option<u32> {
 pub(crate) fn of_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> HashMap<String, u64> {
     let _span = smix_timing::span("device memory");
     let rows = procinfo::list();
+    // a process gone or unread since the look holds no memory to count
+    let args_of = |pid| procinfo::args(pid).ok().flatten();
     ids.into_iter()
         .filter_map(|id| {
             let pids = if smix_simctl::registry::is_emulator_serial(id) {
-                emulator_pid(&rows, id).into_iter().collect()
+                emulator_pid(&rows, id, args_of).into_iter().collect()
             } else {
-                // a process gone or unread since the look holds no memory to count
-                simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())
+                simulator_pids(&rows, id, args_of)
             };
             let read = procinfo::footprints(&pids);
             (!read.is_empty()).then(|| (id.to_owned(), read.values().sum()))
@@ -134,9 +139,12 @@ mod tests {
             .collect()
     }
 
+    fn args_in(table: &Table) -> impl Fn(u32) -> Option<Vec<String>> {
+        |pid| Some(table.iter().find(|(p, ..)| *p == pid)?.2.clone())
+    }
+
     fn simulator(table: &Table, udid: &str) -> Vec<u32> {
-        let args_of = |pid| Some(table.iter().find(|(p, ..)| *p == pid)?.2.clone());
-        let mut got = simulator_pids(&rows(table), udid, args_of);
+        let mut got = simulator_pids(&rows(table), udid, args_in(table));
         got.sort_unstable();
         got
     }
@@ -186,9 +194,10 @@ mod tests {
 
     #[test]
     fn an_emulator_is_the_qemu_on_its_port() {
-        let rows = rows(&table());
-        assert_eq!(emulator_pid(&rows, "emulator-6584"), Some(301));
-        assert_eq!(emulator_pid(&rows, "emulator-655"), None);
-        assert_eq!(emulator_pid(&rows, "R5CT0000000"), None);
+        let table = table();
+        let pid = |serial| emulator_pid(&rows(&table), serial, args_in(&table));
+        assert_eq!(pid("emulator-6584"), Some(301));
+        assert_eq!(pid("emulator-655"), None);
+        assert_eq!(pid("R5CT0000000"), None);
     }
 }

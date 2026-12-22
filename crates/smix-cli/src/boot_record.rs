@@ -163,8 +163,12 @@ fn identity_of(
     let of = format!("the emulator of {avd} on {udid}'s port");
     let pid = started_for(running, avd, udid)
         .ok_or_else(|| format!("no process in the process table is {of}"))?;
-    let read = match smix_lease::holder::identify_checked(pid) {
-        Ok(Some(read)) => read,
+    // the arguments first: read after the identity, they could be those of a
+    // program the process ran since, over the identity of the one before
+    let (args, read) = match smix_lease::procinfo::args(pid)
+        .and_then(|args| Ok(args.zip(smix_lease::holder::identify_checked(pid)?)))
+    {
+        Ok(Some(both)) => both,
         Ok(None) => {
             return Err(format!(
                 "process {pid}, listed as {of}, had ended when read again"
@@ -176,12 +180,7 @@ fn identity_of(
             ));
         }
     };
-    let row = smix_lease::procinfo::ProcRow {
-        pid,
-        ppid: 0,
-        cmd: read.cmd.clone(),
-    };
-    smix_adb::emulator_process(&row)
+    smix_adb::emulator_process(pid, &args)
         .and_then(|again| started_for(&[again], avd, udid))
         .map(|_| read.clone())
         .ok_or_else(|| {
@@ -204,7 +203,7 @@ fn started_for(running: &[smix_adb::EmulatorProcess], avd: &str, udid: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::{identity_of, not_recorded, record_emulator_process, started_for};
-    use smix_lease::procinfo::ProcRow;
+    use std::os::unix::process::CommandExt;
     use std::time::{Duration, Instant};
 
     /// An emulator smix just started can still be in the process table under
@@ -236,11 +235,12 @@ mod tests {
         );
 
         let dir = tempfile::tempdir().expect("a temp dir is available in tests");
-        // read by the shell, never executed itself: its path is what makes
-        // the command line an emulator's
+        // read by the shell, never executed itself: the shell under its name
+        // is what makes the process an emulator's
         let stand_in = dir.path().join("qemu-system-stand-in");
         std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("writable");
         let mut child = std::process::Command::new("/bin/sh")
+            .arg0(&stand_in)
             .arg(&stand_in)
             .args(["-avd", &avd, "-port", "6560"])
             .spawn()
@@ -321,11 +321,8 @@ mod tests {
         let running: Vec<_> = table
             .iter()
             .filter_map(|&(pid, cmd)| {
-                smix_adb::emulator_process(&ProcRow {
-                    pid,
-                    ppid: 1,
-                    cmd: cmd.to_string(),
-                })
+                let args: Vec<String> = cmd.split(' ').map(str::to_owned).collect();
+                smix_adb::emulator_process(pid, &args)
             })
             .collect();
         assert_eq!(running.len(), 4, "the launcher is not an emulator");

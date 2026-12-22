@@ -35,6 +35,7 @@ crates/smix-adb/src/device_state.rs	.and_then(|n| n.parse::<u64>().ok())	optiona
 crates/smix-adb/src/device_state.rs	let _ = std::fs::remove_file(&local);	best-effort	removes the local copy of the dex after the push result is in hand; the OS temp directory cleanup removes a leftover
 crates/smix-adb/src/device_state.rs	max_latency_ms: u32::try_from(field("maximum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
 crates/smix-adb/src/device_state.rs	min_latency_ms: u32::try_from(field("minimum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
+crates/smix-adb/src/emulator_process.rs	emulators_of(&procinfo::list(), |pid| procinfo::args(pid).ok().flatten())	optional	a process whose arguments were not read, one gone since the look or another user's, is not counted as an emulator
 crates/smix-adb/src/launch.rs	total_ms: field("TotalTime:").and_then(|t| t.parse().ok()),	optional	am start -W omits TotalTime on some launches; the launch time is then reported as unknown
 crates/smix-adb/src/lib.rs	.and_then(|p| p.parse::<u16>().ok())	optional	the None becomes the AdbError::Malformed on the next line naming the serial
 crates/smix-adb/src/logcat.rs	.and_then(|s| s.parse::<u32>().ok())	optional	the package row is included in a malformed-output error when its UID cannot be parsed
@@ -47,7 +48,7 @@ crates/smix-adb/src/avd_name.rs	.ok()	optional	a serial whose suffix is not a po
 crates/smix-capsule/src/runner/health.rs	.and_then(|(_, length)| length.trim().parse::<usize>().ok());	optional	a length that is no number is taken as one not sent: the whole body is read, as from a runner that sends none
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
-crates/smix-cli/src/footprint.rs	simulator_pids(&rows, id, |pid| procinfo::args(pid).ok().flatten())	optional	a process whose arguments were not read is not taken for the launchd_sim, and a simulator with none has no memory in the list, shown as unknown
+crates/smix-cli/src/footprint.rs	let args_of = |pid| procinfo::args(pid).ok().flatten();	optional	a process whose arguments were not read is not taken for the launchd_sim or the emulator, and a device with none has no memory in the list, shown as unknown
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
 crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does

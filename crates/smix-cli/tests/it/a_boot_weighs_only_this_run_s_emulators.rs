@@ -8,6 +8,7 @@
 
 use super::a_device_change_is_read_back::Host;
 use super::a_scope_is_taken_in_turn::text;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
@@ -39,8 +40,8 @@ pub(super) fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
 /// Start a stand-in emulator for each AVD and port, and wait until the
 /// process table shows each one's command line.
 pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16)]) -> Others {
-    // read by the shell, never executed itself: its path is what makes the
-    // command line an emulator's
+    // read by the shell, never executed itself: the shell under its name is
+    // what makes the process an emulator's
     let stand_in = host.dir.path().join("qemu-system-stand-in");
     std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("the temp dir is writable");
     let others = Others(
@@ -48,6 +49,7 @@ pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16
             .iter()
             .map(|(avd, port)| {
                 Command::new("/bin/sh")
+                    .arg0(&stand_in)
                     .arg(&stand_in)
                     .args(["-avd", avd, "-port"])
                     .arg(port.to_string())

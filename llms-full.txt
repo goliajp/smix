@@ -6332,8 +6332,11 @@ unless `SMIX_HEAVY_DEVICES_ALONE=0`. Whatever the weights say, nothing boots
 while the kernel reports critical memory pressure or less than 15% of memory
 is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
-Emulators are read from the machine's process table, so every emulator
-counts, whoever started it. Simulators are read from simctl's list. When it
+Emulators are read from the machine's process table, whoever started them:
+each process whose own program is named `qemu-system…` and whose arguments
+give its AVD (`-avd`) and its port (`-port`), as smix gives them. One started
+by hand without a port is not weighed. A `sh -c` or `caffeinate` that wraps an
+emulator is not a second one. Simulators are read from simctl's list. When it
 cannot be read on a Mac, a simulator is not booted and `smix sim budget`
 fails (exit 1), since the machine would count as empty; an Android emulator,
 which needs nothing else from simctl, is weighed against the running

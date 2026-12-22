@@ -2887,7 +2887,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   one emulator twice; `smix status`'s memory column could read the child
   instead of the emulator and under-report. A process-table row whose
   parent has the identical command line is that child and is left out.
-  smix-adb has `emulators_of`.
+  smix-adb has `emulators_of`, which reads each row's arguments kept apart.
+
+- **A command that wraps an emulator is not counted as a second one.** A
+  process whose command line quotes the emulator's (`sh -c 'qemu-system…
+  -avd phone -port 5554; …'`, `caffeinate /…/qemu-system… -avd phone …`) was
+  read as an emulator beside the real one: `sim budget` and the refusal of
+  `sim boot` weighed the AVD twice, and `smix status` could read the
+  wrapper's memory for the emulator's. An emulator is now a process whose
+  own program is named `qemu-system…`. `-avd` and `-port` are read from its
+  arguments and not from the joined line, so an AVD name with a space is
+  read whole.
 
 - **`sim boot` says when it did not record an emulator's process.** When
   the emulator `sim boot` started could not be found again in the process

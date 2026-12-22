@@ -11,6 +11,7 @@ use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use std::io::Write;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
@@ -30,15 +31,19 @@ struct Twice {
 fn rows_of(avd: &str) -> Vec<smix_adb::EmulatorProcess> {
     smix_lease::procinfo::list()
         .iter()
-        .filter_map(smix_adb::emulator_process)
+        .filter(|r| r.cmd.contains(avd))
+        .filter_map(|r| {
+            let args = smix_lease::procinfo::args(r.pid).ok().flatten()?;
+            smix_adb::emulator_process(r.pid, &args)
+        })
         .filter(|p| p.avd == avd)
         .collect()
 }
 
 impl Twice {
     fn start(host: &Host, avd: &str, port: u32) -> Self {
-        // read by the shell, never executed itself: its path is what makes
-        // the command line an emulator's
+        // read by the shell, never executed itself: the shell under its name
+        // is what makes the process an emulator's
         let stand_in = host.dir.path().join(format!("qemu-system-twice-{port}"));
         // the child waits at the gate, a builtin all the way: nothing forks again
         std::fs::write(&stand_in, "( read _ < \"$0.gate\" ) &\nwait\n")
@@ -50,6 +55,7 @@ impl Twice {
             .expect("mkfifo runs");
         assert!(made.success(), "mkfifo {gate_at}");
         let shell = Command::new("/bin/sh")
+            .arg0(&stand_in)
             .arg(&stand_in)
             .args(["-avd", avd, "-port", &port.to_string()])
             .spawn()

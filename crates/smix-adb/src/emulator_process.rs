@@ -24,22 +24,18 @@ impl EmulatorProcess {
     }
 }
 
-/// The emulator a process-table row is, when it is one: a `qemu-system`
-/// command line that names its AVD.
+/// The emulator the process `pid` is, when its arguments, its program
+/// first, say it is one: a `qemu-system…` program given an AVD. A shell or
+/// `caffeinate` run with that command line is another program.
 #[must_use]
-pub fn emulator_process(row: &ProcRow) -> Option<EmulatorProcess> {
-    if !row.cmd.contains("qemu-system") {
+pub fn emulator_process(pid: u32, args: &[String]) -> Option<EmulatorProcess> {
+    let program = args.first()?.rsplit('/').next()?;
+    if !program.starts_with("qemu-system") {
         return None;
     }
-    let words: Vec<&str> = row.cmd.split_whitespace().collect();
-    let after = |flag: &str| {
-        words
-            .windows(2)
-            .find(|w| w[0] == flag)
-            .map(|w| w[1].to_string())
-    };
+    let after = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
     Some(EmulatorProcess {
-        pid: row.pid,
+        pid,
         avd: after("-avd")?,
         port: after("-port"),
     })
@@ -52,19 +48,27 @@ pub fn emulator_process(row: &ProcRow) -> Option<EmulatorProcess> {
 /// rows. A row whose parent is in the table under the identical command
 /// line is that copy and is left out: the parent is the emulator. Rows are
 /// never merged by AVD or port, which two emulators can share.
+///
+/// `args_of` gives a process's arguments kept apart: a row's joined command
+/// line does not say where its program, in `…/Application Support/…`, ends.
 #[must_use]
-pub fn emulators_of(rows: &[ProcRow]) -> Vec<EmulatorProcess> {
+pub fn emulators_of(
+    rows: &[ProcRow],
+    args_of: impl Fn(u32) -> Option<Vec<String>>,
+) -> Vec<EmulatorProcess> {
     let cmd_of: HashMap<u32, &str> = rows.iter().map(|r| (r.pid, r.cmd.as_str())).collect();
     rows.iter()
         .filter(|r| cmd_of.get(&r.ppid) != Some(&r.cmd.as_str()))
-        .filter_map(emulator_process)
+        .filter(|r| r.cmd.contains("qemu-system"))
+        .filter_map(|r| emulator_process(r.pid, &args_of(r.pid)?))
         .collect()
 }
 
 /// Every emulator process this user can see.
 #[must_use]
 pub fn emulator_processes() -> Vec<EmulatorProcess> {
-    emulators_of(&procinfo::list())
+    // a process gone since the look is no emulator to count
+    emulators_of(&procinfo::list(), |pid| procinfo::args(pid).ok().flatten())
 }
 
 #[cfg(test)]
@@ -81,6 +85,19 @@ mod tests {
             ppid,
             cmd: cmd.to_string(),
         }
+    }
+
+    /// The arguments of a row none of whose arguments holds a space.
+    fn words(row: &ProcRow) -> Vec<String> {
+        row.cmd.split(' ').map(str::to_owned).collect()
+    }
+
+    fn emulators_of(rows: &[ProcRow]) -> Vec<EmulatorProcess> {
+        super::emulators_of(rows, |pid| rows.iter().find(|r| r.pid == pid).map(words))
+    }
+
+    fn emulator_process(row: &ProcRow) -> Option<EmulatorProcess> {
+        super::emulator_process(row.pid, &words(row))
     }
 
     const PHONE: &str = "qemu-system-aarch64-headless -avd phone -port 6610";
@@ -175,6 +192,70 @@ mod tests {
         assert_eq!(
             emulator_process(&row(9, "qemu-system-x86_64 -port 6610")),
             None
+        );
+    }
+
+    const QEMU: &str = "/Users/x/Library/Application Support/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless";
+    const REAL: (u32, &[&str]) = (40, &[QEMU, "-avd", "phone", "-port", "6610"]);
+
+    /// The emulators read from processes given as their arguments, each
+    /// started by pid 1.
+    fn read_from(table: &[(u32, &[&str])]) -> Vec<EmulatorProcess> {
+        let rows: Vec<ProcRow> = table
+            .iter()
+            .map(|(pid, args)| row(*pid, &args.join(" ")))
+            .collect();
+        super::emulators_of(&rows, |pid| {
+            let (_, args) = table.iter().find(|(p, _)| *p == pid)?;
+            Some(args.iter().map(|a| (*a).to_owned()).collect())
+        })
+    }
+
+    #[test]
+    fn a_wrapper_that_quotes_the_command_line_is_not_an_emulator() {
+        let line = "qemu-system-aarch64-headless -avd phone -port 6610; echo done";
+        let wrapper: (u32, &[&str]) = (39, &["sh", "-c", line]);
+        let read = read_from(&[wrapper, REAL]);
+        assert_eq!(read.iter().map(|e| e.pid).collect::<Vec<_>>(), [40]);
+        // the wrapper alone, before its emulator is up or after it has gone
+        assert_eq!(read_from(&[wrapper]), []);
+    }
+
+    #[test]
+    fn a_wrapper_given_the_emulator_s_path_is_not_an_emulator() {
+        let wrapped = |by: &'static str| [&[by], REAL.1].concat();
+        for by in ["caffeinate", "/usr/bin/nohup"] {
+            let read = read_from(&[(39, &wrapped(by)), REAL]);
+            assert_eq!(read.iter().map(|e| e.pid).collect::<Vec<_>>(), [40], "{by}");
+        }
+    }
+
+    // red when the program is the command line up to its first space
+    #[test]
+    fn an_emulator_under_a_path_with_a_space_is_still_one() {
+        let read = read_from(&[REAL]);
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert_eq!(read[0].serial().as_deref(), Some("emulator-6610"));
+    }
+
+    #[test]
+    fn a_name_with_a_space_is_read_whole() {
+        let args = [
+            QEMU,
+            "-avd",
+            "my phone",
+            "-prop",
+            "x=-port 1",
+            "-port",
+            "6612",
+        ];
+        assert_eq!(
+            read_from(&[(41, &args)]),
+            [EmulatorProcess {
+                pid: 41,
+                avd: "my phone".into(),
+                port: Some("6612".into()),
+            }]
         );
     }
 }

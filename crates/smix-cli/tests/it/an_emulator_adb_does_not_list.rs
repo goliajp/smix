@@ -21,6 +21,7 @@ use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::executable;
 use smix_lease::store::{self, LeaseDir};
 use smix_lease::{ProcIdentity, Resource};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Output};
 use std::time::{Duration, Instant};
 
@@ -75,11 +76,12 @@ impl Away {
             "sim", "register", &alias, "--device", &serial, "--kind", "emulator", "--avd", &avd,
         ]);
         assert_eq!(registered.status.code(), Some(0), "{}", text(&registered));
-        // read by the shell, never executed itself: its path is what makes
-        // the command line an emulator's
+        // read by the shell, never executed itself: the shell under its name
+        // is what makes the process an emulator's
         let stand_in = host.dir.path().join("qemu-system-stand-in");
         std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("the temp dir is writable");
         let emulator = Command::new("/bin/sh")
+            .arg0(&stand_in)
             .arg(&stand_in)
             .args(["-avd", &avd, "-port", &port.to_string()])
             .spawn()
