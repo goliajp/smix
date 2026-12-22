@@ -9,6 +9,8 @@ fn mk(bounds: Rect) -> A11yNode {
     A11yNode {
         visible_bounds: None,
         touch_bounds: None,
+        drawing_order: None,
+        takes_touches: None,
         hittable: None,
         window: None,
         unreadable_windows: None,
@@ -253,4 +255,64 @@ fn the_probe_s_selected_and_checked_reach_the_tree() {
     assert_eq!((wifi.selected, wifi.checked), (false, Some(true)));
     let old = find("old");
     assert_eq!((old.selected, old.checked), (false, None));
+}
+
+/// Where a node stands among its siblings as drawn, and whether it acts on
+/// a touch: from the Android runner's tree, and absent from an older one's.
+#[test]
+fn the_drawing_order_and_who_takes_touches_reach_the_node_and_go_out_again() {
+    let json = r#"{
+        "rawType": "android.widget.FrameLayout",
+        "bounds": { "x": 0, "y": 0, "w": 10, "h": 10 },
+        "drawingOrder": 3,
+        "takesTouches": true,
+        "enabled": true, "selected": false, "hasFocus": false, "visible": true,
+        "children": []
+    }"#;
+    let node: A11yNode = serde_json::from_str(json).expect("parse");
+    let out = serde_json::to_string(&node).expect("serialize");
+    assert!(out.contains(r#""drawingOrder":3"#), "{out}");
+    assert!(out.contains(r#""takesTouches":true"#), "{out}");
+    let older = json
+        .replace("drawingOrder", "ignored")
+        .replace("takesTouches", "unread");
+    let older: A11yNode = serde_json::from_str(&older).expect("parse");
+    let out = serde_json::to_string(&older).expect("serialize");
+    assert!(
+        !out.contains("drawingOrder") && !out.contains("takesTouches"),
+        "{out}"
+    );
+}
+
+/// The order a probe gives is carried, a node it gives none stays without
+/// one, and so does every node of a probe that says who takes a touch and
+/// not the order (26).
+#[test]
+fn the_probe_s_order_and_who_takes_touches_reach_the_node() {
+    let json = r#"{"screen":[1080,2340],"roots":[{"id":1,"bounds":[0,0,1080,2340],"children":[
+        {"id":2,"testTag":"under","bounds":[0,0,100,100],"touch":"through","drawingOrder":1},
+        {"id":3,"testTag":"own-code","bounds":[0,0,100,100],"touch":"maybe"},
+        {"id":4,"testTag":"over","bounds":[0,0,100,100],"touch":"takes","drawingOrder":3},
+        {"id":5,"testTag":"older","bounds":[0,0,100,100],"drawingOrder":4}]}]}"#;
+    let said = |json: &str| -> Vec<(Option<u64>, Option<bool>)> {
+        let root = smix_screen::probe_tree_to_a11y(json).expect("probe tree");
+        let page = serde_json::to_value(&root.children[0]).expect("serialize");
+        assert_eq!(page.get("drawingOrder"), None, "{page}");
+        let children = page["children"].as_array().expect("children");
+        children
+            .iter()
+            .map(|c| (c["drawingOrder"].as_u64(), c["takesTouches"].as_bool()))
+            .collect()
+    };
+    let taking = [Some(false), None, Some(true), None];
+    let orders = [Some(1), None, Some(3), Some(4)];
+    let want: Vec<_> = orders.into_iter().zip(taking).collect();
+    assert_eq!(said(json), want);
+
+    let mut older = json.to_string();
+    for order in [1, 3, 4] {
+        older = older.replace(&format!(r#","drawingOrder":{order}"#), "");
+    }
+    assert!(!older.contains("drawingOrder"), "{older}");
+    assert_eq!(said(&older), taking.map(|t| (None, t)));
 }

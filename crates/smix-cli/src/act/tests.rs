@@ -63,6 +63,8 @@ fn node_with(id: Option<&str>, label: Option<&str>, text: Option<&str>) -> smix_
     smix_screen::A11yNode {
         visible_bounds: None,
         touch_bounds: None,
+        drawing_order: None,
+        takes_touches: None,
         hittable: None,
         window: None,
         unreadable_windows: None,

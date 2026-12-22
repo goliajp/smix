@@ -59,6 +59,14 @@
     <item name="cover_hidden_count" type="id" />
     <item name="cover_sheet" type="id" />
     <item name="cover_sheet_taps" type="id" />
+    <item name="sibling_covered" type="id" />
+    <item name="sibling_covered_count" type="id" />
+    <item name="sibling_cover" type="id" />
+    <item name="sibling_cover_count" type="id" />
+    <item name="sibling_uncover" type="id" />
+    <item name="sibling_shaded" type="id" />
+    <item name="sibling_shaded_count" type="id" />
+    <item name="sibling_shade" type="id" />
     <item name="fixture_decor_hint" type="id" />
     <item name="hold_target" type="id" />
     <item name="hold_result" type="id" />

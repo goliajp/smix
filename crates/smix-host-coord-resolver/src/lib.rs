@@ -37,6 +37,8 @@
 //! fn mk(label: &str, bounds: Rect) -> A11yNode {
 //!     A11yNode {
 //!         touch_bounds: None,
+//!         drawing_order: None,
+//!         takes_touches: None,
 //!         visible_bounds: None,
 //!         raw_type: "other".into(),
 //!         element_type_raw: 1,
@@ -64,16 +66,21 @@
 
 mod keyboard_extent;
 mod reach;
+mod same_element;
 mod uncovered;
 
 pub use reach::{
     MAX_RECENTER, NormBox, Reach, Verdict, near_center, norm_box, verdict, visible_share,
 };
+pub use same_element::{KnownBy, same_element};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::resolve_selector;
 use thiserror::Error;
-pub use uncovered::{Cover, Covering, Touchable, status_bar_share, touch_point};
+pub use uncovered::{
+    Cover, Covering, Touchable, status_bar_share, touch_point, touch_point_inside,
+    touch_point_through_elements,
+};
 
 /// Errors returned by [`resolve_to_norm_coord`].
 #[derive(Debug, Error, PartialEq)]

@@ -136,6 +136,8 @@ object TreeBuilder {
             children = childArr,
             touch = delegated[node],
             checked = if (node.isCheckable) node.isChecked else null,
+            drawingOrder = node.drawingOrder,
+            takesTouches = HitReader.actsOnATouch(node),
         )
     }
 }

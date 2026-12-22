@@ -5,13 +5,14 @@
 //! top half sits under the status bar has its centre there too, and a
 //! touch at the centre goes to the status bar: the field never takes the
 //! focus. The same holds for a control half under the keyboard. The tree
-//! says where the element is; it is the windows above it that say where
-//! a touch reaches it.
+//! says where the element is; it is the windows above it, and what its own
+//! window draws over it, that say where a touch reaches it.
 
 use smix_screen::{A11yNode, Rect, WindowInfo, is_keyboard};
 
 use crate::HostResolveError;
 use crate::keyboard_extent::keyboard_extent;
+use crate::same_element::{KnownBy, same_element};
 
 /// What is drawn over part of an element and takes the touches there.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +32,9 @@ pub enum Covering<'a> {
     Keyboard,
     /// The status bar, where the tree has it as an element (iOS).
     StatusBar,
+    /// An element of the same window that is drawn over it and takes
+    /// touches (Android).
+    Element(&'a A11yNode),
 }
 
 /// Where a touch reaches an element.
@@ -56,6 +60,44 @@ pub fn touch_point<'a>(
     tree: &'a A11yNode,
     node: &A11yNode,
 ) -> Result<Touchable<'a>, HostResolveError> {
+    reached(tree, node, Some(node))
+}
+
+/// [`touch_point`] of `node`, a part of `named` the touch is for: the one
+/// field inside a wrapper that carries the name. A touch that lands in
+/// `named` has landed, so nothing inside it is over `node`.
+///
+/// # Errors
+///
+/// As [`touch_point`].
+pub fn touch_point_inside<'a>(
+    tree: &'a A11yNode,
+    named: &A11yNode,
+    node: &A11yNode,
+) -> Result<Touchable<'a>, HostResolveError> {
+    reached(tree, node, Some(named))
+}
+
+/// [`touch_point`] of `node` as if its own window drew nothing over it: for
+/// a touch the app itself may pass on from what lies there.
+///
+/// # Errors
+///
+/// As [`touch_point`].
+pub fn touch_point_through_elements<'a>(
+    tree: &'a A11yNode,
+    node: &A11yNode,
+) -> Result<Touchable<'a>, HostResolveError> {
+    reached(tree, node, None)
+}
+
+/// Where a touch reaches `node`. `named` is what the touch is for, and
+/// without it what `node`'s own window draws over it is left out.
+fn reached<'a>(
+    tree: &'a A11yNode,
+    node: &A11yNode,
+    named: Option<&A11yNode>,
+) -> Result<Touchable<'a>, HostResolveError> {
     let frame = tree.bounds;
     if frame.w <= 0.0 || frame.h <= 0.0 {
         return Err(HostResolveError::UnknownAppFrame);
@@ -76,7 +118,7 @@ pub fn touch_point<'a>(
     let Some(shows) = intersect(cut, frame) else {
         return Err(HostResolveError::EmptyMatchedFrame);
     };
-    let covers = covers_of(tree, node, shows);
+    let covers = covers_of(tree, node, named, shows);
     if contains(shows, cx, cy) && !covers.iter().any(|c| contains(c.rect, cx, cy)) {
         return Ok(Touchable::At(nx, ny));
     }
@@ -99,11 +141,17 @@ pub fn touch_point<'a>(
 /// Everything over `shows` that takes the touches there.
 ///
 /// A window higher in the stack than the one holding `node`, where it
-/// takes touches, when both say where they stand; and the keyboard (its
+/// takes touches, when both say where they stand; the keyboard (its
 /// whole extent, the row above its keys included) or the status bar where
 /// the tree carries them as elements rather than as windows, unless `node`
-/// is inside them.
-fn covers_of<'a>(tree: &'a A11yNode, node: &A11yNode, shows: Rect) -> Vec<Cover<'a>> {
+/// is inside them; and what its own window draws over it (see
+/// [`DrawnOver`]).
+fn covers_of<'a>(
+    tree: &'a A11yNode,
+    node: &A11yNode,
+    named: Option<&A11yNode>,
+    shows: Rect,
+) -> Vec<Cover<'a>> {
     let mut covers = Vec::new();
     let own = tree
         .children
@@ -152,7 +200,78 @@ fn covers_of<'a>(tree: &'a A11yNode, node: &A11yNode, shows: Rect) -> Vec<Cover<
             _ => stack.extend(n.children.iter()),
         }
     }
+    if let Some(named) = named {
+        let over = DrawnOver {
+            named: KnownBy::node(named),
+            node,
+            shows,
+        };
+        over.look(tree, false, &mut covers);
+    }
     covers
+}
+
+/// What is drawn over `node` in its own window and takes touches, less what
+/// is `named` itself by the rule that judges a landing ([`same_element`]).
+struct DrawnOver<'n> {
+    named: KnownBy<'n>,
+    node: &'n A11yNode,
+    /// the part of `node` that shows
+    shows: Rect,
+}
+
+impl DrawnOver<'_> {
+    /// Adds the covers of `node` under `n`; answers whether `node` is `n` or
+    /// under it. `landed` says a node above `n` is the target by the rule,
+    /// and then every touch under `n` lands in it.
+    ///
+    /// A drawing order compares children of one parent. So on the way down to
+    /// `node`, each node passed is compared with its own siblings: what a
+    /// later sibling holds is drawn over what an earlier one holds, however
+    /// deep either is.
+    fn look<'a>(&self, n: &'a A11yNode, landed: bool, covers: &mut Vec<Cover<'a>>) -> bool {
+        if std::ptr::eq(n, self.node) {
+            return true;
+        }
+        let landed = landed || self.is_the_target(n);
+        let Some(on_the_way) = n.children.iter().find(|c| self.look(c, landed, covers)) else {
+            return false;
+        };
+        if let Some(own) = on_the_way.drawing_order
+            && !landed
+        {
+            for later in &n.children {
+                if later.drawing_order.is_some_and(|order| order > own) {
+                    self.take_touches(later, covers);
+                }
+            }
+        }
+        true
+    }
+
+    fn is_the_target(&self, n: &A11yNode) -> bool {
+        same_element(self.named, KnownBy::node(n))
+    }
+
+    /// Adds each part where `n` or a node under it takes touches, leaving
+    /// out one that lies inside a cover already named.
+    fn take_touches<'a>(&self, n: &'a A11yNode, covers: &mut Vec<Cover<'a>>) {
+        if self.is_the_target(n) {
+            return;
+        }
+        if n.takes_touches == Some(true)
+            && let Some(rect) = intersect(n.visible_bounds.unwrap_or(n.bounds), self.shows)
+            && !covers.iter().any(|c| subtract(rect, c.rect).is_empty())
+        {
+            covers.push(Cover {
+                rect,
+                what: Covering::Element(n),
+            });
+        }
+        for child in &n.children {
+            self.take_touches(child, covers);
+        }
+    }
 }
 
 /// How much of the app's height, from its top, a status bar the tree

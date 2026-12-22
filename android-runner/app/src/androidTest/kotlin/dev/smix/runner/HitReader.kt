@@ -55,6 +55,10 @@ class HitReader(private val instrumentation: Instrumentation) {
     }
 
     companion object {
+        /// Whether the tree says a touch at `n` stops there.
+        fun actsOnATouch(n: AccessibilityNodeInfo): Boolean =
+            n.isClickable || n.isLongClickable || n.isCheckable
+
         /// Each rectangle where `window` takes touches.
         fun touchRects(window: AccessibilityWindowInfo): List<HitChain.Box> {
             val region = Region()
@@ -93,7 +97,7 @@ class HitReader(private val instrumentation: Instrumentation) {
             // take it. SystemUI's shade window holds a full-screen keyguard
             // container over a heads-up notification, and read as taking
             // every touch it made a tap that opened the app a miss
-            touch = if (n.isClickable || n.isLongClickable || n.isCheckable) {
+            touch = if (actsOnATouch(n)) {
                 HitChain.Touch.TAKES
             } else {
                 HitChain.Touch.MAYBE

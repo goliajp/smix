@@ -3,7 +3,10 @@
 use std::time::Duration;
 
 use smix_error::FailureCode;
-use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
+use smix_host_coord_resolver::{
+    HostResolveError, Touchable, resolve_to_norm_coord, touch_point, touch_point_inside,
+    touch_point_through_elements,
+};
 use smix_runner_client::IncludeScope;
 use smix_runner_wire::typed::{Tapped, words_of};
 use smix_screen::{A11yNode, Rect, Role};
@@ -45,16 +48,9 @@ impl FieldGeometry {
         normalised(&self.screen, &self.bounds)
     }
 
-    /// The aim at `point`, or in the one field a wrapper holds.
     fn aim(self, point: (f64, f64)) -> FieldAim {
         let frame = &self.screen;
         let field_box = normalised(frame, self.child.as_ref().unwrap_or(&self.bounds));
-        let point = self.child.map_or(point, |field| {
-            (
-                (field.x + field.w / 2.0 - frame.x) / frame.w,
-                (field.y + field.h / 2.0 - frame.y) / frame.h,
-            )
-        });
         FieldAim {
             point,
             rect: self.rect(),
@@ -84,7 +80,8 @@ pub(super) async fn place_now(
     include: Option<IncludeScope>,
 ) -> Option<FieldAim> {
     let tree = driver.perceive(include).await.ok()?.root;
-    let ((nx, ny, _), geometry) = aimed_with(&tree, selector, fill_geometry).ok()??;
+    let ((nx, ny, _), geometry) =
+        aimed_with(&tree, selector, fill_reaches, fill_geometry).ok()??;
     Some(geometry.aim((nx, ny)))
 }
 
@@ -103,18 +100,22 @@ pub(super) async fn resolve_rect_with_implicit_wait(
     include: Option<IncludeScope>,
     look_for: Duration,
 ) -> Result<FieldAim, ExpectationFailure> {
-    let ((nx, ny, _), geometry, _) =
-        resolve_with(driver, selector, include, look_for, fill_geometry).await?;
+    let ((nx, ny, _), geometry, _) = resolve_with(
+        driver,
+        selector,
+        include,
+        look_for,
+        fill_reaches,
+        fill_geometry,
+    )
+    .await?;
     Ok(geometry.aim((nx, ny)))
 }
 
 // a wrapper can name a field even when the wrapper's centre hits a label
 fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
-    let child = if named.role == Some(Role::TextField) {
-        None
-    } else {
-        sole_text_field(named).map(|field| field.bounds)
-    };
+    let field = field_to_tap(tree, named);
+    let child = (!std::ptr::eq(field, named)).then_some(field.bounds);
     let words = words_of(
         named.text.as_deref(),
         named.role,
@@ -134,6 +135,36 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         count: Count::of(tree, named, identity.as_ref()),
         identity,
     }
+}
+
+/// Where a touch meant for an element reaches it.
+type Reaches = for<'a> fn(&'a A11yNode, &A11yNode) -> Result<Touchable<'a>, HostResolveError>;
+
+/// Where a fill taps `named`. What its own window draws over the field only
+/// chooses the part of it to tap: an app may lay a layer over a field and
+/// pass the focus on, and the check of the focus after the tap decides.
+fn fill_reaches<'a>(
+    tree: &'a A11yNode,
+    named: &A11yNode,
+) -> Result<Touchable<'a>, HostResolveError> {
+    let field = field_to_tap(tree, named);
+    let reached = touch_point_inside(tree, named, field);
+    if crate::aim::under_its_own_window(&reached) {
+        return touch_point_through_elements(tree, field);
+    }
+    reached
+}
+
+/// The one field a wrapper holds, else the element itself; and the wrapper
+/// where that field has no part on the screen, as a hidden one does that the
+/// app focuses from the row around it.
+fn field_to_tap<'t>(tree: &A11yNode, named: &'t A11yNode) -> &'t A11yNode {
+    if named.role == Some(Role::TextField) {
+        return named;
+    }
+    sole_text_field(named)
+        .filter(|field| touch_point(tree, field).is_ok())
+        .unwrap_or(named)
 }
 
 /// The one typeable descendant, when there is exactly one.
@@ -166,22 +197,27 @@ pub(super) async fn resolve_aimed(
     look_for: Duration,
 ) -> Result<crate::Aimed, ExpectationFailure> {
     let ((nx, ny, aimed), (), read_by) =
-        resolve_with(driver, selector, include, look_for, |_, _| ()).await?;
+        resolve_with(driver, selector, include, look_for, touch_point, |_, _| ()).await?;
     Ok((nx, ny, aimed, read_by))
 }
 
 fn aimed_with<T>(
     tree: &A11yNode,
     selector: &Selector,
+    reaches: Reaches,
     extras: impl Fn(&A11yNode, &A11yNode) -> T,
 ) -> Result<Option<(crate::settle::Aim, T)>, ExpectationFailure> {
     let Some(node) = resolve_selector(tree, selector) else {
         return Ok(None);
     };
-    Ok(
-        crate::aim::aim_at_node(tree, selector, crate::RunnerFrame::Shown, node)?
-            .map(|aim| (aim, extras(tree, node))),
-    )
+    Ok(crate::aim::aim_where(
+        tree,
+        selector,
+        crate::RunnerFrame::Shown,
+        node,
+        reaches(tree, node),
+    )?
+    .map(|aim| (aim, extras(tree, node))))
 }
 
 async fn resolve_with<T>(
@@ -189,6 +225,7 @@ async fn resolve_with<T>(
     selector: &Selector,
     include: Option<IncludeScope>,
     look_for: Duration,
+    reaches: Reaches,
     extras: impl Fn(&A11yNode, &A11yNode) -> T,
 ) -> Result<(crate::settle::Aim, T, smix_runner_wire::TreeReader), ExpectationFailure> {
     let budget = crate::poll::Budget::new(look_for);
@@ -205,7 +242,20 @@ async fn resolve_with<T>(
                 // its centre can be under the status bar, which takes it.
                 // Read by the same rule as every re-reading below: a target
                 // that shows nowhere is not on screen yet.
-                let Some(first) = aimed_with(&tree, selector, &extras)? else {
+                let first = match aimed_with(&tree, selector, reaches, &extras) {
+                    // a toast or a sheet on its way out is gone in a moment
+                    Err(_)
+                        if !budget.spent_by(look)
+                            && resolve_selector(&tree, selector).is_some_and(|named| {
+                                crate::aim::under_its_own_window(&reaches(&tree, named))
+                            }) =>
+                    {
+                        tokio::time::sleep(budget.pause()).await;
+                        continue;
+                    }
+                    first => first?,
+                };
+                let Some(first) = first else {
                     if budget.spent_by(look) {
                         return Err(crate::element_not_found(&tree, selector));
                     }
@@ -224,13 +274,13 @@ async fn resolve_with<T>(
                     driver.settle(),
                     driver.runner().aim_checks().frame(),
                 );
-                let (aim, (data, source)) = crate::phases::time(
+                let settled = crate::phases::time(
                     "settle",
                     crate::settle::until_settled_with(
                         (first.0, (first.1, perceived.source)),
                         || async {
                             let t = driver.perceive(include).await?;
-                            Ok(match aimed_with(&t.root, selector, &extras)? {
+                            Ok(match aimed_with(&t.root, selector, reaches, &extras)? {
                                 Some((aim, data)) => Ok((aim, (data, t.source))),
                                 None => Err(Box::new(crate::element_not_found(&t.root, selector))),
                             })
@@ -240,7 +290,17 @@ async fn resolve_with<T>(
                         wait,
                     ),
                 )
-                .await?;
+                .await;
+                // covered while it settled: the next first look says by what
+                if settled
+                    .as_ref()
+                    .is_err_and(|e| e.code == FailureCode::NotVisible)
+                    && !budget.spent_by(look)
+                {
+                    tokio::time::sleep(budget.pause()).await;
+                    continue;
+                }
+                let (aim, (data, source)) = settled?;
                 return Ok((aim, data, crate::verdict_reader(source)));
             }
             Err(HostResolveError::NotFound) => {

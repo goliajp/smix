@@ -36,6 +36,8 @@ fn mk(label: &str) -> A11yNode {
         has_focus: false,
         visible: true,
         touch_bounds: None,
+        drawing_order: None,
+        takes_touches: None,
         checked: None,
         hittable: None,
         window: None,

@@ -84,8 +84,20 @@ change. `smix` refuses the tap outright when it can see the two
 disagree, but the general shape of the limit stands: this line is
 evidence about aim.
 
-It does **not** mean the target received the touch. Something drawn
-over your element contains the same point, and the a11y snapshot
+On Android the tree says from 27, before any touch, in what order the views
+of a window are drawn and which of them act on a touch. So `doubleTapOn` and
+`longPressOn` keep to the same rule. The tap a fill makes goes to a part of
+the field that shows, and to its centre when none does: an app may lay a
+layer over its field and pass the focus on, so the focus after the tap
+decides the fill.
+Only a view that says it acts on a touch counts as being over your element.
+One that lets touches through, or whose own code decides, does not.
+A layer that is your element by the rule above for where a touch landed (the
+same id, else the same description, else both unnamed in one place) is not
+over it either.
+
+On iOS it does **not** mean the target received the touch. Something drawn
+over your element contains the same point, and the a11y snapshot there
 carries no z-order, so smix cannot tell which one is on top. This is a
 limit of the platform, not an omission: the snapshot is a dead frame
 with no frontmost or occlusion field on it, and the only z-order-aware

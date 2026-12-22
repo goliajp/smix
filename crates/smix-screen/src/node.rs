@@ -297,6 +297,18 @@ pub struct A11yNode {
     /// does or the reader cannot say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch_bounds: Option<Rect>,
+    /// Its place among its siblings as drawn (Android): of two children of
+    /// one node, the higher is drawn over the lower and is offered a touch
+    /// first. It says nothing beside a node under another parent. Two
+    /// siblings can carry the same place, and then neither is over the
+    /// other. `None` from a reader that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing_order: Option<u32>,
+    /// Whether a touch on it stops there instead of going on to what is
+    /// drawn under it (Android). `None` when the reader cannot say, as for
+    /// a View whose own code decides each touch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_touches: Option<bool>,
     /// Whether the element is currently interactable.
     pub enabled: bool,
     /// Whether the element is currently selected.

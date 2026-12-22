@@ -1,7 +1,7 @@
 //! One reading of where to touch a target.
 
 use smix_error::FailureCode;
-use smix_host_coord_resolver::{Cover, Covering, Touchable, touch_point};
+use smix_host_coord_resolver::{Cover, Covering, HostResolveError, Touchable, touch_point};
 use smix_screen::{A11yNode, WindowKind, screen_facts};
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
@@ -70,11 +70,31 @@ pub(crate) fn aim_at_node(
     frame: RunnerFrame,
     node: &A11yNode,
 ) -> Result<Option<settle::Aim>, ExpectationFailure> {
-    match touch_point(tree, node) {
+    aim_where(tree, selector, frame, node, touch_point(tree, node))
+}
+
+/// Aimed at `node`, with the touch where `reached` says one reaches it.
+pub(crate) fn aim_where(
+    tree: &A11yNode,
+    selector: &Selector,
+    frame: RunnerFrame,
+    node: &A11yNode,
+    reached: Result<Touchable<'_>, HostResolveError>,
+) -> Result<Option<settle::Aim>, ExpectationFailure> {
+    match reached {
         Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, hit_element(node, frame)))),
         Ok(Touchable::Covered(covers)) => Err(covered(tree, selector, &covers)),
         Err(_) => Ok(None),
     }
+}
+
+/// Whether an element of the target's own window is among what covers it.
+pub(crate) fn under_its_own_window(reached: &Result<Touchable<'_>, HostResolveError>) -> bool {
+    matches!(
+        reached,
+        Ok(Touchable::Covered(covers))
+            if covers.iter().any(|c| matches!(c.what, Covering::Element(_)))
+    )
 }
 
 /// One settle reading of `tree`: where the target is, or the failure for
@@ -103,8 +123,8 @@ fn covered(tree: &A11yNode, selector: &Selector, covers: &[Cover<'_>]) -> Expect
             ),
             selector: Some(selector.clone()),
             hint: Some(
-                "scroll it clear of what covers it, or close that first (`hideKeyboard` for the \
-                 keyboard)"
+                "scroll it clear of what covers it, or close or wait out that first \
+                 (`hideKeyboard` for the keyboard)"
                     .into(),
             ),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
@@ -117,6 +137,7 @@ fn describe_cover(c: &Cover<'_>) -> String {
     let what = match &c.what {
         Covering::Keyboard => "the keyboard".to_owned(),
         Covering::StatusBar => "the status bar".to_owned(),
+        Covering::Element(n) => crate::landing::describe_hit(&hit_element(n, RunnerFrame::Shown)),
         Covering::Window(w) => {
             let kind = match w.kind {
                 WindowKind::Application => "app",

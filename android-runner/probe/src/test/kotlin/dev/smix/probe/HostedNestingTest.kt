@@ -1,5 +1,6 @@
 package dev.smix.probe
 
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -62,5 +63,61 @@ class HostedNestingTest {
         val wide = node(null, Bounds(0, 0, 1080, 2340), resourceId = "overlay")
         val nested = HostedNesting.nest(node("root", screen, listOf(header, card)), listOf(wide))
         assertEquals(listOf("overlay", "header", "feed-camera-cam-hallway"), tags(nested))
+    }
+
+    /** The order each named node says in [json], null for one that says none. */
+    private fun orders(json: String): Map<String, Int?> {
+        val said = mutableMapOf<String, Int?>()
+        fun walk(nodes: JSONArray) {
+            for (i in 0 until nodes.length()) {
+                val n = nodes.getJSONObject(i)
+                val name = n.optString("testTag").ifEmpty { n.optString("resourceId") }
+                said[name] = if (n.has("drawingOrder")) n.getInt("drawingOrder") else null
+                walk(n.getJSONArray("children"))
+            }
+        }
+        walk(JSONArray(json))
+        return said
+    }
+
+    @Test
+    fun a_node_says_its_place_only_where_what_is_drawn_is_known() {
+        val chrome = node(null, buttonBox, resourceId = "chrome")
+        val video = player.copy(children = listOf(node(null, cardBox, resourceId = "surface"), chrome))
+        val footer = node("footer", Bounds(0, 2200, 1080, 2340))
+        val nested = HostedNesting.nest(node("root", screen, listOf(header, card, footer)), listOf(video))
+        val expected = mapOf(
+            // a window's root has no siblings
+            "root" to null,
+            "header" to 1,
+            // the hosted View's holder is a guess, so its own place is not said
+            "feed-camera-cam-hallway" to null,
+            "view_player_status" to null,
+            // the Views inside it are drawn in their order
+            "surface" to 1,
+            "chrome" to 2,
+            "walkthrough-advance" to 2,
+            "footer" to 3,
+        )
+        assertEquals(expected, orders(listOf(nested).toWireJson()))
+    }
+
+    /** Which of the two is on top is not known, whichever was added first. */
+    @Test
+    fun two_hosted_views_that_overlap_say_no_place() {
+        val map = node(null, Bounds(0, 200, 1080, 1200), resourceId = "map")
+        val badge = node(null, Bounds(100, 300, 300, 400), resourceId = "badge")
+        for (added in listOf(listOf(map, badge), listOf(badge, map))) {
+            val said = orders(listOf(HostedNesting.nest(node("root", screen, listOf(header)), added)).toWireJson())
+            assertEquals(setOf("root", "header", "map", "badge"), said.keys)
+            assertEquals(listOf(null, null), listOf(said["map"], said["badge"]))
+        }
+    }
+
+    @Test
+    fun a_node_known_only_to_accessibility_says_no_place() {
+        val bar = node(null, buttonBox, resourceId = "bar").copy(virtual = true)
+        val root = node("root", screen, listOf(bar, header))
+        assertEquals(mapOf("root" to null, "bar" to null, "header" to 2), orders(listOf(root).toWireJson()))
     }
 }

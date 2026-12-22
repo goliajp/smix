@@ -150,6 +150,14 @@ struct ProbeNodeWire {
     /// it when asked, the probe itself never does.
     #[serde(default, rename = "touchBounds")]
     touch_bounds: Option<[f64; 4]>,
+    /// Whether a touch at the node stops there: `takes`, `through`, or
+    /// `maybe` for a View whose own code decides. Absent from an older probe.
+    #[serde(default)]
+    touch: Option<String>,
+    /// The node's place among its siblings as drawn, from 1. Absent where
+    /// the probe does not know it, and from a probe older than the field.
+    #[serde(default, rename = "drawingOrder")]
+    drawing_order: Option<u32>,
     #[serde(default)]
     focused: bool,
     #[serde(default = "yes")]
@@ -219,6 +227,11 @@ impl ProbeNodeWire {
         n.visible_bounds = self.visible_bounds.map(rect);
         n.touch_bounds = self.touch_bounds.map(rect);
         n.window_frame = self.window_frame.map(rect);
+        n.takes_touches = match self.touch.as_deref() {
+            Some("takes") => Some(true),
+            Some("through") => Some(false),
+            _ => None,
+        };
         // A masked field shows one bullet per character as its editable
         // text, while `inputText` carries what was typed. Said by its
         // role, so everything that writes a node out can leave it out.
@@ -230,6 +243,7 @@ impl ProbeNodeWire {
         {
             n.role = Some(Role::SecureTextField);
         }
+        n.drawing_order = self.drawing_order;
         n.children = self.children.iter().map(ProbeNodeWire::to_a11y).collect();
         n
     }

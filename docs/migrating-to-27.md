@@ -1447,6 +1447,26 @@ under the keys. Put the keyboard away first (`hideKeyboard`, `smix
 hide-keyboard`). A key or a suggestion is touched as before, and so is a
 point (`tap point:…`, the SDK's `tap_at_coord`), wherever it falls.
 
+### An Android press under a view drawn later touches nothing
+
+In 26 the Android runner refused a tap at an element that a view of the
+same window lies wholly over, while a double tap and a long press went in
+and landed on that view. In 27 the tree carries each node's `drawingOrder`
+and `takesTouches`, and both follow the tap: the touch goes to a part of the element that shows; when
+there is none, smix aims again until the look runs out and then fails with
+`NOT_VISIBLE` (exit 1), naming the view, with nothing touched. Only a view
+that says it acts on a touch counts; one that lets touches through does
+not, and neither does a layer that is the element itself by the rule that
+judges where a press landed (the same id, else the same label, else both
+unnamed in one place). With a runner older than 27, or an app whose probe
+is, only the tap is refused, as before. Take away what covers the element
+first, or press the view on top of it if that is what you meant.
+
+The tap a fill makes is not refused. It goes to a part of the field that
+shows, and to the field's centre, as in 26, when none does; whether the
+field then has the focus decides the fill, as before. An app may lay a
+layer over its field and pass the focus on.
+
 ### A tap by identifier waits for its element to become hittable
 
 On iOS a tap by identifier is a flow's `tapOn` with `dispatch: xcui`, the
@@ -2437,6 +2457,12 @@ Every failure now carries `cause`, the word for whose failure it is, and
 `code.usual_cause()` is the cause a code usually has. A reader that
 deserializes failure JSON into `ExpectationFailure` needs the `cause` key
 to be there; JSON written by smix 26 does not have it.
+
+`A11yNode` has two more fields: `drawing_order: Option<u32>` and
+`takes_touches: Option<bool>`, `None` from a reader that does not say.
+Code that writes the struct out in full adds both. A `match` on
+`smix_host_coord_resolver::Covering` needs an arm for `Element(node)`, an
+element of the same window drawn over the target.
 
 ## Rust authoring errors
 

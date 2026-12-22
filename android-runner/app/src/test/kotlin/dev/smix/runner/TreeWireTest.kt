@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class TreeWireTest {
 
@@ -108,6 +109,33 @@ class TreeWireTest {
         assertTrue(obj.getBoolean("hasFocus"))
         assertTrue(obj.getBoolean("visible"))
         assertEquals(0, obj.getJSONArray("children").length())
+    }
+
+    private fun sibling(drawingOrder: Int, takesTouches: Boolean) = TreeWire.nodeJson(
+        rawType = "android.view.View", identifier = null, label = null, text = null, placeholder = null,
+        x = 0, y = 0, w = 10, h = 10, hasFocus = false, children = JSONArray(),
+        drawingOrder = drawingOrder, takesTouches = takesTouches,
+    )
+
+    // the host reads which of two siblings a touch is offered to first, and
+    // whether that one stops it
+    @Test
+    fun nodeJsonCarriesTheDrawingOrderAndWhoTakesTouches() {
+        val over = sibling(drawingOrder = 3, takesTouches = true)
+        assertEquals(3, over.getInt("drawingOrder"))
+        assertTrue(over.getBoolean("takesTouches"))
+        // no place and no known touch are left out, never sent as 0 or false
+        val unplaced = sibling(drawingOrder = 0, takesTouches = false)
+        assertFalse(unplaced.has("drawingOrder"))
+        assertFalse(unplaced.has("takesTouches"))
+    }
+
+    // the walk itself needs a device, so that it hands both on is read here
+    @Test
+    fun theWalkHandsOnWhatEachNodeSays() {
+        val walk = File("src/androidTest/kotlin/dev/smix/runner/TreeBuilder.kt").readText()
+        assertTrue(walk.contains("drawingOrder = node.drawingOrder,"))
+        assertTrue(walk.contains("takesTouches = HitReader.actsOnATouch(node),"))
     }
 
     @Test

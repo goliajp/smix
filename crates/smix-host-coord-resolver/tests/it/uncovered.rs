@@ -11,6 +11,8 @@ pub(super) fn node(raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode
     A11yNode {
         visible_bounds: None,
         touch_bounds: None,
+        drawing_order: None,
+        takes_touches: None,
         hittable: None,
         window: None,
         unreadable_windows: None,

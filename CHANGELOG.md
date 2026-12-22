@@ -2436,6 +2436,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   can hold such a value: look for `log-hygiene:` in them.
 - **A passing run's `warnings` hold a subflow's.** A `runFlow` of a file kept its
   warnings to itself: they were on stderr and not in `--json`.
+
+- **On Android a double tap and a long press touch nothing when a view drawn
+  later lies wholly over their element.** Only a tap was held back; these two
+  went in and landed on that view. The tree now says
+  in what order the views of a window are drawn (`drawingOrder`) and which
+  act on a touch (`takesTouches`), and the host reads both before it sends
+  anything: it touches a part of the element that shows, or, when none does
+  by the end of the look, fails with `NOT_VISIBLE` naming the view. A layer
+  that is the element itself by the rule that judges where a press landed is
+  pressed as before. The tap a fill makes goes to a part of the field that
+  shows, and to its centre as before when none does: an app may lay a layer
+  over its field and pass the focus on, and the check of the focus decides.
+  A tree from a runner older than 27, or from an app's
+  probe older than 27, is read as before. Rust:
+  `A11yNode::drawing_order`, `A11yNode::takes_touches`,
+  `smix_host_coord_resolver::Covering::Element`, `same_element`,
+  `touch_point_inside`, `touch_point_through_elements`.
+
 - **The plugin's guard against raw `adb` names commands that run.** It
   offered `smix fill --device …` and `smix find --device …` without the
   selector both need.

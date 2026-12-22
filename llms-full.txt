@@ -2471,8 +2471,20 @@ change. `smix` refuses the tap outright when it can see the two
 disagree, but the general shape of the limit stands: this line is
 evidence about aim.
 
-It does **not** mean the target received the touch. Something drawn
-over your element contains the same point, and the a11y snapshot
+On Android the tree says from 27, before any touch, in what order the views
+of a window are drawn and which of them act on a touch. So `doubleTapOn` and
+`longPressOn` keep to the same rule. The tap a fill makes goes to a part of
+the field that shows, and to its centre when none does: an app may lay a
+layer over its field and pass the focus on, so the focus after the tap
+decides the fill.
+Only a view that says it acts on a touch counts as being over your element.
+One that lets touches through, or whose own code decides, does not.
+A layer that is your element by the rule above for where a touch landed (the
+same id, else the same description, else both unnamed in one place) is not
+over it either.
+
+On iOS it does **not** mean the target received the touch. Something drawn
+over your element contains the same point, and the a11y snapshot there
 carries no z-order, so smix cannot tell which one is on top. This is a
 limit of the platform, not an omission: the snapshot is a dead frame
 with no frontmost or occlusion field on it, and the only z-order-aware
@@ -10219,6 +10231,11 @@ Node fields of note:
 - `window` (Android, on each child of the root) — whose window the subtree is: `{ kind, package?, focused, layer, touchable, touchableRects }`, `kind` one of `application` / `inputMethod` / `system` / `other`. `layer` is the window's place in the stack, higher drawn over lower; the children are not listed in screen order. `touchable` (`{x, y, w, h}`, screen pixels) is where the window takes touches, which is not its bounds: the keyboard's window spans the screen below the status bar and takes touches only on the keys. `touchable` is the one rectangle around that area; `touchableRects` lists each rectangle of it, because the area can be in pieces — the keyboard in handwriting mode takes touches on a toolbar beside the field and on a strip at the bottom, and a touch between them goes to the app. A host reads `touchableRects` when it is there and `touchable` from a runner that sends only that. A host aims a touch at the part of an element that no higher window takes touches over — an app drawn edge to edge has content under the status bar, and a touch there goes to the bar.
 
 - `windowFrame` (Android, 27+, on each root of the semantics probe's tree) — the frame of the window the root is drawn in, in the units of `bounds`: where the window's root View is drawn, at its size. While the keyboard pans the window up, the frame moves up with it as the nodes' `bounds` do, so a node keeps its place relative to the frame; without a pan it is the window's own frame. A root can be one Compose view among several in a window, one row of a list or a view below an app bar; every root of one window carries the same frame. The probe sends it as `[left, top, right, bottom]` beside `modal` on each root of `/probe/tree`, and `smix tree --json` shows it as `{x, y, w, h}`. An older probe sends none, and the host then carries none.
+
+- `drawingOrder` (Android, 27+) — the node's place among the children of its parent as drawn, from 1, the highest on top and offered a touch first. It is `AccessibilityNodeInfo.getDrawingOrder()`, so it counts elevation, which the place in `children` does not. A group that draws its children in an order of its own (`getChildDrawingOrder`) can make it differ from what is on top: Android works the number out from the child's index where that function takes a position, and nothing in the answer says so. It compares children of one parent only. Two siblings can carry the same number, and then neither is over the other. Left out where Android gives none (`0`: a node a View describes only to accessibility, a View not laid out yet). The semantics probe's tree (27+) carries the same field on the nodes below each root, whose `children` are listed bottom first. It is left out there on a View that Compose hosts and on each node the View is listed under, because which node holds it is worked out from rectangles and what Compose draws before or after it is not known; and on a node a View describes only to accessibility.
+- `takesTouches` (Android, 27+) — `true` on a node that says it acts on a touch (clickable, long-clickable or checkable), left out on the rest: a View whose own code keeps a touch cannot be told from one that lets it through. In the semantics probe's tree it is read from each node's `touch`: `takes` is `true`, `through` is `false`, and `maybe` or a probe that sends none leaves it out.
+
+A host reads the two together before it sends a touch. On the way from a window down to the target, each node is compared with its own siblings; whatever takes touches inside a sibling with a higher `drawingOrder` covers the part of the target under it. What the rule for a landed touch calls the target itself covers nothing: the same `identifier`, else the same `label`, else two unnamed nodes in one place; nor does anything inside such a node. The touch goes to a part that shows, and when there is none nothing is sent (`NOT_VISIBLE`). The tap of a fill is sent all the same, to the field's centre, and the check of the focus decides; for a fill named by a wrapper the field is the one inside it, or the wrapper where that field has no part on the screen. A runner older than 27 sends neither field, an app's probe older than 27 sends no `drawingOrder`, and the host then finds no such cover.
 
 Response headers (metadata only — body shape unchanged; all additive):
 

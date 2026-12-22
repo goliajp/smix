@@ -26,6 +26,8 @@ use smix_selector::{Modifiers, Pattern, Selector};
 #     A11yNode {
     visible_bounds: None,
     touch_bounds: None,
+    drawing_order: None,
+    takes_touches: None,
 #         raw_type: "other".into(), element_type_raw: 1, role: None, identifier: None,
 #         label: Some(label.into()), title: None, placeholder_value: None,
 #         value: None, text: None, bounds, enabled: true, selected: false, checked: None,

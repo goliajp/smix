@@ -17,10 +17,13 @@ package dev.smix.probe
  * Beneath its other children because Compose draws what it composes after
  * the `AndroidView` over it, and a node that the View covered would not
  * be seen to put there.
+ *
+ * All of that is read from rectangles. So neither a hosted View nor a node
+ * it was put under says a drawing order ([ProbeNode.placeIsDrawn]).
  */
 internal object HostedNesting {
     fun nest(root: ProbeNode, hosted: List<ProbeNode>): ProbeNode =
-        hosted.fold(root) { tree, view -> insert(tree, view) }
+        hosted.fold(root) { tree, view -> insert(tree, view.copy(placeIsDrawn = false)) }
 
     private fun insert(node: ProbeNode, view: ProbeNode): ProbeNode {
         val holder = node.children.withIndex()
@@ -28,7 +31,7 @@ internal object HostedNesting {
             .minByOrNull { area(it.value.bounds) }
             ?: return node.copy(children = listOf(view) + node.children)
         val children = node.children.toMutableList()
-        children[holder.index] = insert(holder.value, view)
+        children[holder.index] = insert(holder.value, view).copy(placeIsDrawn = false)
         return node.copy(children = children)
     }
 

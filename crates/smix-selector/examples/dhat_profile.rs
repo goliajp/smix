@@ -18,6 +18,8 @@ fn synth_node(label: &str) -> A11yNode {
     A11yNode {
         visible_bounds: None,
         touch_bounds: None,
+        drawing_order: None,
+        takes_touches: None,
         hittable: None,
         window: None,
         unreadable_windows: None,

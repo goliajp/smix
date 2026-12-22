@@ -126,6 +126,8 @@ object TreeWire {
         children: JSONArray,
         touch: IntArray? = null,
         checked: Boolean? = null,
+        drawingOrder: Int = 0,
+        takesTouches: Boolean = false,
     ): JSONObject {
         val obj = JSONObject()
         obj.put("rawType", rawType)
@@ -149,6 +151,10 @@ object TreeWire {
                 JSONObject().put("x", it[0]).put("y", it[1]).put("w", it[2] - it[0]).put("h", it[3] - it[1]),
             )
         }
+        // Android numbers siblings from 1 up; 0 is a node nobody placed, as
+        // one a view describes only to accessibility
+        if (drawingOrder > 0) obj.put("drawingOrder", drawingOrder)
+        if (takesTouches) obj.put("takesTouches", true)
         obj.put("enabled", enabled)
         obj.put("selected", selected)
         checked?.let { obj.put("checked", it) }

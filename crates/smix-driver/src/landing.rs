@@ -11,13 +11,6 @@ mod said;
 
 pub(crate) use said::{describe_hit, identifiers_quoted, warn_of_a_miss};
 
-/// Tolerance, in points, for comparing frames.
-///
-/// A frame makes a round trip — the host normalises the centre against
-/// the app frame, the runner multiplies it back — so exact equality
-/// would fail on arithmetic rather than on aim.
-const FRAME_TOLERANCE_PT: f64 = 1.0;
-
 mod several;
 
 /// What a chain of hit elements leaves out.
@@ -251,8 +244,8 @@ impl ActOutcome {
 ///
 /// # WHAT THIS CANNOT SEE
 ///
-/// **Occlusion.** A scrim covering the aimed element contains the
-/// point too, so this passes. The snapshot the runner walks carries no
+/// **Occlusion, on iOS.** A scrim covering the aimed element contains the
+/// point too, so this passes. The snapshot the iOS runner walks carries no
 /// z-order (`TreeRoute.swift`: snapshots are dead frames), and
 /// `isHittable` — Apple's own answer — has been rejected here twice
 /// on purpose: it reports false for an element that is reachable in
@@ -263,6 +256,8 @@ impl ActOutcome {
 /// So this closes the stale-frame half of "the tap reported success and
 /// nothing happened". Of the covered half, the keyboard's whole extent is
 /// refused when the tap is aimed; any other cover is still unseen here.
+/// Android's tree says what is drawn over what, and a cover that takes
+/// touches is refused when the touch is aimed.
 /// The chain travels in the outcome, so a caller can see a scrim.
 pub fn tap_landed_within(
     aimed: &HitElement,
@@ -302,28 +297,13 @@ pub fn tap_landed_within(
 }
 
 /// Are these two descriptions the same element?
-///
-/// By the strongest field both carry: identifier, then label, then
-/// geometry.
 fn same_element(a: &HitElement, b: &HitElement) -> bool {
-    if !a.identifier.is_empty() && !b.identifier.is_empty() {
-        return a.identifier == b.identifier;
+    fn known_by(e: &HitElement) -> smix_host_coord_resolver::KnownBy<'_> {
+        smix_host_coord_resolver::KnownBy {
+            identifier: &e.identifier,
+            label: &e.label,
+            frame: e.frame,
+        }
     }
-    if !a.label.is_empty() && !b.label.is_empty() {
-        return a.label == b.label;
-    }
-    if a.identifier.is_empty()
-        && a.label.is_empty()
-        && b.identifier.is_empty()
-        && b.label.is_empty()
-    {
-        let close = |x: f64, y: f64| (x - y).abs() <= FRAME_TOLERANCE_PT;
-        return close(a.frame.0, b.frame.0)
-            && close(a.frame.1, b.frame.1)
-            && close(a.frame.2, b.frame.2)
-            && close(a.frame.3, b.frame.3);
-    }
-    // One is named and the other is not: they are describable in
-    // different vocabularies, which is not evidence of sameness.
-    false
+    smix_host_coord_resolver::same_element(known_by(a), known_by(b))
 }

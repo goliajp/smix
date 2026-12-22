@@ -82,6 +82,11 @@ data class ProbeNode(
     /// an app bar; every root of one window carries the same frame. Null on
     /// every other node.
     val window: Bounds? = null,
+    /// Whether the node's place in its parent's list is where it is drawn.
+    /// False for a hosted View and for each node it was put under:
+    /// which one holds it is read from rectangles, so what Compose draws
+    /// before or after it is not known (see [HostedNesting]).
+    val placeIsDrawn: Boolean = true,
 )
 
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -94,9 +99,15 @@ data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
  * test above is what holds it.
  */
 fun List<ProbeNode>.toWireJson(): String =
-    joinToString(prefix = "[", separator = ",", postfix = "]") { it.toJson() }
+    joinToString(prefix = "[", separator = ",", postfix = "]") { it.toJson(null) }
 
-private fun ProbeNode.toJson(): String = buildString {
+/** Children bottom first, each with its place, from 1, where that is known. */
+private fun childrenJson(children: List<ProbeNode>): String =
+    children.withIndex().joinToString(prefix = "[", separator = ",", postfix = "]") { (i, child) ->
+        child.toJson((i + 1).takeIf { child.placeIsDrawn && !child.virtual })
+    }
+
+private fun ProbeNode.toJson(drawingOrder: Int?): String = buildString {
     append("{\"id\":").append(id)
     appendField("testTag", testTag)
     appendField("resourceId", resourceId)
@@ -120,7 +131,7 @@ private fun ProbeNode.toJson(): String = buildString {
     append(",\"visible\":").append(visible)
     append(",\"actions\":")
         .append(actions.joinToString(prefix = "[", separator = ",", postfix = "]") { it.quoted() })
-    append(",\"children\":").append(children.toWireJson())
+    append(",\"children\":").append(childrenJson(children))
     if (modal != null) append(",\"modal\":").append(modal)
     if (window != null) {
         append(",\"windowFrame\":[")
@@ -128,6 +139,7 @@ private fun ProbeNode.toJson(): String = buildString {
             .append(window.right).append(',').append(window.bottom).append(']')
     }
     appendField("touch", touch)
+    if (drawingOrder != null) append(",\"drawingOrder\":").append(drawingOrder)
     if (virtual) append(",\"virtual\":true")
     append('}')
 }
