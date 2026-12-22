@@ -106,7 +106,7 @@ fn commands(text: &str) -> Vec<(&str, &str)> {
 /// Whether the command is one to type on an iOS device and names no app.
 /// A command with no argument is a name, except after a word that says to
 /// type it, where it is the whole of what to type; `…` stands for the rest of a command the
-/// reader has just typed.
+/// reader has just typed, and `[OPTIONS]` for all it takes, in a synopsis.
 fn lacks_its_app((before, command): (&str, &str)) -> bool {
     let typed = ["--device", "--force", "--team"]
         .iter()
@@ -116,7 +116,7 @@ fn lacks_its_app((before, command): (&str, &str)) -> bool {
                 .iter()
                 .any(|says| before.trim_end().ends_with(says)));
     typed
-        && !["--app", "--platform android", "…"]
+        && !["--app", "--platform android", "…", "[OPTIONS]"]
             .iter()
             .any(|said| command.contains(said))
 }

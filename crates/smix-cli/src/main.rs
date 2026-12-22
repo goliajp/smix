@@ -107,6 +107,8 @@ mod migrate_cmd;
 mod parallel;
 mod readiness;
 mod record_cmd;
+#[cfg(test)]
+mod reference;
 mod register_emulator;
 mod registry_migrate;
 mod registry_said;

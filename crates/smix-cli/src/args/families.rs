@@ -36,7 +36,7 @@ impl Family {
         Self::Check,
     ];
 
-    fn heading(self) -> &'static str {
+    pub(crate) fn heading(self) -> &'static str {
         match self {
             Family::Machine => "This machine",
             Family::Device => "Devices and who holds them",

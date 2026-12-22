@@ -9,6 +9,13 @@ mod selector_flags;
 /// Flags of `smix fill` whose value is not what is typed.
 const SAFE_VALUES: &[&str] = &["--device", "--runner-port", "--platform"];
 
+/// The command line of `smix` with its help completed.
+pub(crate) fn command_line() -> clap::Command {
+    let cli = crate::outcome::with_json_everywhere(Cli::command());
+    let cli = crate::outcome::with_read_backs_said(cli);
+    crate::args::with_the_tables_said(cli)
+}
+
 /// Parse the command line, or print the refusal and exit. A 26 spelling
 /// is answered with its one sentence and nothing else. A mistaken
 /// `smix fill` (a forgotten `--text`) made clap print the text it took
@@ -31,9 +38,7 @@ pub(crate) fn parse_or_exit() -> Cli {
         crate::outcome::version::print();
         std::process::exit(0);
     }
-    let cli = crate::outcome::with_json_everywhere(Cli::command());
-    let cli = crate::outcome::with_read_backs_said(cli);
-    let parsed = crate::args::with_the_tables_said(cli)
+    let parsed = command_line()
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {
             crate::outcome::adopt(&matches);

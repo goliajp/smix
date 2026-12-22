@@ -15,6 +15,7 @@
 //! "unexpected argument" — a flags-only check waves it through, which
 //! is why this also counts positionals.
 
+use super::one_name_per_meaning::{has_long, leaves, subcommands};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -69,14 +70,44 @@ fn read_help(path: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-pub(super) fn help_declares_flag(help: &str, flag: &str) -> bool {
-    help.lines().any(|l| {
-        let l = l.trim_start();
-        l.starts_with(&format!("--{flag}"))
-            || l.contains(&format!(", --{flag} "))
-            || l.contains(&format!(", --{flag}<"))
-            || l.trim_end() == format!("--{flag}")
-    })
+/// The words of a command line as a shell splits it: a quoted stretch is
+/// part of one word.
+fn words(line: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    for c in line.chars() {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(q), c) if q == c => quote = None,
+            (None, c) if c.is_whitespace() => {
+                if !word.is_empty() {
+                    found.push(std::mem::take(&mut word));
+                }
+            }
+            (_, c) => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        found.push(word);
+    }
+    found
+}
+
+/// The lines of `doc` inside its code blocks: a sentence of the text may
+/// begin a line with `smix` too.
+fn in_code_blocks(doc: &str) -> String {
+    let mut inside = false;
+    let mut kept = String::new();
+    for line in doc.lines() {
+        if line.trim_start().starts_with("```") {
+            inside = !inside;
+        } else if inside {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
 }
 
 /// `smix runner up --supervise` → (["runner","up"], "supervise").
@@ -115,7 +146,9 @@ pub(super) fn commands_in(doc: &str) -> Vec<(Vec<String>, Vec<String>, Vec<Strin
         let mut flags: Vec<String> = Vec::new();
         let mut extras: Vec<String> = Vec::new();
         let mut prev_was_flag = false;
-        for tok in rest.split_whitespace() {
+        for tok in &words(rest) {
+            // `[--json]` in a synopsis is the flag, given or not
+            let tok = tok.trim_start_matches('[').trim_end_matches(']');
             if let Some(f) = tok.strip_prefix("--") {
                 // `--flag=value` and trailing punctuation from prose.
                 let f = f.split('=').next().unwrap_or(f);
@@ -123,6 +156,9 @@ pub(super) fn commands_in(doc: &str) -> Vec<(Vec<String>, Vec<String>, Vec<Strin
                 if !f.is_empty() {
                     flags.push(f.to_string());
                 }
+                prev_was_flag = true;
+                continue;
+            } else if tok.len() == 2 && tok.starts_with('-') {
                 prev_was_flag = true;
                 continue;
             } else if flags.is_empty()
@@ -138,30 +174,50 @@ pub(super) fn commands_in(doc: &str) -> Vec<(Vec<String>, Vec<String>, Vec<Strin
             }
             prev_was_flag = false;
         }
-        if !path.is_empty() && (!flags.is_empty() || !extras.is_empty()) {
+        if !path.is_empty() {
             out.push((path, flags, extras));
         }
     }
     out
 }
 
-/// How many positional arguments does this subcommand take?
-fn positional_arity(help: &str) -> usize {
+/// The command the words after `smix` name, and the words left over: a word
+/// is a command only where the help above it lists it.
+fn command_of(words: &[String]) -> (Vec<&str>, &[String]) {
+    let mut path: Vec<&str> = Vec::new();
+    for word in words {
+        let help = help_for(&path).expect("a listed command has a help");
+        if !subcommands(&help).iter().any(|name| name == word) {
+            break;
+        }
+        path.push(word);
+    }
+    let left = &words[path.len()..];
+    (path, left)
+}
+
+/// How many positional arguments does this subcommand take? `None` when
+/// the last one repeats.
+fn positional_arity(help: &str) -> Option<usize> {
     // clap prints `Usage: smix runner down [OPTIONS]` — positionals show
     // as `<NAME>` or `[NAME]` in that line.
-    help.lines()
+    let usage = help
+        .lines()
         .find(|l| l.trim_start().starts_with("Usage:"))
-        .map(|usage| {
-            usage
-                .split_whitespace()
-                .filter(|t| {
-                    (t.starts_with('<') || t.starts_with('['))
-                        && !t.contains("OPTIONS")
-                        && !t.contains("COMMAND")
-                })
-                .count()
-        })
-        .unwrap_or(0)
+        .expect("a help has a usage line");
+    if usage.contains("...") {
+        return None;
+    }
+    let mut after_a_flag = false;
+    let mut found = 0;
+    for word in usage.split_whitespace() {
+        let value = word.starts_with('<') || word.starts_with('[');
+        if value && !after_a_flag && !word.contains("OPTIONS") && !word.contains("COMMAND") {
+            found += 1;
+        }
+        after_a_flag = word.starts_with("--");
+    }
+    Some(found)
 }
 
 #[test]
@@ -170,29 +226,30 @@ fn every_command_the_guides_print_matches_the_cli_surface() {
     let mut bogus: Vec<String> = Vec::new();
 
     for (name, doc) in GUIDES {
-        for (path, flags, extras) in commands_in(doc) {
-            let refs: Vec<&str> = path.iter().map(String::as_str).collect();
-            // A path the binary does not know is prose that happened to
-            // parse like a command, or a placeholder; skip rather than
-            // guess.
-            let Some(help) = help_for(&refs) else {
+        for (path, flags, extras) in commands_in(&in_code_blocks(doc)) {
+            let (command, words) = command_of(&path);
+            if command.is_empty() {
+                bogus.push(format!("{name}: `smix {}` is no command", path.join(" ")));
                 continue;
-            };
+            }
+            let typed = command.join(" ");
+            let help = help_for(&command).expect("a listed command has a help");
+            if !subcommands(&help).is_empty() {
+                bogus.push(format!(
+                    "{name}: `smix {typed}` runs nothing without one of its commands, and is given {words:?} {flags:?}"
+                ));
+                continue;
+            }
             for flag in &flags {
-                if help_declares_flag(&help, flag) {
-                    checked += 1;
-                } else {
-                    bogus.push(format!("{name}: `smix {} --{flag}`", refs.join(" ")));
+                checked += 1;
+                if !has_long(&help, flag) {
+                    bogus.push(format!("{name}: `smix {typed} --{flag}`"));
                 }
             }
-            // Positional arity: the doc line's leftover tokens after the
-            // subcommand path, minus flag values, must fit.
-            let arity = positional_arity(&help);
-            if arity == 0 && !extras.is_empty() {
+            let given = words.len() + extras.len();
+            if positional_arity(&help).is_some_and(|takes| given > takes) {
                 bogus.push(format!(
-                    "{name}: `smix {} {}` — that subcommand takes no positional argument",
-                    refs.join(" "),
-                    extras.join(" ")
+                    "{name}: `smix {typed}` is given {words:?} {extras:?}, more positional arguments than it takes"
                 ));
             }
         }
@@ -336,63 +393,18 @@ fn every_repo_path_the_guides_name_exists() {
     );
 }
 
-/// Every command the binary offers must appear in the CLI reference.
-///
-/// The existing checks run docs → CLI: they catch a guide naming a flag
-/// the parser lacks. Nothing ran CLI → docs, so a command could ship
-/// with no page at all and every gate stayed green. Four had:
-/// `annotate`, `authoring`, `capsule` and `migrate` — and `migrate` is
-/// the supported path off maestro yaml, which made it the worst one to
-/// leave undocumented. A fifth appeared the moment I added
-/// `diagnostic store` and did not write it down.
-///
-/// A command a user cannot find is a command that does not exist to
-/// them.
+/// Every command the binary offers has its section in the command
+/// reference, and the page has no section for a command that is gone.
 #[test]
 fn every_command_the_cli_offers_is_in_the_reference() {
-    const CLI_GUIDE: &str = include_str!("../../../../docs/ai-guide/05-cli.md");
-
-    let out = super::the_smix_binary::smix()
-        .arg("--help")
-        .output()
-        .expect("smix --help runs");
-    let help = String::from_utf8_lossy(&out.stdout);
-
-    let mut in_commands = false;
-    let mut commands: Vec<String> = Vec::new();
-    for line in help.lines() {
-        if line.starts_with("Commands:") {
-            in_commands = true;
-            continue;
-        }
-        if in_commands {
-            if line.trim().is_empty() || line.starts_with(|c: char| !c.is_whitespace()) {
-                break;
-            }
-            if let Some(name) = line.split_whitespace().next()
-                && name.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-            {
-                commands.push(name.to_string());
-            }
-        }
-    }
-
-    assert!(
-        commands.len() >= 10,
-        "found only {commands:?} in --help — the parse stopped matching and \
-         this check would pass by knowing nothing"
-    );
-
-    let undocumented: Vec<&String> = commands
-        .iter()
-        // clap's own; there is no page to write for it.
-        .filter(|c| *c != "help")
-        .filter(|c| !CLI_GUIDE.contains(&format!("smix {c}")))
+    const REFERENCE: &str = include_str!("../../../../docs/ai-guide/cli-reference.md");
+    let mut written: Vec<&str> = REFERENCE
+        .lines()
+        .filter_map(|l| l.strip_prefix("### `smix ")?.strip_suffix('`'))
         .collect();
-
-    assert!(
-        undocumented.is_empty(),
-        "the CLI offers commands the reference never mentions: {undocumented:?}\n\
-         A command a user cannot find is one that does not exist to them."
-    );
+    written.sort_unstable();
+    let mut offered: Vec<String> = leaves().iter().map(|(path, _)| path.join(" ")).collect();
+    offered.sort_unstable();
+    assert_eq!(offered.len(), 100);
+    assert_eq!(written, offered);
 }

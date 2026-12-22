@@ -26,7 +26,9 @@ directory](#what-is-not-in-this-directory).
 | [`ai-guide/02-yaml-reference.md`](./ai-guide/02-yaml-reference.md) | Every flow key. |
 | [`ai-guide/03-selectors.md`](./ai-guide/03-selectors.md) | How to name an element, and which naming survives copy edits. |
 | [`ai-guide/04-actions.md`](./ai-guide/04-actions.md) | Every action verb and its semantics. |
-| [`ai-guide/05-cli.md`](./ai-guide/05-cli.md) | Every command and flag. |
+| [`ai-guide/05-cli.md`](./ai-guide/05-cli.md) | What the commands do and print, with examples. |
+| [`ai-guide/cli-reference.md`](./ai-guide/cli-reference.md) | Every command and argument. |
+| [`ai-guide/capability-matrix.md`](./ai-guide/capability-matrix.md) | What works on each kind of device, and why not elsewhere. |
 | [`ai-guide/06-fixtures.md`](./ai-guide/06-fixtures.md) | The bundled fixture app to try things against. |
 | [`ai-guide/09-sessions.md`](./ai-guide/09-sessions.md) | Session lifetime and reuse. |
 | [`ai-guide/10-ai-assertions.md`](./ai-guide/10-ai-assertions.md) | Assertions that ask a model. |

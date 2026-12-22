@@ -133,7 +133,9 @@ Full surface: [docs/ai-guide/05-cli.md](docs/ai-guide/05-cli.md#physical-devices
 | YAML reference | [`docs/ai-guide/02-yaml-reference.md`](./docs/ai-guide/02-yaml-reference.md) |
 | Selectors | [`docs/ai-guide/03-selectors.md`](./docs/ai-guide/03-selectors.md) |
 | Actions | [`docs/ai-guide/04-actions.md`](./docs/ai-guide/04-actions.md) |
-| CLI reference | [`docs/ai-guide/05-cli.md`](./docs/ai-guide/05-cli.md) |
+| CLI | [`docs/ai-guide/05-cli.md`](./docs/ai-guide/05-cli.md) |
+| Command reference | [`docs/ai-guide/cli-reference.md`](./docs/ai-guide/cli-reference.md) |
+| Capability matrix | [`docs/ai-guide/capability-matrix.md`](./docs/ai-guide/capability-matrix.md) |
 | Fixtures | [`docs/ai-guide/06-fixtures.md`](./docs/ai-guide/06-fixtures.md) |
 | Errors | [`docs/ai-guide/07-errors.md`](./docs/ai-guide/07-errors.md) |
 | Cookbook | [`docs/ai-guide/08-cookbook.md`](./docs/ai-guide/08-cookbook.md) |

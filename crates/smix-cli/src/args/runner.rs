@@ -159,6 +159,8 @@ pub(crate) enum RunnerAction {
     /// `runner up` spawns this for a physical device; it is documented
     /// because a process that appears in `ps` and in the device ledger
     /// should be findable, not a mystery.
+    ///
+    /// No --json: it stays in the foreground until killed, so it has no result to print.
     Forward {
         /// Device UDID.
         #[arg(long)]
@@ -217,6 +219,8 @@ pub(crate) enum RunnerAction {
     /// `SchemeActionResultOperation started unexpectedly`). Foreground
     /// process; SIGINT or SIGTERM cleanly exits. Session persistence
     /// preserves client session ids across each cycle.
+    ///
+    /// No --json: it stays in the foreground until stopped, so it has no result to print.
     Supervise {
         /// The device whose runner to watch, as its own ledger records it.
         /// The supervisor looks before each probe (every 10 s) and each

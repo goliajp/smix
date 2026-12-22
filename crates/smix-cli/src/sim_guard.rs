@@ -228,6 +228,8 @@ pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliErro
 }
 
 mod by_name;
+#[cfg(test)]
+pub(crate) use by_name::sim_commands_of;
 pub(crate) use by_name::sim_row_named;
 
 #[cfg(test)]

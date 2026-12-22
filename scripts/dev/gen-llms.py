@@ -261,6 +261,8 @@ def gen_llms():
     out.append("- [Selectors](docs/ai-guide/03-selectors.md): the target taxonomy in depth")
     out.append("- [Actions](docs/ai-guide/04-actions.md): tap / fill / scroll / OCR fallback semantics")
     out.append("- [CLI](docs/ai-guide/05-cli.md): `smix run`, `smix runner`, `smix diagnostic`")
+    out.append("- [Command reference](docs/ai-guide/cli-reference.md): every command and argument")
+    out.append("- [Capability matrix](docs/ai-guide/capability-matrix.md): what works on each kind of device")
     out.append("- [Fixtures](docs/ai-guide/06-fixtures.md): the host-app fixture contract")
     out.append("- [Errors](docs/ai-guide/07-errors.md): the AI-readable failure format")
     out.append("- [Cookbook](docs/ai-guide/08-cookbook.md): recipes for common flows")

@@ -47,6 +47,15 @@ pub(crate) fn sim_row_named(name: &str) -> Option<Row> {
         .map(|(_, row)| *row)
 }
 
+/// The commands of `smix sim` that read `row`.
+#[cfg(test)]
+pub(crate) fn sim_commands_of(row: Row) -> Vec<&'static str> {
+    ROWS.iter()
+        .filter(|(_, of)| *of == row)
+        .map(|(command, _)| *command)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::every_verb::tests::{every_sim_action, typed};

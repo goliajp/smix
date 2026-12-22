@@ -23,6 +23,9 @@ against the tree and acts by coordinate (`/tap-at-norm-coord`,
 `/input-text`). The verbs behave the same; the route lists do not match, and
 that is why.
 
+Which kinds of device and which operating systems refuse an action, and in
+which words, is in the [capability matrix](capability-matrix.md).
+
 ## Tap family
 
 | verb | iOS | Android | notes |
@@ -38,7 +41,7 @@ that is why.
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
-| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. iOS refuses it because XCUITest enters text by typing |
+| `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. |
 | `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android selects all the text and deletes it by keys, or for a Compose field, before Android 14, or where that did not empty it, sets it to nothing (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
 | `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
@@ -106,12 +109,12 @@ need `smix sim allow-destructive --device <device>` once; see
 | `scrollUntilVisible` | ✅ | ✅ | One host-side loop on both: swipe, look (tree, then each `ocrText`), stop when the element is wholly on screen and has stopped moving. `visibilityPercentage` / `centerElement` / `timeout` / `label` / `optional` read; `speed` / `waitToSettleTimeoutMs` refused by name |
 | `swipe` (`direction:` or `start:`/`end:` or `from:`/`to:`) | ✅ | ✅ | Absolute + relative coord shapes. maestro's `duration` is refused by name: a swipe is a fixed gesture, the slow held move is `drag` |
 | `pinch` (`over:` or `at:`, `from`/`to` or `fromSpan`/`toSpan`, optional `pan:`) | ✅ | ✅ | smix's own verb (maestro has none). Two fingers in one gesture about an element's centre or a point; the iOS runner synthesises two touch paths in one event record, the Android runner injects two-pointer motion events. A finger that would leave the screen is refused by name, never clipped |
-| `drag` (`from:`, `to:`, optional `hold:` / `duration:` / `release:`) | ✅ | ✅ | smix's own verb (maestro has none). One touch: pressed at `from`, held, moved to `to`, rested, lifted — what a home screen or launcher needs before an item comes loose and before a drop target notices it. Each end is an element's centre or a point. Refused on an Apple TV, which has no touch screen |
-| `hoverOn` / `hover` | ❌ | ✅ | smix's own verb. A mouse pointer comes to rest on the element's centre: mouse events, not a touch, so a desktop window's hover styles answer it (Chromebook, Android's desktop mode). The element is waited for up to 5 s. iOS refuses by name: XCUITest on iOS has no pointer |
-| `hoverAway` | ❌ | ✅ | The pointer leaves the app, so nothing in it stays hovered. Not a move to an empty spot, which is still inside some row or container. iOS refuses by name |
-| `rightClickOn` | ❌ | ✅ | smix's own verb. A secondary-button click on the element's centre, what opens a context menu. iOS refuses by name. The Android 14 desktop emulator image routes it to the view at the wrong height |
-| `mouseWheel` (`on:`, `direction:`, `notches:`, `ctrl:`) | ❌ | ✅ | smix's own verb. The wheel turned over the element, with Ctrl held when asked. iOS refuses by name; the Android 14 desktop image routes it as it does a right click |
-| `mouseDrag` (`from:` and `to:` or `by:`) | ❌ | ✅ | smix's own verb. The primary mouse button pressed on one element and released on another, or a distance away in dp. iOS refuses by name |
+| `drag` (`from:`, `to:`, optional `hold:` / `duration:` / `release:`) | ✅ | ✅ | smix's own verb (maestro has none). One touch: pressed at `from`, held, moved to `to`, rested, lifted — what a home screen or launcher needs before an item comes loose and before a drop target notices it. Each end is an element's centre or a point |
+| `hoverOn` / `hover` | ❌ | ✅ | smix's own verb. A mouse pointer comes to rest on the element's centre: mouse events, not a touch, so a desktop window's hover styles answer it (Chromebook, Android's desktop mode). The element is waited for up to 5 s |
+| `hoverAway` | ❌ | ✅ | The pointer leaves the app, so nothing in it stays hovered. Not a move to an empty spot, which is still inside some row or container |
+| `rightClickOn` | ❌ | ✅ | smix's own verb. A secondary-button click on the element's centre, what opens a context menu. The Android 14 desktop emulator image routes it to the view at the wrong height |
+| `mouseWheel` (`on:`, `direction:`, `notches:`, `ctrl:`) | ❌ | ✅ | smix's own verb. The wheel turned over the element, with Ctrl held when asked. The Android 14 desktop image routes it as it does a right click |
+| `mouseDrag` (`from:` and `to:` or `by:`) | ❌ | ✅ | smix's own verb. The primary mouse button pressed on one element and released on another, or a distance away in dp |
 | `hideKeyboard` | ✅ | ✅ | |
 
 ## Device
@@ -119,15 +122,15 @@ need `smix sim allow-destructive --device <device>` once; see
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `openLink` / `openUrl` | ✅ | ✅ | System URL handler |
-| `sendPush` | ✅ | ⚠️ | smix's own verb (maestro has none). iOS: `simctl push` on a simulator; a physical device, iPhone or Android, refuses by name. An Android emulator has no local push service: smix sends the app the broadcast `dev.smix.PUSH` and a receiver in the app's debug build posts the notification — without one the step says so. See "Notifications" in the YAML reference |
+| `sendPush` | ✅ | ⚠️ | smix's own verb (maestro has none). iOS: `simctl push` on a simulator. An Android emulator has no local push service: smix sends the app the broadcast `dev.smix.PUSH` and a receiver in the app's debug build posts the notification — without one the step says so. See "Notifications" in the YAML reference |
 | `setLocation` | ✅ | ✅ | Android sends `geo fix` on the emulator console. The fix persists and replays when an app starts listening, so setting it early is not a race. On a registered physical iPhone it needs Xcode 27, and the location stays until `xcrun devicectl device simulate location clear --device <UDID>` |
 | `travel` | ✅ | ⚠️ | iOS hands the route to CoreSimulator. Android has no route primitive — the emulator console takes one position at a time — so smix walks it from the host, one `geo fix` a second. Both return immediately and travel in the background. A registered physical iPhone takes the route through `devicectl` (Xcode 27), with the same caveat as `setLocation` |
 | `setPermissions` | ✅ | ✅ | `pm grant` / `pm revoke` per permission on Android; `simctl privacy` on iOS |
-| `setOrientation` | ✅ | ⚠️ | An app that has locked its orientation stays where it is; neither platform reports that as a failure. An iPhone or iPad reads the device's orientation back for up to 3 s and fails naming the orientation it reported when that is not the one asked for; it is the device's orientation, not the app's layout. Android reads the display's rotation back before answering, so a rotation that does not arrive is a failure rather than a silent no-op. A foldable iOS simulator ignores the system call, so it is turned the way Device Hub turns it and read back; a facing its posture cannot reach is refused. A physical device is refused by name before anything is sent |
-| `setWindowSize` | ❌ | ✅ | smix's own verb. An app's desktop window (Chromebook, Android's desktop mode) resized to a width and height in dp, caption bar included, then read back; another size read back fails naming it. A fullscreen app, a size below the system's smallest window or larger than the display are refused by name, and so is iOS |
+| `setOrientation` | ✅ | ⚠️ | An app that has locked its orientation stays where it is; neither platform reports that as a failure. An iPhone or iPad reads the device's orientation back for up to 3 s and fails naming the orientation it reported when that is not the one asked for; it is the device's orientation, not the app's layout. Android reads the display's rotation back before answering, so a rotation that does not arrive is a failure rather than a silent no-op. A foldable iOS simulator ignores the system call, so it is turned the way Device Hub turns it and read back; a facing its posture cannot reach is refused |
+| `setWindowSize` | ❌ | ✅ | smix's own verb. An app's desktop window (Chromebook, Android's desktop mode) resized to a width and height in dp, caption bar included, then read back; another size read back fails naming it. A fullscreen app, a size below the system's smallest window or larger than the display are refused by name |
 | `setEnvironment` | ✅ | ✅ | smix's own. `appearance`, `textSize`, `locale`, `timeZone`, `network`, each device setting read back after it is set (the step's `readBack` says `verified` for each; a launch argument on iOS is `verified: false`) and put back when the run ends; a killed run's values are kept in the device's ledger for `smix cleanup`. iOS: appearance and text size on the simulator, language and time zone on the app's next launch, `network` refused. Android: all five, `network` on emulators only |
-| `setPosture` | ✅ | ❌ | Foldable iOS simulators (iPhone Duo): `closed` / `halfOpen` / `open`, read back from which screen is lit. A one-screen device is refused, a physical iPhone or iPad is refused as one, and Android refuses by name: nothing drives an emulator's hinge yet |
-| `rotateCrown` | ✅ | ❌ | Apple Watch and Apple Vision Pro simulators only: `rotateCrown: <turns>` or `{ rotations, velocity }`, through `XCUIDevice.rotateDigitalCrown`. A positive turn scrolls a list on; XCTest takes about 5 s for any turn. Every other device, and Android, refuses by name |
+| `setPosture` | ✅ | ❌ | Foldable iOS simulators (iPhone Duo): `closed` / `halfOpen` / `open`, read back from which screen is lit. A one-screen device is refused |
+| `rotateCrown` | ✅ | ❌ | Apple Watch and Apple Vision Pro simulators only: `rotateCrown: <turns>` or `{ rotations, velocity }`, through `XCUIDevice.rotateDigitalCrown`. A positive turn scrolls a list on; XCTest takes about 5 s for any turn |
 
 ## smix-native extensions
 

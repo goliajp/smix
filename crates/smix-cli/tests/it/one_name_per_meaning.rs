@@ -10,7 +10,7 @@
 use super::documented_flags_exist::help_for;
 
 /// The names under `Commands:` in one help text, without clap's own `help`.
-fn subcommands(help: &str) -> Vec<String> {
+pub(super) fn subcommands(help: &str) -> Vec<String> {
     help.lines()
         .skip_while(|l| !l.starts_with("Commands:"))
         .skip(1)

@@ -132,6 +132,8 @@ smix exposes an iOS simulator to an agent over MCP — launch, look, tap, type, 
 - [Selectors](docs/ai-guide/03-selectors.md): the target taxonomy in depth
 - [Actions](docs/ai-guide/04-actions.md): tap / fill / scroll / OCR fallback semantics
 - [CLI](docs/ai-guide/05-cli.md): `smix run`, `smix runner`, `smix diagnostic`
+- [Command reference](docs/ai-guide/cli-reference.md): every command and argument
+- [Capability matrix](docs/ai-guide/capability-matrix.md): what works on each kind of device
 - [Fixtures](docs/ai-guide/06-fixtures.md): the host-app fixture contract
 - [Errors](docs/ai-guide/07-errors.md): the AI-readable failure format
 - [Cookbook](docs/ai-guide/08-cookbook.md): recipes for common flows

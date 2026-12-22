@@ -37,6 +37,20 @@ fn every_leaf_command_takes_json_but_four() {
     assert_eq!(leaves.len() - without.len(), 96, "commands with --json");
 }
 
+#[test]
+fn a_command_without_json_says_why() {
+    let saying: Vec<String> = leaves()
+        .iter()
+        .filter(|(_, help)| {
+            help.lines()
+                .filter_map(|l| l.strip_prefix("No --json:"))
+                .any(|why| !why.trim().is_empty())
+        })
+        .map(|(path, _)| path.join(" "))
+        .collect();
+    assert_eq!(saying, NO_JSON);
+}
+
 /// Write `script` at `path` as an executable.
 ///
 /// A child writes it. A file this process opens for writing is also held

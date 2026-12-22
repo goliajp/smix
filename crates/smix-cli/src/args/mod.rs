@@ -16,6 +16,8 @@ pub(crate) use act::*;
 pub(crate) use authoring::*;
 pub(crate) use capsule::*;
 pub(crate) use families::with_the_tables_said;
+#[cfg(test)]
+pub(crate) use families::{FAMILIES, Family};
 pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
@@ -76,7 +78,8 @@ Quick start:
 
 Documentation:
   - Quickstart:         docs/ai-guide/01-quickstart.md
-  - CLI reference:      docs/ai-guide/05-cli.md
+  - CLI reference:      docs/ai-guide/cli-reference.md
+  - CLI guide:          docs/ai-guide/05-cli.md
   - Cookbook:           docs/ai-guide/08-cookbook.md
   - Errors + remedies:  docs/ai-guide/07-errors.md
 

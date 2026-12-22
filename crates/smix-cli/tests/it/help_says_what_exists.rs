@@ -3,11 +3,10 @@
 //! `smix --help` sent readers to a master guide page that is not in the
 //! repository, and showed `smix find --selector-id`, a flag `find` never
 //! had. The guide checks read the guides, not the help text, so nothing
-//! read these lines. The `smix run` flag table in the CLI reference had
-//! the same gap: a `--trace-dir` row for a flag `run` does not take, and
-//! an env column naming a variable bound to another program.
+//! read these lines.
 
-use super::documented_flags_exist::{commands_in, help_declares_flag, help_for};
+use super::documented_flags_exist::{commands_in, help_for};
+use super::one_name_per_meaning::has_long;
 
 fn workspace_root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -74,86 +73,13 @@ fn every_command_the_help_shows_takes_its_flags() {
             continue;
         };
         for flag in flags {
-            if !help_declares_flag(&sub, flag) {
+            if !has_long(&sub, flag) {
                 wrong.push(format!(
                     "`smix --help` shows `smix {} --{flag}`, and --{flag} is not a `smix {}` flag",
                     path.join(" "),
                     path.join(" ")
                 ));
             }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// Rows of the first flag table after `smix run [FLAGS]` in the CLI reference.
-fn run_table_rows(doc: &str) -> Vec<&str> {
-    let start = doc
-        .find("smix run [FLAGS]")
-        .expect("05-cli.md has the `smix run [FLAGS]` section");
-    doc[start..]
-        .lines()
-        .skip_while(|l| !l.starts_with("| `--"))
-        .take_while(|l| l.starts_with('|'))
-        .collect()
-}
-
-/// The lines of one option in clap's help, from its own line to the next option.
-fn option_block(help: &str, flag: &str) -> Option<String> {
-    let is_option = |l: &str| {
-        let t = l.trim_start();
-        l.len() - t.len() <= 6 && t.starts_with('-')
-    };
-    // the long description may show example command lines; options start after `Options:`
-    let lines: Vec<&str> = help
-        .lines()
-        .skip_while(|l| l.trim_end() != "Options:")
-        .collect();
-    let at = lines
-        .iter()
-        .position(|l| is_option(l) && help_declares_flag(l, flag))?;
-    let end = lines[at + 1..]
-        .iter()
-        .position(|l| is_option(l))
-        .map_or(lines.len(), |n| at + 1 + n);
-    Some(lines[at..end].join("\n"))
-}
-
-#[test]
-fn the_run_flag_table_names_run_flags_and_their_env() {
-    let doc = include_str!("../../../../docs/ai-guide/05-cli.md");
-    let help = help_for(&["run"]).expect("smix run --help prints");
-    let rows = run_table_rows(doc);
-    assert!(
-        rows.len() > 10,
-        "read {} rows of the `smix run` flag table — expected more than 10",
-        rows.len()
-    );
-    let mut wrong = Vec::new();
-    for row in &rows {
-        // `\|` inside a cell is a literal pipe, not a column
-        let row = row.replace("\\|", "/");
-        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
-        let (Some(name_cell), Some(env_cell)) = (cells.get(1), cells.get(2)) else {
-            wrong.push(format!("cannot read row: {row}"));
-            continue;
-        };
-        let flag: String = name_cell
-            .trim_start_matches("`--")
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
-            .collect();
-        let Some(block) = option_block(&help, &flag) else {
-            wrong.push(format!(
-                "--{flag} is not a smix run flag (by its main name)"
-            ));
-            continue;
-        };
-        let env = env_cell.trim_matches('`');
-        if env != "—" && !block.contains(&format!("[env: {env}=")) {
-            wrong.push(format!(
-                "the table binds --{flag} to {env}, and `smix run --help` does not"
-            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

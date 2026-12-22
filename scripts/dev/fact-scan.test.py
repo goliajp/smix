@@ -114,6 +114,8 @@ def apart_cases():
     read = "crates/smix-runner-client/src/route_limits.rs"
     android = "android-runner/app/src/androidTest/kotlin/dev/smix/runner/TapRoutes.kt"
     swift = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
+    page = "docs/ai-guide/cli-reference.md"
+    settle = "crates/smix-driver/src/settle.rs"
     files = {
         wire: "The field read what was asked at two reads in a row, 100 ms apart.\n",
         cli: "The runner verifies the result when two consecutive\nreads 100 ms apart agree.\n",
@@ -124,6 +126,8 @@ def apart_cases():
         read: "pub const TYPED_READ_REST_MS: u64 = 100;\n",
         android: "Thread.sleep(150)\nval second = input.press(px, py)\n",
         swift: "let defaultIntervalMs: Int = 80\n",
+        page: "| `--settle-frames` | Readings in a row (100 ms apart) |\n",
+        settle: "pub const POLL: Duration = Duration::from_millis(100);\n",
     }
 
     def pins(mod):
@@ -136,6 +140,9 @@ def apart_cases():
                         cli: files[cli].replace("100", "150")}, pins,
                [f"{wire}:1: states `apart 150 ms`, {read} says ['100']",
                 f"{cli}:2: states `apart 150 ms`, {read} says ['100']"])
+    ok &= case("settle readings follow the settle interval",
+               files | {page: files[page].replace("100", "150")}, pins,
+               [f"{page}:1: states `apart 150 ms`, {settle} says ['100']"])
     ok &= case("tap intervals cannot borrow another platform's delay",
                files | {parity: "| iOS two touches 150 ms apart; Android two clicks 80 ms apart |\n",
                         actions: files[actions].replace("80ms", "150ms")}, pins,

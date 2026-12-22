@@ -280,13 +280,13 @@ bash scripts/dev/pick-dev-emulator.test.sh
 # And what the guards are allowed to judge in the first place: a body
 # being written down is not a command being run.
 python3 scripts/dev/hook-command.test.py
-# And that the retired-wording scan can still go red. Its subject is a
-# sentence nobody will notice: `llms.txt` opened with "never a physical
-# device" for two majors after §9 #1 stopped saying so, past every gate
-# there was, because no gate knew a rule had a date.
+# And that the retired-wording scan can still go red: `llms.txt` kept
+# "never a physical device" for two majors after the rule changed.
 python3 scripts/dev/retired-claims-scan.test.py
 python3 scripts/dev/three-readers-agree.py --assert-ci-union
 python3 scripts/dev/three-readers-agree.test.py
+bash scripts/dev/the-reference-is-what-the-code-says.sh
+bash scripts/dev/the-reference-is-what-the-code-says.test.sh
 # The runner every checkpoint's acceptance must name, and that it goes
 # red when its reading of the workflows goes empty.
 python3 scripts/dev/all-gates.test.py

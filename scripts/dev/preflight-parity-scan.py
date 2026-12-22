@@ -112,6 +112,8 @@ LOCAL = {
     "runner commands match the cli": "runner-commands-match-the-cli",
     "the runner-commands gate can still go red": "runner-commands-match-the-cli.test",
     "the three-readers gate can still go red": "three-readers-agree.test",
+    "the reference pages are what the code says": "the-reference-is-what-the-code-says.sh",
+    "the reference-pages gate can still go red": "the-reference-is-what-the-code-says.test.sh",
     "the plugin is laid out the way its host loads it": "plugin-structure.test",
     "the plugin teaches nothing smix cannot do": "plugin-capability-parity.test",
     "every discarded result is on the ledger": "discard-ledger",

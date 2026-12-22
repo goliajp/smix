@@ -383,6 +383,10 @@ jobs:
       # of smix-cli beside the build above.
       - name: a stdout that cannot be written ends smix with exit 1
         run: cargo test -p smix-cli --bins --test it a_stdout_that_cannot_be_written
+      - name: the reference pages are what the code says
+        run: bash scripts/dev/the-reference-is-what-the-code-says.sh
+      - name: the reference-pages gate can still go red
+        run: bash scripts/dev/the-reference-is-what-the-code-says.test.sh
       # The release path's own self-tests, run on every push rather than
       # only when somebody runs preflight or ships.
       - name: the three-readers gate can still go red

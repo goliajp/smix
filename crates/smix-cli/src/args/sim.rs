@@ -386,6 +386,8 @@ pub(crate) enum SimAction {
     /// `xcrun simctl <VERB> <UDID> [ARGS...]` with simctl's original
     /// argument shape. If any arg is the literal `{udid}`, the resolved
     /// UDID substitutes there instead of being injected after the verb.
+    ///
+    /// No --json: what simctl prints is handed through as it is.
     Exec {
         /// Which device, by UDID or registry alias.
         #[arg(long)]

@@ -2050,6 +2050,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **Two guide pages written from the code**:
+  [`cli-reference.md`](docs/ai-guide/cli-reference.md), every command and
+  argument, and
+  [`capability-matrix.md`](docs/ai-guide/capability-matrix.md), what works
+  on each kind of device and operating system, and why and what instead
+  where it does not. `smix guard lifecycle`, `smix runner forward`, `smix
+  runner supervise` and `smix sim exec` say in `--help` why they have no
+  `--json`.
 - **Both runners' `/health` say when their service began serving, as
   `startedAtMs`** (milliseconds since the epoch). A restart of the service
   inside the same process gives another value. Rust:

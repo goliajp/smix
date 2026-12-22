@@ -169,6 +169,22 @@ PINS = [
         r"(?:IOS|ANDROID)_UP_TIMEOUT_SECS: u64 = (\d+)",
         r"runner up|SMIX_RUNNER_UP_TIMEOUT_SECS|rebuild",
     ),
+    # The timeout of the step `--await-signal` appends.
+    (
+        "default",
+        "ms",
+        "crates/smix-adapter-maestro/src/entry/prepare.rs",
+        r"timeout_ms: (\d+)",
+        r"expect\.signal",
+    ),
+    # How far apart the readings are that say a target has settled.
+    (
+        "apart",
+        "ms",
+        "crates/smix-driver/src/settle.rs",
+        r"POLL: Duration = Duration::from_millis\((\d+)\)",
+        r"Readings in a row",
+    ),
     # `scrollUntilVisible`'s limit, the other "default N s" in the guides.
     (
         "default",

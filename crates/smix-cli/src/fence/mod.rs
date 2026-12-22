@@ -24,6 +24,8 @@ use crate::device_in_use::EXIT_CODE as REFUSED;
 pub(crate) enum GuardAction {
     /// Read a shell command on stdin; exit 7 when it starts, stops,
     /// erases or creates a device outside smix. The plugin's hook runs it.
+    ///
+    /// No --json: it speaks a hook's protocol, a command on stdin and an exit code.
     Lifecycle,
 }
 

@@ -34,6 +34,12 @@ pub(crate) fn matches(line: &[String]) -> Result<ArgMatches, clap::Error> {
     crate::outcome::with_json_everywhere(Cli::command()).try_get_matches_from(line)
 }
 
+/// The command as it ships, its help included.
+pub(crate) fn command() -> clap::Command {
+    let _env = no_test_sets_a_variable();
+    crate::fill_secret::command_line()
+}
+
 /// What `parse` gives when it is called while the port variable is a word,
 /// for long enough that a parse that does not wait reads it.
 fn parsed_beside_a_bad_port(parse: impl FnOnce() -> Result<(), clap::Error>) -> Result<(), String> {

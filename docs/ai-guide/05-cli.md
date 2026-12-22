@@ -1,6 +1,6 @@
-# 05 — CLI reference
+# 05 — CLI
 
-> Every subcommand + flag of the `smix` binary. Reference, not tutorial — for tutorial see [01-quickstart.md](01-quickstart.md).
+> What the commands of `smix` do and print, with examples. Every command and argument is listed in the [command reference](cli-reference.md), and which device each works on in the [capability matrix](capability-matrix.md). For a first run see [01-quickstart.md](01-quickstart.md).
 
 ## Looking for a target
 
@@ -26,7 +26,8 @@ instead of text: the command's own fields with `ok` beside them, nothing
 wrapped around them. Field names are camelCase. Four commands have no
 `--json`: `sim exec` (prints what simctl prints), `runner forward` and
 `runner supervise` (stay in the foreground), `guard lifecycle` (a hook's
-protocol on stdin and its exit code).
+protocol on stdin and its exit code). Each says why on a line of its
+`--help` that starts `No --json:`.
 
 - A command that reads prints what it read: `find` prints `exists` and
   `selector` (and exits 0 either way) from one look, `wait-for` prints `found` and
@@ -673,28 +674,44 @@ every command addressed by runner port does.
 smix run [FLAGS] <FLOW.yaml>
 ```
 
-| Flag | Env | Default | Description |
-|---|---|---|---|
-| `--device <DEVICE>` | `SMIX_DEVICE` | (none, required) | Target simulator UDID or Android device id (e.g. `emulator-5554`) |
-| `--app <ID>` | — | (unset) | Default app under test (overrideable by `appId:` in YAML) |
-| `--runner-port <PORT>` | `SMIX_RUNNER_PORT` | the device's | Runner HTTP port. Left out, the port of the runner smix brought up on `--device` (while it is still running), else the device's registered `runnerPort`, else 22087 on iOS and 28080 on Android. The same for every verb that takes `--device` |
-| `--platform <ios\|android>` | `SMIX_PLATFORM` | inferred from `--device` | Optional. Read from the named device: its registered kind (emulator / physical-android → android, simulator / physical-ios → ios), else what the device is — an emulator adb lists, a simulator simctl lists. An explicit value wins and is **required** only when nothing knows the device — an unknown name with no platform is an error, not a silent iOS default |
-| `--apps-config <PATH>` | `SMIX_APPS_CONFIG` | (unset) | Path to `apps.yaml` for cross-platform `app:` logical key resolution |
-| `--no-launch` | — | (off) | Skip initial `foreground()` call. Use when you launched the app via other means |
-| `--check` (alias `--dry-run`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse; on an error the exit code the table below gives (1 or 4), and with `--json` the failure object, `cause: "flow"`, whose `message` is the stderr line of the first file that failed |
-| `--settle-max-ms <MS>` | — | `3000` | Longest a tap, double tap or long press waits for its target to stop moving; a target still moving then fails the step rather than being touched where it was |
-| `--settle-frames <N>` | — | `2` | Readings in a row (one every 100 ms) that must put the target in the same place before the touch, counting the one it was found in; `1` touches it where it was first found |
-| `--give-up-when-still-ms <MS>` | — | (off) | End a wait for an element (`extendedWaitUntil`, `waitFor`) once the screen has not changed for this long and the element is still not on it, instead of running its whole timeout. A screen that does not move while the app waits on a server ends the wait too, so set it above the longest such wait |
-| `--retry <N>` | — | `1` | Per-flow attempt count; attempts recorded in `~/.local/share/smix/flow-attempts.json` for `smix diagnostic dump` attribution |
-| `--json` | — | (off) | One JSON object on stdout as each flow ends (see "Output formats") |
-| `--junit` | — | (off) | One JUnit XML document on stdout once every flow has run |
-| `--debug-output <DIR>` | — | (unset) | Per-step JSON as each step ends, on-fail screenshot/tree, and `run-summary.json` with every step's time (see "Where the time went") |
-| `--nodes <PATH>` | — | (unset) | Distributed run across machines; see below |
-| `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device`. A physical iPhone or iPad is refused before the run (exit 2): smix has no way to read its log, and Console.app on this Mac does |
-| `--log-file <PATH>` | — | (none) | Tail this regular file as a source for `expect: signal` too (repeatable). It need not exist yet; a path that is there and is not a regular file (a fifo, a directory) is refused before the run (exit 2). Every source — these, `--app-log`, `--metro-log-url` — feeds the same signal. With `--parallel` each device's run reads its own app log and tails the same files; `--nodes` refuses `--log-file` (exit 2) |
-| `--metro-log-url <URL>` | — | (none) | One more source for `expect: signal`: `ws://` or `wss://` of a Metro dev server, `file://<path>`, or `-` (also `stdin://`) for the lines piped into this command (`bun run metro-tail \| smix run --metro-log-url - flow.yaml`). A pipe is read from its first byte, and a last line without a newline counts; a regular file (`< metro.log`) is tailed from its end, as `file://` is. The run ends when its flows end, whether the pipe is open or closed. Flows of one command, and retries, read the same input in turn: a line goes to the flow running when it comes, and is not read again. A terminal is not read, which is said on stderr; a closed or empty input has no lines. With `--host` what is piped in is sent to the run on that machine; a regular file or a terminal is refused there (exit 2), as it would arrive as a pipe. With `--parallel` the URL is given to each device's run, and `-` is refused (exit 2): several runs cannot each read one input. With `--nodes` it is given to each node, where a `127.0.0.1` is that node's own, and `-` and `file://` are refused (exit 2). Without the flag the source is `metroLog.url` of `.smix/config.yaml`, in the directory the command runs in or the nearest one above it with a `.smix/`; see below |
+Its arguments are in the [command reference](cli-reference.md#smix-run). What
+the table there does not say:
 
-A project's Metro log is named once in `.smix/config.yaml`:
+- `--runner-port` left out is the port of the runner smix brought up on
+  `--device` (while it is still running), else the device's registered
+  `runnerPort`, else 22087 on iOS and 28080 on Android. The same holds for
+  every command that takes `--device`.
+- `--platform` left out is read from the named device: its registered kind,
+  else what the device is — an emulator adb lists, a simulator simctl lists.
+  When nothing knows the device, leaving it out is an error, not iOS.
+- `--check` exits 0 when every file parses, and otherwise with the code the
+  table below gives (1 or 4). With `--json` it prints the failure object,
+  `cause: "flow"`, whose `message` is the stderr line of the first file that
+  failed.
+- `--app-log` on a physical iPhone or iPad is refused before the run (exit
+  2): smix has no way to read its log, and Console.app on this Mac does.
+- `--log-file` names a file that need not exist yet; a path that is there and
+  is not a regular file (a fifo, a directory) is refused before the run (exit
+  2). With `--parallel` each device's run reads its own app log and tails the
+  same files; `--nodes` refuses `--log-file` (exit 2).
+- `--metro-log-url` takes `ws://`, `wss://`, `file://<path>`, or `-` (also
+  `stdin://`) for the lines piped into this command (`bun run metro-tail |
+  smix run --metro-log-url - flow.yaml`). A pipe is read from its first byte,
+  and a last line without a newline counts; a regular file (`< metro.log`) is
+  tailed from its end, as `file://` is. The run ends when its flows end,
+  whether the pipe is open or closed. Flows of one command, and retries, read
+  the same input in turn: a line goes to the flow running when it comes, and
+  is not read again. A terminal is not read, which is said on stderr; a
+  closed or empty input has no lines.
+- With `--host`, what is piped in is sent to the run on that machine; a
+  regular file or a terminal is refused there (exit 2), as it would arrive as
+  a pipe. With `--parallel` the URL is given to each device's run, and `-` is
+  refused (exit 2): several runs cannot each read one input. With `--nodes`
+  it is given to each node, where a `127.0.0.1` is that node's own, and `-`
+  and `file://` are refused (exit 2).
+
+A project's Metro log is named once in `.smix/config.yaml`, in the directory the
+command runs in or the nearest one above it with a `.smix/`:
 
 ```yaml
 metroLog:
@@ -1216,10 +1233,9 @@ A running app reads each change at once; nothing is restarted. A touch
 smix sends still goes in as a touch with TalkBack on. Physical devices are
 refused: their accessibility is their owner's.
 
-Which devices a verb reaches is not a list kept here: it is derived from the
-platform table in `smix-sdk` (`ACTION_PLATFORMS`), which is reconciled against
-the implementations themselves. A verb refused on a device says why and what to
-do instead.
+Which devices a command works on, and why it is refused on the others, is in
+the [capability matrix](capability-matrix.md) and on the last lines of the
+command's `--help`.
 
 **A reinstall ends the running copy of the app it replaces.** That is `adb
 install -r` and `simctl install` alike, and it does *not* touch the runner —
@@ -3137,12 +3153,6 @@ until the settings are put back; `smix status` lists them.
 smix bench                      # measure the in-process corpus, compare to the committed baseline, fail on >5% drift
 smix bench --update-baseline    # overwrite the baseline with this run (do this on the machine that will gate)
 ```
-
-| Flag | Default | Meaning |
-|---|---|---|
-| `--update-baseline` | (off) | Write this run's measurement as the new baseline instead of comparing |
-| `--baseline-file <PATH>` | `crates/smix-cli/bench/baseline.json` | Baseline JSON to compare against |
-| `--current-file <PATH>` | (unset) | Read the "current" measurement from a file instead of measuring — for tests / CI reproduction |
 
 The absolute `perf_gate` budgets catch a spike; this catches slow drift under them. The baseline holds absolute times from the machine that captured it, so run `--update-baseline` on the machine that will gate. Do not compare against a baseline captured on another machine: CPUs differ by more than the 5% tolerance, so every metric would read as a regression.
 
