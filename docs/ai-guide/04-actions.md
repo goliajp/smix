@@ -469,10 +469,11 @@ default spelled out. From the command line it is `smix fill --set-text`.
   typing mismatch fails and leaves what the field read. The runner
   does not switch to `ACTION_SET_TEXT` to retry it.
 - A named field is emptied first, by a set as well: no key reaches the
-  app, and a field that refuses the set keeps its text and fails the step. `method: type` empties a field that is no Compose one by select all
-  (`Ctrl+A`) and Delete, which an app can act on itself (a list that
-  selects all its rows, a field of chips that removes the last one). Use
-  `method: setText` for an app that this upsets.
+  app, and a field that refuses the set keeps its text and fails the step.
+  From Android 14 on, `method: type` empties a field that is no Compose one
+  by select all (`Ctrl+A`) and Delete, which an app can act on itself (a
+  list that selects all its rows, a field of chips that removes the last
+  one). Use `method: setText` for an app that this upsets.
 - No pasteboard: the device's clipboard is shared with the user's Mac
   and their other devices.
 - Android only. iOS refuses the step by name: XCUITest enters text by

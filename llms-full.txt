@@ -2796,10 +2796,11 @@ default spelled out. From the command line it is `smix fill --set-text`.
   typing mismatch fails and leaves what the field read. The runner
   does not switch to `ACTION_SET_TEXT` to retry it.
 - A named field is emptied first, by a set as well: no key reaches the
-  app, and a field that refuses the set keeps its text and fails the step. `method: type` empties a field that is no Compose one by select all
-  (`Ctrl+A`) and Delete, which an app can act on itself (a list that
-  selects all its rows, a field of chips that removes the last one). Use
-  `method: setText` for an app that this upsets.
+  app, and a field that refuses the set keeps its text and fails the step.
+  From Android 14 on, `method: type` empties a field that is no Compose one
+  by select all (`Ctrl+A`) and Delete, which an app can act on itself (a
+  list that selects all its rows, a field of chips that removes the last
+  one). Use `method: setText` for an app that this upsets.
 - No pasteboard: the device's clipboard is shared with the user's Mac
   and their other devices.
 - Android only. iOS refuses the step by name: XCUITest enters text by
@@ -3679,7 +3680,8 @@ was set to nothing), `key-events` (delete keys, at most 64) or
 where the runner cannot read past its cached window list to see that the keys
 go to the field's window, is `set-text`; any other field is
 `select-delete`, and `set-text` when the keys did not select or delete all
-its text. The key is left out on iOS and for a runner older than 27.0.
+its text. A runner older than 27.0 never says `select-delete`. The key is
+left out on iOS.
 
 A keyboard that has just started can refuse the first keys typed after a
 View's text was set. The keys of `select-delete` do not cause that. What is
@@ -11229,7 +11231,7 @@ that is why.
 |---|---|---|---|
 | `inputText` / `fill` | ✅ | ✅ | Fails if the field settles on other text. To accept reformatted text, give `reads:` or `--reads`. For a named field the runner looks for the keyboard focus in the tapped field for up to 6 s and refuses before typing if it does not see it there. `--force-key-events` sends only key events for RN hidden inputs and still looks up a named field first; on iOS it also sends the keys when the focus was not seen there, and the result is then not verified and old text may remain |
 | `inputText` `method: setText` / `fill --set-text` | ❌ | ✅ | Puts the text in without the keyboard (`ACTION_SET_TEXT`) and uses the same expected-value check. iOS refuses it because XCUITest enters text by typing |
-| `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android selects all the text and deletes it by keys, or for a Compose field, or where that did not empty it, sets it to nothing (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
+| `eraseText` / `clear` | ✅ | ✅ | iOS deletes proportionally to the field's own length; Android selects all the text and deletes it by keys, or for a Compose field, before Android 14, or where that did not empty it, sets it to nothing (`ACTION_SET_TEXT`), falling back to bounded deletes for a focused field that refuses it, and deletes nothing when no field holds the focus |
 | `pasteText` | ✅ | ❌ | On iOS, use `{text, reads}` to accept reformatted text. Since Android 10 the clipboard serves only the focused app, and the runner cannot be focused while driving yours. Use `inputText` |
 | `setClipboard` | ✅ | ❌ | Same clipboard restriction as `pasteText`. On a registered physical iPhone it needs Xcode 27 (`devicectl device pasteboard`) |
 | `copyTextFrom` | ✅ | ❌ | Same clipboard restriction as `pasteText`. Assert on what the app renders instead |

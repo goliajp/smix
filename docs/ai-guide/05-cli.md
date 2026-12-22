@@ -371,7 +371,8 @@ was set to nothing), `key-events` (delete keys, at most 64) or
 where the runner cannot read past its cached window list to see that the keys
 go to the field's window, is `set-text`; any other field is
 `select-delete`, and `set-text` when the keys did not select or delete all
-its text. The key is left out on iOS and for a runner older than 27.0.
+its text. A runner older than 27.0 never says `select-delete`. The key is
+left out on iOS.
 
 A keyboard that has just started can refuse the first keys typed after a
 View's text was set. The keys of `select-delete` do not cause that. What is

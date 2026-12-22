@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use smix_driver::{
-    FocusJudged, IdentifiedBy, IncludeScope, Platform, ReadOutcome, TypedAsk, TypedRead,
+    ClearedBy, FocusJudged, IdentifiedBy, IncludeScope, Platform, ReadOutcome, TypedAsk, TypedRead,
 };
 use smix_selector::Selector;
 
@@ -38,6 +38,8 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         body["beforeLength"] = json!(case.before_keys);
         body
     };
+    let mut emptied = cleared();
+    emptied["method"] = "select-delete".into();
     let typed = route(platform, false);
     let after_tree = |i: usize| {
         let (raw_type, placeholder) = case.nodes[i];
@@ -49,7 +51,7 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
         &before,
         &[
             (typed, ok(answer)),
-            ("/clear-text", ok(cleared())),
+            ("/clear-text", ok(emptied)),
             ("/tree", after_tree(0)),
             ("/tree", after_tree(1)),
         ],
@@ -265,6 +267,8 @@ async fn android_keeps_the_pre_clear_count_but_judges_with_the_empty_pre_key_rea
     .await;
     assert_eq!(unknown.before().unwrap().chars, 7);
     assert_eq!(unknown.read_outcome(), ReadOutcome::Unread);
+    // the reading made anew still says how the field was emptied
+    assert_eq!(unknown.cleared_by(), Some(ClearedBy::SelectDelete));
 }
 
 async fn reads_after_answer(platform: Platform, selector: Selector, reason: &str) -> usize {
