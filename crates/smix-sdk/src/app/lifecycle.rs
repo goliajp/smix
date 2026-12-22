@@ -345,9 +345,9 @@ impl App {
     }
 
     /// Deliver the APNs payload in `apns_json_path` (a JSON object with an
-    /// `aps` key) to `bundle_id`: `simctl push` on a simulator; on Android
-    /// the broadcast the app's debug receiver answers (see the flow verb
-    /// `sendPush`).
+    /// `aps` key) to `bundle_id`: `simctl push` on a simulator; on an
+    /// emulator the broadcast the app's debug receiver answers (see the flow
+    /// verb `sendPush`). A physical device is refused before anything is sent.
     pub async fn send_push(
         &self,
         bundle_id: &str,

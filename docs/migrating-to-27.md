@@ -1475,10 +1475,21 @@ cause `flow`, and says `<device> cannot do this: <why>` and `Instead: <what
 to do>`, the words the command prints. The turn goes through the runner and
 smix has not checked one on a physical device. `when: { platform: … }`
 does not tell a phone from a simulator, so in a flow that runs on both put
-the step under a condition the caller decides, such as
-`true: ${VIRTUAL == 'yes'}` under `when:`, with `smix run --env VIRTUAL=yes`
-on simulators and emulators, or turn the phone by hand before the run. In
-Rust, `App::set_orientation` returns the same failure.
+the step under a condition the caller decides, or turn the phone by hand
+before the run:
+
+```yaml
+- runFlow:
+    when:
+      true: ${VIRTUAL == 'yes'}
+    commands:
+      - setOrientation: LANDSCAPE_LEFT
+```
+
+Run it with `--env VIRTUAL=yes` on simulators and emulators and with
+`--env VIRTUAL=no` on a phone. It has to be given either way: a flow that
+names a variable nobody set fails with `undefined variable`. In Rust,
+`App::set_orientation` returns the same failure.
 
 ### `sendPush` on a physical Android device is refused
 
@@ -1493,8 +1504,10 @@ no credentials for it. Instead, one of:
   beside the run
 - open what the notification would open, with `openLink` and the app's deep
   link
-- send exactly that broadcast yourself: `adb -s <SERIAL> shell am broadcast
-  -a dev.smix.PUSH -p <PACKAGE> --es title <TITLE> --es body <BODY>`
+- send that broadcast yourself, the values quoted for the device's shell:
+  `adb -s <SERIAL> shell "am broadcast -a dev.smix.PUSH -p <PACKAGE> --es
+  title '<TITLE>' --es body '<BODY>' --es data '<JSON>'"`. `data` holds the
+  payload's keys other than `aps` as a JSON object, `{}` where it has none
 
 An emulator is sent the broadcast as before. In Rust, `App::send_push` and
 `AndroidDeviceControl::send_push` return the same failure.
@@ -1506,8 +1519,9 @@ answered `<device> is <kind>, and this command has no path to it.` and
 `It works on: <kinds>.` In 27 every one of them answers `<device> cannot do
 this: <why>` followed by `Instead: <what to do>`. The exit code (1) and
 `cause: "flow"` are unchanged. A script that matched the 26 sentence has to
-match the new one. `erase`, `delete`, `repair` and `exec` on a phone that
-was not opted in still ask for the opt-in first.
+match the new one. `erase`, `delete`, `repair`, `exec`, `keychain-reset`
+and `clear-data` on a phone that was not opted in still ask for the opt-in
+first.
 
 A reference nobody registered that is no simulator or emulator of this
 machine, such as the serial of a phone, was refused by `sim reverse`,

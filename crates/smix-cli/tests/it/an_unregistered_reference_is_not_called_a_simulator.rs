@@ -152,3 +152,35 @@ fn the_lines_above_name_every_sim_command() {
     assert_eq!(offered, named);
     assert_eq!(offered.len(), 40);
 }
+
+/// An alias this machine and a checkout give to two devices is of no known
+/// kind, so it is not refused as the simulator this machine records.
+#[test]
+fn an_alias_two_books_disagree_on_is_not_refused_by_the_kind_of_one() {
+    use super::a_checkout_s_opt_in_does_not_count::old_book;
+    use super::a_destructive_opt_in_is_taken_back::host;
+    const PAD: &str = "0A000000-0000-4000-8000-0000000005C1";
+    let host = host("alias-two-books", &[]);
+    let listed = serde_json::json!({"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+        {"udid": PAD, "name": "Pad", "state": "Shutdown", "isAvailable": true,
+         "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro"}
+    ]}});
+    host.xcrun(&format!("*list*devices*) echo '{listed}'; exit 0;;"));
+    let made = host.run(&["sim", "register", "pad", "--device", PAD]);
+    assert!(made.status.success(), "{}", text(&made));
+    let alone = host.run(&["sim", "log", "--device", "pad", "--json"]);
+    let alone = object(&alone, "sim log with one book");
+    let said = alone["message"].as_str().expect("a message");
+    assert!(said.contains("pad cannot do this"), "{said}");
+
+    old_book(&host, &[("pad", true)]);
+    let resolve = host.run(&["sim", "resolve", "--device", "pad", "--json"]);
+    let resolve = object(&resolve, "sim resolve");
+    let two = resolve["message"].as_str().expect("a message");
+    assert!(two.contains("sims.json"), "{two}");
+    for command in ["log", "wake"] {
+        let out = host.run(&["sim", command, "--device", "pad", "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+        assert_eq!(object(&out, command)["message"], resolve["message"]);
+    }
+}

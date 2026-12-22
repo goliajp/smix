@@ -93,9 +93,10 @@ pub(crate) fn guard_sim_verb(action: &SimAction, device: &str) -> Result<(), Cli
     let Some(why) = refusal_for(action, device, device_kind_of(device)) else {
         return Ok(());
     };
-    // the kind of a reference nobody registered is a guess until the device
-    // is resolved, and a phone's serial would be refused as a simulator's
-    if load_registry().registry.lookup(device).is_none() {
+    // the kind of a reference nobody registered, or of an alias two books give
+    // to two devices, is a guess until the device is resolved
+    let books = load_registry();
+    if books.registry.lookup(device).is_none() || books.resolve_ref(device).is_err() {
         crate::device_resolve::address(device)?;
     }
     // the caller asked for what this kind of device cannot do
