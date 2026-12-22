@@ -13,8 +13,8 @@ use std::time::Duration;
 
 #[path = "silent_app_touches.rs"]
 mod touches;
-use touches::not_found;
 pub(crate) use touches::{Tapped, Touch};
+use touches::{missed, not_found};
 
 #[derive(Default)]
 pub(crate) struct SilentMockApp {
@@ -52,6 +52,9 @@ pub(crate) struct SilentMockApp {
     pub(crate) tree_reads: Mutex<Vec<tokio::time::Instant>>,
     /// Ids a tap by id does not find.
     pub(crate) by_id_absent: Vec<String>,
+    /// Taps, by `describe_selector`, whose touch lands beside the target:
+    /// they fail `TAP_MISSED`, read back as not landed.
+    pub(crate) missed: Vec<String>,
     /// Every tap by selector and by id asked for, in order.
     pub(crate) taps: Mutex<Vec<Tapped>>,
     /// Every touch a device would have received, from any entry, in order.
@@ -99,7 +102,11 @@ impl AppLike for SilentMockApp {
         Ok(1.0)
     }
     async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
-        self.tapped(false, smix_sdk::describe_selector(selector), look_for);
+        let said = smix_sdk::describe_selector(selector);
+        self.tapped(false, said.clone(), look_for);
+        if self.missed.contains(&said) {
+            return Err(missed(&said));
+        }
         self.touched("tap", selector);
         Ok(())
     }
@@ -107,6 +114,12 @@ impl AppLike for SilentMockApp {
         self.tapped(true, id.to_string(), look_for);
         if self.by_id_absent.iter().any(|a| a == id) {
             return Err(not_found(id));
+        }
+        if self
+            .missed
+            .contains(&smix_sdk::describe_selector(&smix_sdk::id(id)))
+        {
+            return Err(missed(id));
         }
         // as a runner answers: an element found where no touch reaches it,
         // and with nothing to scroll it into reach, is not tapped

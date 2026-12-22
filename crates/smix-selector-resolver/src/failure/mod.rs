@@ -262,11 +262,16 @@ impl ExpectationFailure {
     }
 
     /// Whether this failure is a verdict about the screen. A change read
-    /// back as something other than asked is a verdict about the device's
-    /// setting or the app's process, whatever its code, so an `optional`
-    /// block does not skip it.
+    /// back as something other than asked (`ASSERTION_FAILED` carrying
+    /// `read`) is a verdict about what the change reached, not the screen,
+    /// so an `optional` block does not skip it. Two failures carry `read`
+    /// and still judge the screen: a missed tap, and a field that reads
+    /// other text than was typed (`typed` beside `read`).
     #[must_use]
     pub fn judges_the_screen(&self) -> bool {
-        self.read.is_none() && self.code.judges_the_screen()
+        let read_otherwise = self.code == FailureCode::AssertionFailed
+            && self.read.is_some()
+            && self.typed.is_none();
+        !read_otherwise && self.code.judges_the_screen()
     }
 }

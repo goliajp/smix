@@ -267,3 +267,32 @@ async fn an_optional_block_does_not_skip_a_setting_read_otherwise() {
         f.message
     );
 }
+
+/// A missed tap carries `read` too, and is still a verdict about the
+/// screen: an optional block skips it, and `--json` says it judges the
+/// screen.
+#[tokio::test]
+async fn a_missed_tap_that_carries_read_still_judges_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = silent_app::SilentMockApp {
+        missed: vec![smix_sdk::describe_selector(&smix_sdk::id("go"))],
+        ..Default::default()
+    };
+    let mut adapter = Adapter::new(&app, dir.path().into());
+    let flow = crate::parse_flow_yaml(
+        "appId: com.t.p\n---\n- runFlow:\n    optional: true\n    commands:\n      \
+         - tapOn:\n          id: go\n",
+    )
+    .unwrap();
+    adapter
+        .run(&flow)
+        .await
+        .expect("the optional block skips the missed tap");
+    assert_eq!(app.taps.lock().unwrap().len(), 1, "the tap was asked for");
+
+    let debug = dir.path().join("debug");
+    let adapter = Adapter::new(&app, dir.path().into()).with_debug_output(debug.clone());
+    let (line, _, _) = failed_outputs(adapter, &debug, "- tapOn:\n    id: go\n", "tapon").await;
+    assert_eq!(line["failure"]["code"], "TapMissed", "{line}");
+    assert_eq!(line["failure"]["judgesTheScreen"], true, "{line}");
+}

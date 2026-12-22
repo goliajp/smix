@@ -71,6 +71,17 @@ pub(super) fn not_found(id: &str) -> ExpectationFailure {
     })
 }
 
+/// A tap whose touch went to something else, as the driver says it.
+pub(super) fn missed(target: &str) -> ExpectationFailure {
+    let mut missed = ExpectationFailure::new(smix_sdk::FailureInit {
+        code: Some(smix_sdk::FailureCode::TapMissed),
+        message: format!("tap: the touch landed beside {target}"),
+        ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::TapMissed.usual_cause())
+    });
+    missed.read = Some(smix_runner_wire::ReadValue::flag(false));
+    missed
+}
+
 /// A press of `duration` caught by one frame during it.
 pub(super) fn press_capture(duration: Duration) -> smix_sdk::PressCapture {
     smix_sdk::PressCapture {
