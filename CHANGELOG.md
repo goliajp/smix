@@ -893,7 +893,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`flow`, exit 2), and a `--host` that cannot send a file (`flow`, exit
   2) or reach the machine before the command started (`host`, exit 255).
   After the command over there started, an ssh that ends with 255 or is
-  stopped by a signal prints the shape too (`host`, exit 255 or 1): with
+  stopped by a signal prints the shape too (`host`, exit 255 or 1, and 130 or 143 when it was
+  stopped here): with
   `--json` the command's stdout is held until ssh has ended, and what it
   printed before the connection went is said on stderr instead, so stdout
   is one object and not part of one followed by another. A signal that

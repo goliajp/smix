@@ -92,7 +92,8 @@ protocol on stdin and its exit code). Each says why on a line of its
   than the capsule's, a file `--host` cannot send (`flow`, exit 2); a
   machine `--host` could not reach to stage files or start ssh on (`host`,
   exit 255); an ssh that `--host` started ending with 255 or stopped by a
-  signal after the command over there began (`host`, exit 255 or 1); a
+  signal after the command over there began (`host`, exit 255 or 1, and
+  130 or 143 when it was stopped here); a
   ledger `cleanup` could not read (`host`).
   `code` is `DRIVER_ERROR` for all of these but a screenshot held back by
   the pacer (`CAPTURE_BACKPRESSURE`). One kind is `cause: "unknown"`:
@@ -129,7 +130,8 @@ protocol on stdin and its exit code). Each says why on a line of its
   of things that each failed for a reason of their own (`cleanup
   --orphans`). With `--host`, the object is the one the command printed on the other
   machine; when ssh ends with 255 after that command started, or the
-  command is stopped by a signal, nothing more is printed here.
+  command is stopped by a signal before it printed one, the object is a
+  failure of `cause: "host"` printed here.
 - A command that drives a runner and fails prints the failure instead:
   `ok` (false), `device`, `verb`, `cause` (whose failure it is, one of the
   seven words in the errors guide), `code`, `message`, `hint`, `stepIndex`

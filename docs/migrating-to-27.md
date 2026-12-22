@@ -571,7 +571,8 @@ With `--host` and `--json`, stdout is held until ssh has ended. In 26 the
 command's output was passed on as it came, and an ssh that ended with 255
 or by a signal after the command started left whatever part of the object
 had arrived; in 27 that part goes to stderr and stdout is one failure
-object with `cause: "host"` (exit 255, or 1 for a signal, as in 26).
+object with `cause: "host"` (exit 255, or 1 when a signal stopped
+ssh, as in 26; 130 or 143 when the command was stopped here).
 
 `smix --version --json` printed the text line in 26, `smix 26.16.0`, and
 exited 0: `--json` was not read. In 27 it prints one object, `ok`,

@@ -5,8 +5,9 @@ use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::every_command_answers_in_json::executable;
 use std::process::Stdio;
 
-/// The last two are a terminal's Ctrl-C, which reaches ssh too: ssh ends by
-/// itself, with its own 255, before smix has looked at the signal. Every time
+/// Two are a terminal's Ctrl-C, which reaches ssh too: ssh ends by
+/// itself, with its own 255, before smix has looked at the signal. The last is ssh passing on
+/// how the command ended over there, which had answered nothing. Every time
 /// smix waits for what stopping the command over there came to, and says so.
 #[test]
 fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
@@ -17,23 +18,33 @@ fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
         ("hung-up", libc::SIGHUP, false, false, 143),
         ("ctrl-c", libc::SIGINT, true, false, 130),
         ("ctrl-c-json", libc::SIGINT, true, true, 130),
+        ("no-answer", libc::SIGTERM, false, true, 143),
     ] {
+        // stopping the command ends ssh with the command's own 143
+        let (began, ends_ssh) = if tag == "no-answer" {
+            (":", "kill -USR1 $(cat \"$0.pid\");")
+        } else {
+            ("echo '{\"cut'", "")
+        };
         let m = machine(&format!("host-stopped-{tag}"));
         let bin = tempfile::tempdir().expect("a temp dir is available in tests");
         executable(
             &bin.path().join("ssh"),
-            "#!/bin/sh\n\
+            &format!(
+                "#!/bin/sh\n\
              case \"$4\" in\n\
              'rm -rf '*) exit 0;;\n\
-             't() '*) sleep 1; : > \"$0.stopped\"; exit 3;;\n\
+             't() '*) {ends_ssh} sleep 1; : > \"$0.stopped\"; exit 3;;\n\
              esac\n\
              trap 'kill $!; exit 255' INT TERM\n\
+             trap 'kill $!; exit 143' USR1\n\
              echo 'smix-host-pid 4242' >&2\n\
-             echo '{\"cut'\n\
+             {began}\n\
              sleep 1\n\
              sleep 60 >/dev/null 2>&1 &\n\
              echo $$ > \"$0.new\"; mv \"$0.new\" \"$0.pid\"\n\
-             wait\n",
+             wait\n"
+            ),
         );
         let path = format!(
             "{}:{}",
@@ -80,11 +91,11 @@ fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
             let object: serde_json::Value =
                 serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{tag}: {e} in {stdout}"));
             assert_eq!(object["cause"], "host", "{tag}: {stdout}");
-            assert!(said.contains("{\"cut"), "{tag}: {said}");
+            assert_eq!(said.contains("{\"cut"), ssh_first, "{tag}: {said}");
         } else {
             assert_eq!(stdout, "{\"cut\n", "{tag}");
         }
         driven += 1;
     }
-    assert_eq!(driven, 5);
+    assert_eq!(driven, 6);
 }
