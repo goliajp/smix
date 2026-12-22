@@ -19,7 +19,13 @@ async fn ran(app: &MockApp, body: &str, logged: &[&str]) -> Ran {
     for line in logged {
         tail.push(LogLevel::Warn, (*line).to_string());
     }
-    let env = [("E2E_PW".to_string(), "hunter2-secret".to_string())].into();
+    let env = [
+        ("E2E_PW", "hunter2-secret"),
+        ("SHORTER", "hunter2"),
+        ("DIGIT", "2"),
+    ]
+    .map(|(name, value)| (name.to_string(), value.to_string()))
+    .into();
     let mut adapter = Adapter::new(app, fixtures_dir())
         .with_env(env)
         .with_metro_tail(tail)
@@ -27,7 +33,7 @@ async fn ran(app: &MockApp, body: &str, logged: &[&str]) -> Ran {
     let result = adapter
         .run(&parse_inline(&format!("appId: com.t.u\n---\n{body}")))
         .await;
-    let kept = adapter.warnings().to_vec();
+    let kept = adapter.warnings();
     let printed = printed.lock().unwrap().clone();
     Ran {
         result,
@@ -83,4 +89,31 @@ async fn a_secret_typed_after_the_warning_is_not_in_the_kept_list() {
         assert!(!w.contains("hunter2"), "{w}");
     }
     assert_eq!(report.warnings, ran.kept);
+}
+
+/// Masking the shorter of two secrets first would leave the rest of the
+/// longer one readable.
+#[tokio::test]
+async fn a_secret_that_begins_another_leaves_nothing_of_it() {
+    let app = MockApp::new();
+    let body = format!("- inputText: {{ secret: SHORTER }}\n{TYPE}{CLEAN}");
+    let ran = ran(&app, &body, &["login failed for hunter2-secret"]).await;
+    assert_eq!(ran.kept.len(), 1, "{:?}", ran.kept);
+    assert!(
+        ran.kept[0].ends_with("login failed for ***"),
+        "{:?}",
+        ran.kept
+    );
+    assert_eq!(ran.kept, ran.printed);
+}
+
+/// The step's number is smix's own word, whatever the flow typed.
+#[tokio::test]
+async fn a_one_digit_secret_leaves_the_number_of_the_step() {
+    let app = MockApp::new();
+    let body = "- inputText: { secret: DIGIT }\n- runFlow:\n    when:\n      true: ${output.a}\n    commands: [back]\n";
+    let ran = ran(&app, body, &[]).await;
+    assert_eq!(ran.kept.len(), 1, "{:?}", ran.kept);
+    assert!(ran.kept[0].starts_with("step 2, "), "{:?}", ran.kept);
+    assert_eq!(ran.kept, ran.printed);
 }

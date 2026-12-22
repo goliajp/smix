@@ -67,6 +67,7 @@ pub(super) fn relay(
     let said_pid = remote_pid.clone();
     let hold = crate::outcome::json();
     let ssh_pid = child.id();
+    let ssh_gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let pass = |from: Box<dyn std::io::Read + Send>, to_err: bool, swaps: Vec<(String, String)>| {
         let said_pid = said_pid.clone();
         let host = host.to_owned();
@@ -103,11 +104,17 @@ pub(super) fn relay(
         .take()
         .map(|o| pass(Box::new(o), false, swaps.clone()));
     let err = child.stderr.take().map(|e| pass(Box::new(e), true, swaps));
-    let watch = tokio::runtime::Handle::try_current()
-        .ok()
-        .map(|rt| rt.spawn(end_on_signal(host.to_owned(), remote_pid, child.id())));
+    let watch = tokio::runtime::Handle::try_current().ok().map(|rt| {
+        rt.spawn(end_on_signal(
+            host.to_owned(),
+            remote_pid,
+            (ssh_pid, ssh_gone.clone()),
+        ))
+    });
     let status = child.wait()?;
+    ssh_gone.store(true, std::sync::atomic::Ordering::SeqCst);
     if let Some(w) = watch {
+        settle(&w, status);
         w.abort();
     }
     let (mut held, mut unwritable) = (Vec::new(), None);
@@ -126,6 +133,26 @@ pub(super) fn relay(
         held,
         unwritable,
     })
+}
+
+/// Let `watch` say that a signal ended ssh. A terminal's Ctrl-C reaches ssh
+/// and this process together, and ssh can be gone before the signal here is
+/// looked at; it would then read as a connection that failed.
+fn settle(watch: &tokio::task::JoinHandle<()>, ssh: std::process::ExitStatus) {
+    use std::os::unix::process::ExitStatusExt;
+    let look = std::time::Duration::from_millis(10);
+    if ssh.code() == Some(255) || ssh.signal().is_some() {
+        for _ in 0..30 {
+            if STOPPED.get().is_some() {
+                break;
+            }
+            std::thread::sleep(look);
+        }
+    }
+    // it is stopping the command over there
+    while STOPPED.get().is_some() && !watch.is_finished() {
+        std::thread::sleep(look);
+    }
 }
 
 /// Write `ahead` to ssh's input, then this process's own input as it
@@ -171,7 +198,7 @@ fn stop(host: &str, remote: u32, ssh: u32) {
 async fn end_on_signal(
     host: String,
     remote: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    ssh: u32,
+    (ssh, gone): (u32, std::sync::Arc<std::sync::atomic::AtomicBool>),
 ) {
     use tokio::signal::unix::{SignalKind, signal};
     let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (
@@ -196,6 +223,9 @@ async fn end_on_signal(
                 eprintln!("warning: --host: stopping pid {pid} over there did not finish: {e}")
             }
         }
+    }
+    if gone.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
     }
     let Ok(ssh) = i32::try_from(ssh) else {
         return;

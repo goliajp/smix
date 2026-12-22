@@ -82,8 +82,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// The warnings the last run's steps gave up to where it ended, a
     /// subflow's too, in order, after the notice of a retired variable. Kept
     /// for a failed run too.
-    pub fn warnings(&self) -> &[String] {
-        &self.warned
+    pub fn warnings(&self) -> Vec<String> {
+        // masked again, and here: a later step can type the secret an earlier
+        // warning quoted, and a run that is stopped does not reach its end
+        self.warned.iter().map(|w| self.unsaid(w)).collect()
     }
 
     /// Accumulated per-step trace records populated when
@@ -397,12 +399,21 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
-    /// `text` with every secret this run has typed masked.
-    pub(crate) fn unsaid(&self, text: &str) -> String {
-        let masked = self.secrets.iter().fold(text.to_owned(), |text, secret| {
+    /// A warning with every secret this run has typed masked, but for the
+    /// `step n, ` it begins with, which is smix's own.
+    pub(crate) fn unsaid(&self, warning: &str) -> String {
+        let own = warning
+            .strip_prefix("step ")
+            .map(|rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()))
+            .and_then(|rest| rest.strip_prefix(", "))
+            .map_or(0, |said| warning.len() - said.len());
+        let (own, said) = warning.split_at(own);
+        // before the others: it takes secrets that overlap as one
+        let masked = smix_sdk::mask_what_is_left(said, &self.secrets);
+        let masked = self.secrets.iter().fold(masked, |text, secret| {
             smix_sdk::mask_declared_secret(&text, secret)
         });
-        smix_sdk::mask_what_is_left(&masked, &self.secrets)
+        format!("{own}{masked}")
     }
 
     /// `e` with every secret this run has typed masked.

@@ -4221,8 +4221,11 @@ codes of its own.
   written wrong, `host` for one that could not be read or a runner that did
   not answer), `error`, `warnings: []` and `chainHit: []`. Each flow gets one
   object. `warnings` lists what the steps warned of, a subflow's included, up
-  to where the run stopped, with a secret the flow typed as `***`; the same
-  lines are on stderr as `WARN:`.
+  to where the run stopped, with a secret the flow typed as `***`. Each is
+  printed on stderr as `WARN:` when its step ends, so one that quotes a secret
+  only a later step types has it there; the notice that
+  `SMIX_TAP_OCR_POLL_MS` has no effect is printed once for a command and
+  listed for each flow.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.

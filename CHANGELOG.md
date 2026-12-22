@@ -2427,15 +2427,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Fixed
 
 - **A `--host` command stopped with Ctrl-C exits 130.** It exited 143, the code
-  of SIGTERM, whichever signal had stopped it.
+  of SIGTERM, whichever signal had stopped it, or 255 when the ssh at the
+  same terminal ended first.
 - **A warning does not show a secret the flow typed.** `expect: { logClean:
   true }` quotes the app's log lines in its warnings, and a line that held a
-  value typed with `secret:` had it in full on stderr. It is `***` there and
-  in `warnings`, as in a failure. Logs kept from runs of an earlier version
+  value typed with `secret:` had it in full on stderr. It is `***` there once
+  the flow has typed it, and always in `warnings`. Logs kept from runs of an earlier version
   can hold such a value: look for `log-hygiene:` in them.
-- **A passing run's `warnings` hold a subflow's.** A `runFlow` of a file with a
-  condition kept its warnings to itself: they were on stderr and not in
-  `--json`.
+- **A passing run's `warnings` hold a subflow's.** A `runFlow` of a file kept its
+  warnings to itself: they were on stderr and not in `--json`.
 - **The plugin's guard against raw `adb` names commands that run.** It
   offered `smix fill --device …` and `smix find --device …` without the
   selector both need.

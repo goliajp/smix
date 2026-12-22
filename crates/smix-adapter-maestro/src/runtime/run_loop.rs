@@ -53,12 +53,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             self.warned.push(n.clone());
         }
         let mut ran = self.run_steps(&flow.steps).await;
-        // again and not only as each was printed: a later step can type the
-        // secret an earlier warning quoted
-        let warned: Vec<String> = self.warned.iter().map(|w| self.unsaid(w)).collect();
-        self.warned = warned;
         if let Ok(report) = &mut ran {
-            report.warnings.clone_from(&self.warned);
+            report.warnings = self.warnings();
         }
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
