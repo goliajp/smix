@@ -103,7 +103,9 @@ pub const SCROLL_SETTLE_MS: u64 = 2_000;
 /// longer, and the shortest `waitForExistence`, 1072 ms on a Settings row
 /// whose element was already there, stands for one look on a loaded machine. Too short a number gives up
 /// on a runner that still answers, after a tap that may have landed; too
-/// long a one only waits longer when the tap fails.
+/// long a one only waits longer when the tap fails. This counts the looks
+/// only: a `/tap-by-id` also tries to touch what each look takes, and goes
+/// further past the bound (`tap_by_id_longest`).
 pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
 
 /// What `/tap-by-id` on Android adds to its look on a screen that never goes

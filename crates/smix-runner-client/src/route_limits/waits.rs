@@ -120,6 +120,21 @@ pub fn tap_longest(look_bound: Duration) -> Duration {
 
 /// A tap by id's longest wait: its look, then on the slower runner what
 /// comes after the bound.
+///
+/// On iOS each look is followed by a try to touch what it took, and a found
+/// element that no touch reaches is looked for again. Past the bound that is
+/// the try of the look begun just before it, a last look and try, and one
+/// more of each when XCUITest raised out of that one: three looks and three
+/// tries. A try asks XCUITest at least four times (hittable, again before
+/// any swipe, the scroll views, their frames), the swipes take at most
+/// `SCROLL_INTO_VIEW_MS` over the whole request plus the one swipe begun
+/// before it ran out (about 543 ms, an eighth of 4341), then the settle and
+/// the snapshot before the touch. At 1072 ms a question on a loaded machine
+/// that is 3 * 1072 + 2 * 100 + 3 * 4 * 1072 + 8682 + 543 + 2000 + 1072,
+/// about 28.6 s: more than the iOS figure below (looks, swipes and settle
+/// only) and than `ANDROID_TAP_AFTER_POLL_MS`, which the maximum takes. The
+/// wait still covers it: `wait_for_request` adds `XCUI_STALL_MS` (36 s) and
+/// `ANSWER_MARGIN` (15 s) on top.
 pub fn tap_by_id_longest(look_bound: Duration) -> Duration {
     let ios = IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
     look_bound.saturating_add(Duration::from_millis(ios.max(ANDROID_TAP_AFTER_POLL_MS)))
@@ -138,7 +153,10 @@ mod tests {
 
     #[test]
     fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
-        // ios follows its look with 3416 + 8682 + 2000 ms, android with more
+        // the ios figure is its looks, swipes and settle, 3416 + 8682 + 2000
+        // ms; its worst case with the tries' questions (about 28.6 s, see
+        // `tap_by_id_longest`) passes android's 24075 and is covered by the
+        // stall and the margin added on top
         assert_eq!(
             IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS,
             14_098
