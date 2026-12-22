@@ -5,7 +5,7 @@
 # how the bindings came to name symbols the binary did not have. This is the
 # whole cycle: regenerate the Swift and Kotlin bindings, rebuild the
 # xcframework, rebuild the Android .so. After it, scripts/dev/ffi-bindings-fresh.sh
-# is green.
+# and scripts/dev/no-shipped-library-names-a-home.py are green.
 #
 # Run this whenever smix-ffi's exported surface changes.
 #
@@ -41,3 +41,4 @@ echo "regenerate-bindings: rebuilding the Android libraries"
 
 echo "regenerate-bindings: done — checking"
 "$ROOT/scripts/dev/ffi-bindings-fresh.sh"
+python3 "$ROOT/scripts/dev/no-shipped-library-names-a-home.py"

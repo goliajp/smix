@@ -2326,6 +2326,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **The native libraries in the Swift and Android SDKs no longer hold the
+  home directory of the machine they were built on.** A panic in one now names
+  a dependency's file under `/cargo/registry/src/`.
 - **A fill on Android no longer loses its first keys to a keyboard that has
   just started.** The clear before the text set the field's text to nothing,
   which makes a View's keyboard start its input again; one that had itself
