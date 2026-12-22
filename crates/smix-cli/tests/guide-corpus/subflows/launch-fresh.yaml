@@ -1,0 +1,6 @@
+# The subflow 02-yaml-reference includes from this path.
+appId: com.example.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true

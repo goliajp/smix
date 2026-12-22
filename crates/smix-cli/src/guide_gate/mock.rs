@@ -4,7 +4,7 @@ use super::*;
 ///
 /// Small enough to read at a glance and real enough to decode, which
 /// is the whole requirement: the frame comparison only needs two
-/// decodable images that are identical.
+/// decodable images.
 pub(super) const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
@@ -31,7 +31,8 @@ pub enum MockCall {
 }
 
 /// Records what an example asked the device to do, and says yes to
-/// everything.
+/// everything but the element a loop waits on, which [`MockScreen`]
+/// answers for.
 ///
 /// Saying yes is deliberate: the question is whether the example is
 /// *admissible*, not whether a particular screen happens to satisfy it.
@@ -53,6 +54,7 @@ pub struct MockApp {
     /// `wait_for_not_visible` already answers — otherwise the mock would
     /// answer a negative question with a positive one.
     pub absent: std::collections::HashSet<String>,
+    pub screen: MockScreen,
 }
 
 /// Every `neverVisible` target in a flow, inner steps included.

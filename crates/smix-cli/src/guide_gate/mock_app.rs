@@ -3,12 +3,12 @@ use smix_driver::absence::Gone;
 
 #[async_trait::async_trait]
 impl AppLike for MockApp {
-    // Android, the platform `a_configured_launch_activity_reaches_the_device`
-    // resolves against below: one mock, one platform.
+    // Android, but for a script written for Android alone: the platform
+    // `a_configured_launch_activity_reaches_the_device` resolves against.
     fn platform(&self) -> smix_driver::Platform {
-        smix_driver::Platform::Android
+        self.screen.platform()
     }
-    // Answers as a phone at 420 dpi would, matching `platform()` — so a
+    // Answers as a phone at 420 dpi would, as `platform()` mostly does — so a
     // guide example's bounds are converted the way an Android run would.
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(2.625)
@@ -187,25 +187,32 @@ impl AppLike for MockApp {
         // zoom; `settings_row` is what the hover examples rest on; the
         // mouse-button examples click, wheel and drag on the rest;
         // `weather_widget` is what the drag examples carry.
+        let part = self.screen.part(400.0).map(|(id, x)| {
+            let mut node = box_named(&id, Vec::new());
+            node.bounds.x = x;
+            node
+        });
         Ok(box_named(
             "root",
-            vec![
-                box_named("view-timeline", Vec::new()),
-                box_named("player", Vec::new()),
-                box_named("btn-ptz-stop", Vec::new()),
-                box_named("summary-card", Vec::new()),
-                box_named("settings_row", Vec::new()),
-                box_named("file_row", Vec::new()),
-                box_named("file_list", Vec::new()),
-                box_named("map", Vec::new()),
-                box_named("card_3", Vec::new()),
-                box_named("done_column", Vec::new()),
-                box_named("split_divider", Vec::new()),
-                box_named("weather_widget", Vec::new()),
-                showing("Settings"),
-                showing("Header bar"),
-                showing("Header"),
-            ],
+            part.into_iter()
+                .chain([
+                    box_named("view-timeline", Vec::new()),
+                    box_named("player", Vec::new()),
+                    box_named("btn-ptz-stop", Vec::new()),
+                    box_named("summary-card", Vec::new()),
+                    box_named("settings_row", Vec::new()),
+                    box_named("file_row", Vec::new()),
+                    box_named("file_list", Vec::new()),
+                    box_named("map", Vec::new()),
+                    box_named("card_3", Vec::new()),
+                    box_named("done_column", Vec::new()),
+                    box_named("split_divider", Vec::new()),
+                    box_named("weather_widget", Vec::new()),
+                    showing("Settings"),
+                    showing("Header bar"),
+                    showing("Header"),
+                ])
+                .collect(),
         ))
     }
     async fn webview_eval(&self, _js: &str) -> Result<serde_json::Value, ExpectationFailure> {
@@ -282,7 +289,8 @@ impl AppLike for MockApp {
         Ok(())
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
-        Ok(!self.absent.contains(&smix_sdk::describe_selector(selector)))
+        let usually = !self.absent.contains(&smix_sdk::describe_selector(selector));
+        Ok(self.screen.has(selector).unwrap_or(usually))
     }
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         self.record(MockCall::Launch(bundle_id.to_string()));
@@ -405,7 +413,7 @@ impl AppLike for MockApp {
     /// frames, so an empty vec failed six cookbook examples with a PNG
     /// error that said nothing about the examples.
     async fn screenshot(&self) -> Result<Vec<u8>, ExpectationFailure> {
-        Ok(ONE_PIXEL_PNG.to_vec())
+        Ok(self.screen.frame())
     }
     async fn set_clipboard(&self, _text: &str) -> Result<(), ExpectationFailure> {
         Ok(())

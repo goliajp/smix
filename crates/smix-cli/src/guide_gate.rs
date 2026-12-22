@@ -53,6 +53,8 @@ mod mock;
 use mock::*;
 mod corpus;
 mod mock_app;
+mod mock_screen;
+use mock_screen::*;
 use corpus::*;
 mod claims;
 use claims::*;
