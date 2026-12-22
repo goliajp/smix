@@ -746,8 +746,19 @@ view, the runner swipes it into view first, for at most 8 rounds and
 8682 ms counted over the whole request. A request without `lookBoundMs`
 tries once. The runner never touches an element no touch reaches.
 
+With `lookBoundMs` the iOS runner goes on for at most 14098 ms past the
+bound before it presses. It reads the time left between every two
+XCUITest calls (each look, each try, each swipe, the reads before the
+press) and once more directly before the press. Past that time it presses
+nothing and answers with `timeRanOut: true`, and `seen` says what the last
+look that was read saw: `not-hittable` when it found the element, `nothing`
+when it found none, and absent when no look was read. A press that was
+sent is never cut, and its answer is always sent. The press has no limit
+the runner can read: the host's wait keeps one stall of the automation,
+36 s, for it beyond the 14098 ms, and its usual 15 s margin on top.
+
 Response (`TapByIdAnswer` in `smix-runner-wire`): `{ ok, lookedMs?, scroll?,
-settleMs?, seen? }` with status 200. `ok` says the element was touched.
+settleMs?, seen?, timeRanOut? }` with status 200. `ok` says the element was touched.
 `lookedMs` is how long the runner looked, to the end of its last try.
 `scroll: { rounds, swipes, ms }` is present when the runner had to try
 bringing the element onto the screen, and `settleMs` is how long it waited
@@ -761,7 +772,10 @@ saw:
 | `not-hittable` | found the element and no touch reached it, also after the swipes |
 | absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that |
 
-Every host reads `not-hittable` as `NOT_VISIBLE`. The CLI and the Rust
+Every host reads `not-hittable` as `NOT_VISIBLE`. With `timeRanOut` the
+message says the time ran out, `tap_by_id: saw id="<id>", nothing pressed:
+the time past the bound ran out after <ms> ms`, and an `ELEMENT_NOT_FOUND`
+message ends with `; the time past the bound ran out after <ms> ms`. The CLI and the Rust
 drivers read every other `ok: false` as `ELEMENT_NOT_FOUND`; the bindings
 (`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
 `SmixNodeDriver.tapById`) answer `false` for it. The Android runner sends no `seen`; its answer

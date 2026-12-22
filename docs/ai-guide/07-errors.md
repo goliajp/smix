@@ -203,6 +203,14 @@ rounds`. Before 27 the runner gave up at once and the tap failed with
 `ELEMENT_NOT_FOUND`. A runner older than 27 does not say what it saw, and
 such a tap still fails with `ELEMENT_NOT_FOUND`.
 
+The runner goes on for at most 14098 ms past the timeout before it
+presses. On a loaded machine, where each look is slow, that time can run
+out first: nothing is pressed, and the message reads `tap_by_id: saw
+id="<id>", nothing pressed: the time past the bound ran out after <ms> ms`
+(`NOT_VISIBLE`) when the last look found the element. When it found
+nothing, the `ELEMENT_NOT_FOUND` message ends with `; the time past the
+bound ran out after <ms> ms`. Give the tap a longer timeout.
+
 When the keyboard covers every part of the element that shows, the
 message reads `<selector> is under the keyboard (x,y w×h) wherever it
 shows, so a touch on it would go there instead; nothing was touched`,
