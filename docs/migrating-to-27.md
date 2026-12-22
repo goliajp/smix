@@ -1325,6 +1325,44 @@ first clear empties gets the same keys as in 26. A field the first clear did
 not shorten, and a step that tapped no point, is cleared once more with
 backward delete keys only.
 
+### An Android clear deletes by keys
+
+Before typing, 26 emptied an Android field by setting its text to nothing.
+In a View that makes the keyboard start its input again, and a keyboard that
+had itself just started did so late: the app refused the first keys typed
+and the text landed without them.
+
+In 27 the runner selects all the text with `Ctrl+A`, and when the field then
+reads all of it selected, presses Delete. A Compose field is still cleared
+by a set. So is a field whose text the keys did not select or delete. The
+result of a `fill` says which it was in `clearedBy`; the values are in the
+[CLI guide](ai-guide/05-cli.md). What an app can notice:
+
+- the selection changes before the text does. A listener of the selection
+  (React Native's `onSelectionChange`) hears one more event
+- key listeners, `onKeyPress` and a web page's `keydown` handlers hear
+  `Ctrl+A` and Delete, and an app that has its own action on either runs it:
+  a list that selects all its rows, a field of chips or a row of code boxes
+  that removes or steps back
+- text watchers hear a deletion, not a replacement by the empty text
+- undo can bring the cleared text back
+- when Delete did nothing and the field refuses the set as well, all its
+  text stays selected, and the next text typed replaces it
+
+For an app that this upsets, `smix fill --set-text`, or `method: setText` on
+a flow's `inputText`, clears and writes without those keys.
+
+React Native fields and web inputs were not measured: whether the first keys
+now land in them is not known. A Compose version whose nodes do not list
+`androidx.compose.ui.semantics.id` in their extra data is cleared by keys.
+
+`TypedRead` in Rust has `cleared_by()`, and the readings of the Swift,
+Kotlin and TypeScript SDKs have `clearedBy`; Swift and Kotlin code that
+builds a `TypedRead` itself passes it. `smix_runner_client`'s
+`TypedAnswer` has the new field `cleared_by`, and `clear_text` and
+`clear_text_in` take one more argument, `set_first`: `true` asks for a clear
+without the keys.
+
 ### Rust and binding calls return readings
 
 `App::fill` returns `TypedRead`, and `App::fill_with` takes a

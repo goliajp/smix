@@ -253,12 +253,14 @@ it is attached and smix cannot read it. The two want different fixes.
 
 ### `POST /clear-text` (Android)
 
-Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, fieldNote?: int, secret?: bool, clearBoundMs?: int }`
+Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, fieldNote?: int, secret?: bool, clearBoundMs?: int, setFirst?: bool }`
 — the focused field is the target (the one inside `focusRect` when given);
 the host focuses it first. `tapped` and `focusBoundMs` are as for
 `/input-text` below. `secret: true` keeps the field's text out of the
 answer. `clearBoundMs` is how long the field is watched after the first
-clear; it is held to at most 2000.
+clear; it is held to at most 2000. `setFirst: true` asks for a clear with
+no select-all and no Delete, for a caller whose text goes in without the
+keyboard too.
 
 Responses, status 200:
 
@@ -267,8 +269,10 @@ Responses, status 200:
   — `remainsText` only for a field that does not mask, with no `secret`;
   `saw` gives lengths only
 - `focus_left`: `{ ok: false, status: "focus_left", method, deletes, masked, beforeLength, clears, focusJudged?, saw }`
-  — the field lost the focus before a set or a batch of delete keys, and
-  nothing more was sent
+  — the field lost the focus before a set, a Delete or a batch of delete
+  keys, and nothing more was sent. With `method: "select-delete"` the text
+  was deleted by keys, some of it was read again, and the focus was gone
+  when it was to be cleared once more
 - `field_left`: `{ ok: false, status: "field_left", method, deletes, masked, beforeLength, clears, focusJudged?, saw }`
   — after the clear the field could not be read back with the focus in it
 - `{ ok: false, status: "no_focused_field", deletes: 0, clears: 0, held: -1, saw }` when no field that takes text held the focus for `focusBoundMs`: nothing was sent
@@ -295,28 +299,52 @@ common with another element, the host sends this frame as the
 `tapped.point` when the frame no longer holds the point that was tapped.
 An older host ignores the key.
 
-`method` is `"set-text" | "key-events" | "already-empty"`, or `"none"` in a
-`focus_left` answer whose field had lost the focus before anything was
-sent, and in a `route_limit_spent` answer that came before the focus was
-looked for. `held` is the
+`method` is `"select-delete" | "set-text" | "key-events" | "already-empty"`,
+or `"none"` in a `focus_left` answer whose field had lost the focus before
+anything that deletes was sent (the text can then be left selected), and in
+a `route_limit_spent` answer that came before the focus was looked for. `held` is the
 count of characters the field still holds, as it has always been, and -1
 when no focused field was found — `no_focused_field`, which
 is not the same answer as a field with something left in it.
 
 The field is read again every 100 ms after the first clear. When it
-still holds text half a second after that clear, it is cleared once
-more; it is never cleared a third time. `clears` is how many clears were
+still holds text half a second after that clear, or at once when its
+Delete was read to have changed nothing, it is cleared once more, never by
+`select-delete`; it is never cleared a third time. `clears` is how many clears were
 sent (0 for a field that was already empty). A field that still holds
 text when `clearBoundMs` has passed since the first clear returned is
 `field_not_empty`, whether or not its last two reads agree.
 
-`method` is not decoration. `set-text` empties the field through the
-focused node's `ACTION_SET_TEXT` and is exact at any length.
+`method` is not decoration; it is the way the last clear that was sent
+went. `select-delete` is the first way tried: select all (`Ctrl+A`, as
+`/press-key-combo` sends it), and, only when the field's node then reads all
+its text selected, one Delete. Each key goes out only while the field holds
+the focus and its window the input focus. It is not tried when `setFirst` was
+sent, for a field whose node lists `androidx.compose.ui.semantics.id` in its
+extra data, which every Compose node does, or for one whose extra data could
+not be read.
+`deletes` does not count that Delete. `set-text` empties the field through the
+focused node's `ACTION_SET_TEXT` and is exact at any length: for a Compose
+field, a selection that did not come out whole, a window without the input
+focus, and the second clear.
 `key-events` is for a focused field that refuses `ACTION_SET_TEXT`: it
 sends at most 64 deletes, in batches of 16, each only while the field
 still holds the focus, so a longer field survives it partly filled, and
 a caller that cannot tell the two apart cannot know which answer it got.
 One run of delete keys stops after 2.5 s.
+
+After a `set-text` a View's keyboard starts its input again, and one that
+has itself just started does so late: until then the app refuses the keys
+typed. No key is lost that way after `select-delete`. By what happened:
+
+| what happened | answer | what the keys typed next risk |
+|---|---|---|
+| the keys emptied the field | `select-delete`, `clears: 1` | nothing |
+| all the text was not selected, or the window had no input focus | `set-text`, `clears: 1` | the first ones, on a keyboard that has just started |
+| Delete changed nothing, or left text | `set-text`, `clears: 2` | the same |
+| the keys left text and the bound ended | `field_not_empty`, `select-delete` | nothing is typed |
+| the keys left text and the focus was gone before the second clear | `focus_left`, `select-delete` | nothing is typed |
+| the keys emptied the field and the app then set its text itself | `select-delete`, or `field_not_empty` when that text is not empty | the first ones: the app's own set starts the input again, and no answer tells |
 
 `tapped: { identifier?, label?, text?, point?, shared? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in

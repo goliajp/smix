@@ -209,7 +209,10 @@ out first: nothing is pressed, and the message reads `tap_by_id: saw
 id="<id>", nothing pressed: the time past the bound ran out after <ms> ms`
 (`NOT_VISIBLE`) when the last look found the element. When it found
 nothing, the `ELEMENT_NOT_FOUND` message ends with `; the time past the
-bound ran out after <ms> ms`. Give the tap a longer timeout.
+bound ran out after <ms> ms`. When the time ran out before any look was
+read, on iOS or Android, it is not known whether the element is there, and
+the tap fails with [`SCREEN_NOT_READ`](#screen_not_read). In each case, give
+the tap a longer timeout.
 
 When the keyboard covers every part of the element that shows, the
 message reads `<selector> is under the keyboard (x,y w×h) wherever it
@@ -388,12 +391,20 @@ On iOS the tree is one app's own tree and is always read; an absence
 check there fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once
 the app has been stopped or sent to the background, never with this code.
 
+A tap by identifier (see `NOT_VISIBLE`) on iOS or Android also fails with
+this code when its time past the timeout ran out before any look was read:
+the runner answered `timeRanOut` without `seen`. Nothing was pressed, and the
+message reads `tap_by_id: could not tell whether id="<id>" is there, nothing
+pressed: the time past the bound ran out after <ms> ms before a look was
+read`.
+
 **Fix**:
 - Usually it clears on its own: the app's window comes back within a
   second. If it does not, the device is locked or showing only system
   windows; `smix tree` says so on its first line.
 - Wait for something of the screen you expect before checking that
   something else is gone.
+- A tap by identifier whose time ran out → give the tap a longer timeout.
 
 ### SIMULATOR_NOT_BOOTED
 

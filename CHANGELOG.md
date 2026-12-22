@@ -1325,7 +1325,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   element that is no field and holds none, such as a frame beside its input,
   and another element has that name.
 - **A clear that leaves text repeats once.** The Android `/clear-text`
-  route can take 21 s, up from 19 s.
+  route can take 31 s, up from 19 s: 2 s for the second clear and 10 s for
+  the keys of the first.
+- **An Android clear deletes by keys, and an app can notice.** `fill`,
+  `clear` and a flow's `inputText` with a target select all the text
+  (`Ctrl+A`) and press Delete, except in a Compose field, which has its text
+  set to nothing as before. An app that acts on those keys itself hears
+  them; `fill --set-text` sends neither. A fill's result says `clearedBy`,
+  and a `--reads` failure after a clear by a set says that a keyboard that
+  has just started can have refused the first keys. In Rust,
+  `HttpRunnerClient::clear_text` and `clear_text_in` take one more argument,
+  `set_first`. See
+  [migrating to 27](docs/migrating-to-27.md#an-android-clear-deletes-by-keys).
 
 - **`ocrText:` targets get the same 5 s default lookup as tree selectors**, including in taps that used to look once.
 - **Fallback chains share one 5 s lookup bound.** Previously, each layer in a flow tap could spend 5 s and a chain without OCR made only one pass. Now every pass tries the layers in order and stops at the first present layer.
@@ -2314,6 +2325,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A fill on Android no longer loses its first keys to a keyboard that has
+  just started.** The clear before the text set the field's text to nothing,
+  which makes a View's keyboard start its input again; one that had itself
+  just started did so late, and the app refused the keys typed until then.
+  The clear now deletes by keys, after which nothing starts again. It can
+  still happen after a clear by a set, and then a failed `--reads` says so.
 - **An `optional: true` block no longer skips a change read back as
   another value.** Such a change fails as `ASSERTION_FAILED` with the
   value in `read`: a `setEnvironment` setting read back as another value;

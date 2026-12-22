@@ -416,7 +416,10 @@ named fill types only then, and otherwise fails the step. On iOS with
 `focusJudged` is what the runner's one look saw (`elsewhere`,
 `noFocusSeen` or `tappedNotSeen`), and text the field already held may
 remain. The answer of a 26.16 runner leaves the key out, and the reading
-is then unread. The key is also absent for a focused fill.
+is then unread. The key is also absent for a focused fill. On Android
+`clearedBy` says how the field was emptied before the text:
+`select-delete`, `set-text`, `key-events` or `already-empty` (see `fill`
+in the [CLI guide](05-cli.md)).
 
 See [an example with a phone field that inserts a separator](#check-a-formatted-phone-number).
 

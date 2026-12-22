@@ -358,11 +358,35 @@ text yet, or only its beginning, smix first keeps reading, for up to 3 s
 by default. The
 message shows what a plain field read or the length of a masking field.
 On Android, supplying the expected reading disables the per-chunk
-checks. Keys dropped by a keyboard that has just started after a clear
-are never sent again, and the fill then fails this check: on API 36,
-into a field that held text and with a keyboard that had just started,
-5 of 5 fills with `--reads` lost their first characters and failed, and
-5 of 5 without it landed.
+checks: keys that did not arrive are never sent again, and the fill then
+fails this check.
+
+An Android fill empties the field first, and `clearedBy` in the result says
+how: `select-delete` (select all and Delete, as keys), `set-text` (its text
+was set to nothing), `key-events` (delete keys, at most 64) or
+`already-empty`. A Compose field is always `set-text`; any other field is
+`select-delete`, and `set-text` when the keys did not select or delete all
+its text. The key is left out on iOS and for a runner older than 27.0.
+
+A keyboard that has just started can refuse the first keys typed after a
+View's text was set. The keys of `select-delete` do not cause that. What is
+left of it:
+
+- a field cleared by `set-text`. Without `--reads` smix types the missing
+  keys again. With `--reads` the fill fails, and its message says that the
+  field was cleared by setting its text: fill it again, or fill it without
+  `--reads`
+- a text set on the field (`fill --set-text`, or text past plain ASCII)
+  followed by a step that types. The typing step reports what it read, and
+  does not say that the step before it set the text
+- an app that sets the field's text itself when the field goes empty.
+  `clearedBy` is then `select-delete`, and the failure does not name the
+  keyboard
+- a Compose field so old that its nodes do not list
+  `androidx.compose.ui.semantics.id` is taken for a View and cleared by keys
+
+An app that acts on `Ctrl+A` or Delete itself hears them now. For an app
+that this upsets, `fill --set-text` clears and writes without either.
 
 For `fill`, `verified: false` means there was no judgeable reading. The
 field may supply no value, leave the screen or lose focus. If it is
