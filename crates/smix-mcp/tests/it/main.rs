@@ -15,6 +15,7 @@ mod a_read_is_made_again_until_the_bound;
 mod a_read_made_again_says_how_long;
 mod a_reading_that_differs_fails_with_the_keys_a_fill_has;
 mod a_release_ends_the_bound_device_s_runner;
+mod a_session_app_is_built_from_the_device_s_kind;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;
@@ -37,6 +38,7 @@ mod server;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;
 mod swipe_direction;
+mod the_server_builds_its_app_in_one_place;
 mod tool_bodies;
 mod use_asks_the_session;
 mod version_names_its_commit;

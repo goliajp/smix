@@ -59,14 +59,6 @@ const KNOWN: [Known; 21] = [
         ],
     ),
     (
-        "smix-cli/src/device_for.rs",
-        "a phone's is put behind the guard here; the other one is an emulator's",
-        &[
-            ("AndroidDeviceControl::new(", 2),
-            ("DevicectlClient::new(", 1),
-        ],
-    ),
-    (
         "smix-cli/src/lock_cmd.rs",
         "holds the lease while the screen is lit or kept on",
         &[("AndroidDeviceControl::new(", 2)],
@@ -120,6 +112,14 @@ const KNOWN: [Known; 21] = [
             (".privacy_reset_all(", 1),
             (".uninstall(", 2),
             (".user_defaults_delete(", 1),
+        ],
+    ),
+    (
+        "smix-sdk/src/device_control/for_kind.rs",
+        "a phone's is put behind the guard here; the other one is an emulator's",
+        &[
+            ("AndroidDeviceControl::new(", 2),
+            ("DevicectlClient::new(", 1),
         ],
     ),
     (

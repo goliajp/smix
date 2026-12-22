@@ -2167,6 +2167,15 @@ launched with its own `resolver` and `labelsResolver`, may pass it as
 is loaded on the first `toHaveCount(0)`, and that count fails where the
 addon has no build for the platform; nothing else loads the addon.
 
+## Rust: what an MCP session is bound to
+
+`smix_mcp::resolve_use` and `smix_mcp::session::resolve_use_on` return a
+`Target` in place of `(String, u16)`: read `.id` and `.port` where the code
+read `.0` and `.1`. `Target::kind` and the new field `Bound::kind` are the
+device's `smix_simctl::registry::DeviceKind`, so a struct literal of `Bound`
+names it. `SessionState::from_env` takes that `Target`, or `None` for a
+session with nothing bound, in place of a UDID and a port.
+
 ## Rust clients that check the identity of a runner
 
 Callers constructing an HTTP runner client directly can import

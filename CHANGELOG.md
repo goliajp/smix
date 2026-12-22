@@ -1284,6 +1284,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   key events, so each surface can name its own option
   (`--force-key-events`, `forceKeyEvents`, `with_force_key_events(true)`)
   or leave it out, as on Android.
+- **For the library crates: `smix-mcp`'s `resolve_use` and `resolve_use_on`
+  return a `Target`** (`id`, `kind`, `port`) in place of a UDID and a port,
+  `Bound` has a new public field, `kind`, and `SessionState::from_env` takes
+  an `Option<Target>`.
 - **For the library crates: `HttpRunnerClient::set_orientation` is
   removed.** Nothing in smix called it. Use `turn_answer` on an iOS
   runner, which returns an orientation reported otherwise as
@@ -2066,6 +2070,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix_session_state` says the bound device's `kind` and `platform`**
+  beside its `udid` and `port`: `simulator` and `ios`, the one kind the MCP
+  server drives.
+- Rust API: `smix_sdk::App::lazy_for(kind, id, port)` builds an app for a
+  device of any kind without probing the runner, and
+  `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A
+  phone's asks for the opt-in `smix sim allow-destructive` records.
+  `smix_simctl::registry::DeviceKind::word` spells a kind as `--json` does.
 - **`smix sim launch --front <APP>`** names the app expected in front after the
   launch, for one that hands over to another. The read is then about that app
   alone. In a flow it is `front:` of `launchApp`.

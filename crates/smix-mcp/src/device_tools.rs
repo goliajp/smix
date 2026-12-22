@@ -43,8 +43,9 @@ impl SmixMcpService {
         &self,
         Parameters(params): Parameters<UseParams>,
     ) -> Result<CallToolResult, McpError> {
-        let (udid, port) = smix_mcp::resolve_use(&params.udid, params.port)
+        let target = smix_mcp::resolve_use(&params.udid, params.port)
             .map_err(|why| McpError::invalid_params(why, None))?;
+        let (udid, port) = (target.id.clone(), target.port);
         smix_mcp::use_may_start(params.bundle_id.as_deref(), &udid)
             .map_err(|why| McpError::invalid_params(why, None))?;
 
@@ -137,8 +138,7 @@ impl SmixMcpService {
 
         // Rebuild rather than reconfigure: an App is bound to its port at
         // construction, so switching device means a new one.
-        let mut next = App::connect_to_runner_lazy(port, Some(udid.as_str()));
-        next = next.with_udid(udid.clone());
+        let mut next = smix_mcp::app_for(&target);
 
         // Announce the binding, so a `smix run` or a destructive CLI
         // command aimed at the same device is refused rather than landing
@@ -168,10 +168,11 @@ impl SmixMcpService {
                 .await
                 .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         }
-        *self.app.lock().await = next;
+        *self.app.lock().await = Some(next);
 
         self.session.bind(smix_mcp::Bound {
             udid: udid.clone(),
+            kind: target.kind,
             port,
         });
         self.activity.touch();

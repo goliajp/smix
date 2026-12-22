@@ -20,7 +20,7 @@ pub mod timeout;
 
 pub use selector_params::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
 pub use session::{
-    Bound, SessionState, UNBOUND_HINT, resolve_use, session_state_report, use_may_start,
-    use_needs_a_bundle,
+    Bound, SessionState, Target, UNBOUND_HINT, app_for, resolve_use, session_state_report,
+    use_may_start, use_needs_a_bundle,
 };
 pub use swipe::{direction_of, swipe_path, swipe_refused};

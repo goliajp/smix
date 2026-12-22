@@ -51,14 +51,13 @@ use tokio::sync::Mutex;
 pub(crate) struct SmixMcpService {
     /// The App every sense/act tool drives through. Replaced, not
     /// reconfigured, when `smix_use` changes device: an App is bound to a
-    /// port at construction.
-    app: Arc<Mutex<App>>,
+    /// port at construction. None until a device is bound.
+    app: Arc<Mutex<Option<App>>>,
     /// Which device this session chose, if any.
     ///
     /// Separate from `app` because the answer "none yet" has to be
-    /// tellable. An App exists either way, and asking it produces a
-    /// connection error that describes a symptom rather than the choice
-    /// nobody made.
+    /// tellable: a connection error describes a symptom rather than the
+    /// choice nobody made.
     session: Arc<smix_mcp::SessionState>,
     /// When the bound device last saw a command; see `idle_release`.
     activity: Arc<smix_mcp::idle::Activity>,
@@ -137,7 +136,7 @@ pub(crate) fn missing_udid_error() -> McpError {
 
 #[tool_router]
 impl SmixMcpService {
-    fn new(app: App, session: smix_mcp::SessionState) -> Self {
+    fn new(app: Option<App>, session: smix_mcp::SessionState) -> Self {
         Self {
             app: Arc::new(Mutex::new(app)),
             session: Arc::new(session),
@@ -157,18 +156,20 @@ impl SmixMcpService {
     /// bound" is answered by naming `smix_use`, rather than by whatever
     /// connection error the first call happens to produce. Locks before
     /// reading the binding: the idle watch lets a device go under this lock.
-    async fn bound_app(&self) -> Result<tokio::sync::MutexGuard<'_, App>, McpError> {
+    async fn bound_app(&self) -> Result<tokio::sync::MappedMutexGuard<'_, App>, McpError> {
         let app = self.app.lock().await;
         let bound = self
             .session
             .require()
             .map_err(|hint| McpError::invalid_params(hint, None))?;
+        let app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
+            .map_err(|_| missing_udid_error())?;
         self.note_command(&app, &bound.udid);
         Ok(app)
     }
 
     /// Same, mutably.
-    async fn bound_app_mut(&self) -> Result<tokio::sync::MutexGuard<'_, App>, McpError> {
+    async fn bound_app_mut(&self) -> Result<tokio::sync::MappedMutexGuard<'_, App>, McpError> {
         self.bound_app().await
     }
 
@@ -194,7 +195,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Which device this session is bound to (udid, port), and \
+        description = "Which device this session is bound to (udid, kind, platform, port), and \
             whether anything is bound yet. Read-only, and the one tool that \
             works with nothing bound — it answers 'what am I driving?' that \
             smix_use sets up. Does not open or close sessions."
@@ -254,29 +255,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // nowhere leaves the session unbound, and the reason goes to stderr.
     // a port variable that is not a port stops the server here, before a
     // client is told it can drive anything
-    let env_port = smix_target::env_port_here()?;
+    smix_target::env_port_here()?;
     let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {
         smix_mcp::resolve_use(&name, None)
             .inspect_err(|why| eprintln!("smix-mcp: SMIX_UDID={name} binds nothing: {why}"))
             .ok()
     });
-    let port = bound.as_ref().map_or(
-        env_port.unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT),
-        |(_, port)| *port,
-    );
-    let udid = bound.map(|(udid, _)| udid);
 
     // Lazy on purpose: the MCP client launches this server at ITS
     // startup, usually before anyone has run `smix runner up`. Dying
     // here left a dead server for the whole client session; now the
     // first tool call reports the runner story instead.
-    let mut app = App::connect_to_runner_lazy(port, udid.as_deref());
-    if let Some(udid) = &udid {
-        app = app.with_udid(udid.clone());
-    }
+    let app = bound.as_ref().map(smix_mcp::app_for);
 
     let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;
-    let session = smix_mcp::SessionState::from_env(udid, port);
+    let session = smix_mcp::SessionState::from_env(bound);
     let service = SmixMcpService::new(app, session);
     if let Some(limit) = idle {
         tokio::spawn(idle_release::watch(service.clone(), limit));

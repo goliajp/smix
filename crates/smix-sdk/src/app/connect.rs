@@ -228,9 +228,8 @@ impl App {
     /// hint, and the client memoizes the probe).
     ///
     /// This exists for hosts whose own lifecycle starts before the
-    /// runner's — the MCP server is launched by the MCP client at
-    /// client startup, and dying there left a permanently dead server
-    /// in every session where `smix runner up` came second.
+    /// runner's. It is for an iOS simulator; [`Self::lazy_for`] takes the
+    /// device's kind.
     /// The port-ownership judgement rides along, deferred to the first
     /// real request. It cannot happen here: at MCP startup nobody holds
     /// the port yet, and answering then would refuse every session.
@@ -406,6 +405,7 @@ fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
     }
 }
 
+mod by_kind;
 mod lease;
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ impl SmixMcpService {
     /// Take the bound device's runner down and give the device's lease back.
     pub(crate) async fn give_back(
         &self,
-        app: &mut App,
+        app: &mut Option<App>,
         udid: &str,
         port: u16,
     ) -> Result<Stopped, McpError> {
@@ -47,7 +47,9 @@ impl SmixMcpService {
         // The lease is what told everybody else the device was taken;
         // left behind, it keeps the next `smix run` waiting on a session
         // that has already ended.
-        if let Err(e) = app.release_device_lease() {
+        if let Some(app) = app
+            && let Err(e) = app.release_device_lease()
+        {
             eprintln!("warning: device lease not released: {e}");
         }
         Ok(stopped)

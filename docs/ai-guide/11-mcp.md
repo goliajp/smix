@@ -213,6 +213,10 @@ what it did before 4.3.
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
 **Device** — `smix_devices` · `smix_use` · `smix_release`
 
+`smix_session_state` answers `bound`, and with a device bound its `udid`, its
+`kind` and `platform` (`simulator` and `ios`: the server drives simulators),
+and the runner's `port`.
+
 ### Target lookup with `timeoutMs`
 
 | Tool | `timeoutMs` | Default | Use instead |

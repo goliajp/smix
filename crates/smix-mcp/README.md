@@ -87,7 +87,7 @@ nothing either way.
 
 | | |
 |---|---|
-| `smix_session_state` | Which device this session is bound to. The one tool that answers with nothing bound. |
+| `smix_session_state` | Which device this session is bound to, its kind and platform, and its runner's port. The one tool that answers with nothing bound. |
 | `smix_diagnostic_dump` | The runner's runtime state — recent subprocesses, open sessions, sim-health, counters. |
 
 ## Naming an element
