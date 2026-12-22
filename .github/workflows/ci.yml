@@ -111,10 +111,10 @@ jobs:
   rust-linux:
     # The workspace's own checks where a machine is always to be had. The
     # tests that exist only on macOS run in rust-and-swift.
-    # Ceiling, not a target: not yet measured here.
+    # Ceiling, not a target: 9m42s on 51108680629, with a cold cache.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
-    timeout-minutes: 45
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -843,6 +843,9 @@ jobs:
           UDID="${SMIX_CORPUS_SIM:-$(xcrun simctl create smix-ci 'iPhone 16')}"
           [ -n "$UDID" ]
           echo "SMIX_CORPUS_SIM=$UDID" >> "$GITHUB_ENV"
+          # a new simulator speaks the language of its Mac, and the flows
+          # read English; written before the first boot, it starts with it
+          target/release/smix sim locale --device "$UDID" en_US
           xcrun simctl boot "$UDID" || true
           # Booted here, outside smix, so smix will not drive it until
           # somebody answers for it. The job does, with its reason on
