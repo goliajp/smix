@@ -174,9 +174,11 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// typed in one step can surface in another: a keyboard's suggestion
     /// strip showed the last piece of a typed password.
     secrets: Vec<String>,
-    /// The warnings a run gives once however often their cause comes back,
-    /// from a subflow too, whose own report the run's does not hold.
+    /// The warnings a run gives once however often their cause comes back.
     said_once: Vec<String>,
+    /// Every warning of the run in order, a subflow's too: a run that fails
+    /// has no report to hold them, and a passing run's lists its own steps'.
+    warned: Vec<String>,
     /// Where a name never set has been said: the subflow file (`None` for the
     /// flow itself), the numbered step's place in its list, the key and the
     /// name. A step run again has a new number and the same place.

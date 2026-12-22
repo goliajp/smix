@@ -35,6 +35,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub async fn run(&mut self, flow: &Flow) -> Result<RunReport, RunError> {
         self.said_once.clear();
         self.said_never_set.clear();
+        self.warned.clear();
         // Seed last_bundle so a bare `stopApp` at the top of a flow can
         // target the declared appId. Subsequent launchApp overrides it.
         if self.last_bundle.is_none() && !flow.app_id.is_empty() {
@@ -49,15 +50,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if let Some(n) = &notice {
             // a retry and a second flow file are runs of their own
             crate::retired::SAID.call_once(|| (self.warn)(n));
+            self.warned.push(n.clone());
         }
         let mut ran = self.run_steps(&flow.steps).await;
+        // again and not only as each was printed: a later step can type the
+        // secret an earlier warning quoted
+        let warned: Vec<String> = self.warned.iter().map(|w| self.unsaid(w)).collect();
+        self.warned = warned;
         if let Ok(report) = &mut ran {
-            report.warnings.extend(notice);
-            for warning in &self.said_once {
-                if !report.warnings.contains(warning) {
-                    report.warnings.push(warning.clone());
-                }
-            }
+            report.warnings.clone_from(&self.warned);
         }
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
@@ -91,7 +92,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // run never reaches the end; and a subflow's warnings live in
             // its own report, which the end of the run does not read
             for w in &report.warnings[warned..] {
-                (self.warn)(w);
+                let said = self.unsaid(w);
+                (self.warn)(&said);
+                self.warned.push(said);
             }
             let debug_record = match &outcome_result {
                 Ok(outcome) => {

@@ -43,6 +43,7 @@ pub fn unstarted_report(
         ("flow", flow.display().to_string().into()),
         ("runOutcome", "failure".into()),
         ("cause", cause.as_str().into()),
+        ("warnings", serde_json::json!([])),
         ("error", said.into()),
     ]
     .into_iter()

@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 
 pub(crate) const TAP_OCR_POLL_MS: &str = "SMIX_TAP_OCR_POLL_MS";
 
-/// Done once the process has said it; each passing run still lists it.
+/// Done once the process has said it; each run still lists it.
 pub(crate) static SAID: std::sync::Once = std::sync::Once::new();
 
 /// What a run says when [`TAP_OCR_POLL_MS`] is set; its value is not read.

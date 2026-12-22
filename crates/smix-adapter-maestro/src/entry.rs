@@ -331,6 +331,7 @@ mod json_failure {
                 "flow": "f.yaml",
                 "runOutcome": "failure",
                 "cause": "flow",
+                "warnings": [],
                 "error": "parse f.yaml: bad",
                 (FIELD): [],
             })
@@ -434,6 +435,7 @@ mod json_failure {
             &Recorded {
                 steps: vec![],
                 chains: chains.clone(),
+                warnings: vec![],
             },
         );
         let list = said[FIELD].as_array().expect("a list");

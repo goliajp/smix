@@ -357,7 +357,7 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
         serde_json::json!([]),
         "{said}"
     );
-    assert_eq!(all.len(), 6, "{said}");
+    assert_eq!(all.len(), 7, "{said}");
     let snake: Vec<&String> = all.iter().filter(|k| k.contains('_')).collect();
     assert!(snake.is_empty(), "keys that are not camelCase: {snake:?}");
 

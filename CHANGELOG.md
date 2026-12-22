@@ -40,7 +40,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   names the variable. Unlike maestro, a text that comes to undefined still fails the
   step with `DRIVER_ERROR` and names the variable, and a step whose
   expression met such a name says so once: on stderr, and in the `warnings`
-  of `--json` when the run passes. A run that fails has it on stderr only.
+  of `--json`.
 - **`Availability::RefusedByName` has a third field, `rule`.** It is a
   `RefusalRule` (`owner-device-state`, `no-device-tool`, `not-wired-yet`
   and ten more), the kind of refusal the sentence is. A `match` that names
@@ -2061,6 +2061,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **A run that fails carries its warnings in `--json` too.** `warnings` was on
+  a passing run's object alone, so what a step had said before the one that
+  failed was on stderr only. A failed run lists what its steps warned of up
+  to where it stopped; one stopped before its first step has `[]`.
+  `run-summary.json` has it as well. In Rust, `Adapter::warnings`.
 - **Two guide pages written from the code**:
   [`cli-reference.md`](docs/ai-guide/cli-reference.md), every command and
   argument, and
@@ -2414,6 +2419,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A warning does not show a secret the flow typed.** `expect: { logClean:
+  true }` quotes the app's log lines in its warnings, and a line that held a
+  value typed with `secret:` had it in full on stderr. It is `***` there and
+  in `warnings`, as in a failure.
+- **A passing run's `warnings` hold a subflow's.** A `runFlow` of a file with a
+  condition kept its warnings to itself: they were on stderr and not in
+  `--json`.
 - **The plugin's guard against raw `adb` names commands that run.** It
   offered `smix fill --device …` and `smix find --device …` without the
   selector both need.

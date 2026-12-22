@@ -23,7 +23,7 @@
     "warnings": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Warning lines the run emitted (also on stderr). Common causes: graceful skip of unsupported subflow verbs, G10 clearState warns, missing runFlow files fallback."
+      "description": "What the run's steps warned of, a subflow's included (also on stderr), up to where the run stopped; a run that stopped before its first step has none. A secret the flow typed is `***`. Common causes: graceful skip of unsupported subflow verbs, G10 clearState warns, missing runFlow files fallback."
     },
     "skipped": {
       "type": "integer",
@@ -140,12 +140,14 @@
       "flow": "flows/login.yaml",
       "runOutcome": "failure",
       "cause": "host",
+      "warnings": [],
       "chainHit": [],
       "error": "connect_to_runner(22087, platform=Ios) failed: no runner answered"
     },
     {
       "flow": "flows/golden-path.yaml",
       "runOutcome": "failure",
+      "warnings": ["step 2, runFlow.when.true: `output.skipOnboarding` was never set, so it reads as undefined"],
       "chainHit": [],
       "failure": {
         "code": "ElementNotFound",

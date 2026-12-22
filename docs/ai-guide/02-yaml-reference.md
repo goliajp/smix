@@ -290,8 +290,7 @@ Two things differ from maestro:
   went on, gives a warning that changes no result: ``step 2,
   runFlow.when.true: `output.skipOnboarding` was never set, so it reads as
   undefined``. It is printed on stderr as the step ends, and is in the
-  `warnings` of `--json` for a run that passes; a run that fails has it on
-  stderr only. It is given once for its place in the flow file, however
+  `warnings` of `--json`, whether the run passes or fails. It is given once for its place in the flow file, however
   often a `repeat` or a `retry` comes back to it. A name that `||` had a default
   for, and one that `&&` or `||` never reached, give none.
 

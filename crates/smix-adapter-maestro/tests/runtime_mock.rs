@@ -31,6 +31,8 @@ mod flow_typing;
 mod flow_typing_place;
 #[path = "runtime_mock/names_never_set.rs"]
 mod names_never_set;
+#[path = "runtime_mock/warnings_of_a_run.rs"]
+mod warnings_of_a_run;
 
 // --------------------------------------------------------------------
 // MockApp — hand-rolled AppLike capturing call sequence.

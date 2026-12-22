@@ -55,6 +55,7 @@ async fn failed_outputs(
     let recorded = Recorded {
         steps: adapter.debug_records().to_vec(),
         chains: Vec::new(),
+        warnings: Vec::new(),
     };
     let line = json_failure_line(
         Path::new("flow.yaml"),

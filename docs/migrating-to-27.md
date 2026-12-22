@@ -1705,9 +1705,8 @@ exit code of a step that fails is 3 in every row.
 A misspelt name in a condition no longer stops the flow. The step says it
 instead: ``step 2, runFlow.when.true: `output.x` was never set, so it reads
 as undefined``. That line is on stderr when the step ends, for a `repeat`
-after its last pass, and in the `warnings` of `--json` for a run that passes;
-a run that fails has it on stderr only. A
-flow that counted on the stop, or on `!=` failing for a name nobody set,
+after its last pass, and in the `warnings` of `--json`, whether the run passes
+or fails. A flow that counted on the stop, or on `!=` failing for a name nobody set,
 has to look for that line. The guide says how each operator reads such a
 name, under `assertTrue`.
 

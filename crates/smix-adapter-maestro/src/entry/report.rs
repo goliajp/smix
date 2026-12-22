@@ -58,6 +58,7 @@ fn build_summary_json(
             json!({
                 "flow": flow.display().to_string(),
                 "runOutcome": "failure",
+                "warnings": recorded.warnings,
                 "error": e.to_string(),
                 // Partial trace up to the failing step.
                 "steps": recorded.steps,
@@ -67,12 +68,13 @@ fn build_summary_json(
     }
 }
 
-/// What a run's steps left for its json: the per-step records and how each
-/// chain ended.
+/// What a run's steps left for its json: the per-step records, how each
+/// chain ended, and the warnings, which a failed run has no report for.
 #[derive(Default)]
 pub(crate) struct Recorded {
     pub steps: Vec<crate::StepDebugRecord>,
     pub chains: Vec<(usize, smix_driver::chain::Ended)>,
+    pub warnings: Vec<String>,
 }
 
 /// `payload` with the run's chains beside its other keys.
@@ -179,6 +181,7 @@ pub(super) fn json_failure_payload(
         let mut payload = json!({
             "flow": flow.display().to_string(),
             "runOutcome": "failure",
+            "warnings": recorded.warnings,
             "failure": {
                 "code": format!("{:?}", f.code),
                 "cause": f.cause.as_str(),

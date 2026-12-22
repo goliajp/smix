@@ -157,6 +157,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     let recorded = Recorded {
         steps: adapter.debug_records().to_vec(),
         chains: adapter.chains_walked().to_vec(),
+        warnings: adapter.warnings().to_vec(),
     };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();

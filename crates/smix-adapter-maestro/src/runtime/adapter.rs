@@ -31,6 +31,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             remembered_bounds: std::collections::BTreeMap::new(),
             secrets: Vec::new(),
             said_once: Default::default(),
+            warned: Vec::new(),
             said_never_set: Default::default(),
             environment: Default::default(),
             env: std::collections::BTreeMap::new(),
@@ -76,6 +77,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub fn with_warn(mut self, warn: impl Fn(&str) + Send + Sync + 'static) -> Self {
         self.warn = std::sync::Arc::new(warn);
         self
+    }
+
+    /// The warnings the last run's steps gave up to where it ended, a
+    /// subflow's too, in order, after the notice of a retired variable. Kept
+    /// for a failed run too.
+    pub fn warnings(&self) -> &[String] {
+        &self.warned
     }
 
     /// Accumulated per-step trace records populated when
@@ -387,6 +395,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Err(e) if e.code == FailureCode::ScreenNotRead => Err(e.message),
             gone => Ok(gone.is_ok()),
         }
+    }
+
+    /// `text` with every secret this run has typed masked.
+    pub(crate) fn unsaid(&self, text: &str) -> String {
+        let masked = self.secrets.iter().fold(text.to_owned(), |text, secret| {
+            smix_sdk::mask_declared_secret(&text, secret)
+        });
+        smix_sdk::mask_what_is_left(&masked, &self.secrets)
     }
 
     /// `e` with every secret this run has typed masked.

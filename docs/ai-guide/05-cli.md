@@ -832,8 +832,8 @@ codes of its own.
 ### Output formats
 
 - `--json` prints one object on stdout as each flow ends: `ok`, `flow`,
-  `runOutcome` (`"success"` or `"failure"`), `timing`, and on success
-  `warnings`, `steps`, `skipped` and `expandedSubflows`, on failure
+  `runOutcome` (`"success"` or `"failure"`), `warnings`, `timing`, and on
+  success `steps`, `skipped` and `expandedSubflows`, on failure
   `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
   Every object with `ok: false` has `cause` beside `ok`, whose failure it
   is; a step's `failure` carries the same word in `failure.cause`.
@@ -841,7 +841,10 @@ codes of its own.
   runner answering, a device somebody else holds) prints `ok`, `flow`,
   `runOutcome`, `cause` (whose failure it is: `flow` for a file that is
   written wrong, `host` for one that could not be read or a runner that did
-  not answer), `error` and `chainHit: []`. Each flow gets one object.
+  not answer), `error`, `warnings: []` and `chainHit: []`. Each flow gets one
+  object. `warnings` lists what the steps warned of, a subflow's included, up
+  to where the run stopped, with a secret the flow typed as `***`; the same
+  lines are on stderr as `WARN:`.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.

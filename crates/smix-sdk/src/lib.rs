@@ -147,7 +147,7 @@ pub use smix_driver::{
 };
 pub use smix_error::{
     Cause, FailureCode, edit_distance, mask_declared_field, mask_declared_secret, mask_secret,
-    similarity,
+    mask_what_is_left, similarity,
 };
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{

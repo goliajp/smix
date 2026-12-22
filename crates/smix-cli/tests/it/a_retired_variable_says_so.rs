@@ -1,6 +1,6 @@
 //! `SMIX_TAP_OCR_POLL_MS` is no longer read. A run started with it set says
 //! so once on stderr, however many subflows, attempts and flow files it runs
-//! and however it ends; each flow that passes lists it in its `warnings`.
+//! and however it ends; each flow lists it in its `warnings`.
 
 use super::a_26_spelling_is_refused_by_name::walk;
 use super::a_chain_hit_is_said_the_same_everywhere::{ios_runner, landed, said, screen, stderr};
@@ -62,17 +62,15 @@ fn a_run_that_passes_says_it_once_on_stderr_and_once_in_its_warnings() {
     assert_eq!(warned(&said(&out)), 1, "{}", said(&out));
 }
 
-/// The result of a run that failed has no `warnings`, so stderr is the one
-/// place that says it.
 #[test]
-fn a_run_that_fails_says_it_once_on_stderr() {
+fn a_run_that_fails_says_it_once_on_stderr_and_once_in_its_warnings() {
     let out = run("retired-fails", "nothing", Some("9000"));
     let err = stderr(&out);
     assert_ne!(out.status.code(), Some(0), "{err}");
     assert_eq!(err.matches(SENTENCE).count(), 1, "{err}");
     let said = said(&out);
     assert_eq!(said["runOutcome"], "failure", "{said}");
-    assert!(said.get("warnings").is_none(), "{said}");
+    assert_eq!(warned(&said), 1, "{said}");
 }
 
 #[test]
