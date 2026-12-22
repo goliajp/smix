@@ -1,7 +1,7 @@
 # 11 — MCP
 
-> Give an agent the simulator. Launch, look, tap, type, assert — over MCP,
-> with no yaml in between.
+> Give an agent an iOS simulator or an Android emulator. Launch, look, tap,
+> type, assert — over MCP, with no yaml in between.
 
 ## When this is the right tool
 
@@ -14,15 +14,16 @@ you're exploring, drive it over MCP.
 
 ## Setup
 
-Two pieces: the runner drives the simulator, the MCP server talks to the
-runner. Bring the runner up first — the server does not start it.
+Two pieces: the runner drives the device, the MCP server talks to the
+runner. Bring the runner up first, or leave it to `smix_use` below.
 
 `smix-mcp` is its own binary — `cargo install smix-cli` does **not**
 include it:
 
 ```bash
 cargo install smix-mcp
-smix runner up --device <udid> --app com.example.app
+smix runner up --device <udid> --app com.example.app                         # an iOS simulator
+smix runner up --device <serial> --platform android --app com.example.app    # an Android emulator
 ```
 
 Then point your MCP client at `smix-mcp`:
@@ -33,41 +34,64 @@ Then point your MCP client at `smix-mcp`:
     "smix": {
       "command": "smix-mcp",
       "env": {
-        "SMIX_UDID": "<booted-simulator-udid>",
-        "SMIX_RUNNER_PORT": "22087"
+        "SMIX_UDID": "<simulator-udid-or-emulator-serial>"
       }
     }
   }
 }
 ```
 
-One server process binds one simulator. Two simulators means two entries with
-different `SMIX_UDID`s.
+The port is not in there: the server finds the runner smix brought up on that
+device, on whichever port (the whole order is below). `SMIX_RUNNER_PORT` is
+for a runner on a port smix does not know of.
+
+One server process drives one device at a time. Two devices at once means
+two entries with different `SMIX_UDID`s.
+
+`SMIX_UDID` binds an Android emulator without asking anything of it. The first
+tool that drives it checks what `smix_use` checks: that smix answers for the
+emulator and that no other session holds it. That tool then holds the
+emulator's lease, or fails naming the holder, and the next call asks again.
 
 `SMIX_UDID` is optional. Without it, a session starts from nothing:
 
 ```
-smix_devices                                          → the simulators, with UDIDs
+smix_devices                                          → the devices, and which are usable
 smix_use        { "udid": "<udid>", "bundleId": "com.example.app" }
 ```
 
-`udid` is the simulator's UDID, or its alias or device name in this machine's
-registry (`smix sim list --registered`); `SMIX_UDID` takes the same. Without a
-`port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
-already brought up on that simulator, then its registered `runnerPort`, then
-22087 — the order the CLI's `--device` follows. An Android emulator or a
-physical device is refused by name: drive those with the CLI.
+`udid` is the device's `udid` as `smix_devices` gives it (a simulator's UDID, an
+emulator's serial such as `emulator-5554`), or its alias or device name in
+this machine's registry (`smix sim list --registered`); `SMIX_UDID` takes the
+same. Without a `port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
+already brought up on that device, then its registered `runnerPort`, then
+22087 on iOS and 28080 on Android — the order the CLI's `--device` follows. A
+phone is refused by name, an iPhone and an Android one: drive those with the
+CLI.
 
-`smix_use` boots the simulator if it is off and brings the runner up for that
-app; `bundleId` is required. Until a `smix_use` has succeeded, every other tool
-answers that no device is bound and names `smix_use`.
+`smix_devices` lists the simulators, the Android emulators that are running,
+and every device registered on this machine. Each row has `udid`, `name`,
+`state`, `kind` (`simulator`, `emulator`, `physical-ios`,
+`physical-android`), `platform`, `alias`, `usable` and `why`. `usable: false`
+is a device `smix_use` refuses, and `why` is the reason; whether another
+session holds a device is not read until `smix_use`. `udid` is `null` for a
+registered emulator that is not up: its serial is a port that another
+emulator can take, so name it by its alias. A phone that is attached and not
+registered is not listed. When simctl or adb gives no list, the devices of
+the other are listed still, and a second text says what was not read.
+
+`smix_use` boots a simulator that is off and brings the runner up for that
+app; an emulator it does not boot (see [On Android](#on-android)). `bundleId`
+is required. Until a `smix_use` has succeeded, every other tool answers that no
+device is bound and names `smix_use`.
 
 While a session drives a device it holds the device's lease, and a `smix run`
 against that device is refused (exit 7) naming the server. A session that has
 had no command for 30 minutes gives the device back by itself — runner down,
 lease released, as `smix_release` does — and its next tool call says so and
-names `smix_use`. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`,
-or `off` to keep the device for as long as the server runs.
+names `smix_use`. If the runner does not stop, the device stays bound and the
+server tries again after as long. `SMIX_MCP_IDLE_RELEASE` sets the limit:
+`45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
 
 ## On another machine
 
@@ -202,7 +226,16 @@ works. `/health` on its own does not establish that: it says the runner's
 HTTP server is answering, and it never touches the app binding — so a
 reinstall leaves a runner that answers 200 and drives nothing. Reporting
 that as "already driving" hands you a device you cannot drive, which is
-what it did before 4.3.
+what it did before 4.3. On iOS the app's session is asked. On Android it is
+answered only for the app already driven, when the runner sees the app that
+the device says is in front; anything else goes through the bring-up.
+
+A `smix_use` whose `port` is forwarded to another Android device is refused
+before anything is started: pass another `port`.
+
+When `smix_release` cannot stop the runner, it fails and the device stays
+bound: the error says that the runner and this session's hold may still be
+there, and calling `smix_release` again tries again.
 
 ## Tools
 
@@ -214,8 +247,27 @@ what it did before 4.3.
 **Device** — `smix_devices` · `smix_use` · `smix_release`
 
 `smix_session_state` answers `bound`, and with a device bound its `udid`, its
-`kind` and `platform` (`simulator` and `ios`: the server drives simulators),
+`kind` and `platform` (`simulator` and `ios`, or `emulator` and `android`),
 and the runner's `port`.
+
+### On Android
+
+The tools take the same arguments and answer in the same fields. Four things
+differ:
+
+- `smix_use` does not boot an emulator. Start it with `smix sim boot --device
+  <alias>` first; an alias whose emulator is not up is refused with that
+  command.
+- An emulator that smix did not start is refused, as `smix runner up` refuses
+  it, unless somebody took it on with `smix lease claim`. `smix_devices` shows
+  it with `usable: false` and says why.
+- The Android runner has no app session. `smix_use` puts the app in front,
+  starting it again when it had to start the runner, and `smix_launch_app`
+  launches an app and makes it the one the other tools look at.
+- `smix_diagnostic_dump` is refused: it reads a route only the iOS runner has.
+
+An Android device has one runner, so a `smix_use` or `smix_release` on an
+emulator that another session holds is refused, and that session keeps it.
 
 ### Target lookup with `timeoutMs`
 
@@ -343,7 +395,7 @@ and say in `after.read` where their read was made.
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front`, `readThrough` (the reads made, joined with `, `) and `over`, each where the read told it. On Android the read is the one `smix sim launch` makes with a runner up: the activity manager says the app's task is in front, and the runner lists a window of the app that can be read. A permission dialog in the app's own task is the app in front, and `after.over` names the dialog's package | XCUITest did not answer, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front. On Android: the activity manager or the window list could not be read, system UI held the focus, or another package was resumed and whose task it is in was not told; another app's task that stays in front, or no activity resumed, is an error, with what was resumed in `read` |
-| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
+| `smix_stop_app` | no process of the app is listed any more: by the simulator's launchd on iOS, by `pidof` and `ps` on Android | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
@@ -431,8 +483,7 @@ session.
 them differently. For `smix_scroll` the word is **which way to look**: `down`
 brings what is below into view. For `smix_swipe` it is **the way the finger
 moves**: `up` brings what is below into view. The CLI and flows read each verb
-the same way on iOS and Android; the MCP server drives iOS simulators only for
-now.
+the same way on iOS and Android, and so do these tools.
 
 ## What is deliberately absent
 

@@ -10,7 +10,7 @@ A cell says what the code does. It is not a record of a run on hardware.
 
 The Swift, Kotlin and TypeScript bindings talk to a runner by its port and
 do not read these tables: what such a call meets is the runner's own answer.
-The MCP tools drive iOS simulators.
+The MCP tools drive an iOS simulator or an Android emulator.
 
 ## Actions on a device
 

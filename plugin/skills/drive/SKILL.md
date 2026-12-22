@@ -2,16 +2,16 @@
 description: Drive an iOS Simulator or Android emulator — pick a device, bring the runner up, look at the screen, act on it. Use when asked to run, tap, type into, screenshot, or check anything in an app on a simulator or emulator.
 ---
 
-# Driving a simulator with smix
+# Driving a simulator or an emulator with smix
 
 ## Before anything else
 
 Nothing drives until a device is bound to this session.
 
-1. `smix_devices` — what is available, with UDIDs and state.
-2. `smix_use` with the UDID and the app's bundle id. This boots the device
-   if needed, starts the runner, and opens the session the other tools go
-   through. It takes the length of a build the first time.
+1. `smix_devices` — what is here, and which are `usable`.
+2. `smix_use` with the `udid` and the app's bundle id. This boots a simulator
+   that is off, starts the runner, and points the other tools at the app.
+   It takes the length of a build the first time.
 
 Calling a sense or act tool before that gets refused by name, not by a
 connection error — if you see that refusal, the fix is `smix_use`.
@@ -71,31 +71,38 @@ Either end may be a `point` when nothing there has a name.
 
 ## On an Android emulator
 
-The tools above are the iOS Simulator path: `smix_devices` and `smix_use`
-go through simctl, and there is no emulator in what they list. Android is
-driven from the terminal, and everything below is a real command.
+The tools above drive it too, once it is up. `smix_use` boots a simulator
+and not an emulator, so start it through smix first:
 
 ```bash
 smix sim register android --device emulator-5554 --kind emulator \
   --runner-port 22091            # says which store it wrote to
 smix sim boot --device android            # no window; --window to show one
-smix runner up --device emulator-5554 --platform android --runner-port 22091
 ```
 
-`--platform android` is not optional and does not default: without it the
-runner comes up through Xcode, on a device that has none. The first
-`smix runner up` on a machine extracts the runner project that ships with smix
-and builds its instrumentation APK, which takes a gradle build's worth of
-time; after that it is already there. An Android SDK is required, the way
-the iOS side requires Xcode.
+Then `smix_devices` lists it with `usable: true`, and `smix_use` with its
+serial or alias and the app's package brings its runner up and puts the app
+in front, starting the app again when the runner had to be started. An
+emulator with `usable: false` was started some other way; its `why` says what
+to do, and the choice is the person's. A phone, iPhone or Android, is not
+driven by these tools: use the CLI.
 
-Then sense and act as usual, naming the serial:
+The first bring-up on a machine extracts the runner project that ships with
+smix and builds its instrumentation APK, which takes a gradle build's worth of
+time; after that it is already there. An Android SDK is required, the way the
+iOS side requires Xcode.
+
+From a terminal, the same thing:
 
 ```bash
+smix runner up --device emulator-5554 --platform android --runner-port 22091
 SMIX_RUNNER_PORT=22091 smix tree --device emulator-5554
 SMIX_RUNNER_PORT=22091 smix tap "id:submit-button" --device emulator-5554
 smix runner down --platform android --device emulator-5554
 ```
+
+`--platform android` is not optional there and does not default: without it
+the runner comes up through Xcode, on a device that has none.
 
 Two things that look like device problems and are not:
 

@@ -1,7 +1,7 @@
 //! No tool decides by itself that its device is an iOS one: each asks the
-//! `App` it drives through, and says what it does on either platform. The
-//! server binds no Android device yet, so no call can show it; the source
-//! and the listed descriptions do.
+//! `App` it drives through, and says what it does on either platform. Here
+//! no call reaches an Android device, so the source and the listed
+//! descriptions show it.
 
 use super::{
     server::Server,
@@ -15,7 +15,7 @@ use std::path::Path;
 fn a_tool_s_platform_is_its_app_s() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = source_tree::files(&src, "rs");
-    assert_eq!(files.len(), 22, "source files read");
+    assert_eq!(files.len(), 26, "source files read");
     let mut naming = Vec::new();
     for (path, text) in &files {
         let shipping = text.split("#[cfg(test)]").next().expect("the first part");
@@ -33,13 +33,26 @@ fn a_tool_s_platform_is_its_app_s() {
     }
     assert_eq!(
         naming,
-        ["session.rs: Platform::Ios", "session.rs: Platform::Android"],
+        [
+            "devices.rs: Platform::Ios",
+            "devices.rs: Platform::Android",
+            "session.rs: Platform::Ios",
+            "session.rs: Platform::Android",
+            "use_tools.rs: Platform::Ios",
+            "use_tools.rs: Platform::Android",
+        ],
         "the files that name a platform themselves"
     );
 
     let mut asking = 0;
     for (tool, call) in [
         ("smix_use", "next.attach_in_place(bundle,true)"),
+        ("smix_use", "Platform::Ios=>ios::bring_up(&target,app)"),
+        (
+            "smix_use",
+            "Platform::Android=>android::bring_up(&target,app)",
+        ),
+        ("smix_use", "Platform::Ios=>ios::already_driving("),
         (
             "smix_launch_app",
             "app.attach_in_place(&params.bundle_id,false)",
@@ -61,7 +74,7 @@ fn a_tool_s_platform_is_its_app_s() {
         assert_eq!(body.matches(call).count(), 1, "{tool}: {call}");
         asking += 1;
     }
-    assert_eq!(asking, 5);
+    assert_eq!(asking, 8);
 }
 
 /// What only iOS has, and what only Android has. A sentence that names one
@@ -109,10 +122,6 @@ fn a_description_that_names_one_platform_s_way_names_the_other_s() {
     let (mut naming, mut one_sided) = (0, Vec::new());
     for tool in &listed {
         let name = tool["name"].as_str().expect("a name");
-        // these say which devices can be bound, which is a simulator still
-        if ["smix_devices", "smix_use", "smix_release"].contains(&name) {
-            continue;
-        }
         let mut said = Vec::new();
         texts(tool, &mut said);
         for said in said {

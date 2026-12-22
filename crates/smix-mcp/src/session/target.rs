@@ -2,7 +2,8 @@
 //! `App` built for it.
 
 use smix_sdk::App;
-use smix_simctl::registry::DeviceKind;
+use smix_simctl::registry::{DeviceKind, EmulatorAddress};
+use smix_target::TargetError;
 
 /// The device a session is to drive.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,15 +16,15 @@ pub struct Target {
     pub port: u16,
 }
 
-/// The simulator `name` is — its UDID, or an alias or device name in this
-/// machine's registry — and the port its runner should be on: `port` when
+/// The device `name` is — its UDID or serial, or an alias or device name in
+/// this machine's registry — and the port its runner should be on: `port` when
 /// given, then `SMIX_RUNNER_PORT`, then the runner smix brought up on it,
-/// then its registered `runnerPort`, then 22087. The same rules the CLI's
+/// then its registered `runnerPort`, then its platform's default. The same rules the CLI's
 /// `--device` follows.
 ///
 /// # Errors
 ///
-/// Why the name leads to no simulator this server can drive, in words.
+/// Why the name leads to no device this server can drive, in words.
 pub fn resolve_use(name: &str, port: Option<u16>) -> Result<Target, String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let env_port = smix_target::env_port_here().map_err(|e| e.to_string())?;
@@ -34,14 +35,14 @@ pub fn resolve_use(name: &str, port: Option<u16>) -> Result<Target, String> {
 ///
 /// # Errors
 ///
-/// Why the name leads to no simulator this server can drive, in words.
+/// Why the name leads to no device this server can drive, in words.
 pub fn resolve_use_on<S: smix_target::Sources>(
     host: &smix_target::Host<S>,
     name: &str,
     port: Option<u16>,
     env_port: Option<u16>,
 ) -> Result<Target, String> {
-    let device = host.address(name).map_err(|e| e.to_string())?;
+    let device = host.address(name).map_err(unaddressed)?;
     drives(device.kind, name)?;
     let (port, _) = host
         .port(&smix_target::Ask {
@@ -65,16 +66,53 @@ pub fn resolve_use_on<S: smix_target::Sources>(
 ///
 /// What the device is, and the command line that drives it.
 pub fn drives(kind: DeviceKind, name: &str) -> Result<(), String> {
-    let what = match kind {
-        DeviceKind::Simulator => return Ok(()),
-        DeviceKind::Emulator => "an Android emulator",
-        DeviceKind::PhysicalAndroid => "an Android phone",
-        DeviceKind::PhysicalIos => "a physical iPhone or iPad",
-    };
-    Err(format!(
-        "{name} is {what}, and this server drives iOS simulators. Drive it with \
-         the smix CLI, whose commands take --device {name}."
-    ))
+    match kind {
+        DeviceKind::Simulator | DeviceKind::Emulator => Ok(()),
+        DeviceKind::PhysicalAndroid => Err(format!(
+            "{name} is an Android phone, and this server does not drive a phone yet. Drive it \
+             with the smix CLI, whose commands take --device {name}"
+        )),
+        DeviceKind::PhysicalIos => Err(format!(
+            "{name} is a physical iPhone or iPad. Its runner has to be signed, and this server \
+             does not sign one: bring it up with \
+             `smix runner up --device {name} --app <bundle-id>`, then drive it with the smix CLI"
+        )),
+    }
+}
+
+/// Why a name reached no device, for a caller of `smix_use`.
+fn unaddressed(e: TargetError) -> String {
+    match e {
+        TargetError::Emulator { alias, address, .. } => emulator_away(&alias, &address),
+        TargetError::MissingPort { .. }
+        | TargetError::PortOwner { .. }
+        | TargetError::PortUnreadable { .. }
+        | TargetError::NoPlatform(_)
+        | TargetError::BadEnvPort(_)
+        | TargetError::Registry(_)
+        | TargetError::Unknown { .. }
+        | TargetError::NotAddressable(_)
+        | TargetError::SimctlUnanswered { .. }
+        | TargetError::AdbUnanswered { .. } => e.to_string(),
+    }
+}
+
+/// Why the emulator `alias` names cannot be bound, and what to run first.
+pub(crate) fn emulator_away(alias: &str, address: &EmulatorAddress) -> String {
+    match address {
+        EmulatorAddress::NoIdentityRecorded { serial } => format!(
+            "{alias} records the port {serial} and not which emulator it is, and any emulator \
+             can take that port. Register it once while yours is running: \
+             `smix sim register {alias} --device {serial} --kind emulator`"
+        ),
+        EmulatorAddress::NotRunning { .. }
+        | EmulatorAddress::NotAnswering { .. }
+        | EmulatorAddress::At { .. }
+        | EmulatorAddress::MovedTo { .. } => format!(
+            "{alias} names an Android emulator that is not running, or is not answering adb. \
+             Boot it first: `smix sim boot --device {alias}`, then call smix_use again"
+        ),
+    }
 }
 
 /// The `App` for `target`: every one this server drives is built here, so
@@ -130,6 +168,25 @@ mod tests {
                 "udid": "emulator-6554", "runtime": "", "deviceType": "", "avdName": "p"}),
             ),
         );
+        for (alias, kind, udid) in [
+            ("handset", "physicalAndroid", "R5CT0000REAL"),
+            ("my-iphone", "physicalIos", "00000000-0000000000005B2A"),
+        ] {
+            reg.insert(
+                alias,
+                row(
+                    serde_json::json!({"deviceName": alias, "kind": kind, "udid": udid,
+                    "runtime": "", "deviceType": ""}),
+                ),
+            );
+        }
+        reg.insert(
+            "portonly",
+            row(
+                serde_json::json!({"deviceName": "Port only", "kind": "emulator",
+                "udid": "emulator-6556", "runtime": "", "deviceType": ""}),
+            ),
+        );
         let mut view = MergedRegistry::default();
         view.registry = reg;
         smix_target::Host::with(view, None, Nothing)
@@ -157,41 +214,45 @@ mod tests {
     }
 
     #[test]
-    fn a_device_this_server_cannot_drive_is_refused_by_what_it_is() {
-        let err = resolve_use_on(&host(), "emulator-6600", None, None).unwrap_err();
-        assert!(
-            err.contains("Android emulator") && err.contains("--device"),
-            "{err}"
+    fn an_emulator_is_driven_on_its_platform_s_port_and_the_rest_say_what_to_run() {
+        let h = host();
+        assert_eq!(
+            resolve_use_on(&h, "emulator-6600", None, None).unwrap(),
+            Target {
+                id: "emulator-6600".to_string(),
+                kind: DeviceKind::Emulator,
+                port: smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT,
+            }
         );
-        assert!(resolve_use_on(&host(), "no-such-device", None, None).is_err());
+        let mut refused = 0;
+        for (name, says) in [
+            ("handset", "does not drive a phone yet"),
+            (
+                "my-iphone",
+                "`smix runner up --device my-iphone --app <bundle-id>`",
+            ),
+            ("R5CT0000FAKE", "sim register <name> --device R5CT0000FAKE"),
+            ("pixel", "`smix sim boot --device pixel`"),
+            (
+                "portonly",
+                "`smix sim register portonly --device emulator-6556 --kind emulator`",
+            ),
+        ] {
+            let why = resolve_use_on(&h, name, None, None).expect_err(name);
+            assert!(why.contains(says), "{name}: {why}");
+            assert!(!why.contains('{'), "{name}: {why}");
+            refused += 1;
+        }
+        assert_eq!(refused, 5);
     }
 
     #[test]
-    fn only_a_simulator_is_driven_and_the_rest_are_named() {
-        let mut refused = 0;
-        for kind in DeviceKind::ALL {
-            let what = match kind {
-                DeviceKind::Simulator => {
-                    drives(kind, "it").expect("a simulator is driven");
-                    continue;
-                }
-                DeviceKind::Emulator => "an Android emulator",
-                DeviceKind::PhysicalAndroid => "an Android phone",
-                DeviceKind::PhysicalIos => "a physical iPhone or iPad",
-            };
-            let word = kind.word();
-            match drives(kind, "it") {
-                Ok(()) => panic!("{word}: driven"),
-                Err(why) => assert_eq!(
-                    why,
-                    format!(
-                        "it is {what}, and this server drives iOS simulators. Drive it with \
-                         the smix CLI, whose commands take --device it."
-                    )
-                ),
-            }
-            refused += 1;
-        }
-        assert_eq!(refused, 3);
+    fn a_simulator_and_an_emulator_are_driven_and_no_phone_is() {
+        let driven: Vec<&str> = DeviceKind::ALL
+            .into_iter()
+            .filter(|kind| drives(*kind, "it").is_ok())
+            .map(DeviceKind::word)
+            .collect();
+        assert_eq!(driven, ["simulator", "emulator"]);
     }
 }

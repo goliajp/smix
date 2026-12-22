@@ -2,10 +2,10 @@
 //! notices, the heartbeat that lets a refusal say how quiet, and the
 //! release `smix_release` shares.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rmcp::ErrorData as McpError;
-use smix_capsule::runner::Stopped;
+use smix_mcp::{Bound, Released, Route, release_route};
 use smix_sdk::App;
 
 use crate::SmixMcpService;
@@ -26,24 +26,35 @@ impl SmixMcpService {
     }
 
     /// Take the bound device's runner down and give the device's lease back.
+    /// The binding is the caller's to drop, once this has succeeded.
     pub(crate) async fn give_back(
         &self,
         app: &mut Option<App>,
-        udid: &str,
-        port: u16,
-    ) -> Result<Stopped, McpError> {
+        bound: &Bound,
+    ) -> Result<Released, McpError> {
         // An MCP release runs without anyone watching, so it ends only the
         // bound device's runner: ending another session's runner from here
         // would be the same accident as before, with nobody present to
         // notice.
-        let udid = udid.to_string();
-        let stopped = tokio::task::spawn_blocking(move || {
-            let leases = smix_capsule::runner::machine_leases()?;
-            smix_capsule::runner::down_bound(&leases, &udid, port).map_err(|e| e.to_string())
+        let (udid, port, route) = (bound.udid.clone(), bound.port, release_route(bound.kind));
+        let stopped = tokio::task::spawn_blocking(move || match route {
+            Route::Apple => {
+                let leases = smix_capsule::runner::machine_leases()?;
+                smix_capsule::runner::down_bound(&leases, &udid, port)
+                    .map(Released::Apple)
+                    .map_err(|e| e.to_string())
+            }
+            // the device has one runner, whichever port reaches it
+            Route::Android => smix_capsule::runner_android::down_with(&udid, false)
+                .map(|()| Released::Android)
+                .map_err(|e| e.to_string()),
         })
         .await
-        .map_err(|e| McpError::internal_error(format!("runner down panicked: {e}"), None))?
-        .map_err(|e| McpError::internal_error(format!("runner down: {e}"), None))?;
+        .map_err(|e| format!("runner down panicked: {e}"))
+        .and_then(|stopped| stopped.map_err(|e| format!("runner down: {e}")))
+        .map_err(|e| {
+            McpError::internal_error(smix_mcp::session::still_bound(&e, &bound.udid), None)
+        })?;
         // The lease is what told everybody else the device was taken;
         // left behind, it keeps the next `smix run` waiting on a session
         // that has already ended.
@@ -58,10 +69,14 @@ impl SmixMcpService {
 
 /// Give the bound device back once no command has come for `limit`.
 pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
+    let mut failed: Option<Instant> = None;
     let tick = (limit / 4).clamp(Duration::from_secs(1), Duration::from_secs(60));
     loop {
         tokio::time::sleep(tick).await;
-        if service.session.current().is_none() || service.activity.idle() < limit {
+        let after_failure = failed.map(|at| at.elapsed());
+        if service.session.current().is_none()
+            || !smix_mcp::idle::due(service.activity.idle(), limit, after_failure)
+        {
             continue;
         }
         // A tool in flight holds the app; the next tick will look again.
@@ -76,10 +91,16 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
             continue;
         };
         let why = smix_mcp::idle::released_note(&bound.udid, idle);
-        service.session.let_go(why.clone());
-        match service.give_back(&mut app, &bound.udid, bound.port).await {
-            Ok(_) => eprintln!("{why}"),
-            Err(e) => eprintln!("idle release of {}: {}", bound.udid, e.message),
+        match service.give_back(&mut app, &bound).await {
+            Ok(_) => {
+                eprintln!("{why}");
+                service.session.let_go(why);
+                failed = None;
+            }
+            Err(e) => {
+                eprintln!("idle release of {}: {}", bound.udid, e.message);
+                failed = Some(Instant::now());
+            }
         }
     }
 }

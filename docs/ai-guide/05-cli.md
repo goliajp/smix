@@ -1488,10 +1488,9 @@ a CoreSimulator UDID for a simulator, `emulator-<port>` for an emulator — and
 registering one under the other kind is refused, naming the shape that kind
 actually uses.
 
-One MCP caveat: `smix_use` cannot *start* a runner on a physical iPhone —
-building one needs the registry and a signing team, which are the CLI's to
-resolve. Run `smix runner up --device <alias> --app <id>` first; every MCP tool then
-drives the phone through that runner exactly as it would a simulator.
+The MCP server drives an iOS simulator or an Android emulator, and refuses a
+phone by name: `smix_use` signs no runner for an iPhone, and does not drive an
+Android phone yet. Drive a phone with these commands.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
 text — work on a registered iPhone from Xcode 27 on, through `devicectl device

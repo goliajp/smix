@@ -48,6 +48,10 @@ impl Server {
         }
     }
 
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub(super) fn call(&mut self, req: Value) -> Value {
         self.call_wire(req).0
     }

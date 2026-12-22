@@ -11,7 +11,7 @@ use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
 // Includes the bounded action submodules.
-const FILES: usize = 22;
+const FILES: usize = 26;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.

@@ -1166,8 +1166,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   clears nothing.** Every named field (`smix fill`, the SDK's `fill` /
   `clear`, `inputText` with `localizedText:`) is looked for as long as
   `tap` looks for its target, and a miss is `ELEMENT_NOT_FOUND` with the
-  elements on screen, on both platforms; so does `smix_fill`, which
-  drives iOS simulators only. A flow that relied on
+  elements on screen, on both platforms; so does `smix_fill`. A flow that relied on
   the old result names the field it means, or taps it and then types with
   the scalar `inputText`.
 
@@ -1288,7 +1287,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   return a `Target`** (`id`, `kind`, `port`) in place of a UDID and a port,
   `Bound` has a new public field, `kind`, and `SessionState::from_env` takes
   an `Option<Target>`. `tap_report::read_once` takes the platform the app
-  drives as its last argument.
+  drives as its last argument, and `ReadBack::of_release` takes a `Released`
+  in place of a `Stopped`.
 - **For the library crates: `HttpRunnerClient::set_orientation` is
   removed.** Nothing in smix called it. Use `turn_answer` on an iOS
   runner, which returns an orientation reported otherwise as
@@ -1311,6 +1311,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`smix_devices` lists more than simulators.** The answer is an array as
+  before, and each row has five more keys, `kind`, `platform`, `alias`,
+  `usable` and `why`: running Android emulators and every registered device
+  are in it. `udid` is `null` for a registered emulator that is not up. A
+  list that could not be read is said in a second text; it was an error.
+- **A release that failed leaves the device bound.** A `smix_release` that
+  could not stop the runner forgot the device all the same, so
+  `smix_session_state` said nothing was bound and a second `smix_release` had
+  nothing to release. The device now stays bound and the error says what may
+  still be there; an idle release that failed is tried again after as long.
+- **`smix_use` says what to run for a device it does not drive.** A phone, an
+  iPhone, and an alias whose emulator is not up each have their own sentence.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
@@ -2048,8 +2060,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SMIX_BUNDLE_ID`, and `--check` is listed as the flag with `--dry-run` as
   its alias.
 - **The MCP guide lists all 21 tools**, `smix_devices`, `smix_use` and
-  `smix_release` included, and says the MCP server drives iOS simulators
-  only.
+  `smix_release` included, and says which devices the MCP server drives.
 - **`llms.txt` states the device rules as they are**: a physical device is
   driven once registered, destructive actions on it need a one-time opt-in,
   and coordinates are taken by `tap_at_coord`, `swipe_at_coord`,
@@ -2072,8 +2083,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Added
 
 - **`smix_session_state` says the bound device's `kind` and `platform`**
-  beside its `udid` and `port`: `simulator` and `ios`, the one kind the MCP
-  server drives.
+  beside its `udid` and `port`: `simulator` and `ios`, or `emulator` and
+  `android`.
+- **The MCP server drives an Android emulator.** `smix_use` with an
+  emulator's serial or alias brings its runner up, and the other tools then
+  drive it; `SMIX_UDID` may name one too. It does not boot one: start it with
+  `smix sim boot`. An emulator smix did not start, and one that another
+  session holds, are refused, by `smix_use` and by the first tool that drives
+  one `SMIX_UDID` named. A phone is refused as before.
 - Rust API: `smix_sdk::App::lazy_for(kind, id, port)` builds an app for a
   device of any kind without probing the runner, and
   `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A

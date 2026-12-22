@@ -92,6 +92,13 @@ impl Activity {
     }
 }
 
+/// Whether a device idle for `idle` is to be given back now: at `limit`, and
+/// after a try that failed `after_failure` ago once more at each `limit`.
+#[must_use]
+pub fn due(idle: Duration, limit: Duration, after_failure: Option<Duration>) -> bool {
+    idle >= limit && after_failure.is_none_or(|ago| ago >= limit)
+}
+
 /// What a tool says after the device was given back for being idle.
 #[must_use]
 pub fn released_note(udid: &str, idle: Duration) -> String {
@@ -105,6 +112,15 @@ pub fn released_note(udid: &str, idle: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_release_is_tried_again_once_a_limit_has_passed() {
+        let s = Duration::from_secs;
+        assert!(!due(s(29), s(30), None));
+        assert!(due(s(30), s(30), None));
+        assert!(!due(s(60), s(30), Some(s(29))));
+        assert!(due(s(60), s(30), Some(s(30))));
+    }
 
     #[test]
     fn unset_means_the_default() {

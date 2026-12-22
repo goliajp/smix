@@ -259,5 +259,5 @@ fn every_command_the_plugin_and_the_server_give_is_one_the_cli_has() {
         "not in the CLI:\n  {}",
         bogus.join("\n  ")
     );
-    assert_eq!((read, messages), (110, 1));
+    assert_eq!((read, messages), (122, 1));
 }

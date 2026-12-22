@@ -1,10 +1,10 @@
 # smix-mcp
 
-Drive an iOS Simulator from an agent, over MCP.
+Drive an iOS simulator or an Android emulator from an agent, over MCP.
 
 This is the surface Claude Code (or any MCP client) gets: launch an app, look
-at the screen, tap, type, scroll, assert. One server process binds one
-simulator.
+at the screen, tap, type, scroll, assert. One server process drives one
+device at a time. A phone is driven with the `smix` CLI.
 
 ```json
 {
@@ -12,26 +12,30 @@ simulator.
     "smix": {
       "command": "smix-mcp",
       "env": {
-        "SMIX_UDID": "<booted-simulator-udid>",
-        "SMIX_RUNNER_PORT": "22087"
+        "SMIX_UDID": "<simulator-udid-or-emulator-serial>"
       }
     }
   }
 }
 ```
 
-Bring the runner up first — the server talks to it, it does not start it:
+Bring the runner up first:
 
 ```bash
-smix runner up --device <udid> --app com.example.app
+smix runner up --device <udid> --app com.example.app                         # an iOS simulator
+smix runner up --device <serial> --platform android --app com.example.app    # an Android emulator
 ```
+
+or leave `SMIX_UDID` out and let `smix_use` choose the device and bring its
+runner up. It boots a simulator that is off; an Android emulator is started
+first with `smix sim boot`.
 
 ## Environment
 
 | | |
 |---|---|
-| `SMIX_UDID` | The simulator to drive. Required for anything that goes through simctl (screenshots, app lifecycle). |
-| `SMIX_RUNNER_PORT` | Where the runner is listening. Defaults to `22087`. |
+| `SMIX_UDID` | The device bound at startup: a simulator's UDID, an emulator's serial, or a registered alias. On Android the first tool that drives it checks that smix answers for it and that nobody else holds it. `smix_use` binds one later. |
+| `SMIX_RUNNER_PORT` | Where the runner is listening. Left out, the runner smix brought up on the device, then its registered port, then `22087` on iOS and `28080` on Android. |
 
 ## Tools
 

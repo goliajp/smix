@@ -2179,6 +2179,10 @@ session with nothing bound, in place of a UDID and a port.
 `smix_mcp::tap_report::read_once` takes the platform the app drives as its
 last argument: `app.driver().platform()`.
 
+`smix_mcp::read_back::ReadBack::of_release` takes a `smix_mcp::Released` in
+place of `smix_capsule::runner::Stopped`: `Released::Apple(stopped)` for an
+iOS runner, `Released::Android` for an Android one.
+
 ## Rust clients that check the identity of a runner
 
 Callers constructing an HTTP runner client directly can import

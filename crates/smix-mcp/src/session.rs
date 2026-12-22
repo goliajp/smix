@@ -16,17 +16,45 @@ use std::sync::Mutex;
 use smix_simctl::registry::DeviceKind;
 
 mod target;
+pub(crate) use target::emulator_away;
 pub use target::{Target, app_for, drives, resolve_use, resolve_use_on};
 
 /// The device a session is currently driving.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
-    /// Simulator UDID.
+    /// Its UDID or serial.
     pub udid: String,
     /// What kind of device it is.
     pub kind: DeviceKind,
     /// Port its runner answers on.
     pub port: u16,
+}
+
+/// How the runner of a bound device is stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// The runner on the bound port, on the host.
+    Apple,
+    /// The one runner an Android device has, on the device.
+    Android,
+}
+
+/// The way to stop the runner of a device of `kind`.
+#[must_use]
+pub fn release_route(kind: DeviceKind) -> Route {
+    match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => Route::Apple,
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => Route::Android,
+    }
+}
+
+/// What stopping the bound device's runner came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Released {
+    /// An iOS runner, with what else is recorded on its port.
+    Apple(smix_capsule::runner::Stopped),
+    /// The Android device's runner.
+    Android,
 }
 
 /// Session-scoped device binding.
@@ -160,6 +188,16 @@ impl SessionState {
     }
 }
 
+/// `why` the runner of `udid` was not stopped, and what that leaves: a session
+/// that forgot the device could not be told to let it go again.
+#[must_use]
+pub fn still_bound(why: &str, udid: &str) -> String {
+    format!(
+        "{why}\n{udid} is still bound to this session: its runner and this session's hold on \
+         the device may still be there. Call smix_release again."
+    )
+}
+
 /// Why `smix_diagnostic_dump` has no answer on `platform`; `None` where it
 /// has one.
 #[must_use]
@@ -213,6 +251,21 @@ mod tests {
         assert!(!why.contains("SMIX_UDID"), "{why}");
     }
     use super::*;
+
+    #[test]
+    fn a_device_s_runner_is_stopped_the_way_of_its_platform() {
+        let mut routed = 0;
+        for (kind, route) in [
+            (DeviceKind::Simulator, Route::Apple),
+            (DeviceKind::Emulator, Route::Android),
+            (DeviceKind::PhysicalIos, Route::Apple),
+            (DeviceKind::PhysicalAndroid, Route::Android),
+        ] {
+            assert_eq!(release_route(kind), route, "{}", kind.word());
+            routed += 1;
+        }
+        assert_eq!(routed, DeviceKind::ALL.len());
+    }
 
     #[test]
     fn session_state_unbound_reports_bound_false() {

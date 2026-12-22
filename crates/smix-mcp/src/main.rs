@@ -2,11 +2,10 @@
 //!
 //! # Connection model
 //!
-//! Each MCP server process binds to *one* simulator's runner. UDID and
-//! runner port come from environment:
-//! - `SMIX_RUNNER_PORT` (default: the simulator's runner as `smix_use` finds it, else the iOS runner default)
-//! - `SMIX_UDID` (required for simctl-bound tools; sense+act tools without
-//!   simctl don't need it)
+//! Each MCP server process drives *one* device at a time, an iOS simulator
+//! or an Android emulator. `smix_use` chooses it, or the environment does:
+//! - `SMIX_UDID` (the device bound at startup)
+//! - `SMIX_RUNNER_PORT` (default: the device's runner as `smix_use` finds it, else its platform's default)
 //!
 //! Claude Code or other MCP client launches this binary with stdio
 //! transport; tools call into `smix_sdk::App` which fans out to driver +
@@ -22,12 +21,12 @@
 //! - `smix_screenshot` — capture a PNG to a file (UDID-bound)
 
 mod act_tools;
-mod device_tools;
 mod frames;
 mod gestures;
 mod idle_release;
 mod read_tools;
 mod stdio;
+mod use_tools;
 
 use smix_mcp::tap_report;
 
@@ -74,16 +73,18 @@ pub(crate) struct SmixMcpService {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct UseParams {
-    /// The simulator: its UDID, as `smix_devices` reports it, or its alias
-    /// or device name in this machine's registry.
+    /// The device: its udid as `smix_devices` reports it (a simulator's
+    /// UDID, an emulator's serial), or its alias or device name in this
+    /// machine's registry.
     udid: String,
     /// Runner port. Unset: SMIX_RUNNER_PORT, the runner smix brought up on
-    /// the simulator, its registered runnerPort, then the iOS runner default. Give a
+    /// the device, its registered runnerPort, then its platform's default. Give a
     /// different one to drive two devices at once from separate sessions.
     #[serde(default)]
     port: Option<u16>,
-    /// Bundle id the runner latches its XCUIApplication to. The runner
-    /// refuses to start without one unless the caller opts into a default.
+    /// The app to drive: its bundle id on iOS, its package on Android.
+    /// Nothing is started without it. On Android the app is started again when
+    /// its runner is, and put in front when the runner was already up.
     #[serde(default)]
     bundle_id: Option<String>,
 }
@@ -163,8 +164,13 @@ impl SmixMcpService {
             .session
             .require()
             .map_err(|hint| McpError::invalid_params(hint, None))?;
-        let app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
+        let mut app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
             .map_err(|_| missing_udid_error())?;
+        // SMIX_UDID bound it without asking, and a refusal then is asked again
+        if !app.holds_device_lease() {
+            smix_mcp::device_hold::take(&mut app, bound.kind, &bound.udid)
+                .map_err(|why| McpError::internal_error(why, None))?;
+        }
         self.note_command(&app, &bound.udid);
         Ok(app)
     }
@@ -230,22 +236,23 @@ impl ServerHandler for SmixMcpService {
         // smix_tap_text until those tools were generalized away — an
         // introduction advertising tools that no longer exist.
         info.instructions = Some(format!(
-            "This MCP server drives one iOS Simulator. smix itself reaches further — \
-             its CLI drives Android emulators and registered physical devices too \
-             (`smix run`, `smix fill`, `smix find`, `smix tree` take a `--device`); \
-             use the `smix` CLI directly for Android or a phone. Through this server: \
-             smix_devices lists the simulators, smix_use {{ udid, bundleId }} binds one \
-             and brings its runner up, smix_launch_app opens the session the other \
-             tools drive through. Then smix_describe to see what is on screen and learn \
+            "This MCP server drives one device at a time: an iOS simulator or an Android \
+             emulator. An emulator is started with `smix sim boot` first; one started any \
+             other way is refused. A phone, iPhone or Android, is driven with the `smix` CLI \
+             (`smix run`, `smix fill`, `smix find`, `smix tree` take a `--device`). Through \
+             this server: smix_devices lists the devices and which are usable, smix_use \
+             {{ udid, bundleId }} binds one and brings its runner up, smix_launch_app launches \
+             an app and points the other tools at it. Then smix_describe to see what is on screen and learn \
              the element ids, smix_tap / smix_fill / smix_press_key to interact, and \
              smix_assert_visible to check. Name elements with exactly one of id / \
              text / label / role / ocrText — prefer id, which survives copy edits and \
              translation. Failures come back with near-miss suggestions and the \
              elements that were on screen; read them rather than guessing again. \
-             SMIX_UDID in the server config binds a simulator at startup instead of \
+             SMIX_UDID in the server config binds a device at startup instead of \
              smix_use. For either binding, SMIX_RUNNER_PORT overrides the live runner's port, \
-             followed by the registered runnerPort and finally the iOS default ({}).",
-            smix_runner_wire::DEFAULT_IOS_RUNNER_PORT
+             followed by the registered runnerPort and finally the default ({} on iOS, {} on Android).",
+            smix_runner_wire::DEFAULT_IOS_RUNNER_PORT,
+            smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT
         ));
         info
     }
@@ -257,7 +264,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // SMIX_UDID names the simulator the way smix_use does: a UDID, or an
+    // SMIX_UDID names the device the way smix_use does: a UDID, or an
     // alias or device name in this machine's registry. A name that leads
     // nowhere leaves the session unbound, and the reason goes to stderr.
     // a port variable that is not a port stops the server here, before a

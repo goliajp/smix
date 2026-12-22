@@ -9,6 +9,8 @@
 
 pub mod bounded;
 pub mod chain_look;
+pub mod device_hold;
+pub mod devices;
 pub mod idle;
 pub mod key_report;
 pub mod read_back;
@@ -20,7 +22,7 @@ pub mod timeout;
 
 pub use selector_params::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
 pub use session::{
-    Bound, SessionState, Target, UNBOUND_HINT, app_for, diagnostic_refused, resolve_use,
-    session_state_report, use_may_start, use_needs_a_bundle,
+    Bound, Released, Route, SessionState, Target, UNBOUND_HINT, app_for, diagnostic_refused,
+    release_route, resolve_use, session_state_report, use_may_start, use_needs_a_bundle,
 };
 pub use swipe::{direction_of, swipe_path, swipe_refused};

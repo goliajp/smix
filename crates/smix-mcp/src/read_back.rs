@@ -6,6 +6,7 @@
 //! read answers `verified: false` and says why, in the words the command
 //! line uses for the same command.
 
+use crate::Released;
 use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
@@ -224,8 +225,12 @@ impl ReadBack {
     /// The bound device's `port` once its runner was stopped; not asked when
     /// another device is recorded on it, whose runner may be what answers.
     #[must_use]
-    pub fn of_release(port: u16, stopped: &smix_capsule::runner::Stopped) -> Self {
-        match stopped.port_not_asked() {
+    pub fn of_release(port: u16, released: &Released) -> Self {
+        let not_asked = match released {
+            Released::Apple(stopped) => stopped.port_not_asked(),
+            Released::Android => None,
+        };
+        match not_asked {
             Some(why) => Self::unread(why),
             None => Self::of_runner(port, false, &smix_capsule::read_health(port)),
         }
