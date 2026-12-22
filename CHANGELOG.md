@@ -32,13 +32,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the Node `SmixNodeDriver.tapById` fail with that code where they
   answered `false`. A runner older than 27 sends no `seen`, and its failed
   taps stay `ELEMENT_NOT_FOUND` in the CLI and the Rust drivers, and `false`
-  from the bindings. The Android runner is unchanged. Past the timeout
+  from the bindings. Past the timeout
   the iOS runner goes on for at most 14098 ms before it presses: it reads
-  the time left between every two XCUITest calls and directly before the
+  the time left between every two XCUITest calls (the four reads of the
+  screen's layout before the press count as one) and directly before the
   press, and past it presses nothing and answers `timeRanOut: true` with
   what its last read look saw, so the host is never left to give up on a
   runner that may still press. The host says the time ran out in the
-  message. The number is `IOS_TAP_BY_ID_PAST_BOUND_MS` in
+  message and the hint asks for a longer timeout: `NOT_VISIBLE` when the
+  element was seen, `ELEMENT_NOT_FOUND` when the last read look found
+  nothing (the bindings answer `false`), and `SCREEN_NOT_READ` when no look
+  was read, which the bindings and both SDKs throw rather than answer
+  `false`. The Android runner reads the time left against its own route
+  limit directly before its accessibility click and before its touch;
+  past it it presses nothing and answers `seen: "not-hittable"` with
+  `timeRanOut: true`, which every host reads as `NOT_VISIBLE`. The number is `IOS_TAP_BY_ID_PAST_BOUND_MS` in
   `smix_runner_client::route_limits`, and the host's wait keeps
   `IOS_TAP_BY_ID_PRESS_ROOM_MS` beyond it for the press.
 

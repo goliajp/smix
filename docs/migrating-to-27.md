@@ -1397,9 +1397,28 @@ The Swift and TypeScript SDKs throw `ExpectationFailure` with that code.
 Through the bindings, `tapById` fails with code `NOT_VISIBLE` instead of
 answering `false`. An element that is not there at all still fails with
 `ELEMENT_NOT_FOUND`, and so does any failed tap through a runner older than
-27, which does not say what it saw. On Android nothing changes: the runner
-clicks a node it finds through its accessibility action, whether or not
-something is drawn over it.
+27, which does not say what it saw. On Android the runner still clicks a
+node it finds through its accessibility action, whether or not something
+is drawn over it.
+
+In 27 a tap by identifier also has a limit past its timeout. The iOS
+runner goes on for at most 14098 ms after the timeout, and the Android
+runner for its own limit for the route; then it presses nothing, and the
+answer says the time ran out (`timeRanOut: true`). On a loaded machine,
+where every look is slow, this replaces a host that gave up waiting while
+the runner might still press. What the tap fails with depends on what the
+last look that was read saw:
+
+| last look | CLI, flows and the Rust drivers | bindings and the Swift and TypeScript SDKs |
+|---|---|---|
+| saw the element | `NOT_VISIBLE`, `tap_by_id: saw id="<id>", nothing pressed: the time past the bound ran out after <ms> ms` | the same failure |
+| found nothing (iOS) | `ELEMENT_NOT_FOUND`, `tap_by_id: element not found — id="<id>"; the time past the bound ran out after <ms> ms` | `tapById` answers `false`; the SDKs' `tap` and `fill` throw `ELEMENT_NOT_FOUND` as for any element not tapped |
+| none was read (iOS) | `SCREEN_NOT_READ`, `tap_by_id: could not tell whether id="<id>" is there, nothing pressed: the time past the bound ran out after <ms> ms before a look was read` | the same failure; `tapById` throws it rather than answer `false` |
+
+The hint of each says to give the tap a longer timeout. A tap that fails
+this way on a loaded machine passes with a longer timeout, or once the
+machine is less loaded. The Kotlin SDK's `tap` and `fill` throw the
+session's failure as they do for `NOT_VISIBLE`.
 
 ### `setOrientation` on an iPhone or iPad reads the orientation back
 

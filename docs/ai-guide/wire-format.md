@@ -748,8 +748,11 @@ tries once. The runner never touches an element no touch reaches.
 
 With `lookBoundMs` the iOS runner goes on for at most 14098 ms past the
 bound before it presses. It reads the time left between every two
-XCUITest calls (each look, each try, each swipe, the reads before the
-press) and once more directly before the press. Past that time it presses
+XCUITest calls (each look, each match of a look, each try, each swipe, the
+reads before the press) and once more directly before the press; the four
+reads of the screen's layout before the press (the app's frame, its
+interface orientation, the device's orientation and the screens) are one
+run it does not read the time inside. Past that time it presses
 nothing and answers with `timeRanOut: true`, and `seen` says what the last
 look that was read saw: `not-hittable` when it found the element, `nothing`
 when it found none, and absent when no look was read. A press that was
@@ -763,24 +766,37 @@ settleMs?, seen?, timeRanOut? }` with status 200. `ok` says the element was touc
 `scroll: { rounds, swipes, ms }` is present when the runner had to try
 bringing the element onto the screen, and `settleMs` is how long it waited
 for the screen to come to rest after the swipes. `seen` comes with
-`ok: false` from an iOS runner of 27 or later and says what the last look
-saw:
+`ok: false` from an iOS runner of 27 or later, and from the Android runner
+of 27 or later with `timeRanOut`, and says what the last look saw:
 
 | `seen` | the last look |
 |---|---|
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes |
-| absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that |
+| absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that; with `timeRanOut`, no look was read |
 
 Every host reads `not-hittable` as `NOT_VISIBLE`. With `timeRanOut` the
 message says the time ran out, `tap_by_id: saw id="<id>", nothing pressed:
 the time past the bound ran out after <ms> ms`, and an `ELEMENT_NOT_FOUND`
-message ends with `; the time past the bound ran out after <ms> ms`. The CLI and the Rust
-drivers read every other `ok: false` as `ELEMENT_NOT_FOUND`; the bindings
+message ends with `; the time past the bound ran out after <ms> ms`; the
+hint of both says to give the tap a longer timeout. `timeRanOut` without
+`seen` is `SCREEN_NOT_READ` on every host, with the message
+`tap_by_id: could not tell whether id="<id>" is there, nothing pressed: the
+time past the bound ran out after <ms> ms before a look was read`, and the
+bindings fail with it too. The CLI and the Rust drivers read every other
+`ok: false` as `ELEMENT_NOT_FOUND`; the bindings
 (`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
-`SmixNodeDriver.tapById`) answer `false` for it. The Android runner sends no `seen`; its answer
-carries `path` (`a11y`, `touch` or `none`), `saw_node` and
-`saw_action_click` instead.
+`SmixNodeDriver.tapById`) answer `false` for it: the last look found
+nothing, or the answer says neither `seen` nor `timeRanOut`. A runner
+older than 27 answers that way whatever it saw, and the host cannot tell
+it from a 27 runner whose look raised, so both keep the reading they had.
+
+The Android runner reads the time left against its own limit for the
+route directly before its accessibility click and before its touch. Past
+it it presses nothing and answers `ok: false`, `seen: "not-hittable"` and
+`timeRanOut: true`: it found the element and pressed nothing. It sends no
+`seen` otherwise; its answer carries `path` (`a11y`, `touch` or `none`),
+`saw_node` and `saw_action_click` instead.
 
 ### `POST /swipe`
 
