@@ -20,6 +20,13 @@ public enum KeyboardDismissDrag {
     public var end: CGPoint
   }
 
+  public enum ScrollerKind: Equatable, Sendable {
+    case scrollView, table, collectionView
+  }
+
+  /// The kinds of element whose frames `plan` is given as `scrollers`.
+  public static let scrollerKinds: [ScrollerKind] = [.scrollView, .table, .collectionView]
+
   // Clear of the suggestion bar drawn above the keys: the keyboard frame
   // XCUITest reports leaves it out (keys at 590, bar from 544 on iOS 27), and
   // a drag started 40pt above the frame pressed a suggestion and typed it.

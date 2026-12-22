@@ -77,6 +77,21 @@ final class KeyboardDismissDragTests: XCTestCase {
       focused: field, scrollers: [under], keyboard: keyboard, app: app))
   }
 
+  // A text view scrolls its own text, so its frame can be both the focused
+  // field and the scroller around it.
+  func test_a_field_that_is_itself_the_scroller_is_dragged() throws {
+    let area = CGRect(x: 20, y: 120, width: 320, height: 121)
+    let plan = try XCTUnwrap(KeyboardDismissDrag.plan(
+      focused: area, scrollers: [area], keyboard: keyboard, app: app))
+    XCTAssertTrue(area.contains(
+      CGPoint(x: plan.start.x * app.width, y: plan.start.y * app.height)))
+  }
+
+  func test_scroll_views_tables_and_collection_views_count_as_scrollers() {
+    XCTAssertEqual(
+      KeyboardDismissDrag.scrollerKinds, [.scrollView, .table, .collectionView])
+  }
+
   func test_an_empty_keyboard_frame_gives_nothing_to_aim_at() {
     XCTAssertNil(KeyboardDismissDrag.plan(
       focused: email, scrollers: [form], keyboard: .zero, app: app))

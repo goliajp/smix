@@ -99,11 +99,9 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // touch above the keyboard below can be made
     tried.append("drag and touch skipped: tvOS has no touch at a point")
     #else
-    let focusedField = keyboard.focusedElement()
-    if focusedField.exists {
-      let scrollers = (app.scrollViews.allElementsBoundByIndex
-        + app.tables.allElementsBoundByIndex
-        + app.collectionViews.allElementsBoundByIndex).map(\.frame)
+    if let focusedField = keyboard.focusedElement() {
+      let scrollers = KeyboardDismissDrag.scrollerKinds
+        .flatMap(keyboard.elements(of:)).map(\.frame)
       if let plan = KeyboardDismissDrag.plan(
         focused: focusedField.frame, scrollers: scrollers,
         keyboard: app.keyboards.firstMatch.frame, app: smixAppFrame(app))
@@ -202,17 +200,24 @@ private struct KeyboardObservation {
     return kb.exists
       && HideKeyboardRoute.keyboardOnScreen(keyboard: kb.frame, app: smixAppFrame(app))
   }
-  func focusedElement() -> XCUIElement {
-    app.descendants(matching: .any)
+  func focusedElement() -> XCUIElement? {
+    let found = app.descendants(matching: .any)
       .matching(NSPredicate(format: "hasKeyboardFocus == true"))
       .firstMatch
+    return KeyboardFocusChoice.pick(
+      byPredicate: found.exists ? found : nil, textViewsHoldingFocus: [])
   }
-  func focusHeld() -> Bool { focusedElement().exists }
+  func focusHeld() -> Bool { focusedElement() != nil }
   func focusName() -> String {
-    let focused = focusedElement()
-    return focused.exists
-      ? (focused.identifier.isEmpty ? focused.label : focused.identifier)
-      : "nothing reports keyboard focus"
+    guard let focused = focusedElement() else { return "nothing reports keyboard focus" }
+    return focused.identifier.isEmpty ? focused.label : focused.identifier
+  }
+  func elements(of kind: KeyboardDismissDrag.ScrollerKind) -> [XCUIElement] {
+    switch kind {
+    case .scrollView: return app.scrollViews.allElementsBoundByIndex
+    case .table: return app.tables.allElementsBoundByIndex
+    case .collectionView: return app.collectionViews.allElementsBoundByIndex
+    }
   }
 
   func initialOutcome(deadline: Date?) -> HideKeyboardRoute.Outcome? {
