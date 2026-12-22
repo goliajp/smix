@@ -6,6 +6,7 @@
 //! runners in them are scripts the test starts.
 
 use super::a_fill_that_reads_other_text_is_an_error::{result, tool};
+use super::an_android_device_of_another_session_is_not_taken as another;
 use super::server::Server;
 use serde_json::json;
 use smix_lease::store::{LeaseDir, add_resource, read};
@@ -135,6 +136,12 @@ fn a_release_leaves_another_device_s_runner_on_the_port() {
 #[test]
 fn an_emulator_s_runner_is_stopped_through_adb() {
     let machine = tempfile::tempdir().expect("test machine directory");
+    smix_lease::store::record_boot(
+        &LeaseDir::at(machine.path().join("leases")),
+        "emulator-6600",
+        true,
+    )
+    .expect("record the boot");
     let mut server = Server::start_with(&[
         ("HOME", machine.path().display().to_string()),
         ("SMIX_MACHINE_DIR", machine.path().display().to_string()),
@@ -176,6 +183,12 @@ fn an_emulator_somebody_else_holds_keeps_its_runner() {
 #[test]
 fn a_release_that_failed_leaves_the_device_bound_and_can_be_made_again() {
     let machine = tempfile::tempdir().expect("test machine directory");
+    smix_lease::store::record_boot(
+        &LeaseDir::at(machine.path().join("leases")),
+        "emulator-6600",
+        true,
+    )
+    .expect("record the boot");
     let mut server = Server::start_with(&[
         ("HOME", machine.path().display().to_string()),
         ("SMIX_MACHINE_DIR", machine.path().display().to_string()),
@@ -201,4 +214,21 @@ fn a_release_that_failed_leaves_the_device_bound_and_can_be_made_again() {
         failed += 1;
     }
     assert_eq!(failed, 2);
+}
+
+/// Nobody answers for the emulator, so its runner is not this session's to
+/// stop.
+#[test]
+fn a_release_of_an_emulator_that_is_not_ours_touches_nothing_and_keeps_it_bound() {
+    let (port, _runner, machine, leases) = another::machine(env!("CARGO_PKG_VERSION"));
+    another::adb(machine.path(), "");
+    std::fs::remove_dir_all(leases.path()).expect("no record of the boot");
+    let mut server = another::serve(machine.path(), Some(another::OURS), port);
+    let (reply, _) = tool(&mut server, 2, "smix_release", json!({}));
+    let said = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(said.contains("was not started by smix"), "{reply}");
+    let asked = std::fs::read_to_string(machine.path().join("asked")).unwrap_or_default();
+    assert_eq!(asked, "");
+    let (state, _) = tool(&mut server, 3, "smix_session_state", json!({}));
+    assert!(state.to_string().contains(another::OURS), "{state}");
 }

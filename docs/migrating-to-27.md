@@ -1981,6 +1981,15 @@ two reads differ answers `verified: false` with `lastReads`. A tap whose
 hit check `SMIX_TAP_HIT_MISMATCH=warn` accepts stays a result, with
 `read` and `allowedBy`.
 
+`smix_devices` listed simulators, each of which `smix_use` took. It now lists
+Android emulators and registered devices too: read `usable` and `kind` of each
+row before its `udid`, which is `null` for a registered emulator that is not
+up. A list that could not be read was an error; the call now succeeds with the
+devices it could read, and a second text says which list is missing.
+
+A `smix_release` whose runner did not stop left nothing bound in 26. The device
+now stays bound: call `smix_release` again.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)

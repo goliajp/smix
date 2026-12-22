@@ -85,6 +85,32 @@ fn an_emulator_somebody_holds_is_refused_until_they_have_gone() {
     assert!(reply["result"].is_object(), "{reply}");
 }
 
+/// The session still remembers holding the device: who holds it is read from
+/// the ledger before every tool.
+#[test]
+fn an_emulator_given_to_another_session_is_refused_to_the_first() {
+    let (mut server, asked, machine, leases) = bound();
+    record_boot(&leases, SERIAL, true).expect("record the boot");
+    let (reply, _) = tool(&mut server, 2, "smix_tree", json!({}));
+    assert!(reply["result"].is_object(), "{reply}");
+    let before = asked.methods();
+
+    let session = StandIn::called("took-it-over", machine.path());
+    set_holder(&leases, SERIAL, session.proc.clone()).expect("record the holder");
+    let mut refused = 0;
+    for (id, name, arguments) in [
+        (3, "smix_tap", json!({"id": "go"})),
+        (4, "smix_tree", json!({})),
+    ] {
+        let (reply, _) = tool(&mut server, id, name, arguments);
+        let said = reply["error"]["message"].as_str().unwrap_or_default();
+        assert!(said.contains(&session.proc.pid.to_string()), "{reply}");
+        refused += 1;
+    }
+    assert_eq!(refused, 2);
+    assert_eq!(asked.methods(), before, "sent into the other session's run");
+}
+
 #[test]
 fn a_simulator_bound_at_startup_is_not_asked_who_holds_it() {
     let (mut server, _asked, machine) = unlaunched(vec![], true, true);

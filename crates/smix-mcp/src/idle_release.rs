@@ -90,6 +90,16 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
         let Some(bound) = service.session.current() else {
             continue;
         };
+        let held = app
+            .as_ref()
+            .is_some_and(|app| smix_mcp::device_hold::holds(app, &bound.udid));
+        if !held {
+            let why = smix_mcp::idle::unbound_note(&bound.udid, idle);
+            eprintln!("{why}");
+            service.session.let_go(why);
+            failed = None;
+            continue;
+        }
         let why = smix_mcp::idle::released_note(&bound.udid, idle);
         match service.give_back(&mut app, &bound).await {
             Ok(_) => {

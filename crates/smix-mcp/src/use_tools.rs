@@ -52,6 +52,10 @@ impl SmixMcpService {
         smix_mcp::use_may_start(params.bundle_id.as_deref(), &udid)
             .map_err(|why| McpError::invalid_params(why, None))?;
 
+        // The App is held until the device is bound: an idle release in
+        // between would stop the runner this brings up.
+        let mut slot = self.app.lock().await;
+
         // Already here: bringing the runner up again would restart the app
         // and drop whatever state the conversation had built up.
         let platform = Platform::of(target.kind);
@@ -63,16 +67,13 @@ impl SmixMcpService {
         if same
             && match platform {
                 Platform::Ios => ios::already_driving(port, bundle)?,
-                Platform::Android => {
-                    let mut app = self.app.lock().await;
-                    device_hold::already_driving(
-                        &target,
-                        bundle.unwrap_or_default(),
-                        app.as_mut(),
-                        smix_capsule::runner_android::resumed_package,
-                    )
-                    .map_err(|why| McpError::internal_error(why, None))?
-                }
+                Platform::Android => device_hold::already_driving(
+                    &target,
+                    bundle.unwrap_or_default(),
+                    slot.as_mut(),
+                    smix_capsule::runner_android::resumed_package,
+                )
+                .map_err(|why| McpError::internal_error(why, None))?,
             }
         {
             return tap_report::acted(
@@ -93,7 +94,7 @@ impl SmixMcpService {
         // On the same Android device the App stays: its lease remembers what
         // it was taken over with, which a release leaves there.
         let driven = match platform {
-            Platform::Android if same => self.app.lock().await.take(),
+            Platform::Android if same => slot.take(),
             Platform::Android | Platform::Ios => None,
         };
         let kept = driven.is_some();
@@ -110,7 +111,7 @@ impl SmixMcpService {
         // went missing because it was written in a tree nobody else was
         // standing in.
         let ready = async {
-            if !next.holds_device_lease()
+            if !device_hold::holds(&next, &udid)
                 && let Err(why) = device_hold::hold(&mut next, &udid)
             {
                 let said = device_hold::left_running(&why, &udid, port);
@@ -129,7 +130,7 @@ impl SmixMcpService {
         .await;
         // the session is still bound to a device it had, with its lease
         if ready.is_ok() || kept {
-            *self.app.lock().await = Some(next);
+            *slot = Some(next);
         }
         ready?;
 
@@ -161,6 +162,10 @@ impl SmixMcpService {
             );
         };
         let port = bound.port;
+        if let Some(app) = app.as_mut() {
+            device_hold::take(app, bound.kind, &bound.udid)
+                .map_err(|why| McpError::internal_error(why, None))?;
+        }
         let stopped = self.give_back(&mut app, &bound).await?;
         self.session.release();
         tap_report::acted(

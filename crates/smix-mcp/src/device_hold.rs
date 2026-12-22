@@ -3,6 +3,7 @@
 
 use smix_capsule::runner_android::runner_view_is_current;
 use smix_sdk::App;
+use smix_sdk::leased::AdmissionError;
 use smix_sdk::port_owner::{Authority, Verdict, ask_android, decide};
 use smix_simctl::registry::DeviceKind;
 
@@ -13,13 +14,11 @@ use crate::Target;
 /// # Errors
 ///
 /// Who holds it, when somebody else does.
-pub fn hold(app: &mut App, id: &str) -> Result<(), String> {
+pub fn hold(app: &mut App, id: &str) -> Result<(), AdmissionError> {
     let Some(leases) = smix_lease::store::LeaseDir::machine() else {
         return Ok(());
     };
-    let settled = app
-        .hold_device_lease(&leases, id, &smix_capsule::reconcile::Reconciler)
-        .map_err(|e| e.to_string())?;
+    let settled = app.hold_device_lease(&leases, id, &smix_capsule::reconcile::Reconciler)?;
     for report in settled {
         eprintln!("settled first: {}", report.line);
     }
@@ -27,8 +26,9 @@ pub fn hold(app: &mut App, id: &str) -> Result<(), String> {
 }
 
 /// Take the Android device `id` for `app`: whether smix answers for it and
-/// whose run is on it, then its lease when `app` holds none. An iOS device is
-/// left as it is.
+/// whose run is on it, then its lease unless the ledger has it as this
+/// session's. Asked each time: a person can give the device to somebody else
+/// while `app` still remembers holding it. An iOS device is left as it is.
 ///
 /// # Errors
 ///
@@ -42,15 +42,24 @@ pub fn take(app: &mut App, kind: DeviceKind, id: &str) -> Result<(), String> {
     }
     let leases = smix_capsule::runner::machine_leases()?;
     smix_capsule::holder_gate::android_gate(&leases, id, false, "up").map_err(String::from)?;
-    if app.holds_device_lease() {
+    if holds(app, id) {
         return Ok(());
     }
-    hold(app, id)
+    hold(app, id).map_err(|e| e.to_string())
 }
 
-/// Whether `app` already drives `bundle` on the Android device `target`: its
-/// runner answers on its port and sees the app `front` says is in front of the
-/// device. `false` leaves it to a bring-up to put that right.
+/// Whether `app` holds `id`'s lease and the ledger says so still.
+#[must_use]
+pub fn holds(app: &App, id: &str) -> bool {
+    app.holds_device_lease()
+        && smix_lease::store::LeaseDir::machine()
+            .and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())
+            .is_some_and(|lease| lease.holder.pid == std::process::id())
+}
+
+/// Whether `app` already drives `bundle` on the Android device `target`:
+/// `front` says it is in front of the device, and its runner answers on its
+/// port and sees it there. `false` leaves it to a bring-up to put that right.
 ///
 /// # Errors
 ///
@@ -79,8 +88,10 @@ pub fn already_driving(
     if another_s_port(port, &target.id, &ask_android(port)).is_some() {
         return Ok(false);
     }
-    let front = front(&target.id).unwrap_or_default();
-    Ok(runner_view_is_current(port, &front).is_ok())
+    Ok(
+        front(&target.id).as_deref() == Some(bundle)
+            && runner_view_is_current(port, bundle).is_ok(),
+    )
 }
 
 /// Why `port` may not be forwarded to the device `id`, when `asked` says it
@@ -96,14 +107,19 @@ pub fn another_s_port(port: u16, id: &str, asked: &Authority) -> Option<String> 
     }
 }
 
-/// What to say when the lease of `id` was refused with `why` after its runner
-/// came up on `port`.
+/// What to say when the lease of `id` was refused with `why` once its runner
+/// answered on `port`.
 #[must_use]
-pub fn left_running(why: &str, id: &str, port: u16) -> String {
-    format!(
-        "{why}\nThe runner just started on {id} is left running on port {port}, recorded in the \
-         device's ledger: stopping it could end the run of whoever holds the device now"
-    )
+pub fn left_running(why: &AdmissionError, id: &str, port: u16) -> String {
+    let left = format!("{why}\nThe runner on {id} is left running on port {port}");
+    match why {
+        AdmissionError::InUse { .. } => {
+            format!("{left}: stopping it could end the run of whoever holds the device now")
+        }
+        AdmissionError::HeldByRemains { .. }
+        | AdmissionError::NotSettled { .. }
+        | AdmissionError::Ledger(_) => left,
+    }
 }
 
 #[cfg(test)]
@@ -128,11 +144,26 @@ mod tests {
 
     #[test]
     fn a_lease_refused_after_the_runner_came_up_says_the_runner_is_left() {
-        let said = left_running("in use by pid 45", "emulator-6600", 28080);
-        assert!(said.starts_with("in use by pid 45\n"), "{said}");
+        let left = "\nThe runner on emulator-6600 is left running on port 28080";
+        let in_use = AdmissionError::InUse {
+            device_id: "emulator-6600".into(),
+            holder_pid: 45,
+            holder_cmd: "smix run".into(),
+            acquired_at: "2026-01-01T00:00:00Z".into(),
+            idle_secs: None,
+        };
+        let said = left_running(&in_use, "emulator-6600", 28080);
+        assert!(said.contains("in use by pid 45"), "{said}");
         assert!(
-            said.contains("started on emulator-6600 is left running on port 28080, recorded"),
+            said.contains(&format!("{left}: stopping it could end")),
             "{said}"
         );
+        // nobody holds it: the last session left something behind
+        let remains = AdmissionError::HeldByRemains {
+            device_id: "emulator-6600".into(),
+            holder_cmd: "smix run".into(),
+        };
+        let said = left_running(&remains, "emulator-6600", 28080);
+        assert!(said.ends_with(left), "{said}");
     }
 }

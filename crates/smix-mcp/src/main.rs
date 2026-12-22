@@ -166,11 +166,8 @@ impl SmixMcpService {
             .map_err(|hint| McpError::invalid_params(hint, None))?;
         let mut app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
             .map_err(|_| missing_udid_error())?;
-        // SMIX_UDID bound it without asking, and a refusal then is asked again
-        if !app.holds_device_lease() {
-            smix_mcp::device_hold::take(&mut app, bound.kind, &bound.udid)
-                .map_err(|why| McpError::internal_error(why, None))?;
-        }
+        smix_mcp::device_hold::take(&mut app, bound.kind, &bound.udid)
+            .map_err(|why| McpError::internal_error(why, None))?;
         self.note_command(&app, &bound.udid);
         Ok(app)
     }

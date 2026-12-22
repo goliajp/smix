@@ -9602,6 +9602,8 @@ two entries with different `SMIX_UDID`s.
 tool that drives it checks what `smix_use` checks: that smix answers for the
 emulator and that no other session holds it. That tool then holds the
 emulator's lease, or fails naming the holder, and the next call asks again.
+Every later tool checks the same, so a session whose emulator was given to
+another one is refused, and leaves that one's run alone.
 
 `SMIX_UDID` is optional. Without it, a session starts from nothing:
 
@@ -9640,7 +9642,9 @@ against that device is refused (exit 7) naming the server. A session that has
 had no command for 30 minutes gives the device back by itself — runner down,
 lease released, as `smix_release` does — and its next tool call says so and
 names `smix_use`. If the runner does not stop, the device stays bound and the
-server tries again after as long. `SMIX_MCP_IDLE_RELEASE` sets the limit:
+server tries again after as long. A device whose lease the session does not
+hold, one that `SMIX_UDID` named and no tool drove for example, is only
+unbound: the device and its runner stay as they are. `SMIX_MCP_IDLE_RELEASE` sets the limit:
 `45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
 
 ## On another machine
@@ -9777,15 +9781,17 @@ HTTP server is answering, and it never touches the app binding — so a
 reinstall leaves a runner that answers 200 and drives nothing. Reporting
 that as "already driving" hands you a device you cannot drive, which is
 what it did before 4.3. On iOS the app's session is asked. On Android it is
-answered only for the app already driven, when the runner sees the app that
-the device says is in front; anything else goes through the bring-up.
+answered only for the app already driven, when the device says it is in front
+and the runner sees it there; anything else goes through the bring-up.
 
 A `smix_use` whose `port` is forwarded to another Android device is refused
 before anything is started: pass another `port`.
 
 When `smix_release` cannot stop the runner, it fails and the device stays
 bound: the error says that the runner and this session's hold may still be
-there, and calling `smix_release` again tries again.
+there, and calling `smix_release` again tries again. An Android device that
+another session holds, or that smix does not answer for, is not touched: the
+error says why, and the device stays bound.
 
 ## Tools
 

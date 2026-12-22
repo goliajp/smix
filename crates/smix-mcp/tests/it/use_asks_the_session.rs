@@ -124,12 +124,14 @@ fn an_app_taken_out_to_be_brought_up_again_goes_back_when_that_fails() {
     let body: String = super::tool_bodies::tools()["smix_use"]
         .split_whitespace()
         .collect();
-    let back = "ifready.is_ok()||kept{*self.app.lock().await=Some(next);}ready?;";
+    let back = "ifready.is_ok()||kept{*slot=Some(next);}ready?;";
     assert_eq!(body.matches(back).count(), 1, "{body}");
     assert_eq!(
         body.matches("letkept=driven.is_some();").count(),
         1,
         "{body}"
     );
-    assert_eq!(body.matches("app.lock().await.take()").count(), 1, "{body}");
+    assert_eq!(body.matches("slot.take()").count(), 1, "{body}");
+    // held from the first look at what is bound until the device is
+    assert_eq!(body.matches("self.app.lock()").count(), 1, "{body}");
 }

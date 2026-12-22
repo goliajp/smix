@@ -11,12 +11,12 @@ use smix_lease::store::{LeaseDir, add_resource, record_boot, set_holder};
 use std::path::Path;
 use tempfile::TempDir;
 
-const OURS: &str = "emulator-6600";
+pub(super) const OURS: &str = "emulator-6600";
 const THEIRS: &str = "emulator-6602";
 
 /// An adb that lists both emulators and takes a forward over, for an SDK in
 /// `machine`. It writes down what it was asked.
-fn adb(machine: &Path, forwarded: &str) {
+pub(super) fn adb(machine: &Path, forwarded: &str) {
     let tools = machine.join("sdk/platform-tools");
     std::fs::create_dir_all(&tools).expect("an SDK");
     std::fs::write(machine.join("forwards"), forwarded).expect("the forwards");
@@ -26,8 +26,9 @@ fn adb(machine: &Path, forwarded: &str) {
          echo \"$*\" >> asked\n\
          case \"$*\" in\n\
          version) ;;\n\
-         devices*) printf 'List of devices attached\\n{OURS} device\\n{THEIRS} device\\n' ;;\n\
-         'forward --list') cat forwards ;;\n\
+         devices*) [ -e slow ] && sleep 4; echo listed >> asked; printf 'List of devices attached\\n{OURS} device\\n{THEIRS} device\\n' ;;\n\
+         'forward --list'|'-s {OURS} forward --list') cat forwards ;;\n\
+         '-s {OURS} forward --remove '*) : > forwards ;;\n\
          '-s {OURS} forward tcp:'*) echo \"$2 $4 $5\" > forwards ;;\n\
          *force-stop*|*install*) ;;\n\
          *) exit 1 ;;\n\
@@ -40,9 +41,25 @@ fn adb(machine: &Path, forwarded: &str) {
     std::fs::set_permissions(&adb, runs).expect("runs");
 }
 
+/// The runner on `port` as `smix runner up` leaves it recorded for this
+/// emulator: its host side runs, and who brought it up has exited.
+pub(super) fn brought_up(machine: &Path, leases: &LeaseDir, port: u16) -> StandIn {
+    let host_side = StandIn::called("adb-shell", machine);
+    let runner = smix_lease::Resource::AndroidRunner {
+        port,
+        serial: OURS.into(),
+        proc: host_side.proc.clone(),
+        bundle: None,
+    };
+    add_resource(leases, OURS, runner).expect("record the runner");
+    let exited = StandIn::called("runner-up", machine);
+    set_holder(leases, OURS, exited.proc.clone()).expect("record the holder");
+    host_side
+}
+
 /// A runner answering on a port, and a machine directory with a built APK in
 /// it, so that a bring-up that is not refused goes on to forward the port.
-fn machine(version: &str) -> (u16, Asked, TempDir, LeaseDir) {
+pub(super) fn machine(version: &str) -> (u16, Asked, TempDir, LeaseDir) {
     let health = json!({"ok": true, "runnerVersion": version}).to_string();
     let (port, asked) = runner(
         &[("/health", Answer::new("200 OK", health))],
@@ -59,7 +76,13 @@ fn machine(version: &str) -> (u16, Asked, TempDir, LeaseDir) {
     (port, asked, machine, leases)
 }
 
-fn serve(machine: &Path, udid: Option<&str>, port: u16) -> Server {
+pub(super) fn serve(machine: &Path, udid: Option<&str>, port: u16) -> Server {
+    serve_idling(machine, udid, port, "off")
+}
+
+/// [`serve`], giving a quiet device back after `limit`.
+pub(super) fn serve_idling(machine: &Path, udid: Option<&str>, port: u16, limit: &str) -> Server {
+    let stderr = std::fs::File::create(machine.join("stderr")).expect("capture stderr");
     let mut command = Server::command();
     command
         .env("ANDROID_ADB_SERVER_PORT", "1")
@@ -70,7 +93,8 @@ fn serve(machine: &Path, udid: Option<&str>, port: u16) -> Server {
         .env("SMIX_RUNNER_PORT", port.to_string())
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "1")
         .current_dir(machine)
-        .stderr(std::process::Stdio::null());
+        .env("SMIX_MCP_IDLE_RELEASE", limit)
+        .stderr(stderr);
     if let Some(udid) = udid {
         command.env("SMIX_UDID", udid);
     }

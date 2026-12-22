@@ -109,6 +109,18 @@ pub fn released_note(udid: &str, idle: Duration) -> String {
     )
 }
 
+/// What a tool says after an idle device this session does not hold was only
+/// unbound: its runner may be somebody else's.
+#[must_use]
+pub fn unbound_note(udid: &str, idle: Duration) -> String {
+    format!(
+        "{udid} was unbound after {} with no command ({IDLE_ENV}, 30m unless set). The \
+         ledger does not name this session as its holder, so the device and its runner were left as they are — call smix_use \
+         again to drive it",
+        smix_lease::beat::spoken(idle.as_secs())
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
