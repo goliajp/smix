@@ -2459,7 +2459,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   shows, and to its centre as before when none does: an app may lay a layer
   over its field and pass the focus on, and the check of the focus decides.
   A tree from a runner older than 27, or from an app's
-  probe older than 27, is read as before. Rust:
+  probe older than 27, is read as before; so is a View that Compose hosts, and
+  what holds it, in the probe's tree, which cannot say where they are drawn. Rust:
   `A11yNode::drawing_order`, `A11yNode::takes_touches`,
   `smix_host_coord_resolver::Covering::Element`, `same_element`,
   `touch_point_inside`, `touch_point_through_elements`.

@@ -1459,7 +1459,8 @@ that says it acts on a touch counts; one that lets touches through does
 not, and neither does a layer that is the element itself by the rule that
 judges where a press landed (the same id, else the same label, else both
 unnamed in one place). With a runner older than 27, or an app whose probe
-is, only the tap is refused, as before. Take away what covers the element
+is, only the tap is refused, as before; the same goes for a View that
+Compose hosts (`AndroidView`) in an app with the probe. Take away what covers the element
 first, or press the view on top of it if that is what you meant.
 
 The tap a fill makes is not refused. It goes to a part of the field that

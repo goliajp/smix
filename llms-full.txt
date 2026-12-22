@@ -2476,7 +2476,8 @@ evidence about aim.
 
 On Android the tree says from 27, before any touch, in what order the views
 of a window are drawn and which of them act on a touch. So `doubleTapOn` and
-`longPressOn` keep to the same rule. The tap a fill makes goes to a part of
+`longPressOn` keep to the same rule, but for a View that Compose hosts
+(`AndroidView`) in an app with the probe, whose place is not known. The tap a fill makes goes to a part of
 the field that shows, and to its centre when none does: an app may lay a
 layer over its field and pass the focus on, so the focus after the tap
 decides the fill.
