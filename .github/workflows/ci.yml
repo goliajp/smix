@@ -229,6 +229,14 @@ jobs:
       # emulators; an edit without a rebuild ships the old behaviour.
       - name: the shell dex is built from its source
         run: python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
+      # The native libraries are built on somebody's machine and committed;
+      # rustc wrote that person's home path into all four.
+      - name: no shipped library names a home
+        run: python3 scripts/dev/no-shipped-library-names-a-home.py
+      - name: the library-homes gate can still go red
+        run: python3 scripts/dev/no-shipped-library-names-a-home.test.py
+      - name: the sdk scripts hide build paths and keep the flags already set
+        run: bash scripts/dev/hide-build-paths.test.sh
       # A new crate joins the workspace by existing (members = crates/*)
       # and joins the release by being typed into a hand-written array.
       # Nothing compared the two, and the quiet half of that gap is a

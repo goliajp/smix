@@ -250,6 +250,7 @@ SOURCE_GATES=(
   wiremock-only-shrinks wiremock-only-shrinks.test
   one-source-for-the-target-bound one-source-for-the-target-bound.test
   the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test
+  no-shipped-library-names-a-home no-shipped-library-names-a-home.test
 )
 
 for gate in "${SOURCE_GATES[@]}"; do
@@ -474,6 +475,7 @@ python3 scripts/dev/fixture-apk-stamp.py --check --kind ios
 python3 scripts/dev/inline-python-compiles.test.py
 # The dex smix-adb runs on emulators is built from the source beside it.
 python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
+bash scripts/dev/hide-build-paths.test.sh
 # The two-paths gate over recorded payloads, without a runner.
 python3 scripts/dev/two-paths-agree.test.py
 # No runner route can take longer than the host waits for it.

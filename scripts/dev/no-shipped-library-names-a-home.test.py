@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Does the library gate go red on the libraries that made it necessary?
+
+The four libraries of commit BEFORE were built on somebody's machine
+before the build scripts mapped its paths away, and are read from git's
+history rather than stored a second time. The small cases use stub
+libraries: the first bytes of a real one, then the text under test.
+"""
+
+import io
+import os
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-library-homes-test-")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GATE = os.path.join(HERE, "no-shipped-library-names-a-home.py")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+BEFORE = "f5f0d64b7810c380fa5a5b30cb3cae7467b65ef2"
+JNI = "android-runner/sdk/src/main/jniLibs"
+XCF = "swift-bridge/SmixCoreFFI.xcframework"
+# file -> how many home paths it held
+SHIPPED = {
+    f"{JNI}/arm64-v8a/libuniffi_smix.so": 298,
+    f"{JNI}/x86_64/libuniffi_smix.so": 299,
+    f"{XCF}/ios-arm64-simulator/libsmix_ffi.a": 963,
+    f"{XCF}/macos-arm64/libsmix_ffi.a": 964,
+}
+
+
+def elf(machine: int, text: bytes = b"") -> bytes:
+    return b"\x7fELF\x02\x01\x01" + b"\0" * 11 + struct.pack("<H", machine) + text
+
+
+STUBS = {
+    "a/one.so": elf(0xB7),
+    "a/two.so": elf(0x3E),
+    "a/one.a": b"!<arch>\n/cargo/registry/src/x/a.rs",
+    "a/two.a": b"!<arch>\n/rustc/abc/library/core/src/x.rs",
+}
+
+
+def tree(files: dict) -> str:
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
+    for rel, data in files.items():
+        os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+        with open(os.path.join(d, rel), "wb") as fh:
+            fh.write(data)
+    subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+    subprocess.run(["git", "add", "-A", "-f"], cwd=d, check=True)
+    return d
+
+
+def zipped(name: str, data: bytes) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(name, data)
+    return out.getvalue()
+
+
+def tarred(name: str, data: bytes) -> bytes:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as t:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def case(name: str, root: str, code: int, *must_say: str) -> bool:
+    p = subprocess.run(
+        [sys.executable, GATE, "--root", root], capture_output=True, text=True
+    )
+    out = p.stdout + p.stderr
+    missing = [s for s in must_say if s not in out]
+    if p.returncode != code or missing or "Traceback" in out:
+        print(f"  FAIL {name}: exit {p.returncode}, wanted {code}; does not say {missing}\n{out}")
+        return False
+    print(f"  ok   {name}")
+    return True
+
+
+def git_show(rel: str) -> bytes:
+    p = subprocess.run(["git", "show", f"{BEFORE}:{rel}"], cwd=ROOT, capture_output=True)
+    if p.returncode != 0:
+        print(
+            f"library-homes.test: CANNOT RUN — git has no {BEFORE}:{rel}; "
+            f"this needs the full history: {p.stderr.decode().strip()}"
+        )
+        sys.exit(2)
+    return p.stdout
+
+
+def main() -> int:
+    ok = True
+
+    before = {rel: git_show(rel) for rel in SHIPPED}
+    ok &= case(
+        "the four libraries as they were shipped", tree(before), 1,
+        "read 4 native libraries",
+        *(f"{rel} holds {n} of /Users/<name>/" for rel, n in SHIPPED.items()),
+    )
+    now = {}
+    for rel in SHIPPED:
+        with open(os.path.join(ROOT, rel), "rb") as fh:
+            now[rel] = fh.read()
+    ok &= case("the same four rebuilt", tree(now), 0, "GREEN — read 4 native libraries")
+    ok &= case("this repository", ROOT, 0, "GREEN — read ")
+
+    ok &= case("the stubs alone", tree(STUBS), 0, "read 4 native libraries")
+    ok &= case(
+        "no library at all", tree({"a.txt": b"/Users/someone/x"}), 1,
+        "read 0 native libraries (none)", "found 0 ELF arm64", "found 0 ar archive",
+    )
+    for gone, says in (("a/two.so", "found 0 ELF x86_64"), ("a/two.a", "found 1 ar archive")):
+        some = {k: v for k, v in STUBS.items() if k != gone}
+        ok &= case(f"without {gone}", tree(some), 1, says)
+
+    for text, label in (
+        (b"/Users/someone/.cargo/x.rs", "1 of /Users/<name>/"),
+        (b"/home/someone/.cargo/x.rs", "1 of /home/<name>/"),
+        (b"/root/.cargo/x.rs", "1 of /root/"),
+        (b"C:\\Users\\someone\\x.rs", "1 of C:\\Users\\<name>\\"),
+        # rustc's strings stand end to end, nothing between them
+        (b"lib.rs/Users/someone/a.rs/Users/someone/b.rs", "2 of /Users/<name>/"),
+    ):
+        ok &= case(
+            f"a library holding {text.decode()}", tree({**STUBS, "b.so": elf(0xB7, text)}), 1,
+            f"b.so holds {label}",
+        )
+    bad = elf(0xB7, b"/Users/someone/x.rs")
+    ok &= case("under a name that says nothing", tree({**STUBS, "b.bin": bad}), 1, "b.bin holds 1 of")
+    ok &= case(
+        "a Mach-O", tree({**STUBS, "b": b"\xcf\xfa\xed\xfe/Users/someone/x.rs"}), 1, "b holds 1 of",
+    )
+    ok &= case(
+        "in a jar in an aar",
+        tree({**STUBS, "b.aar": zipped("libs/c.jar", zipped("lib/d.so", bad))}), 1,
+        "b.aar!libs/c.jar!lib/d.so holds 1 of",
+    )
+    ok &= case(
+        "in a tar.gz", tree({**STUBS, "b.tgz": tarred("lib/d.so", bad)}), 1, "b.tgz!lib/d.so holds 1 of",
+    )
+    ok &= case(
+        "an archive that cannot be read", tree({**STUBS, "b.zip": b"PK\x03\x04cut short"}), 1,
+        "b.zip looks like an archive and cannot be read",
+    )
+    ok &= case(
+        "the CI account, a Java class and a source file",
+        tree({
+            **STUBS,
+            "ci.so": elf(0xB7, b"/Users/runner/.cargo/x.rs"),
+            "A.class": b"\xca\xfe\xba\xbe\0\0\0\x3d/Users/someone/x",
+            "t.rs": b'"/Users/someone/x"',
+        }), 0,
+        "read 5 native libraries",
+    )
+    moved = tree(STUBS)
+    os.remove(os.path.join(moved, "a/one.so"))
+    ok &= case("a tracked library that is not there", moved, 1, "a/one.so is tracked and not in the tree")
+
+    print("=== no-shipped-library-names-a-home.test:", "PASS" if ok else "FAIL", "===")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
