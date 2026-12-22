@@ -15,10 +15,12 @@ A tar names the owner of every file it holds, so the user and group names
 in the headers of every tracked tar are read too.
 
 Not read: source files, also inside a tar, where made-up home paths are
-test data; zstd archives; compressed sections of a library; UTF-16 text.
+test data; the names of files in an archive; zstd archives; compressed
+sections of a library; UTF-16 text.
 
-/Users/runner is the CI machine's account and is allowed. The name found
-is not printed: this output is public.
+/Users/runner is the CI machine's account and is allowed. This output is
+public, so it holds nothing read from a library or an archive but counts:
+a file inside an archive is named by its position, b.aar!#3.
 
     no-shipped-library-names-a-home.py [--root DIR]
 
@@ -37,6 +39,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -55,8 +58,6 @@ HOMES = {
         rb"[A-Za-z]:(?:\\\\?|/)Users(?:\\\\?|/)" + NAME + rb"(?:\\|/|\x00|\Z)"
     ),
 }
-
-REST = re.compile(rb"(?:(?!/Users/|/home/|[A-Za-z]:[\\/])[\x21-\x7e]){0,60}")
 
 NOBODY = {"", "root", "wheel", "runner"}
 
@@ -92,17 +93,17 @@ def is_archive(data: bytes) -> bool:
 
 
 def members(data: bytes):
-    """(name, bytes) of every file inside a zip or a tar, compressed or not."""
+    """The bytes of every file inside a zip or a tar, compressed or not."""
     if data.startswith(b"PK\x03\x04"):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for info in z.infolist():
                 if not info.is_dir():
-                    yield info.filename, z.read(info)
+                    yield z.read(info)
         return
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
         for info in t:
             if info.isfile():
-                yield info.name, t.extractfile(info).read()
+                yield t.extractfile(info).read()
 
 
 def libraries(name: str, data: bytes):
@@ -111,20 +112,14 @@ def libraries(name: str, data: bytes):
     if kind:
         yield name, kind, data
     elif is_archive(data):
-        for inner, content in members(data):
-            yield from libraries(f"{name}!{inner}", content)
+        for n, content in enumerate(members(data), 1):
+            yield from libraries(f"{name}!#{n}", content)
 
 
 def homes_in(data: bytes) -> list[str]:
-    """How often each kind of home path occurs, and the rest of the first."""
-    said = []
-    for label, pattern in HOMES.items():
-        found = list(pattern.finditer(data))
-        if found:
-            # the next path can stand right after this one, with the name in it
-            rest = REST.match(data, found[0].end()).group()
-            said.append(f"{len(found)} of {label}, the first going on {rest.decode()!r}")
-    return said
+    """How often each kind of home path occurs."""
+    counts = {label: len(pattern.findall(data)) for label, pattern in HOMES.items()}
+    return [f"{n} of {label}" for label, n in counts.items() if n]
 
 
 def owners(name: str, data: bytes):
@@ -135,8 +130,8 @@ def owners(name: str, data: bytes):
         with tarfile.open(fileobj=io.BytesIO(data)) as t:
             for info in t:
                 yield name, info.uname, info.gname, any(".xattr." in k for k in info.pax_headers)
-    for inner, content in members(data):
-        yield from owners(f"{name}!{inner}", content)
+    for n, content in enumerate(members(data), 1):
+        yield from owners(f"{name}!#{n}", content)
 
 
 def tracked(root: str) -> list[str]:
@@ -193,8 +188,10 @@ def main() -> int:
                 f"{name}: {n} tar headers carry extended attributes of the machine it was packed on"
                 for name, n in attributes.items() if n
             ]
-        except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError) as e:
-            problems.append(f"{rel} looks like an archive and cannot be read: {e}")
+        # an encrypted zip is a RuntimeError
+        except (zipfile.BadZipFile, tarfile.TarError, zlib.error, EOFError, OSError, RuntimeError) as e:
+            # the message can hold the name of a file inside
+            problems.append(f"{rel} looks like an archive and cannot be read: {type(e).__name__}")
 
     read = sum(kinds.values())
     listed = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) or "none"

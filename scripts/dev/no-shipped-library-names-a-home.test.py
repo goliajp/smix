@@ -127,12 +127,16 @@ def main() -> int:
         (b"C:\\Users\\some one\\x.rs", "1 of C:\\Users\\<name>\\"),
         (b"/home/someone\0", "1 of /home/<name>/"),
         (b"HOME=/Users/someone", "1 of /Users/<name>/"),
+        (b"C:\\Users\\someone\0", "1 of C:\\Users\\<name>\\"),
+        (b"C:\\Users\\someone", "1 of C:\\Users\\<name>\\"),
+        (b"/Users/someone/go/src/github.com/someone/x.go", "1 of /Users/<name>/"),
         # rustc's strings stand end to end, nothing between them
         (b"lib.rs/Users/someone/a.rs/Users/someone/b.rs", "2 of /Users/<name>/"),
     ):
         ok &= case(
             f"a library holding {text.decode()}", tree({**STUBS, "b.so": elf(0xB7, text)}), 1,
             f"b.so holds {label}",
+            says_not="someone",
         )
     bad = elf(0xB7, b"/Users/someone/x.rs")
     ok &= case("under a name that says nothing", tree({**STUBS, "b.bin": bad}), 1, "b.bin holds 1 of")
@@ -142,11 +146,31 @@ def main() -> int:
     ok &= case(
         "in a jar in an aar",
         tree({**STUBS, "b.aar": zipped("libs/c.jar", zipped("lib/d.so", bad))}), 1,
-        "b.aar!libs/c.jar!lib/d.so holds 1 of",
+        "b.aar!#1!#1 holds 1 of",
     )
     ok &= case(
-        "in a tar.gz", tree({**STUBS, "b.tgz": tarred("lib/d.so", bad)}), 1, "b.tgz!lib/d.so holds 1 of",
+        "in a tar.gz", tree({**STUBS, "b.tgz": tarred("lib/d.so", bad)}), 1, "b.tgz!#1 holds 1 of",
     )
+    inside = "Users/someone/d.so"
+    ok &= case(
+        "in a file whose own name holds a home",
+        tree({**STUBS, "b.zip": zipped("a.txt", b"x"), "c.zip": zipped(inside, bad)}), 1,
+        "c.zip!#1 holds 1 of",
+        says_not="someone",
+    )
+    whole = zipped(inside, b"x" * 99)
+    flags = whole.index(b"PK\x01\x02") + 8
+    data = 30 + len(inside)
+    for how, broken, error in (
+        ("encrypted", whole[:6] + b"\x01" + whole[7:flags] + b"\x01" + whole[flags + 1:], "RuntimeError"),
+        ("damaged", whole[:data] + b"\xff" + whole[data + 1:], "error"),
+        ("changed", whole[:14] + b"\0\0\0\0" + whole[18:flags + 8] + b"\0\0\0\0" + whole[flags + 12:], "BadZipFile"),
+    ):
+        ok &= case(
+            f"a zip that is {how}", tree({**STUBS, "b.zip": broken}), 1,
+            f"b.zip looks like an archive and cannot be read: {error}",
+            says_not="someone",
+        )
     ok &= case(
         "a tar with extended attributes",
         tree({**STUBS, "b.tgz": tarred("x.rs", b"x", pax={"SCHILY.xattr.com.apple.provenance": "x"})}), 1,
@@ -180,7 +204,7 @@ def main() -> int:
         ok &= case(
             f"a tar owned by {user}:{group}",
             tree({**STUBS, "b.zip": zipped("c.tgz", tarred("x.rs", b"x", user, group))}), 1,
-            "and 1 tar headers", "b.zip!c.tgz: 1 tar headers name a person",
+            "and 1 tar headers", "b.zip!#1: 1 tar headers name a person",
             says_not="someone",
         )
     for user, group in (("", ""), ("root", "wheel"), ("runner", "root")):
