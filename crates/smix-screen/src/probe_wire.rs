@@ -1,5 +1,6 @@
 //! The probe's semantics payload, read into the tree everything else uses.
 
+use crate::text_input::{EDIT_TEXT, is_text_field};
 use crate::{A11yNode, BULLET, Rect, Role, modal_index};
 
 /// Turn the probe's semantics payload into the tree everything downstream
@@ -119,6 +120,9 @@ struct ProbeNodeWire {
     /// transformation before semantics sees it.
     #[serde(default, rename = "inputText")]
     input_text: Option<String>,
+    /// What a node that holds no text says of its state: "On", "3 of 5".
+    #[serde(default, rename = "stateDescription")]
+    state_description: Option<String>,
     #[serde(default, rename = "contentDescription")]
     content_description: Option<String>,
     /// The role, already spelled the way the accessibility wire spells it
@@ -193,13 +197,6 @@ impl ProbeNodeWire {
         n.label = self.content_description.clone();
         n.text = self.text.clone();
         n.placeholder_value = self.hint.clone();
-        // `inputText` first: it is what was typed, where `editableText` is
-        // what is shown. A predicate comparing a masked field with what a
-        // flow typed asks a question only the first can answer.
-        n.value = self
-            .input_text
-            .clone()
-            .or_else(|| self.editable_text.clone());
         n.enabled = self.enabled;
         n.selected = self.selected;
         n.checked = self.checked;
@@ -212,6 +209,26 @@ impl ProbeNodeWire {
             .role
             .as_deref()
             .and_then(|r| serde_json::from_value(serde_json::Value::String(r.to_string())).ok());
+        // `inputText` first: it is what was typed, where `editableText` is
+        // what is shown. A predicate comparing a masked field with what a
+        // flow typed asks a question only the first can answer.
+        let holds = self
+            .input_text
+            .clone()
+            .or_else(|| self.editable_text.clone());
+        // Compose names no class; accessibility calls a node that holds
+        // editable text, an empty one too, this one.
+        if holds.is_some() {
+            if self.class_name.is_none() {
+                n.raw_type = EDIT_TEXT.to_string();
+            }
+            n.role = n.role.or(Some(Role::TextField));
+        }
+        n.value = holds.or_else(|| {
+            self.state_description
+                .clone()
+                .filter(|_| !is_text_field(&n))
+        });
         n.bounds = Rect {
             x: self.bounds[0],
             y: self.bounds[1],
@@ -239,7 +256,7 @@ impl ProbeNodeWire {
             .editable_text
             .as_deref()
             .is_some_and(|t| !t.is_empty() && t.chars().all(|c| c == BULLET))
-            && matches!(n.role, None | Some(Role::TextField))
+            && n.role == Some(Role::TextField)
         {
             n.role = Some(Role::SecureTextField);
         }

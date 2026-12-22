@@ -87,6 +87,9 @@ data class ProbeNode(
     /// which one holds it is read from rectangles, so what Compose draws
     /// before or after it is not known (see [HostedNesting]).
     val placeIsDrawn: Boolean = true,
+    /// What the node says of its state in words ("On", "3 of 5"). Null for
+    /// a hosted text field, whose words are what it holds.
+    val stateDescription: String? = null,
 )
 
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -140,6 +143,7 @@ private fun ProbeNode.toJson(drawingOrder: Int?): String = buildString {
     }
     appendField("touch", touch)
     if (drawingOrder != null) append(",\"drawingOrder\":").append(drawingOrder)
+    appendField("stateDescription", stateDescription)
     if (virtual) append(",\"virtual\":true")
     append('}')
 }

@@ -2,6 +2,7 @@ package dev.smix.probe
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ViewRootForTest
@@ -228,8 +229,17 @@ internal fun viewSubtree(v: View, place: WindowPlace): ProbeNode? {
         checked = (v as? android.widget.Checkable)?.isChecked,
         children = hostChildren(virtualNodes(v, layout, clip), children),
         touch = Touch.ofView(v),
+        stateDescription = stateOf(v.stateDescription) { editsText(v.javaClass, v::onCheckIsTextEditor) },
     )
 }
+
+/**
+ * Whether a View of [viewClass] is a text field, enabled or not.
+ * [saysTextEditor] is its `onCheckIsTextEditor`, which alone says no of an `EditText` with no input type, as a read-only one or the
+ * field of a drop-down is, and accessibility calls that one editable too.
+ */
+internal fun editsText(viewClass: Class<out View>, saysTextEditor: () -> Boolean): Boolean =
+    EditText::class.java.isAssignableFrom(viewClass) || saysTextEditor()
 
 private fun resourceName(v: View): String? {
     if (v.id == View.NO_ID) return null

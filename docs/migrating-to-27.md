@@ -1668,6 +1668,38 @@ each View that draws more than one element at the tapped point itself, those
 elements, as `DrawnElement`. A struct literal adds `several: Vec::new()` or
 ends in `..Default::default()`.
 
+### A text search on Android can find a control by its state
+
+In 27 an element that is not a text field carries its `stateDescription` as
+`value`, as an iOS switch carries its own, and `text:` matches `value`. A
+switch says `On` or `Off`, a custom control what its app set. So `text: "On"`
+can match an element it did not match in 26, and `assertNotVisible: "On"` can
+fail on one. Name the element by `id:`, or narrow the selector with `role:`
+or a spatial modifier.
+
+A Compose text field in an app that carries the probe now has the role
+`textField`, as every `EditText` has, so `role: textField` can match a field
+it passed by in 26. Pick the field with `id:` or `index:`. Its `rawType` is
+`android.widget.EditText`, where 26 said `Other`.
+
+A `fill` finds that field as well. A name that a caption and a Compose field
+share goes to the field, and the name of a container goes to the one field in
+it. What counts is a field with the role `textField`, `secureTextField` or
+`searchField`, and a Compose field that the probe read with a role of its own,
+as a drop-down has. A native `AutoCompleteTextView` does not count, as in 26,
+nor, without the probe, a Compose field with a drop-down's role. With two or
+more fields in the container, name the field itself.
+
+- `smix authoring diff-tree` reports drift against a baseline saved with 26.
+  Save the baseline again with 27.
+- `smix authoring suggest` can offer a state as a `text:` selector; take the
+  `id:` one.
+- With `--give-up-when-still-ms`, a control whose state changes keeps the
+  screen from counting as still.
+
+An app that carries the probe has to be rebuilt with the 27 probe for its
+states to be read.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers

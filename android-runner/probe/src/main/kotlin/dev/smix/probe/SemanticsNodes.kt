@@ -1,6 +1,7 @@
 package dev.smix.probe
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -97,5 +98,10 @@ internal fun SemanticsNode.toProbeNode(windowWidth: Int, windowHeight: Int): Pro
         actions = actions,
         children = children.mapNotNull { it.toProbeNode(windowWidth, windowHeight) },
         touch = Touch.ofCompose(Touch.hasPointerInput(layoutInfo)),
+        stateDescription = c.stateDescription(),
     )
 }
+
+/** The state the app gave the node in words, also on a field: the host leaves it out there. */
+internal fun SemanticsConfiguration.stateDescription(): String? =
+    getOrElseNullable(SemanticsProperties.StateDescription) { null }?.ifEmpty { null }

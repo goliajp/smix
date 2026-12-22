@@ -58,7 +58,7 @@ fn a_masked_compose_field_is_a_secure_field_and_is_written_out_as_bullets() {
         r#""id":3,"testTag":"name","bounds":[0,0,100,40],"focused":false,
                "enabled":true,"editableText":"Ada","inputText":"Ada","actions":[],"children":[]"#,
     );
-    assert_eq!(plain.role, None);
+    assert_eq!(plain.role, Some(Role::TextField));
     assert_eq!(crate::masked(&plain).value.as_deref(), Some("Ada"));
 }
 
@@ -155,4 +155,79 @@ fn a_node_with_nothing_showing_is_not_listed_among_what_was_on_screen() {
         !listed.iter().any(|s| s.id.as_deref() == Some("row")),
         "a node with an empty rectangle was listed as visible: {listed:?}"
     );
+}
+
+/// The role and the value of a node of `fields`.
+fn role_and_value(fields: &str) -> (Option<Role>, Option<String>) {
+    let n = node_from_wire(&format!(
+        r#""id":2,"testTag":"it","bounds":[0,0,100,40],"children":[],{fields}"#
+    ));
+    (n.role, n.value)
+}
+
+#[test]
+fn a_node_that_is_no_field_carries_its_state_as_its_value() {
+    let says = Some("3 of 5".to_string());
+    assert_eq!(
+        role_and_value(r#""stateDescription":"3 of 5""#),
+        (None, says.clone())
+    );
+    assert_eq!(
+        role_and_value(r#""text":"Wi-Fi","role":"switch","stateDescription":"3 of 5""#),
+        (Some(Role::Switch), says)
+    );
+    assert_eq!(role_and_value(r#""text":"Wi-Fi""#), (None, None));
+}
+
+#[test]
+fn a_field_s_value_is_what_it_holds_and_never_its_state() {
+    let field = Some(Role::TextField);
+    let rows = [
+        // typed text goes first
+        (
+            r#""inputText":"Ada","editableText":"Ada","stateDescription":"half""#,
+            (field, Some("Ada")),
+        ),
+        (
+            r#""editableText":"Ada","stateDescription":"half""#,
+            (field, Some("Ada")),
+        ),
+        // an empty field is a field
+        (
+            r#""editableText":"","stateDescription":"Empty""#,
+            (field, Some("")),
+        ),
+        (r#""inputText":"","editableText":"""#, (field, Some(""))),
+        // a hosted field holds its text in `text`
+        (
+            r#""role":"textField","text":"Ada","stateDescription":"half""#,
+            (field, None),
+        ),
+        // a role the app gave a field is kept
+        (
+            r#""role":"picker","editableText":"Japan","stateDescription":"Collapsed""#,
+            (Some(Role::Picker), Some("Japan")),
+        ),
+    ];
+    for (fields, (role, value)) in rows {
+        assert_eq!(
+            role_and_value(fields),
+            (role, value.map(String::from)),
+            "{fields}"
+        );
+    }
+}
+
+#[test]
+fn a_compose_field_with_a_role_of_its_own_is_still_read_as_a_field() {
+    let n = node_from_wire(
+        r#""id":2,"role":"picker","editableText":"Japan","bounds":[0,0,100,40],"children":[]"#,
+    );
+    assert_eq!(crate::field_value(&n), Some("Japan"));
+    // the state of a drop-down that holds no text is not typed text
+    let n = node_from_wire(
+        r#""id":2,"role":"picker","stateDescription":"Collapsed","bounds":[0,0,100,40],"children":[]"#,
+    );
+    assert_eq!(n.value.as_deref(), Some("Collapsed"));
+    assert_eq!(crate::field_value(&n), None);
 }

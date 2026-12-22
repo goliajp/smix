@@ -84,6 +84,7 @@ dependencies {
     // The floor is the version that first published the API this reads.
     compileOnly("androidx.compose.ui:ui:1.12.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.compose.ui:ui:1.12.1")
     // the stub android.jar's own throws on the JVM
     testImplementation("org.json:json:20260814")
 }

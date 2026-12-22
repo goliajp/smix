@@ -223,7 +223,7 @@ class InteropNodeTest {
     }
 
     @Test
-    fun `the wire has twenty-four fields`() {
+    fun `the wire has twenty-five fields`() {
         // A count, not "more than none". Sixteen is a fact about what the
         // host reads off this wire today; a field added or removed here
         // changes what every downstream reader sees, so it should cost one
@@ -247,7 +247,9 @@ class InteropNodeTest {
         // and the host measures a field from the window the root is in.
         // Twenty-four since `placeIsDrawn`: the wire's `drawingOrder` is a
         // node's place in its list, left out where the list is a guess.
-        assertEquals(24, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
+        // Twenty-five since `stateDescription`: what a control says of its
+        // state ("3 of 5") was in neither reader's tree.
+        assertEquals(25, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
     }
 }
 

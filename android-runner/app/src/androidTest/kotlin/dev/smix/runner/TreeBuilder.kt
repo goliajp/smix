@@ -138,6 +138,7 @@ object TreeBuilder {
             checked = if (node.isCheckable) node.isChecked else null,
             drawingOrder = node.drawingOrder,
             takesTouches = HitReader.actsOnATouch(node),
+            value = TreeWire.stateValue(node.className?.toString() ?: "", node.isEditable, node.stateDescription),
         )
     }
 }

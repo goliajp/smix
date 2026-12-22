@@ -36,11 +36,14 @@ class VirtualInfo(
     /** On the screen, perhaps already cut to what shows; null when it gave none. */
     val onScreen: Bounds? = null,
     private val password: Boolean = false,
+    stateDescription: String? = null,
+    editable: Boolean = false,
     val children: List<VirtualInfo> = emptyList(),
 ) {
     val contentDescription = shown(contentDescription)
     val text = shown(text)
     val hint = shown(hint)
+    val stateDescription = stateOf(stateDescription) { editable || password }
 
     /** A provider may answer with the characters its password field hides. */
     private fun shown(said: String?) = if (password) said?.let { "•".repeat(it.length) } else said
@@ -82,6 +85,7 @@ fun virtualNode(info: VirtualInfo, parentLeft: Int, parentTop: Int, hostClip: Bo
         checked = info.checked,
         children = info.children.mapNotNull { virtualNode(it, layout.left, layout.top, hostClip) },
         touch = Touch.THROUGH,
+        stateDescription = info.stateDescription,
     )?.copy(virtual = true)
 }
 
@@ -167,6 +171,8 @@ private fun read(node: AccessibilityNodeInfo, seen: MutableSet<AccessibilityNode
         inParent = inParent.boundsOrNull(),
         onScreen = onScreen.boundsOrNull(),
         password = node.isPassword,
+        stateDescription = node.stateDescription?.toString(),
+        editable = node.isEditable,
         children = childrenOf(node, seen),
     )
 }

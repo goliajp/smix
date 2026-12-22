@@ -109,6 +109,12 @@ object TreeWire {
         }
     }
 
+    /// What a node that is no text field says of its state. A Compose field
+    /// that is off or read-only is not editable to accessibility, and an
+    /// empty one says "Empty" for its state; its class still says a field.
+    fun stateValue(rawType: String, editable: Boolean, state: CharSequence?): String? =
+        state?.toString()?.takeUnless { editable || deriveRole(rawType) == "textField" }
+
     fun nodeJson(
         rawType: String,
         identifier: String?,
@@ -128,6 +134,7 @@ object TreeWire {
         checked: Boolean? = null,
         drawingOrder: Int = 0,
         takesTouches: Boolean = false,
+        value: String? = null,
     ): JSONObject {
         val obj = JSONObject()
         obj.put("rawType", rawType)
@@ -136,6 +143,7 @@ object TreeWire {
         label?.takeIf { it.isNotEmpty() }?.let { obj.put("label", it) }
         text?.takeIf { it.isNotEmpty() }?.let { obj.put("text", it) }
         placeholder?.takeIf { it.isNotEmpty() }?.let { obj.put("placeholderValue", it) }
+        value?.takeIf { it.isNotEmpty() }?.let { obj.put("value", it) }
         obj.put(
             "bounds",
             JSONObject()

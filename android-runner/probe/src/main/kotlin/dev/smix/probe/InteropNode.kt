@@ -28,6 +28,7 @@ fun interopNode(
     touch: String? = null,
     selected: Boolean = false,
     checked: Boolean? = null,
+    stateDescription: String? = null,
 ): ProbeNode? {
     if (!placed) return null
     val shown = intersect(layout, clip)
@@ -52,5 +53,10 @@ fun interopNode(
         actions = emptyList(),
         children = children,
         touch = touch,
+        stateDescription = stateDescription,
     )
 }
+
+/** The state [said] of an element, or null for one that says none or that [editsText]. */
+internal fun stateOf(said: CharSequence?, editsText: () -> Boolean): String? =
+    said?.toString()?.ifEmpty { null }?.takeUnless { editsText() }

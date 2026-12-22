@@ -302,6 +302,15 @@ mod tests {
     }
 
     #[test]
+    fn a_focused_control_that_says_its_state_does_not() {
+        for state in ["On", "3 of 5", "Empty"] {
+            assert!(!focus_masks(&screen(
+                serde_json::json!({"hasFocus": true, "value": state})
+            )));
+        }
+    }
+
+    #[test]
     fn a_masked_field_without_the_focus_does_not() {
         // the value typed went to the focused field, not to this one
         assert!(!focus_masks(&screen(serde_json::json!({"text": "•••"}))));

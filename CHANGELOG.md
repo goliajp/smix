@@ -6,6 +6,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **On Android a node that is not a text field carries its
+  `stateDescription` as `value`, and a `text` selector matches it.** Neither
+  reader of the tree carried it. `text: "On"` can now match a switch, and
+  `assertNotVisible: "On"` can fail on one: name the element by `id:`, or
+  give the selector `role:` or a spatial modifier. An element with no label
+  and no text is listed by its state in `smix describe` and in a failure. A
+  text field, an empty or disabled one too, does not carry its state, with
+  one exception: without the probe, a read-only or disabled Compose field
+  that has a role of its own, as a drop-down does, is no field to
+  accessibility, and says "Empty" while it holds nothing and has no label,
+  description or placeholder text. An app that carries the probe has to be
+  rebuilt with the 27 probe. `smix authoring diff-tree` reports drift against a
+  baseline saved with 26, since an element's content can be its state and a
+  Compose field's key is now `TextField#id`: save the baseline again. `smix
+  authoring suggest` can offer a state as a `text:` selector, and for
+  `--give-up-when-still-ms` a state that changes is a screen that moves.
 - **`smix-maestro test` runs nothing.** The binary was a second name for `smix
   run`. It exits 2 and names the `smix run` spelling of each option and
   variable it was given, and 28 drops it. `smix run` takes everything it took,
@@ -1337,6 +1353,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   session** by its process and since when it runs, and says to wait, to ask
   whoever runs it or to use another device. It no longer advises
   `--take-over`; the command line still does.
+- **A Compose text field in an app that carries the probe has the role
+  `textField`.** It had none unless the app gave it one, so `role: textField`
+  passed it by; through the accessibility tree it always had the role. A
+  role the app gave is kept. Its `rawType` was `Other` and is
+  `android.widget.EditText`, which accessibility says too of a field without
+  a role of its own; of one with a role it can say that role's class, such
+  as `android.widget.Spinner`. A `fill` by a name that a caption and such a
+  field share goes to the field.
+- **A `fill` on Android that names a container taps the one field in it, a
+  Compose field that the probe read included.** Those did not count, so the
+  container itself was tapped, or the one `EditText` beside them. What counts
+  now is a field with the role `textField`, `secureTextField` or
+  `searchField`, and a Compose field that the probe read with a role of its
+  own, as a drop-down has. A native `AutoCompleteTextView` does not count, as
+  before, nor, without the probe, a Compose field with a drop-down's role.
+  With two or more, the container itself is tapped, as before.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
@@ -2118,6 +2150,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A
   phone's asks for the opt-in `smix sim allow-destructive` records.
   `smix_simctl::registry::DeviceKind::word` spells a kind as `--json` does.
+- **`smix_screen::is_text_field`** says whether an element is a text field, by
+  its role or its Android class, and **`field_value`** gives what a text field
+  holds: `None` for the `value` of any other element, which on Android is its
+  state.
 - **`smix sim launch --front <APP>`** names the app expected in front after the
   launch, for one that hands over to another. The read is then about that app
   alone. In a flow it is `front:` of `launchApp`.

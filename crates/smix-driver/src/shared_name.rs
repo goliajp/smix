@@ -6,7 +6,7 @@
 //! once more. A field that shares its name with a caption alone keeps it. Nothing here accepts, refuses or words anything.
 
 use smix_runner_wire::typed::{Tapped, words_of};
-use smix_screen::{A11yNode, Role};
+use smix_screen::{A11yNode, Role, field_value};
 
 /// Who on a screen goes by the name of the element a fill matched.
 #[derive(Clone, Copy, Debug, Default)]
@@ -96,7 +96,7 @@ fn carries(n: &A11yNode, name: &Tapped) -> bool {
     let words = words_of(
         n.text.as_deref(),
         n.role,
-        n.value.as_deref(),
+        field_value(n),
         n.placeholder_value.as_deref(),
     );
     words.is_some() && words == name.text.as_deref()
