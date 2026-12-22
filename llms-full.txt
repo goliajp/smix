@@ -10722,7 +10722,7 @@ saw:
 |---|---|
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes |
-| absent | the runner did not say what the last look saw: XCUITest raised out of it, the request had no `lookBoundMs`, or the element was reached and the touch failed after that |
+| absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that |
 
 Every host reads `not-hittable` as `NOT_VISIBLE`. The CLI and the Rust
 drivers read every other `ok: false` as `ELEMENT_NOT_FOUND`; the bindings

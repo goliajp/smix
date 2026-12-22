@@ -21,8 +21,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `ok: false`: `nothing` when the last look was read and found nothing,
   `not-hittable` when it found the element and no touch reached it, and no
   key when the runner did not say what the last look saw (an exception, a
-  request without `lookBoundMs`, or a failure after the element was
-  reached). The hosts read
+  request without `lookBoundMs` whose look found nothing, or a failure after
+  the element was reached). The hosts read
   `not-hittable` as `NOT_VISIBLE`, with the message `tap_by_id: saw
   id="<id>", not hittable after <ms> ms`, and the scroll rounds when the
   runner swiped. The Rust `TapByIdAnswer` has the new field `seen` and the
@@ -31,7 +31,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `NOT_VISIBLE` for that case; the Swift and Kotlin `SmixSession.tapById`
   and the Node `SmixNodeDriver.tapById` fail with that code where they
   answered `false`. A runner older than 27 sends no `seen`, and its failed
-  taps stay `ELEMENT_NOT_FOUND`. The Android runner is unchanged.
+  taps stay `ELEMENT_NOT_FOUND` in the CLI and the Rust drivers, and `false`
+  from the bindings. The Android runner is unchanged.
 
 - **An absence check on Android passes only on a screen that holds the
   app.** For a moment after a launch or an activity change the tree can

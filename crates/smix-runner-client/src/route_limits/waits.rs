@@ -125,16 +125,23 @@ pub fn tap_longest(look_bound: Duration) -> Duration {
 /// element that no touch reaches is looked for again. Past the bound that is
 /// the try of the look begun just before it, a last look and try, and one
 /// more of each when XCUITest raised out of that one: three looks and three
-/// tries. A try asks XCUITest at least four times (hittable, again before
-/// any swipe, the scroll views, their frames), the swipes take at most
-/// `SCROLL_INTO_VIEW_MS` over the whole request plus the one swipe begun
-/// before it ran out (about 543 ms, an eighth of 4341), then the settle and
-/// the snapshot before the touch. At 1072 ms a question on a loaded machine
-/// that is 3 * 1072 + 2 * 100 + 3 * 4 * 1072 + 8682 + 543 + 2000 + 1072,
-/// about 28.6 s: more than the iOS figure below (looks, swipes and settle
-/// only) and than `ANDROID_TAP_AFTER_POLL_MS`, which the maximum takes. The
-/// wait still covers it: `wait_for_request` adds `XCUI_STALL_MS` (36 s) and
-/// `ANSWER_MARGIN` (15 s) on top.
+/// tries. Counted from the code with one scroll view on the screen, a look
+/// asks XCUITest up to three times (buttons exist, anything exists, all the
+/// matches) and a try seven times (hittable; hittable, the element's frame,
+/// the scroll views, the view exists and its frame before any swipe;
+/// hittable after), each further scroll view adding two to every try. The
+/// swipes take at most `SCROLL_INTO_VIEW_MS` over the whole request, their
+/// questions included, plus the swipe begun before it ran out (about 543 ms,
+/// an eighth of 4341) and the hittable after it. Then the settle, whose last
+/// snapshot can begin just before its 2 s are up, the snapshot of the
+/// element, two questions for the layout, and the touch. At 1072 ms a
+/// question on a loaded machine that is (9 + 21 + 1 + 1 + 1 + 2) * 1072 +
+/// 2 * 100 + 8682 + 543 + 2100, about 49 s and the touch: more than the iOS
+/// figure below (looks, swipes and settle only) and than
+/// `ANDROID_TAP_AFTER_POLL_MS`, which the maximum takes. `wait_for_request`
+/// adds `XCUI_STALL_MS` (36 s) and `ANSWER_MARGIN` (15 s) on top, 75 s past
+/// the bound in all: that leaves 26 s for the touch and further scroll
+/// views (6.4 s each), so not a screen with five more of them.
 pub fn tap_by_id_longest(look_bound: Duration) -> Duration {
     let ios = IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
     look_bound.saturating_add(Duration::from_millis(ios.max(ANDROID_TAP_AFTER_POLL_MS)))
@@ -154,9 +161,10 @@ mod tests {
     #[test]
     fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
         // the ios figure is its looks, swipes and settle, 3416 + 8682 + 2000
-        // ms; its worst case with the tries' questions (about 28.6 s, see
-        // `tap_by_id_longest`) passes android's 24075 and is covered by the
-        // stall and the margin added on top
+        // ms; its worst case with the questions of the looks and tries (about
+        // 49 s and the touch with one scroll view, see `tap_by_id_longest`)
+        // passes android's 24075 and is covered by the stall and the margin
+        // added on top
         assert_eq!(
             IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS,
             14_098
