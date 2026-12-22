@@ -56,9 +56,11 @@ pub struct TapByIdAnswer {
     /// How long the screen took to settle after those swipes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settle_ms: Option<u64>,
-    /// What the last look saw of an element it did not tap. Absent when
-    /// XCUITest raised out of that look, and from runners older than 27 and
-    /// the Android runner, which says nothing here about what it saw.
+    /// What the last look saw of an element it did not tap. Absent when the
+    /// runner did not say what the last look saw (an exception, a request
+    /// without `lookBoundMs`, or a failure after the element was reached),
+    /// and from runners older than 27 and the Android runner, which say
+    /// nothing here about what they saw.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TapByIdSeen>,
 }

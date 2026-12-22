@@ -20,7 +20,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   never touched. The `/tap-by-id` answer gains an optional `seen` on
   `ok: false`: `nothing` when the last look was read and found nothing,
   `not-hittable` when it found the element and no touch reached it, and no
-  key when XCUITest raised out of the last look. The hosts read
+  key when the runner did not say what the last look saw (an exception, a
+  request without `lookBoundMs`, or a failure after the element was
+  reached). The hosts read
   `not-hittable` as `NOT_VISIBLE`, with the message `tap_by_id: saw
   id="<id>", not hittable after <ms> ms`, and the scroll rounds when the
   runner swiped. The Rust `TapByIdAnswer` has the new field `seen` and the

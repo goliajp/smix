@@ -19,8 +19,10 @@ import Foundation
 //             brought onto the screen "scroll": {"rounds", "swipes", "ms"}
 //             and "settleMs"; on ok:false "seen" is "nothing" when the last
 //             look was read and found nothing, "not-hittable" when it found
-//             the element and no touch reached it, and absent when XCUITest
-//             raised out of the last look
+//             the element and no touch reached it, and absent when the
+//             runner did not say what the last look saw (an exception, a
+//             request without lookBoundMs, or a failure after the element
+//             was reached)
 //             400 {"ok": false, "error": "bad_request", "reason": "..."}
 public enum TapByIdRoute {
   public struct TapByIdRequest: Equatable, Sendable {

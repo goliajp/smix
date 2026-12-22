@@ -10722,10 +10722,12 @@ saw:
 |---|---|
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes |
-| absent | raised out of XCUITest, so it says nothing about the screen |
+| absent | the runner did not say what the last look saw: XCUITest raised out of it, the request had no `lookBoundMs`, or the element was reached and the touch failed after that |
 
-The host reads `not-hittable` as `NOT_VISIBLE` and every other `ok: false`
-as `ELEMENT_NOT_FOUND`. The Android runner sends no `seen`; its answer
+Every host reads `not-hittable` as `NOT_VISIBLE`. The CLI and the Rust
+drivers read every other `ok: false` as `ELEMENT_NOT_FOUND`; the bindings
+(`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
+`SmixNodeDriver.tapById`) answer `false` for it. The Android runner sends no `seen`; its answer
 carries `path` (`a11y`, `touch` or `none`), `saw_node` and
 `saw_action_click` instead.
 
