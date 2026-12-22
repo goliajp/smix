@@ -190,8 +190,8 @@ impl SmixSession {
 
     /// Tap the element with this accessibility id. Returns whether the
     /// runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-    /// last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
-    /// when the runner's time ran out before any look was read.
+    /// last look saw it and the runner reported it not hittable, and with
+    /// `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
     ///
     /// The runner looks for it for `look_bound_ms`: its last look begins at
     /// or after that and runs whole, so zero is one look.

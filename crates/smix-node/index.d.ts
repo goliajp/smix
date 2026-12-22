@@ -50,9 +50,9 @@ export declare class SmixNodeDriver {
    * look begins at or after that and runs whole, so zero is one look.
    * A bound that is not a whole number of milliseconds from zero up is
    * refused before any request. Rejects with code `NOT_VISIBLE` when the
-   * runner's last look saw the element and no touch reached it, and with
-   * `SCREEN_NOT_READ` when the runner's time ran out before any look was
-   * read.
+   * runner's last look saw the element and the runner reported it not
+   * hittable, and with `SCREEN_NOT_READ` when the runner's time ran out
+   * before any look was read.
    */
   tapById(id: string, lookBoundMs: number): Promise<boolean>
   /**
