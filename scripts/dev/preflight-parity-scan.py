@@ -216,6 +216,7 @@ LOCAL = {
     "the devicectl-refusal gate can still go red": "a-refusal-devicectl-outgrew.test",
     "llms.txt freshness": "gen-llms.py --check",
     "smix-server wiring suite": "cargo test",
+    "the simulator-list wait goes on only after two quick answers in a row": "simctl-list-answers-in-time.selftest.sh",
 }
 
 # CI step -> why preflight does not run it. Each of these is a real
