@@ -9,12 +9,13 @@ use smix_host_coord_resolver::{
 };
 use smix_runner_client::IncludeScope;
 use smix_runner_wire::typed::{Tapped, words_of};
-use smix_screen::{A11yNode, Rect, Role, field_value};
+use smix_screen::{A11yNode, Rect, field_value};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
+use crate::container_inputs::{ContainerInputs, counts_as_field};
 use crate::shared_name::{Count, NameWithheld};
 
 pub(crate) type FocusRect = (f64, f64, f64, f64);
@@ -32,6 +33,7 @@ pub(crate) struct FieldAim {
     pub(crate) shared: bool,
     /// it names no field either, so `identity` and `rect` are not sent
     pub(crate) withheld: Option<NameWithheld>,
+    pub(crate) inputs: ContainerInputs,
 }
 
 struct FieldGeometry {
@@ -41,6 +43,7 @@ struct FieldGeometry {
     root: Option<Rect>,
     identity: Option<Tapped>,
     count: Count,
+    inputs: ContainerInputs,
 }
 
 impl FieldGeometry {
@@ -59,6 +62,7 @@ impl FieldGeometry {
             identity: self.identity,
             shared: self.count.name_is_shared(),
             withheld: self.count.names_no_field(),
+            inputs: self.inputs.tapped_at(point),
         }
     }
 }
@@ -133,6 +137,7 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         child,
         root: crate::android_note_root::window_root(tree, named),
         count: Count::of(tree, named, identity.as_ref()),
+        inputs: ContainerInputs::of(tree, named),
         identity,
     }
 }
@@ -165,14 +170,6 @@ fn field_to_tap<'t>(tree: &A11yNode, named: &'t A11yNode) -> &'t A11yNode {
     sole_text_field(named)
         .filter(|field| touch_point(tree, field).is_ok())
         .unwrap_or(named)
-}
-
-/// Whether `n` is a field a container can lead to: by its role, or a Compose
-/// field that has another role, which alone has this class beside one. A
-/// native drop-down is not, since its class does not say whether text can be
-/// typed into it or it only opens a list.
-fn counts_as_field(n: &A11yNode) -> bool {
-    n.role.is_some_and(Role::takes_text) || n.raw_type == "android.widget.EditText"
 }
 
 /// The one typeable descendant, when there is exactly one.

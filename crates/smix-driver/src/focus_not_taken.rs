@@ -9,6 +9,7 @@
 
 use crate::field_first::FieldSelection;
 use crate::shared_name::NameWithheld;
+use crate::tapped_field::TappedField;
 use crate::*;
 use smix_runner_client::RunnerTransportError;
 use smix_runner_client::typed_answer::{
@@ -120,13 +121,15 @@ fn not_taken(
 }
 
 /// Turn the refusal into a failure before interpreting any typed read.
-/// `withheld` says the request did not carry the name of what was tapped.
+/// `tapped` says whether the request carried the name of what was tapped, and
+/// the inputs it holds.
 pub(crate) async fn check(
     driver: &impl Driver,
     verb: &str,
     field: &FieldSelection<'_>,
     answer: TypedAnswer,
-    withheld: Option<NameWithheld>,
+    tapped: &TappedField,
+    secret: bool,
 ) -> Result<TypedAnswer, ExpectationFailure> {
     let refuse = match answer.error.as_deref() {
         Some(FOCUS_NOT_IN_TARGET | FOCUS_NOT_SEEN) => refused,
@@ -134,7 +137,7 @@ pub(crate) async fn check(
         _ => return Ok(answer),
     };
     let now = driver.tree(field.include).await.ok();
-    let mut e = match withheld {
+    let mut e = match tapped.withheld {
         Some(who) if answer.error.as_deref() == Some(FOCUS_NOT_IN_TARGET) => {
             name_was_withheld(verb, field.asked, &answer, now.as_ref(), who)
         }
@@ -144,7 +147,7 @@ pub(crate) async fn check(
         // the option does not change whether the focus is checked there
         e.say_key_events_as(None);
     }
-    Err(e)
+    Err(tapped.inputs.told_in(field.asked, secret, e))
 }
 
 /// The runner's words, when `e` is Android's refusal to type for want of a
@@ -166,6 +169,7 @@ pub(crate) async fn typing_refused(
     verb: &str,
     field: &FieldSelection<'_>,
     saw: &str,
+    tapped: &TappedField,
     secret: bool,
 ) -> ExpectationFailure {
     let now = if secret {
@@ -176,7 +180,7 @@ pub(crate) async fn typing_refused(
     let mut e = failure(field.asked, saw, now.as_ref(), done_by(verb));
     // the option does not change whether the focus is checked on android
     e.say_key_events_as(None);
-    e
+    tapped.inputs.told_in(field.asked, secret, e)
 }
 
 /// Android's `/clear-text` found no focused field that takes text and sent nothing.

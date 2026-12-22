@@ -149,6 +149,7 @@ public enum FillSequence {
       a.lookNotMade = l.notMade
       switch l.seen {
       case .inTarget, .inBox:
+        a.focused = l.read
         return .go(took(l.read, &a), ownTap: tapped.point.map { OwnTap(point: $0, fieldFrame: l.read.frame) })
       case .elsewhere, .tappedNotSeen, .noFocusSeen: break
       }

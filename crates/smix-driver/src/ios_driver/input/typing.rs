@@ -1,5 +1,6 @@
 use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
+use crate::ios_driver::touch::NamedAs;
 use crate::looked::TYPED;
 use crate::shared_name::{Count, NameWithheld, sole_field_centre};
 use crate::tapped_field::TappedField;
@@ -74,7 +75,10 @@ impl IosDriver {
         let before_keys = BeforeKeys::from(&answer);
         let read =
             crate::typed::read_of("fill", "/fill", Some(selector), answer, ask, tapped.said)?;
-        Ok(focus_moved::read_field(self, &field, read, ask, text, before_keys).await)
+        let focused = before_keys.focused.clone();
+        let read = focus_moved::read_field(self, &field, read, ask, text, before_keys).await;
+        let inputs = &tapped.inputs;
+        Ok(inputs.warned_in(selector, ask.secret, focused.as_ref(), read))
     }
 
     /// Send the fill into the focus with `tapped` as its target, and turn a
@@ -103,9 +107,9 @@ impl IosDriver {
         let answer = match sent {
             Ok(Some(answer)) => answer,
             Ok(None) => return Ok(None),
-            Err(e) => return Err(self.fill_send_failure(field, e, tapped.withheld).await),
+            Err(e) => return Err(self.fill_send_failure(field, e, tapped, ask.secret).await),
         };
-        focus_not_taken::check(self, "fill", field, answer, tapped.withheld)
+        focus_not_taken::check(self, "fill", field, answer, tapped, ask.secret)
             .await
             .map(Some)
     }
@@ -114,15 +118,17 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         e: RunnerTransportError,
-        withheld: Option<NameWithheld>,
+        tapped: &TappedField,
+        secret: bool,
     ) -> ExpectationFailure {
         if !matches!(field.asked, Selector::Focused { .. })
             && let Some(saw) = focus_not_taken::runner_saw(&e)
         {
             let now = self.tree(field.include).await.ok();
-            return focus_not_taken::failure(field.asked, &saw, now.as_ref(), "typed");
+            let e = focus_not_taken::failure(field.asked, &saw, now.as_ref(), "typed");
+            return tapped.inputs.told_in(field.asked, secret, e);
         }
-        self.typing_refused("fill", field, e, withheld).await
+        self.typing_refused("fill", field, e, tapped.withheld).await
     }
 
     /// The failure `e` is for a request that typed or cleared `field`.
@@ -217,7 +223,8 @@ impl IosDriver {
                     .await);
             }
         };
-        let answer = focus_not_taken::check(self, "clear", &field, answer, tapped.withheld).await?;
+        let answer =
+            focus_not_taken::check(self, "clear", &field, answer, &tapped, ask.secret).await?;
         crate::typed::cleared_of("clear", "/clear", Some(selector), answer, ask, tapped.said)
     }
 
@@ -239,9 +246,9 @@ impl IosDriver {
         if matches!(field.asked, Selector::Focused { .. }) {
             return Ok(TappedField::NOT_ASKED);
         }
-        let (outcome, point, count) = self.tap_the_field(field, look_for).await?;
+        let (outcome, point, by) = self.tap_the_field(field, look_for).await?;
         crate::landing::warn_of_a_miss(&outcome, |why| crate::typed::unsaid(why, text, ask));
-        let (shared, withheld) = (count.name_is_shared(), count.names_no_field());
+        let (shared, withheld) = (by.count.name_is_shared(), by.count.names_no_field());
         let named = outcome
             .target
             .as_ref()
@@ -254,6 +261,7 @@ impl IosDriver {
         };
         let mut tapped = TappedField::after_tap(Platform::Ios, Some(at(point))).await;
         tapped.withheld = withheld;
+        tapped.inputs = by.inputs.tapped_at((point[0], point[1]));
         if !place_tells {
             return Ok(tapped);
         }
@@ -295,7 +303,7 @@ impl IosDriver {
         &self,
         field: &FieldSelection<'_>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2], Count), ExpectationFailure> {
+    ) -> Result<(ActOutcome, [f64; 2], NamedAs), ExpectationFailure> {
         self.tap_at_aim(field.target(), field.include, look_for)
             .await
             .map_err(|e| field.say_failure(e))

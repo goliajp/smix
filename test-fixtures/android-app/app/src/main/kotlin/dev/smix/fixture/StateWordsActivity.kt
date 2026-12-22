@@ -37,8 +37,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 /// row whose state is "On", and an empty field that is off. Hosted Views: a
 /// Switch and a CheckBox with the words the system gives them, a View whose
 /// state is "3 of 5", an EditText that says "half", and one with no input
-/// type that says "closed", as the field of a drop-down does. Last, a form
-/// with a drop-down that only opens a list beside one EditText.
+/// type that says "closed", as the field of a drop-down does. Then a form
+/// with a drop-down that only opens a list beside one EditText, and one with
+/// an EditText above a Compose field.
 class StateWordsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +104,18 @@ class StateWordsActivity : ComponentActivity() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                var typed by remember { mutableStateOf("") }
+                Column(modifier = Modifier.fillMaxWidth().testTag("words_both")) {
+                    AndroidView(
+                        factory = { ctx -> EditText(ctx).apply { id = R.id.words_both_native } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    BasicTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("words_both_compose"),
+                    )
+                }
             }
         }
     }

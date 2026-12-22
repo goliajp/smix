@@ -106,7 +106,7 @@ private fun SmixHttpServer.boxOf(focused: AccessibilityNodeInfo, focusPx: IntArr
         focusPx != null && holdsFocusPoint(focused, focusPx),
     ) { editableUnder(focusPx!!)?.also { it.recycle() } != null }
 
-private fun AccessibilityNodeInfo.asNode(): FocusInTarget.Node {
+internal fun AccessibilityNodeInfo.asNode(): FocusInTarget.Node {
     val r = Rect()
     getBoundsInScreen(r)
     return FocusInTarget.nodeOf(

@@ -16,6 +16,7 @@ use crate::field_first::FieldSelection;
 use crate::focus_moved::{self, BeforeKeys};
 use crate::focus_not_taken;
 use crate::looked::TYPED;
+use crate::tapped_field::TappedField;
 use crate::typed;
 
 /// How the text goes into the field: typed through the keyboard, or set
@@ -85,7 +86,10 @@ impl AndroidDriver {
         }
         let at = self.tap_text_field(verb, &field, look_for).await?;
         let (read, before_keys) = self.enter_after_tap(&field, text, &at, &how).await?;
-        Ok(focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await)
+        let focused = before_keys.focused.clone();
+        let read = focus_moved::read_field(self, &field, read, how.ask, text, before_keys).await;
+        let inputs = &at.tapped.inputs;
+        Ok(inputs.warned_in(selector, how.ask.secret, focused.as_ref(), read))
     }
 
     /// The clear `how` asks for and the text, sent with the target `at`
@@ -110,14 +114,16 @@ impl AndroidDriver {
         if let Err(e) = &typed
             && let Some(saw) = focus_not_taken::no_focused_field(e)
         {
-            let e = focus_not_taken::typing_refused(self, verb, field, saw, how.ask.secret).await;
+            let e =
+                focus_not_taken::typing_refused(self, verb, field, saw, &at.tapped, how.ask.secret)
+                    .await;
             return Err(failed(e, true));
         }
         let answer = self
             .told(&format!("{verb}: input_text failed"), typed)
             .await;
         let answer = answer.map_err(|e| failed(e, false))?;
-        let answer = focus_not_taken::check(self, verb, field, answer, at.tapped.withheld)
+        let answer = focus_not_taken::check(self, verb, field, answer, &at.tapped, how.ask.secret)
             .await
             .map_err(|e| failed(e, true))?;
         let before_keys = BeforeKeys::from(&answer);
@@ -211,9 +217,16 @@ impl AndroidDriver {
         };
         match self.post_text(text, None, &how).await {
             Ok(answer) => {
-                let answer = focus_not_taken::check(self, verb, field, answer, None)
-                    .await
-                    .map_err(|e| failed(e, true))?;
+                let answer = focus_not_taken::check(
+                    self,
+                    verb,
+                    field,
+                    answer,
+                    &TappedField::NOT_ASKED,
+                    how.ask.secret,
+                )
+                .await
+                .map_err(|e| failed(e, true))?;
                 let answer = carried(first.as_ref(), answer);
                 typed::read_of(
                     verb,
@@ -284,8 +297,9 @@ impl AndroidDriver {
         let answer = self
             .told(&format!("{stage}: clear-first failed"), done)
             .await?;
-        let withheld = at.and_then(|at| at.tapped.withheld);
-        let answer = focus_not_taken::check(self, stage, field, answer, withheld).await?;
+        let not_asked = TappedField::NOT_ASKED;
+        let tapped = at.map_or(&not_asked, |at| &at.tapped);
+        let answer = focus_not_taken::check(self, stage, field, answer, tapped, ask.secret).await?;
         let said = at.map_or(TappedSaid::NotAsked, |at| at.tapped.said);
         typed::cleared_of(
             stage,

@@ -30,6 +30,13 @@ pub(crate) enum NameWithheld {
 }
 
 impl Count {
+    pub(crate) const NONE: Self = Self {
+        fields: 0,
+        carriers: 0,
+        field_carries: false,
+        matched_holds_field: false,
+    };
+
     /// Of the elements of `tree` against `matched`, named `name` there.
     pub(crate) fn of(tree: &A11yNode, matched: &A11yNode, name: Option<&Tapped>) -> Self {
         let mut count = Self {

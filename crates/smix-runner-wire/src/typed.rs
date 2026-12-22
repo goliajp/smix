@@ -42,6 +42,9 @@ pub struct TypedRead {
     warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     focus_judged: Option<FocusJudged>,
+    /// a warning of the caller's own, said after the reading's
+    #[serde(skip)]
+    warning_beside: Option<String>,
     #[serde(skip)]
     focus_not_judged: Option<FocusNotJudged>,
     #[serde(skip)]
@@ -107,6 +110,7 @@ impl TypedRead {
             previous: None,
             warning: None,
             focus_judged: None,
+            warning_beside: None,
             focus_not_judged: None,
             selector_said: None,
             reason: None,
@@ -234,7 +238,7 @@ impl TypedRead {
                 })
             }
         };
-        self.warning = if self.older_runner {
+        let own = if self.older_runner {
             Some(older_warning())
         } else {
             match self.read_outcome {
@@ -244,6 +248,10 @@ impl TypedRead {
                 }
                 ReadOutcome::Unread | ReadOutcome::Differs => None,
             }
+        };
+        self.warning = match (own, self.warning_beside.clone()) {
+            (Some(own), Some(beside)) => Some(format!("{own}; {beside}")),
+            (own, beside) => own.or(beside),
         };
         self
     }
@@ -271,6 +279,7 @@ impl TypedRead {
         TypedRead {
             why: words(self.why),
             warning: words(self.warning),
+            warning_beside: words(self.warning_beside),
             selector_said: words(self.selector_said),
             reason: words(self.reason),
             ..self
@@ -307,6 +316,16 @@ impl TypedRead {
         TypedRead {
             focus_not_judged: Some(why),
             selector_said: Some(selector_said.to_string()),
+            ..self
+        }
+        .settled()
+    }
+
+    /// This reading with `said` after what its own `warning` says.
+    #[must_use]
+    pub fn with_warning_beside(self, said: String) -> Self {
+        TypedRead {
+            warning_beside: Some(said),
             ..self
         }
         .settled()

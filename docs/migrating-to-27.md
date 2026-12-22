@@ -1688,7 +1688,10 @@ it. What counts is a field with the role `textField`, `secureTextField` or
 `searchField`, and a Compose field that the probe read with a role of its own,
 as a drop-down has. A native `AutoCompleteTextView` does not count, as in 26,
 nor, without the probe, a Compose field with a drop-down's role. With two or
-more fields in the container, name the field itself.
+more fields in the container, name the field itself: 26 tapped the `EditText`
+beside a Compose field that the probe read, and 27 taps the container and
+leaves the choice to the app. When the text then goes into one of them the fill passes with a `warning`
+that names it; when it goes into none the failure names them all.
 
 - `smix authoring diff-tree` reports drift against a baseline saved with 26.
   Save the baseline again with 27.

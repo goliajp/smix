@@ -235,8 +235,9 @@ internal fun viewSubtree(v: View, place: WindowPlace): ProbeNode? {
 
 /**
  * Whether a View of [viewClass] is a text field, enabled or not.
- * [saysTextEditor] is its `onCheckIsTextEditor`, which alone says no of an `EditText` with no input type, as a read-only one or the
- * field of a drop-down is, and accessibility calls that one editable too.
+ * [saysTextEditor] is its `onCheckIsTextEditor`, which alone says no of an
+ * `EditText` with no input type, as a read-only one or the field of a
+ * drop-down is, and accessibility calls that one editable too.
  */
 internal fun editsText(viewClass: Class<out View>, saysTextEditor: () -> Boolean): Boolean =
     EditText::class.java.isAssignableFrom(viewClass) || saysTextEditor()

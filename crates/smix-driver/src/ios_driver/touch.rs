@@ -1,8 +1,23 @@
 use std::sync::Mutex;
 
+use crate::container_inputs::ContainerInputs;
 use crate::shared_name::Count;
 use crate::*;
 use smix_runner_wire::typed::Tapped;
+
+/// What the reading an aim comes from says of the node aimed at.
+pub(crate) struct NamedAs {
+    /// who else goes by its name
+    pub(crate) count: Count,
+    pub(crate) inputs: ContainerInputs,
+}
+
+impl NamedAs {
+    const NOT_READ: Self = Self {
+        count: Count::NONE,
+        inputs: ContainerInputs::NONE,
+    };
+}
 
 impl IosDriver {
     /// Tap a selector, and report what the touch landed on.
@@ -39,8 +54,8 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-    ) -> Result<(ActOutcome, [f64; 2], Count), ExpectationFailure> {
-        let named = Mutex::new(Count::default());
+    ) -> Result<(ActOutcome, [f64; 2], NamedAs), ExpectationFailure> {
+        let named = Mutex::new(NamedAs::NOT_READ);
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
@@ -77,7 +92,7 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
-        named: Option<&Mutex<Count>>,
+        named: Option<&Mutex<NamedAs>>,
     ) -> Result<Aimed, ExpectationFailure> {
         let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
@@ -265,16 +280,19 @@ impl IosDriver {
     }
 }
 
-fn note_named(named: Option<&Mutex<Count>>, tree: &A11yNode, selector: &Selector) {
+fn note_named(named: Option<&Mutex<NamedAs>>, tree: &A11yNode, selector: &Selector) {
     let Some(named) = named else {
         return;
     };
-    let count = resolve_selector(tree, selector).map_or_else(Count::default, |node| {
+    let read = resolve_selector(tree, selector).map_or(NamedAs::NOT_READ, |node| {
         let name = |s: &Option<String>| s.clone().unwrap_or_default();
         let name = Tapped::of(&name(&node.identifier), &name(&node.label), None);
-        Count::of(tree, node, name.as_ref())
+        NamedAs {
+            count: Count::of(tree, node, name.as_ref()),
+            inputs: ContainerInputs::of(tree, node),
+        }
     });
-    *named.lock().expect("never poisoned") = count;
+    *named.lock().expect("never poisoned") = read;
 }
 
 /// The failure for an element the tree holds at no place a touch can go.

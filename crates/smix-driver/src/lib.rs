@@ -150,6 +150,7 @@ mod app_away;
 pub mod binding;
 pub mod chain;
 mod cleared_first;
+mod container_inputs;
 mod field_first;
 mod focus_moved;
 mod focus_not_taken;

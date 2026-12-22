@@ -3325,6 +3325,24 @@ press one (`smix tap "text:Don't allow"`, or `smix system-popups` and
 `smix system-popup-action`). The dialog's buttons are in the outline below,
 after the status bar.
 
+### A container that holds several inputs
+
+A fill can name the element around its field. When that element holds two or
+more inputs, smix taps it and the app decides which of them takes the focus.
+A fill, or a clear, that no input took the focus for fails, and its message
+names each input: by its id, else its label or its placeholder, else its
+role. A fill that went in has a `warning` that names the input that took the
+text:
+
+```text
+warning: { id="form" } holds 2 inputs, and the text went into { id="email" }: name that one to fill it
+```
+
+Where that was not seen, it lists the inputs and says so. That is the case
+with a runner older than 27, and with an input without an identifier that
+moved after the tap. With `--text-env` or `--reads-env` no label and no
+placeholder are shown. In a flow the warning is among the run's warnings.
+
 ### Emptying a field (`smix clear`)
 
 ```bash

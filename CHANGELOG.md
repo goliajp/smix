@@ -1369,6 +1369,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   own, as a drop-down has. A native `AutoCompleteTextView` does not count, as
   before, nor, without the probe, a Compose field with a drop-down's role.
   With two or more, the container itself is tapped, as before.
+- **A fill of a container that holds several inputs says which one, on both
+  platforms.** A refusal, of a clear too, names each input by its id, else its
+  label or placeholder, else its role. A fill that went in has a `warning`
+  that names the input that took the text, or says that smix did not see
+  which. The runners say it in `focused` of the answer to `/fill` and
+  `/input-text`. A fill through the Swift, Kotlin or TypeScript SDK does not
+  name the inputs yet.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
