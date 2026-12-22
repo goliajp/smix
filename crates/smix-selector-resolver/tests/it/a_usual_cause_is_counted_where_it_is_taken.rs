@@ -60,7 +60,7 @@ const TAKEN: [(&str, usize); 52] = [
     ("smix-sdk/src/app/device.rs", 2),
     ("smix-sdk/src/app/gesture.rs", 1),
     ("smix-sdk/src/app/lifecycle_read/android.rs", 3),
-    ("smix-sdk/src/app/lifecycle_read/ios.rs", 2),
+    ("smix-sdk/src/app/lifecycle_read/ios.rs", 3),
     ("smix-sdk/src/app/touch.rs", 1),
     ("smix-sdk/src/app/touch/ocr.rs", 1),
     ("smix-sdk/src/app/wait.rs", 4),
