@@ -345,8 +345,9 @@ object RunnerWire {
         sawNode: Boolean,
         sawActionClick: Boolean,
         lookedMs: Long,
+        timeRanOut: Boolean = false,
     ): String =
-        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick, lookedMs)
+        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick, lookedMs, timeRanOut)
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String =
         GestureWire.doubleTapBody(ok, x, y, landing)

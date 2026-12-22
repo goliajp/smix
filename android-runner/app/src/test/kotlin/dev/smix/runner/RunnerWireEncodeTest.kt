@@ -271,6 +271,15 @@ class RunnerWireEncodeTest {
         val obj = JSONObject(RunnerWire.tapByIdBody(false, "ghost", "none", false, false, 1_600))
         assertFalse(obj.getBoolean("ok"))
         assertEquals("none", obj.getString("path"))
+        assertFalse(obj.has("seen"))
+        assertFalse(obj.has("timeRanOut"))
+    }
+
+    @Test
+    fun tapByIdTimeRanOutSaysTheElementWasSeen() {
+        val obj = JSONObject(RunnerWire.tapByIdBody(false, "go", "none", true, true, 28_075, timeRanOut = true))
+        assertEquals("not-hittable", obj.getString("seen"))
+        assertTrue(obj.getBoolean("timeRanOut"))
     }
 
     // MARK: - /double-tap /long-press /input-text /foreground

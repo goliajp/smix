@@ -180,6 +180,10 @@ internal object GestureWire {
         .apply { if (!ok) put("error", "rotation_did_not_take").put("saw", saw ?: "no detail given") }
         .toString()
 
+    /**
+     * With [timeRanOut] the element was found and nothing was pressed, which
+     * is what `seen: "not-hittable"` says on the iOS runner's answer too.
+     */
     fun tapByIdBody(
         ok: Boolean,
         id: String,
@@ -187,6 +191,7 @@ internal object GestureWire {
         sawNode: Boolean,
         sawActionClick: Boolean,
         lookedMs: Long,
+        timeRanOut: Boolean = false,
     ): String = JSONObject()
         .put("ok", ok)
         .put("id", id)
@@ -194,6 +199,7 @@ internal object GestureWire {
         .put("saw_node", sawNode)
         .put("saw_action_click", sawActionClick)
         .put("lookedMs", lookedMs)
+        .apply { if (timeRanOut) put("seen", "not-hittable").put("timeRanOut", true) }
         .toString()
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()

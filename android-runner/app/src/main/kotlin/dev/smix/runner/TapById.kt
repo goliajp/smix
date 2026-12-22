@@ -3,6 +3,8 @@
 // The wait follows Poll's rule: a "not yet" ends it only when the look that
 // gave it began at or after the bound, so a bound of zero is one whole look.
 // The touch lookup belongs to the last look and is made once, after it.
+// Nothing is pressed once the route's own limit is spent: the time left is
+// read directly before the click and before the touch.
 
 package dev.smix.runner
 
@@ -41,6 +43,8 @@ object TapById {
         val spelling: String?,
         /** From the first look's start to the end of the last lookup, without the click. */
         val lookedMs: Long,
+        /** The route's limit was spent when it would have pressed, and nothing was. */
+        val timeRanOut: Boolean = false,
     ) {
         val ok: Boolean get() = path != "none"
     }
@@ -73,6 +77,7 @@ object TapById {
         var sawNode = false
         var sawActionClick = false
         var spelling: String? = null
+        var timeRanOut = false
         val clicked = clock.timed("poll") {
             Poll.until(
                 boundMs,
@@ -83,21 +88,26 @@ object TapById {
                     if (seen != null) sawNode = true
                     if (seen?.click != null) sawActionClick = true
                     seen?.spelling?.let { spelling = it }
-                    seen?.click?.invoke() == true
+                    val click = seen?.click
+                    if (click != null && clock.leftMs() <= 0L) timeRanOut = true
+                    timeRanOut || click?.invoke() == true
                 },
                 done = { it },
                 nowMs = nowMs,
                 pause = pause,
             )
         }
+        if (timeRanOut) return Tapped("none", sawNode, sawActionClick, spelling, lookedMs, timeRanOut = true)
         if (clicked) return Tapped("a11y", sawNode, sawActionClick, spelling, lookedMs)
         val touched = clock.timed("touch") {
             val target = touchTarget()
             lookedMs = nowMs() - began
+            timeRanOut = target != null && clock.leftMs() <= 0L
+            if (timeRanOut) return@timed false
             target?.invoke()
             target != null
         }
-        return Tapped(if (touched) "touch" else "none", sawNode, sawActionClick, spelling, lookedMs)
+        return Tapped(if (touched) "touch" else "none", sawNode, sawActionClick, spelling, lookedMs, timeRanOut)
     }
 
     /** A refused request is answered before the first look. */
@@ -126,7 +136,9 @@ object TapById {
         // "miss" is distinct from "walk": the walk answering is a
         // different fact from nothing answering at all.
         val match = if (tapped.sawNode) RunnerWire.viewIdMatchKind(tapped.spelling, req.id, targetPackage) else "miss"
-        val body = RunnerWire.tapByIdBody(tapped.ok, req.id, tapped.path, tapped.sawNode, tapped.sawActionClick, tapped.lookedMs)
+        val body = RunnerWire.tapByIdBody(
+            tapped.ok, req.id, tapped.path, tapped.sawNode, tapped.sawActionClick, tapped.lookedMs, tapped.timeRanOut,
+        )
         return Answer(200, body, match)
     }
 }

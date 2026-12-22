@@ -6,6 +6,7 @@ package dev.smix.runner
 import java.util.concurrent.TimeoutException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -21,6 +22,7 @@ class TapByIdTest {
         body: String,
         lookMs: Long = 20,
         touchable: Boolean = false,
+        lookupMs: Long = 30,
         node: (Int) -> TapById.Node? = { null },
     ): TapById.Answer {
         var looks = 0
@@ -29,7 +31,7 @@ class TapByIdTest {
             "dev.smix.fixture",
             clock = { limit -> RouteClock(limit) { now }.also { clock = it } },
             node = { did += "look"; now += lookMs; node(++looks) },
-            touchTarget = { did += "touch-lookup"; now += 30; if (touchable) ({ did += "touch" }) else null },
+            touchTarget = { did += "touch-lookup"; now += lookupMs; if (touchable) ({ did += "touch" }) else null },
             nowMs = { now },
             pause = { now += it },
         )
@@ -100,6 +102,33 @@ class TapByIdTest {
         assertEquals("a11y", said.get("path"))
         // the pair: only the timeout is let go
         assertThrows(IllegalStateException::class.java) { TapById.idleOrNot { throw IllegalStateException("not connected") } }
+    }
+
+    @Test
+    fun a_look_that_ends_past_the_limit_does_not_click_and_says_the_time_ran_out() {
+        // the route's limit at a bound of zero is 28 075 ms
+        val said = answered(ask(atOnce, lookMs = 28_075, touchable = true) { button() })
+        assertEquals(listOf("look"), did)
+        assertEquals(
+            listOf(false, "none", true, "not-hittable", true),
+            listOf("ok", "path", "saw_node", "seen", "timeRanOut").map(said::get),
+        )
+    }
+
+    @Test
+    fun a_touch_lookup_that_ends_past_the_limit_does_not_touch_and_says_the_time_ran_out() {
+        val said = answered(ask(atOnce, touchable = true, lookupMs = 28_055) { TapById.Node(null, null) })
+        assertEquals(listOf("look", "touch-lookup"), did)
+        assertEquals(listOf(false, "none", "not-hittable", true), listOf("ok", "path", "seen", "timeRanOut").map(said::get))
+    }
+
+    @Test
+    fun a_press_with_time_left_says_nothing_of_the_time() {
+        val said = answered(ask(atOnce, touchable = true, lookupMs = 28_054) { TapById.Node(null, null) })
+        assertEquals(listOf("look", "touch-lookup", "touch"), did)
+        assertTrue(said.getBoolean("ok"))
+        assertFalse(said.has("seen"))
+        assertFalse(said.has("timeRanOut"))
     }
 
     @Test

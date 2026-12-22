@@ -54,10 +54,10 @@ fn the_swift_route_writes_the_keys_of_the_answer_and_no_other() {
 #[test]
 fn the_kotlin_route_writes_the_keys_it_has_an_answer_for() {
     let body = between(KOTLIN, "fun tapByIdBody(", ".toString()");
-    for key in ["ok", "lookedMs"] {
+    for key in ["ok", "lookedMs", "seen", "timeRanOut"] {
         assert!(keys().contains(key), "{key} is no key of the answer");
         assert!(
-            body.contains(&format!(".put(\"{key}\", ")),
+            body.contains(&format!("put(\"{key}\", ")),
             "tapByIdBody never writes `{key}`"
         );
     }
