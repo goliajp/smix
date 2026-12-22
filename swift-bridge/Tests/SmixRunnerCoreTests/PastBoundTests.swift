@@ -61,6 +61,22 @@ final class PastBoundTests: XCTestCase {
     XCTAssertEqual(answer.seen, .notHittable)
   }
 
+  func test_aLookThatEndedWithTheTimeRunOutAsksAndPressesNothing() async {
+    let s = Steps()
+    let pastBound = s.pastBound(0)
+    s.t = 30
+    let answer = await TapByIdFlow.finish(
+      TargetLook.Ending<String>.reached("x"), record: TapByIdRecord(now: { s.now() }),
+      pastBound: pastBound,
+      point: { (_: String) -> Int? in s.ask("point", takes: 0); return 1 },
+      layout: { () -> Int? in s.ask("layout", takes: 0); return 1 },
+      press: { _, _ in s.pressed += 1; return true })
+    XCTAssertEqual(s.asked, [])
+    XCTAssertEqual(s.pressed, 0)
+    XCTAssertTrue(answer.timeRanOut)
+    XCTAssertEqual(answer.seen, .notHittable)
+  }
+
   func test_aPressThatWasSentIsNotCut() async {
     let s = Steps()
     let pastBound = s.pastBound(0)

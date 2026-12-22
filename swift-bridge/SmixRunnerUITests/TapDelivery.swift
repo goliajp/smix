@@ -212,36 +212,41 @@ private func smixBroughtIntoView(
   _ pastBound: PastBound?
 ) -> TargetLook.Reach<XCUIElement> {
   let ranOut = { pastBound?.ranOut == true }
-  // a television brings an element into view by focusing it,
-  // which the activation does; there is nothing to swipe
-  guard smixCanSwipe && !found.isHittable else { return .reached(found) }
-  if ranOut() { return .ranOut }
-  var current = found
-  var target = CGRect.zero
-  let reached = ScrollIntoView.run(
-    record: record, ranOut: ranOut,
-    reached: { current.isHittable },
-    views: {
-      target = current.frame
-      return ranOut() ? [] : app.scrollViews.allElementsBoundByIndex
+  return TapByIdAsks.reach(
+    found, canSwipe: smixCanSwipe, ranOut: ranOut, hittable: { $0.isHittable },
+    scroll: {
+      var current = found
+      var target = CGRect.zero
+      let reached = ScrollIntoView.run(
+        record: record, ranOut: ranOut,
+        reached: { current.isHittable },
+        views: {
+          TapByIdAsks.views(
+            ranOut: ranOut, frame: { target = current.frame },
+            views: { app.scrollViews.allElementsBoundByIndex })
+        },
+        towards: { (view: XCUIElement) in
+          guard
+            let direction = TapByIdAsks.towards(
+              view, ranOut: ranOut, exists: { $0.exists },
+              way: { smixDirection(to: target, from: $0.frame) })
+          else { return nil }
+          return {
+            smixSwipe(view, direction)
+            // Re-query with a fresh predicate-based descendants query;
+            // subscript queries can return stale-snapshotted elements.
+            current = app.descendants(matching: .any)
+              .matching(smixPredicate(for: .id(identifier)))
+              .firstMatch
+          }
+        })
+      return (reached, current)
     },
-    towards: { (view: XCUIElement) in
-      guard view.exists, !ranOut(), let direction = smixDirection(to: target, from: view.frame) else { return nil }
-      return {
-        smixSwipe(view, direction)
-        // Re-query with a fresh predicate-based descendants query;
-        // subscript queries can return stale-snapshotted elements.
-        current = app.descendants(matching: .any)
-          .matching(smixPredicate(for: .id(identifier)))
-          .firstMatch
-      }
+    settle: { current in
+      record.settleBegan()
+      smixSettle(current, record, ranOut)
+      record.settleEnded()
     })
-  if ranOut() { return .ranOut }
-  guard reached else { return .notYet }
-  record.settleBegan()
-  smixSettle(current, record, ranOut)
-  record.settleEnded()
-  return ranOut() ? .ranOut : .reached(current)
 }
 
 private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDirection? {
@@ -267,21 +272,9 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
 /// iOS scrollView deceleration is monotonic ease-out (no bounce
 /// outside over-scroll edge cases), so 2 stable polls suffice.
 private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool) {
-  var prevX: CGFloat? = nil
-  var stableTicks = 0
-  while !record.settleSpent && !ranOut() {
-    Thread.sleep(forTimeInterval: 0.1)
-    if ranOut() { break }
-    guard let tickSnap = try? element.snapshot() else { break }
-    let tickX = tickSnap.frame.origin.x + tickSnap.frame.size.width * 0.5
-    if let p = prevX, abs(tickX - p) < 0.5 {
-      stableTicks += 1
-      if stableTicks >= 2 { break }
-    } else {
-      stableTicks = 0
-    }
-    prevX = tickX
-  }
+  TapByIdAsks.settle(
+    record: record, ranOut: ranOut, pause: { Thread.sleep(forTimeInterval: 0.1) },
+    midX: { (try? element.snapshot()).map { Double($0.frame.midX) } })
 }
 
 private func smixTouchById(_ at: CGPoint, layout: SmixLayout) async -> Bool {

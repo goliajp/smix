@@ -15,7 +15,8 @@ import SmixRunnerCore
 /// anything of the name (`TargetLook.unboundedButtonMs`, `unboundedAnyMs`),
 /// and `reach` is tried once. Each look and each try runs in a guard of its
 /// own, so an element that vanishes under one costs that one and not the rest.
-/// With `pastBound` the time left is read between the look's asks too.
+/// With `pastBound` the time left is read between the look's asks too, in
+/// the order `TapByIdAsks.look` gives them.
 func smixReachableById(
   _ app: XCUIApplication, _ identifier: String, lookBoundMs: Int?, pastBound: PastBound?,
   reach: @escaping (XCUIElement) -> TargetLook.Reach<XCUIElement>
@@ -46,23 +47,21 @@ func smixReachableById(
     case .ranOut: return .ranOut(.element)
     }
   }
+  let ranOut = { pastBound?.ranOut == true }
   return TargetLook.run(
     "/tap-by-id \(identifier.debugDescription)", boundMs: lookBoundMs, pastBound: pastBound,
     look: {
       smixGuarded("tap-by-id-look") {
-        if let button = smixSeen(buttons, pastBound) { return .preferred(button) }
-        if pastBound?.ranOut == true { return .cut }
-        return smixSeen(any, pastBound).map { .other($0) } ?? (pastBound?.ranOut == true ? .cut : .nothing)
+        TapByIdAsks.look(buttons: smixMatches(buttons), any: smixMatches(any), ranOut: ranOut)
       } ?? .raised
     },
     reach: guardedReach)
 }
 
-/// The match one look takes: `exists` first, the cheap question. Nil also
-/// when the time past the bound ran out after it.
-private func smixSeen(_ query: XCUIElementQuery, _ pastBound: PastBound? = nil) -> XCUIElement? {
-  guard query.firstMatch.exists, pastBound?.ranOut != true else { return nil }
-  return smixPick(query)
+private func smixMatches(_ query: XCUIElementQuery) -> TapByIdAsks.Matches<XCUIElement> {
+  TapByIdAsks.Matches(
+    exists: { query.firstMatch.exists }, all: { query.allElementsBoundByIndex },
+    first: { query.firstMatch }, reaches: { $0.isHittable })
 }
 
 private func smixPick(_ query: XCUIElementQuery) -> XCUIElement? {

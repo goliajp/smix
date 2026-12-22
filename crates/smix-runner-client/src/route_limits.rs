@@ -113,7 +113,8 @@ pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
 /// scroll steps and the reads before the press each ask XCUITest, and
 /// counted from the code their sum on a loaded machine has no small upper
 /// end, so the runner cuts there: it reads the time left between every two
-/// asks and directly before the press, and past it presses nothing and
+/// asks (the four reads of the layout before the press count as one) and
+/// directly before the press, and past it presses nothing and
 /// answers what its last read look saw. The iOS runner's
 /// `PastBound.pastBoundMs` is this number.
 pub const IOS_TAP_BY_ID_PAST_BOUND_MS: u64 =
