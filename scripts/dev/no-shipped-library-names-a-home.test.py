@@ -8,6 +8,8 @@ libraries: the first bytes of a real one, then the text under test. The two
 runner source packages of the same commit name their packer.
 """
 
+from __future__ import annotations
+
 import io
 import os
 import struct
@@ -73,10 +75,11 @@ def zipped(name: str, data: bytes) -> bytes:
     return out.getvalue()
 
 
-def tarred(name: str, data: bytes, user: str = "", group: str = "") -> bytes:
+def tarred(name: str, data: bytes, user: str = "", group: str = "", pax: dict | None = None) -> bytes:
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as t:
         info = tarfile.TarInfo(name)
+        info.pax_headers = pax or {}
         info.size = len(data)
         info.uname, info.gname = user, group
         t.addfile(info, io.BytesIO(data))
@@ -146,6 +149,10 @@ def main() -> int:
         (b"/home/someone/.cargo/x.rs", "1 of /home/<name>/"),
         (b"/root/.cargo/x.rs", "1 of /root/"),
         (b"C:\\Users\\someone\\x.rs", "1 of C:\\Users\\<name>\\"),
+        (b"/Users/some one/.cargo/x.rs", "1 of /Users/<name>/"),
+        (b"C:\\Users\\some one\\x.rs", "1 of C:\\Users\\<name>\\"),
+        (b"/home/someone\0", "1 of /home/<name>/"),
+        (b"HOME=/Users/someone", "1 of /Users/<name>/"),
         # rustc's strings stand end to end, nothing between them
         (b"lib.rs/Users/someone/a.rs/Users/someone/b.rs", "2 of /Users/<name>/"),
     ):
@@ -167,6 +174,11 @@ def main() -> int:
         "in a tar.gz", tree({**STUBS, "b.tgz": tarred("lib/d.so", bad)}), 1, "b.tgz!lib/d.so holds 1 of",
     )
     ok &= case(
+        "a tar with extended attributes",
+        tree({**STUBS, "b.tgz": tarred("x.rs", b"x", pax={"SCHILY.xattr.com.apple.provenance": "x"})}), 1,
+        "b.tgz: 1 tar headers carry extended attributes",
+    )
+    ok &= case(
         "an archive that cannot be read", tree({**STUBS, "b.zip": b"PK\x03\x04cut short"}), 1,
         "b.zip looks like an archive and cannot be read",
     )
@@ -174,7 +186,7 @@ def main() -> int:
         "the CI account, a Java class and a source file",
         tree({
             **STUBS,
-            "ci.so": elf(0xB7, b"/Users/runner/.cargo/x.rs"),
+            "ci.so": elf(0xB7, b"/Users/runner/.cargo/x.rs\0/Users/runner"),
             "A.class": b"\xca\xfe\xba\xbe\0\0\0\x3d/Users/someone/x",
             "t.rs": b'"/Users/someone/x"',
         }), 0,

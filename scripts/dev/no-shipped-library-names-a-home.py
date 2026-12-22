@@ -41,13 +41,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # per slice of the xcframework.
 EXPECTED = {"ELF arm64": 1, "ELF x86_64": 1, "ar archive": 2}
 
-NAME = rb"[^/\\\x00-\x20\x7f\"'<>:|*?$()\[\]{},;]{1,64}"
+# a name can hold a space, and the home itself can end the string
+NAME = rb"[^/\\\x00-\x1f\x7f\"'<>:|*?$()\[\]{},;]{1,64}"
+END = rb"(?:/|\x00|\Z)"
 HOMES = {
-    "/Users/<name>/": re.compile(rb"/Users/(?!runner/)" + NAME + rb"/"),
-    "/home/<name>/": re.compile(rb"/home/" + NAME + rb"/"),
+    "/Users/<name>/": re.compile(rb"/Users/(?!runner" + END + rb")" + NAME + END),
+    "/home/<name>/": re.compile(rb"/home/" + NAME + END),
     "/root/": re.compile(rb"/root/"),
     "C:\\Users\\<name>\\": re.compile(
-        rb"[A-Za-z]:(?:\\\\?|/)Users(?:\\\\?|/)" + NAME + rb"(?:\\|/)"
+        rb"[A-Za-z]:(?:\\\\?|/)Users(?:\\\\?|/)" + NAME + rb"(?:\\|/|\x00|\Z)"
     ),
 }
 
@@ -120,13 +122,13 @@ def homes_in(data: bytes) -> list[str]:
 
 
 def owners(name: str, data: bytes):
-    """(name, uname, gname) of every entry of every tar in one file."""
+    """(name, uname, gname, has extended attributes) of every entry of every tar in one file."""
     if library_kind(data) or not is_archive(data):
         return
     if not data.startswith(b"PK\x03\x04"):
         with tarfile.open(fileobj=io.BytesIO(data)) as t:
             for info in t:
-                yield name, info.uname, info.gname
+                yield name, info.uname, info.gname, any(".xattr." in k for k in info.pax_headers)
     for inner, content in members(data):
         yield from owners(f"{name}!{inner}", content)
 
@@ -171,12 +173,19 @@ def main() -> int:
                 kinds[kind] += 1
                 problems += [f"{name} holds {said}" for said in homes_in(content)]
             named: collections.Counter[str] = collections.Counter()
-            for name, user, group in owners(rel, data):
+            attributes: collections.Counter[str] = collections.Counter()
+            for name, user, group, has_attributes in owners(rel, data):
                 headers += 1
                 named[name] += not {user, group} <= NOBODY
+                attributes[name] += has_attributes
             problems += [
                 f"{name}: {n} tar headers name a person as the owner"
                 for name, n in named.items() if n
+            ]
+            # an attribute can say where a file was downloaded from
+            problems += [
+                f"{name}: {n} tar headers carry extended attributes of the machine it was packed on"
+                for name, n in attributes.items() if n
             ]
         except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError) as e:
             problems.append(f"{rel} looks like an archive and cannot be read: {e}")
