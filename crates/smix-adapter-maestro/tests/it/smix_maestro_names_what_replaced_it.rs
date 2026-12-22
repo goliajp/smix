@@ -7,7 +7,7 @@ fn smix_maestro(args: &[&str], variables: &[(&str, &str)]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_smix-maestro"))
         // it asks no device; these hold that for a binary that would
         .env("ANDROID_ADB_SERVER_PORT", "1")
-        .env("ANDROID_HOME", std::env::temp_dir().join("no-sdk-here"))
+        .env("ANDROID_HOME", env!("CARGO_MANIFEST_DIR"))
         .env_remove("SMIX_UDID")
         .env_remove("SMIX_BUNDLE_ID")
         .envs(variables.iter().copied())
