@@ -249,11 +249,18 @@ python3 "$ROOT/scripts/dev/ci-is-green-on-this-commit.test.py" > /tmp/smix-ship-
 log "ci is green on this commit"
 CI_GREEN_OUT="$(python3 "$ROOT/scripts/dev/ci-is-green-on-this-commit.py" 2>&1)" || {
   printf '%s\n' "$CI_GREEN_OUT"
-  fail "ci-is-green-on-this-commit FAILED — the release downloads the .node addons and CLI binaries from that run's artifacts, so there is nothing to publish until it is green"
+  fail "ci-is-green-on-this-commit FAILED — the release takes the Linux binaries from that run and the macOS ones from the proof of this commit (scripts/release/mac-side.py), so there is nothing to publish until both are there"
 }
 printf '%s\n' "$CI_GREEN_OUT" | sed 's/^/  /'
 RUN_ID="$(printf '%s\n' "$CI_GREEN_OUT" | tail -1)"
 HEAD_SHA="$(cd "$ROOT" && git rev-parse HEAD)"
+
+# Fetched before anything is published: a missing or changed binary found
+# at the npm leg would leave crates.io already out.
+log "the prebuilt binaries of this commit"
+PREBUILDS="$ROOT/target/ship-prebuilds"
+bash "$ROOT/scripts/release/collect-prebuilds.sh" "$RUN_ID" "$PREBUILDS" \
+  || fail "the prebuilt binaries of $HEAD_SHA are not all there"
 
 # Ship only, never CI: CI has no device hub to read.
 log "the device hub reader can still go red"

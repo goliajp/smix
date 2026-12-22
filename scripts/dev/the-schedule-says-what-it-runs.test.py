@@ -71,6 +71,9 @@ def main():
                workflow(["Re-runs the push jobs.", "Not run on the schedule: cli-prebuild, nope."],
                         SKIP),
                1, "nope")
+    ok &= case("a job that runs only when started by hand and the comment does not say so",
+               workflow(["Re-runs the push jobs."], "github.event_name == 'workflow_dispatch'"),
+               1, "cli-prebuild")
     ok &= case("comment and jobs agree",
                workflow(["Re-runs the push jobs; scripts/release/stress-gate.sh only self-tests.",
                          "Not run on the schedule: cli-prebuild."], SKIP),

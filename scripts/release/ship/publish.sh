@@ -131,9 +131,10 @@ npm_publish_dir() {
 # fetched here, which is where it is consumed — 144 minutes in, after
 # every gate and after crates.io had gone out. See that gate.
 
-ART_DIR="$(mktemp -d)"
-gh run download "$RUN_ID" --repo goliajp/smix --dir "$ART_DIR" \
-  --pattern 'smix-node-*' || fail "gh run download of napi prebuilds failed"
+# The gates between then and now took hours, so the files are held to the
+# proof once more.
+bash "$ROOT/scripts/release/collect-prebuilds.sh" --verify "$PREBUILDS" \
+  || fail "the prebuilt binaries changed since they were collected"
 
 # The platform-agnostic loader (index.js / index.d.ts) comes from the same
 # CI run as the three addons (`smix-node-loader`, uploaded by ts-sdk), so
@@ -141,7 +142,7 @@ gh run download "$RUN_ID" --repo goliajp/smix --dir "$ART_DIR" \
 # regenerated here by a release build of smix-node — 482 s cold — and
 # diffed against itself.
 for f in index.js index.d.ts; do
-  src="$(find "$ART_DIR" -path '*smix-node-loader*' -name "$f" | head -1)"
+  src="$PREBUILDS/ci/smix-node-loader/$f"
   [ -s "$src" ] || fail "the napi loader $f is not in CI run $RUN_ID's smix-node-loader artifact"
   cp "$src" "$NODE_DIR/$f" || fail "stage the napi loader $f"
 done
@@ -156,7 +157,7 @@ while IFS= read -r nodefile; do
   [ -d "$NODE_DIR/npm/$plat" ] || fail "no subpackage dir for platform $plat"
   cp "$nodefile" "$NODE_DIR/npm/$plat/" || fail "stage $base"
   found=$((found + 1))
-done < <(find "$ART_DIR" -name '*.node')
+done < <(find "$PREBUILDS" -name '*.node')
 [ "$found" = 3 ] || fail "expected 3 prebuilt .node addons, collected $found"
 
 # Publish the three per-triple subpackages, then the main loader package.
@@ -169,14 +170,10 @@ npm_publish_dir "$NODE_DIR" "@goliapkg/smix-node"
 
 # The same shape as the napi addon above, for the same reason: someone
 # whose app is Swift or Kotlin should not need a Rust toolchain to get
-# smix. The per-triple binaries come from the `mac-prebuilds` and
-# `cli-prebuild` CI jobs on native runners, so this collects that run's artifacts rather than
-# cross-compiling here.
+# smix. The per-triple binaries were built natively and collected at the
+# top of the ship.
 CLI_DIR="$ROOT/npm/smix-cli"
-CLI_ART="$(mktemp -d)"
 log "npm smix-cli — collect prebuilds + publish"
-gh run download "$RUN_ID" --repo goliajp/smix --dir "$CLI_ART" \
-  --pattern 'smix-cli-*' || fail "gh run download of the CLI prebuilds failed"
 
 declare -a CLI_TRIPLES=(aarch64-apple-darwin darwin-arm64 x86_64-apple-darwin darwin-x64 \
                         x86_64-unknown-linux-gnu linux-x64-gnu)
@@ -185,8 +182,10 @@ while [ "$i" -lt "${#CLI_TRIPLES[@]}" ]; do
   triple="${CLI_TRIPLES[$i]}"
   plat="${CLI_TRIPLES[$((i + 1))]}"
   for exe in smix smix-mcp; do
-    src="$CLI_ART/smix-cli-$triple/$exe"
-    [ -f "$src" ] || fail "missing $exe for $triple in the CI artifacts"
+    from=ci
+    case "$triple" in *-apple-darwin) from=mac ;; esac
+    src="$PREBUILDS/$from/smix-cli-$triple/$exe"
+    [ -f "$src" ] || fail "missing $exe for $triple among the prebuilds"
     cp "$src" "$CLI_DIR/npm/$plat/$exe" || fail "stage $exe for $plat"
     chmod +x "$CLI_DIR/npm/$plat/$exe"
   done
