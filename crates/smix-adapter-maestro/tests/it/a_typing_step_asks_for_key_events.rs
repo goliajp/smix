@@ -201,13 +201,20 @@ async fn a_text_android_cannot_send_as_keys_names_what_asked_for_keys() {
     });
     let ok = |body: serde_json::Value| Answer::new("200 OK", body.to_string());
     let refused = json!({"ok": false, "error": "bad_request", "message": refusal});
+    const BOTH: &str = "drop `forceKeyEvents` (and --force-key-events, if the run has it) ";
     let mut walked = 0;
     for (key, flag, named, unnamed) in [
         (
             ", forceKeyEvents: true",
             false,
-            "drop `forceKeyEvents` ",
-            "--force-key-events",
+            BOTH,
+            "drop --force-key-events",
+        ),
+        (
+            ", forceKeyEvents: true",
+            true,
+            BOTH,
+            "drop --force-key-events",
         ),
         ("", true, "drop --force-key-events ", "forceKeyEvents"),
     ] {
@@ -259,5 +266,5 @@ async fn a_text_android_cannot_send_as_keys_names_what_asked_for_keys() {
         assert_eq!(said.matches(unnamed).count(), 0, "{said}");
         walked += 1;
     }
-    assert_eq!(walked, 2);
+    assert_eq!(walked, 3);
 }

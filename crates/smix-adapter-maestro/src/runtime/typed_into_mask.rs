@@ -76,9 +76,10 @@ impl KeyEventsLeft {
         let mut failure = smix_sdk::key_events_hint(failure, platform, self.option());
         match self {
             Self::AlreadyForced => {
-                failure.message = failure
-                    .message
-                    .replace("drop --force-key-events", "drop `forceKeyEvents`");
+                failure.message = failure.message.replace(
+                    "drop --force-key-events",
+                    "drop `forceKeyEvents` (and --force-key-events, if the run has it)",
+                );
             }
             Self::KeyOrFlag | Self::FlagOnly | Self::SetsText => {}
         }
