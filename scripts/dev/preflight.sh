@@ -235,7 +235,7 @@ SOURCE_GATES=(
   project-pointer-holds-no-facts
   publish-dag-is-complete publish-dag-is-complete.test
   actions-are-pinned actions-are-pinned.test
-  jobs-have-a-ceiling jobs-have-a-ceiling.test
+  jobs-have-a-ceiling jobs-have-a-ceiling.test hosted-macs-are-few hosted-macs-are-few.test
   a-selftest-nobody-runs a-selftest-nobody-runs.test
   verify-published-reads-registries.test
   cheap-gates-come-first.test

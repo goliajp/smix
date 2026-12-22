@@ -39,12 +39,12 @@ describe('package layout', () => {
     }
   })
 
-  it('the CI job builds the same triples this package resolves to', () => {
+  it('CI uploads binaries for exactly the triples this package resolves to', () => {
     const ci = readFileSync(join(root, '..', '..', '.github/workflows/ci.yml'), 'utf8')
-    const job = ci.slice(ci.indexOf('cli-prebuild:'))
-    expect(job).not.toBe('')
+    const uploaded = [...ci.matchAll(/^ +name: smix-cli-(\S+)$/gm)].map((m) => m[1])
+    expect(uploaded.sort()).toEqual(TARGETS.map((t) => t.triple).sort())
     for (const t of TARGETS) {
-      expect(job).toContain(t.triple)
+      expect(ci).toContain(`cargo build --release -p smix-cli -p smix-mcp --target ${t.triple}`)
     }
   })
 })

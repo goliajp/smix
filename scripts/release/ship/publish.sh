@@ -95,8 +95,8 @@ done
 # published SDK resolves a dependency that is not there and `loadNodeDriver`
 # throws at runtime for every consumer.
 #
-# The three addons are built by the `napi-prebuild` CI matrix on native
-# runners (darwin-arm64, darwin-x64, linux-x64-gnu). linux-x64-gnu cannot be
+# The three addons are built by the `mac-prebuilds` and `napi-prebuild` CI
+# jobs on native runners (darwin-arm64, darwin-x64, linux-x64-gnu). linux-x64-gnu cannot be
 # cross-built on a mac ship host, so this step does not build — it collects
 # the artifacts of the green CI run for THIS commit and publishes them. A
 # missing or non-green run is a hard fail: no partial or stale publish.
@@ -169,8 +169,8 @@ npm_publish_dir "$NODE_DIR" "@goliapkg/smix-node"
 
 # The same shape as the napi addon above, for the same reason: someone
 # whose app is Swift or Kotlin should not need a Rust toolchain to get
-# smix. The per-triple binaries come from the `cli-prebuild` CI matrix on
-# native runners, so this collects that run's artifacts rather than
+# smix. The per-triple binaries come from the `mac-prebuilds` and
+# `cli-prebuild` CI jobs on native runners, so this collects that run's artifacts rather than
 # cross-compiling here.
 CLI_DIR="$ROOT/npm/smix-cli"
 CLI_ART="$(mktemp -d)"

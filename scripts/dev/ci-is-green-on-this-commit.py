@@ -9,14 +9,22 @@ Too loosely: it read the run-level `conclusion`, and a run whose job is
 marked `continue-on-error` is green at the run level while that job is
 red (see the `ci_job_allowed_to_fail_is_not_a_gate` finding).
 
-Three things must hold, and the third is the one that makes the other two
-mean anything:
+Four things must hold, and the last is the one that makes the others mean
+anything:
 
 1. a ci.yml run exists whose head_sha is HEAD;
 2. every job in it concluded `success` — read per job, never from the run;
-3. the worktree is clean.
+3. every job ci.yml gives a hosted Mac is among them. Those jobs are
+   skipped on a feature branch, and a run without them judged nothing on
+   macOS and built no macOS binary;
+4. the worktree is clean.
 
-Without (3) the answer is about HEAD while the ship publishes the
+A run whose only fault is a skipped job is set aside, because the same
+commit can have a full run beside it: a push to develop beside a push of
+the feature branch, or beside the nightly run, which builds no binaries.
+If no full run is there, the skipped jobs are named and the answer is no.
+
+Without (4) the answer is about HEAD while the ship publishes the
 worktree, so a dirty tree would be signed off by a run that never saw it.
 
 On success the run id is printed on stdout, so ship.sh takes the value
@@ -28,6 +36,8 @@ import json
 import os
 import subprocess
 import sys
+
+from _ci_jobs import mac_jobs
 
 REPO = "goliajp/smix"
 
@@ -81,6 +91,14 @@ def main() -> int:
         print("    there is nothing to publish until it exists.")
         return 1
 
+    with open(os.path.join(root, ".github", "workflows", "ci.yml"), encoding="utf-8") as fh:
+        macs = mac_jobs(fh.read())
+    if not macs:
+        print("ci-is-green-on-this-commit: CANNOT RUN")
+        print("  - no job of ci.yml names a macOS image, so this cannot tell whether")
+        print("    the macOS side ran.")
+        return 2
+
     # Per job, never the run. A run carrying a continue-on-error job is
     # green at the run level with that job red inside it.
     #
@@ -89,6 +107,7 @@ def main() -> int:
     # cancels one of them; reading that one first refused a commit whose
     # other run was green.
     judged = [r for r in runs if r.get("conclusion") != "cancelled"]
+    partial = []
     for run in judged:
         rid = run["databaseId"]
         code, out, err = sh(
@@ -120,6 +139,9 @@ def main() -> int:
             return 1
 
         bad = [(n, c) for n, c in jobs if c != "success"]
+        if bad and run.get("status") == "completed" and all(c == "skipped" for _, c in bad):
+            partial.append((rid, [n for n, _ in bad]))
+            continue
         if bad:
             if run.get("status") != "completed":
                 print("ci-is-green-on-this-commit: FAIL")
@@ -135,10 +157,26 @@ def main() -> int:
             print("    marked continue-on-error is red inside a green run.")
             return 1
 
+        # A matrix job is listed as `name (values)`.
+        absent = [m for m in macs if not any(n == m or n.startswith(f"{m} (") for n, _ in jobs)]
+        if absent:
+            print("ci-is-green-on-this-commit: FAIL")
+            print(f"  - run {rid} is for HEAD and has no job named {', '.join(absent)},")
+            print("    which ci.yml runs on a Mac. A job that is not there did not pass.")
+            return 1
+
         print(f"ci-is-green-on-this-commit: clean — run {rid} on {head[:12]}, "
               f"all {len(jobs)} jobs green, worktree clean")
         print(rid)
         return 0
+
+    if partial:
+        print("ci-is-green-on-this-commit: FAIL")
+        for rid, names in partial:
+            print(f"  - run {rid} is for HEAD and skipped {', '.join(names)}.")
+        print("    A skipped job judged nothing, though the run says success. The macOS")
+        print("    jobs run on develop, master, release/* and hotfix/*: push HEAD there.")
+        return 1
 
     print("ci-is-green-on-this-commit: FAIL")
     print(f"  - {len(runs)} ci.yml run(s) exist for HEAD, all of them cancelled.")

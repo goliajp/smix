@@ -22,7 +22,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "ci-is-green-on-this-commit.py")
 
 
-def make_repo(dirty=False):
+WORKFLOW = """jobs:
+  rust-and-swift:
+    runs-on: macos-15
+  portable-corpus:
+    runs-on: macos-15
+  build:
+    runs-on: ubuntu-latest
+"""
+
+
+def make_repo(dirty=False, workflow=WORKFLOW):
     """A checkout with the gate committed into it.
 
     The gate must be committed, not merely present: it locates its repo as
@@ -35,7 +45,14 @@ def make_repo(dirty=False):
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     root = os.path.join(d, "repo")
     os.makedirs(os.path.join(root, "scripts", "dev"))
-    shutil.copy(GATE, os.path.join(root, "scripts", "dev", os.path.basename(GATE)))
+    for path in (GATE, os.path.join(HERE, "_ci_jobs.py")):
+        shutil.copy(path, os.path.join(root, "scripts", "dev", os.path.basename(path)))
+    os.makedirs(os.path.join(root, ".github", "workflows"))
+    with open(os.path.join(root, ".github", "workflows", "ci.yml"), "w") as fh:
+        fh.write(workflow)
+    # importing the helper must not leave a cache the clean-tree check sees
+    with open(os.path.join(root, ".gitignore"), "w") as fh:
+        fh.write("__pycache__/\n")
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "config", "user.email", "t@t"], cwd=root, check=True)
     subprocess.run(["git", "config", "user.name", "t"], cwd=root, check=True)
@@ -49,11 +66,12 @@ def make_repo(dirty=False):
     return root
 
 
-def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None):
+def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None, skipped_run=None):
     """A `gh` on PATH that answers `run list` and `api .../jobs`.
 
     `cancelled_run` names a run id whose jobs all answer `cancelled`, so a
     gate that reads that run instead of setting it aside goes red.
+    `skipped_run` names one whose macOS jobs answer `skipped`.
     """
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     path = os.path.join(d, "gh")
@@ -65,6 +83,11 @@ def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None):
             'printf "build\\tcancelled\\n"; exit 0;; esac\n'
             if cancelled_run else ""
         )
+        if skipped_run:
+            cancelled += (
+                f'case "$*" in *"/runs/{skipped_run}/"*) printf '
+                '"rust-and-swift\\tskipped\\nportable-corpus\\tskipped\\nbuild\\tsuccess\\n"; exit 0;; esac\n'
+            )
         body = (
             cancelled
             + 'if [ "$1" = "run" ]; then cat <<\'EOF\'\n'
@@ -91,9 +114,10 @@ def run(root, ghdir):
 
 
 def case(name, want_code, must_say, dirty=False, runs="[]", jobs="", gh_fails=False,
-         cancelled_run=None):
-    root = make_repo(dirty=dirty)
-    code, out = run(root, stub_gh(runs, jobs, fail=gh_fails, cancelled_run=cancelled_run))
+         cancelled_run=None, skipped_run=None, workflow=WORKFLOW):
+    root = make_repo(dirty=dirty, workflow=workflow)
+    code, out = run(root, stub_gh(runs, jobs, fail=gh_fails, cancelled_run=cancelled_run,
+                                  skipped_run=skipped_run))
     if code != want_code:
         print(f"  FAIL {name}: exit {code}, wanted {want_code}\n{out}")
         return False
@@ -167,7 +191,58 @@ def main():
         0, "clean — run 777",
         runs='[{"databaseId":778,"conclusion":"cancelled","status":"completed"},'
              '{"databaseId":777,"conclusion":"success","status":"completed"}]',
-        jobs="build\tsuccess", cancelled_run=778,
+        jobs="rust-and-swift\tsuccess\nportable-corpus\tsuccess", cancelled_run=778,
+    )
+
+    # What a push to a feature branch leaves: a run that says success and
+    # never started a Mac.
+    ok &= case(
+        "a green run whose macOS jobs were skipped",
+        1, "skipped rust-and-swift, portable-corpus",
+        runs=GREEN_RUN, skipped_run=777,
+    )
+
+    ok &= case(
+        "one macOS job skipped beside a green one",
+        1, "skipped portable-corpus",
+        runs=GREEN_RUN,
+        jobs="rust-and-swift\tsuccess\nportable-corpus\tskipped",
+    )
+
+    ok &= case(
+        "a macOS job cancelled in the queue",
+        1, "cancelled\tportable-corpus",
+        runs=GREEN_RUN,
+        jobs="rust-and-swift\tsuccess\nportable-corpus\tcancelled",
+    )
+
+    ok &= case(
+        "a skipped job does not hide a red one",
+        1, "did not succeed",
+        runs=GREEN_RUN,
+        jobs="rust-and-swift\tskipped\nportable-corpus\tskipped\nbuild\tfailure",
+    )
+
+    ok &= case(
+        "a macOS job that is not in the run",
+        1, "has no job named portable-corpus",
+        runs=GREEN_RUN,
+        jobs="rust-and-swift\tsuccess\nbuild\tsuccess",
+    )
+
+    ok &= case(
+        "a workflow with no macOS job",
+        2, "CANNOT RUN",
+        runs=GREEN_RUN, jobs="build\tsuccess",
+        workflow="jobs:\n  build:\n    runs-on: ubuntu-latest\n",
+    )
+
+    ok &= case(
+        "a run that skipped the Macs beside a full one",
+        0, "clean — run 777",
+        runs='[{"databaseId":779,"conclusion":"success","status":"completed"},'
+             '{"databaseId":777,"conclusion":"success","status":"completed"}]',
+        jobs="rust-and-swift\tsuccess\nportable-corpus\tsuccess", skipped_run=779,
     )
 
     ok &= case(
