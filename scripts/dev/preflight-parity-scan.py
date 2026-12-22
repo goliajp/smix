@@ -71,6 +71,7 @@ LOCAL = {
     "publish dag is complete": "publish-dag-is-complete",
     "actions are pinned": "actions-are-pinned",
     "jobs have a ceiling": "jobs-have-a-ceiling",
+    "hosted macs are asked for by three jobs": "hosted-macs-are-few",
     "the publish-dag gate can still go red": "publish-dag-is-complete.test",
     "no self-test is left unrun": "a-selftest-nobody-runs",
     "the pinning gate can still go red": "actions-are-pinned.test",
@@ -216,6 +217,7 @@ LOCAL = {
     "the devicectl-refusal gate can still go red": "a-refusal-devicectl-outgrew.test",
     "llms.txt freshness": "gen-llms.py --check",
     "smix-server wiring suite": "cargo test",
+    "the simulator-list wait goes on only after two quick answers in a row": "simctl-list-answers-in-time.selftest.sh",
 }
 
 # CI step -> why preflight does not run it. Each of these is a real
@@ -238,13 +240,18 @@ NOT_LOCAL = {
     ),
     "typecheck": "the TS SDK's own toolchain; run from npm/smix-rn when working there",
     "vitest": "same",
+    "the cli package's own tests": "the npm launcher's own toolchain; run from npm/smix-cli when working there",
+    "the prebuilds are uploaded for exactly the published targets": (
+        "node reading ci.yml against two package manifests; run the one file when editing the prebuild jobs"
+    ),
     "clean-room install + drive": (
         "packs and installs into an empty project on a PATH without cargo — "
         "the point is a machine unlike this one"
     ),
-    "build binaries": "cross-target release build matrix; a native runner each",
+    "what became of each macOS job": "writes down the results of a CI run's own jobs; locally there is no run",
+    "build binaries": "release builds for every published target, on native runners",
     "build .node": "same, for the napi addon",
-    "package structure": "part of the prebuild matrix",
+    "package structure": "part of the prebuild jobs",
     "build smix (for the MCP parity scan)": (
         "a fresh checkout has no binary; locally the gate should judge whatever "
         "you last built, and it refuses rather than guessing when there is none"
