@@ -6,6 +6,31 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **An iOS tap by identifier waits for its element to become hittable,
+  and fails with `NOT_VISIBLE` when it does not.** A `tapOn` with
+  `dispatch: xcui`, the Swift and TypeScript SDKs' `tap` and `fill`, and the
+  Rust SDK's `tap_xcui` sent one `/tap-by-id`, and the runner answered
+  `ok: false` at once when it found the element and no touch reached it,
+  for example a button still sliding in: measured on a simulator, the
+  answer came after 12 ms of a 5000 ms timeout and nothing was pressed. The
+  host read it as `ELEMENT_NOT_FOUND` with a hint to check the spelling of
+  the id. Now the runner looks again until the timeout, by the same rule as
+  every other look: a look that begins at or after the timeout is the last,
+  and a timeout of zero is one look. A control that is never hittable is
+  never touched. The `/tap-by-id` answer gains an optional `seen` on
+  `ok: false`: `nothing` when the last look was read and found nothing,
+  `not-hittable` when it found the element and no touch reached it, and no
+  key when XCUITest raised out of the last look. The hosts read
+  `not-hittable` as `NOT_VISIBLE`, with the message `tap_by_id: saw
+  id="<id>", not hittable after <ms> ms`, and the scroll rounds when the
+  runner swiped. The Rust `TapByIdAnswer` has the new field `seen` and the
+  new enum `TapByIdSeen`. `BindingDriver::tap_by_id` returns a
+  `BindingFailure` instead of a `RunnerTransportError`, and fails with
+  `NOT_VISIBLE` for that case; the Swift and Kotlin `SmixSession.tapById`
+  and the Node `SmixNodeDriver.tapById` fail with that code where they
+  answered `false`. A runner older than 27 sends no `seen`, and its failed
+  taps stay `ELEMENT_NOT_FOUND`. The Android runner is unchanged.
+
 - **An absence check on Android passes only on a screen that holds the
   app.** For a moment after a launch or an activity change the tree can
   hold no window of the app, only the status bar, and `assertNotVisible`,

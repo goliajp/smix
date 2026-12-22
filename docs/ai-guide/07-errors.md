@@ -191,6 +191,18 @@ over it at the last touch, the message ends with how long it looked, `(looked
 once)` or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the
 same in `--json`; `--timeout-ms` changes how long.
 
+A tap by identifier (a flow's `tapOn` with `dispatch: xcui`, the SDKs'
+`tap` and `fill`, the Rust SDK's `tap_xcui`) on iOS looks again while the
+element is there and no touch reaches it yet: still sliding in, or covered
+until an animation ends. When the last look of its timeout still finds it
+so, nothing is touched and the message reads `tap_by_id: saw id="<id>", not
+hittable after <ms> ms`. When the runner had to swipe to bring the element
+onto the screen and it was still off the screen or covered after its scroll
+rounds, the message adds `, still off the screen or covered after <n> scroll
+rounds`. Before 27 the runner gave up at once and the tap failed with
+`ELEMENT_NOT_FOUND`. A runner older than 27 does not say what it saw, and
+such a tap still fails with `ELEMENT_NOT_FOUND`.
+
 When the keyboard covers every part of the element that shows, the
 message reads `<selector> is under the keyboard (x,y w×h) wherever it
 shows, so a touch on it would go there instead; nothing was touched`,
@@ -201,6 +213,8 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 **Fix**:
 - Under the keyboard → `hideKeyboard` (CLI `smix hide-keyboard`) first
+- Seen and not hittable by a tap by identifier → give the tap a timeout that
+  covers the animation, or wait for what covers the element to go
 - Element may be covered by a system popup → `smix system-popups` to check
 - May be below fold → `scrollUntilVisible`
 - May be hidden by overlay → check `assertNotVisible: { id: "modal-overlay" }` first

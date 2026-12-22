@@ -1381,6 +1381,26 @@ under the keys. Put the keyboard away first (`hideKeyboard`, `smix
 hide-keyboard`). A key or a suggestion is touched as before, and so is a
 point (`tap point:…`, the SDK's `tap_at_coord`), wherever it falls.
 
+### A tap by identifier waits for its element to become hittable
+
+On iOS a tap by identifier is a flow's `tapOn` with `dispatch: xcui`, the
+Swift and TypeScript SDKs' `tap` and `fill`, and the Rust SDK's
+`tap_xcui`. In 26 the runner gave up at once when it found the element and
+no touch reached it, for example a button still sliding in or covered until
+an animation ends. The tap failed with `ELEMENT_NOT_FOUND` and the hint
+asked to check the spelling of the id, though most of the timeout was left.
+In 27 the runner looks again until the timeout. When the element is still
+not hittable at the last look, nothing is touched and the tap fails with
+`NOT_VISIBLE`: `tap_by_id: saw id="<id>", not hittable after <ms> ms`.
+Code that caught `ELEMENT_NOT_FOUND` for this case catches `NOT_VISIBLE`.
+The Swift and TypeScript SDKs throw `ExpectationFailure` with that code.
+Through the bindings, `tapById` fails with code `NOT_VISIBLE` instead of
+answering `false`. An element that is not there at all still fails with
+`ELEMENT_NOT_FOUND`, and so does any failed tap through a runner older than
+27, which does not say what it saw. On Android nothing changes: the runner
+clicks a node it finds through its accessibility action, whether or not
+something is drawn over it.
+
 ### `setOrientation` on an iPhone or iPad reads the orientation back
 
 In 26 the flow step `setOrientation` on an iPhone or iPad that does not

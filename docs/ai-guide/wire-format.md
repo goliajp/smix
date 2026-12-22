@@ -729,6 +729,43 @@ times. The Android runner's `/double-tap-at-norm-coord` and
 `/long-press-at-norm-coord` take `aimedBy` and answer `reader` /
 `readerError` the same way.
 
+### `POST /tap-by-id`
+
+Body: `{ id: string, lookBoundMs?: number }` — the accessibility
+identifier (iOS) or resource id (Android) to tap, and how long new looks
+for it go on being made, in whole milliseconds. A look that begins at or
+after the bound is the last, so `0` is one look. Without `lookBoundMs` the
+iOS runner waits 2 s for a button and then 3 s for any element of the id;
+the Android runner looks for 1.5 s. A `lookBoundMs` that is not a whole
+number from 0 up is a 400 `bad_request`.
+
+On iOS an element the look finds and no touch reaches is looked for again
+within the bound, like one that is not there yet: it can be sliding in, or
+covered until an animation ends. When it is off the screen in a scroll
+view, the runner swipes it into view first, for at most 8 rounds and
+8682 ms counted over the whole request. A request without `lookBoundMs`
+tries once. The runner never touches an element no touch reaches.
+
+Response (`TapByIdAnswer` in `smix-runner-wire`): `{ ok, lookedMs?, scroll?,
+settleMs?, seen? }` with status 200. `ok` says the element was touched.
+`lookedMs` is how long the runner looked, to the end of its last try.
+`scroll: { rounds, swipes, ms }` is present when the runner had to try
+bringing the element onto the screen, and `settleMs` is how long it waited
+for the screen to come to rest after the swipes. `seen` comes with
+`ok: false` from an iOS runner of 27 or later and says what the last look
+saw:
+
+| `seen` | the last look |
+|---|---|
+| `nothing` | was read and found no element of the id |
+| `not-hittable` | found the element and no touch reached it, also after the swipes |
+| absent | raised out of XCUITest, so it says nothing about the screen |
+
+The host reads `not-hittable` as `NOT_VISIBLE` and every other `ok: false`
+as `ELEMENT_NOT_FOUND`. The Android runner sends no `seen`; its answer
+carries `path` (`a11y`, `touch` or `none`), `saw_node` and
+`saw_action_click` instead.
+
 ### `POST /swipe`
 
 Body: `{ direction: SwipeDirection }` — variants: `up`, `down`, `left`, `right`.
