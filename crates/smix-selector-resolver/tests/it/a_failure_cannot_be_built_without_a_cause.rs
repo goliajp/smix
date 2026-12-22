@@ -335,7 +335,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 179: a flow app step read otherwise fails with the cause its read
         // carried, and a launch read otherwise in the MCP server is the
         // device's, while the moved report tests are counted where they are
-        (1, 179),
+        // 182: a tap by id seen and not hittable, or whose time past its bound
+        // ran out, is the app's; one that ran out before any look was read is
+        // the device's
+        (1, 182),
         "literals that name the cause, and that spread it"
     );
     assert!(
