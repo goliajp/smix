@@ -4203,7 +4203,8 @@ registered with, a runner built with another team, `sim boot --cold` or
 does not exist, `text-size=huge`) is 1 too.
 
 `smix run` over several flows exits with the largest code any of them
-gave. A run ended by SIGINT exits 130 and by SIGTERM 143. No command keeps
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143, and so does any
+command sent with `--host`, where SIGHUP is 143 as well. No command keeps
 codes of its own.
 
 ### Output formats

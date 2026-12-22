@@ -2065,6 +2065,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix sim launch --front <APP>`** names the app expected in front after the
+  launch, for one that hands over to another. The read is then about that app
+  alone. In a flow it is `front:` of `launchApp`.
 - **A run that fails carries its warnings in `--json` too.** `warnings` was on
   a passing run's object alone, so what a step had said before the one that
   failed was on stderr only. A failed run lists what its steps warned of up
@@ -2423,6 +2426,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A `--host` command stopped with Ctrl-C exits 130.** It exited 143, the code
+  of SIGTERM, whichever signal had stopped it.
 - **A warning does not show a secret the flow typed.** `expect: { logClean:
   true }` quotes the app's log lines in its warnings, and a line that held a
   value typed with `secret:` had it in full on stderr. It is `***` there and

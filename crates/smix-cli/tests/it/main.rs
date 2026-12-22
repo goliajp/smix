@@ -123,6 +123,7 @@ mod a_simulator_whose_registry_tore_between_two_flows;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 mod a_stand_in_leaves_with_its_test;
 mod a_step_s_key_events_are_one_request_long;
+mod a_stopped_host_command_exits_as_a_run_does;
 mod an_absence_is_judged_on_a_read_screen;
 mod an_absence_right_after_a_find_is_not_judged;
 mod close_cleanup_drive;

@@ -181,12 +181,12 @@ async fn end_on_signal(
     ) else {
         return;
     };
-    tokio::select! {
-        _ = term.recv() => {}
-        _ = int.recv() => {}
-        _ = hup.recv() => {}
-    }
-    STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
+    let code = tokio::select! {
+        _ = int.recv() => 130,
+        _ = term.recv() => 143,
+        _ = hup.recv() => 143,
+    };
+    let _ = STOPPED.set(code);
     let pid = remote.load(std::sync::atomic::Ordering::SeqCst);
     if pid != 0 {
         match tokio::task::spawn_blocking(move || end_remote(&host, pid)).await {

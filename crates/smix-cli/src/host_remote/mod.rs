@@ -22,7 +22,7 @@ const SSH_FAILED: u8 = 255;
 
 /// Set when this command was stopped by a signal and stopped the one over
 /// there: ssh then exits as if it had failed, and it did not.
-static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static STOPPED: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
 mod compose;
 mod files;
 mod relay;
@@ -141,12 +141,14 @@ fn send_and_run(
             gone.say();
             ExitCode::from(1)
         }
-        Ok(relayed) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
-            relayed.release();
-            eprintln!("smix: stopped; the command on {host} was stopped too");
-            ExitCode::from(143)
-        }
-        Ok(relayed) => ended(host, &relayed),
+        Ok(relayed) => match STOPPED.get() {
+            Some(code) => {
+                relayed.release();
+                eprintln!("smix: stopped; the command on {host} was stopped too");
+                ExitCode::from(*code)
+            }
+            None => ended(host, &relayed),
+        },
         Err(e) => {
             say(
                 Cause::Host,
