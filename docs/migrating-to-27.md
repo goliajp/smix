@@ -736,7 +736,8 @@ answered by then leaves the boot `verified: false` naming it, with
   written at the next boot.
 - `smix sim launch` on Android with a runner up for the device returns
   once the runner's window list has the app's window, up to 20 s later; a
-  window that does not appear is `not verified`, exit 0.
+  window that does not appear is `not verified`, exit 0. Another app that
+  is resumed instead and stays so is a reading that differs, exit 1.
 - `smix record stop` that did not stop the recording cleanly names what
   did not close in the error itself (`… was not stopped cleanly:
   <reason>`); in 26 the error pointed at the lines above it.

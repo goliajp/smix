@@ -2039,7 +2039,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   read-backs read a state the device can undo after the answer; seven were
   read on a device after a `verified: true`. These answer at their first
   look and now say so beside `verified` in `--json` results:
-  `hide-keyboard`, `sim launch` on Android with a runner up,
+  `hide-keyboard`, `sim launch` with a runner up,
   `system-popup-action` on iOS, `sim terminate`
   (with or without `--reclaim`, not with `--signal`), `sim accessibility` where an app read the
   setting, and `press-key` where the focus was read; the MCP tools
