@@ -50,7 +50,7 @@ fn remote_argv_wraps_child_argv_in_ssh_with_explicit_json_format() {
     let node = NodeSpec {
         name: "mini".to_string(),
         host: "mini".to_string(),
-        repo: "/Users/doracawl/workspace/goliajp/smix".to_string(),
+        repo: "/Users/dev/workspace/goliajp/smix".to_string(),
         devices: vec![dev("sim-smix-001", NodePlatform::Ios)],
         runner_port: None,
     };
@@ -66,7 +66,7 @@ fn remote_argv_wraps_child_argv_in_ssh_with_explicit_json_format() {
             "-o".to_string(),
             "BatchMode=yes".to_string(),
             "mini".to_string(),
-            "cd '/Users/doracawl/workspace/goliajp/smix' && target/release/smix \
+            "cd '/Users/dev/workspace/goliajp/smix' && target/release/smix \
                  run 'a.yaml' --device 'sim-smix-001' '--platform' 'ios' --no-launch --json"
                 .to_string(),
         ]
@@ -158,7 +158,7 @@ fn readiness_argv_pins_the_gate_command() {
     let node = NodeSpec {
         name: "mini".to_string(),
         host: "mini".to_string(),
-        repo: "/Users/doracawl/workspace/goliajp/smix".to_string(),
+        repo: "/Users/dev/workspace/goliajp/smix".to_string(),
         devices: vec![dev("sim-smix-001", NodePlatform::Ios)],
         runner_port: None,
     };
@@ -168,7 +168,7 @@ fn readiness_argv_pins_the_gate_command() {
             "-o".to_string(),
             "BatchMode=yes".to_string(),
             "mini".to_string(),
-            "cd '/Users/doracawl/workspace/goliajp/smix' && \
+            "cd '/Users/dev/workspace/goliajp/smix' && \
                  test -f target/.smix-fed-stamp && \
                  test -x target/release/smix && \
                  [ -z \"$(find crates -name '*.rs' -newer target/.smix-fed-stamp)\" ]"
@@ -239,7 +239,7 @@ fn artifact_pull_argv_pins_the_rsync_command() {
     let node = NodeSpec {
         name: "mini".to_string(),
         host: "mini".to_string(),
-        repo: "/Users/doracawl/workspace/goliajp/smix".to_string(),
+        repo: "/Users/dev/workspace/goliajp/smix".to_string(),
         devices: vec![dev("sim-smix-001", NodePlatform::Ios)],
         runner_port: None,
     };
@@ -247,7 +247,7 @@ fn artifact_pull_argv_pins_the_rsync_command() {
         artifact_pull_argv(&node, FED_ARTIFACT_DIR, "/tmp/pull"),
         vec![
             "-a".to_string(),
-            "mini:'/Users/doracawl/workspace/goliajp/smix/.smix/fed-artifacts/'".to_string(),
+            "mini:'/Users/dev/workspace/goliajp/smix/.smix/fed-artifacts/'".to_string(),
             "/tmp/pull/mini/".to_string(),
         ]
     );

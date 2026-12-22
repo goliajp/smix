@@ -6,14 +6,14 @@ fn parses_the_documented_nodes_yaml_shape() {
     assert_eq!(nodes.len(), 2);
     assert_eq!(nodes[0].name, "mini");
     assert_eq!(nodes[0].host, "mini");
-    assert_eq!(nodes[0].repo, "/Users/doracawl/workspace/goliajp/smix");
+    assert_eq!(nodes[0].repo, "/Users/dev/workspace/goliajp/smix");
     assert_eq!(
         nodes[0].devices,
         vec![dev("sim-smix-001", NodePlatform::Ios)]
     );
     assert_eq!(nodes[1].name, "studio");
     assert_eq!(nodes[1].host, "studio.local");
-    assert_eq!(nodes[1].repo, "/Users/doracawl/smix");
+    assert_eq!(nodes[1].repo, "/Users/dev/smix");
     assert_eq!(
         nodes[1].devices,
         vec![
@@ -60,7 +60,7 @@ fn rejects_a_node_without_devices() {
 nodes:
   - name: mini
     host: mini
-    repo: /Users/doracawl/workspace/goliajp/smix
+    repo: /Users/dev/workspace/goliajp/smix
     devices: []
 ";
     let err = parse_nodes(yaml).unwrap_err();
@@ -73,7 +73,7 @@ fn a_slot_runs_on_the_port_its_roster_names() {
     let mut node = NodeSpec {
         name: "mini".to_string(),
         host: "mini".to_string(),
-        repo: "/Users/doracawl/workspace/goliajp/smix".to_string(),
+        repo: "/Users/dev/workspace/goliajp/smix".to_string(),
         devices: vec![dev("sim-smix-001", NodePlatform::Ios)],
         runner_port: Some(40123),
     };
