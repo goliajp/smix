@@ -97,10 +97,10 @@ fn turned_with_the_app_at(tag: &str, w: f64, h: f64) -> Value {
 fn a_frame_the_runner_refused_is_null_and_its_error_is_said_in_the_text() {
     let space = turned_space(402.0, 874.0);
     let refused = Answer::new("500 Internal Server Error", "the frame reader is closed");
-    // the second look is answered after the span, so the third is the last
-    // look and the read of the frame after it is refused
+    // the first look alone outlasts the span, so on a busy machine too the
+    // second is the last and the read of the frame after it is refused
     let held = space.clone().held_for(std::time::Duration::from_secs(1));
-    let spaces = [space.clone(), held, space, refused];
+    let spaces = [held, space, refused];
     let (host, line) = turnable("orientation-frame-refused", &spaces);
     let line: Vec<&str> = line.iter().map(String::as_str).collect();
     let (said, _) = changed(&host, &line);
