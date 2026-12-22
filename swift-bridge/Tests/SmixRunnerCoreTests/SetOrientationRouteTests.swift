@@ -5,7 +5,7 @@ import FlyingFox
 // SetOrientationRoute POCO unit tests — decode + envelope.
 //
 // The four orientation literals are the wire contract with the Rust
-// client (smix-runner-client set_orientation / Orientation::as_wire).
+// client (HttpRunnerClient::turn_answer and turn / Orientation::as_wire).
 // The answer carries what the device read back, which the host puts in
 // the failure of a turn that did not read as asked.
 final class SetOrientationRouteTests: XCTestCase {
