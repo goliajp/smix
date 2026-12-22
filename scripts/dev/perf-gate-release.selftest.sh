@@ -133,11 +133,22 @@ st_settle "never idle, so it stops at the cap" 3 4 60.0 4 95.0 96.0 50.0 60.0 99
 st_settle "no reading, so it stops at the cap" 3 4 - 4
 
 idle_now() { printf '95.0\n'; }
+# st_sampling: wait until the sampler has written its first sample. Before
+# that it can still be a copy of this script, and bash 3.2 answers a signal
+# there by running this script's EXIT trap, which removes st_dir
+st_sampling() {
+  local waited=0
+  until grep -q '^during' "$st_dir/round"; do
+    [ "$waited" -lt 100 ] || { st_red "the sampler wrote no sample in 10 s"; return; }
+    sleep 0.1
+    waited=$(( waited + 1 ))
+  done
+}
 IDLE_PERIOD=1
 : >"$st_dir/round"
 idle_sampler_start "$st_dir/round"
 st_pid="$IDLE_SAMPLER_PID"
-sleep 1
+st_sampling
 idle_sampler_stop "$st_dir/round"
 kill -0 "$st_pid" 2>/dev/null && st_red "the sampler ($st_pid) is still running after idle_sampler_stop"
 grep -q '^during 95.0 ' "$st_dir/round" || st_red "the sampler wrote no during sample: $(cat "$st_dir/round")"
@@ -145,6 +156,7 @@ grep -q '^round [0-9][0-9]* 3$' "$st_dir/round" || st_red "idle_sampler_stop wro
 
 : >"$st_dir/round"
 idle_sampler_start "$st_dir/round"
+st_sampling
 kill "$IDLE_SAMPLER_PID"
 wait "$IDLE_SAMPLER_PID" 2>/dev/null
 idle_sampler_stop "$st_dir/round"

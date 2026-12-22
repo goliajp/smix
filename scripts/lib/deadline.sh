@@ -30,9 +30,12 @@ with_deadline() {
 # process group of its own, and at the deadline the whole group gets TERM,
 # then KILL after GROUP_GRACE_S, so no child is left behind holding a
 # device. The same is done within a second when the shell that waits for it
-# is gone, or when this is told to end. That shell and not the script: a
-# watch turns devices off through this after its script is gone. The
-# command's stdin is /dev/null, as for any background command of a script.
+# or the script itself is gone, or when this is told to end. In `&` and
+# `$(…)` the two are different processes, and that shell outlives a script
+# that is killed. A caller whose work begins when its script is gone, as a
+# watch that turns devices off, declares it for as long as it runs:
+#   local DEADLINE_OUTLIVES_SCRIPT=1
+# The command's stdin is /dev/null, as for any background command of a script.
 #
 # One perl process starts the command and keeps the time. The shell sends
 # no signal to a child it has just started: until that child is another
@@ -40,8 +43,9 @@ with_deadline() {
 # by running the script's EXIT trap in the child.
 GROUP_GRACE_S=3
 with_group_deadline() {
-  local pid
-  perl -e 'my ($left, $grace, $over) = (int shift @ARGV, shift @ARGV, shift @ARGV);
+  local pid script=$$
+  [[ -z "${DEADLINE_OUTLIVES_SCRIPT:-}" ]] || script=0
+  perl -e 'my ($left, $grace, $over, $script) = (int shift @ARGV, map { shift @ARGV } 1 .. 3);
     my ($asks, $pid) = (getppid, 0);
     # a signal the script ignores stays ignored, here and in the command
     my @told = grep { ($SIG{$_} || "") ne "IGNORE" } qw(TERM HUP INT);
@@ -65,7 +69,8 @@ with_group_deadline() {
       # both sides set the group, so it is there whichever runs first
       setpgrp($pid, $pid);
       $SIG{ALRM} = sub {
-        if (--$left <= 0 || getppid != $asks) { $deaf->(); die "over\n" }
+        my $gone = getppid != $asks || ($script && !kill 0, $script);
+        if (--$left <= 0 || $gone) { $deaf->(); die "over\n" }
         alarm 1;
       };
       die "over\n" if $left <= 0;
@@ -88,7 +93,7 @@ with_group_deadline() {
     }
     kill "KILL", -$pid;
     waitpid($pid, 0);
-    exit $over' -- "$1" "$GROUP_GRACE_S" "$DEADLINE_STATUS" "${@:2}" &
+    exit $over' -- "$1" "$GROUP_GRACE_S" "$DEADLINE_STATUS" "$script" "${@:2}" &
   pid=$!
   wait "$pid"
 }
@@ -141,6 +146,44 @@ if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == "--selftest" ]]; then
   if kill -0 "$left" 2>/dev/null; then
     kill -KILL "$left"
     echo "deadline.sh: a command under a group deadline outlived the script that asked" >&2
+    exit 1
+  fi
+  # the same where another shell of the script waits for it: that shell
+  # lives on when the script is killed, and the command must not
+  outlives() { # <how> <the script's line, "$2" its scratch directory> -> 0 when still running 5 s after the KILL
+    local ran asks left alive=1
+    ran="$(mktemp -d)"
+    bash -c 'source "$1"; step() { with_group_deadline 60 sh -c "echo \$\$ >\"$1/pid\"; exec sleep 60"; }; '"$2" asks "${BASH_SOURCE[0]}" "$ran" >/dev/null &
+    asks=$!
+    until [[ -s "$ran/pid" ]]; do sleep 0.1; done
+    kill -KILL "$asks"
+    wait "$asks" 2>/dev/null
+    left="$(cat "$ran/pid")"
+    rm -rf "${ran:?}"
+    for _ in $(seq 1 50); do kill -0 "$left" 2>/dev/null || { alive=0; break; }; sleep 0.1; done
+    [[ "$alive" == 0 ]] || kill -KILL "$left"
+    said_of+=" $1:$alive"
+  }
+  said_of=""
+  outlives "in-&" 'step "$2" & wait'
+  outlives 'in-$()' 'said="$(step "$2")"; echo "$said"'
+  outlives declared 'watch() { local DEADLINE_OUTLIVES_SCRIPT=1; step "$1"; }; watch "$2" & wait'
+  if [[ "$said_of" != ' in-&:0 in-$():0 declared:1' ]]; then
+    echo "deadline.sh: 5 s after the script was killed, still running (1) or gone (0):$said_of; a command goes with the script unless its caller declares otherwise" >&2
+    exit 1
+  fi
+  # and where only the shell that waits is killed, the script living on
+  ran="$(mktemp -d)"
+  (with_group_deadline 60 sh -c "echo \$\$ >\"$ran/pid\"; exec sleep 60") &
+  asks=$!
+  until [[ -s "$ran/pid" ]]; do sleep 0.1; done
+  kill -KILL "$asks"
+  left="$(cat "$ran/pid")"
+  rm -rf "${ran:?}"
+  for _ in $(seq 1 50); do kill -0 "$left" 2>/dev/null || break; sleep 0.1; done
+  if kill -0 "$left" 2>/dev/null; then
+    kill -KILL "$left"
+    echo "deadline.sh: a command under a group deadline outlived the shell that waited for it" >&2
     exit 1
   fi
   # a script that ignores TERM has its steps finished, not cut
