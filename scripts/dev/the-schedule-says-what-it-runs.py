@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # phrases that promise a command without naming it
 CLAIMS = {"runs the full corpus": "--tier all"}
 SKIPPED = re.compile(r"not run on the schedule:\s*(.+?)\.?\s*$", re.I)
-LEAVES_OUT = re.compile(r"github\.event_name\s*!=\s*['\"]schedule['\"]")
+LEAVES_OUT = re.compile(r"github\.event_name\s*(?:!=\s*['\"]schedule|==\s*['\"]workflow_dispatch)['\"]")
 
 
 def parse(text):
@@ -77,7 +77,7 @@ def judge(text):
     for line in comment:
         m = SKIPPED.search(line)
         if m:
-            said |= {n.strip() for n in re.split(r",|\band\b", m.group(1)) if n.strip()}
+            said |= {n.strip() for n in re.split(r",|\s+and\s+", m.group(1)) if n.strip()}
     skipping = {j for j, cond in jobs.items() if LEAVES_OUT.search(cond)}
     for j in sorted(said - set(jobs)):
         problems.append(f"the comment says `{j}` is not run on the schedule, and there is no such job")

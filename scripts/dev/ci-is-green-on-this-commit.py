@@ -13,16 +13,18 @@ Four things must hold, and the last is the one that makes the others mean
 anything:
 
 1. a ci.yml run exists whose head_sha is HEAD;
-2. every job in it concluded `success` — read per job, never from the run;
-3. every job ci.yml gives a hosted Mac is among them. Those jobs are
-   skipped on a feature branch, and a run without them judged nothing on
-   macOS and built no macOS binary;
+2. every job of ci.yml that needs no Mac is in it and concluded `success`
+   — read per job, never from the run;
+3. the macOS side is proved by the manifest scripts/release/mac-side.py
+   wrote for HEAD: every step ci.yml gives a Mac at 0, every file as built.
+   GitHub has too few Macs to wait for one, so those jobs run there only
+   when started by hand. One that got no machine says nothing; one that
+   failed is a red, whatever the manifest says;
 4. the worktree is clean.
 
-A run whose only fault is a skipped job is set aside, because the same
-commit can have a full run beside it: a push to develop beside a push of
-the feature branch, or beside the nightly run, which builds no binaries.
-If no full run is there, the skipped jobs are named and the answer is no.
+Every run for HEAD is read, so a red one is not hidden by a green one. A
+run whose only fault is a skipped job is set aside, because the same commit
+can have a full run beside it: the nightly run builds no binaries.
 
 Without (4) the answer is about HEAD while the ship publishes the
 worktree, so a dirty tree would be signed off by a run that never saw it.
@@ -37,7 +39,10 @@ import os
 import subprocess
 import sys
 
-from _ci_jobs import mac_jobs
+from _ci_jobs import jobs_in, mac_jobs
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "release"))
+import mac_side_manifest  # noqa: E402
 
 REPO = "goliajp/smix"
 
@@ -86,13 +91,15 @@ def main() -> int:
     if not runs:
         print("ci-is-green-on-this-commit: FAIL")
         print(f"  - no ci.yml run for HEAD ({head}).")
-        print("    Push HEAD and let CI run. The ship downloads the three .node")
-        print("    addons and the CLI binaries from that run's artifacts, so")
+        print("    Push HEAD and let CI run. The ship downloads the Linux .node")
+        print("    addon and CLI binaries from that run's artifacts, so")
         print("    there is nothing to publish until it exists.")
         return 1
 
     with open(os.path.join(root, ".github", "workflows", "ci.yml"), encoding="utf-8") as fh:
-        macs = mac_jobs(fh.read())
+        workflow = fh.read()
+    macs = mac_jobs(workflow)
+    others = [j for j in jobs_in(workflow) if j not in macs]
     if not macs:
         print("ci-is-green-on-this-commit: CANNOT RUN")
         print("  - no job of ci.yml names a macOS image, so this cannot tell whether")
@@ -102,13 +109,13 @@ def main() -> int:
     # Per job, never the run. A run carrying a continue-on-error job is
     # green at the run level with that job red inside it.
     #
-    # A cancelled run is set aside: it says nothing about the code. GitHub
-    # can start two push runs for one commit and the concurrency group
-    # cancels one of them; reading that one first refused a commit whose
-    # other run was green.
-    judged = [r for r in runs if r.get("conclusion") != "cancelled"]
+    # A cancelled run is set aside once its jobs are read: it says nothing
+    # about the code unless a job of it failed first. GitHub can start two
+    # push runs for one commit and the concurrency group cancels one.
     partial = []
-    for run in judged:
+    green = []
+    mac_ran = []
+    for run in runs:
         rid = run["databaseId"]
         code, out, err = sh(
             "gh", "api", f"repos/{REPO}/actions/runs/{rid}/jobs",
@@ -131,6 +138,8 @@ def main() -> int:
                 continue
             parts = ln.split("\t")
             jobs.append((parts[0], parts[1] if len(parts) > 1 else ""))
+        if not jobs and run.get("conclusion") == "cancelled":
+            continue
         if not jobs:
             print("ci-is-green-on-this-commit: FAIL")
             print(f"  - run {rid} reports no jobs at all. A run with nothing in")
@@ -138,7 +147,17 @@ def main() -> int:
             print("    its run-level conclusion.")
             return 1
 
-        bad = [(n, c) for n, c in jobs if c != "success"]
+        def is_job(name, job):
+            # a matrix job is listed as `name (values)`
+            return name == job or name.startswith(f"{job} (")
+
+        on_mac = [(n, c) for n, c in jobs if any(is_job(n, m) for m in macs)]
+        mac_ran += [n for n, c in on_mac if c == "success"]
+        if run.get("conclusion") == "cancelled" and all(
+                c in ("success", "skipped", "cancelled", "") for _, c in jobs):
+            continue
+        bad = [(n, c) for n, c in jobs if c != "success"
+               and not ((n, c) in on_mac and c in ("skipped", "cancelled"))]
         if bad and run.get("status") == "completed" and all(c == "skipped" for _, c in bad):
             partial.append((rid, [n for n, _ in bad]))
             continue
@@ -157,16 +176,27 @@ def main() -> int:
             print("    marked continue-on-error is red inside a green run.")
             return 1
 
-        # A matrix job is listed as `name (values)`.
-        absent = [m for m in macs if not any(n == m or n.startswith(f"{m} (") for n, _ in jobs)]
+        absent = [o for o in others if not any(is_job(n, o) for n, _ in jobs)]
         if absent:
             print("ci-is-green-on-this-commit: FAIL")
             print(f"  - run {rid} is for HEAD and has no job named {', '.join(absent)},")
-            print("    which ci.yml runs on a Mac. A job that is not there did not pass.")
+            print("    which ci.yml has. A job that is not there did not pass.")
             return 1
+        green.append((rid, len(jobs) - len(on_mac)))
 
+    if green:
+        problems = mac_side_manifest.check(root, head)
+        if problems:
+            print("ci-is-green-on-this-commit: FAIL")
+            print("  - the macOS side of HEAD is not proved:")
+            for p in problems[:12]:
+                print(f"      {p}")
+            return 1
+        rid, n = green[0]
         print(f"ci-is-green-on-this-commit: clean — run {rid} on {head[:12]}, "
-              f"all {len(jobs)} jobs green, worktree clean")
+              f"all {n} jobs that need no Mac green, worktree clean")
+        print("the macOS side: proved on a Mac of our own; on GitHub "
+              + (f"{', '.join(mac_ran)} ran too" if mac_ran else "no macOS job ran for this commit"))
         print(rid)
         return 0
 
@@ -174,8 +204,8 @@ def main() -> int:
         print("ci-is-green-on-this-commit: FAIL")
         for rid, names in partial:
             print(f"  - run {rid} is for HEAD and skipped {', '.join(names)}.")
-        print("    A skipped job judged nothing, though the run says success. The macOS")
-        print("    jobs run on develop, master, release/* and hotfix/*: push HEAD there.")
+        print("    A skipped job judged nothing, though the run says success.")
+        print("    Push HEAD: a push runs every job that needs no Mac.")
         return 1
 
     print("ci-is-green-on-this-commit: FAIL")

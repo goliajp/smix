@@ -50,16 +50,18 @@ def main():
     ok = case("the workflow as it is", {"ci.yml": REAL}, "clean — 3 jobs", want=0)
     ok &= case("a fourth job on a Mac",
                {"ci.yml": in_job("deny", "runs-on: ubuntu-latest", "runs-on: macos-15")}, "4 jobs ask")
-    ok &= case("a Mac job that runs on every branch",
-               {"ci.yml": in_job("rust-and-swift", "    if: contains", "    # if: contains")},
-               "`rust-and-swift` does not run on")
-    ok &= case("a branch left out",
-               {"ci.yml": in_job("portable-corpus", " || startsWith(github.ref, 'refs/heads/hotfix/')", "")},
-               "`portable-corpus` does not run on")
-    ok &= case("a job that leaves the nightly run out",
-               {"ci.yml": in_job("portable-corpus", "    if: contains",
-                                 "    if: github.event_name != 'schedule' && contains")},
-               "`portable-corpus` does not run on")
+    ok &= case("a Mac job that runs on every push",
+               {"ci.yml": in_job("rust-and-swift", "    if: github.event_name == 'workflow_dispatch'", "    # if: github.event_name == 'workflow_dispatch'")},
+               "`rust-and-swift` asks for a hosted Mac when nobody")
+    ok &= case("a Mac job that runs on develop too",
+               {"ci.yml": in_job("portable-corpus", "    if: github.event_name == 'workflow_dispatch'",
+                                 "    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/develop'")},
+               "`portable-corpus` asks for a hosted Mac when nobody")
+    ok &= case("a Mac job on the schedule",
+               {"ci.yml": in_job("mac-prebuilds", "    if: github.event_name == 'workflow_dispatch'", "    if: github.event_name != 'push'")},
+               "`mac-prebuilds` asks for a hosted Mac when nobody")
+    ok &= case("a workflow nobody can start",
+               {"ci.yml": REAL.replace("  workflow_dispatch:\n", "", 1)}, "cannot be started by hand")
     ok &= case("a matrix on a Mac job",
                {"ci.yml": in_job("mac-prebuilds", "    runs-on: macos-15",
                                  "    strategy:\n      matrix:\n        t: [a, b]\n    runs-on: macos-15")},

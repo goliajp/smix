@@ -1,5 +1,5 @@
-# smix CI — the ship.sh gates, run on every push (the macOS jobs on
-# develop, master, release/* and hotfix/* only) instead of only when a
+# smix CI — the ship.sh gates, run on every push (the macOS jobs only
+# when started by hand) instead of only when a
 # human remembers. ship.sh remains the release path; this exists so the
 # suites cannot sit unexecuted between releases (834 Rust tests had no
 # automated trigger at all before this file).
@@ -9,10 +9,11 @@ on:
   push:
     branches: ["**"]
     tags-ignore: ["**"]
+  workflow_dispatch:
   schedule:
     # Runs the push jobs again on the default branch's head, so a day
     # without a push still meets today's runner images and registries.
-    # Not run on the schedule: cli-prebuild, napi-prebuild, mac-prebuilds.
+    # Not run on the schedule: cli-prebuild, napi-prebuild, rust-and-swift, portable-corpus, mac-prebuilds.
     # The full stress corpus does not run here either: twenty of its flows
     # drive Settings, whose row ids differ by iOS version and device model,
     # so on a runner they would go red for reasons unrelated to smix. The
@@ -24,11 +25,13 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Hosted Macs are few: the organisation's plan runs five macOS jobs at a
-# time, and a push that asked for seven had jobs cancelled in the queue
-# without running a step. Three jobs need one, and they run on develop,
-# master, release/* and hotfix/* only. Elsewhere they are skipped, and
-# macos-side names them, so a green run is not read as theirs.
+# No push and no nightly run asks for a hosted Mac. GitHub has too few of
+# them: of the 72 macOS jobs that never got a machine in sixty runs, 59 say
+# "not acquired by Runner of type hosted even after multiple attempts", with
+# four at once as with seven. The three jobs that need a Mac run when
+# somebody starts this workflow by hand; for a release their commands run on
+# a Mac of our own (scripts/release/mac-side.py), and the ship asks for that
+# proof. macos-side names what did not run here.
 jobs:
   rust-and-swift:
     # macOS because the workspace is inseparable from the Swift runner:
@@ -39,7 +42,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 25
     runs-on: macos-15
-    if: contains(fromJSON('["refs/heads/develop", "refs/heads/master"]'), github.ref) || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/hotfix/')
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The macOS runner's default rustc lags the workspace MSRV (1.97);
@@ -105,6 +108,29 @@ jobs:
           xcodebuild build-for-testing -scheme SmixRunner \
             -destination 'generic/platform=iOS Simulator'
 
+  rust-linux:
+    # The workspace's own checks where a machine is always to be had. The
+    # tests that exist only on macOS run in rust-and-swift.
+    # Ceiling, not a target: 9m42s on 51108680629, with a cold cache.
+    # Without one a hung job holds a runner for GitHub's default
+    # six hours and blocks everything behind it.
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --workspace
+      - name: cargo test
+        run: cargo test --workspace --no-fail-fast
+
   ts-sdk:
     # Ceiling, not a target: measured max 5m or less.
     # Without one a hung job holds a runner for GitHub's default
@@ -137,7 +163,7 @@ jobs:
       # The loader the release publishes. It is generated from this
       # commit's `#[napi]` annotations, so taking it from here rather than
       # rebuilding it at ship time means the loader and the three .node
-      # addons come from one CI run of one commit.
+      # addons come from one commit.
       - name: upload the napi loader
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -200,6 +226,9 @@ jobs:
       - name: the ci-green gate can still go red
         run: python3 scripts/dev/ci-is-green-on-this-commit.test.py
 
+      - name: the macOS proof can still be refused
+        run: python3 scripts/release/mac-side.test.py
+
   source-gates:
     # Ceiling, not a target: 266 s on 47308095275, 283–289 s on the
     # three pushes before it (47261767406, 46889713528, 47211725768).
@@ -252,7 +281,7 @@ jobs:
       # hours and the only signal is that nothing finished.
       - name: jobs have a ceiling
         run: python3 scripts/dev/jobs-have-a-ceiling.py
-      - name: hosted macs are asked for by three jobs
+      - name: no push asks for a hosted mac
         run: |
           python3 scripts/dev/hosted-macs-are-few.py
           python3 scripts/dev/hosted-macs-are-few.test.py
@@ -377,8 +406,7 @@ jobs:
         run: python3 scripts/dev/runner-commands-match-the-cli.py
       - name: the runner-commands gate can still go red
         run: python3 scripts/dev/runner-commands-match-the-cli.test.py
-      # Only Linux has /dev/full, a stdout every write to fails, and the
-      # rust-and-swift job that runs the workspace tests is macOS. Not
+      # Only Linux has /dev/full, a stdout every write to fails. Not
       # measured on a hosted runner yet; it builds the two test binaries
       # of smix-cli beside the build above.
       - name: a stdout that cannot be written ends smix with exit 1
@@ -796,7 +824,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 30
     runs-on: macos-15
-    if: contains(fromJSON('["refs/heads/develop", "refs/heads/master"]'), github.ref) || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/hotfix/')
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
@@ -810,10 +838,14 @@ jobs:
         run: cargo build --release -p smix-cli
       - name: boot a simulator
         run: |
-          UDID="$(xcrun simctl create smix-ci 'iPhone 16' 2>/dev/null \
-                  || xcrun simctl list devices available -j \
-                     | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for v in d.values() for x in v if x["isAvailable"]))')"
+          # one made for this, never one that is there: on our own Mac that
+          # would be somebody's
+          UDID="${SMIX_CORPUS_SIM:-$(xcrun simctl create smix-ci 'iPhone 16')}"
+          [ -n "$UDID" ]
           echo "SMIX_CORPUS_SIM=$UDID" >> "$GITHUB_ENV"
+          # a new simulator speaks the language of its Mac, and the flows
+          # read English; written before the first boot, it starts with it
+          target/release/smix sim locale --device "$UDID" en_US
           xcrun simctl boot "$UDID" || true
           # Booted here, outside smix, so smix will not drive it until
           # somebody answers for it. The job does, with its reason on
@@ -908,8 +940,7 @@ jobs:
     # for both architectures, and the clean-room install of the CLI package.
     # One job, because five asked for five hosted Macs per push; built one
     # after the other they also share what they compile.
-    # Not on the schedule, for the reason cli-prebuild gives.
-    if: github.event_name != 'schedule' && (contains(fromJSON('["refs/heads/develop", "refs/heads/master"]'), github.ref) || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/hotfix/'))
+    if: github.event_name == 'workflow_dispatch'
     # Ceiling, not a target: the five jobs this replaced took 14m34s and
     # 21m35s added together (50669899114, 51023487378), each with its own
     # setup and nothing shared.
@@ -927,8 +958,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: install (workspace)
         run: bun install --frozen-lockfile
+      # rustc writes the path of every dependency's source into a binary, and
+      # with it the name of whoever built it.
       - name: build binaries
         run: |
+          export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$HOME/.rustup=/rustup"
           cargo build --release -p smix-cli -p smix-mcp --target aarch64-apple-darwin
           cargo build --release -p smix-cli -p smix-mcp --target x86_64-apple-darwin
       # Packs the npm distribution and installs it into an empty project on a
@@ -943,6 +977,7 @@ jobs:
       - name: build .node
         working-directory: crates/smix-node
         run: |
+          export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$HOME/.rustup=/rustup"
           bunx napi build --platform --release --target aarch64-apple-darwin
           bunx napi build --platform --release --target x86_64-apple-darwin
       - name: package structure
@@ -1046,8 +1081,8 @@ jobs:
   macos-side:
     # A skipped job leaves the run green. This writes each macOS job's
     # result down, with a warning for one skipped or cancelled.
-    # It judges nothing: a release reads the jobs themselves, through
-    # scripts/dev/ci-is-green-on-this-commit.py.
+    # It judges nothing: a release asks for the proof of mac-side.py,
+    # through scripts/dev/ci-is-green-on-this-commit.py.
     needs: [rust-and-swift, portable-corpus, mac-prebuilds]
     if: ${{ !cancelled() }}
     # Ceiling, not a target: it prints three lines.
@@ -1059,4 +1094,4 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -r 'to_entries[] | select(.value.result == "skipped" or .value.result == "cancelled") | "::warning title=macOS job \(.value.result)::\(.key) was \(.value.result) in this run, so the run says nothing about it"' <<<"$NEEDS"
+          jq -r 'to_entries[] | select(.value.result == "skipped" or .value.result == "cancelled") | "::warning title=macOS job \(.value.result)::\(.key) was \(.value.result) in this run, so the run says nothing about it; for a release it is proved by scripts/release/mac-side.py on a Mac of our own"' <<<"$NEEDS"
