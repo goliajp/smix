@@ -1,8 +1,9 @@
 package dev.smix.runner
 
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
-import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
+import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
 
 /// Empty the focused field in one request.
@@ -77,8 +78,9 @@ private fun SmixHttpServer.clearField(
             val since = android.os.SystemClock.elapsedRealtime() - (firstEnded ?: android.os.SystemClock.elapsedRealtime())
             clock.stage("readback") { clearedText(field, focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
         },
-        {
-            clearOnce(focused, clock, keys = if (firstEnded == null) clearKeys(focused, clock, req.setFirst) else null).also {
+        { clearKeys(focused, clock, req.setFirst) },
+        { keys ->
+            clearOnce(focused, clock, keys, ClearLoop.deleteKeys(req.setFirst, FALLBACK_DELETE_COUNT)).also {
                 if (it.counts > 0 || firstEnded == null) method = it.method
                 deletes += it.deletes
                 if (firstEnded == null) firstEnded = android.os.SystemClock.elapsedRealtime()
@@ -111,7 +113,7 @@ private fun SmixHttpServer.clearedRect(cleared: AccessibilityNodeInfo): List<Dou
 
 /// The keys of a clear, for a field that is cleared by them.
 private fun SmixHttpServer.clearKeys(focused: AccessibilityNodeInfo, clock: RouteClock, setFirst: Boolean): ClearLoop.Keys? {
-    if (!SelectedText.byKeys(setFirst, if (focused.refresh()) focused.availableExtraData else null)) return null
+    if (!SelectedText.byKeys(setFirst, Build.VERSION.SDK_INT, if (focused.refresh()) focused.availableExtraData else null)) return null
     fun shown() = if (focused.refresh()) {
         SelectedText.of(focused.text, focused.isShowingHintText, focused.textSelectionStart, focused.textSelectionEnd)
     } else {
@@ -119,7 +121,12 @@ private fun SmixHttpServer.clearKeys(focused: AccessibilityNodeInfo, clock: Rout
     }
     var selected: SelectedText.Shown? = null
     return ClearLoop.Keys(
-        windowTakesKeys = { instrumentation.automation.windows.any { it.id == focused.windowId && it.isFocused } },
+        // the window list is answered from a cache until an event says it
+        // changed, so it is emptied for each question
+        windowTakesKeys = {
+            clearedForWalk(instrumentation.automation) &&
+                instrumentation.automation.windows.any { it.id == focused.windowId && it.isFocused }
+        },
         selectAll = {
             clock.stage("select") { input.key(KeyMap.A, KeyMap.CTRL) }
             selected = shown()
@@ -133,17 +140,17 @@ private fun SmixHttpServer.clearKeys(focused: AccessibilityNodeInfo, clock: Rout
 }
 
 /// One clear: by [keys] when given, else `ACTION_SET_TEXT`, or
-/// delete keys for a field that refuses it.
+/// up to [total] delete keys for a field that refuses it.
 /// The delete keys go in batches, each only while the route's limit lasts — one
 /// shell command of sixty-four keys has no bound on a loaded emulator,
 /// and it was the one stage this route could not stop — and a run of
 /// them stops once it has taken DELETE_KEYS_MS.
-private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: RouteClock, keys: ClearLoop.Keys?): ClearLoop.Once {
+private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: RouteClock, keys: ClearLoop.Keys?, total: Int): ClearLoop.Once {
     val args = android.os.Bundle()
     args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
     val run by lazy { RouteClock(RouteLimits.DELETE_KEYS_MS) }
     return ClearLoop.clearOnce(
-        FALLBACK_DELETE_COUNT,
+        total,
         DELETE_BATCH,
         holdsFocus = { focused.refresh() && focused.isFocused },
         set = {

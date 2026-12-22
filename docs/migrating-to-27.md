@@ -1334,7 +1334,9 @@ and the text landed without them.
 
 In 27 the runner selects all the text with `Ctrl+A`, and when the field then
 reads all of it selected, presses Delete. A Compose field is still cleared
-by a set. So is a field whose text the keys did not select or delete. The
+by a set. So is a field whose text the keys did not select or delete, and
+every field before Android 14 (API 34), where the runner cannot read past its
+cached window list to see that the keys go to the field's window. The
 result of a `fill` says which it was in `clearedBy`; the values are in the
 [CLI guide](ai-guide/05-cli.md). What an app can notice:
 
@@ -1350,7 +1352,9 @@ result of a `fill` says which it was in `clearedBy`; the values are in the
   text stays selected, and the next text typed replaces it
 
 For an app that this upsets, `smix fill --set-text`, or `method: setText` on
-a flow's `inputText`, clears and writes without those keys.
+a flow's `inputText`, clears and writes without any key. A field that
+refuses to have its text set then keeps it, and the fill fails; 26 pressed
+delete keys there.
 
 React Native fields and web inputs were not measured: whether the first keys
 now land in them is not known. A Compose version whose nodes do not list
@@ -1361,7 +1365,7 @@ Kotlin and TypeScript SDKs have `clearedBy`; Swift and Kotlin code that
 builds a `TypedRead` itself passes it. `smix_runner_client`'s
 `TypedAnswer` has the new field `cleared_by`, and `clear_text` and
 `clear_text_in` take one more argument, `set_first`: `true` asks for a clear
-without the keys.
+that sends no key.
 
 ### Rust and binding calls return readings
 

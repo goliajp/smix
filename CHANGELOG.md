@@ -1329,9 +1329,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the keys of the first.
 - **An Android clear deletes by keys, and an app can notice.** `fill`,
   `clear` and a flow's `inputText` with a target select all the text
-  (`Ctrl+A`) and press Delete, except in a Compose field, which has its text
-  set to nothing as before. An app that acts on those keys itself hears
-  them; `fill --set-text` sends neither. A fill's result says `clearedBy`,
+  (`Ctrl+A`) and press Delete, except in a Compose field and before Android
+  14, where the text is set to nothing as before. An app that acts on those
+  keys itself hears them; `fill --set-text` sends no key, and fails on a
+  field that refuses to have its text set. A fill's result says `clearedBy`,
   and a `--reads` failure after a clear by a set says that a keyboard that
   has just started can have refused the first keys. In Rust,
   `HttpRunnerClient::clear_text` and `clear_text_in` take one more argument,

@@ -30,12 +30,14 @@ class ClearByKeysTest {
     @Test
     fun a_compose_field_and_one_whose_extra_data_was_not_read_are_not_cleared_by_keys() {
         val framework = listOf("android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_KEY")
-        assertTrue(SelectedText.byKeys(false, framework))
-        assertTrue(SelectedText.byKeys(false, emptyList()))
-        assertFalse(SelectedText.byKeys(false, framework + "androidx.compose.ui.semantics.id"))
-        assertFalse(SelectedText.byKeys(false, null))
+        assertTrue(SelectedText.byKeys(false, 34, framework))
+        assertTrue(SelectedText.byKeys(false, 34, emptyList()))
+        assertFalse(SelectedText.byKeys(false, 34, framework + "androidx.compose.ui.semantics.id"))
+        assertFalse(SelectedText.byKeys(false, 34, null))
+        // before Android 14 the window list may be an old one
+        assertEquals(listOf(false, true), listOf(33, 34).map { SelectedText.byKeys(false, it, framework) })
         // nor one the caller asks to have set
-        assertFalse(SelectedText.byKeys(true, framework))
+        assertFalse(SelectedText.byKeys(true, 34, framework))
         assertEquals(listOf(true, false), listOf("""{"setFirst":true}""", "{}").map { RunnerWire.decodeClearText(it).setFirst })
     }
 
@@ -60,15 +62,17 @@ class ClearByKeysTest {
         val window: List<Boolean> = listOf(true),
         val whole: Boolean = true,
         val untouched: Boolean = false,
+        val takesSet: Boolean = true,
+        val total: Int = 64,
     ) {
         val log = mutableListOf<String>()
         private var focusAsked = 0
         private var windowAsked = 0
         fun once(byKeys: Boolean = true): ClearLoop.Once = ClearLoop.clearOnce(
-            64,
+            total,
             16,
             { log += "focus?"; focus.getOrElse(focusAsked++) { focus.last() } },
-            { log += "set"; true },
+            { log += "set"; takesSet },
             { log += "delete keys"; true },
             { true },
             if (!byKeys) {
@@ -125,6 +129,27 @@ class ClearByKeysTest {
         assertEquals(listOf("focus?", "set"), a.log)
     }
 
+    @Test
+    fun a_refused_set_that_was_asked_for_is_followed_by_no_key() {
+        val a = Acts(takesSet = false, total = ClearLoop.deleteKeys(setFirst = true, total = 64))
+        assertEquals(BY_SET, a.once(byKeys = false))
+        assertEquals(listOf("focus?", "set"), a.log)
+        // the same field, for a caller who did not ask: delete keys
+        val b = Acts(takesSet = false, total = ClearLoop.deleteKeys(setFirst = false, total = 64))
+        assertEquals(ClearLoop.Once("key-events", 64, focusLeft = false), b.once(byKeys = false))
+        assertEquals(4, b.log.count { it == "delete keys" })
+        // and the whole clear of it: set twice, the text left
+        var now = 0L
+        val c = Acts(takesSet = false, total = ClearLoop.deleteKeys(setFirst = true, total = 64))
+        val ended = ClearLoop.clearSequence(
+            false, RouteLimits.CLEAR_BOUND_MAX_MS, 100, { "abc" }, { null }, { c.once(byKeys = false) }, { now }, { now += it },
+        )
+        assertEquals(ClearLoop.Ended("abc", 2), ended)
+        assertEquals(listOf("focus?", "set", "focus?", "set"), c.log)
+    }
+
+    private val someKeys = ClearLoop.Keys({ true }, { true }, { true })
+
     /** A field cleared by keys first and by a set after: each clear and when it was sent. */
     private fun run(untouched: Boolean, reads: (clears: Int) -> String): Pair<ClearLoop.Ended, List<Pair<String, Long>>> {
         var now = 0L
@@ -134,8 +159,9 @@ class ClearByKeysTest {
             RouteLimits.CLEAR_BOUND_MAX_MS,
             100,
             { reads(sent.size) },
-            {
-                val once = if (sent.isEmpty()) BY_KEYS.copy(untouched = untouched) else BY_SET
+            { someKeys },
+            { keys ->
+                val once = if (keys != null) BY_KEYS.copy(untouched = untouched) else BY_SET
                 sent += once.method to now
                 once
             },

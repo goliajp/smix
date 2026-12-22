@@ -69,7 +69,8 @@ object ClearLoop {
      * else [set] on the field, else up to [total] delete keys in
      * batches of [batch], while [inTime]. [holdsFocus] reads the field
      * again and is asked before the set and before every batch; [delete]
-     * answers false when the route's limit stopped it.
+     * answers false when the route's limit stopped it. With a [total] of 0
+     * a field that refuses the set is left as it is.
      */
     fun clearOnce(
         total: Int,
@@ -89,7 +90,7 @@ object ClearLoop {
                 return Once("select-delete", 0, focusLeft = false, untouched = keys.delete())
             }
         }
-        if (set()) return Once("set-text", 0, focusLeft = false)
+        if (set() || total == 0) return Once("set-text", 0, focusLeft = false)
         var deletes = 0
         while (deletes < total && inTime()) {
             if (!holdsFocus()) return Once("key-events", deletes, focusLeft = true)
@@ -99,6 +100,9 @@ object ClearLoop {
         }
         return Once("key-events", deletes, focusLeft = false)
     }
+
+    /** How many delete keys a clear may send, of [total]: none for a caller who asked to have the text set. */
+    fun deleteKeys(setFirst: Boolean, total: Int): Int = if (setFirst) 0 else total
 
     /** The text of the field that was cleared: null when the focus is in no field, or in [found], another one. */
     fun <N> readBack(cleared: N, found: N?, text: (N) -> String): String? =
@@ -160,7 +164,8 @@ object ClearLoop {
     /**
      * The whole clear: none for a field read empty before it, else [clear]
      * once and then [watchClear], whose bound starts when that clear
-     * returned. A clear that lost the focus ends it: nothing more is sent
+     * returned. Only the first clear is given [keys]; a second one would
+     * repeat what did not empty the field. A clear that lost the focus ends it: nothing more is sent
      * and the field is not looked at.
      */
     fun clearSequence(
@@ -168,16 +173,17 @@ object ClearLoop {
         boundMs: Long,
         pauseMs: Long,
         look: () -> String?,
-        clear: () -> Once,
+        keys: () -> Keys?,
+        clear: (Keys?) -> Once,
         nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         pause: (Long) -> Unit = { Thread.sleep(it) },
     ): Ended {
         var untouched = false
         if (!alreadyEmpty) {
-            val first = clear()
+            val first = clear(keys())
             untouched = first.untouched
             if (first.focusLeft) return Ended(null, first.counts, focusLeft = true)
         }
-        return watchClear(if (alreadyEmpty) 0 else 1, boundMs, pauseMs, look, clear, nowMs, pause, untouched)
+        return watchClear(if (alreadyEmpty) 0 else 1, boundMs, pauseMs, look, { clear(null) }, nowMs, pause, untouched)
     }
 }

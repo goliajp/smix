@@ -115,6 +115,9 @@ async fn android_clears_a_place_then_types_both_naming_the_place() {
         assert_eq!(sent[0].1["focusRect"], place, "{entry:?}: {}", sent[0].1);
         assert_eq!(sent[1].1["focusRect"], place, "{entry:?}: {}", sent[1].1);
         assert_eq!(sent[1].1["method"], method, "{entry:?}: {}", sent[1].1);
+        // a text set without the keyboard is cleared without its keys
+        let set_first = matches!(entry, Entry::Set).then_some(&Value::Bool(true));
+        assert_eq!(sent[0].1.get("setFirst"), set_first, "{entry:?}");
         walked += 1;
     }
     assert_eq!(walked, 2);

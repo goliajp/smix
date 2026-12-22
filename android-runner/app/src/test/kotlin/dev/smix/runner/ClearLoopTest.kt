@@ -26,7 +26,8 @@ class ClearLoopTest {
             RouteLimits.CLEAR_BOUND_MAX_MS,
             100,
             { text },
-            ::clear,
+            { null },
+            { clear() },
             { now },
             { now += it },
         )
@@ -73,7 +74,7 @@ class ClearLoopTest {
         assertEquals(ClearLoop.Step.Empty, ClearLoop.decide(0, 1, 2_400, RouteLimits.CLEAR_BOUND_MAX_MS))
         val gone = Field("abc", takesOn = 1, clearTakesMs = 2_500)
         gone.text = null
-        val ended = ClearLoop.clearSequence(false, RouteLimits.CLEAR_BOUND_MAX_MS, 100, { gone.text }, { gone.clears++; gone.now += 2_500; SET }, { gone.now }, { gone.now += it })
+        val ended = ClearLoop.clearSequence(false, RouteLimits.CLEAR_BOUND_MAX_MS, 100, { gone.text }, { null }, { gone.clears++; gone.now += 2_500; SET }, { gone.now }, { gone.now += it })
         assertNull(ended.last)
         assertEquals(1, ended.clears)
     }
@@ -127,6 +128,7 @@ class ClearLoopTest {
             val ended = ClearLoop.clearSequence(
                 false, RouteLimits.CLEAR_BOUND_MAX_MS, 100,
                 { looks++; "abc" },
+                { null },
                 { acts[clears++] },
                 { now },
                 { now += it },

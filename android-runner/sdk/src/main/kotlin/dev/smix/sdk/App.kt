@@ -88,7 +88,10 @@ class App internal constructor(
      *
      * The field is looked for until [timeout] is over; `Duration.ZERO` looks
      * once. The runner looks for the element it taps for what is left of
-     * [timeout] after the tree look. Pass [reads] when the field rewrites the typed text and set
+     * [timeout] after the tree look. Emptying the field, typing and reading it
+     * back are not under [timeout]; the runner has its own limits for them.
+     *
+     * Pass [reads] when the field rewrites the typed text and set
      * [secret] to keep its contents out of failures.
      *
      * Throws `DriveException`, with nothing typed, when what it matched

@@ -187,7 +187,10 @@ export class App {
    *
    * The field is looked for until `timeoutMs` is over; `0` looks once. The
    * runner looks for the element it taps for what is left of `timeoutMs` after
-   * the tree look. Pass `reads` when the field rewrites the typed text, and `secret` to keep its
+   * the tree look. Emptying the field, typing and reading it back are not under
+   * `timeoutMs`; the runner has its own limits for them.
+   *
+   * Pass `reads` when the field rewrites the typed text, and `secret` to keep its
    * contents out of failures.
    *
    * Throws an `Error` with `code` and `hint`, with nothing typed, when what it

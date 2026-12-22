@@ -103,7 +103,9 @@ impl App {
     ///
     /// A named field is looked for for `look_for`, zero being one look; one
     /// that was not found had nothing typed: no ledger record. `focused` is
-    /// not looked for, so the bound says nothing there.
+    /// not looked for, so the bound says nothing there. Emptying the field,
+    /// typing and reading it back are not under `look_for`; the runner has
+    /// its own limits for them.
     pub async fn fill(
         &self,
         selector: &Selector,

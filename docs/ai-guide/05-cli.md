@@ -10,7 +10,10 @@ An action that names an element looks for it first. Tree selectors and
 [MCP selector tools](11-mcp.md#target-lookup-with-timeoutms), a duration on
 the [SDK methods](09-sessions.md#rust-sdk), or `timeout:` on YAML steps
 that expose it, such as `scrollUntilVisible`. A bound of zero means one
-look. An explicit point is used directly. When a tap or text target is
+look. It covers the search and nothing after it: a fill that has found its
+field goes on to tap it, wait for the focus, empty it, type and read it back
+past the bound, each within the runner's own limits (emptying an Android field,
+`/clear-text`, can take up to 31 s). An explicit point is used directly. When a tap or text target is
 absent, the action fails without tapping or typing elsewhere. A scroll
 can swipe while looking for its target. For a snapshot
 of the current screen, `smix find`, `smix_find` and `runFlow.when` look
@@ -364,7 +367,9 @@ fails this check.
 An Android fill empties the field first, and `clearedBy` in the result says
 how: `select-delete` (select all and Delete, as keys), `set-text` (its text
 was set to nothing), `key-events` (delete keys, at most 64) or
-`already-empty`. A Compose field is always `set-text`; any other field is
+`already-empty`. A Compose field, and any field before Android 14 (API 34),
+where the runner cannot read past its cached window list to see that the keys
+go to the field's window, is `set-text`; any other field is
 `select-delete`, and `set-text` when the keys did not select or delete all
 its text. The key is left out on iOS and for a runner older than 27.0.
 
@@ -372,21 +377,25 @@ A keyboard that has just started can refuse the first keys typed after a
 View's text was set. The keys of `select-delete` do not cause that. What is
 left of it:
 
-- a field cleared by `set-text`. Without `--reads` smix types the missing
+- a field cleared by `set-text`, which before Android 14 is every field that
+  held text: there a keyboard that has just started can still refuse the
+  first keys. Without `--reads` smix types the missing
   keys again. With `--reads` the fill fails, and its message says that the
   field was cleared by setting its text: fill it again, or fill it without
   `--reads`
 - a text set on the field (`fill --set-text`, or text past plain ASCII)
   followed by a step that types. The typing step reports what it read, and
   does not say that the step before it set the text
-- an app that sets the field's text itself when the field goes empty.
+- an app that sets the empty text itself when the field goes empty.
   `clearedBy` is then `select-delete`, and the failure does not name the
-  keyboard
+  keyboard. When the app puts other text back, the runner clears once more
+  by a set: `clearedBy` is `set-text`, and a failure with `--reads` names it
 - a Compose field so old that its nodes do not list
   `androidx.compose.ui.semantics.id` is taken for a View and cleared by keys
 
 An app that acts on `Ctrl+A` or Delete itself hears them now. For an app
-that this upsets, `fill --set-text` clears and writes without either.
+that this upsets, `fill --set-text` clears and writes without any key; a
+field that refuses the set keeps its text, and the fill fails.
 
 For `fill`, `verified: false` means there was no judgeable reading. The
 field may supply no value, leave the screen or lose focus. If it is

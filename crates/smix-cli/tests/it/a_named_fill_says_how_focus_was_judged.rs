@@ -2,7 +2,7 @@ use super::{differs, fill, focused, matched, said, unread, value, warnings};
 use crate::a_scope_is_taken_in_turn::text;
 use crate::an_act_is_read_back::{android_runner, android_screen, delivered_to, json, ok};
 use crate::an_act_is_read_from_the_tree::{field, tap_lands_on_email};
-use crate::plain_runner::runner;
+use crate::plain_runner::{Asked, runner};
 use crate::side_by_side::side_by_side;
 use serde_json::Value;
 use std::process::Output;
@@ -13,7 +13,11 @@ const OLDER: &str = "the runner on this port is older than this smix: replace it
      (with `--platform android` for an Android device that is not registered)";
 
 fn named(platform: &str, selector: &str, body: Value) -> Output {
-    let (port, _) = if platform == "android" {
+    asked(platform, selector, body, &[]).0
+}
+
+fn asked(platform: &str, selector: &str, body: Value, flags: &[&str]) -> (Output, Asked) {
+    let (port, sent) = if platform == "android" {
         let screen = android_screen(value!([{
             "rawType": "android.widget.EditText", "role": "textField", "identifier": "email",
             "enabled": true, "selected": false, "hasFocus": true, "visible": true,
@@ -41,7 +45,8 @@ fn named(platform: &str, selector: &str, body: Value) -> Output {
             ok(),
         )
     };
-    fill(platform, selector, port, &["--text", "hello"], &[])
+    let flags = [&["--text", "hello"], flags].concat();
+    (fill(platform, selector, port, &flags, &[]), sent)
 }
 
 fn focus_word(out: &Output, result: &Value, word: Option<&str>) {
@@ -150,5 +155,27 @@ fn a_judged_or_unnamed_focus_adds_no_note() {
     let transcript = text(&out);
     for key in ["focusJudged", "focusNotJudged"] {
         assert_eq!(transcript.matches(key).count(), 0, "{transcript}");
+    }
+}
+
+#[test]
+fn a_named_fill_that_sets_its_text_asks_for_a_clear_without_keys() {
+    let mut body = matched(5);
+    body["focusJudged"] = "in".into();
+    for (flags, method, set_first) in [
+        (&["--set-text"][..], "setText", Some(&Value::Bool(true))),
+        (&[], "type", None),
+    ] {
+        body["method"] = method.into();
+        let (out, sent) = asked("android", "id:email", body.clone(), flags);
+        said(&out, 0);
+        let sent = sent.lock().expect("calls");
+        let clears: Vec<&Value> = sent
+            .iter()
+            .filter(|(path, _)| path == "/clear-text")
+            .map(|(_, body)| body)
+            .collect();
+        assert_eq!(clears.len(), 1, "{sent:?}");
+        assert_eq!(clears[0].get("setFirst"), set_first, "{flags:?}");
     }
 }

@@ -229,7 +229,9 @@ what it did before 4.3.
 
 Give `timeoutMs` at the root for the tap tools and the assertions, inside
 `target` for fill, long press and scroll, and inside `from` or `to` for
-drag. Drag shares one bound across both ends. If you set it on both ends,
+drag. It covers the search for the target only: once the field of a fill is
+found, emptying it, typing and reading it back have the runner's own limits.
+Drag shares one bound across both ends. If you set it on both ends,
 the values must match. Zero means one look. For scroll, that look succeeds
 if the element is wholly in view and fails as not found otherwise. It sends
 no swipe. An already absent element passes `smix_assert_not_visible` on

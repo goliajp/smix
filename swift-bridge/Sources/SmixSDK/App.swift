@@ -77,7 +77,10 @@ public actor App {
     ///
     /// The field is looked for until `timeout` is over; `.zero` looks once.
     /// The runner looks for the element it taps for what is left of
-    /// `timeout` after the tree look. Use `reads` when the field rewrites the typed text, and `secret` to
+    /// `timeout` after the tree look. Emptying the field, typing and reading
+    /// it back are not under `timeout`; the runner has its own limits for them.
+    ///
+    /// Use `reads` when the field rewrites the typed text, and `secret` to
     /// keep its contents out of failures.
     ///
     /// Throws `DriveError`, with nothing typed, when what it matched neither

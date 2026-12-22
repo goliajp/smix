@@ -124,8 +124,8 @@ impl HttpRunnerClient {
     /// The clear that precedes a fill needs the same target as the
     /// typing, or it empties whichever field happened to hold focus.
     /// See [`Self::input_text_in`], also for `field_note`. `set_first`
-    /// asks for a clear that sends no select-all and no Delete, for a text
-    /// that goes in without the keyboard too.
+    /// asks for a clear that sends no key, for a text that goes in without
+    /// the keyboard too; a field that refuses the set keeps its text.
     pub async fn clear_text_in(
         &self,
         rect: (f64, f64, f64, f64),

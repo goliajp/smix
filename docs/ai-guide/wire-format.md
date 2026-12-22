@@ -258,9 +258,10 @@ Body: `{ focusRect?: [nx, ny, nw, nh], tapped?: {…}, focusBoundMs?: int, field
 the host focuses it first. `tapped` and `focusBoundMs` are as for
 `/input-text` below. `secret: true` keeps the field's text out of the
 answer. `clearBoundMs` is how long the field is watched after the first
-clear; it is held to at most 2000. `setFirst: true` asks for a clear with
-no select-all and no Delete, for a caller whose text goes in without the
-keyboard too.
+clear; it is held to at most 2000. `setFirst: true` asks for a clear that
+sends no key, no select-all and no Delete, for a caller whose text goes in
+without the keyboard too. A field that then refuses the set keeps its text
+and is `field_not_empty`, with `method: "set-text"`.
 
 Responses, status 200:
 
@@ -320,15 +321,16 @@ went. `select-delete` is the first way tried: select all (`Ctrl+A`, as
 `/press-key-combo` sends it), and, only when the field's node then reads all
 its text selected, one Delete. Each key goes out only while the field holds
 the focus and its window the input focus. It is not tried when `setFirst` was
-sent, for a field whose node lists `androidx.compose.ui.semantics.id` in its
+sent, before Android 14 (API 34), where the runner cannot read past its cached
+window list, for a field whose node lists `androidx.compose.ui.semantics.id` in its
 extra data, which every Compose node does, or for one whose extra data could
 not be read.
 `deletes` does not count that Delete. `set-text` empties the field through the
 focused node's `ACTION_SET_TEXT` and is exact at any length: for a Compose
-field, a selection that did not come out whole, a window without the input
-focus, and the second clear.
-`key-events` is for a focused field that refuses `ACTION_SET_TEXT`: it
-sends at most 64 deletes, in batches of 16, each only while the field
+field, any field before Android 14, a selection that did not come out whole,
+a window without the input focus, and the second clear.
+`key-events` is for a focused field that refuses `ACTION_SET_TEXT`, never with
+`setFirst`: it sends at most 64 deletes, in batches of 16, each only while the field
 still holds the focus, so a longer field survives it partly filled, and
 a caller that cannot tell the two apart cannot know which answer it got.
 One run of delete keys stops after 2.5 s.
@@ -340,11 +342,11 @@ typed. No key is lost that way after `select-delete`. By what happened:
 | what happened | answer | what the keys typed next risk |
 |---|---|---|
 | the keys emptied the field | `select-delete`, `clears: 1` | nothing |
-| all the text was not selected, or the window had no input focus | `set-text`, `clears: 1` | the first ones, on a keyboard that has just started |
-| Delete changed nothing, or left text | `set-text`, `clears: 2` | the same |
-| the keys left text and the bound ended | `field_not_empty`, `select-delete` | nothing is typed |
+| Android 13, or all the text was not selected, or the window had no input focus | `set-text`, `clears: 1` | the first ones, on a keyboard that has just started |
+| Delete changed nothing, or left text, or the app put text back | `set-text`, `clears: 2` | the same |
+| the keys left text, or the app put text back, and the bound ended | `field_not_empty`, `select-delete` | nothing is typed |
 | the keys left text and the focus was gone before the second clear | `focus_left`, `select-delete` | nothing is typed |
-| the keys emptied the field and the app then set its text itself | `select-delete`, or `field_not_empty` when that text is not empty | the first ones: the app's own set starts the input again, and no answer tells |
+| the keys emptied the field and the app then set the empty text itself | `select-delete`, `clears: 1` | the first ones: the app's own set starts the input again, and no answer tells |
 
 `tapped: { identifier?, label?, text?, point?, shared? }` names what the host tapped to
 focus the field, by the words its tree gave the element: `identifier` in

@@ -95,13 +95,21 @@ fn assert_the_place_was_the_target(platform: Platform, asked: &Asked, want: &[&s
 }
 
 async fn run(app: &App) -> Result<smix_adapter_maestro::RunReport, RunError> {
+    run_by(app, "type").await
+}
+
+async fn run_by(app: &App, method: &str) -> Result<smix_adapter_maestro::RunReport, RunError> {
     // YAML keeps a point out of `inputText`; a flow built in code can hold one
-    let mut flow = parse_flow_yaml("appId: com.t\n---\n- inputText: { id: f, text: abc }\n")
-        .expect("the flow parses");
-    let [Step::InputTextInto(args)] = &mut flow.steps[..] else {
-        panic!("{:?}", flow.steps);
-    };
-    args.selector = Selector::Point { nx: 0.25, ny: 0.5 };
+    let mut flow = parse_flow_yaml(&format!(
+        "appId: com.t\n---\n- inputText: {{ id: f, text: abc, method: {method} }}\n"
+    ))
+    .expect("the flow parses");
+    let point = Selector::Point { nx: 0.25, ny: 0.5 };
+    match &mut flow.steps[..] {
+        [Step::InputTextInto(args)] => args.selector = point,
+        [Step::SetText(args)] => args.selector = Some(point),
+        other => panic!("{other:?}"),
+    }
     let base = tempfile::tempdir().expect("a base directory");
     Adapter::new(app, base.path().to_path_buf())
         .run(&flow)
@@ -152,4 +160,21 @@ async fn a_point_read_without_a_judgement_is_unread() {
         walked += 1;
     }
     assert_eq!(walked, 2);
+}
+
+#[tokio::test]
+async fn a_step_that_sets_its_text_asks_for_a_clear_without_keys() {
+    let matched = |method| {
+        json!({"ok": true, "method": method, "readOutcome": "matched",
+        "beforeLength": 0, "heldLength": 3, "typedLength": 3, "focusJudged": "inBox"})
+    };
+    for (method, set_first) in [("setText", Some(&Value::Bool(true))), ("type", None)] {
+        let (app, asked) = app(Platform::Android, emptied(), matched(method));
+        run_by(&app, method).await.expect("typed");
+        assert_the_place_was_the_target(Platform::Android, &asked, &["/clear-text", "/input-text"]);
+        let log = asked.lock().expect("log");
+        let body = |route: &str| &log.iter().find(|(p, _)| p == route).expect("sent").1;
+        assert_eq!(body("/input-text")["method"], method);
+        assert_eq!(body("/clear-text").get("setFirst"), set_first, "{method}");
+    }
 }
