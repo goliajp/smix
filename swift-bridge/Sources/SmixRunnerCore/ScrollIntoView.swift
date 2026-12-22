@@ -13,7 +13,8 @@ public enum ScrollIntoView {
   public static let settleMs: Int = 2000
 
   /// Swipe until `reached` or until the rounds or the time are used up;
-  /// whether it was reached. `towards` is the swipe a view needs, nil when the
+  /// whether it was reached. The rounds and the time are counted over every
+  /// run on one record: a tap that tries again swipes no more than one would. `towards` is the swipe a view needs, nil when the
   /// element is not outside it. The limit is read before each swipe and not
   /// each round, since one round can be several swipes.
   public static func run<View>(
@@ -44,6 +45,8 @@ public final class TapByIdRecord {
   private let now: () -> Date
   private var looked: Span
   private var scroll: Span?
+  /// the swiping of the runs before this one
+  private var scrolledMs = 0
   private var settle: Span?
   private(set) var rounds = 0
   private var swipes = 0
@@ -68,19 +71,24 @@ public final class TapByIdRecord {
   /// Whether the settle has had `ScrollIntoView.settleMs`.
   public var settleSpent: Bool { (settle?.ms(now()) ?? 0) >= ScrollIntoView.settleMs }
 
-  func scrollBegan() { scroll = Span(began: now()) }
+  func scrollBegan() {
+    let at = now()
+    scrolledMs += scroll?.ms(at) ?? 0
+    scroll = Span(began: at)
+  }
   func scrollEnded() { scroll?.ended = now() }
   func swipe(opensRound: Bool) {
     swipes += 1
     if opensRound { rounds += 1 }
   }
-  var scrollMs: Int { scroll?.ms(now()) ?? 0 }
+  var scrollMs: Int { scrolledMs + (scroll?.ms(now()) ?? 0) }
 
-  public func answer(ok: Bool) -> TapByIdRoute.Answer {
+  /// `seen` is what the last look saw when nothing was touched.
+  public func answer(ok: Bool, seen: TapByIdRoute.Seen? = nil) -> TapByIdRoute.Answer {
     let at = now()
     return TapByIdRoute.Answer(
       ok: ok, lookedMs: looked.ms(at),
-      scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: $0.ms(at)) },
-      settleMs: settle?.ms(at))
+      scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: scrolledMs + $0.ms(at)) },
+      settleMs: settle?.ms(at), seen: seen)
   }
 }

@@ -14,10 +14,13 @@ import Foundation
 //             lookBoundMs: how long new looks go on being made; 0 is one
 //             look, absent waits 2 s for a button and 3 s for anything else
 //   response: 200 {"ok": true, …}         — element tapped
-//             200 {"ok": false, …}        — element not found
+//             200 {"ok": false, …}        — nothing tapped
 //             with what is known of: "lookedMs", and when it had to be
 //             brought onto the screen "scroll": {"rounds", "swipes", "ms"}
-//             and "settleMs"
+//             and "settleMs"; on ok:false "seen" is "nothing" when the last
+//             look was read and found nothing, "not-hittable" when it found
+//             the element and no touch reached it, and absent when XCUITest
+//             raised out of the last look
 //             400 {"ok": false, "error": "bad_request", "reason": "..."}
 public enum TapByIdRoute {
   public struct TapByIdRequest: Equatable, Sendable {
@@ -27,6 +30,12 @@ public enum TapByIdRoute {
       self.id = id
       self.lookBoundMs = lookBoundMs
     }
+  }
+
+  /// What the last look saw of an element it did not tap.
+  public enum Seen: String, Equatable, Sendable {
+    case nothing
+    case notHittable = "not-hittable"
   }
 
   public struct Answer: Equatable, Sendable {
@@ -42,8 +51,12 @@ public enum TapByIdRoute {
     public let lookedMs: Int?
     public let scroll: Scroll?
     public let settleMs: Int?
-    public init(ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil) {
+    public let seen: Seen?
+    public init(
+      ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil, seen: Seen? = nil
+    ) {
       (self.ok, self.lookedMs, self.scroll, self.settleMs) = (ok, lookedMs, scroll, settleMs)
+      self.seen = seen
     }
   }
 
@@ -86,6 +99,7 @@ public enum TapByIdRoute {
       fields += #","scroll":{"rounds":\#(s.rounds),"swipes":\#(s.swipes),"ms":\#(s.ms)}"#
     }
     if let ms = a.settleMs { fields += #","settleMs":\#(ms)"# }
+    if let seen = a.seen { fields += #","seen":"\#(seen.rawValue)""# }
     return envelope(.ok, Data("{\(fields)}".utf8))
   }
 

@@ -196,13 +196,16 @@ impl BindingDriver {
 
     /// Tap an accessibility identifier, the runner looking for it for
     /// `look_for`. Its last look begins at or after that and runs whole, so
-    /// zero is one look.
-    pub async fn tap_by_id(
-        &self,
-        id: &str,
-        look_for: Duration,
-    ) -> Result<bool, RunnerTransportError> {
-        Ok(self.runner.tap_by_id_within(id, look_for).await?.ok)
+    /// zero is one look. Whether it was tapped; a `NotVisible` failure when
+    /// the runner's last look saw the element and no touch reached it.
+    pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<bool, BindingFailure> {
+        let answer = self
+            .told(self.runner.tap_by_id_within(id, look_for).await)
+            .await?;
+        match crate::by_id_refused::not_hittable(id, &answer) {
+            Some(failure) => Err(failure.into()),
+            None => Ok(answer.ok),
+        }
     }
 
     /// The screen a refusal shows. It can expose a stored secret in an

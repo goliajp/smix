@@ -56,6 +56,26 @@ pub struct TapByIdAnswer {
     /// How long the screen took to settle after those swipes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settle_ms: Option<u64>,
+    /// What the last look saw of an element it did not tap. Absent when
+    /// XCUITest raised out of that look, and from runners older than 27 and
+    /// the Android runner, which says nothing here about what it saw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<TapByIdSeen>,
+}
+
+/// What the last look of a `POST /tap-by-id` that touched nothing saw.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum TapByIdSeen {
+    /// The look was read and found no element of the id.
+    Nothing,
+    /// The look found the element and no touch reached it: covered, still
+    /// moving in, or still off the screen after the swipes.
+    NotHittable,
+    /// A word this side does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// One named element containing the tapped point.

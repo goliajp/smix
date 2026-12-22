@@ -53,12 +53,16 @@ impl IosDriver {
     /// this path because the default host-HID-at-coord injects an
     /// IOKit-level touch that doesn't fire the modal's SwiftUI binding
     /// closure. The runner looks for the element for `look_for`, zero
-    /// being one look. Returns `ElementNotFound` when the runner reports
-    /// `ok=false`.
+    /// being one look. Returns `NotVisible` when the runner's last look saw
+    /// the element and no touch reached it, and `ElementNotFound` for any
+    /// other `ok=false`.
     pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
         let answer = self
             .told(self.runner.tap_by_id_within(id, look_for).await)
             .await?;
+        if let Some(failure) = crate::by_id_refused::not_hittable(id, &answer) {
+            return Err(failure);
+        }
         if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),

@@ -189,7 +189,8 @@ impl SmixSession {
     }
 
     /// Tap the element with this accessibility id. Returns whether the
-    /// runner found one to tap.
+    /// runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+    /// last look saw it and no touch reached it.
     ///
     /// The runner looks for it for `look_bound_ms`: its last look begins at
     /// or after that and runs whole, so zero is one look.
@@ -204,8 +205,7 @@ impl SmixSession {
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<bool, DriveError> {
         let look_for = Duration::from_millis(look_bound_ms);
-        self.told(cancel, self.session.driver().tap_by_id(&id, look_for))
-            .await
+        until_cancelled(cancel, self.session.driver().tap_by_id(&id, look_for)).await
     }
 
     /// Tap at a normalized coordinate, both in `0.0..=1.0`. The escape

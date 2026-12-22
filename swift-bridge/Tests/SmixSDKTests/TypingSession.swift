@@ -24,8 +24,14 @@ final class TypingSession: SmixSession, @unchecked Sendable {
     private let tapped: Bool
     private let reading: Result<TypedRead, DriveError>
 
-    init(tapped: Bool = true, reading: Result<TypedRead, DriveError> = .success(TypingSession.matched)) {
+    private let tapThrows: DriveError?
+
+    init(
+        tapped: Bool = true, tapThrows: DriveError? = nil,
+        reading: Result<TypedRead, DriveError> = .success(TypingSession.matched)
+    ) {
         self.tapped = tapped
+        self.tapThrows = tapThrows
         self.reading = reading
         super.init(noHandle: NoHandle())
     }
@@ -35,6 +41,7 @@ final class TypingSession: SmixSession, @unchecked Sendable {
     override func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?) async throws -> Bool {
         taps.append(id)
         bounds.append(lookBoundMs)
+        if let tapThrows { throw tapThrows }
         return tapped
     }
 

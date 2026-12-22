@@ -9,17 +9,24 @@ import SmixRunnerCore
 /// first match is the one the card covers. So every match is looked at, and
 /// the first a touch reaches is taken; failing that, the first.
 ///
-/// With a bound the looks go on for that long; without one a button is waited
-/// for and then anything of the name (`TargetLook.unboundedButtonMs`, `unboundedAnyMs`). Each look runs in a guard of its own, so
-/// an element that vanishes under one look costs that look and not the rest.
+/// With a bound the looks go on for that long, and `reach` is tried on what
+/// each look takes: an element no touch reaches yet is looked for again, as
+/// one not there yet is. Without a bound a button is waited for and then
+/// anything of the name (`TargetLook.unboundedButtonMs`, `unboundedAnyMs`),
+/// and `reach` is tried once. Each look and each try runs in a guard of its
+/// own, so an element that vanishes under one costs that one and not the rest.
 func smixReachableById(
-  _ app: XCUIApplication, _ identifier: String, lookBoundMs: Int?
-) -> XCUIElement? {
+  _ app: XCUIApplication, _ identifier: String, lookBoundMs: Int?,
+  reach: @escaping (XCUIElement) -> XCUIElement?
+) -> TargetLook.Ending<XCUIElement> {
   let byId = smixPredicate(for: .id(identifier))
   let buttons = app.buttons.matching(byId)
   let any = app.descendants(matching: .any).matching(byId)
+  let guardedReach = { (found: XCUIElement) -> TargetLook.Reach<XCUIElement> in
+    smixGuarded("tap-by-id-reach") { reach(found).map { .reached($0) } ?? .notYet } ?? .raised
+  }
   guard let lookBoundMs else {
-    return smixGuarded("tap-by-id-look") {
+    let found: XCUIElement? = smixGuarded("tap-by-id-look") { () -> XCUIElement? in
       if buttons.firstMatch.exists || buttons.firstMatch.waitForExistence(timeout: Double(TargetLook.unboundedButtonMs) / 1000) {
         return smixPick(buttons) ?? buttons.firstMatch
       }
@@ -28,6 +35,14 @@ func smixReachableById(
       else { return nil }
       return smixPick(any) ?? any.firstMatch
     } ?? nil
+    // without a bound the host is older than `seen`, so not found and raised
+    // are not told apart
+    guard let found else { return .raised }
+    switch guardedReach(found) {
+    case .reached(let element): return .reached(element)
+    case .notYet: return .sawUnreachable
+    case .raised: return .raised
+    }
   }
   return TargetLook.run(
     "/tap-by-id \(identifier.debugDescription)", boundMs: lookBoundMs,
@@ -36,7 +51,8 @@ func smixReachableById(
         if let button = smixSeen(buttons) { return .preferred(button) }
         return smixSeen(any).map { .other($0) } ?? .nothing
       } ?? .raised
-    })
+    },
+    reach: guardedReach)
 }
 
 /// The match one look takes: `exists` first, the cheap question.

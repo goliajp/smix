@@ -116,7 +116,8 @@ impl SmixNodeDriver {
     /// UniFFI surface). The runner looks for it for `lookBoundMs`: its last
     /// look begins at or after that and runs whole, so zero is one look.
     /// A bound that is not a whole number of milliseconds from zero up is
-    /// refused before any request.
+    /// refused before any request. Rejects with code `NOT_VISIBLE` when the
+    /// runner's last look saw the element and no touch reached it.
     #[napi(ts_return_type = "Promise<boolean>")]
     pub fn tap_by_id<'env>(
         &self,
@@ -129,7 +130,10 @@ impl SmixNodeDriver {
             env,
             async move {
                 let look_for = look_bound(look_bound_ms)?;
-                told(&client, client.tap_by_id(&id, look_for).await).await
+                client
+                    .tap_by_id(&id, look_for)
+                    .await
+                    .map_err(Rejection::from)
             },
             Ok,
         )

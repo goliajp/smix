@@ -145,6 +145,38 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
         XCTAssertEqual(session.taps, ["submit_button"])
     }
 
+    func testATapOnAnElementSeenAndNotHittableIsNotVisible() async throws {
+        let sentence = #"tap_by_id: saw id="submit_button", not hittable after 5012 ms"#
+        let seen = DriveError.Transport(detail: sentence, code: "NOT_VISIBLE", whose: "app", hint: "wait")
+        for act in [
+            { (app: App) in try await app.tap(.label("Submit"), timeout: .zero) },
+            { (app: App) in _ = try await app.fill(.label("Email"), "hello", timeout: .zero) },
+        ] {
+            let session = TypingSession(tapThrows: seen)
+            do {
+                try await act(app(session))
+                XCTFail("not refused")
+            } catch let failure as ExpectationFailure {
+                XCTAssertEqual(failure.code, .notVisible)
+                XCTAssertEqual(failure.message, sentence)
+                XCTAssertEqual(failure.suggestions, ["wait"])
+                XCTAssertNotNil(failure.selector)
+            }
+            XCTAssertEqual(session.fills, [])
+        }
+    }
+
+    func testATapThatFailsAnotherWayThrowsWhatTheSessionThrows() async throws {
+        let session = TypingSession(
+            tapThrows: .Transport(detail: "gone", code: "DRIVER_ERROR", whose: "smix", hint: nil))
+        do {
+            try await app(session).tap(.label("Submit"), timeout: .zero)
+            XCTFail("not refused")
+        } catch DriveError.Transport(_, let code, _, _) {
+            XCTAssertEqual(code, "DRIVER_ERROR")
+        }
+    }
+
     func testInputTextNamesNoElementAndReturnsTheReading() async throws {
         let session = TypingSession()
         let app = app(session)

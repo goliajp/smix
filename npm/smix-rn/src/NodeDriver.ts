@@ -70,7 +70,8 @@ function nextReading(results: (TypedRead | Error)[]): TypedRead {
 
 /**
  * Mock driver for vitest. Pre-set the tree / popups JSON it returns; records
- * every call; `tapById` reports a hit by default. `openSession` hands back a
+ * every call; `tapById` reports a hit by default, and throws `tapByIdResult`
+ * when it is an `Error`. `openSession` hands back a
  * fresh (or supplied) MockNodeSession so lifecycle calls are inspectable.
  */
 export class MockNodeDriver implements NodeDriver {
@@ -78,7 +79,7 @@ export class MockNodeDriver implements NodeDriver {
   treeJson =
     '{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":0,"h":0}}'
   popupsJson = '[]'
-  tapByIdResult = true
+  tapByIdResult: boolean | Error = true
   readonly fillResults: (TypedRead | Error)[] = []
   readonly inputTextResults: (TypedRead | Error)[] = []
   readonly session: MockNodeSession
@@ -89,6 +90,7 @@ export class MockNodeDriver implements NodeDriver {
 
   async tapById(id: string, lookBoundMs: number): Promise<boolean> {
     this.calls.push({ verb: 'tapById', args: [id, lookBoundMs] })
+    if (this.tapByIdResult instanceof Error) throw this.tapByIdResult
     return this.tapByIdResult
   }
 

@@ -90,6 +90,34 @@ describe('App act verbs (C3)', () => {
     })
   })
 
+  it('tap and fill reject NOT_VISIBLE when the runner saw the element and could not touch it', async () => {
+    const message = 'tap_by_id: saw id="btn-ok", not hittable after 5012 ms'
+    for (const act of [
+      (app: App) => app.tap(Selector.id('btn-ok')),
+      (app: App) => app.fill(Selector.id('btn-ok'), 'x'),
+    ]) {
+      const { app, driver, resolver } = makeApp()
+      resolver.registerHit(encodeSelectorJson(Selector.id('btn-ok')), 'btn-ok')
+      driver.tapByIdResult = Object.assign(new Error(message), { code: 'NOT_VISIBLE', hint: 'wait' })
+      await expect(act(app)).rejects.toMatchObject({
+        name: 'ExpectationFailure',
+        code: 'NOT_VISIBLE',
+        message,
+        selectorJson: '{"id":"btn-ok"}',
+        suggestions: ['wait'],
+      })
+      expect(driver.calls.filter((c) => c.verb === 'fill')).toEqual([])
+    }
+  })
+
+  it('a tap that fails another way rejects with what the driver threw', async () => {
+    const { app, driver, resolver } = makeApp()
+    resolver.registerHit(encodeSelectorJson(Selector.id('btn-ok')), 'btn-ok')
+    const thrown = Object.assign(new Error('gone'), { code: 'DRIVER_ERROR' })
+    driver.tapByIdResult = thrown
+    await expect(app.tap(Selector.id('btn-ok'))).rejects.toBe(thrown)
+  })
+
   it('pressKey maps enter to return and passes others through', async () => {
     const { app, driver } = makeApp()
     await app.pressKey('enter')

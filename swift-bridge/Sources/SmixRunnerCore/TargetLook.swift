@@ -60,6 +60,27 @@ public enum TargetLook {
   /// What `/tap` waits when no bound was sent.
   public static let unboundedTapMs: Int = 3000
 
+  /// What a touch came to on an element a look took.
+  public enum Reach<Reached> {
+    case reached(Reached)
+    /// no touch reaches it yet: covered, still moving in, or still off the
+    /// screen after the swipes
+    case notYet
+    /// XCUITest raised out of the try: it says nothing about the element
+    case raised
+  }
+
+  /// How the looking ended.
+  public enum Ending<Reached> {
+    case reached(Reached)
+    /// the last look was read and found nothing
+    case sawNothing
+    /// the last look found the element and no touch reached it
+    case sawUnreachable
+    /// XCUITest raised out of the last look, or out of the try on what it took
+    case raised
+  }
+
   /// Look until something is taken or the bound ends it. `name` goes into the
   /// line logged for each look: when it began, what it took and
   /// what it saw. Between two looks the loop pauses and asks `exists` again,
@@ -71,6 +92,21 @@ public enum TargetLook {
     log: (String) -> Void = logToStandardError,
     look: () -> Saw<Element>
   ) -> Element? {
+    let ending: Ending<Element> = run(
+      name, boundMs: boundMs, clock: clock, log: log, look: look, reach: { .reached($0) })
+    guard case .reached(let element) = ending else { return nil }
+    return element
+  }
+
+  /// `run`, with `reach` tried on each element a look takes: an element no
+  /// touch reaches yet is a "not yet" like a look that found nothing, so it is
+  /// looked for again until the bound ends it, and the try that raised is
+  /// treated as a look that raised.
+  public static func run<Element, Reached>(
+    _ name: String, boundMs: Int, clock: Clock = .steady(),
+    log: (String) -> Void = logToStandardError,
+    look: () -> Saw<Element>, reach: (Element) -> Reach<Reached>
+  ) -> Ending<Reached> {
     let budget = PollBudget(limit: Double(boundMs) / 1000, start: clock.now())
     var onlyOthersSince: Date?
     var count = 0
@@ -84,18 +120,32 @@ public enum TargetLook {
         "look \(name) boundMs=\(boundMs) n=\(count) at=\(epochMs(began))"
           + " sinceMs=\(ms(budget.start, began)) tookMs=\(ms(began, ended)) saw=\(saw.word)")
       let last = budget.spent(by: began)
+      var taken: Element?
       switch saw {
-      case .preferred(let element): return element
+      case .preferred(let element): taken = element
       case .other(let element):
         let since = onlyOthersSince ?? ended
-        if last || began.timeIntervalSince(since) >= preferredFor { return element }
+        if last || began.timeIntervalSince(since) >= preferredFor { taken = element }
         onlyOthersSince = since
       case .raised:
-        if last && raisedAtTheLast { return nil }
+        if last && raisedAtTheLast { return .raised }
         raisedAtTheLast = last
       case .nothing:
-        if last { return nil }
+        if last { return .sawNothing }
         onlyOthersSince = nil
+      }
+      if let taken {
+        let reach = reach(taken)
+        switch reach {
+        case .reached(let reached): return .reached(reached)
+        case .notYet:
+          log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=notYet")
+          if last { return .sawUnreachable }
+        case .raised:
+          log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=raised")
+          if last && raisedAtTheLast { return .raised }
+          raisedAtTheLast = last
+        }
       }
       clock.pause(pauseBetween)
     }

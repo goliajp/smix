@@ -2,7 +2,7 @@
 //! with optional fields, so a key spelled another way would be lost and not
 //! refused.
 
-use super::{BroughtIntoView, TapByIdAnswer};
+use super::{BroughtIntoView, TapByIdAnswer, TapByIdSeen};
 use std::collections::BTreeSet;
 
 const SWIFT: &str =
@@ -21,6 +21,7 @@ fn keys() -> BTreeSet<String> {
             ms: 9_000,
         }),
         settle_ms: Some(310),
+        seen: Some(TapByIdSeen::NotHittable),
     };
     let json = serde_json::to_value(whole).expect("serializes");
     let scroll = json["scroll"].as_object().expect("the swipes").clone();
@@ -57,6 +58,42 @@ fn the_kotlin_route_writes_the_keys_it_has_an_answer_for() {
         assert!(
             body.contains(&format!(".put(\"{key}\", ")),
             "tapByIdBody never writes `{key}`"
+        );
+    }
+}
+
+#[test]
+fn what_the_last_look_saw_is_read_by_its_word() {
+    let read = |body: &str| {
+        serde_json::from_str::<TapByIdAnswer>(body)
+            .expect("an answer")
+            .seen
+    };
+    assert_eq!(
+        read(r#"{"ok":false,"seen":"not-hittable"}"#),
+        Some(TapByIdSeen::NotHittable)
+    );
+    assert_eq!(
+        read(r#"{"ok":false,"seen":"nothing"}"#),
+        Some(TapByIdSeen::Nothing)
+    );
+    assert_eq!(read(r#"{"ok":false}"#), None);
+    assert_eq!(
+        read(r#"{"ok":false,"seen":"raised"}"#),
+        Some(TapByIdSeen::Unknown)
+    );
+}
+
+#[test]
+fn the_swift_route_writes_the_words_the_answer_reads() {
+    let seen = between(SWIFT, "public enum Seen", "}");
+    for word in ["nothing", "not-hittable"] {
+        let back: TapByIdSeen =
+            serde_json::from_value(serde_json::json!(word)).expect("a word it reads");
+        assert_ne!(back, TapByIdSeen::Unknown, "{word}");
+        assert!(
+            seen.contains(&format!("\"{word}\"")) || seen.contains(&format!("case {word}\n")),
+            "the Swift route has no `{word}`: {seen}"
         );
     }
 }

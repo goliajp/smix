@@ -162,14 +162,23 @@ func smixTapById(
   // observed ground truth: big29 visible after swipe-scroll
   // + Button[0.50,0.50] synthesize logged, but @State lastTapped
   // stays nil).
+  // a target found and not yet hittable (covered, still sliding in) is
+  // looked for again within the bound; nothing that is not hittable is touched
   let record = TapByIdRecord()
-  let found = smixReachableById(app, identifier, lookBoundMs: lookBoundMs)
+  let ending = smixReachableById(
+    app, identifier, lookBoundMs: lookBoundMs,
+    reach: { smixBroughtIntoView(app, $0, identifier, record) })
   record.lookEnded()
-  guard let found else { return record.answer(ok: false) }
+  let onScreen: XCUIElement
+  switch ending {
+  case .reached(let element): onScreen = element
+  case .sawNothing: return record.answer(ok: false, seen: .nothing)
+  case .sawUnreachable: return record.answer(ok: false, seen: .notHittable)
+  case .raised: return record.answer(ok: false)
+  }
   var at = CGPoint.zero
   var byIdLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
   let setupOk: Bool? = smixGuarded("tap-by-id-setup") {
-    guard let onScreen = smixBroughtIntoView(app, found, identifier, record) else { return false }
     // Snapshot the element for a fresh ground-truth frame — `.frame`
     // on a live XCUIElement caches the pre-scroll bounds even after
     // a predicate re-query, and `.coordinate(...).screenPoint` is

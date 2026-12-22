@@ -44,6 +44,8 @@ public actor App {
     /// `timeout` after the tree look.
     ///
     /// Throws when the element has no identifier or the runner did not tap it.
+    /// Throws [`ExpectationFailure`] with `code: .notVisible` when the
+    /// runner's last look saw the element and no touch reached it.
     /// Throws [`ExpectationFailure`] with `code: .elementNotFound` when the
     /// last look still has zero matches — populates `visibleElements`
     /// with the first 20 nodes from the current tree for AI agent
@@ -57,7 +59,7 @@ public actor App {
                 selector,
                 "tap: the element that matched has no identifier, and this binding taps by identifier")
         }
-        guard try await session.tapById(id: id, lookBoundMs: left, cancel: nil) else {
+        guard try await tapById(id, left, of: selector) else {
             throw notActedOn(selector, "tap: \(try encodeSelector(selector)) \(notTapped)")
         }
     }
@@ -107,7 +109,7 @@ public actor App {
                 "fill: the element that matched has no identifier, and this binding names a field "
                     + "by its identifier. To type where the keyboard focus is, use inputText")
         }
-        guard try await session.tapById(id: id, lookBoundMs: left, cancel: nil) else {
+        guard try await tapById(id, left, of: selector) else {
             let named = secret ? "the element" : try encodeSelector(selector)
             throw notActedOn(selector, "fill: \(named) \(notTapped); nothing was typed")
         }
@@ -130,6 +132,17 @@ public actor App {
 
     private func notActedOn(_ selector: Selector, _ message: String) -> ExpectationFailure {
         ExpectationFailure(code: .elementNotFound, message: message, selector: selector)
+    }
+
+    /// The session's tap, an element it saw and could not touch thrown as
+    /// the failure of `selector`.
+    private func tapById(_ id: String, _ left: UInt64, of selector: Selector) async throws -> Bool {
+        do {
+            return try await session.tapById(id: id, lookBoundMs: left, cancel: nil)
+        } catch DriveError.Transport(let detail, let code, _, let hint) where code == FailureCode.notVisible.rawValue {
+            throw ExpectationFailure(
+                code: .notVisible, message: detail, selector: selector, suggestions: hint.map { [$0] } ?? [])
+        }
     }
 
     private var notTapped: String { "was found in the tree and the runner could not tap it" }

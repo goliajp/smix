@@ -252,3 +252,28 @@ test('a television refuses a swipe and names a key press that goes through', asy
     await new Promise((r) => server.close(r))
   }
 })
+
+test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE', async () => {
+  const answers = [
+    { ok: false, lookedMs: 5012, seen: 'not-hittable' },
+    { ok: false, lookedMs: 5012, seen: 'nothing' },
+    { ok: false, lookedMs: 12 },
+  ]
+  const server = routing({ '/tap-by-id': () => answers.shift() })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const { port } = server.address()
+  try {
+    const { SmixNodeDriver } = await import('../index.js')
+    const d = new SmixNodeDriver(port)
+    await assert.rejects(d.tapById('arrive-press', 5000), (e) => {
+      assert.strictEqual(e.code, 'NOT_VISIBLE')
+      assert.match(e.message, /saw id="arrive-press", not hittable after 5012 ms/)
+      return true
+    })
+    // nothing seen, and a runner that does not say, answer false as before
+    assert.strictEqual(await d.tapById('arrive-press', 5000), false)
+    assert.strictEqual(await d.tapById('arrive-press', 5000), false)
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+})

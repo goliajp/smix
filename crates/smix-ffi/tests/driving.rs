@@ -174,6 +174,39 @@ async fn tap_by_id_hits_the_runner() {
     assert!(hit, "the runner said it hit");
 }
 
+/// A runner whose last look saw the element and could not touch it fails the
+/// tap with `NOT_VISIBLE`; nothing seen, or no word, answers false as before.
+#[tokio::test]
+async fn tap_by_id_reads_what_the_last_look_saw() {
+    for (body, not_visible) in [
+        (
+            r#"{"ok":false,"lookedMs":5012,"seen":"not-hittable"}"#,
+            true,
+        ),
+        (r#"{"ok":false,"lookedMs":5012,"seen":"nothing"}"#, false),
+        (r#"{"ok":false,"lookedMs":12}"#, false),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/tap-by-id"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(body))
+            .mount(&server)
+            .await;
+        let session = open_session(&server).await;
+        let tapped = session
+            .tap_by_id("arrive-press".to_string(), 5000, None)
+            .await;
+        match (tapped, not_visible) {
+            (Err(DriveError::Transport { code, detail, .. }), true) => {
+                assert_eq!(code.as_deref(), Some("NOT_VISIBLE"), "{body}");
+                assert!(detail.contains("not hittable after 5012 ms"), "{detail}");
+            }
+            (Ok(false), false) => {}
+            (other, _) => panic!("{body}: {other:?}"),
+        }
+    }
+}
+
 /// The acting methods that carry no structured payload beyond what the
 /// method name implies, each proven to reach its route with the session.
 #[tokio::test]

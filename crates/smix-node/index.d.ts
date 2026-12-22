@@ -49,7 +49,8 @@ export declare class SmixNodeDriver {
    * UniFFI surface). The runner looks for it for `lookBoundMs`: its last
    * look begins at or after that and runs whole, so zero is one look.
    * A bound that is not a whole number of milliseconds from zero up is
-   * refused before any request.
+   * refused before any request. Rejects with code `NOT_VISIBLE` when the
+   * runner's last look saw the element and no touch reached it.
    */
   tapById(id: string, lookBoundMs: number): Promise<boolean>
   /**

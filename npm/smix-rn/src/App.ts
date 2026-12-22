@@ -37,6 +37,27 @@ function notActedOn(selector: Selector, message: string): ExpectationFailure {
 
 const NOT_TAPPED = 'was found in the tree and the runner could not tap it'
 
+/** `driver.tapById`, an element the runner saw and could not touch thrown as the failure of `selector`. */
+async function tappedById(
+  driver: NodeDriver,
+  selector: Selector,
+  id: string,
+  leftMs: number,
+): Promise<boolean> {
+  try {
+    return await driver.tapById(id, leftMs)
+  } catch (e) {
+    if (!(e instanceof Error) || (e as { code?: unknown }).code !== 'NOT_VISIBLE') throw e
+    const hint = (e as { hint?: unknown }).hint
+    throw new ExpectationFailure({
+      code: 'NOT_VISIBLE',
+      message: e.message,
+      selectorJson: encodeSelectorJson(selector),
+      suggestions: typeof hint === 'string' ? [hint] : [],
+    })
+  }
+}
+
 const NO_FILL_RESOLVER =
   'fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp or to new App: the one loadNodeResolver() returns, or your own'
 
@@ -125,7 +146,8 @@ export class App {
    * Tap the first match, looking for it until `timeoutMs` is over; `0` looks once.
    * The runner looks for the element it names for what is left of `timeoutMs`
    * after the tree look.
-   * Throws when the element has no identifier or the runner did not tap it.
+   * Throws when the element has no identifier or the runner did not tap it:
+   * `NOT_VISIBLE` when the runner's last look saw it and no touch reached it.
    */
   async tap(selector: Selector, opts: { timeoutMs?: number } = {}): Promise<void> {
     const { id, leftMs } = await this.lookForFirst(
@@ -139,7 +161,7 @@ export class App {
         'tap: the element that matched has no identifier, and this binding taps by identifier',
       )
     }
-    if (!(await this.driver.tapById(id, leftMs))) {
+    if (!(await tappedById(this.driver, selector, id, leftMs))) {
       throw notActedOn(selector, `tap: ${encodeSelectorJson(selector)} ${NOT_TAPPED}`)
     }
   }
@@ -187,7 +209,7 @@ export class App {
         'fill: the element that matched has no identifier, and this binding names a field by its identifier. To type where the keyboard focus is, use inputText',
       )
     }
-    if (!(await this.driver.tapById(id, leftMs))) {
+    if (!(await tappedById(this.driver, selector, id, leftMs))) {
       const named = opts.secret ? 'the element' : encodeSelectorJson(selector)
       throw notActedOn(selector, `fill: ${named} ${NOT_TAPPED}; nothing was typed`)
     }

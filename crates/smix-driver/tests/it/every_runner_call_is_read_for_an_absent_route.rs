@@ -217,7 +217,9 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
     // an Android fill at a place makes its own tap, which asks for a note
     // an Android turn reads its answer through the driver's own turn, and
     // the iOS turn that read nothing back is gone
-    assert_eq!((read, handed_back), (65, 19));
+    // the binding's tap by id reads its error: what the last look saw is
+    // judged before it answers
+    assert_eq!((read, handed_back), (66, 18));
 }
 
 /// Runner errors put into a result as words, where the call they came from

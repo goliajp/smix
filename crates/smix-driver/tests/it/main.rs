@@ -38,6 +38,7 @@ mod a_runner_that_reset_the_connection_is_the_host_s;
 mod a_runner_that_went_away_says_so;
 mod a_scroll_has_its_own_route;
 mod a_shared_name_is_looked_for_again;
+mod a_tap_by_id_says_what_it_saw;
 mod a_tap_nothing_reports_on;
 mod a_tap_waits_for_its_target_to_stop;
 mod a_tapped_field_that_took_no_focus_says_so;
