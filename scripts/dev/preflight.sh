@@ -249,7 +249,7 @@ SOURCE_GATES=(
   sizes-only-shrink sizes-only-shrink.test
   wiremock-only-shrinks wiremock-only-shrinks.test
   one-source-for-the-target-bound one-source-for-the-target-bound.test
-  the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test
+  the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test no-private-symbol-is-linked.test
   no-shipped-library-names-a-home no-shipped-library-names-a-home.test
 )
 

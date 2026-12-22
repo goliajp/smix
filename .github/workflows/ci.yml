@@ -754,6 +754,8 @@ jobs:
         run: bash scripts/release/corpus-gate.sh --selftest
       - name: determinism verdict self-test
         run: bash scripts/dev/v3.0-c3-determinism.sh --selftest
+      - name: the private-symbol check can still go red
+        run: python3 scripts/dev/no-private-symbol-is-linked.test.py
       # Device-free and machine-free: it builds a fake PATH and fake
       # Claude profiles, then runs the real script against them.
       - name: this-machine-is-current self-test
@@ -1027,6 +1029,9 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: build binaries
         run: cargo build --release -p smix-cli -p smix-mcp --target ${{ matrix.settings.target }}
+      - name: no private symbol is linked in the binaries
+        if: runner.os == 'macOS'
+        run: python3 scripts/dev/no-private-symbol-is-linked.py target/${{ matrix.settings.target }}/release/smix target/${{ matrix.settings.target }}/release/smix-mcp swift-bridge/SmixCoreFFI.xcframework/macos-arm64/libsmix_ffi.a
       - name: upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -1074,6 +1079,9 @@ jobs:
       - name: build .node
         working-directory: crates/smix-node
         run: bunx napi build --platform --release --target ${{ matrix.settings.target }}
+      - name: no private symbol is linked in the binding
+        if: runner.os == 'macOS'
+        run: python3 scripts/dev/no-private-symbol-is-linked.py crates/smix-node/*.node
       - name: package structure
         working-directory: crates/smix-node
         run: bunx napi create-npm-dirs

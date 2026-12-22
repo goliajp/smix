@@ -1,7 +1,7 @@
 //! The macOS side of [`crate::posture`]: reach the simulator's HID service
 //! through CoreSimulator and send it a hinge angle over XPC.
 
-use std::ffi::{CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 
 pub(crate) type Id = *mut c_void;
 pub(crate) type Sel = *mut c_void;
@@ -52,13 +52,10 @@ unsafe extern "C" {
     fn IOCFSerialize(object: CFTypeRef, options: usize) -> CFTypeRef;
 }
 
-// libxpc is part of libSystem; the `_4sim` pair is how a host process talks
-// to a service inside a simulator.
+// libxpc is part of libSystem
 unsafe extern "C" {
-    fn xpc_endpoint_create_mach_port_4sim(port: u32) -> XpcObject;
     fn xpc_connection_create_from_endpoint(endpoint: XpcObject) -> XpcObject;
     fn xpc_connection_set_event_handler(conn: XpcObject, handler: *const c_void);
-    fn xpc_connection_enable_sim2host_4sim(conn: XpcObject);
     fn xpc_connection_resume(conn: XpcObject);
     fn xpc_connection_send_message(conn: XpcObject, message: XpcObject);
     fn xpc_connection_cancel(conn: XpcObject);
@@ -72,7 +69,49 @@ unsafe extern "C" {
     fn mach_port_deallocate(task: u32, name: u32) -> i32;
     static mach_task_self_: u32;
     fn dlopen(path: *const c_char, mode: i32) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
     static _NSConcreteGlobalBlock: c_void;
+}
+
+/// Every image loaded in this process, `RTLD_DEFAULT` in `dlfcn.h`.
+const ANY_IMAGE: *mut c_void = -2isize as *mut c_void;
+
+/// How a host process talks to a service inside a simulator: two functions
+/// of libxpc no header declares, looked up when they are needed.
+#[derive(Debug)]
+struct ForSim {
+    endpoint: unsafe extern "C" fn(u32) -> XpcObject,
+    enable: unsafe extern "C" fn(XpcObject),
+}
+
+const ENDPOINT: &CStr = c"xpc_endpoint_create_mach_port_4sim";
+const ENABLE: &CStr = c"xpc_connection_enable_sim2host_4sim";
+
+impl ForSim {
+    /// `find` gives a function's address by its name, or null.
+    fn of(find: impl Fn(&CStr) -> *mut c_void) -> Result<Self, String> {
+        let named = |name: &CStr| match find(name) {
+            at if at.is_null() => Err(format!(
+                "this macOS has no {}, which reaches a simulator's HID service: the \
+                 simulator cannot be folded or turned from here",
+                name.to_string_lossy()
+            )),
+            at => Ok(at),
+        };
+        let (endpoint, enable) = (named(ENDPOINT)?, named(ENABLE)?);
+        Ok(unsafe {
+            Self {
+                endpoint: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(u32) -> XpcObject>(
+                    endpoint,
+                ),
+                enable: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(XpcObject)>(enable),
+            }
+        })
+    }
+
+    fn here() -> Result<Self, String> {
+        Self::of(|name| unsafe { dlsym(ANY_IMAGE, name.as_ptr()) })
+    }
 }
 
 // An XPC connection must have an event handler before it is resumed; the
@@ -311,6 +350,7 @@ unsafe impl Send for HidSession {}
 
 impl HidSession {
     pub fn open(udid: &str) -> Result<HidSession, String> {
+        let for_sim = ForSim::here()?;
         let device = booted_device(udid).map_err(|e| e.to_string())?;
         let service = cfstr(SERVICE);
         let port = msg_port(device, "lookup:error:", service.0);
@@ -319,7 +359,7 @@ impl HidSession {
                 "{udid} offers no {SERVICE}: this simulator runtime cannot be folded from outside"
             ));
         }
-        let endpoint = unsafe { xpc_endpoint_create_mach_port_4sim(port) };
+        let endpoint = unsafe { (for_sim.endpoint)(port) };
         unsafe { mach_port_deallocate(mach_task_self_, port) };
         if endpoint.is_null() {
             return Err("could not make an XPC endpoint for the simulator's HID service".into());
@@ -331,7 +371,7 @@ impl HidSession {
         }
         unsafe {
             xpc_connection_set_event_handler(conn, ignore_events_block());
-            xpc_connection_enable_sim2host_4sim(conn);
+            (for_sim.enable)(conn);
             xpc_connection_resume(conn);
         }
         Ok(HidSession { conn })
@@ -377,5 +417,29 @@ impl Drop for HidSession {
             xpc_connection_cancel(self.conn);
             xpc_release(self.conn);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_macos_without_one_of_the_two_functions_refuses_by_its_name() {
+        for lacking in [ENDPOINT, ENABLE] {
+            let said = ForSim::of(|name| {
+                let there = name != lacking;
+                std::ptr::without_provenance_mut(usize::from(there))
+            })
+            .expect_err("one is not there");
+            let lacking = lacking.to_string_lossy();
+            assert_eq!(said.matches(&*lacking).count(), 1, "{said}");
+            assert!(said.contains("cannot be folded or turned"), "{said}");
+        }
+    }
+
+    #[test]
+    fn this_macos_has_both() {
+        ForSim::here().expect("both are in libxpc");
     }
 }

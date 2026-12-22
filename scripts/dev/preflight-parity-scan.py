@@ -221,6 +221,7 @@ LOCAL = {
     "flake classifier self-test": "flake-classify.test.py",
     "corpus-gate verdict self-test": "corpus-gate.sh --selftest",
     "determinism verdict self-test": "v3.0-c3-determinism.sh --selftest",
+    "the private-symbol check can still go red": "no-private-symbol-is-linked.test",
     "this-machine-is-current self-test": "this-machine-is-current.sh --selftest",
     "the deadline helper can still go red": "deadline.sh --selftest",
     "every Simulator.app mention says which Xcode": "an-app-that-is-gone",
@@ -275,6 +276,8 @@ NOT_LOCAL = {
     "build binaries": "cross-target release build matrix; a native runner each",
     "build .node": "same, for the napi addon",
     "package structure": "part of the prebuild matrix",
+    "no private symbol is linked in the binaries": "reads the matrix's Mac builds; ship.sh asks its own",
+    "no private symbol is linked in the binding": "same, for the napi addon; only the matrix builds it",
     "build smix (for the MCP parity scan)": (
         "a fresh checkout has no binary; locally the gate should judge whatever "
         "you last built, and it refuses rather than guessing when there is none"

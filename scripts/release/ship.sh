@@ -293,7 +293,11 @@ python3 "$ROOT/scripts/dev/a-refusal-devicectl-outgrew.py" \
 # pre-fold binary drove the post-fold runner in dry-run and the gate turned
 # red on a real driver/runner drift.
 log "cargo build -p smix-cli --release (for corpus gate)"
-( cd "$ROOT" && cargo build -p smix-cli --release ) || fail "cargo build smix-cli --release"
+( cd "$ROOT" && cargo build -p smix-cli -p smix-mcp --release ) || fail "cargo build smix-cli smix-mcp --release"
+python3 "$ROOT/scripts/dev/no-private-symbol-is-linked.py" \
+  "$ROOT/target/release/smix" "$ROOT/target/release/smix-mcp" \
+  "$ROOT/swift-bridge/SmixCoreFFI.xcframework/macos-arm64/libsmix_ffi.a" \
+  || fail "a binary links a private symbol"
 # Every gate from here on drives this build, named once rather than gate
 # by gate: the ones not handed a binary took their own default — the
 # Python device gates `./target/release/smix` relative to the working

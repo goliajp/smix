@@ -2407,6 +2407,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   offered `smix fill --device …` and `smix find --device …` without the
   selector both need.
 
+- **Folding or turning a simulator refuses on a macOS without the functions
+  it needs, instead of ending the process.** smix linked two functions of
+  Apple's that no header declares, `xpc_endpoint_create_mach_port_4sim` and
+  `xpc_connection_enable_sim2host_4sim`. They are looked up when they are
+  needed, and a missing one is named in the failure.
+
 - **The native libraries in the Swift and Android SDKs no longer hold the
   home directory of the machine they were built on.** A panic in one now names
   a dependency's file under `/cargo/registry/src/`.
