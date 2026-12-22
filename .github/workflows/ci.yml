@@ -811,6 +811,10 @@ jobs:
         run: python3 scripts/dev/read-back-rewrites.test.py
       - name: a device check that accepts an unverified answer says which kind
         run: python3 scripts/dev/read-back-outcomes.test.py
+      - name: the judge of an mcp session names a step that failed or was not answered
+        run: python3 scripts/dev/mcp-session-judge.test.py
+      - name: the judge of the state words can still go red
+        run: python3 scripts/dev/android-state-description-judge.test.py
       - name: the smoke chain keeps what each link answered
         run: python3 scripts/dev/smoke-chain-e2e.test.py
       # Against a stand-in xcrun; the script itself runs in portable-corpus.

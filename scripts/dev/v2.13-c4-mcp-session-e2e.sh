@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # v2.13-C4 MCP session e2e: a client that connects knowing nothing can
-# list devices, pick one, bring its runner up, drive it, and let go.
+# list devices, pick one, bring its runner up, drive it, clear its app's
+# data and drive it again, and let go.
 #
 # Deliberately runs with no SMIX_UDID. That variable used to be the only
 # way the server learned which device to drive — set in the client's
@@ -19,6 +20,10 @@ source "$ROOT/scripts/lib/e2e-binary.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 # shellcheck source=../lib/gate-port.sh
 source "$ROOT/scripts/lib/gate-port.sh"
+# shellcheck source=../lib/deadline.sh
+source "$ROOT/scripts/lib/deadline.sh"
+# shellcheck source=../lib/mcp-session.sh
+source "$ROOT/scripts/lib/mcp-session.sh"
 # The server from the same build as the CLI: this script drives both, and
 # it used to take a release server beside a debug command line.
 MCP="$SMIX_MCP"
@@ -59,11 +64,11 @@ e2e_yield_if_held "$UDID"
 WORK="$(mktemp -d)"
 WE_BOOTED=0
 cleanup() {
+  end_group_deadlines
   step "teardown"
   # Keep the transcript: judging happens on it, and a failure that takes
   # the evidence with it costs a whole re-run to look at.
-  cp "$WORK/out.jsonl" /tmp/c4-out.jsonl 2>/dev/null || true
-  cp "$WORK/err.log" /tmp/c4-err.log 2>/dev/null || true
+  mcp_session_keep "$WORK" c4
   ( cd "$WORK" && SMIX_RUNNER_PORT="$PORT" "$SMIX" runner down >/dev/null 2>&1 ) || true
   # Put the simulator back the way it was found: off, when this script
   # turned it on.
@@ -82,77 +87,20 @@ fi
 xcrun simctl install "$UDID" "$APP" >"$WORK/install.log" 2>&1 \
   || { cat "$WORK/install.log" >&2; fail "install failed"; }
 
-# --- drive the server over stdio ----------------------------------------
+# --- drive the server over stdio, and judge ------------------------------
 
 # The driver sends one request at a time and waits for its reply; see its
-# docstring for why that is not incidental.
-step "one MCP session, no SMIX_UDID in the environment"
-env -u SMIX_UDID python3 "$ROOT/scripts/dev/mcp-session-driver.py" \
-  "$MCP" "$UDID" "$PORT" "$BUNDLE" "$WORK" \
-  || { tail -10 "$WORK/err.log" >&2; fail "the MCP session did not complete"; }
-
-# --- judge ---------------------------------------------------------------
-
-judge() {
-  python3 - "$WORK/out.jsonl" "$1" <<'PY'
-import json, sys
-want = int(sys.argv[2])
-for line in open(sys.argv[1]):
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        msg = json.loads(line)
-    except json.JSONDecodeError:
-        continue
-    if msg.get("id") == want:
-        print(json.dumps(msg))
-        break
-PY
-}
-
-step "judge the replies"
-
-[ -n "$(judge 1)" ] || fail "no reply to initialize"
-log "initialize answered"
-
-TOOLS="$(judge 2)"
-for t in smix_devices smix_use smix_release; do
-  case "$TOOLS" in
-    *"$t"*) ;;
-    *) fail "tools/list does not offer $t" ;;
-  esac
-done
-log "lifecycle tools offered"
-
-UNBOUND="$(judge 3)"
-case "$UNBOUND" in
-  *smix_use*) log "unbound call refused by naming smix_use" ;;
-  *) fail "an unbound smix_tree should name smix_use; got: $UNBOUND" ;;
-esac
-
-DEVICES="$(judge 4)"
-case "$DEVICES" in
-  *"$UDID"*) log "smix_devices lists the device" ;;
-  *) fail "smix_devices did not list $UDID" ;;
-esac
-
-USED="$(judge 5)"
-case "$USED" in
-  *"driving $UDID"*) log "smix_use bound and brought the runner up" ;;
-  *) fail "smix_use did not bind; got: $USED" ;;
-esac
-
-FOUND="$(judge 6)"
-case "$FOUND" in
-  *true*) log "drove the app through the session binding" ;;
-  *) fail "smix_find did not see the fixture button; got: $FOUND" ;;
-esac
-
-RELEASED="$(judge 7)"
-case "$RELEASED" in
-  *"released $UDID"*) log "smix_release let go" ;;
-  *) fail "smix_release did not release; got: $RELEASED" ;;
+# docstring for why that is not incidental. The 17 calls are the "ios"
+# session of _mcp_sessions.py: an unbound call refused, the device picked and
+# bound, a screen filled, scrolled, swiped and double-tapped, a URL opened,
+# the app's data cleared and the app driven again after it, the device let go.
+step "one MCP session of 17 calls, no SMIX_UDID in the environment"
+rc=0
+mcp_session ios 17 1500 "$UDID" "$PORT" "$BUNDLE" "$WORK" || rc=$?
+case "$rc" in
+  0) log "every call came out as wanted" ;;
+  1) fail "a call did not come out as wanted, see WRONG above" ;;
+  *) cannot_judge "the judge exited $rc" ;;
 esac
 
 # This device's runner only: another project's runner on its own simulator is

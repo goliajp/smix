@@ -55,6 +55,11 @@ KNOWS_PRIOR_STATE = re.compile(
 # regex does not read — would leave the count quietly one lower and the
 # verdict still clean. The set found must equal this one, both ways.
 SHUTS_DOWN_SCRIPTS = {
+    "android-state-description-e2e.sh",
+    "mcp-and-cli-see-the-same-screen-e2e.sh",
+    "mcp-clear-app-data-ios-e2e.sh",
+    "mcp-idle-release-android-e2e.sh",
+    "mcp-session-android-e2e.sh",
     "v2.14-c1-fill-replaces-e2e.sh",
     "v27.0-c4-sim-create-delete-e2e.sh",
     "v27.0-c8a-a-failed-foreground-closes-the-session-e2e.sh",

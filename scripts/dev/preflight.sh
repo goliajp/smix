@@ -45,9 +45,7 @@ CRATES=$(
 # `|| true` on the grep: a perfectly clean tree at $BASE feeds it
 # nothing, and grep answers no-input with exit 1 — fatal under
 # pipefail, and silently so under `set -e`, before a single line of
-# output. The readers loop below already knew this about grep; this
-# pipeline learned it the day the branch was merged and the tree was
-# clean for the first time in the script's life.
+# output.
 CHANGED_DOCS=$(
     {
         git diff --name-only "$BASE"...HEAD
@@ -452,10 +450,12 @@ python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
 # A turn series stops cleanly on load, time or an unanswered runner or console.
 python3 scripts/dev/read-back-measure-turn-stop.test.py
-# The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
+# The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer. The judges of an MCP session and of the state-words screen name what failed and what was not answered.
 python3 scripts/dev/read-back-rewrites.test.py
 python3 scripts/dev/read-back-outcomes.test.py
 python3 scripts/dev/smoke-chain-e2e.test.py
+python3 scripts/dev/mcp-session-judge.test.py
+python3 scripts/dev/android-state-description-judge.test.py
 # CI's wait for two quick answers of the simulator list in a row, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
 # Every check of the device read-back script that judges an answer can go red, against kept answers.

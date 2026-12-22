@@ -98,6 +98,18 @@ with_group_deadline() {
   wait "$pid"
 }
 
+# end_group_deadlines: for the first line of an EXIT trap. A script told to
+# end runs its trap while the command of with_group_deadline still works, in
+# a group of its own, and what the trap would stop is still held by it. This
+# tells each to end and waits until it has.
+end_group_deadlines() {
+  local pid
+  for pid in $(jobs -p); do
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+}
+
 # `--selftest`: prove the deadline bites and that it does not bite early.
 if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == "--selftest" ]]; then
   set -u
@@ -212,6 +224,21 @@ if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == "--selftest" ]]; then
   if kill -0 "$left" 2>/dev/null || [[ "$twice" != 143 ]]; then
     kill -KILL "$left" 2>/dev/null
     echo "deadline.sh: told to end twice it said $twice, not 143, or left its command running" >&2
+    exit 1
+  fi
+  # an EXIT trap that ends them first finds the command gone
+  ran="$(mktemp -d)"
+  bash -c 'source "$1"; at_end() { end_group_deadlines; kill -0 "$(cat "$2/pid")" 2>/dev/null && echo there || echo gone; }
+    trap "at_end x \"$2\" >\"$2/said\"" EXIT; trap "exit 143" TERM
+    with_group_deadline 60 sh -c "echo \$\$ >\"$2/pid\"; exec sleep 60"' asks "${BASH_SOURCE[0]}" "$ran" &
+  asks=$!
+  until [[ -s "$ran/pid" ]]; do sleep 0.1; done
+  kill -TERM "$asks"
+  wait "$asks" 2>/dev/null
+  said="$(cat "$ran/said" 2>/dev/null)"
+  rm -rf "${ran:?}"
+  if [[ "$said" != gone ]]; then
+    echo "deadline.sh: in the EXIT trap, after end_group_deadlines, the command was '$said', not gone" >&2
     exit 1
   fi
   echo "deadline.sh: a command past its deadline exits $DEADLINE_STATUS; one inside it keeps its own status"
