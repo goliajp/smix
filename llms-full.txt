@@ -10375,7 +10375,8 @@ after `select-delete`. By what happened:
 | the keys emptied the field | `select-delete`, `clears: 1` | nothing |
 | Android 13, or all the text was not selected, or the window had no input focus | `set-text`, `clears: 1` | the first ones, on a keyboard that has just started |
 | Delete changed nothing, or left text, or the app put text back | `set-text`, `clears: 2` | the same |
-| the keys left text, or the app put text back, and the bound ended | `field_not_empty`, `select-delete` | nothing is typed |
+| the keys left text, or the app put text back, and the bound ended before a second clear began | `field_not_empty`, `select-delete`, `clears: 1` | nothing is typed |
+| the field still held text after the second clear, or the app put text back again, and the bound ended | `field_not_empty`, `set-text`, `clears: 2` | nothing is typed |
 | the keys left text and the focus was gone before the second clear | `focus_left`, `select-delete` | nothing is typed |
 | the keys emptied the field and the app then set the empty text itself | `select-delete`, `clears: 1` | the first ones: the app's own set starts the input again, and no answer tells |
 
