@@ -1,6 +1,6 @@
 {
 "files": {
-"scripts/dev/build-fixture-app.sh": "eb706d4b73cef1f59544eb6561bf4b03ecdc29771cce72a6bd8df11661b7f67f",
+"scripts/dev/build-fixture-app.sh": "4abf89aaf3cbe54b060917fdf1840cd35ac36d10dcd8b39b3971393db8f6e533",
 "test-fixtures/demo-app/Arrive.swift": "4806e5acea14b7633c6ad52b30fb55a6be69f5f539211e3df32ddfd2305fb0a0",
 "test-fixtures/demo-app/Blink.swift": "6bf6acc36bb61ef657848c5c559c1f06a6166193261a0c7bfb0a3a1a7199872d",
 "test-fixtures/demo-app/Chips.swift": "ae9153701ec0549308c78ad068feb1eade4858bb5008d8dc6cd9ae60088f7e9b",

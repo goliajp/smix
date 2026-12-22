@@ -43,11 +43,13 @@ log "sdk $SDK_VER, target $TRIPLE"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-xcrun --sdk iphonesimulator swiftc \
+# Named without their directory: a fatalError carries its file's path as
+# swiftc was given it, and the built app is checked in.
+( cd "$SRC" && xcrun --sdk iphonesimulator swiftc \
   -target "$TRIPLE" \
   -sdk "$SDK" \
   -o "$OUT/$EXE" \
-  "$SRC"/*.swift \
+  *.swift ) \
   || fail "swiftc failed"
 
 cat > "$OUT/Info.plist" <<PLIST
