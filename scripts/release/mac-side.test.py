@@ -92,6 +92,22 @@ case "$*" in "simctl create"*) echo MADE-2;; "simctl shutdown"*) touch "{down}";
         asked = fh.read().splitlines()
     yield "and after a signal in the step, in the shutdown and in the deletion", asked[-2:] == [
         "simctl delete MADE-2", "deleted"]
+    root = tempfile.mkdtemp(dir=top)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", root]
+    for f in (ms.REBUILT, "source"):
+        os.makedirs(os.path.dirname(os.path.join(root, f)), exist_ok=True)
+        script(os.path.join(root, f), "1")
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "c"], check=True)
+    for f in (ms.REBUILT, "source", "new"):
+        script(os.path.join(root, f), "2")
+    was, ms.mm.ROOT = ms.mm.ROOT, root
+    try:
+        yield "the fixture the corpus gate compiles is put back", ms.put_back_the_rebuilt() == [ms.REBUILT]
+        yield "and no other change is", ms.changed_files() == ["source", "new"]
+    finally:
+        ms.mm.ROOT = was
     gone = subprocess.Popen(["true"])
     gone.wait()
     ms.simulators = lambda: {"A": f"{ms.SIM_NAME}-{gone.pid}", "B": f"{ms.SIM_NAME}-{os.getpid()}", "C": "iPhone 16"}

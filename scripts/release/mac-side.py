@@ -36,6 +36,8 @@ import mac_side_manifest as mm
 
 SIM_NAME = "smix-mac-side"
 SIM_JOB = "portable-corpus"
+# tracked, not published, and compiled anew by the corpus gate on every run
+REBUILT = "test-fixtures/demo-app/build/SmixFixture.app/SmixFixture"
 ENDING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # all a step gets of the caller's environment: a hosted runner has no RUSTFLAGS
 # and no SMIX_* of somebody's shell, and some of those loosen a verdict
@@ -195,6 +197,19 @@ def own_simulator_left(out: str) -> list[str]:
     return [udid] if udid in simulators() else []
 
 
+def changed_files() -> list[str]:
+    said = subprocess.run(["git", "status", "--porcelain"], cwd=mm.ROOT, capture_output=True, text=True, check=True)
+    return [line[3:] for line in said.stdout.splitlines()]
+
+
+def put_back_the_rebuilt() -> list[str]:
+    """The one file a step may leave changed, put back; every other change stays to be judged."""
+    rebuilt = [f for f in changed_files() if f == REBUILT]
+    for f in rebuilt:
+        out_of("git", "checkout", "--", f)
+    return rebuilt
+
+
 def tests_in(log: str) -> dict:
     count = {"passed": 0, "failed": 0, "ignored": 0, "binaries": 0}
     with open(log, encoding="utf-8", errors="replace") as fh:
@@ -282,8 +297,10 @@ def run() -> int:
         steps.append({"job": p["job"], "name": p["name"], "sum": p["sum"], "rc": rc, "seconds": secs})
         if p["name"] == mm.TESTS and rc is not None:
             steps[-1]["tests"] = tests_in(os.path.join(out, "steps", f"{n:03d}.log"))
-    clean = not out_of("git", "status", "--porcelain") and out_of("git", "rev-parse", "HEAD") == commit
-    manifest = {"commit": commit, "clean": clean, "started": started,
+    rebuilt = put_back_the_rebuilt()
+    changed = changed_files()
+    manifest = {"commit": commit, "clean": not changed and out_of("git", "rev-parse", "HEAD") == commit,
+                "changed": changed, "rebuilt": rebuilt, "started": started,
                 "ended": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tools": tools(), "steps": steps,
                 "simulators_left": own_simulator_left(out),
                 "artifacts": collect(out, text)}

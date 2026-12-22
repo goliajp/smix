@@ -141,7 +141,8 @@ def check(root: str, commit: str, artifacts: str | None = None) -> list[str]:
         if m["commit"] != commit:
             return [f"the manifest is about {m['commit']}, not {commit}"]
         text = ci_text(root)
-        problems = [] if m["clean"] is True else ["the tree changed while the steps ran"]
+        problems = [] if m["clean"] is True else [
+            f"the tree changed while the steps ran: {', '.join(m.get('changed', [])[:5])}"]
         if m["simulators_left"]:
             problems.append(f"a simulator was left behind: {', '.join(m['simulators_left'])}")
         problems += _steps(text, m["steps"])
