@@ -102,6 +102,21 @@ final class TargetReachTests: XCTestCase {
     XCTAssertFalse(String(decoding: raised, as: UTF8.self).contains("seen"))
   }
 
+  func test_theScrollTimeIsCountedOverEveryTry() {
+    var t: TimeInterval = 0
+    var swipes = 0
+    let record = TapByIdRecord(now: { Date(timeIntervalSinceReferenceDate: t) })
+    for _ in 0..<2 {
+      _ = ScrollIntoView.run(
+        limitMs: 1000, record: record, reached: { false }, views: { ["v"] },
+        towards: { _ in { swipes += 1; t += 0.4 } })
+      t += 1
+    }
+    // the swipes begun at 0, 0.4 and 0.8 s; the second try begins past the limit
+    XCTAssertEqual(swipes, 3)
+    XCTAssertEqual(record.answer(ok: false).scroll, .init(rounds: 3, swipes: 3, ms: 1200))
+  }
+
   func test_scrollingIsCountedOverEveryTry() {
     var t: TimeInterval = 0
     let record = TapByIdRecord(now: { Date(timeIntervalSinceReferenceDate: t) })
