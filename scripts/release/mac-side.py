@@ -36,6 +36,7 @@ import mac_side_manifest as mm
 
 SIM_NAME = "smix-mac-side"
 SIM_JOB = "portable-corpus"
+ENDING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # all a step gets of the caller's environment: a hosted runner has no RUSTFLAGS
 # and no SMIX_* of somebody's shell, and some of those loosen a verdict
 KEPT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "DEVELOPER_DIR")
@@ -44,8 +45,8 @@ APART = re.compile(r"(^|\s)(swift test|xcodebuild)\b|--suites swift")
 HOME = os.path.expanduser("~").encode()
 
 
-def out_of(*cmd, cwd=mm.ROOT):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+def out_of(*cmd, cwd=mm.ROOT, **how):
+    return subprocess.run(cmd, cwd=cwd, **how, capture_output=True, text=True, check=True).stdout.strip()
 
 
 def script_of(step: dict) -> str:
@@ -85,13 +86,9 @@ def simulators() -> dict[str, str]:
 
 
 def running(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        pass
-    return True
+    """Is this pid a run of this script? Another process may have the number since."""
+    p = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    return "mac-side" in p.stdout
 
 
 def left_behind() -> list[str]:
@@ -108,8 +105,16 @@ class Simulator:
         self.hold = self.ledger = None
 
     def __enter__(self):
-        self.udid = out_of("xcrun", "simctl", "create", f"{SIM_NAME}-{os.getpid()}", "iPhone 16")
+        # a signal waits until the id is known: what has no id cannot be deleted
+        signal.pthread_sigmask(signal.SIG_BLOCK, ENDING)
         try:
+            self.udid = out_of("xcrun", "simctl", "create", f"{SIM_NAME}-{os.getpid()}", "iPhone 16",
+                               start_new_session=True)
+        except BaseException:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, ENDING)
+            raise
+        try:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, ENDING)
             return self.announce()
         except BaseException:
             self.__exit__()
@@ -118,18 +123,18 @@ class Simulator:
     def announce(self):
         with open(self.note, "w", encoding="utf-8") as fh:
             fh.write(self.udid + "\n")
-        self.ledger = tempfile.mkdtemp(prefix="smix-mac-side-")
+        self.ledger = tempfile.TemporaryDirectory(prefix="smix-mac-side-")
         print(f"mac-side: made the simulator {self.udid}", flush=True)
         hold = shlex.split(os.environ.get("SMIX_MAC_SIDE_HOLD", ""))
         if hold:
             self.hold = subprocess.Popen(
                 [*hold, "--until", f"mac-side has run {SIM_JOB} ({self.udid})", "sh", "-c",
                  f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 5; done"])
-        return {"SMIX_CORPUS_SIM": self.udid, "SMIX_MACHINE_DIR": self.ledger}
+        return {"SMIX_CORPUS_SIM": self.udid, "SMIX_MACHINE_DIR": self.ledger.name}
 
     def __exit__(self, *_):
         # a second signal must not stop the deletion half way
-        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for sig in ENDING:
             signal.signal(sig, signal.SIG_IGN)
         try:
             subprocess.run(["xcrun", "simctl", "shutdown", self.udid], capture_output=True)
@@ -138,7 +143,7 @@ class Simulator:
             if self.hold:
                 self.hold.terminate()
             if self.ledger:
-                shutil.rmtree(self.ledger, ignore_errors=True)
+                self.ledger.cleanup()
 
 
 def clean_env(**more: str) -> dict[str, str]:
@@ -228,7 +233,7 @@ def tools() -> dict[str, str]:
     asked = {"rustc": ["rustc", "-V"], "cargo": ["cargo", "-V"], "xcode": ["xcodebuild", "-version"],
              "swift": ["swift", "--version"], "bun": ["bun", "--version"]}
     return {"macos": platform.mac_ver()[0], "machine": platform.machine(),
-            **{k: out_of(*v).replace("\n", " ") for k, v in asked.items()}}
+            **{k: out_of(*v, env=clean_env()).replace("\n", " ") for k, v in asked.items()}}
 
 
 def run() -> int:

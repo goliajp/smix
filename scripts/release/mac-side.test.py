@@ -5,9 +5,11 @@ import copy
 import importlib.util
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 from _mac_side_fixture import WORKFLOW, mm, prove, write
 
@@ -71,6 +73,25 @@ def runs(top):
     with open(said, encoding="utf-8") as fh:
         asked = fh.read().splitlines()
     yield "which is deleted by its id after a red step", asked[1:] == ["simctl shutdown MADE-1", "simctl delete MADE-1"]
+    started, down, deleting = (os.path.join(out, f) for f in ("started", "down", "deleting"))
+    script(os.path.join(bin_dir, "xcrun"), f'''echo "$*" >>"{said}"
+case "$*" in "simctl create"*) echo MADE-2;; "simctl shutdown"*) touch "{down}"; sleep 1;;
+"simctl delete"*) touch "{deleting}"; sleep 1; echo deleted >>"{said}";; esac
+''')
+    unit = os.path.join(out, "unit.sh")
+    script(unit, f'touch "{started}"; exec sleep 60\n')
+    p = subprocess.Popen([sys.executable, spec.origin, "on-simulator", out, unit], stdout=subprocess.DEVNULL,
+                         env={**os.environ, "PATH": bin_dir + os.pathsep + os.environ["PATH"]})
+    for mark in (started, down, deleting):
+        until = time.monotonic() + 20
+        while not os.path.exists(mark) and time.monotonic() < until:
+            time.sleep(0.05)
+        p.send_signal(signal.SIGTERM)
+    p.wait()
+    with open(said, encoding="utf-8") as fh:
+        asked = fh.read().splitlines()
+    yield "and after a signal in the step, in the shutdown and in the deletion", asked[-2:] == [
+        "simctl delete MADE-2", "deleted"]
     gone = subprocess.Popen(["true"])
     gone.wait()
     ms.simulators = lambda: {"A": f"{ms.SIM_NAME}-{gone.pid}", "B": f"{ms.SIM_NAME}-{os.getpid()}", "C": "iPhone 16"}

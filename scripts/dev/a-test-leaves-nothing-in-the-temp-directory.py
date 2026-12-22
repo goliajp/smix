@@ -92,11 +92,6 @@ SHELL_EXEMPT = {
     "scripts/dev/device-hub-shows-a-boot.sh:out":
         "NOT REMOVED: the compiled window reader, whose path is the function's answer and is "
         "read in a subshell, so no variable of the script holds it; one directory per run",
-    "scripts/release/ship/publish.sh:ART_DIR":
-        "NOT REMOVED: the prebuilt node addons a publish downloads; the stage runs only in a "
-        "real publish, and the removal has not been written without one to try it on",
-    "scripts/release/ship/publish.sh:CLI_ART":
-        "NOT REMOVED: the prebuilt CLI binaries a publish downloads; as ART_DIR",
 }
 
 TEMP_DIR = re.compile(r"\btemp_dir\s*\(\s*\)")
