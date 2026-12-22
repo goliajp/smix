@@ -214,7 +214,7 @@ async fn a_fill_that_went_in_warns_of_the_others_and_names_the_one_that_took_it(
 async fn an_input_without_an_identifier_is_told_by_its_place_and_never_guessed() {
     let unseen = format!(
         "{{ id=\"form\" }} holds 2 inputs, {{ role=textField }} and {{ role=textField }}, and smix \
-         did not see which of them took the text: {NO_NAME}"
+         did not see which field took the text: {NO_NAME}"
     );
     for platform in BOTH {
         // the container's centre, and so the tap, is in the second row
@@ -231,6 +231,41 @@ async fn an_input_without_an_identifier_is_told_by_its_place_and_never_guessed()
         for focused in [at(100), at(150), held_by("email", frame(0)), None] {
             let said = warning(platform, rows.clone(), focused.clone()).await;
             assert_eq!(said, unseen, "{platform:?} {focused:?}");
+        }
+    }
+}
+
+/// A native drop-down that can be typed into is not listed: what the runner
+/// says of it is still an answer.
+#[tokio::test]
+async fn a_field_that_is_not_listed_is_named_when_the_runner_names_it() {
+    for platform in BOTH {
+        let rows = || {
+            let mut city = row(1, Role::Picker, Some("city"));
+            city.raw_type = "android.widget.AutoCompleteTextView".into();
+            city.role = Some(Role::Button);
+            vec![
+                row(0, Role::TextField, Some("email")),
+                city,
+                row(2, Role::TextField, Some("name")),
+            ]
+        };
+        let listed = "{ id=\"form\" } holds 2 inputs, { id=\"email\" } and { id=\"name\" }";
+        assert_eq!(
+            warning(platform, rows(), held_by("city", frame(1))).await,
+            format!(
+                "{listed}, and the text went into {{ id=\"city\" }}, which is none of them: name \
+                 the one you mean"
+            ),
+            "{platform:?}"
+        );
+        // no element of the tree has the first, and the second is no name
+        for unknown in ["town", ""] {
+            assert_eq!(
+                warning(platform, rows(), held_by(unknown, frame(1))).await,
+                format!("{listed}, and smix did not see which field took the text: {NAME_ONE}"),
+                "{platform:?} {unknown}"
+            );
         }
     }
 }
@@ -289,7 +324,10 @@ async fn an_identifier_two_inputs_share_does_not_tell_which() {
             "{platform:?}: {told}"
         );
         let moved = warning(platform, rows.clone(), at(100)).await;
-        assert!(moved.contains("did not see which"), "{platform:?}: {moved}");
+        assert!(
+            moved.contains("did not see which field"),
+            "{platform:?}: {moved}"
+        );
     }
 }
 

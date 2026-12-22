@@ -3338,9 +3338,14 @@ text:
 warning: { id="form" } holds 2 inputs, and the text went into { id="email" }: name that one to fill it
 ```
 
-Where that was not seen, it lists the inputs and says so. That is the case
-with a runner older than 27, and with an input without an identifier that
-moved after the tap. With `--text-env` or `--reads-env` no label and no
+A field that is not counted, such as a native `AutoCompleteTextView`, can
+take the text too; the warning then names it by its id beside the inputs.
+Where the field was not seen, the warning lists the inputs and says so. smix
+tells a field by the identifier the runner reads. An input without one, or
+one that shares it, is told only when it is still where it was and the tap
+went to it; a Compose `testTag` is an identifier to the runner only when the
+app sets `testTagsAsResourceId`. A runner older than 27 does not say which
+field took the text. With `--text-env` or `--reads-env` no label and no
 placeholder are shown. In a flow the warning is among the run's warnings.
 
 ### Emptying a field (`smix clear`)

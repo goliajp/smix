@@ -21,6 +21,8 @@ pub(crate) fn counts_as_field(n: &A11yNode) -> bool {
 #[derive(Clone)]
 pub(crate) struct ContainerInputs {
     inputs: Vec<Input>,
+    /// identifiers that name one other element of the container each
+    others: Vec<String>,
     screen: Rect,
     /// where the tap went, a share of the screen
     tapped: Option<(f64, f64)>,
@@ -48,6 +50,7 @@ struct Name {
 impl ContainerInputs {
     pub(crate) const NONE: Self = Self {
         inputs: Vec::new(),
+        others: Vec::new(),
         screen: Rect {
             x: 0.0,
             y: 0.0,
@@ -65,8 +68,16 @@ impl ContainerInputs {
         if fields.len() < 2 {
             return Self::NONE;
         }
+        let inputs: Vec<Input> = fields.iter().map(|n| input(tree, named, n)).collect();
+        let mut others = Vec::new();
+        identifiers(named, &mut others);
+        others.retain(|id| {
+            with_id(named, &Some(id.clone())) == 1
+                && inputs.iter().all(|i| i.identifier.as_ref() != Some(id))
+        });
         Self {
-            inputs: fields.iter().map(|n| input(tree, named, n)).collect(),
+            inputs,
+            others,
             screen: tree.bounds,
             tapped: None,
         }
@@ -113,7 +124,11 @@ impl ContainerInputs {
             return read;
         }
         let judged = read.focus_judged().is_some_and(FocusJudged::judged);
-        let took = focused.filter(|_| judged).and_then(|f| self.which(f));
+        let focused = focused.filter(|_| judged);
+        let took = focused.and_then(|f| self.which(f));
+        let other = focused
+            .and_then(|f| f.identifier.as_ref())
+            .filter(|id| self.others.contains(id));
         let holds = self.held_by(asked);
         let said = match took {
             Some(input) => {
@@ -129,11 +144,20 @@ impl ContainerInputs {
                     )
                 }
             }
-            None => format!(
-                "{holds}, {}, and smix did not see which of them took the text: {}",
-                self.names(secret),
-                self.advice(secret)
-            ),
+            None => {
+                let holds = format!("{holds}, {}", self.names(secret));
+                match other {
+                    Some(id) => format!(
+                        "{holds}, and the text went into {}, which is none of them: name the one \
+                         you mean",
+                        describe_selector(&by_id(id.clone()))
+                    ),
+                    None => format!(
+                        "{holds}, and smix did not see which field took the text: {}",
+                        self.advice(secret)
+                    ),
+                }
+            }
         };
         read.with_warning_beside(said)
     }
@@ -204,10 +228,7 @@ fn innermost<'a>(n: &'a A11yNode, found: &mut Vec<&'a A11yNode>) {
 
 fn input(tree: &A11yNode, container: &A11yNode, n: &A11yNode) -> Input {
     let identifier = n.identifier.clone().filter(|id| !id.is_empty());
-    let by_id = identifier.clone().map(|id| Selector::Id {
-        id,
-        modifiers: Modifiers::default(),
-    });
+    let by_id = identifier.clone().map(by_id);
     let by_role = Selector::Role {
         role: n.role.unwrap_or(Role::TextField),
         name: None,
@@ -239,6 +260,21 @@ fn by_words(n: &A11yNode) -> Option<Selector> {
         text: Pattern::text(text),
         modifiers: Modifiers::default(),
     })
+}
+
+fn by_id(id: String) -> Selector {
+    Selector::Id {
+        id,
+        modifiers: Modifiers::default(),
+    }
+}
+
+/// Every identifier below `n`.
+fn identifiers(n: &A11yNode, found: &mut Vec<String>) {
+    for child in &n.children {
+        found.extend(child.identifier.clone().filter(|id| !id.is_empty()));
+        identifiers(child, found);
+    }
 }
 
 fn with_id(n: &A11yNode, id: &Option<String>) -> usize {
