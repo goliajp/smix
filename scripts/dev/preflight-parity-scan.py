@@ -228,6 +228,7 @@ LOCAL = {
     "the Simulator.app-mention gate can still go red": "an-app-that-is-gone.test",
     "the devicectl-refusal gate can still go red": "a-refusal-devicectl-outgrew.test",
     "llms.txt freshness": "gen-llms.py --check",
+    "the llms.txt gate can still go red": "gen-llms.test",
     "smix-server wiring suite": "cargo test",
     # device-free: the device measurement scripts against stand-in adb, smix and xcrun
     "a serial adb no longer has reads as not there": "read-back-adb-state.test.py",

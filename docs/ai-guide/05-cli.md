@@ -41,7 +41,8 @@ protocol on stdin and its exit code). Each says why on a line of its
   when nothing is in front), `sim screenshot` prints `result` (`path`,
   `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`),
   `short`, `avdHomeOnly`, `avdHome` and `notCounted`, `record status` prints
-  `recording` and `output`, `bench` prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
+  `recording` and `output`, `bench` prints `metrics` (each with
+  `name` and `ns`) and `regressed`, `diagnostic store` prints `stores`,
   `authoring suggest` prints `suggestions` (an empty list, `ok: true` and
   exit 0 when nothing matched), `authoring diff-tree` prints
   `differences`, `lease status --scope` with no name prints `scopes`.
@@ -891,6 +892,30 @@ codes of its own.
   `→ SKIPPED: <reason> (3 ms)`
 - Before the summary line, `time: 8423 ms — setup 1910 ms, steps 6380 ms, teardown 102 ms`
 - Final line is `summary: N steps, X warnings, Y skipped, Z expanded subflows` on success
+
+### What stays the same through 27.x
+
+- A field a 27.x command prints under `--json` keeps its name and its
+  meaning, at the top level and in the rows of a list. Later 27.x releases
+  add fields and take none away, so a reader ignores one it does not know.
+- Text printed without `--json` is for people and may change, except for
+  what is in this table and the `smix <version>` line of `smix --version`:
+
+  | Command | Text |
+  |---|---|
+  | `sim boot` | the line `booted: <device id>` on stdout |
+  | `find` | `exists=true` or `exists=false`, with exit 0 for both |
+  | `tree` | `id="…"` on each element that has an identifier |
+  | `system-popups` | `id: "popup-<N>"` for a popup on an iOS device that has no identifier of its own, `id: "android-popup-<N>"` on Android and `id: "notification-<N>"` for an iOS notification banner, `N` from 0; `id: "b-<N>"` for an iOS button without an identifier; the title in the system's words, quoted, with a `"` in it written `\"` and a line break `\n` (`--json` has it plain) |
+  | `lease acquire --wait` | `place <n>` while it is queued, on stderr |
+  | `run --check` | `parse OK` on the line of each flow that parses and `parse FAIL` on the line of one that does not, on stderr; when every flow parses, a last line that counts them, with `parse OK` too |
+  | `runner up` | `no readable application window` when the runner on an Android device can read no application window, of whichever app |
+  | a command that names a lease scope | `no scope <name> is declared` when there is none; `lease scope <name> --remove` says `no scope <name> on this machine` |
+  | `sim list --registered` | its columns, which start with the alias and the device id |
+
+- The HTTP routes between smix and its runner are no part of this. They are
+  negotiated between the two ([wire format](wire-format.md)), and a script
+  asks through `smix tree --json` and `smix status --device <DEVICE> --json`.
 
 ### Where the time went
 

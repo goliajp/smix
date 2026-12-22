@@ -143,8 +143,19 @@ smix exposes an iOS simulator to an agent over MCP — launch, look, tap, type, 
 - [Wire format](docs/ai-guide/wire-format.md): the runner wire schema
 - [ABI stability](docs/ai-guide/abi-stability.md): the FFI + wire compatibility contract
 - [Verb parity](docs/ai-guide/verb-parity.md): maestro ↔ smix ↔ platform coverage
+- [Activate header](docs/ai-guide/activate-header-lifetime.md): what `--activate` and `--app` do per request
 
 ## Upgrading
 
+- [To 27.0](docs/migrating-to-27.md): commands and flags have new names, `smix swipe` and the SDKs' swipe go the way the finger moves, `--json` prints one object, exit codes 6 and 7 say more, and a change that is not read back is not reported as done. Start at its command table.
+- [To 20.0](docs/migrating-to-20.md): Rust API only: a public struct gained two fields.
+- [To 19.0](docs/migrating-to-19.md): Rust API only: two public traits gained a method.
+- [To 18.0](docs/migrating-to-18.md): on Android a View laid over a Compose screen is in the tree; two public Rust structs gained a field.
+- [To 17.0](docs/migrating-to-17.md): Rust API only: two public traits gained a method.
+- [To 14.0](docs/migrating-to-14.md): a covered page of an Android app is not on screen; a public Rust enum gained variants.
+- [To 13.0](docs/migrating-to-13.md): an Android emulator's animation scales are put back when a run ends; a public Rust enum gained a variant.
+- [To 12.0](docs/migrating-to-12.md): `hideKeyboard` on iOS uses other gestures; two Rust API changes.
+- [To 11.0](docs/migrating-to-11.md): an unread key in a flow is a parse error, and a step that silently failed now fails.
+- [To 8.0](docs/migrating-to-8.md): a port is checked against the device you named, and `inputText` with nothing focused fails; four Rust signatures changed.
 - [To 4.0](docs/migrating-to-4.md): device records and leases moved to the machine; `smix lease migrate` copies the old ones over. Two Rust signatures changed.
 - [To 3.0](docs/migrating-to-3.md): `fill` replaces the field it names, and two other behaviours changed.

@@ -254,10 +254,13 @@ Otherwise the failure says it looked once and did not swipe.
 | `smix session state --port <PORT>`, `smix runner list-sessions --runner-port <PORT>` | `smix status --device <DEVICE>`: status finds the runner by its device |
 | `smix sim appearance --device <DEVICE> dark` | `smix sim settings --device <DEVICE> appearance=dark` |
 
+`smix clear <selector>` is new: it empties a field and reads it back, which
+in 26 only a flow or an SDK could do.
+
 `smix init` derived an alias from the directory name when none was given.
 `smix sim register` takes the alias as its argument and does not make one up.
 It records the first simulator or emulator registered from a project as that
-project's default device, and never a physical device: a phone is named with
+project's default device. A phone does not become the default: name it with
 `--device` on every command that drives it.
 
 `smix lease migrate` moves the ledgers and the registry separately: a device
@@ -280,8 +283,13 @@ object, where 26 printed an array of device rows:
 ```
 
 A script that read the array reads `.devices`. Each device row keeps the
-fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
-`sessions`, and `claimedAt` on a claimed device.
+fields it had and gains `kind`, `owner` and `sessions`, `ownerWhy` when
+`owner` is `"scope"`, and `claimedAt` on a claimed device. `sessionsUnread`
+is there when a recorded runner did not say its sessions, and says why.
+`holder.alive`, `true` or `false` in 26, is `null` when the process table
+could not say, with the reason in `holder.unverifiable`. A row of
+`runners` has `port`, `deviceId`, `seen`, `appPid`, `ledgerPid`,
+`sessionPid` and `note`; `runner list` had no `--json`.
 
 - **Who answers for a device is a field, not an exit code.** `smix lease
   owner` exited 0, 3 or 4. `smix status --device <DEVICE>` exits 0 whenever
@@ -396,7 +404,9 @@ sets them before anything else runs. What to look at:
 
 Every command takes `--json` except `sim exec`, `runner forward`, `runner
 supervise` and `guard lifecycle`, and prints one object with `ok` among its
-fields. Three things a 26 script has to change:
+fields. The fields of a command that had no `--json` in 26 are in
+[the CLI reference](ai-guide/05-cli.md#--json-on-every-command). Three things
+a 26 script has to change:
 
 - **A bare array is now a field of an object.** Beside `smix status`
   (above):
@@ -412,7 +422,8 @@ fields. Three things a 26 script has to change:
   | `smix lease history --json` | `[ … ]` | `{"ok": true, "departures": [ … ]}` |
 
   A script reads the field: `jq '.devices[]'` where it read `jq '.[]'`.
-  Every row keeps the fields it had. A `sim list` row gains `id` (the same
+  Every row keeps the fields it had, but for `is_available` in a simulator's
+  `sim list` row, which is `isAvailable` now. A `sim list` row gains `id` (the same
   value as `udid`) and `kind` (`simulator`, `emulator`, `physical-ios`,
   `physical-android`); a `sim list --registered` row gains `id`, and its
   `kind` uses the same four words: `physical-ios` where 26 printed
@@ -426,6 +437,8 @@ fields. Three things a 26 script has to change:
   prints `ok: false`, `cause: "host"` and `message` with the simulators in
   `devices`; 26 listed no Android devices and exited 0 for an adb that failed,
   and waited on adb for as long as it stayed silent.
+  An emulator whose console did not say its AVD name keeps its row, with
+  `avdUnread` saying why.
   `smix sim frontmost --json` printed `null` when nothing was in front and
   prints `{"ok": true, "package": null, "activity": null}`.
 - **`smix run --format` is gone.** `--format json` is `--json`, `--format
@@ -456,10 +469,13 @@ fields. Three things a 26 script has to change:
   ([the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
   says what each command reads). `ok: true` with `verified: false` is a
   command that acted and could not confirm it; a script that treated exit 0
-  as "it happened" reads `verified` as well. Two things differ from 26
-  without `--json` too:
-  - `smix window-size` exited 1 when the window read back at another size.
-    It exits 0, prints the size read and a line `not verified: …`.
+  as "it happened" reads `verified` as well. What these commands do
+  without `--json`, beside 26:
+  - `smix window-size` still exits 1 when the window reads back at another
+    size, which in 27 is the size of its last two looks, and it exits 1
+    when no window is there to read back. When the window was still changing
+    at its last two looks, or a runner older than 27 did not say enough to
+    judge the size, it exits 0 and prints a line `not verified: …`.
   - `hide-keyboard` and `system-popup-action` read the screen once
     more after acting (`system-popup-action` also lists the popups once
     before pressing; a list that cannot be read does not stop the press),
@@ -493,7 +509,8 @@ on an iOS simulator is a launch argument and is always `verified: false`.
 `launchApp`, `stopApp` and `killApp` read back what they did: which app is
 in front after a launch (the launched app, or the one `launchApp`'s new
 `front:` key names), and whether the app still runs after a stop. In 26
-these steps passed without a read. In 27 a read that differs fails the
+these steps passed without a read (`killApp` on a physical iPhone
+or iPad was refused). In 27 a read that differs fails the
 step with `ASSERTION_FAILED`, the cause the read carries and `read`; one
 that could not be read passes, and the step's entry has `verified: false`,
 `readOutcome: "unread"` and `why`. A system alert over the app does not take
@@ -1104,10 +1121,10 @@ What does not change:
   which way to look for content. `down` brings what is below into view, and
   the finger moves up.
 
-A directional swipe is the same gesture on iOS and Android now, from 70% to
-30% of the screen along its axis. On iOS it used to be XCUITest's own swipe,
-which travels further and faster; a list that moved a screenful in 26 moves
-less in 27. Use `scroll` to stop at an element.
+A directional swipe is the same gesture everywhere now, from 70% to 30% of
+the screen along its axis. A flow's `swipe` made it in 26 too; `smix swipe`,
+the MCP tool and the SDKs used XCUITest's own swipe on iOS, which travels
+further and faster, so a list one of them moved a screenful moves less in 27. Use `scroll` to stop at an element.
 
 ### `role: textField` matches an iOS multi-line field
 
@@ -1655,28 +1672,32 @@ step with `ASSERTION_FAILED`, cause `device` and `read: true`, the message
 naming the process; the start is not made. A stop that could not be read
 goes on and says so in a warning.
 
-On a physical iPhone or iPad, a stop (`killApp`, `stopApp`, or the one
-`launchApp` makes) whose runner reads the app in a state other than not
-running failed with `DRIVER_ERROR` in 26 and fails with `ASSERTION_FAILED`
-in 27, its `read` naming the state (`runningForeground`, ...). A script
-that branches on failure codes moves this case to `ASSERTION_FAILED`.
+On a physical iPhone or iPad 26 stopped no app: `killApp` was refused, and
+`stopApp` and the stop `launchApp` makes passed without stopping anything. In
+27 the runner stops the app its session was opened for, and one it then reads
+as running fails the step with `ASSERTION_FAILED`, its `read` naming the state
+(`runningForeground`, ...). `killApp` and `stopApp` of another app are refused
+by name; `launchApp` of another app starts it without stopping it first and
+says so in a warning.
 
-### An optional block does not skip a change read back as another value
+### An optional block does not skip a launch, a stop or a turn that did not take
 
-In 27 a change read back as another value (`ASSERTION_FAILED` carrying
-`read`: a `setEnvironment` setting, the app's process after `launchApp`,
-`stopApp` or `killApp`, or `setOrientation`) fails the run inside an
-`optional` step or an `optional: true` `runFlow`, and its failure says
-`judgesTheScreen: false`. This block, on a device whose text size reads
-back unchanged, now fails the run with `ASSERTION_FAILED`:
+In 26 `launchApp`, `stopApp`, `killApp` on a simulator or an Android device,
+and `setOrientation` on an iPhone or iPad simulator that does not fold, passed
+without reading back what they did. In 27 a reading that differs fails the step with `ASSERTION_FAILED`, and an
+`optional: true` around it does not skip that: the run fails. This block
+passed in 26 when the app was running again after the stop, and fails in 27:
 
 ```yaml
 - runFlow:
     optional: true
     commands:
-      - setEnvironment:
-          textSize: extraLarge
+      - stopApp
 ```
+
+A `setEnvironment` setting read back as another value, and an Android turn
+that did not take, failed such a block in 26 too; only the code changed, from
+`DRIVER_ERROR` to `ASSERTION_FAILED`.
 
 `TAP_MISSED` and a typing step whose field reads other text carry `read`
 too; an optional block still skips them.
@@ -2516,7 +2537,7 @@ What was accepted and ignored, and is refused now:
 | any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
 | a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction: UP }` is `swipe: { direction: DOWN }` — a swipe's word is the finger's, the opposite of where a scroll looks; `scroll: { element: <selector> }` scrolls to an element |
-| a verb with no mapping form (those above, `eraseText`, `pasteText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| a verb with no mapping form (those above, `eraseText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |
 | `swipe` | `duration`; `from` / `to` beside `direction` | a swipe is a fixed gesture; the slow, held move is `drag` |
 | `travel` | `speedMps` (the documented spelling was not read; only `speed_mps` was) | both spellings are read now |
