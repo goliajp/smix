@@ -35,7 +35,7 @@ esac
 
 deny() {
   echo "sim-guard: $1" >&2
-  echo "sim-guard: use an explicit UDID (see the .smix registry: smix sim list); never 'booted' / 'all' / device names" >&2
+  echo "sim-guard: use an explicit UDID (see the .smix registry: 'smix sim list'); never 'booted' / 'all' / device names" >&2
   exit 2
 }
 

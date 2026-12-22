@@ -60,7 +60,7 @@ fn positionals(help: &str) -> Vec<String> {
 }
 
 /// Each long option under `Options:` with the lines that describe it.
-fn long_options(help: &str) -> Vec<(String, String)> {
+pub(super) fn long_options(help: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for line in help
         .lines()

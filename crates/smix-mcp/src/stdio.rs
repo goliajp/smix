@@ -1,8 +1,8 @@
 //! What this server does with its standard streams.
 //!
 //! stdout is the JSON-RPC channel and nothing else may write to it. The
-//! libraries the tools call print progress with `println!` — `runner down`
-//! printed `runner down: port N closed` into the channel, the client failed
+//! libraries the tools call print progress with `println!` — `smix runner
+//! down` printed `runner down: port N closed` into the channel, the client failed
 //! to parse it, and the server then died on a broken pipe. Rather than
 //! chase every print in every library, the channel gets a descriptor of
 //! its own and descriptor 1 is pointed at stderr: a stray print lands in

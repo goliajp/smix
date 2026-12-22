@@ -113,7 +113,7 @@ impl SmixMcpService {
     #[tool(
         description = timeout::ASSERT_NOT_VISIBLE.describe("Assert an element leaves the screen. If it is already absent, the first look succeeds. An ocrText selector reads the screen with Apple Vision OCR. Needs smix_use, then the session smix_launch_app opens.")
     )]
-    /// CLI: smix wait-for --absent
+    /// CLI: smix wait-for <SELECTOR> --absent
     async fn smix_assert_not_visible(
         &self,
         Parameters(params): Parameters<SelectorParams>,

@@ -5,7 +5,8 @@
 //! had. The guide checks read the guides, not the help text, so nothing
 //! read these lines.
 
-use super::documented_flags_exist::{commands_in, help_for};
+use super::a_command_as_typed::commands_in;
+use super::documented_flags_exist::help_for;
 use super::one_name_per_meaning::has_long;
 
 fn workspace_root() -> std::path::PathBuf {
@@ -56,14 +57,15 @@ fn every_command_the_help_shows_takes_its_flags() {
     let help = help_for(&[]).expect("smix --help prints");
     let commands: Vec<_> = commands_in(&help)
         .into_iter()
-        .filter(|(_, flags, _)| !flags.is_empty())
+        .filter(|typed| !typed.flags.is_empty())
         .collect();
     assert!(
         !commands.is_empty(),
         "no `smix <command> --<flag>` line in `smix --help` — this check is reading air"
     );
     let mut wrong = Vec::new();
-    for (path, flags, _) in &commands {
+    for typed in &commands {
+        let path = &typed.words;
         let refs: Vec<&str> = path.iter().map(String::as_str).collect();
         let Some(sub) = help_for(&refs) else {
             wrong.push(format!(
@@ -72,7 +74,7 @@ fn every_command_the_help_shows_takes_its_flags() {
             ));
             continue;
         };
-        for flag in flags {
+        for flag in typed.flags.iter().map(|flag| &flag.name) {
             if !has_long(&sub, flag) {
                 wrong.push(format!(
                     "`smix --help` shows `smix {} --{flag}`, and --{flag} is not a `smix {}` flag",

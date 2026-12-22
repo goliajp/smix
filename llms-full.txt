@@ -9755,8 +9755,8 @@ On a miss, `pass` is the number of passes walked. On a failure, the
 object names the layer that failed. An invalid selector or unsupported
 point layer is refused as a parameter error. A successful single-selector
 `smix_assert_visible` answers with text only. `smix_assert_not_visible`
-reports absence without `chainHit`. The CLI's `sim notification tap`
-and `system-popup-action` have no MCP equivalent.
+reports absence without `chainHit`. The CLI's `smix sim notification tap`
+and `smix system-popup-action` have no MCP equivalent.
 
 ### What a tool that changes something answers
 
@@ -9812,8 +9812,8 @@ again after it stopped, can undo it; on a simulator neither was seen in 20 and
 
 `verified: true` says what was read, and no more: each row below names the
 read. None of these tools reads back a setting it wrote itself; the
-commands that do (`smix sim orientation`, `sim settings`, `sim
-permission` and others) are listed with what their read-back does not
+commands that do (`smix sim orientation`, `smix sim settings`,
+`smix sim permission` and others) are listed with what their read-back does not
 read in the CLI guide, under "The result of a command that changes something",
 and say in `after.read` where their read was made.
 

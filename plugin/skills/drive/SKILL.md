@@ -84,7 +84,7 @@ smix runner up --device emulator-5554 --platform android --runner-port 22091
 
 `--platform android` is not optional and does not default: without it the
 runner comes up through Xcode, on a device that has none. The first
-`runner up` on a machine extracts the runner project that ships with smix
+`smix runner up` on a machine extracts the runner project that ships with smix
 and builds its instrumentation APK, which takes a gradle build's worth of
 time; after that it is already there. An Android SDK is required, the way
 the iOS side requires Xcode.
@@ -102,7 +102,7 @@ Two things that look like device problems and are not:
 - `smix capsule up` refuses an emulator, and says so. It is simulator
   machinery — the simulator-window guard (Simulator.app on Xcode <= 26; Device
   Hub on Xcode 27 never trips it), `simctl boot`, the `/live` capture — and
-  none of it has an emulator counterpart. `runner up` above is the
+  none of it has an emulator counterpart. `smix runner up` above is the
   whole bring-up.
 - A screen that never goes idle, a video player above all, does not stop
   the tree from being readable. smix waits a bounded moment for the

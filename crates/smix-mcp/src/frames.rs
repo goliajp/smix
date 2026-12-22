@@ -93,7 +93,7 @@ impl SmixMcpService {
     #[tool(
         description = timeout::TAP_THEN_SCREENSHOT.describe("Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. The bound covers finding the target and aiming again if it moved. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens.")
     )]
-    /// CLI: smix tap --then-screenshot
+    /// CLI: smix tap <SELECTOR> --then-screenshot <OUT>
     async fn smix_tap_then_screenshot(
         &self,
         Parameters(params): Parameters<SelectorParams>,

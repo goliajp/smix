@@ -55,7 +55,9 @@ pub(super) fn tools() -> Vec<(String, String)> {
                 .find_map(|l| l.trim().strip_prefix("async fn "))
                 .and_then(|l| l.split('(').next())
                 .expect("a tool follows its CLI line");
-            found.push((command.to_string(), tool.to_string()));
+            // the page names the command, not what it is given
+            let named: Vec<&str> = command.split(' ').filter(|w| !w.starts_with('<')).collect();
+            found.push((named.join(" "), tool.to_string()));
         }
     }
     found

@@ -2403,6 +2403,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **The plugin's guard against raw `adb` names commands that run.** It
+  offered `smix fill --device …` and `smix find --device …` without the
+  selector both need.
+
 - **The native libraries in the Swift and Android SDKs no longer hold the
   home directory of the machine they were built on.** A panic in one now names
   a dependency's file under `/cargo/registry/src/`.
