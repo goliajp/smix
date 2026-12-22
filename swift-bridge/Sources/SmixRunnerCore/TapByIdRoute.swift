@@ -22,7 +22,10 @@ import Foundation
 //             the element and no touch reached it, and absent when the
 //             runner did not say what the last look saw (an exception, a
 //             request without lookBoundMs whose look found nothing, or a
-//             failure after the element was reached)
+//             failure after the element was reached); "timeRanOut": true
+//             when the time past the bound (PastBound.pastBoundMs) ran out
+//             before the press, "seen" then saying what the last look that
+//             was read saw
 //             400 {"ok": false, "error": "bad_request", "reason": "..."}
 public enum TapByIdRoute {
   public struct TapByIdRequest: Equatable, Sendable {
@@ -54,11 +57,14 @@ public enum TapByIdRoute {
     public let scroll: Scroll?
     public let settleMs: Int?
     public let seen: Seen?
+    /// the time past the bound ran out and nothing was pressed
+    public let timeRanOut: Bool
     public init(
-      ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil, seen: Seen? = nil
+      ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil, seen: Seen? = nil,
+      timeRanOut: Bool = false
     ) {
       (self.ok, self.lookedMs, self.scroll, self.settleMs) = (ok, lookedMs, scroll, settleMs)
-      self.seen = seen
+      (self.seen, self.timeRanOut) = (seen, timeRanOut)
     }
   }
 
@@ -102,6 +108,7 @@ public enum TapByIdRoute {
     }
     if let ms = a.settleMs { fields += #","settleMs":\#(ms)"# }
     if let seen = a.seen { fields += #","seen":"\#(seen.rawValue)""# }
+    if a.timeRanOut { fields += #","timeRanOut":true"# }
     return envelope(.ok, Data("{\(fields)}".utf8))
   }
 

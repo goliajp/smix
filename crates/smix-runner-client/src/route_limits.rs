@@ -104,9 +104,26 @@ pub const SCROLL_SETTLE_MS: u64 = 2_000;
 /// whose element was already there, stands for one look on a loaded machine. Too short a number gives up
 /// on a runner that still answers, after a tap that may have landed; too
 /// long a one only waits longer when the tap fails. This counts the looks
-/// only: a `/tap-by-id` also tries to touch what each look takes, and goes
-/// further past the bound (`tap_by_id_longest`).
+/// only: a `/tap-by-id` also tries to touch what each look takes, and is
+/// held to `IOS_TAP_BY_ID_PAST_BOUND_MS`.
 pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
+
+/// How long past its bound an iOS `/tap-by-id` goes on before it presses:
+/// its looks, the swipes into view and their settle. Its looks, tries,
+/// scroll steps and the reads before the press each ask XCUITest, and
+/// counted from the code their sum on a loaded machine has no small upper
+/// end, so the runner cuts there: it reads the time left between every two
+/// asks and directly before the press, and past it presses nothing and
+/// answers what its last read look saw. The iOS runner's
+/// `PastBound.pastBoundMs` is this number.
+pub const IOS_TAP_BY_ID_PAST_BOUND_MS: u64 =
+    IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
+
+/// The room the host's wait keeps for the press of an iOS `/tap-by-id`
+/// beyond `IOS_TAP_BY_ID_PAST_BOUND_MS`. The press is one call to the XCTest
+/// daemon with no limit the runner can read, and once sent it is never cut;
+/// one stall of the automation stands for it.
+pub const IOS_TAP_BY_ID_PRESS_ROOM_MS: u64 = XCUI_STALL_MS;
 
 /// What `/tap-by-id` on Android adds to its look on a screen that never goes
 /// idle: the 2 s idle waits of the last two looks, a 75 ms pause between

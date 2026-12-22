@@ -163,46 +163,41 @@ func smixTapById(
   // + Button[0.50,0.50] synthesize logged, but @State lastTapped
   // stays nil).
   // a target found and not yet hittable (covered, still sliding in) is
-  // looked for again within the bound; nothing that is not hittable is touched
-  let record = TapByIdRecord()
+  // looked for again within the bound; nothing that is not hittable is touched,
+  // and past the bound's own limit nothing is pressed at all
+  let now = TargetLook.Clock.steadyNow()
+  let record = TapByIdRecord(now: now)
+  let pastBound = lookBoundMs.map { PastBound(start: now(), boundMs: $0, now: now) }
   let ending = smixReachableById(
-    app, identifier, lookBoundMs: lookBoundMs,
-    reach: { smixBroughtIntoView(app, $0, identifier, record) })
-  record.lookEnded()
-  let onScreen: XCUIElement
-  switch ending {
-  case .reached(let element): onScreen = element
-  case .sawNothing: return record.answer(ok: false, seen: .nothing)
-  case .sawUnreachable: return record.answer(ok: false, seen: .notHittable)
-  case .raised: return record.answer(ok: false)
-  }
-  var at = CGPoint.zero
-  var byIdLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
-  let setupOk: Bool? = smixGuarded("tap-by-id-setup") {
-    // Snapshot the element for a fresh ground-truth frame — `.frame`
-    // on a live XCUIElement caches the pre-scroll bounds even after
-    // a predicate re-query, and `.coordinate(...).screenPoint` is
-    // derived from that cached frame. `snapshot()` forces a fresh
-    // accessibility snapshot, so the post-scroll on-screen frame is
-    // returned.
-    let snap: XCUIElementSnapshot
-    do {
-      snap = try onScreen.snapshot()
-    } catch {
-      FileHandle.standardError.write(
-        Data("smix-runner: tap-by-id: snapshot error: \(error)\n".utf8))
-      return false
-    }
-    at = CGPoint(x: snap.frame.midX, y: snap.frame.midY)
-    byIdLayout = smixLayout(of: app)
-    return true
-  }
-  guard setupOk == true else { return record.answer(ok: false) }
-  return record.answer(ok: await smixTouchById(at, layout: byIdLayout))
+    app, identifier, lookBoundMs: lookBoundMs, pastBound: pastBound,
+    reach: { smixBroughtIntoView(app, $0, identifier, record, pastBound) })
+  return await TapByIdFlow.finish(
+    ending, record: record, pastBound: pastBound,
+    point: { (onScreen: XCUIElement) -> CGPoint? in
+      smixGuarded("tap-by-id-setup") { () -> CGPoint? in
+        // Snapshot the element for a fresh ground-truth frame — `.frame`
+        // on a live XCUIElement caches the pre-scroll bounds even after
+        // a predicate re-query, and `.coordinate(...).screenPoint` is
+        // derived from that cached frame. `snapshot()` forces a fresh
+        // accessibility snapshot, so the post-scroll on-screen frame is
+        // returned.
+        do {
+          let snap = try onScreen.snapshot()
+          return CGPoint(x: snap.frame.midX, y: snap.frame.midY)
+        } catch {
+          FileHandle.standardError.write(
+            Data("smix-runner: tap-by-id: snapshot error: \(error)\n".utf8))
+          return nil
+        }
+      } ?? nil
+    },
+    layout: { smixGuarded("tap-by-id-layout") { smixLayout(of: app) } },
+    press: { at, layout in await smixTouchById(at, layout: layout) })
 }
 
 /// `found` where a touch reaches it, swiped onto the screen if it has to be;
-/// nil when the swipes did not bring it there.
+/// not yet when the swipes did not bring it there. The time past the bound is
+/// read between every two asks.
 ///
 /// XCUIElement.tap() / coordinate.tap don't auto-scroll SwiftUI
 /// ScrollView contents — surface as "Activation point invalid, no
@@ -213,22 +208,25 @@ func smixTapById(
 /// across the swipe and reports stale isHittable=false even after
 /// the element is visually scrolled into view).
 private func smixBroughtIntoView(
-  _ app: XCUIApplication, _ found: XCUIElement, _ identifier: String, _ record: TapByIdRecord
-) -> XCUIElement? {
+  _ app: XCUIApplication, _ found: XCUIElement, _ identifier: String, _ record: TapByIdRecord,
+  _ pastBound: PastBound?
+) -> TargetLook.Reach<XCUIElement> {
+  let ranOut = { pastBound?.ranOut == true }
   // a television brings an element into view by focusing it,
   // which the activation does; there is nothing to swipe
-  guard smixCanSwipe && !found.isHittable else { return found }
+  guard smixCanSwipe && !found.isHittable else { return .reached(found) }
+  if ranOut() { return .ranOut }
   var current = found
   var target = CGRect.zero
   let reached = ScrollIntoView.run(
-    record: record,
+    record: record, ranOut: ranOut,
     reached: { current.isHittable },
     views: {
       target = current.frame
-      return app.scrollViews.allElementsBoundByIndex
+      return ranOut() ? [] : app.scrollViews.allElementsBoundByIndex
     },
     towards: { (view: XCUIElement) in
-      guard view.exists, let direction = smixDirection(to: target, from: view.frame) else { return nil }
+      guard view.exists, !ranOut(), let direction = smixDirection(to: target, from: view.frame) else { return nil }
       return {
         smixSwipe(view, direction)
         // Re-query with a fresh predicate-based descendants query;
@@ -238,11 +236,12 @@ private func smixBroughtIntoView(
           .firstMatch
       }
     })
-  guard reached else { return nil }
+  if ranOut() { return .ranOut }
+  guard reached else { return .notYet }
   record.settleBegan()
-  smixSettle(current, record)
+  smixSettle(current, record, ranOut)
   record.settleEnded()
-  return current
+  return ranOut() ? .ranOut : .reached(current)
 }
 
 private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDirection? {
@@ -267,11 +266,12 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
 /// fixed 1.2s tax on the off-screen path.
 /// iOS scrollView deceleration is monotonic ease-out (no bounce
 /// outside over-scroll edge cases), so 2 stable polls suffice.
-private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord) {
+private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool) {
   var prevX: CGFloat? = nil
   var stableTicks = 0
-  while !record.settleSpent {
+  while !record.settleSpent && !ranOut() {
     Thread.sleep(forTimeInterval: 0.1)
+    if ranOut() { break }
     guard let tickSnap = try? element.snapshot() else { break }
     let tickX = tickSnap.frame.origin.x + tickSnap.frame.size.width * 0.5
     if let p = prevX, abs(tickX - p) < 0.5 {

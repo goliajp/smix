@@ -41,6 +41,13 @@ This gate holds the three against each other:
   red;
 - what a tap looks for when the request names no bound is the same in the
   table and on iOS, and on Android no longer than the table's;
+- how long past its bound an iOS `/tap-by-id` goes on before it presses is
+  one number, `IOS_TAP_BY_ID_PAST_BOUND_MS` in the table and
+  `PastBound.pastBoundMs` in the runner, the host's `tap_by_id_longest`
+  waits by it, and the host's wait past the bound (the larger of it and
+  Android's, plus the stall and `ANSWER_MARGIN` the host adds) holds it
+  and the room kept for the press, `IOS_TAP_BY_ID_PRESS_ROOM_MS`: the
+  press has no limit the runner can read, and once sent it is not cut;
 - the parts `/clear-text`'s wait is built from are named on both sides
   and equal pair by pair, so a part changed on one side is named as the
   part, not only as a total that moved.
@@ -79,6 +86,9 @@ STAYS_RULE = ANDROID_MAIN + "/StaysRule.kt"
 TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS + "/ScrollIntoView.swift"
 LOOK = IOS + "/TargetLook.swift"
+PAST_BOUND = IOS + "/PastBound.swift"
+WAITS = HOST_DIR + "/route_limits/waits.rs"
+MARGIN = HOST_DIR + "/input_text/timed.rs"
 
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
@@ -268,7 +278,10 @@ def swift_number(root: str, rel: str, name: str) -> int | str | None:
 
 def tap_parts(root: str) -> list[str]:
     """What differs between the table's numbers for a tap and the runners'."""
-    gone = [rel for rel in (SCROLL, LOOK, TAP_BY_ID) if not os.path.isfile(os.path.join(root, rel))]
+    gone = [
+        rel for rel in (SCROLL, LOOK, TAP_BY_ID, PAST_BOUND, WAITS, MARGIN)
+        if not os.path.isfile(os.path.join(root, rel))
+    ]
     if gone:
         return [f"tap parts: {', '.join(gone)} missing"]
     table_text = read(root, TABLE)
@@ -277,7 +290,8 @@ def tap_parts(root: str) -> list[str]:
     for name, secs in re.findall(spans, code_only(without_test_items(table_text))):
         host[name] = 1000 * sum(int(s) for s in secs.split("+"))
     wanted = ("SCROLL_INTO_VIEW_MS", "SCROLL_SETTLE_MS", "ANDROID_TAP_AFTER_POLL_MS", "ANDROID_LOOK_MS",
-              "TAP_LOOK_WITHOUT_A_BOUND", "TAP_BY_ID_LOOK_WITHOUT_A_BOUND")
+              "TAP_LOOK_WITHOUT_A_BOUND", "TAP_BY_ID_LOOK_WITHOUT_A_BOUND", "IOS_TAP_BY_ID_PAST_BOUND_MS",
+              "IOS_TAP_BY_ID_PRESS_ROOM_MS", "XCUI_STALL_MS")
     missing = [n for n in wanted if n not in host]
     if missing:
         return [f"tap parts: {', '.join(missing)} could not be read from {TABLE}"]
@@ -300,6 +314,8 @@ def tap_parts(root: str) -> list[str]:
         elif sum(said) != host[part]:
             problems.append(f"tap parts: {rel} has {what} = {sum(said)} and {TABLE} has {part} = {host[part]}")
 
+    problems += past_bound(root, host)
+
     names = {f"TapById.{n}": v for n, v in kotlin_consts(read(root, TAP_BY_ID)).items()}
     unbounded, most = names.get("TapById.LOOK_BOUND_MS"), host["TAP_BY_ID_LOOK_WITHOUT_A_BOUND"]
     if unbounded is None:
@@ -320,6 +336,30 @@ def tap_parts(root: str) -> list[str]:
     elif sum(worth) != after:
         problems.append(f"tap parts: {ROUTE_LIMITS} adds {sum(worth)} ms to the bound and {TABLE} says {after}")
     return problems
+
+
+def past_bound(root: str, host: dict[str, int]) -> list[str]:
+    """The iOS cut past a tap by id's bound, against the runner and the host's wait."""
+    limit, room = host["IOS_TAP_BY_ID_PAST_BOUND_MS"], host["IOS_TAP_BY_ID_PRESS_ROOM_MS"]
+    said = swift_number(root, PAST_BOUND, "pastBoundMs")
+    if said is None or said == "nil":
+        return [f"tap parts: pastBoundMs of {PAST_BOUND} could not be read"]
+    if said != limit:
+        return [f"tap parts: {PAST_BOUND} has pastBoundMs = {said} and {TABLE} has IOS_TAP_BY_ID_PAST_BOUND_MS = {limit}"]
+    body = re.search(r"pub fn tap_by_id_longest\([^)]*\) -> Duration \{(.*?)\n\}", code_only(read(root, WAITS)), re.S)
+    waited = body and re.search(r"IOS_TAP_BY_ID_PAST_BOUND_MS\s*\.max\(\s*ANDROID_TAP_AFTER_POLL_MS\s*\)", body.group(1))
+    if not waited:
+        return [f"tap parts: tap_by_id_longest of {WAITS} does not wait by IOS_TAP_BY_ID_PAST_BOUND_MS"]
+    margin = re.search(r"const ANSWER_MARGIN: Duration = Duration::from_secs\((\d+)\);", read(root, MARGIN))
+    if not margin:
+        return [f"tap parts: ANSWER_MARGIN of {MARGIN} could not be read"]
+    past = max(limit, host["ANDROID_TAP_AFTER_POLL_MS"]) + host["XCUI_STALL_MS"] + 1000 * int(margin.group(1))
+    if past < limit + room:
+        return [
+            f"tap parts: the host waits {past} ms past a tap by id's bound and the iOS runner may go on "
+            f"for IOS_TAP_BY_ID_PAST_BOUND_MS = {limit} and its press for IOS_TAP_BY_ID_PRESS_ROOM_MS = {room}"
+        ]
+    return []
 
 
 def host_calls(root: str) -> dict[str, str]:

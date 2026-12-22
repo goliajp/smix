@@ -14,6 +14,9 @@ public enum TargetLook {
     case preferred(Element)
     /// XCUITest raised out of the look: it says nothing about what is there
     case raised
+    /// the time past the bound ran out between two asks of the look, which
+    /// was not read
+    case cut
 
     var word: String {
       switch self {
@@ -21,6 +24,7 @@ public enum TargetLook {
       case .other: return "other"
       case .preferred: return "preferred"
       case .raised: return "raised"
+      case .cut: return "cut"
       }
     }
   }
@@ -68,6 +72,16 @@ public enum TargetLook {
     case notYet
     /// XCUITest raised out of the try: it says nothing about the element
     case raised
+    /// the time past the bound ran out during the try
+    case ranOut
+  }
+
+  /// What the last look that was read saw.
+  public enum LastRead: Equatable {
+    case nothing
+    case element
+    /// no look was read: none was made, or XCUITest raised out of each
+    case none
   }
 
   /// How the looking ended.
@@ -79,6 +93,8 @@ public enum TargetLook {
     case sawUnreachable
     /// XCUITest raised out of the last look, or out of the try on what it took
     case raised
+    /// the time past the bound ran out before a look or a try, or during a try
+    case ranOut(LastRead)
   }
 
   /// Look until something is taken or the bound ends it. `name` goes into the
@@ -101,17 +117,22 @@ public enum TargetLook {
   /// `run`, with `reach` tried on each element a look takes: an element no
   /// touch reaches yet is a "not yet" like a look that found nothing, so it is
   /// looked for again until the bound ends it, and the try that raised is
-  /// treated as a look that raised.
+  /// treated as a look that raised. With `pastBound`, the time left is read
+  /// before every look and every try, and once it has run out the looking
+  /// ends with what the last look that was read saw.
   public static func run<Element, Reached>(
     _ name: String, boundMs: Int, clock: Clock = .steady(),
-    log: (String) -> Void = logToStandardError,
+    log: (String) -> Void = logToStandardError, pastBound: PastBound? = nil,
     look: () -> Saw<Element>, reach: (Element) -> Reach<Reached>
   ) -> Ending<Reached> {
     let budget = PollBudget(limit: Double(boundMs) / 1000, start: clock.now())
     var onlyOthersSince: Date?
     var count = 0
     var raisedAtTheLast = false
+    var lastRead = LastRead.none
+    let ranOut = { pastBound?.ranOut == true }
     while true {
+      if ranOut() { return .ranOut(lastRead) }
       let began = clock.now()
       let saw = look()
       let ended = clock.now()
@@ -121,6 +142,11 @@ public enum TargetLook {
           + " sinceMs=\(ms(budget.start, began)) tookMs=\(ms(began, ended)) saw=\(saw.word)")
       let last = budget.spent(by: began)
       var taken: Element?
+      switch saw {
+      case .preferred, .other: lastRead = .element
+      case .nothing: lastRead = .nothing
+      case .raised, .cut: break
+      }
       switch saw {
       case .preferred(let element): taken = element
       case .other(let element):
@@ -133,8 +159,10 @@ public enum TargetLook {
       case .nothing:
         if last { return .sawNothing }
         onlyOthersSince = nil
+      case .cut: return .ranOut(lastRead)
       }
       if let taken {
+        if ranOut() { return .ranOut(lastRead) }
         let reach = reach(taken)
         switch reach {
         case .reached(let reached): return .reached(reached)
@@ -145,6 +173,9 @@ public enum TargetLook {
           log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=raised")
           if last && raisedAtTheLast { return .raised }
           raisedAtTheLast = last
+        case .ranOut:
+          log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=ranOut")
+          return .ranOut(lastRead)
         }
       }
       clock.pause(pauseBetween)

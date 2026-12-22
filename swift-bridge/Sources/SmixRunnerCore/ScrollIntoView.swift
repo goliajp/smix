@@ -16,26 +16,34 @@ public enum ScrollIntoView {
   /// whether it was reached. The rounds and the time are counted over every
   /// run on one record: a tap that tries again swipes no more than one would. `towards` is the swipe a view needs, nil when the
   /// element is not outside it. The limit is read before each swipe and not
-  /// each round, since one round can be several swipes.
+  /// each round, since one round can be several swipes. `ranOut` is read
+  /// between every two of the other calls, which each ask XCUITest; once it
+  /// says the time is up nothing more is asked and the element is not
+  /// reached.
   public static func run<View>(
     limitMs: Int = ScrollIntoView.limitMs, record: TapByIdRecord,
+    ranOut: () -> Bool = { false },
     reached: () -> Bool, views: () -> [View], towards: (View) -> (() -> Void)?
   ) -> Bool {
     record.scrollBegan()
     defer { record.scrollEnded() }
-    rounds: while !reached() && record.rounds < maxRounds {
+    rounds: while !ranOut() && !reached() && record.rounds < maxRounds {
       var swiped = false
+      if ranOut() { return false }
       for view in views() {
+        if ranOut() { return false }
         guard let swipe = towards(view) else { continue }
         if record.scrollMs >= limitMs { break rounds }
+        if ranOut() { return false }
         record.swipe(opensRound: !swiped)
         swiped = true
         swipe()
+        if ranOut() { return false }
         if reached() { break }
       }
       if !swiped { break }
     }
-    return reached()
+    return !ranOut() && reached()
   }
 }
 
@@ -49,6 +57,7 @@ public final class TapByIdRecord {
   private var scrolledMs = 0
   private var settle: Span?
   private(set) var rounds = 0
+  private var timeRanOut = false
   private var swipes = 0
 
   private struct Span {
@@ -84,11 +93,14 @@ public final class TapByIdRecord {
   var scrollMs: Int { scrolledMs + (scroll?.ms(now()) ?? 0) }
 
   /// `seen` is what the last look saw when nothing was touched.
+  /// The time past the bound ran out before the press.
+  public func ranOut() { timeRanOut = true }
+
   public func answer(ok: Bool, seen: TapByIdRoute.Seen? = nil) -> TapByIdRoute.Answer {
     let at = now()
     return TapByIdRoute.Answer(
       ok: ok, lookedMs: looked.ms(at),
       scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: scrolledMs + $0.ms(at)) },
-      settleMs: settle?.ms(at), seen: seen)
+      settleMs: settle?.ms(at), seen: seen, timeRanOut: timeRanOut)
   }
 }

@@ -79,7 +79,7 @@ extension SmixRunnerServer {
 
     if let tapByIdHandler {
       // OK MEANS: injected — the touch was dispatched at the element with that identifier, or there was no such element.
-      // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (5 s when absent: 2 s for a button, 3 s for anything else), then the swipes into view and their settle of 2 s
+      // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (5 s when absent: 2 s for a button, 3 s for anything else), then with a bound at most PastBound.pastBoundMs before the press, and the press
       await server.appendRoute("POST /tap-by-id") { request in
         let body: Data
         do {

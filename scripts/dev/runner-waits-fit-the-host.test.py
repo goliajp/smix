@@ -36,6 +36,8 @@ STAYS = ANDROID_MAIN + "/StaysRule.kt"
 TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS_DIR + "/ScrollIntoView.swift"
 LOOK = IOS_DIR + "/TargetLook.swift"
+PAST_BOUND = IOS_DIR + "/PastBound.swift"
+WAITS = HOST_DIR + "/route_limits/waits.rs"
 
 SWIPES = "public static let limitMs: Int = "
 
@@ -153,6 +155,19 @@ RED = [
     ("a settle after the swipes longer than the host allows",
      SCROLL, "settleMs: Int = 2000", "settleMs: Int = 2500",
      "has settleMs = 2500 and " + TABLE + " has SCROLL_SETTLE_MS = 2000"),
+    ("an iOS cut past a tap by id's bound longer than the host's number",
+     PAST_BOUND, "static let pastBoundMs: Int = ", "static let pastBoundMs: Int = 1",
+     "and " + TABLE + " has IOS_TAP_BY_ID_PAST_BOUND_MS = "),
+    ("an iOS cut past a tap by id's bound written another way",
+     PAST_BOUND, "static let pastBoundMs: Int = ", "static let pastBoundMs: Int = 2 * ",
+     "tap parts: pastBoundMs of " + PAST_BOUND + " could not be read"),
+    ("a host that does not wait by the iOS cut",
+     WAITS, "IOS_TAP_BY_ID_PAST_BOUND_MS.max(ANDROID_TAP_AFTER_POLL_MS)", "ANDROID_TAP_AFTER_POLL_MS",
+     "does not wait by IOS_TAP_BY_ID_PAST_BOUND_MS"),
+    ("more room for the press than the host's wait holds",
+     TABLE, "pub const IOS_TAP_BY_ID_PRESS_ROOM_MS: u64 = XCUI_STALL_MS;",
+     "pub const IOS_TAP_BY_ID_PRESS_ROOM_MS: u64 = XCUI_STALL_MS + 60_000;",
+     "and its press for IOS_TAP_BY_ID_PRESS_ROOM_MS = 96000"),
     ("a longer wait for a button when no bound is sent",
      LOOK, "unboundedButtonMs: Int = 2000", "unboundedButtonMs: Int = 2500",
      "has unboundedButtonMs + unboundedAnyMs = 5500 and " + TABLE),
@@ -216,9 +231,11 @@ problems: list[str] = []
 
 
 def measured(root: str) -> None:
-    """Give the copy a swipe limit of 42 s on both sides, whatever it has."""
+    """Give the copy a swipe limit of 42 s on both sides, whatever it has, and
+    the iOS cut past a tap by id's bound that follows from it."""
     for rel, changes in (
         (SCROLL, [(re.escape(SWIPES) + r"[^\n]*", SWIPES + "42_000")]),
+        (PAST_BOUND, [(r"(static let pastBoundMs: Int = )[^\n]*", r"\g<1>47416")]),
         (TABLE, [(r"(SCROLL_INTO_VIEW_MS: u64 = )[^;]+;", r"\g<1>42_000;"), (r"NOT MEASURED", "Measured")]),
     ):
         path = os.path.join(root, rel)

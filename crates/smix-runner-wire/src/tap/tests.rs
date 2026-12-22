@@ -22,6 +22,7 @@ fn keys() -> BTreeSet<String> {
         }),
         settle_ms: Some(310),
         seen: Some(TapByIdSeen::NotHittable),
+        time_ran_out: true,
     };
     let json = serde_json::to_value(whole).expect("serializes");
     let scroll = json["scroll"].as_object().expect("the swipes").clone();

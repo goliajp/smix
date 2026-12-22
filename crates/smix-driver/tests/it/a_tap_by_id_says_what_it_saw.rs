@@ -95,3 +95,41 @@ async fn a_binding_tap_on_nothing_seen_or_nothing_said_answers_false_as_before()
         assert!(!tapped, "{body}");
     }
 }
+
+const RAN_OUT_SEEING: &str =
+    r#"{"ok":false,"lookedMs":19100,"seen":"not-hittable","timeRanOut":true}"#;
+const RAN_OUT_UNSEEN: &str = r#"{"ok":false,"lookedMs":19100,"seen":"nothing","timeRanOut":true}"#;
+
+#[tokio::test]
+async fn ios_time_that_ran_out_is_said_and_not_called_not_hittable() {
+    let failure = ios(RAN_OUT_SEEING).await;
+    assert_eq!(failure.code, FailureCode::NotVisible);
+    assert_eq!(
+        failure.message,
+        "tap_by_id: saw id=\"arrive-press\", nothing pressed: the time past the bound ran out \
+         after 19100 ms"
+    );
+    let failure = ios(RAN_OUT_UNSEEN).await;
+    assert_eq!(failure.code, FailureCode::ElementNotFound);
+    assert_eq!(
+        failure.message,
+        "tap_by_id: element not found — id=\"arrive-press\"; the time past the bound ran out \
+         after 19100 ms"
+    );
+}
+
+#[tokio::test]
+async fn a_binding_tap_whose_time_ran_out_says_so() {
+    let failure = BindingDriver::new(answering(RAN_OUT_SEEING))
+        .tap_by_id("arrive-press", Duration::from_secs(5))
+        .await
+        .expect_err("nothing pressed");
+    assert_eq!(failure.code, FailureCode::NotVisible);
+    assert!(
+        failure
+            .message
+            .contains("nothing pressed: the time past the bound ran out after 19100 ms"),
+        "{}",
+        failure.message
+    );
+}

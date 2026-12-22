@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use super::{
-    ANDROID_LOOK_MS, ANDROID_TAP_AFTER_POLL_MS, IOS_TAP_LOOK_PAST_BOUND_MS, Longest, PER_TOUCH_MS,
-    ROUTES, Req, Route, SCROLL_INTO_VIEW_MS, SCROLL_SETTLE_MS, SERVER_HANDLER_TIMEOUT_MS,
-    XCUI_APP_CALL_MS, XCUI_STALL_MS,
+    ANDROID_LOOK_MS, ANDROID_TAP_AFTER_POLL_MS, IOS_TAP_BY_ID_PAST_BOUND_MS,
+    IOS_TAP_LOOK_PAST_BOUND_MS, Longest, PER_TOUCH_MS, ROUTES, Req, Route,
+    SERVER_HANDLER_TIMEOUT_MS, XCUI_APP_CALL_MS, XCUI_STALL_MS,
 };
 use crate::REQUEST_TIMEOUT;
 use crate::input_text::ANSWER_MARGIN;
@@ -119,32 +119,15 @@ pub fn tap_longest(look_bound: Duration) -> Duration {
 }
 
 /// A tap by id's longest wait: its look, then on the slower runner what
-/// comes after the bound.
-///
-/// On iOS each look is followed by a try to touch what it took, and a found
-/// element that no touch reaches is looked for again. Past the bound that is
-/// the try of the look begun just before it, a last look and try, and one
-/// more of each when XCUITest raised out of that one: three looks and three
-/// tries. Counted from the code with one scroll view on the screen, a look
-/// asks XCUITest up to three times (buttons exist, anything exists, all the
-/// matches) and a try seven times (hittable; hittable, the element's frame,
-/// the scroll views, the view exists and its frame before any swipe;
-/// hittable after), each further scroll view adding two to every try. The
-/// swipes take at most `SCROLL_INTO_VIEW_MS` over the whole request, their
-/// questions included, plus the swipe begun before it ran out (about 543 ms,
-/// an eighth of 4341) and the hittable after it. Then the settle, whose last
-/// snapshot can begin just before its 2 s are up, the snapshot of the
-/// element, two questions for the layout, and the touch. At 1072 ms a
-/// question on a loaded machine that is (9 + 21 + 1 + 1 + 1 + 2) * 1072 +
-/// 2 * 100 + 8682 + 543 + 2100, about 49 s and the touch: more than the iOS
-/// figure below (looks, swipes and settle only) and than
-/// `ANDROID_TAP_AFTER_POLL_MS`, which the maximum takes. `wait_for_request`
-/// adds `XCUI_STALL_MS` (36 s) and `ANSWER_MARGIN` (15 s) on top, 75 s past
-/// the bound in all: that leaves 26 s for the touch and further scroll
-/// views (6.4 s each), so not a screen with five more of them.
+/// comes after the bound. On iOS that is `IOS_TAP_BY_ID_PAST_BOUND_MS`, where
+/// the runner stops asking and presses nothing more; the press itself, which
+/// has no limit the runner can read, is covered by the stall
+/// `wait_for_request` adds (`IOS_TAP_BY_ID_PRESS_ROOM_MS`), with
+/// `ANSWER_MARGIN` on top.
 pub fn tap_by_id_longest(look_bound: Duration) -> Duration {
-    let ios = IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
-    look_bound.saturating_add(Duration::from_millis(ios.max(ANDROID_TAP_AFTER_POLL_MS)))
+    look_bound.saturating_add(Duration::from_millis(
+        IOS_TAP_BY_ID_PAST_BOUND_MS.max(ANDROID_TAP_AFTER_POLL_MS),
+    ))
 }
 
 /// The plain wait, for a route with nothing of its own.
@@ -160,15 +143,8 @@ mod tests {
 
     #[test]
     fn a_tap_by_id_is_waited_for_through_its_look_and_what_follows_it() {
-        // the ios figure is its looks, swipes and settle, 3416 + 8682 + 2000
-        // ms; its worst case with the questions of the looks and tries (about
-        // 49 s and the touch with one scroll view, see `tap_by_id_longest`)
-        // passes android's 24075 and is covered by the stall and the margin
-        // added on top
-        assert_eq!(
-            IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS,
-            14_098
-        );
+        // ios stops 3416 + 8682 + 2000 ms past its bound, android goes on longer
+        assert_eq!(IOS_TAP_BY_ID_PAST_BOUND_MS, 14_098);
         let after = Duration::from_millis(ANDROID_TAP_AFTER_POLL_MS);
         let stall = Duration::from_millis(XCUI_STALL_MS);
         let wait = |activates| {
@@ -179,6 +155,16 @@ mod tests {
             wait(true) - wait(false),
             Duration::from_millis(XCUI_APP_CALL_MS)
         );
+    }
+
+    #[test]
+    fn the_ios_cut_and_the_room_for_its_press_are_inside_the_wait() {
+        let wait = wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), false).expect("fits");
+        let ios = LOOK
+            + Duration::from_millis(
+                IOS_TAP_BY_ID_PAST_BOUND_MS + super::super::IOS_TAP_BY_ID_PRESS_ROOM_MS,
+            );
+        assert!(wait >= ios, "{wait:?} < {ios:?}");
     }
 
     #[test]

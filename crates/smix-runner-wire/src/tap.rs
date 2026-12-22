@@ -64,6 +64,10 @@ pub struct TapByIdAnswer {
     /// nothing here about what they saw.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TapByIdSeen>,
+    /// The time the runner allows itself past the bound ran out and nothing
+    /// was pressed; `seen` then says what the last look that was read saw.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub time_ran_out: bool,
 }
 
 /// What the last look of a `POST /tap-by-id` that touched nothing saw.

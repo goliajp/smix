@@ -66,7 +66,10 @@ impl IosDriver {
         if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
-                message: format!("tap_by_id: element not found — id=\"{id}\""),
+                message: format!(
+                    "tap_by_id: element not found — id=\"{id}\"{}",
+                    crate::by_id_refused::ran_out(&answer)
+                ),
                 hint: Some(
                     "runner XCUIQuery returned no match; check id spelling or wait for screen to settle"
                         .into(),
