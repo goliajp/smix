@@ -31,9 +31,13 @@ if [ "$1" != --verify ]; then
   done
   cp -R "$(python3 "$ROOT/scripts/release/mac-side.py" where)/artifacts" "$dest/mac" \
     || die "no macOS artifacts for this commit"
+  (cd "$dest/ci" && shasum -a 256 "${CI_FILES[@]}") >"$dest/ci.sha256" \
+    || die "run $1 did not give every file"
 fi
 for f in "${CI_FILES[@]}"; do
   [ -s "$dest/ci/$f" ] || die "$f is not in the CI artifacts"
 done
+(cd "$dest/ci" && shasum -a 256 --quiet -c ../ci.sha256) \
+  || die "a file from CI is not as it was fetched"
 python3 "$ROOT/scripts/release/mac-side.py" check --artifacts "$dest/mac"
 echo "collect-prebuilds: ${#CI_FILES[@]} files from CI, $(find "$dest/mac" -type f | wc -l | tr -d ' ') from the macOS proof"

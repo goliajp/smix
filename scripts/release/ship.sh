@@ -220,15 +220,16 @@ fi # SHIP_CHANNELS = all
 # CI runs every source judgement -- fmt, clippy, rustdoc, the workspace
 # tests, the runner tarballs, the kotlin build and the source gates -- on
 # this exact commit before anything here starts, and
-# `ci-is-green-on-this-commit` refuses unless every job of that run passed
-# and the worktree is clean. So the tree being published is byte for byte
+# `ci-is-green-on-this-commit` refuses unless every job that needs no Mac
+# passed there, the macOS jobs' commands passed on a Mac of our own for the
+# same commit, and the worktree is clean. So the tree being published is byte for byte
 # the tree CI judged, and running those judgements again here proved the
 # same thing a second time: it was 94% of a three-hour run and changed no
 # verdict. What stays is what CI cannot see: the devices, this machine's
 # devicectl, Xcode and interpreter, the npm token, cargo-semver-checks
 # against what crates.io holds, and the publish legs themselves. The
-# napi loader, like the addons and the CLI binaries, is taken from CI's
-# run. `cargo publish` still compiles every crate from its package
+# napi loader and the Linux addon and CLI binaries are taken from CI's run,
+# the macOS ones from the macOS proof. `cargo publish` still compiles every crate from its package
 # before it uploads.
 
 

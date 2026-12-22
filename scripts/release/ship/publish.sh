@@ -95,11 +95,10 @@ done
 # published SDK resolves a dependency that is not there and `loadNodeDriver`
 # throws at runtime for every consumer.
 #
-# The three addons are built by the `mac-prebuilds` and `napi-prebuild` CI
-# jobs on native runners (darwin-arm64, darwin-x64, linux-x64-gnu). linux-x64-gnu cannot be
-# cross-built on a mac ship host, so this step does not build — it collects
-# the artifacts of the green CI run for THIS commit and publishes them. A
-# missing or non-green run is a hard fail: no partial or stale publish.
+# This step builds none of the three addons: linux-x64-gnu comes from the
+# green CI run for THIS commit, darwin-arm64 and darwin-x64 from its macOS
+# proof (scripts/release/mac-side.py). A missing one is a hard fail: no
+# partial or stale publish.
 #
 # Set SMIX_SHIP_NAPI_DRYRUN=1 to run every publish here as `--dry-run`.
 note "napi smix-node — collect prebuilds + publish"
@@ -136,9 +135,9 @@ npm_publish_dir() {
 bash "$ROOT/scripts/release/collect-prebuilds.sh" --verify "$PREBUILDS" \
   || fail "the prebuilt binaries changed since they were collected"
 
-# The platform-agnostic loader (index.js / index.d.ts) comes from the same
-# CI run as the three addons (`smix-node-loader`, uploaded by ts-sdk), so
-# the loader and what it loads are one build of one commit. It used to be
+# The platform-agnostic loader (index.js / index.d.ts) comes from the
+# CI run (`smix-node-loader`, uploaded by ts-sdk) of the commit the three
+# addons were built from. It used to be
 # regenerated here by a release build of smix-node — 482 s cold — and
 # diffed against itself.
 for f in index.js index.d.ts; do

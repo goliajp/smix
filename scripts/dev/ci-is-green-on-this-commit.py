@@ -109,15 +109,13 @@ def main() -> int:
     # Per job, never the run. A run carrying a continue-on-error job is
     # green at the run level with that job red inside it.
     #
-    # A cancelled run is set aside: it says nothing about the code. GitHub
-    # can start two push runs for one commit and the concurrency group
-    # cancels one of them; reading that one first refused a commit whose
-    # other run was green.
-    judged = [r for r in runs if r.get("conclusion") != "cancelled"]
+    # A cancelled run is set aside once its jobs are read: it says nothing
+    # about the code unless a job of it failed first. GitHub can start two
+    # push runs for one commit and the concurrency group cancels one.
     partial = []
     green = []
     mac_ran = []
-    for run in judged:
+    for run in runs:
         rid = run["databaseId"]
         code, out, err = sh(
             "gh", "api", f"repos/{REPO}/actions/runs/{rid}/jobs",
@@ -140,6 +138,8 @@ def main() -> int:
                 continue
             parts = ln.split("\t")
             jobs.append((parts[0], parts[1] if len(parts) > 1 else ""))
+        if not jobs and run.get("conclusion") == "cancelled":
+            continue
         if not jobs:
             print("ci-is-green-on-this-commit: FAIL")
             print(f"  - run {rid} reports no jobs at all. A run with nothing in")
@@ -153,6 +153,9 @@ def main() -> int:
 
         on_mac = [(n, c) for n, c in jobs if any(is_job(n, m) for m in macs)]
         mac_ran += [n for n, c in on_mac if c == "success"]
+        if run.get("conclusion") == "cancelled" and all(
+                c in ("success", "skipped", "cancelled", "") for _, c in jobs):
+            continue
         bad = [(n, c) for n, c in jobs if c != "success"
                and not ((n, c) in on_mac and c in ("skipped", "cancelled"))]
         if bad and run.get("status") == "completed" and all(c == "skipped" for _, c in bad):

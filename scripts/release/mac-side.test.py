@@ -2,7 +2,10 @@
 """Does the macOS proof refuse what does not prove it, and say why?"""
 
 import copy
+import importlib.util
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -19,6 +22,108 @@ def tree(top, text=WORKFLOW):
     with open(os.path.join(root, ".github", "workflows", "ci.yml"), "w", encoding="utf-8") as fh:
         fh.write(text)
     return root
+
+
+def script(path, text):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("#!/bin/bash\n" + text)
+    os.chmod(path, 0o755)
+
+
+def runs(top):
+    """The side that makes the proof: what a unit runs, with what, and what it leaves."""
+    spec = importlib.util.spec_from_file_location("mac_side", os.path.join(os.path.dirname(mm.__file__), "mac-side.py"))
+    ms = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ms)
+    real = mm.plan(mm.ci_text(mm.ROOT))
+    yield "every command of the real ci.yml can be written down", all(ms.script_of(p["step"]) for p in real)
+    yield "and all of them are in a lane, once", sorted(
+        n for lane in ms.lanes(real) for u in lane for n in u) == list(range(len(real)))
+
+    out = tempfile.mkdtemp(dir=top)
+    os.makedirs(os.path.join(out, "steps"))
+    bin_dir, said = os.path.join(out, "bin"), os.path.join(out, "xcrun-said")
+    os.mkdir(bin_dir)
+    script(os.path.join(bin_dir, "xcrun"),
+           f'echo "$*" >>"{said}"\ncase "$*" in "simctl create"*) echo MADE-1;; esac\n')
+
+    def step(job, run):
+        return {"job": job, "name": run, "step": {"name": run, "run": run}}
+
+    plan = [step("build", 'echo "KV=a b" >> "$GITHUB_ENV"'), step("build", '[ "$KV" = "a b" ]'),
+            step("build", '[ -z "${RUSTFLAGS+x}${SMIX_KNOWN_UNSTABLE+x}" ]'),
+            step("build", "false | true"), step("build", "true"),
+            step(ms.SIM_JOB, '[ "$SMIX_CORPUS_SIM" = MADE-1 ]'), step(ms.SIM_JOB, "exit 7")]
+    kept = dict(os.environ)
+    os.environ.update(PATH=bin_dir + os.pathsep + kept["PATH"], RUSTFLAGS="-Awarnings", SMIX_KNOWN_UNSTABLE="all")
+    try:
+        ms.do(out, [0, 1, 2, 3, 4], plan)
+        ms.do(out, [5, 6], plan)
+    finally:
+        os.environ.clear()
+        os.environ.update(kept)
+    rc = [ms.result(out, n)[0] for n in range(len(plan))]
+    yield "a value left in GITHUB_ENV reaches the next step", rc[:2] == [0, 0]
+    yield "the caller's RUSTFLAGS and SMIX_* do not", rc[2] == 0
+    yield "a red inside a pipe is a red step", rc[3] == 1
+    yield "nothing runs after it", rc[4] is None
+    yield "the corpus gets the simulator made for it", rc[5:] == [0, 7]
+    with open(said, encoding="utf-8") as fh:
+        asked = fh.read().splitlines()
+    yield "which is deleted by its id after a red step", asked[1:] == ["simctl shutdown MADE-1", "simctl delete MADE-1"]
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    ms.simulators = lambda: {"A": f"{ms.SIM_NAME}-{gone.pid}", "B": f"{ms.SIM_NAME}-{os.getpid()}", "C": "iPhone 16"}
+    yield "only a simulator whose run is gone was left behind", ms.left_behind() == ["A"]
+
+
+def collects(top):
+    """What publish takes, fetched once and held to what was fetched."""
+    root = tree(top)
+    here = os.path.dirname(os.path.dirname(mm.__file__))
+    for f in ("release/mac-side.py", "release/mac_side_manifest.py", "release/collect-prebuilds.sh", "dev/_ci_jobs.py"):
+        os.makedirs(os.path.dirname(os.path.join(root, "scripts", f)), exist_ok=True)
+        shutil.copy(os.path.join(here, f), os.path.join(root, "scripts", f))
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", root]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-qm", "c", "--allow-empty"], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    bin_dir, dest = os.path.join(root, "bin"), os.path.join(root, "got")
+    os.mkdir(bin_dir)
+    script(os.path.join(bin_dir, "gh"), """name=$7; dir=$9; mkdir -p "$dir"; cd "$dir" || exit 1
+[ "$3" = 777 ] || { echo "no such run" >&2; exit 1; }
+case "$name" in
+  smix-node-loader) echo x >index.js; echo x >index.d.ts;;
+  smix-node-*) echo x >smix-node.linux-x64-gnu.node;;
+  smix-cli-*) echo x >smix; [ -n "$SHORT" ] || echo x >smix-mcp;;
+esac
+""")
+
+    def collect(*args, **env):
+        p = subprocess.run(["bash", os.path.join(root, "scripts", "release", "collect-prebuilds.sh"), *args, dest],
+                           capture_output=True, text=True,
+                           env={**os.environ, "PATH": bin_dir + os.pathsep + os.environ["PATH"], **env})
+        return p.returncode, p.stdout + p.stderr
+
+    def refused(got, why):
+        return got[0] == 1 and why in got[1]
+
+    yield "nothing is collected without the proof", refused(collect("777"), "no macOS artifacts")
+    prove(root, head)
+    yield "nothing from a run that is not there", refused(collect("778"), "gives no artifact")
+    yield "nothing from a run that lacks a file", refused(collect("777", SHORT="1"), "did not give every file")
+    rc, text = collect("777")
+    yield "all of it", rc == 0 and "5 files from CI, 3 from the macOS proof" in text
+    yield "and it verifies again", collect("--verify")[0] == 0
+    linux = os.path.join(dest, "ci", "smix-cli-x86_64-unknown-linux-gnu", "smix")
+    with open(linux, "a", encoding="utf-8") as fh:
+        fh.write("!")
+    yield "a Linux file that changed since", refused(collect("--verify"), "not as it was fetched")
+    with open(linux, "w", encoding="utf-8") as fh:
+        fh.write("x\n")
+    with open(os.path.join(dest, "mac", ARM), "a", encoding="utf-8") as fh:
+        fh.write("!")
+    yield "a macOS file that changed since", refused(collect("--verify"), f"{ARM} is not the file")
 
 
 def main() -> int:
@@ -83,8 +188,15 @@ def main() -> int:
         case("a tree that changed", "the tree changed", lambda m: m.update(clean=False))
         case("a simulator left behind", "left behind: X-1", lambda m: m.update(simulators_left=["X-1"]))
         case("a manifest that is no manifest", "cannot be read", lambda m: {"commit": HEAD})
+        case("a macOS command with a condition", "cannot be read",
+             text=WORKFLOW.replace("        run: swift test", "        if: failure()\n        run: swift test"))
+        case("an environment around the steps", "cannot be read",
+             text=WORKFLOW.replace("    runs-on: macos-15\n", "    runs-on: macos-15\n    env:\n      A: b\n", 1))
         case("a step this cannot read", "cannot be read",
              text=WORKFLOW.replace("        run: swift test", "        shell: zsh\n        run: swift test"))
+        for name, good in [*runs(top), *collects(top)]:
+            ok = ok and good
+            print(f"  {'ok  ' if good else 'FAIL'} {name}")
     print("=== mac-side.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

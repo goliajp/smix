@@ -77,6 +77,10 @@ def steps_in(text: str, job: str) -> list[dict]:
     would be run wrong and look done.
     """
     lines = raw_job(text, job)
+    for line in [*text.split("\njobs:")[0].splitlines(), *lines]:
+        if m := re.match(r"^(?:    )?(env|defaults|container|services|strategy):", line):
+            raise ValueError(f"job `{job}`: `{m.group(1)}:` around its steps changes how they run, "
+                             "and this does not carry it over")
     at = next((i for i, ln in enumerate(lines) if ln.rstrip() == "    steps:"), None)
     if at is None:
         raise ValueError(f"job `{job}` has no steps this can read")

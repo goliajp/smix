@@ -41,6 +41,8 @@ def plan(text: str) -> list[dict]:
         for step in steps_in(text, job):
             if "run" not in step:
                 continue
+            if "if" in step:
+                raise ValueError(f"a command of `{job}` runs only if {step['if']}, which this cannot ask")
             said = json.dumps([step["run"], step.get("env", {}), step.get("working-directory", "")])
             out.append({"job": job, "name": step.get("name", step["run"].split("\n")[0]), "step": step,
                         "sum": hashlib.sha256(said.encode()).hexdigest()})
@@ -131,7 +133,8 @@ def check(root: str, commit: str, artifacts: str | None = None) -> list[str]:
     here = directory(root, commit)
     path = os.path.join(here, MANIFEST)
     if not os.path.isfile(path):
-        return [f"no macOS manifest for {commit}: run scripts/release/mac-side.py run on a Mac, at this commit"]
+        return [f"no macOS manifest for {commit}: run scripts/release/mac-side.py run on a Mac, in a "
+                f"checkout of it outside any home directory, and bring its target/mac-side/{commit} here"]
     try:
         with open(path, encoding="utf-8") as fh:
             m = json.load(fh)

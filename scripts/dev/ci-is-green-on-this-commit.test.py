@@ -185,6 +185,8 @@ def main():
     # Two push runs for one commit, the first cancelled by the second.
     ok &= case("a cancelled duplicate beside a green run", 0, "clean — run 777",
                runs=two % (778, "cancelled"), jobs=skipped, cancelled_run=778)
+    ok &= case("a macOS job that failed in a run cancelled after it", 1, "failure\trust-and-swift",
+               runs=two % (780, "cancelled"), jobs=skipped, red_run=780)
     ok &= case("every run cancelled", 1, "all of them cancelled",
                runs='[{"databaseId":778,"conclusion":"cancelled","status":"completed"}]',
                jobs="build\tsuccess", cancelled_run=778)

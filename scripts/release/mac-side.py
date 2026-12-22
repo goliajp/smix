@@ -36,6 +36,9 @@ import mac_side_manifest as mm
 
 SIM_NAME = "smix-mac-side"
 SIM_JOB = "portable-corpus"
+# all a step gets of the caller's environment: a hosted runner has no RUSTFLAGS
+# and no SMIX_* of somebody's shell, and some of those loosen a verdict
+KEPT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "DEVELOPER_DIR")
 # what builds outside target/ can run beside what builds in it
 APART = re.compile(r"(^|\s)(swift test|xcodebuild)\b|--suites swift")
 HOME = os.path.expanduser("~").encode()
@@ -81,16 +84,31 @@ def simulators() -> dict[str, str]:
     return {d["udid"]: d["name"] for v in said.values() for d in v}
 
 
+def running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def left_behind() -> list[str]:
+    """Simulators of runs that are gone; one of a run still going is its own."""
+    found = [(u, re.fullmatch(SIM_NAME + r"-(\d+)", name)) for u, name in simulators().items()]
+    return [u for u, m in found if m and not running(int(m.group(1)))]
+
+
 class Simulator:
     """One made for the work and deleted after it, by the id it was made with."""
 
     def __init__(self, out: str):
         self.note = os.path.join(out, "simulator")
-        self.hold = None
-        self.ledger = tempfile.mkdtemp(prefix="smix-mac-side-")
+        self.hold = self.ledger = None
 
     def __enter__(self):
-        self.udid = out_of("xcrun", "simctl", "create", SIM_NAME, "iPhone 16")
+        self.udid = out_of("xcrun", "simctl", "create", f"{SIM_NAME}-{os.getpid()}", "iPhone 16")
         try:
             return self.announce()
         except BaseException:
@@ -100,6 +118,7 @@ class Simulator:
     def announce(self):
         with open(self.note, "w", encoding="utf-8") as fh:
             fh.write(self.udid + "\n")
+        self.ledger = tempfile.mkdtemp(prefix="smix-mac-side-")
         print(f"mac-side: made the simulator {self.udid}", flush=True)
         hold = shlex.split(os.environ.get("SMIX_MAC_SIDE_HOLD", ""))
         if hold:
@@ -109,29 +128,38 @@ class Simulator:
         return {"SMIX_CORPUS_SIM": self.udid, "SMIX_MACHINE_DIR": self.ledger}
 
     def __exit__(self, *_):
-        subprocess.run(["xcrun", "simctl", "shutdown", self.udid], capture_output=True)
-        subprocess.run(["xcrun", "simctl", "delete", self.udid], check=False)
-        if self.hold:
-            self.hold.terminate()
-            self.hold.wait()
-        shutil.rmtree(self.ledger, ignore_errors=True)
+        # a second signal must not stop the deletion half way
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        try:
+            subprocess.run(["xcrun", "simctl", "shutdown", self.udid], capture_output=True)
+        finally:
+            subprocess.run(["xcrun", "simctl", "delete", self.udid], check=False)
+            if self.hold:
+                self.hold.terminate()
+            if self.ledger:
+                shutil.rmtree(self.ledger, ignore_errors=True)
 
 
-def do(out: str, unit: list[int], plan: list[dict]):
-    cmd = [*shlex.split(os.environ.get("SMIX_MAC_SIDE_LOCK", "")), "bash", write_unit(out, unit, plan)]
-    if plan[unit[0]]["job"] == SIM_JOB:
-        # made only once it is this work's turn: the lock is taken around both
-        cmd = [*cmd[:-2], sys.executable, os.path.abspath(__file__), "on-simulator", out, cmd[-1]]
-    rc = subprocess.run(cmd, cwd=mm.ROOT).returncode
+def clean_env(**more: str) -> dict[str, str]:
+    return {**{k: os.environ[k] for k in KEPT if k in os.environ}, **more}
+
+
+def do(out: str, unit: list[int], plan: list[dict]) -> None:
+    """The lock and the simulator see the caller's environment, the steps do not."""
+    how = "on-simulator" if plan[unit[0]]["job"] == SIM_JOB else "bare"
+    subprocess.run([*shlex.split(os.environ.get("SMIX_MAC_SIDE_LOCK", "")), sys.executable,
+                    os.path.abspath(__file__), how, out, write_unit(out, unit, plan)], cwd=mm.ROOT)
     for n in unit:
-        p = plan[n]
-        print(f"mac-side: {n:03d} rc={result(out, n)[0]} {result(out, n)[1]}s {p['job']}: {p['name']}", flush=True)
-    return rc
+        rc, secs = result(out, n)
+        print(f"mac-side: {n:03d} rc={rc} {secs}s {plan[n]['job']}: {plan[n]['name']}", flush=True)
 
 
-def on_simulator(out: str, unit: str) -> int:
+def one_unit(how: str, out: str, unit: str) -> int:
+    if how == "bare":
+        return subprocess.run(["bash", unit], env=clean_env()).returncode
     with Simulator(out) as env:
-        return subprocess.run(["bash", unit], env={**os.environ, **env}).returncode
+        return subprocess.run(["bash", unit], env=clean_env(**env)).returncode
 
 
 def result(out: str, n: int):
@@ -151,6 +179,15 @@ def lanes(plan: list[dict]) -> tuple[list[list[int]], list[list[int]]]:
         else:
             (apart if APART.search(p["step"]["run"]) else inside).append([n])
     return inside + ([sim] if sim else []), apart
+
+
+def own_simulator_left(out: str) -> list[str]:
+    note = os.path.join(out, "simulator")
+    if not os.path.isfile(note):
+        return []
+    with open(note, encoding="utf-8") as fh:
+        udid = fh.read().strip()
+    return [udid] if udid in simulators() else []
 
 
 def tests_in(log: str) -> dict:
@@ -203,7 +240,7 @@ def run() -> int:
         print("mac-side: CANNOT RUN — this checkout is inside a home directory, and the linker writes where a "
               "library was built into it; check the commit out elsewhere, as under /private/tmp")
         return 2
-    left = [u for u, name in simulators().items() if name == SIM_NAME]
+    left = left_behind()
     if left:
         print(f"mac-side: CANNOT RUN — an earlier run left {', '.join(left)} behind; delete it by that id")
         return 2
@@ -218,12 +255,22 @@ def run() -> int:
         for p in paths:
             if os.path.isfile(os.path.join(mm.ROOT, p)):
                 os.remove(os.path.join(mm.ROOT, p))
-    threads = [threading.Thread(target=lambda units: [do(out, u, plan) for u in units], args=(lane,))
-               for lane in lanes(plan)]
+    stop = threading.Event()
+
+    def work(units):
+        for u in units:
+            if not stop.is_set():
+                do(out, u, plan)
+
+    threads = [threading.Thread(target=work, args=(lane,)) for lane in lanes(plan)]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join()
+    try:
+        for t in threads:
+            t.join()
+    except BaseException:
+        stop.set()
+        raise
     steps = []
     for n, p in enumerate(plan):
         rc, secs = result(out, n)
@@ -233,7 +280,7 @@ def run() -> int:
     clean = not out_of("git", "status", "--porcelain") and out_of("git", "rev-parse", "HEAD") == commit
     manifest = {"commit": commit, "clean": clean, "started": started,
                 "ended": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tools": tools(), "steps": steps,
-                "simulators_left": [u for u, name in simulators().items() if name == SIM_NAME],
+                "simulators_left": own_simulator_left(out),
                 "artifacts": collect(out, text)}
     with open(os.path.join(out, mm.MANIFEST), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=1)
@@ -261,8 +308,8 @@ def main(argv: list[str]) -> int:
     signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
     if argv == ["run"]:
         return run()
-    if argv[:1] == ["on-simulator"] and len(argv) == 3:
-        return on_simulator(argv[1], argv[2])
+    if argv[:1] in (["on-simulator"], ["bare"]) and len(argv) == 3:
+        return one_unit(*argv)
     commit = out_of("git", "rev-parse", "HEAD")
     if argv == ["where"]:
         print(mm.directory(mm.ROOT, commit))
