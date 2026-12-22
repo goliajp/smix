@@ -1,4 +1,5 @@
 use crate::*;
+use smix_input::platform_refusal::{NO_CROWN, SCROLL_INSTEAD};
 
 impl IosDriver {
     /// Turn the watch's crown `rotations` times.
@@ -7,22 +8,16 @@ impl IosDriver {
         rotations: f64,
         velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        // the device says what it is when it has no crown; that sentence is
-        // the whole answer
         let Err(e) = self.runner.rotate_crown(rotations, velocity).await else {
             return Ok(());
         };
-        let failed = |e| match e {
-            RunnerTransportError::RefusedNaming { kind, saw, .. }
-                if kind == "unsupported_on_platform" =>
-            {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: format!("rotateCrown: {saw}"),
-                    ..FailureInit::caused_by(smix_error::Cause::Flow)
-                })
-            }
-            e => crate::transport_to_failure(e),
+        let failed = |e| {
+            platform_refusal::told(
+                e,
+                "/rotate-crown",
+                (NO_CROWN, SCROLL_INSTEAD),
+                crate::transport_to_failure,
+            )
         };
         Err(self.failed_as(e, failed).await)
     }

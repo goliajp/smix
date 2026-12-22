@@ -32,8 +32,8 @@ fn a_window_is_not_resized_where_there_is_none() {
     let message = failure["message"].as_str().expect("failure message");
     assert!(
         message.contains(
-            "IosDriver::set_window_size: resizing an app's window to 800x600 dp is Android-only \
-             (a desktop window); XCUITest on iOS has no call that sizes an app's window."
+            "an app's window is resized on Android only (a desktop window): XCUITest on an \
+             Apple device has no call that sizes an app's window"
         ),
         "{message}"
     );

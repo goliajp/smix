@@ -1,0 +1,35 @@
+{
+  "about": "written from the runner's source; not read from a device",
+  "answers": {
+    "/tap-at-norm-coord": {
+      "ok": true
+    },
+    "/swipe-once": {
+      "ok": true
+    },
+    "/swipe-at-norm-coord": {
+      "ok": false,
+      "error": "unsupported_on_platform",
+      "saw": "an Apple TV has no touch screen, so no finger can swipe; the remote's arrow keys move the focus"
+    },
+    "/drag-at-norm-coord": {
+      "ok": false,
+      "error": "unsupported_on_platform",
+      "saw": "an Apple TV has no touch screen, so no finger can drag; the remote's arrow keys move the focus"
+    },
+    "/find-text-by-ocr": {
+      "found": true,
+      "frame": [
+        0.1,
+        0.2,
+        0.3,
+        0.05
+      ]
+    },
+    "/rotate-crown": {
+      "ok": false,
+      "error": "unsupported_on_platform",
+      "saw": "an Apple TV has no Digital Crown; only an Apple Watch or Apple Vision Pro has one"
+    }
+  }
+}

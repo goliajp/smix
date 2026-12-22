@@ -5,6 +5,7 @@
 //! through smix; a key press never connects one, and a keyboard the device
 //! reports that was not set through smix is not pressed.
 
+use smix_input::platform_refusal::NO_KEYBOARD_FOR_A_COMBINATION;
 use smix_input::{KeyCombo, KeyName};
 use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
 use smix_simctl::keyboard::Chord;
@@ -268,7 +269,7 @@ pub fn refusal(asked: &KeyAsked, typed: &str, why: &NotPressed, udid: Option<&st
         NotPressed::NoKeyboardState => format!(
             "pressing {typed}: this device's runner reports no keyboard state (an Apple TV, an \
              Apple Watch, an Apple Vision Pro, or a runner without the /keyboard-state route), \
-             so there is no hardware keyboard to press a key combination on. A combination is \
+             so {NO_KEYBOARD_FOR_A_COMBINATION}. A combination is \
              pressed on an iPhone or iPad simulator after `{}`, and on Android.",
             connect_command(None)
         ),

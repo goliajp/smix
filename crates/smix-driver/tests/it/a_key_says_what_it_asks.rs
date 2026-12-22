@@ -241,3 +241,31 @@ fn focus_that_was_not_read_is_not_focus_that_stayed_or_moved() {
     };
     assert_eq!(no_state.focus_moved(), None);
 }
+
+/// An arrow asks nothing that can be read back, so a keyboard state read
+/// before it does not turn it into a key that moved the focus.
+#[test]
+fn an_arrow_read_around_is_not_said_to_have_moved_the_focus() {
+    let mut checked = 0;
+    for arrow in [
+        KeyName::ArrowUp,
+        KeyName::ArrowDown,
+        KeyName::ArrowLeft,
+        KeyName::ArrowRight,
+    ] {
+        let mut pressed = KeyPressed {
+            sent_as: SentAs::HardwareKey,
+            before: Some(read_state(Some(("a", "one")), true)),
+            after: AfterKey::NotAsked,
+            hardware_keyboard_set: true,
+            asks: KeyAsks::of(&KeyAsked::Key(arrow)),
+            looked: None,
+        };
+        let why = "an arrow key has no read-back: it may move a caret, a selection or nothing";
+        assert_eq!(pressed.focus_moved(), Some(Err(why.to_string())), "{arrow}");
+        pressed.before = None;
+        assert_eq!(pressed.focus_moved(), None, "{arrow}");
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}

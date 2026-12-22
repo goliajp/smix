@@ -133,7 +133,13 @@ grep -q "an Apple TV takes its remote's buttons only" "$WORK/key.log" \
   || fail "5: the key refusal says: $(head -2 "$WORK/key.log")"
 rc=0; "$SMIX" rotate-crown 1 --device "$UDID" --runner-port "$PORT" >"$WORK/crown.log" 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "5: rotateCrown passed on a television"
-grep -q "an Apple TV has no Digital Crown" "$WORK/crown.log" \
+grep -q "only an Apple Watch or an Apple Vision Pro has a Digital Crown" "$WORK/crown.log" \
   || fail "5: the crown refusal says: $(head -2 "$WORK/crown.log")"
+
+log "6. a drag is refused by name: there is no finger to hold down"
+rc=0; "$SMIX" drag point:50%,80% point:50%,20% --device "$UDID" --runner-port "$PORT" >"$WORK/drag.log" 2>&1 || rc=$?
+[ "$rc" != 0 ] || fail "6: drag passed on a television"
+grep -q "drag is refused on an Apple TV (tvOS)" "$WORK/drag.log" \
+  || fail "6: the drag refusal says: $(head -2 "$WORK/drag.log")"
 
 log "PASS"

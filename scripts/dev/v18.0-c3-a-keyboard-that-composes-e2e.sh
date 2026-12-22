@@ -64,7 +64,7 @@ rc=0
 "$SMIX" fill --platform ios --runner-port 1 "id:anything" --text "$TEXT" --set-text >"$WORK/ios.log" 2>&1 || rc=$?
 log "ios fill --set-text: exit $rc: $(tail -1 "$WORK/ios.log")"
 [ "$rc" != 0 ] || fail "iOS accepted --set-text"
-grep -q "Android-only" "$WORK/ios.log" || fail "iOS refused --set-text without saying it is Android-only"
+grep -q "on Android only" "$WORK/ios.log" || fail "iOS refused --set-text without saying it is for Android only"
 
 if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then

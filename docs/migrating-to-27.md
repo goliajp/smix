@@ -1537,6 +1537,37 @@ In Rust:
 | `Availability::RefusedByName { why, instead }` | `Availability::RefusedByName { rule, why, instead }`; `rule` is a `RefusalRule`. Match with `..` where the rule is not read |
 | `availability("send_push", DeviceKind::Emulator)` is a refusal | it is `Works`: the app's receiver takes the broadcast, as it did in 26 |
 
+### A verb a device's system cannot do says one sentence
+
+A `drag` on an Apple TV passed in 26: the runner sent a touch to a device
+with no touch screen and answered that it went in. In 27 it is refused with
+`DRIVER_ERROR` and cause `flow`, as a swipe there is. Use the arrow keys of
+the remote (`pressKey: arrowDown`), which move the focus.
+
+The other verbs one system cannot do were refused in 26 too, each in words
+of its own. In 27 the sentence is the platform table's. The language
+bindings offer none of these verbs:
+
+| Step | Refused on | 26 said | 27 says |
+|---|---|---|---|
+| `rotateCrown` | iPhone, iPad, Apple TV, Android | `rotateCrown: an iPhone or iPad has no Digital Crown; …`, `rotateCrown: an Apple TV has …`, `rotateCrown: this device has …` | `rotateCrown is refused here: only an Apple Watch or an Apple Vision Pro has a Digital Crown, …` |
+| `hoverOn`, `hoverAway` and the other mouse steps | iPhone, iPad, Apple TV, Apple Watch | `IosDriver::mouse: … is Android-only; …` | `a mouse pointer is moved on Android only: …` |
+| `setWindowSize`, `smix window-size` | the same | `IosDriver::set_window_size: … is Android-only (a desktop window); …` | `an app's window is resized on Android only (a desktop window): …` |
+| `takeScreenshot` with `window: true` | the same | `IosDriver::window_bounds: a screenshot of an app's own window is Android-only (a desktop window); …` | `a screenshot of an app's own window is Android-only (a desktop window): …` |
+| `inputText` with `method: setText` | the same | `IosDriver::set_text: …` | `a field's text is set without the keyboard on Android only: …` |
+| `ocrText` | Apple Watch | the runner's sentence | `text is not read from the pixels on an Apple Watch: watchOS has no text recognition` |
+
+The hint says what to do instead, and where the runner refused, its own
+words follow in the hint. The exit code and the code `DRIVER_ERROR` are
+unchanged. The cause is `flow` for all of them; for `ocrText` on a watch it
+was `unknown`.
+
+In Rust, `smix_sdk::device_control::verb_availability(verb, os)` answers
+which system refuses a verb and with which sentence. An implementor of `Driver` writes
+`double_tap_at_norm_coord`, `long_press_at_norm_coord`, `drag`, `mouse`,
+`set_window_size`, `window_bounds` and `press_key_combo` itself; they had a
+default that refused.
+
 ### `setOrientation` on an iPhone or iPad reads the orientation back
 
 In 26 the flow step `setOrientation` on an iPhone or iPad simulator that

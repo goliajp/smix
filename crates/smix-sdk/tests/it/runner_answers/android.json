@@ -1,0 +1,74 @@
+{
+  "about": "written from the runner's source; not read from a device",
+  "answers": {
+    "/tap-at-norm-coord": {
+      "ok": true
+    },
+    "/swipe-once": {
+      "ok": true
+    },
+    "/swipe-at-norm-coord": {
+      "ok": true
+    },
+    "/drag-at-norm-coord": {
+      "ok": true
+    },
+    "/find-text-by-ocr": {
+      "found": true,
+      "frame": [
+        0.1,
+        0.2,
+        0.3,
+        0.05
+      ]
+    },
+    "/double-tap-at-norm-coord": {
+      "ok": true
+    },
+    "/long-press-at-norm-coord": {
+      "ok": true
+    },
+    "/mouse-at-norm-coord": {
+      "ok": true
+    },
+    "/press-key-combo": {
+      "ok": true
+    },
+    "/window-size": {
+      "ok": true,
+      "widthDp": 800,
+      "heightDp": 600
+    },
+    "/window-bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 800,
+      "bottom": 600,
+      "displayWidth": 1920,
+      "displayHeight": 1080
+    },
+    "/display": {
+      "width": 390,
+      "height": 844,
+      "pixelsPerPoint": 1.0
+    },
+    "/clear-text": {
+      "ok": true,
+      "status": "ok",
+      "method": "already-empty",
+      "clears": 0,
+      "held": 0,
+      "beforeLength": 0,
+      "focusJudged": "in"
+    },
+    "/input-text": {
+      "ok": true,
+      "method": "setText",
+      "readOutcome": "matched",
+      "beforeLength": 0,
+      "heldLength": 4,
+      "typedLength": 4,
+      "focusJudged": "in"
+    }
+  }
+}

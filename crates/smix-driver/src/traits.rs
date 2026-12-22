@@ -17,7 +17,6 @@ use crate::{Orientation, turn_read::TurnRead};
 
 mod crown_turn;
 mod platform;
-mod unsupported;
 pub use crown_turn::crown_turn_check;
 pub use platform::Platform;
 
@@ -240,27 +239,20 @@ pub trait Driver: Send + Sync {
         ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure>;
 
-    /// Double-tap at a viewport-normalized coordinate. Defaulted so an implementor outside
-    /// this workspace keeps compiling, and to a refusal: a gesture that silently does not
-    /// happen is the failure this guards against. Both drivers here override it.
+    /// Double-tap at a viewport-normalized coordinate.
     async fn double_tap_at_norm_coord(
         &self,
-        _nx: f64,
-        _ny: f64,
-    ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(unsupported::double_tap())
-    }
+        nx: f64,
+        ny: f64,
+    ) -> Result<crate::ScreenAtTouch, ExpectationFailure>;
 
-    /// Long-press at a viewport-normalized coordinate. Defaulted for
-    /// the same reason as [`Driver::double_tap_at_norm_coord`].
+    /// Long-press at a viewport-normalized coordinate.
     async fn long_press_at_norm_coord(
         &self,
-        _nx: f64,
-        _ny: f64,
-        _duration_ms: u64,
-    ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(unsupported::long_press())
-    }
+        nx: f64,
+        ny: f64,
+        duration_ms: u64,
+    ) -> Result<crate::ScreenAtTouch, ExpectationFailure>;
 
     /// Tap by accessibility identifier via the `/tap-by-id` route, the
     /// runner looking for the element for `look_for`; zero is one look.
@@ -421,17 +413,12 @@ pub trait Driver: Send + Sync {
     async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure>;
 
     /// One finger pressed and held, moved, rested and lifted, in one touch.
-    /// Refused by default, as [`Driver::double_tap_at_norm_coord`] is.
-    async fn drag(&self, _drag: &Drag) -> Result<(), ExpectationFailure> {
-        Err(unsupported::drag())
-    }
+    async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure>;
 
     /// A mouse pointer resting over a point or leaving the app: events a
     /// desktop window's hover styles and menus answer and a touch does not.
     /// A platform with no pointer refuses by name, turning nothing into a touch.
-    async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        Err(unsupported::mouse(mouse))
-    }
+    async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure>;
 
     /// Resize the desktop window of `app` (the app in front when `None`)
     /// and read back the size it then has, which the caller compares with
@@ -439,24 +426,18 @@ pub trait Driver: Send + Sync {
     /// refuses by name.
     async fn set_window_size(
         &self,
-        _app: Option<&str>,
+        app: Option<&str>,
         size: WindowSize,
-    ) -> Result<WindowSize, ExpectationFailure> {
-        Err(unsupported::window_size(size))
-    }
+    ) -> Result<WindowSize, ExpectationFailure>;
 
     /// Where the desktop window of `app` (the app in front when `None`)
     /// sits on its display, in px, its caption bar included. A platform
     /// whose apps have no window of their own refuses by name.
-    async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(unsupported::window_bounds())
-    }
+    async fn window_bounds(&self, app: Option<&str>) -> Result<WindowBounds, ExpectationFailure>;
 
     /// Press a key with modifiers held — a keyboard shortcut. A platform
     /// that cannot send one refuses by name.
-    async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(unsupported::key_combo(combo))
-    }
+    async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure>;
 
     /// Dismiss the keyboard.
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure>;
@@ -486,7 +467,10 @@ pub trait Driver: Send + Sync {
         _rotations: f64,
         _velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        Err(unsupported::no_crown())
+        Err(crate::platform_refusal::refused(
+            smix_input::platform_refusal::NO_CROWN,
+            smix_input::platform_refusal::SCROLL_INSTEAD,
+        ))
     }
 
     /// Bring app to foreground.

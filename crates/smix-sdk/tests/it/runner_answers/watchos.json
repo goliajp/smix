@@ -1,0 +1,26 @@
+{
+  "about": "written from the runner's source; not read from a device",
+  "answers": {
+    "/tap-at-norm-coord": {
+      "ok": true
+    },
+    "/swipe-once": {
+      "ok": true
+    },
+    "/swipe-at-norm-coord": {
+      "ok": true
+    },
+    "/drag-at-norm-coord": {
+      "ok": true
+    },
+    "/find-text-by-ocr": {
+      "ok": false,
+      "error": "unsupported_on_platform",
+      "saw": "watchOS has no text recognition (Vision's text requests are not on a watch); name the element by id, text or label instead",
+      "found": false
+    },
+    "/rotate-crown": {
+      "ok": true
+    }
+  }
+}

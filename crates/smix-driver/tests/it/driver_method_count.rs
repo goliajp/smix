@@ -47,7 +47,7 @@ const ROSTER: &[&str] = &[
     // so an absence is judged only on a screen that was read
     "look",
     // Mouse events, not touches (v20.0-C3): a desktop window's hover and
-    // menus. Defaulted to a refusal, so a driver without a pointer says so.
+    // menus.
     "mouse",
     "set_window_size",
     "window_bounds",

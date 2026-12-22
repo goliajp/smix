@@ -217,7 +217,7 @@ async fn ios_refuses_to_set_text_at_a_place_before_it_taps() {
         )
         .await
         .expect_err("iOS has no set");
-    assert!(e.message.contains("set_text"), "{e}");
+    assert_eq!(e.message, smix_input::platform_refusal::TYPED_ONLY);
     assert!(asked(&r).is_empty(), "{:?}", asked(&r));
 }
 

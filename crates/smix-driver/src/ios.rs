@@ -3,6 +3,11 @@
 use async_trait::async_trait;
 use std::time::Duration;
 
+use smix_input::platform_refusal::{
+    ANOTHER_DEVICE_SIZE, DRAG_ROUTE, NO_POINTER, NO_WINDOW_OF_ITS_OWN, NO_WINDOW_TO_SIZE,
+    THE_WHOLE_SCREEN, TOUCH_INSTEAD, TV_DRAG_REFUSED, TYPE_INSTEAD, TYPED_ONLY,
+};
+use smix_input::tv_swipe::ARROWS_MOVE_THE_FOCUS;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
 use smix_runner_client::{IncludeScope, InputDispatchMode, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
@@ -10,7 +15,7 @@ use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::traits::{Driver, Platform};
-use crate::{IosDriver, Orientation, key_route::KeyAsked};
+use crate::{IosDriver, Orientation, key_route::KeyAsked, platform_refusal};
 
 #[async_trait]
 impl Driver for IosDriver {
@@ -265,7 +270,7 @@ impl Driver for IosDriver {
         _clear_first: bool,
         _look_for: Duration,
     ) -> Result<crate::TypedRead, ExpectationFailure> {
-        Err(IosDriver::set_text_refused())
+        Err(platform_refusal::refused(TYPED_ONLY, TYPE_INSTEAD))
     }
 
     async fn clear(
@@ -312,24 +317,40 @@ impl Driver for IosDriver {
     }
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
-        let sent = self.runner().drag_at_norm_coord(drag).await;
-        self.told(sent).await
+        let Err(e) = self.runner().drag_at_norm_coord(drag).await else {
+            return Ok(());
+        };
+        let failed = |e| {
+            platform_refusal::told(
+                e,
+                DRAG_ROUTE,
+                (TV_DRAG_REFUSED, ARROWS_MOVE_THE_FOCUS),
+                crate::transport_to_failure,
+            )
+        };
+        Err(self.failed_as(e, failed).await)
     }
 
-    async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        Err(IosDriver::mouse_refused(mouse))
+    async fn mouse(&self, _mouse: &Mouse) -> Result<(), ExpectationFailure> {
+        Err(platform_refusal::refused(NO_POINTER, TOUCH_INSTEAD))
     }
 
     async fn set_window_size(
         &self,
         _app: Option<&str>,
-        size: WindowSize,
+        _size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(IosDriver::set_window_size_refused(size))
+        Err(platform_refusal::refused(
+            NO_WINDOW_TO_SIZE,
+            ANOTHER_DEVICE_SIZE,
+        ))
     }
 
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(IosDriver::window_bounds_refused())
+        Err(platform_refusal::refused(
+            NO_WINDOW_OF_ITS_OWN,
+            THE_WHOLE_SCREEN,
+        ))
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {

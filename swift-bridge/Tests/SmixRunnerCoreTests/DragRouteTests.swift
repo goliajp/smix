@@ -60,4 +60,42 @@ final class DragRouteTests: XCTestCase {
     let p = DragRoute.path(r, size: CGSize(width: 10, height: 10))
     XCTAssertEqual(p, [.init(.zero, 0), .init(CGPoint(x: 10, y: 10), 0.5)])
   }
+
+  // these tests run on the Mac; the tvOS branch of `noTouchScreen` is read
+  // only by a runner built for tvOS
+  func test_noTouchScreen_isNilWhereAFingerCanBeHeldDown() {
+    XCTAssertNil(DragRoute.noTouchScreen)
+  }
+
+  func test_answer_withNoTouchScreen_refusesByNameAndSendsNothing() async throws {
+    let sent = Sent()
+    let resp = await DragRoute.answer(try req(full), noTouchScreen: "no touch screen") { _ in
+      await sent.add()
+      return true
+    }
+    let data = try await resp.bodyData
+    let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    XCTAssertEqual(json["ok"] as? Bool, false)
+    XCTAssertEqual(json["error"] as? String, "unsupported_on_platform")
+    XCTAssertEqual(json["saw"] as? String, "no touch screen")
+    let times = await sent.times
+    XCTAssertEqual(times, 0)
+  }
+
+  func test_answer_withATouchScreen_sendsTheDragOnce() async throws {
+    let sent = Sent()
+    let resp = await DragRoute.answer(try req(full), noTouchScreen: nil) { _ in
+      await sent.add()
+      return true
+    }
+    let body = String(decoding: try await resp.bodyData, as: UTF8.self)
+    XCTAssertEqual(body, #"{"ok":true}"#)
+    let times = await sent.times
+    XCTAssertEqual(times, 1)
+  }
+}
+
+private actor Sent {
+  var times = 0
+  func add() { times += 1 }
 }

@@ -15,6 +15,7 @@ mod direction;
 mod drag;
 mod mouse;
 mod pinch;
+pub mod platform_refusal;
 pub mod tv_swipe;
 pub mod unread;
 mod window;

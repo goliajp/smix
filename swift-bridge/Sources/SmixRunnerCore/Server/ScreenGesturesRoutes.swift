@@ -159,7 +159,7 @@ extension SmixRunnerServer {
           return DragRoute.badRequest(reason: "\(error)")
         }
         return await Self.contextGuardedResponse(request: request, fallback: DragRoute.success(ok: false)) {
-          DragRoute.success(ok: await dragHandler(req))
+          await DragRoute.answer(req, noTouchScreen: DragRoute.noTouchScreen, send: dragHandler)
         }
       }
     }

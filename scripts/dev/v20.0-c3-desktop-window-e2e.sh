@@ -167,7 +167,7 @@ log "6. iOS refuses by name"
 if "$SMIX" hover --away --platform ios --runner-port "$UNUSED_PORT" >"$WORK/ios.log" 2>&1; then
   fail "6: smix hover on iOS succeeded"
 fi
-grep -q "Android-only" "$WORK/ios.log" || fail "6: the iOS refusal does not say why: $(cat "$WORK/ios.log")"
+grep -q "on Android only" "$WORK/ios.log" || fail "6: the iOS refusal does not say why: $(cat "$WORK/ios.log")"
 
 log "7. setWindowSize there and back"
 flow resize \
@@ -201,7 +201,7 @@ is desk_window "window 839 768 medium" "9"
 if "$SMIX" window-size 839x768 --platform ios --runner-port "$UNUSED_PORT" >"$WORK/ios-size.log" 2>&1; then
   fail "9: smix window-size on iOS succeeded"
 fi
-grep -q "Android-only" "$WORK/ios-size.log" || fail "9: the iOS refusal does not say why: $(cat "$WORK/ios-size.log")"
+grep -q "on Android only" "$WORK/ios-size.log" || fail "9: the iOS refusal does not say why: $(cat "$WORK/ios-size.log")"
 
 log "10. a screenshot of the window"
 printf 'appId: %s\n---\n- takeScreenshot:\n    path: %s\n    window: true\n' "$APP" "$WORK/window.png" >"$WORK/shot.yaml"

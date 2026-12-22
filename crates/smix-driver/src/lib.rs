@@ -35,6 +35,7 @@ use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
 mod orientation;
+mod platform_refusal;
 pub mod tv_swipe;
 pub use orientation::{Orientation, Turn, turn_read};
 
@@ -199,7 +200,6 @@ pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
-    mod android_only;
     mod crown;
     mod input;
     pub(crate) mod key_asks;
@@ -207,7 +207,6 @@ mod ios_driver {
     pub(crate) mod keys;
     mod long_press;
     mod read;
-    mod set_text;
     mod tap_mode;
     mod touch;
     mod turn;

@@ -6,6 +6,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **A `drag` on an Apple TV is refused by name.** The runner sent a touch to
+  a device with no touch screen and answered that it went in, so the step
+  passed whatever it did. `drag` in a flow, `smix drag`, `smix_drag` and
+  `App::drag` now fail as a swipe does there; use the remote's arrow keys.
+- **A verb a device's system cannot do is refused in one sentence.**
+  `rotateCrown`, the mouse steps, `setWindowSize`, a window's screenshot,
+  `method: setText` and `ocrText` on a system without them say the platform
+  table's sentence, with what to do instead in the hint, whether the host or
+  the runner refused; the runner's own words follow in the hint. A script
+  that matched the 26 sentences has to match the new ones.
+- **Seven methods of the Rust trait `Driver` have no default.**
+  `double_tap_at_norm_coord`, `long_press_at_norm_coord`, `drag`, `mouse`,
+  `set_window_size`, `window_bounds` and `press_key_combo` refused where an
+  implementor left them out; now an implementor writes them.
 - **`setOrientation` on a physical device is refused before anything is
   sent.** The flow step went to the phone's runner in 26 while `smix sim
   orientation` refused; both now refuse a physical iPhone, iPad or Android
@@ -2314,11 +2328,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `owners::created::{record_created, created, created_by_smix, forget_created}` for
   the record it reads, and `holder::keeper::{record_keeper, stop_keeper,
   KeeperStop}` for the watch below.
-- `smix_sdk::device_control` has `DeviceOs` (iOS, Android, tvOS, watchOS),
-  `VERB_PLATFORMS` and `verb_availability(verb, os)`: whether a driving verb
-  works on a device's operating system or is refused by name there. It has
-  one row, `swipe_at_norm_coord`, refused on tvOS; nothing reads it at run
-  time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
+- `smix_sdk::device_control` has `DeviceOs` (iOS, Android, tvOS, watchOS,
+  visionOS), `VERB_PLATFORMS` and `verb_availability(verb, os)`: whether a
+  driving verb works on a device's operating system or is refused by name
+  there. It has a row for each of twelve `Driver` methods. An answer is a
+  `VerbCell`: `Measured(Availability)`, or `NotMeasured`, which every
+  visionOS cell is. smix-input has the sentences, in `platform_refusal` and
+  `tv_swipe`.
 - Rust API: `smix_sdk::App::fill_at` types into the field that took the
   focus at a normalized point, and `App::set_text_at` sets the text there
   without the keyboard, on Android only. Both take a `smix_sdk::PlaceTap`.

@@ -4,7 +4,9 @@ import Foundation
 
 // POST /drag-at-norm-coord
 // {"fromNx","fromNy","toNx","toNy","holdMs","durationMs","releaseMs"}
-// → 200 {ok} | 400 bad_request.
+// → 200 {ok} | 400 bad_request. An Apple TV has no touch screen: there the
+// route answers 200 {ok:false, error:"unsupported_on_platform", saw} and
+// sends nothing.
 //
 // One finger down at (fromNx, fromNy), still for `holdMs`, moved to
 // (toNx, toNy) over `durationMs`, still there for `releaseMs`, lifted.
@@ -102,6 +104,27 @@ public enum DragRoute {
     out.append(Waypoint(to, arrived))
     if r.releaseMs > 0 { out.append(Waypoint(to, lifted)) }
     return out
+  }
+
+  /// What a device with no touch screen says instead of dragging; nil where
+  /// a finger can be held down.
+  public static var noTouchScreen: String? {
+    #if os(tvOS)
+    return "an Apple TV has no touch screen, so no finger can drag; the remote's arrow keys move the focus"
+    #else
+    return nil
+    #endif
+  }
+
+  /// The answer to `req`: a device with no touch screen refuses it by name
+  /// and `send` is not called.
+  static func answer(
+    _ req: DragRequest, noTouchScreen: String?, send: (DragRequest) async -> Bool
+  ) async -> HTTPResponse {
+    if let saw = noTouchScreen {
+      return SwipeAtCoordRoute.unsupported(saw: saw)
+    }
+    return success(ok: await send(req))
   }
 
   public static func success(ok: Bool) -> HTTPResponse {

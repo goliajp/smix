@@ -573,6 +573,8 @@ Each end is an element (`id` / `text` / `label` / `role`, its centre),
 An element end is waited for like any other step's target.
 
 - iOS: one touch path in one synthesized event record.
+- Apple TV: refused by name; a television has no touch screen. The remote's
+  arrow keys move the focus.
 - Android: touchscreen motion events injected through UiAutomation — a
   down, a move every 10 ms while travelling, an up.
 - `ok` means the whole touch went in; whether the item moved is the next
@@ -878,8 +880,8 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   watch's Settings list one full turn moved it about three rows.
 - XCTest takes about 5 s for a turn of any size, before the time the turn itself takes at the speed
   given (three turns at half a turn a second: about 11 s).
-- Any other device refuses by name ("an iPhone or iPad has no Digital Crown …"); Android refuses
-  the same way.
+- Any other device refuses by name, an Android one included: "only an Apple Watch or an Apple Vision
+  Pro has a Digital Crown", and to scroll with `scroll` or `scrollUntilVisible` instead.
 
 ## Vision Pro (visionOS simulators)
 
@@ -924,6 +926,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
   instead, the one that goes where the swipe would have looked: for `swipe: { direction: UP }`,
   which on a phone brings what is below into view, write `- pressKey: arrowDown`
   (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
+- `drag` is refused by name for the same reason: there is no finger to hold down.
 - A bare `scroll` names no finger, only that the flow wants to see what is further down, and a
   remote can do that: it presses the down arrow once, the same press as `- pressKey: arrowDown`.
 - The tree marks the element holding the focus (`hasFocus`).

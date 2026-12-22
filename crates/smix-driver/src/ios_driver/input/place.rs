@@ -4,6 +4,7 @@ use super::typing::placed;
 use crate::field_first::FieldSelection;
 use crate::tapped_field::TappedField;
 use crate::*;
+use smix_input::platform_refusal::{TYPE_INSTEAD, TYPED_ONLY};
 
 impl IosDriver {
     /// Tap `point`, unless `tap` says the caller did, and fill the field that
@@ -20,7 +21,7 @@ impl IosDriver {
         tap: PlaceTap,
     ) -> Result<TypedRead, ExpectationFailure> {
         if entry == Entry::Set {
-            return Err(Self::set_text_refused());
+            return Err(platform_refusal::refused(TYPED_ONLY, TYPE_INSTEAD));
         }
         let (nx, ny) = point;
         let ask = &self.in_client_mode(ask);
