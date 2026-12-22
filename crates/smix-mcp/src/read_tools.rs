@@ -4,7 +4,7 @@ use smix_mcp::{bounded, chain_look, timeout};
 #[tool_router(router = read_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Get the raw A11yNode tree of the current screen. Needs smix_use, then the session smix_launch_app opens."
+        description = "Get the raw A11yNode tree of the current screen. Needs smix_use, then smix_launch_app."
     )]
     /// CLI: smix tree
     async fn smix_tree(&self) -> Result<CallToolResult, McpError> {
@@ -18,7 +18,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Check whether an element is on screen, as a plain true/false. It looks once and takes no timeoutMs; a look at a screen that does not hold the app (Android, right after a launch) is made again for up to 3 s, then fails with SCREEN_NOT_READ. Use smix_assert_visible with timeoutMs to wait. An ocrText selector runs an Apple Vision OCR pass. Needs smix_use, then the session smix_launch_app opens."
+        description = "Check whether an element is on screen, as a plain true/false. It looks once and takes no timeoutMs; a look at a screen that does not hold the app (Android, right after a launch) is made again for up to 3 s, then fails with SCREEN_NOT_READ. Use smix_assert_visible with timeoutMs to wait. An ocrText selector reads the screen with OCR: Apple Vision on iOS, ML Kit's Latin script on Android. Needs smix_use, then smix_launch_app."
     )]
     /// CLI: smix find
     async fn smix_find(
@@ -73,7 +73,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::ASSERT_VISIBLE.describe("Assert an element is on screen, returning as soon as it appears. Fails with the visible elements and near-miss suggestions for a tree selector. An ocrText selector reads the screen with Apple Vision OCR. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::ASSERT_VISIBLE.describe("Assert an element is on screen, returning as soon as it appears. Fails with the visible elements and near-miss suggestions for a tree selector. An ocrText selector reads the screen with OCR: Apple Vision on iOS, ML Kit's Latin script on Android. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix wait-for
     async fn smix_assert_visible(
@@ -111,7 +111,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::ASSERT_NOT_VISIBLE.describe("Assert an element leaves the screen. If it is already absent, the first look succeeds. An ocrText selector reads the screen with Apple Vision OCR. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::ASSERT_NOT_VISIBLE.describe("Assert an element leaves the screen. If it is already absent, the first look succeeds. An ocrText selector reads the screen with OCR: Apple Vision on iOS, ML Kit's Latin script on Android. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix wait-for <SELECTOR> --absent
     async fn smix_assert_not_visible(

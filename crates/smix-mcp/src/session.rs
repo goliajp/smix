@@ -160,6 +160,19 @@ impl SessionState {
     }
 }
 
+/// Why `smix_diagnostic_dump` has no answer on `platform`; `None` where it
+/// has one.
+#[must_use]
+pub fn diagnostic_refused(platform: smix_driver::Platform) -> Option<&'static str> {
+    match platform {
+        smix_driver::Platform::Ios => None,
+        smix_driver::Platform::Android => Some(
+            "smix_diagnostic_dump reads the iOS runner's /diagnostic/dump; the Android runner \
+             has no such route. smix_session_state says what this session is bound to",
+        ),
+    }
+}
+
 /// A read-only JSON report of what this session is bound to, for the
 /// `smix_session_state` MCP tool; `smix status --device <device>` is the CLI's. It is
 /// the one report answerable with nothing bound — that is the point:

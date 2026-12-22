@@ -161,10 +161,10 @@ impl SmixMcpService {
             }
         }
 
-        // iOS driving happens inside a session; leaving the caller to open
-        // one is a second, undiscoverable step.
+        // iOS driving happens inside a session, and Android's names the app;
+        // leaving that to the caller is a second, undiscoverable step.
         if let Some(bundle) = params.bundle_id.as_deref() {
-            next.open_session_in_place(bundle, true)
+            next.attach_in_place(bundle, true)
                 .await
                 .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         }

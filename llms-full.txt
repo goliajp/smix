@@ -3709,7 +3709,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 | `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again; on Android possibly also a keyboard that was still coming up when it was asked to go, which is not known | iOS: the keyboard did not come back within 2 s in 40 of 40 rounds, on two screens (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later). Android: hidden right after the tap that raised it, it was up at the first read after the answer in 10 of 10 rounds, six of which had answered `verified: true`, and the time between the answer and that read was not recorded; hidden after it had been up for 2 s, it stayed down for 2 s in 10 of 10 |
 | `window-size` | — | read once | the app or the system resizing the window again | not read: the emulator's app filled the display and has no window size to set |
 | `sim launch (runner up)` | read once | read once | the app crashing, or another activity coming in front after the launch was read | no verified launch was read: in 20 of 20 rounds the app had handed over to the settings before the answer, which was `verified: false` |
-| `smix_launch_app` | read once | — | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
+| `smix_launch_app` | read once | read once | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | iOS: the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s. Android: the read of `sim launch (runner up)`, and no verified launch was read |
 | `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
 | `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
@@ -3719,7 +3719,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 
 A read never seen undone was read in 40 rounds for `hide-keyboard` on iOS
 (a state undone in more than about 7% of runs would have shown, at 95%
-confidence), in 20 for `smix_launch_app` (about 14%), in 10 (about 26%)
+confidence), in 20 for `smix_launch_app` on iOS (about 14%), in 10 (about 26%)
 or, for `system-popup-action` on iOS, in 5 (about 45%). What happened
 between the answer and the first look was not seen. The runner's own
 answers carry the same flag: see [the wire format](wire-format.md).
@@ -9680,12 +9680,12 @@ Every element-facing tool takes the same shape. Exactly one of:
 | `{ "fallback": [ … ] }` | Ways to name the same thing. In each pass, the first present layer wins. |
 | `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_long_press` or either end of `smix_drag`. |
 
-`locales` is worth naming whenever the text is not English. Left out, the
-recogniser works out the language itself; told the wrong one it does not fail,
-it misreads, and what you then see is "no matching text" about a dialog the
-word is plainly on. Android refuses a
-script it cannot read rather than reporting the screen: its recogniser ships
-the Latin package only.
+Name `locales` whenever the text is not English. Left out, iOS reads the text
+as English; in the wrong language it does not fail, it misreads, and what you
+then see is "no matching text" about a dialog the word is plainly on. Android
+reads Latin script whatever language is named, and refuses one written in
+another script rather than reporting the screen: its recogniser ships the
+Latin package only.
 
 Put `timeoutMs` beside the selector keys in the slot shown below. It sets
 the wait for the tool and does not help identify the element.
@@ -9893,7 +9893,7 @@ and say in `after.read` where their read was made.
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front` and `readThrough` (the reads made, joined with `, `), each where the read told it | XCUITest did not answer, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front |
+| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front`, `readThrough` (the reads made, joined with `, `) and `over`, each where the read told it. On Android the read is the one `smix sim launch` makes with a runner up: the activity manager says the app's task is in front, and the runner lists a window of the app that can be read. A permission dialog in the app's own task is the app in front, and `after.over` names the dialog's package | XCUITest did not answer, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front. On Android: the activity manager or the window list could not be read, system UI held the focus, or another package was resumed and whose task it is in was not told; another app's task that stays in front, or no activity resumed, is an error, with what was resumed in `read` |
 | `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |

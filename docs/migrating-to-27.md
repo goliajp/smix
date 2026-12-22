@@ -2176,6 +2176,9 @@ device's `smix_simctl::registry::DeviceKind`, so a struct literal of `Bound`
 names it. `SessionState::from_env` takes that `Target`, or `None` for a
 session with nothing bound, in place of a UDID and a port.
 
+`smix_mcp::tap_report::read_once` takes the platform the app drives as its
+last argument: `app.driver().platform()`.
+
 ## Rust clients that check the identity of a runner
 
 Callers constructing an HTTP runner client directly can import

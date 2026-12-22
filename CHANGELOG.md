@@ -1287,7 +1287,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **For the library crates: `smix-mcp`'s `resolve_use` and `resolve_use_on`
   return a `Target`** (`id`, `kind`, `port`) in place of a UDID and a port,
   `Bound` has a new public field, `kind`, and `SessionState::from_env` takes
-  an `Option<Target>`.
+  an `Option<Target>`. `tap_report::read_once` takes the platform the app
+  drives as its last argument.
 - **For the library crates: `HttpRunnerClient::set_orientation` is
   removed.** Nothing in smix called it. Use `turn_answer` on an iOS
   runner, which returns an orientation reported otherwise as
@@ -2449,6 +2450,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An OCR tap that finds nothing on Android no longer blames Apple Vision.**
+  The hint, from the SDK, a flow and the MCP server, names ML Kit there and
+  says that it reads Latin script only.
 - **A `--host` command stopped with Ctrl-C exits 130.** It exited 143, the code
   of SIGTERM, whichever signal had stopped it, or 255 when the ssh at the
   same terminal ended first.

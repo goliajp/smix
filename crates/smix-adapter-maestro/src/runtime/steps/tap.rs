@@ -96,11 +96,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 "tapOn ocrText: OCR found no match for \"{ocr_text}\""
                             ),
                             selector: Some(selector.clone()),
-                            hint: Some(
-                                "Apple Vision OCR returned 0 matching observations; check \
-                                 spelling / recognition language / surface contrast"
-                                    .into(),
-                            ),
+                            hint: Some(smix_driver::ocr_miss_hint(self.app.platform()).into()),
                             ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                         })))
                     }

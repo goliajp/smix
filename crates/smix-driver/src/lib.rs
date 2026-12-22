@@ -91,6 +91,23 @@ pub fn latin_script_only(locales: &[String]) -> Option<&str> {
     })
 }
 
+/// What to look at when OCR read the screen and found no text that
+/// matches: one sentence for a tap from the SDK and from a flow.
+#[must_use]
+pub fn ocr_miss_hint(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Ios => {
+            "Apple Vision OCR returned 0 matching observations; check spelling \
+             / recognition language / surface contrast"
+        }
+        Platform::Android => {
+            "ML Kit OCR returned 0 matching lines; it reads Latin script only, so \
+             check spelling / surface contrast, or name the element from the \
+             accessibility tree"
+        }
+    }
+}
+
 /// The recognition level every OCR caller asks for.
 ///
 /// A literal in two places is a literal that will differ in one of them.

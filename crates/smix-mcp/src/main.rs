@@ -106,8 +106,9 @@ struct FillParams {
     reads: Option<String>,
     /// The text is a secret: results and errors give lengths only, never what the field reads.
     secret: Option<bool>,
-    /// Send the keys even when the keyboard focus is not seen in the field: they can then go to
-    /// another field, and old text may remain. For this call only.
+    /// On iOS, send the keys even when the keyboard focus is not seen in the field: they can then
+    /// go to another field, and old text may remain. On Android it changes how the characters are
+    /// sent, not whether the focus is checked. For this call only.
     #[serde(default)]
     force_key_events: bool,
 }
@@ -173,13 +174,19 @@ impl SmixMcpService {
         self.bound_app().await
     }
 
-    #[tool(description = "Snapshot the runner's runtime state: recent simctl \
+    #[tool(
+        description = "Snapshot the iOS runner's runtime state: recent simctl \
             invocations, open app sessions, sim-health, supervisor pid, uptime, \
-            and the app-alive / session lifecycle counters. Read-only diagnosis. \
-            Needs a device bound (smix_use); does not need an app session.")]
+            and the app-alive / session lifecycle counters. Read-only diagnosis. The Android runner \
+            has no such state to give and is refused by name. \
+            Needs a device bound (smix_use); does not need an app session."
+    )]
     /// CLI: smix diagnostic dump
     async fn smix_diagnostic_dump(&self) -> Result<CallToolResult, McpError> {
         let app = self.bound_app().await?;
+        if let Some(why) = smix_mcp::diagnostic_refused(app.driver().platform()) {
+            return Err(McpError::invalid_params(why, None));
+        }
         let client = app.http_runner_client().ok_or_else(|| {
             McpError::internal_error(
                 "this session's driver is not backed by an HTTP runner",
