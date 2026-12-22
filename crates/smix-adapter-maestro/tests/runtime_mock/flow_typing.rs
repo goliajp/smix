@@ -4,7 +4,7 @@ use super::*;
 mod failures;
 use serde_json::{Value, json};
 use smix_runner_wire::typed::{
-    FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedFacts, TypedRead,
+    ClearedBy, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedFacts, TypedRead,
 };
 use smix_sdk::TypedAsk;
 
@@ -194,6 +194,24 @@ async fn a3b_the_focus_note_is_reported_with_each_read_outcome() {
     let mut expected = vec![MockCall::Fill(smix_sdk::id("f"), "abc".into()); 4];
     expected.push(MockCall::Screenshot);
     assert_eq!(app.calls(), expected);
+}
+
+#[tokio::test]
+async fn a_step_s_reading_says_how_its_field_was_emptied() {
+    let by_keys = TypedRead::matched(facts("abc")).with_cleared_by(ClearedBy::SelectDelete, true);
+    let app = answers([Ok(by_keys), Ok(TypedRead::matched(facts("abc")))]);
+    let debug = tempfile::tempdir().unwrap();
+    let mut adapter = Adapter::new(&app, fixtures_dir()).with_debug_output(debug.path().into());
+    adapter
+        .run(&flow(&TARGETED.repeat(2)))
+        .await
+        .expect("typed");
+    for (i, word) in [(0, Some("select-delete")), (1, None)] {
+        let entry = adapter.step_timings()[i].to_json();
+        for read in [entry, step_record(debug.path(), i + 1, "inputtext")] {
+            assert_eq!(read.get("clearedBy").and_then(|by| by.as_str()), word);
+        }
+    }
 }
 
 #[tokio::test]

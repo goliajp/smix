@@ -61,6 +61,7 @@ fun matchedRead(beforeChars: UInt? = null, afterChars: UInt? = null): TypedRead 
     masked = null,
     warning = null,
     focusJudged = "in",
+    clearedBy = null,
 )
 
 /** In-memory [Session]: records every act call for assertions. */

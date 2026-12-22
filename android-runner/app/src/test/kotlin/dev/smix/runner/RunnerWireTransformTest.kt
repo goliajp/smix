@@ -118,6 +118,9 @@ class RunnerWireTransformTest {
     fun keyMapMatchesKeyEventConstants() {
         assertEquals(KeyEvent.KEYCODE_ENTER, KeyMap.androidKeyCode("return"))
         assertEquals(KeyEvent.KEYCODE_DEL, KeyMap.androidKeyCode("delete"))
+        assertEquals(KeyEvent.KEYCODE_DEL, KeyMap.DEL)
+        assertEquals(KeyEvent.KEYCODE_A, KeyMap.A)
+        assertEquals(KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON, KeyMap.CTRL)
         assertEquals(KeyEvent.KEYCODE_TAB, KeyMap.androidKeyCode("tab"))
         assertEquals(KeyEvent.KEYCODE_SPACE, KeyMap.androidKeyCode("space"))
         assertEquals(KeyEvent.KEYCODE_ESCAPE, KeyMap.androidKeyCode("escape"))

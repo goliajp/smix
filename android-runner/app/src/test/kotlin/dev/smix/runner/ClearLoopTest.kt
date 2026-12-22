@@ -159,8 +159,8 @@ class ClearLoopTest {
 
     @Test
     fun the_route_limit_is_the_sum_of_its_named_parts() {
-        assertEquals(13_000L, RouteLimits.FOCUS_SETTLE_MS + RouteLimits.CLEAR_RUNS * RouteLimits.DELETE_KEYS_MS + RouteLimits.CLEAR_BOUND_MAX_MS)
-        assertEquals(21_000L, RouteLimits.CLEAR_TEXT_MS)
+        assertEquals(23_000L, RouteLimits.FOCUS_SETTLE_MS + RouteLimits.CLEAR_KEYS_MS + RouteLimits.CLEAR_RUNS * RouteLimits.DELETE_KEYS_MS + RouteLimits.CLEAR_BOUND_MAX_MS)
+        assertEquals(31_000L, RouteLimits.CLEAR_TEXT_MS)
         assertEquals(RouteLimits.CLEAR_TEXT_MS, RouteLimits.of("/clear-text"))
     }
 }

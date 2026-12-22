@@ -234,7 +234,7 @@ class SmixHttpServer(
                     serveLongPressAtNormCoord(session)
                 // LONGEST WAIT /input-text: from the request — budgetMs
                 uri == "/input-text" && session.method == Method.POST -> serveInputText(session)
-                // LONGEST WAIT /clear-text: 21000 ms — FOCUS_SETTLE_MS, CLEAR_RUNS runs of DELETE_KEYS_MS, CLEAR_BOUND_MAX_MS, and one look past each of its two polls
+                // LONGEST WAIT /clear-text: 31000 ms — FOCUS_SETTLE_MS, CLEAR_KEYS_MS, CLEAR_RUNS runs of DELETE_KEYS_MS, CLEAR_BOUND_MAX_MS, and one look past each of its two polls
                 uri == "/clear-text" && session.method == Method.POST -> serveClearText(session)
                 // LONGEST WAIT /windows: 0 ms
                 uri == "/windows" && session.method == Method.GET -> serveWindows()

@@ -4,11 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ReadOutcome, ReadValue};
 
+mod cleared_by;
 mod focus;
 mod getters;
 mod held;
 mod sentence;
 
+pub use cleared_by::ClearedBy;
 pub use focus::{
     ClearRead, Cleared, FocusJudged, FocusNotJudged, FocusRefusal, FocusedSaid, IdentifiedBy,
     TappedSaid, TypedAsk, focus_judged_of,
@@ -51,6 +53,11 @@ pub struct TypedRead {
     clears: Option<u32>,
     #[serde(skip)]
     older_runner: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cleared_by: Option<ClearedBy>,
+    /// keys followed the clear
+    #[serde(skip)]
+    keys_after_clear: bool,
 }
 
 /// The facts of a reading that every constructor takes.
@@ -105,6 +112,8 @@ impl TypedRead {
             reason: None,
             clears: None,
             older_runner: false,
+            cleared_by: None,
+            keys_after_clear: false,
         }
     }
 
@@ -216,7 +225,7 @@ impl TypedRead {
         let focus = self.focus_sentence();
         self.why = match self.read_outcome {
             ReadOutcome::Matched => None,
-            ReadOutcome::Differs => Some(self.differs_words()),
+            ReadOutcome::Differs => Some(self.differs_said()),
             ReadOutcome::Unread => {
                 let own = self.own_reason();
                 Some(match focus.as_deref() {

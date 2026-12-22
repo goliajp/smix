@@ -33,7 +33,7 @@ internal fun SmixHttpServer.servePressKeyCombo(session: IHTTPSession): Response 
         return errorJson(Response.Status.BAD_REQUEST, "unknown_key", "no Android KeyEvent named KEYCODE_${combo.key}")
     }
     var meta = 0
-    if (combo.ctrl) meta = meta or android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+    if (combo.ctrl) meta = meta or KeyMap.CTRL
     if (combo.shift) meta = meta or android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
     if (combo.alt) meta = meta or android.view.KeyEvent.META_ALT_ON or android.view.KeyEvent.META_ALT_LEFT_ON
     if (combo.meta) meta = meta or android.view.KeyEvent.META_META_ON or android.view.KeyEvent.META_META_LEFT_ON

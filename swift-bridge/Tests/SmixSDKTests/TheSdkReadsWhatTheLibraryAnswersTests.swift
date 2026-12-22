@@ -42,7 +42,7 @@ private final class RecordedSession: SmixSession, @unchecked Sendable {
         typed.append(text)
         return TypedReadFfi(
             readOutcome: "matched", why: nil, beforeChars: 0, afterChars: 5, masked: false,
-            warning: nil, focusJudged: "in")
+            warning: nil, focusJudged: "in", clearedBy: nil)
     }
     override func systemPopups(cancel: CancelToken?) async throws -> String { try LibraryAnswer.popups.json() }
 }

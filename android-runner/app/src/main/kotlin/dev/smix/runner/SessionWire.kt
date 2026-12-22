@@ -10,8 +10,9 @@ internal object SessionWire {
     fun deleteKeysCommand(count: Int): String =
         "input keyevent" + " 67".repeat(maxOf(count, 1))
 
-    // `method` says how the field was emptied, because the two are not
-    // equally trustworthy: `set-text` is exact, `key-events` deletes a
+    // `method` says how the field was emptied, because the ways are not
+    // equally trustworthy: `select-delete` and `set-text` take all the
+    // text at once, `key-events` deletes a
     // bounded number of characters and can leave a longer field
     // partly filled. A caller that cannot tell them apart cannot know
     // which it got.

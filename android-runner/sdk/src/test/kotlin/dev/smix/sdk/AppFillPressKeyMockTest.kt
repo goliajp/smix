@@ -38,6 +38,7 @@ class AppFillPressKeyMockTest {
             masked = null,
             warning = null,
             focusJudged = "in",
+            clearedBy = "select-delete",
         )
         val session = MockSession(fillResult = Result.success(read))
         val app = appWithUsernameField(session)

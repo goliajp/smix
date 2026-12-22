@@ -81,8 +81,17 @@ class TypedBodiesTest {
                 """{"ok":false,"status":"focus_left","method":"key-events","deletes":16,"clears":2,"masked":true,"beforeLength":5,"focusJudged":"in","saw":"the field no longer held the focus after 2 clear(s) and 16 delete key(s), and nothing more was sent"}""",
             lost("set-text", 0, null, 1, false, false) to
                 """{"ok":false,"status":"field_left","method":"set-text","deletes":0,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","saw":"the field could not be read back with the focus in it after 1 clear(s) and 0 delete key(s)"}""",
+            // the field went empty by keys and the focus went with the text
+            lost("select-delete", 0, null, 1, false, false) to
+                """{"ok":false,"status":"field_left","method":"select-delete","deletes":0,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","saw":"the field could not be read back with the focus in it after 1 clear(s) and 0 delete key(s)"}""",
+            lost("select-delete", 0, "abcde", 1, false, true) to
+                """{"ok":false,"status":"focus_left","method":"select-delete","deletes":0,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","saw":"the field no longer held the focus after 1 clear(s) and 0 delete key(s), and nothing more was sent"}""",
+            lost("select-delete", 0, "ab", 1, false, false) to
+                """{"ok":false,"status":"field_not_empty","error":"field_not_empty","method":"select-delete","deletes":0,"held":2,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","remainsLength":2,"remainsText":"ab","saw":"the field held 5 character(s) and still held 2 after 1 clear(s)"}""",
+            lost("select-delete", 0, "", 1, false, false) to
+                """{"ok":true,"status":"ok","method":"select-delete","deletes":0,"held":0,"clears":1,"masked":false,"beforeLength":5,"focusJudged":"in","readOnce":true}""",
         )
-        assertEquals(3, rows.size)
+        assertEquals(7, rows.size)
         for ((got, want) in rows) assertTrue("\n  got  $got\n  want $want", sameJson(want, got))
     }
 

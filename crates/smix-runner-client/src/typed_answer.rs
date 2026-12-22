@@ -83,6 +83,10 @@ pub struct TypedAnswer {
     pub cleared_rect: Option<[f64; 4]>,
     #[serde(default)]
     pub waited_ms: Option<u64>,
+    /// The `method` of the `/clear-text` the host made before this
+    /// `/input-text`: no key of this answer.
+    #[serde(skip)]
+    pub cleared_by: Option<String>,
 }
 
 /// A field a clear left full.

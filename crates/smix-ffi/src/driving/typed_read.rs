@@ -17,6 +17,8 @@ pub struct TypedReadFfi {
     pub warning: Option<String>,
     /// The runner's focus judgment.
     pub focus_judged: Option<String>,
+    /// How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+    pub cleared_by: Option<String>,
 }
 
 impl From<smix_driver::TypedRead> for TypedReadFfi {
@@ -30,6 +32,7 @@ impl From<smix_driver::TypedRead> for TypedReadFfi {
             masked: read.masked,
             warning: read.warning,
             focus_judged: read.focus_judged,
+            cleared_by: read.cleared_by,
         }
     }
 }

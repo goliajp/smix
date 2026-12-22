@@ -96,10 +96,10 @@ RED = [
      "/hide-keyboard: the android handler reaches 1 poll(s) and"),
     ("a look that takes longer than the runner says",
      TABLE, "ANDROID_LOOK_MS: u64 = 4_000", "ANDROID_LOOK_MS: u64 = 3_000",
-     "/clear-text: android says 21000 and"),
+     "/clear-text: android says 31000 and"),
     ("the runner keeps to another limit than the table",
      LIMITS, 'const val DELETE_KEYS_MS = 2_500L', 'const val DELETE_KEYS_MS = 2_000L',
-     "/clear-text: " + LIMITS + " keeps to 20000 ms"),
+     "/clear-text: " + LIMITS + " keeps to 30000 ms"),
     ("a route that keeps a clock with no limit",
      LIMITS, '        "/foreground" to 7_500L,\n', "",
      "android: /foreground keeps a clock and"),
@@ -117,11 +117,17 @@ RED = [
     ("a part of the host's clear-text wait that the runner does not share",
      TABLE, "ANDROID_DELETE_KEYS_MS: u64 = 2_500", "ANDROID_DELETE_KEYS_MS: u64 = 2_000",
      ("clear-text parts: " + TABLE + " has ANDROID_DELETE_KEYS_MS = 2000 and " + LIMITS + " has DELETE_KEYS_MS = 2500",
-      "/clear-text: android says 21000 and " + TABLE + " says 20000")),
+      "/clear-text: android says 31000 and " + TABLE + " says 30000")),
     ("a part of the runner's clear-text limit that the host does not share",
      LIMITS, "const val CLEAR_RUNS = 2L", "const val CLEAR_RUNS = 1L",
      ("clear-text parts: " + TABLE + " has CLEAR_RUNS = 2 and " + LIMITS + " has CLEAR_RUNS = 1",
-      "/clear-text: " + LIMITS + " keeps to 18500 ms")),
+      "/clear-text: " + LIMITS + " keeps to 28500 ms")),
+    ("the keys of a clear that the runner's limit leaves out",
+     LIMITS, "FOCUS_SETTLE_MS + CLEAR_KEYS_MS +", "FOCUS_SETTLE_MS +",
+     "/clear-text: " + LIMITS + " keeps to 21000 ms"),
+    ("the keys of a clear, longer on one side",
+     LIMITS, "const val CLEAR_KEYS_MS = 4 * 2_500L", "const val CLEAR_KEYS_MS = 2 * 2_500L",
+     "clear-text parts: " + TABLE + " has ANDROID_CLEAR_KEYS_MS = 10000 and " + LIMITS + " has CLEAR_KEYS_MS = 5000"),
     ("a table row whose wait names nothing defined",
      TABLE, "ms(CLEAR_TEXT_OWN_MS)", "ms(NOT_A_NAME)",
      TABLE + " could not be read"),
@@ -197,7 +203,7 @@ MOVES = [
 TOGETHER = [
     ("a route that drops a look it still makes",
      [(TABLE, 'ms(CLEAR_TEXT_OWN_MS), false).looks(2)', 'ms(CLEAR_TEXT_OWN_MS), false).looks(1)'),
-      (ANDROID, "// LONGEST WAIT /clear-text: 21000 ms", "// LONGEST WAIT /clear-text: 17000 ms"),
+      (ANDROID, "// LONGEST WAIT /clear-text: 31000 ms", "// LONGEST WAIT /clear-text: 27000 ms"),
       (LIMITS, '+ 2 * LOOK_MS', '+ 1 * LOOK_MS')],
      "/clear-text: the android handler reaches 2 poll(s) and"),
     ("a wait for a state to stay counted as one look past its budget",
@@ -331,7 +337,7 @@ for name, edits, want, must in TEST_ITEM_FIRST:
     shutil.rmtree(root)
 
 # the gate itself with one pair of the clear-text parts dropped: it reads
-# four pairs and must say so
+# five pairs and must say so
 PAIR = '    ("ANDROID_LOOK_MS", "LOOK_MS"),\n'
 gate_text = open(GATE).read()
 if gate_text.count(PAIR) != 1:
@@ -343,8 +349,8 @@ else:
     env = dict(os.environ, PYTHONPATH=os.path.dirname(GATE))
     p = subprocess.run([sys.executable, dropped, "--root", root], capture_output=True, text=True, env=env)
     out = p.stdout + p.stderr
-    if p.returncode != 1 or "Traceback" in out or "clear-text parts: 4 pairs compared, wanted 5" not in out:
-        problems.append(f"a dropped clear-text pair: exit {p.returncode}, wanted 1 naming 4 of 5 pairs:\n{out}")
+    if p.returncode != 1 or "Traceback" in out or "clear-text parts: 5 pairs compared, wanted 6" not in out:
+        problems.append(f"a dropped clear-text pair: exit {p.returncode}, wanted 1 naming 5 of 6 pairs:\n{out}")
     shutil.rmtree(root)
 
 if problems:

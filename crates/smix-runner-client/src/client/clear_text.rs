@@ -81,11 +81,14 @@ impl HttpRunnerClient {
         field: F,
         bounds: &ReadBounds,
         ask: AskKeys<'_>,
+        set_first: bool,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a, F: Serialize> {
             #[serde(rename = "clearBoundMs", serialize_with = "crate::paced_fill::in_ms")]
             clear_bound: Duration,
+            #[serde(rename = "setFirst", skip_serializing_if = "std::ops::Not::not")]
+            set_first: bool,
             #[serde(flatten)]
             ask: AskKeys<'a>,
             #[serde(flatten)]
@@ -100,6 +103,7 @@ impl HttpRunnerClient {
                 "/clear-text",
                 &Req {
                     clear_bound: bounds.clear,
+                    set_first,
                     ask,
                     field,
                 },
@@ -119,7 +123,9 @@ impl HttpRunnerClient {
     ///
     /// The clear that precedes a fill needs the same target as the
     /// typing, or it empties whichever field happened to hold focus.
-    /// See [`Self::input_text_in`], also for `field_note`.
+    /// See [`Self::input_text_in`], also for `field_note`. `set_first`
+    /// asks for a clear that sends no select-all and no Delete, for a text
+    /// that goes in without the keyboard too.
     pub async fn clear_text_in(
         &self,
         rect: (f64, f64, f64, f64),
@@ -127,6 +133,7 @@ impl HttpRunnerClient {
         bounds: &ReadBounds,
         tapped: Option<&Tapped>,
         field_note: Option<u64>,
+        set_first: bool,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Field {
@@ -137,14 +144,15 @@ impl HttpRunnerClient {
             focus_rect: [rect.0, rect.1, rect.2, rect.3],
         };
         let keys = AskKeys::of(ask, tapped, bounds.focus).noted(field_note);
-        self.post_clear_text(field, bounds, keys).await
+        self.post_clear_text(field, bounds, keys, set_first).await
     }
 
     /// `POST /clear-text` — empty the focused field, Android only; with
     /// `tapped`, only where the focus is in the element it names.
     ///
-    /// The answer says how the runner did it (`method`): `set-text` is
-    /// exact, `key-events` deleted a bounded number of characters.
+    /// The answer says how the runner did it (`method`): `select-delete`
+    /// and `set-text` take all the text at once, `key-events` deleted a
+    /// bounded number of characters.
     ///
     /// The host used to send fifty `/press-key DELETE` posts instead —
     /// fifty sequential round trips over the adb forward, on every
@@ -155,10 +163,12 @@ impl HttpRunnerClient {
         ask: &TypedAsk,
         bounds: &ReadBounds,
         tapped: Option<&Tapped>,
+        set_first: bool,
     ) -> Result<TypedAnswer, RunnerTransportError> {
         #[derive(Serialize)]
         struct Field {}
-        self.post_clear_text(Field {}, bounds, AskKeys::of(ask, tapped, bounds.focus))
+        let keys = AskKeys::of(ask, tapped, bounds.focus);
+        self.post_clear_text(Field {}, bounds, keys, set_first)
             .await
     }
 }

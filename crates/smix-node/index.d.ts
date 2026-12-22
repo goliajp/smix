@@ -162,4 +162,5 @@ export interface TypedRead {
   masked?: boolean
   warning?: string
   focusJudged?: string
+  clearedBy?: string
 }

@@ -25,7 +25,7 @@ impl TypedRead {
     /// The failure sentence of a reading, built from the fields only.
     pub fn sentence(&self, verb: &str) -> String {
         let body = match self.read_outcome {
-            ReadOutcome::Differs => self.differs_words(),
+            ReadOutcome::Differs => self.differs_said(),
             ReadOutcome::Matched | ReadOutcome::Unread => self.own_reason(),
         };
         let mut out = format!("{verb}: {body}");
@@ -37,7 +37,15 @@ impl TypedRead {
         out
     }
 
-    pub(super) fn differs_words(&self) -> String {
+    pub(super) fn differs_said(&self) -> String {
+        let words = self.differs_words();
+        match self.keys_lost_sentence() {
+            Some(sentence) => format!("{words}. {sentence}"),
+            None => words,
+        }
+    }
+
+    fn differs_words(&self) -> String {
         let m = self.typed_chars;
         let Some(after) = self.after.as_ref() else {
             return format!("the field differs from the {m} characters typed");

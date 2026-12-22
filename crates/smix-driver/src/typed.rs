@@ -5,8 +5,8 @@ use smix_runner_client::RunnerTransportError;
 use smix_runner_client::typed_answer::{FIELD_LEFT, FOCUS_LEFT, LEFT_OUT, TypedAnswer};
 use smix_runner_wire::ReadOutcome;
 use smix_runner_wire::typed::{
-    FOCUS_NOT_JUDGED, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TappedSaid, TypedAsk,
-    TypedFacts, TypedRead, focus_judged_of,
+    ClearedBy, FOCUS_NOT_JUDGED, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TappedSaid,
+    TypedAsk, TypedFacts, TypedRead, focus_judged_of,
 };
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::ExpectationFailure;
@@ -27,6 +27,9 @@ pub(crate) use clear::cleared_of;
 const TEXT_DID_NOT_LAND: &str = "text_did_not_land";
 const FIELD_NOT_EMPTY: &str = "field_not_empty";
 pub(crate) const FOCUS_MOVED: &str = "focus_moved";
+const CLEAR_TEXT: &str = "/clear-text";
+/// The `method` of an `/input-text` whose text went in as keys.
+const TYPED_BY_KEYS: &str = "type";
 const STILL_CHANGING: &str = "still_changing";
 
 pub(crate) fn older_runner_hint() -> String {
@@ -58,6 +61,8 @@ struct Focus {
     /// why an unjudged reading is unread, when the keys were sent in
     /// key-events mode on iOS, which then sends them without a judgement
     forced: Option<String>,
+    /// how the field was emptied first, and whether keys followed
+    cleared: Option<(ClearedBy, bool)>,
 }
 
 /// Whether a target was sent and the runner did not say the focus was in it.
@@ -78,10 +83,15 @@ impl Focus {
             older: unjudged && answer.focus_judged.is_none(),
             said: selector.map(describe_selector).unwrap_or_default(),
             forced: None,
+            cleared: None,
         }
     }
 
     fn noted(&self, typed: TypedRead) -> TypedRead {
+        let typed = match self.cleared {
+            Some((by, keys)) => typed.with_cleared_by(by, keys),
+            None => typed,
+        };
         let typed = match self.note {
             Some(why) => typed.with_focus_not_judged(why, &self.said),
             None => typed,
@@ -130,6 +140,13 @@ impl Focus {
         if forced && self.unjudged {
             self.forced = Some(forced_why(route, &self.said, answer, asked_by));
         }
+        let by = if route == CLEAR_TEXT {
+            &answer.method
+        } else {
+            &answer.cleared_by
+        };
+        let by = by.as_deref().and_then(ClearedBy::of_wire);
+        self.cleared = by.map(|by| (by, answer.method.as_deref() == Some(TYPED_BY_KEYS)));
         self
     }
 }

@@ -170,7 +170,8 @@ mod typed;
 pub use landed::landed;
 pub use smix_runner_wire::bring_up;
 pub use smix_runner_wire::typed::{
-    ClearRead, Cleared, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk, TypedRead,
+    ClearRead, Cleared, ClearedBy, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk,
+    TypedRead,
 };
 pub use smix_runner_wire::{ReadOutcome, ReadValue};
 

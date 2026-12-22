@@ -3,7 +3,9 @@
 
 use smix_runner_client::typed_answer::{FOCUS_LEFT, TypedAnswer};
 use smix_runner_wire::ReadOutcome;
-use smix_runner_wire::typed::{ClearRead, Cleared, FOCUS_NOT_JUDGED, TappedSaid, TypedRead};
+use smix_runner_wire::typed::{
+    ClearRead, Cleared, ClearedBy, FOCUS_NOT_JUDGED, TappedSaid, TypedRead,
+};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
@@ -18,6 +20,8 @@ pub(crate) struct ClearedFirst {
     /// the runner's word for the focus, known to this host or not
     word: Option<String>,
     clears: u32,
+    /// the runner's word for how the field was emptied
+    by: Option<String>,
     lost: Option<Lost>,
     /// where the runner said the field is once it was emptied
     pub(crate) rect: Option<FocusRect>,
@@ -43,6 +47,7 @@ impl ClearedFirst {
                 saw: answer.saw.clone(),
             }),
             word: answer.focus_judged,
+            by: answer.method,
             rect: answer.cleared_rect.map(|[x, y, w, h]| (x, y, w, h)),
         }
     }
@@ -88,6 +93,7 @@ impl ClearedFirst {
         if self.unjudged {
             answer.focus_judged.clone_from(&self.word);
         }
+        answer.cleared_by.clone_from(&self.by);
         answer
     }
 
@@ -105,14 +111,23 @@ impl ClearedFirst {
         }
         let now = self.what_it_did();
         e.message = self.told_after(e.message);
-        e.typed = Some(TypedRead::refused_after_clear(
+        let refused = TypedRead::refused_after_clear(
             self.cleared.before.clone(),
             self.clears,
             secret,
             format!("nothing was typed. {now}"),
-        ));
+        );
+        e.typed = Some(self.said_in(refused));
         e.typed_verb = Some(verb.to_string());
         e
+    }
+
+    /// `read`, a reading no keys were typed for, with how the field was emptied.
+    pub(crate) fn said_in(&self, read: TypedRead) -> TypedRead {
+        match self.by.as_deref().and_then(ClearedBy::of_wire) {
+            Some(by) => read.with_cleared_by(by, false),
+            None => read,
+        }
     }
 
     /// `e`, any other failure of the typing that followed this clear. A

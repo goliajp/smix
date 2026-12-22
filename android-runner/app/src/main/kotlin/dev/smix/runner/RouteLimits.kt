@@ -15,6 +15,13 @@ object RouteLimits {
     /** What one run of /clear-text's delete keys may take; the run stops there. */
     const val DELETE_KEYS_MS = 2_500L
 
+    /**
+     * What the keys of a clear by keys may take: a down and an up of each
+     * of two, and the platform holds each until the keyboard has answered
+     * it or 2.5 s have passed. Only the first clear goes by keys.
+     */
+    const val CLEAR_KEYS_MS = 4 * 2_500L
+
     /** The longest read-back of /clear-text a caller's `clearBoundMs` can ask for. */
     const val CLEAR_BOUND_MAX_MS = 2_000L
 
@@ -24,7 +31,7 @@ object RouteLimits {
     /** One look past the end of a poll, as the host's table allows for each. */
     const val LOOK_MS = 4_000L
 
-    const val CLEAR_TEXT_MS = FOCUS_SETTLE_MS + CLEAR_RUNS * DELETE_KEYS_MS + CLEAR_BOUND_MAX_MS + 2 * LOOK_MS
+    const val CLEAR_TEXT_MS = FOCUS_SETTLE_MS + CLEAR_KEYS_MS + CLEAR_RUNS * DELETE_KEYS_MS + CLEAR_BOUND_MAX_MS + 2 * LOOK_MS
 
     val MS: Map<String, Long> = mapOf(
         "/back" to 11_500L,

@@ -142,8 +142,8 @@ pub use smix_driver::{
     SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
 };
 pub use smix_driver::{
-    ClearRead, Cleared, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome, ReadValue,
-    TypedAsk, TypedRead,
+    ClearRead, Cleared, ClearedBy, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome,
+    ReadValue, TypedAsk, TypedRead,
 };
 pub use smix_error::{
     Cause, FailureCode, edit_distance, mask_declared_field, mask_declared_secret, mask_secret,

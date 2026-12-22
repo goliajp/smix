@@ -245,6 +245,9 @@ fn fill_fields(read: &TypedRead) -> serde_json::Map<String, serde_json::Value> {
     if let Some(focus) = read.focus_judged() {
         own.insert("focusJudged".into(), serde_json::json!(focus));
     }
+    if let Some(by) = read.cleared_by() {
+        own.insert("clearedBy".into(), serde_json::json!(by));
+    }
     own
 }
 

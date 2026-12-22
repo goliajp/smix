@@ -14,7 +14,7 @@ final class TypingSession: SmixSession, @unchecked Sendable {
 
     static let matched = TypedRead(
         readOutcome: "matched", why: nil, beforeChars: 7, afterChars: 5, masked: false,
-        warning: nil, focusJudged: "in")
+        warning: nil, focusJudged: "in", clearedBy: nil)
 
     private(set) var taps: [String] = []
     /// The `lookBoundMs` each tap was given, in order.

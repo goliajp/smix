@@ -48,6 +48,11 @@ pub const ANDROID_FOCUS_SETTLE_MS: u64 = 6_000;
 /// (`RouteLimits.DELETE_KEYS_MS`).
 pub const ANDROID_DELETE_KEYS_MS: u64 = 2_500;
 
+/// The keys of a clear by keys: a down and an up of each of two, each held
+/// until the keyboard has answered it or 2.5 s have passed
+/// (`RouteLimits.CLEAR_KEYS_MS`). Only the first clear goes by keys.
+pub const ANDROID_CLEAR_KEYS_MS: u64 = 4 * 2_500;
+
 /// How long a cleared field is read for, sent as `clearBoundMs`
 /// (`RouteLimits.CLEAR_BOUND_MAX_MS`, the most the runner takes).
 pub const CLEAR_BOUND_MS: u64 = 2_000;
@@ -65,10 +70,12 @@ pub const TYPED_READ_REST_MS: u64 = 100;
 /// One delete key on iOS: the runner sends them at 200 a second.
 pub const IOS_DELETE_KEY_MS: u64 = 5;
 
-/// `/clear-text`'s own waits on Android: the focus, two runs of delete
-/// keys and the reads of the cleared field.
-pub const CLEAR_TEXT_OWN_MS: u64 =
-    ANDROID_FOCUS_SETTLE_MS + CLEAR_RUNS * ANDROID_DELETE_KEYS_MS + CLEAR_BOUND_MS;
+/// `/clear-text`'s own waits on Android: the focus, the keys of the
+/// first clear, two runs of delete keys and the reads of the cleared field.
+pub const CLEAR_TEXT_OWN_MS: u64 = ANDROID_FOCUS_SETTLE_MS
+    + ANDROID_CLEAR_KEYS_MS
+    + CLEAR_RUNS * ANDROID_DELETE_KEYS_MS
+    + CLEAR_BOUND_MS;
 
 /// How long the iOS runner's HTTP server lets any handler run before it
 /// answers 500 in the handler's place. It is not a second clock: the host
@@ -313,8 +320,8 @@ pub const ROUTES: &[Route] = &[
     r("/fill", REQ, NONE, true),
     // iOS: the focus bound, two runs of delete keys and the clear's bound.
     r("/clear", REQ, NONE, true),
-    // Android: the focus wait, two runs of delete keys, the reads of the
-    // cleared field, and one look past each of its two polls.
+    // Android: the focus wait, the keys of the first clear, two runs of
+    // delete keys, the reads of the cleared field, and one look past each of its two polls.
     r("/clear-text", NONE, ms(CLEAR_TEXT_OWN_MS), false).looks(2),
     // iOS: activate(). Android: 0.5 s idle wait and 3 s for the package to
     // come to the front.

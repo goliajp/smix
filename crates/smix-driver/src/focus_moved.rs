@@ -135,6 +135,10 @@ fn still_unread(
     };
     let why = format!("the focus moved to another element after the keys; {found}");
     let reread = TypedRead::unread_for(facts, FOCUS_MOVED, why);
+    let reread = match read.cleared_by() {
+        Some(by) => reread.with_cleared_by(by, true),
+        None => reread,
+    };
     match read.focus_judged() {
         Some(judged) => reread.with_focus_judged(judged),
         None => reread,

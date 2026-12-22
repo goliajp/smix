@@ -192,7 +192,7 @@ impl BindingDriver {
             .await?;
         let (first, masked) = self.clear_first(fill).await?;
         if fill.reads_empty() {
-            return Ok(emptied(&first.cleared, masked, fill.ask));
+            return Ok(first.said_in(emptied(&first.cleared, masked, fill.ask)));
         }
         let refused = |e| fill.failed(first.told_in(VERB, e, fill.ask.secret));
         let sent = self
@@ -222,7 +222,7 @@ impl BindingDriver {
     async fn clear_first(&self, fill: &Fill<'_>) -> Result<(ClearedFirst, bool), BindingFailure> {
         let sent = self
             .runner
-            .clear_text(fill.ask, &TYPED, Some(&fill.tapped))
+            .clear_text(fill.ask, &TYPED, Some(&fill.tapped), false)
             .await;
         let answer = self.told(sent).await.map_err(|f| fill.runner_failed(f))?;
         if let Some(e) = self.focus_refused(fill, &answer, Platform::Android).await {

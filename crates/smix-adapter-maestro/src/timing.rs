@@ -142,6 +142,9 @@ pub(crate) fn write_typing_read(entry: &mut Value, read: &TypedRead, include_rea
     if let Some(judged) = read.focus_judged() {
         entry["focusJudged"] = json!(judged);
     }
+    if let Some(by) = read.cleared_by() {
+        entry["clearedBy"] = json!(by);
+    }
     if let Some(last_reads) = read.last_reads() {
         entry[LAST_READS] = json!(last_reads);
     }

@@ -43,7 +43,8 @@ final class AppTapsAndFillsWhatItNamedTests: XCTestCase {
     func testFillReturnsAReadingThatCouldNotBeJudged() async throws {
         let unread = TypedRead(
             readOutcome: "unread", why: "the field has no value the runner can read",
-            beforeChars: nil, afterChars: nil, masked: nil, warning: nil, focusJudged: "in")
+            beforeChars: nil, afterChars: nil, masked: nil, warning: nil, focusJudged: "in",
+            clearedBy: "select-delete")
         let read = try await app(TypingSession(reading: .success(unread)))
             .fill(.label("Email"), "hello", timeout: .zero)
         XCTAssertEqual(read, unread)

@@ -16,6 +16,8 @@ pub struct BindingTypedRead {
     pub warning: Option<String>,
     /// Where the keyboard focus was judged to be, in its wire spelling.
     pub focus_judged: Option<String>,
+    /// How Android emptied the field first, in its wire spelling.
+    pub cleared_by: Option<String>,
 }
 
 impl From<TypedRead> for BindingTypedRead {
@@ -49,6 +51,7 @@ impl From<TypedRead> for BindingTypedRead {
                 .map(|held| held.masked),
             warning: read.warning().map(str::to_owned),
             focus_judged,
+            cleared_by: read.cleared_by().map(|by| by.as_str().to_string()),
         }
     }
 }

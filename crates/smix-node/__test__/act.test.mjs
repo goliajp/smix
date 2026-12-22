@@ -128,6 +128,7 @@ async function filling(typed, act) {
     '/clear-text': {
       ok: true,
       status: 'ok',
+      method: 'select-delete',
       held: 0,
       heldLength: 0,
       beforeLength: 7,
@@ -166,6 +167,7 @@ test('fill empties the named field, types, and returns the reading', async () =>
     assert.strictEqual(read.readOutcome, 'matched')
     assert.strictEqual(read.beforeChars, 7)
     assert.strictEqual(read.afterChars, 5)
+    assert.strictEqual(read.clearedBy, 'select-delete')
     assert.deepStrictEqual(
       asked.map(([path]) => path),
       ['/health', '/clear-text', '/input-text'],

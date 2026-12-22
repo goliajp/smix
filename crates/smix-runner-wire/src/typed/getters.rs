@@ -28,6 +28,8 @@ impl fmt::Debug for TypedRead {
             reason,
             clears,
             older_runner,
+            cleared_by,
+            keys_after_clear,
         } = self;
         f.debug_struct("TypedRead")
             .field("read_outcome", read_outcome)
@@ -48,6 +50,8 @@ impl fmt::Debug for TypedRead {
             .field("reason", &reason.as_ref().map(|_| format_args!("..")))
             .field("clears", clears)
             .field("older_runner", older_runner)
+            .field("cleared_by", cleared_by)
+            .field("keys_after_clear", keys_after_clear)
             .finish()
     }
 }

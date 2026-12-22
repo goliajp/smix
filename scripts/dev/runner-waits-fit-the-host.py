@@ -234,6 +234,7 @@ def android_polls(root, entries):
 # moves one total and is named here too.
 PARTS = [
     ("ANDROID_FOCUS_SETTLE_MS", "FOCUS_SETTLE_MS"),
+    ("ANDROID_CLEAR_KEYS_MS", "CLEAR_KEYS_MS"),
     ("ANDROID_DELETE_KEYS_MS", "DELETE_KEYS_MS"),
     ("CLEAR_BOUND_MS", "CLEAR_BOUND_MAX_MS"),
     ("CLEAR_RUNS", "CLEAR_RUNS"),
@@ -257,9 +258,9 @@ def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
             )
         else:
             equal += 1
-    # the five parts written out: a pair dropped from PARTS is a part no longer compared
-    if not problems and equal != 5:
-        problems.append(f"clear-text parts: {equal} pairs compared, wanted 5")
+    # the six parts written out: a pair dropped from PARTS is a part no longer compared
+    if not problems and equal != 6:
+        problems.append(f"clear-text parts: {equal} pairs compared, wanted 6")
     return equal, problems
 
 

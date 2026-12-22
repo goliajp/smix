@@ -11,6 +11,7 @@ pub struct TypedRead {
     pub masked: Option<bool>,
     pub warning: Option<String>,
     pub focus_judged: Option<String>,
+    pub cleared_by: Option<String>,
 }
 
 impl From<smix_driver::TypedRead> for TypedRead {
@@ -24,6 +25,7 @@ impl From<smix_driver::TypedRead> for TypedRead {
             masked: read.masked,
             warning: read.warning,
             focus_judged: read.focus_judged,
+            cleared_by: read.cleared_by,
         }
     }
 }

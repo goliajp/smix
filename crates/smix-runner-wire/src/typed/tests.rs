@@ -435,3 +435,53 @@ fn a_reading_printed_for_debugging_says_its_lengths_and_not_its_text() {
         assert!(said.contains(other), "{other} is missing: {said}");
     }
 }
+
+const CLEARED_BY_A_SET: &str = "The field was cleared by setting its text; a keyboard that has just \
+     started can refuse the first keys typed after that. Fill it again, or fill it without reads: \
+     the runner then types missing keys again";
+
+#[test]
+fn only_keys_typed_with_reads_after_a_set_can_have_been_refused() {
+    let read = |with_reads| {
+        TypedRead::differs(TypedFacts {
+            after: Some(Held::shown(2, false, Some("cd".into()))),
+            typed_chars: 4,
+            with_reads,
+            ..TypedFacts::default()
+        })
+    };
+    let all = [
+        ClearedBy::SelectDelete,
+        ClearedBy::SetText,
+        ClearedBy::KeyEvents,
+        ClearedBy::AlreadyEmpty,
+    ];
+    for by in all {
+        assert_eq!(ClearedBy::of_wire(by.as_str()), Some(by));
+        assert_eq!(json!(by), by.as_str());
+        for with_reads in [true, false] {
+            for typed in [true, false] {
+                let plain = read(with_reads);
+                let got = read(with_reads).with_cleared_by(by, typed);
+                let told = with_reads && typed && by == ClearedBy::SetText;
+                let said = |words: &str| match told {
+                    true => format!("{words}. {CLEARED_BY_A_SET}"),
+                    false => words.to_string(),
+                };
+                let at = format!("{by:?} {with_reads} {typed}");
+                assert_eq!(got.sentence("fill"), said(&plain.sentence("fill")), "{at}");
+                assert_eq!(got.why().unwrap(), said(plain.why().unwrap()), "{at}");
+                assert_eq!(got.cleared_by(), Some(by));
+            }
+        }
+    }
+    assert_eq!(ClearedBy::of_wire("none"), None);
+    let stands = TypedRead::matched(TypedFacts {
+        with_reads: true,
+        ..TypedFacts::default()
+    })
+    .with_cleared_by(ClearedBy::SetText, true);
+    assert_eq!((stands.why(), stands.warning()), (None, None));
+    assert_eq!(json!(stands)["clearedBy"], "set-text");
+    assert!(json!(read(true)).get("clearedBy").is_none());
+}

@@ -144,7 +144,7 @@ impl AndroidDriver {
         if !how.clear_first {
             return Ok(None);
         }
-        self.clear_focused_field(verb, field, at, how.ask)
+        self.clear_focused_field(verb, field, at, how.ask, how.entry)
             .await?
             .typing_goes_on(verb, field.asked)
             .map(Some)
@@ -246,7 +246,7 @@ impl AndroidDriver {
         } else {
             Some(self.tap_text_field("clear", &field, look_for).await?)
         };
-        self.clear_focused_field("clear", &field, at.as_ref(), ask)
+        self.clear_focused_field("clear", &field, at.as_ref(), ask, Entry::Type)
             .await
             .map(|first| first.cleared)
     }
@@ -258,7 +258,10 @@ impl AndroidDriver {
         field: &FieldSelection<'_>,
         at: Option<&AndroidFieldTap>,
         ask: &TypedAsk,
+        entry: Entry,
     ) -> Result<ClearedFirst, ExpectationFailure> {
+        // a text set without the keyboard is for a field that keys upset
+        let set_first = entry == Entry::Set;
         let done = match at {
             Some(at) => {
                 self.runner()
@@ -268,11 +271,12 @@ impl AndroidDriver {
                         &TYPED,
                         at.tapped.identity.as_ref(),
                         at.field_note,
+                        set_first,
                     )
                     .await
             }
             // nothing was tapped, so no field is said to have refused the focus
-            None => match self.runner().clear_text(ask, &TYPED, None).await {
+            None => match self.runner().clear_text(ask, &TYPED, None, set_first).await {
                 Ok(answer) if answer.no_field_to_clear() => Err(answer.clear_refusal()),
                 done => done,
             },

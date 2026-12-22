@@ -43,6 +43,8 @@ object TypedRequest {
         val secret: Boolean,
         val clearBoundMs: Long,
         val fieldNote: Long? = null,
+        /** Clear by a set from the start: no select all, no Delete. */
+        val setFirst: Boolean = false,
     )
 
     fun decodeInputText(payload: String): InputText {
@@ -82,6 +84,7 @@ object TypedRequest {
             req.optBoolean("secret", false),
             minOf(req.optLong("clearBoundMs", RouteLimits.CLEAR_BOUND_MAX_MS), RouteLimits.CLEAR_BOUND_MAX_MS),
             FieldNote.numberOf(req),
+            req.optBoolean("setFirst", false),
         )
     }
 

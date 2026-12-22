@@ -14,14 +14,16 @@ import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
 /// characters, so the text that followed landed after the
 /// remainder and the caller was told it had replaced the value.
 ///
-/// `ACTION_SET_TEXT` is exact and length-independent, and it is
-/// what `UiObject2.clear()` uses underneath. A field that refuses it
+/// A field goes empty by select all and Delete where it can, which leaves
+/// the keyboard's input session as it was; see [ClearLoop]. Else by
+/// `ACTION_SET_TEXT`, exact and length-independent, which is what
+/// `UiObject2.clear()` uses underneath. A field that refuses it
 /// is cleared by delete keys, and the answer says which path ran so the
 /// caller knows whether it is exact. Delete keys go to whatever holds
 /// the focus, so with no focused field nothing is sent.
 internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     // OK MEANS: outcome — the field is empty afterwards, and
-    // `method` says by which of the two routes it was emptied.
+    // `method` says by which of the routes it was emptied.
     // The clear that precedes a fill needs the same target as the
     // typing. Without it a fill naming one field empties whichever
     // field happened to hold focus — measured on emulator-5554,
@@ -57,13 +59,12 @@ private fun SmixHttpServer.clearField(
     val focused = field.node
     val before = FieldText.held(focused.text, focused.isShowingHintText)
     val masked = focused.isPassword
-    // Nothing to clear, and clearing anyway costs the text that
-    // follows: setting a field's text makes the keyboard restart
-    // its input session, and while a keyboard that has just started
-    // (Gboard on API 36, measured 2026-09-29) does that, the first
-    // key events typed after it are lost — `cold1-first` arrived as
-    // `old1-first` in 2 of 5 fills that cleared first, 0 of 5 that
-    // did not.
+    // Nothing to clear, and clearing anyway can cost the text that
+    // follows. A TextView answers a set of its text by starting its input
+    // again: the app counts a new session at once, and the keyboard hears
+    // of it as a message to its main thread. One that has just started is
+    // busy (Gboard on API 36 took up to 270 ms), and until it hears it
+    // sends typed keys on the old session, which the app drops.
     val alreadyEmpty = focused.isEditable && before.isEmpty()
     var method = "already-empty"
     var deletes = 0
@@ -77,7 +78,7 @@ private fun SmixHttpServer.clearField(
             clock.stage("readback") { clearedText(field, focusPx, req.tapped, clock.budget(maxOf(req.clearBoundMs - since, 0L))) }
         },
         {
-            clearOnce(focused, clock).also {
+            clearOnce(focused, clock, keys = if (firstEnded == null) clearKeys(focused, clock, req.setFirst) else null).also {
                 if (it.counts > 0 || firstEnded == null) method = it.method
                 deletes += it.deletes
                 if (firstEnded == null) firstEnded = android.os.SystemClock.elapsedRealtime()
@@ -108,12 +109,36 @@ private fun SmixHttpServer.clearedRect(cleared: AccessibilityNodeInfo): List<Dou
     return SessionWire.clearedRect(frame, w, h)
 }
 
-/// One clear: `ACTION_SET_TEXT`, or delete keys for a field that refuses it.
-/// The keys go in batches, each only while the route's limit lasts — one
+/// The keys of a clear, for a field that is cleared by them.
+private fun SmixHttpServer.clearKeys(focused: AccessibilityNodeInfo, clock: RouteClock, setFirst: Boolean): ClearLoop.Keys? {
+    if (!SelectedText.byKeys(setFirst, if (focused.refresh()) focused.availableExtraData else null)) return null
+    fun shown() = if (focused.refresh()) {
+        SelectedText.of(focused.text, focused.isShowingHintText, focused.textSelectionStart, focused.textSelectionEnd)
+    } else {
+        null
+    }
+    var selected: SelectedText.Shown? = null
+    return ClearLoop.Keys(
+        windowTakesKeys = { instrumentation.automation.windows.any { it.id == focused.windowId && it.isFocused } },
+        selectAll = {
+            clock.stage("select") { input.key(KeyMap.A, KeyMap.CTRL) }
+            selected = shown()
+            selected?.whole == true
+        },
+        delete = {
+            clock.stage("delete") { input.key(KeyMap.DEL) }
+            SelectedText.untouched(selected, shown())
+        },
+    )
+}
+
+/// One clear: by [keys] when given, else `ACTION_SET_TEXT`, or
+/// delete keys for a field that refuses it.
+/// The delete keys go in batches, each only while the route's limit lasts — one
 /// shell command of sixty-four keys has no bound on a loaded emulator,
 /// and it was the one stage this route could not stop — and a run of
 /// them stops once it has taken DELETE_KEYS_MS.
-private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: RouteClock): ClearLoop.Once {
+private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: RouteClock, keys: ClearLoop.Keys?): ClearLoop.Once {
     val args = android.os.Bundle()
     args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
     val run by lazy { RouteClock(RouteLimits.DELETE_KEYS_MS) }
@@ -127,6 +152,7 @@ private fun SmixHttpServer.clearOnce(focused: AccessibilityNodeInfo, clock: Rout
         },
         delete = { n -> clock.stage("delete-keys") { runShellCommand(RunnerWire.deleteKeysCommand(n)) } != null },
         inTime = { run.leftMs() > 0 },
+        keys = keys,
     )
 }
 

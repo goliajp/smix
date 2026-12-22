@@ -25,7 +25,7 @@ fn named(platform: &str, selector: &str, body: Value) -> Output {
             (
                 "/clear-text",
                 json(
-                    value!({"ok": true, "heldLength": 0, "readOutcome": "matched", "focusJudged": "in"}),
+                    value!({"ok": true, "method": "select-delete", "heldLength": 0, "readOutcome": "matched", "focusJudged": "in"}),
                 ),
             ),
             ("/input-text", json(body)),
@@ -134,6 +134,13 @@ fn a_judged_or_unnamed_focus_adds_no_note() {
         let result = said(&out, 0);
         focus_word(&out, &result, Some(word));
         assert_eq!(result["why"], NO_VALUE, "{result}");
+        // Android empties the field in a request of its own and says how
+        let by = result.get("clearedBy").and_then(Value::as_str);
+        assert_eq!(
+            by,
+            (platform == "android").then_some("select-delete"),
+            "{result}"
+        );
         assert!(result.get("warning").is_none(), "{result}");
         assert_eq!(warnings(&out), 0);
     }
