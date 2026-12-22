@@ -4,15 +4,14 @@
 use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::every_command_answers_in_json::executable;
 use std::io::BufRead;
-use std::os::unix::process::CommandExt;
 use std::process::Stdio;
 
-/// To smix alone, and to its process group as a terminal's Ctrl-C goes: the
-/// ssh there ends by itself, with its own 255, before smix could stop it.
+/// The last is a terminal's Ctrl-C, which reaches ssh too: ssh ends by
+/// itself, with its own 255, before smix has looked at the signal.
 #[test]
 fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
     let mut driven = 0;
-    for (tag, signal, group, code) in [
+    for (tag, signal, ssh_first, code) in [
         ("interrupted", libc::SIGINT, false, 130),
         ("terminated", libc::SIGTERM, false, 143),
         ("hung-up", libc::SIGHUP, false, 143),
@@ -26,11 +25,12 @@ fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
              case \"$4\" in\n\
              'rm -rf '*) exit 0;;\n\
              esac\n\
-             trap 'exit 255' INT\n\
+             trap 'kill $!; exit 255' INT TERM\n\
              echo started\n\
              sleep 1\n\
-             echo listening\n\
-             sleep 60\n",
+             sleep 60 >/dev/null 2>&1 &\n\
+             echo \"listening $$\"\n\
+             wait\n",
         );
         let path = format!(
             "{}:{}",
@@ -39,26 +39,24 @@ fn a_host_command_stopped_by_a_signal_exits_with_that_signals_code() {
         );
         let mut child = smix(&m, &["--host", "far-host", "sim", "list"])
             .env("PATH", path)
-            .process_group(0)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("smix starts");
         let printed = std::io::BufReader::new(child.stdout.take().expect("its stdout"));
-        assert!(
-            printed
-                .lines()
-                .map_while(Result::ok)
-                .any(|line| line == "listening"),
-            "{tag}: the stand-in's lines did not come"
-        );
+        let ssh: i32 = printed
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| line.strip_prefix("listening ")?.parse().ok())
+            .unwrap_or_else(|| panic!("{tag}: the stand-in's lines did not come"));
+        if ssh_first {
+            // SAFETY: a plain kill(2) of the stand-in, which smix still waits for
+            assert_eq!(unsafe { libc::kill(ssh, signal) }, 0, "{tag}");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let pid = i32::try_from(child.id()).expect("a pid");
         // SAFETY: a plain kill(2) of the child started above and not yet waited for
-        assert_eq!(
-            unsafe { libc::kill(if group { -pid } else { pid }, signal) },
-            0,
-            "{tag}"
-        );
+        assert_eq!(unsafe { libc::kill(pid, signal) }, 0, "{tag}");
         let out = child.wait_with_output().expect("smix ends");
         let said = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(code), "{tag}: {said}");
