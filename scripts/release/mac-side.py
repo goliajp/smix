@@ -47,8 +47,8 @@ APART = re.compile(r"(^|\s)(swift test|xcodebuild)\b|--suites swift")
 HOME = os.path.expanduser("~").encode()
 
 
-def out_of(*cmd, cwd=mm.ROOT, **how):
-    return subprocess.run(cmd, cwd=cwd, **how, capture_output=True, text=True, check=True).stdout.strip()
+def out_of(*cmd, **how):
+    return subprocess.run(cmd, cwd=mm.ROOT, **how, capture_output=True, text=True, check=True).stdout.strip()
 
 
 def script_of(step: dict) -> str:
