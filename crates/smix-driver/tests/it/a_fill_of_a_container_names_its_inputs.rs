@@ -270,6 +270,24 @@ async fn a_field_that_is_not_listed_is_named_when_the_runner_names_it() {
     }
 }
 
+/// An identifier two elements outside the list share names neither.
+#[tokio::test]
+async fn an_unlisted_identifier_two_elements_share_is_not_said() {
+    for platform in BOTH {
+        let mut rows = native_and_compose();
+        for i in [2, 3] {
+            let mut cell = row(i, Role::Button, Some("cell"));
+            cell.raw_type = "android.widget.AutoCompleteTextView".into();
+            rows.push(cell);
+        }
+        let said = warning(platform, rows, held_by("cell", frame(2))).await;
+        assert!(
+            said.contains("did not see which field"),
+            "{platform:?}: {said}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn one_input_is_no_warning_and_no_list() {
     for platform in BOTH {
