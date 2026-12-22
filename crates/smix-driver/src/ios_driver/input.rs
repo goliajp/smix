@@ -54,7 +54,7 @@ impl IosDriver {
     /// IOKit-level touch that doesn't fire the modal's SwiftUI binding
     /// closure. The runner looks for the element for `look_for`, zero
     /// being one look. Returns `NotVisible` when the runner's last look saw
-    /// the element and no touch reached it, `ScreenNotRead` when its time
+    /// the element and reported it not hittable, `ScreenNotRead` when its time
     /// ran out before a look was read, and `ElementNotFound` for any other
     /// `ok=false`.
     pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {

@@ -197,7 +197,7 @@ impl BindingDriver {
     /// Tap an accessibility identifier, the runner looking for it for
     /// `look_for`. Its last look begins at or after that and runs whole, so
     /// zero is one look. Whether it was tapped; a `NotVisible` failure when
-    /// the runner's last look saw the element and no touch reached it, and
+    /// the runner's last look saw the element and reported it not hittable, and
     /// a `ScreenNotRead` failure when its time ran out before a look was
     /// read. `false` is a last look that found nothing, or an answer that
     /// says nothing of what was seen, as runners older than 27 give.
