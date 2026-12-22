@@ -23,7 +23,7 @@
 "test-fixtures/demo-app/Profile.swift": "11786a59c826ee34447bff2be6a05e17d28637119e93c997cc357956a8088353",
 "test-fixtures/demo-app/Push.swift": "61fec31769d9641750038474b5b52e8044b06854d4aa3e93ef793b5d758f7bf3",
 "test-fixtures/demo-app/RewritingFields.swift": "6656a195badccce6064febe2b95b52f01811eb2347fdd3ef8d918353fb8a8dd7",
-"test-fixtures/demo-app/Screens.swift": "232a0b3f903d97bf58dbde9eccac44a9d10ed547984cf72eac7849f8a8fe62ae",
+"test-fixtures/demo-app/Screens.swift": "b83ceb887f0d0f1017893ac1a3809fba902df2d559c54b71c5d0070d7fc013f8",
 "test-fixtures/demo-app/ScrollAndFormViews.swift": "bfa19f20e11d7db44b70214124286d24d3c93f95ada494be9f9eed23e0f3eefa",
 "test-fixtures/demo-app/SheetSameIds.swift": "b418a0f3ba6c41562077e909d269d4ee1cd4ef2c66961c6073388c36f14d40d3",
 "test-fixtures/demo-app/State.swift": "cd86a50dac5ee1dbd24fe2d3cf04f79b2a50092827121943c29e916fe73be585",
@@ -32,6 +32,7 @@
 "test-fixtures/demo-app/UIKitRows.swift": "1973f96484f44ecd94e2df9587cfbbbe3e8b8655dc36478c0bf151c0e672983f",
 "test-fixtures/demo-app/UIKitSignIn.swift": "ddb5b7bf59c90c7f96c06b24fc4c78122665aff2c52881cb4aa9ceefb05df1dc",
 "test-fixtures/demo-app/WebInputs.swift": "009ae2df92847fa1de3e5da6c35e65d136d3463410dca7bf349df66e1b153e08",
+"test-fixtures/demo-app/WritesAPref.swift": "8b319645943e8a56e884669b3c7698841b0adda88155cc3840176eec50b92a19",
 "test-fixtures/demo-app/Zoom.swift": "2d979a7b0b9a6a676deb8eb634d298c39470df71f38adafa1ee160fa05106750",
 "test-fixtures/demo-app/main.swift": "e70d4ae32f311a82a48f21653aa173d561e387830b231e199059853f09a1739b"
 }

@@ -34,6 +34,7 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-long-area", { LongAreaController() }),
     ("-late", { LateController() }),
     ("-far", { FarController() }),
+    ("-write-pref", { WritesAPrefController() }),
   ]
   return screens.first { arguments.contains($0.0) }.map { $0.1() }
 }
