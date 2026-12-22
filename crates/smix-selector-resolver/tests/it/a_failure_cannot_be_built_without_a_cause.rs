@@ -338,7 +338,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 182: a tap by id seen and not hittable, or whose time past its bound
         // ran out, is the app's; one that ran out before any look was read is
         // the device's
-        (1, 182),
+        // 177: six refusals of a verb a system cannot do are built in one place
+        // 176: the failures of an expression are built by two literals, not three
+        (1, 176),
         "literals that name the cause, and that spread it"
     );
     assert!(
