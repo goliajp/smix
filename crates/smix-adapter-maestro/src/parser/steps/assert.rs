@@ -140,7 +140,7 @@ pub(crate) fn parse_extract_with_ai(v: &Value) -> Result<Step, ParseError> {
 }
 
 // AssertTrue accepts a string literal (raw expression source).
-// runtime walks expand_template + expr engine + truthy check.
+// runtime strips a `${...}` around it, evaluates it and reads its truth.
 pub(crate) fn parse_assert_true(v: &Value) -> Result<Step, ParseError> {
     match v {
         Value::String(s) => Ok(Step::AssertTrue(crate::AssertTrueArgs { expr: s.clone() })),

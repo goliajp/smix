@@ -273,7 +273,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     },
                     crate::ScreenshotThreshold::Percentage(raw) => {
                         smix_sdk::ScreenshotCompare::Pixels {
-                            min_match_percent: self.match_percent(raw)?,
+                            min_match_percent: self.match_percent(raw, warnings)?,
                         }
                     }
                 };

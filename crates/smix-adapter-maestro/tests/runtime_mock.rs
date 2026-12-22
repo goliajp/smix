@@ -29,6 +29,8 @@ use std::time::Duration;
 mod flow_typing;
 #[path = "runtime_mock/flow_typing_place.rs"]
 mod flow_typing_place;
+#[path = "runtime_mock/names_never_set.rs"]
+mod names_never_set;
 
 // --------------------------------------------------------------------
 // MockApp — hand-rolled AppLike capturing call sequence.
@@ -2353,7 +2355,7 @@ async fn mock_run_set_clipboard() {
 }
 
 // Expressions are expanded at runtime, not rejected at parse time.
-// An undefined variable raises a DriverError (UndefinedVariable) at
+// A text that comes to an undefined variable raises a DriverError at
 // runtime.
 #[tokio::test]
 async fn mock_run_set_clipboard_unknown_var_driver_error() {

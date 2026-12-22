@@ -2,4 +2,4 @@
     into: order
     fields: ["total", "currency"]
 
-- assertTrue: '${output["order.total"] != ""}'
+- assertTrue: '${output["order.total"]}'

@@ -167,10 +167,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     }
 
     pub(crate) fn expand_typing_text(
-        &self,
+        &mut self,
         value: Option<&str>,
+        at: &str,
+        warnings: &mut Vec<String>,
     ) -> Result<Option<String>, RunError> {
-        value.map(|value| self.expand_template(value)).transpose()
+        value
+            .map(|value| self.expand_template(value, at, warnings))
+            .transpose()
     }
 
     /// `inputText` and `setText`: into the focused field, or into `into`.
@@ -221,11 +225,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             .secrets
             .iter()
             .fold(read, |read, secret| typed_without_secret(read, secret));
-        if let Some(warning) = read.warning()
-            && !self.typing_warnings.iter().any(|w| w == warning)
-        {
-            self.typing_warnings.push(warning.to_string());
-            warnings.push(warning.to_string());
+        if let Some(warning) = read.warning() {
+            self.warn_once(warning.to_string(), warnings);
         }
         Ok(RunStepReport::Typed(read))
     }

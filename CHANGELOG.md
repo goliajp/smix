@@ -30,6 +30,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   same phone. Both now refuse from one cell of the platform table: that
   broadcast is no push from a service. The migration page says what to do
   instead.
+- **A name that was never set reads as undefined in `${…}`, not as an
+  error.** `output.missing` and an undeclared bare `NAME` stopped the flow
+  with `undefined variable`, also in `when: { true: … }`, where the guide's
+  own example names one. As in maestro they are now false alone, equal to no
+  string, number or boolean, and take the default in `${NAME || 'd'}`. That
+  holds in `runFlow` and `runScript` `when`, both forms of `repeat.while`
+  and `assertTrue`, which fails with `ASSERTION_FAILED`, cause `flow`, and
+  names the variable. Unlike maestro, a text that comes to undefined still fails the
+  step with `DRIVER_ERROR` and names the variable, and a step whose
+  expression met such a name says so once: on stderr, and in the `warnings`
+  of `--json` when the run passes. A run that fails has it on stderr only.
 - **`Availability::RefusedByName` has a third field, `rule`.** It is a
   `RefusalRule` (`owner-device-state`, `no-device-tool`, `not-wired-yet`
   and ten more), the kind of refusal the sentence is. A `match` that names

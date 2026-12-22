@@ -158,13 +158,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Ok(RunStepReport::Ok)
             }
             Step::SetClipboard(text) => {
-                let expanded = self.expand_template(text)?;
+                let expanded = self.expand_template(text, "setClipboard", warnings)?;
                 self.app.set_clipboard(&expanded).await?;
                 Ok(RunStepReport::Ok)
             }
             Step::PasteText(args) => {
-                let text = self.expand_typing_text(args.text.as_deref())?;
-                let reads = self.expand_typing_text(args.reads.as_deref())?;
+                let text = self.expand_typing_text(args.text.as_deref(), "pasteText", warnings)?;
+                let reads =
+                    self.expand_typing_text(args.reads.as_deref(), "pasteText.reads", warnings)?;
                 let ask = self.typed_ask(text.as_deref(), reads, args.force_key_events);
                 let done = self.app.paste_text(text.as_deref(), &ask).await;
                 let left = KeyEventsLeft::of_paste(text.as_deref(), &ask);
@@ -189,8 +190,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         key_events: bool,
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
-        let text = self.expand_template(text)?;
-        let reads = self.expand_typing_text(reads)?;
+        let text = self.expand_template(text, "inputText", warnings)?;
+        let reads = self.expand_typing_text(reads, "inputText.reads", warnings)?;
         let ask = self.typed_ask(Some(&text), reads, key_events);
         let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());
         let verb = if set { "setText" } else { "inputText" };

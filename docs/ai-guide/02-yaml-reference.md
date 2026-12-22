@@ -257,6 +257,44 @@ string to a number is refused rather than converted, because an
 assertion that answers on a reading you did not intend is worse than
 one that stops.
 
+#### A name that was never set
+
+In every `${…}`, a name nobody set, `output.missing` or a bare `NAME` that
+is not in an `env:`, not given with `--env` and not in the environment
+`smix run` started with, reads as undefined, as it does in maestro:
+
+- alone it is false, and `!` of it is true
+- it equals no string, number or boolean, so `== 'yes'` is false and
+  `!= 'yes'` is true; it equals `null` and another undefined value
+- `<`, `<=`, `>` and `>=` against it are false
+- `${NAME || 'default'}` gives the default, and `&&` stops at it
+- `.contains()` of it, or with it, fails the step and names the variable
+
+So a condition on it, `when: { true: … }` of `runFlow` and `runScript` or
+`repeat: { while: … }`, is decided like any other, and `assertTrue` that
+comes to false fails with `ASSERTION_FAILED`, cause `flow`, and names the
+variable. A misspelt name in `while: "${output.stat != 'done'}"` holds for
+ever: the loop runs all its `times`, or fails after 1000 passes and names
+the variable. Text
+beside the braces is read as maestro reads it: `true: x${output.missing}`
+is the text `xundefined`, which holds.
+
+Two things differ from maestro:
+
+- **A text that comes to undefined fails the step** (`DRIVER_ERROR`) and
+  names the variable, where maestro types the letters `undefined`. That is
+  every `${…}` whose result is written, sent or compared as text:
+  `inputText`, `pasteText`, `setClipboard`, `openLink`, `sendPush`, the
+  values of an `env:`, `thresholdPercentage`. Give it a default with `||`.
+- **The step says the name.** An expression that read a name never set, and
+  went on, gives a warning that changes no result: ``step 2,
+  runFlow.when.true: `output.skipOnboarding` was never set, so it reads as
+  undefined``. It is printed on stderr as the step ends, and is in the
+  `warnings` of `--json` for a run that passes; a run that fails has it on
+  stderr only. It is given once for its place in the flow file, however
+  often a `repeat` or a `retry` comes back to it. A name that `||` had a default
+  for, and one that `&&` or `||` never reached, give none.
+
 ### Tap / touch actions
 
 A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
@@ -1329,7 +1367,7 @@ Auto-lifts every bare-string selector `visible: 'X'` to `fallback: [text: 'X', o
 ## Output variables (between steps)
 
 - `extractWithAI` and `runFlow: {as: name}` write to the `output.*` namespace (smix has no JS runtime, so `evalScript` / `runScript` write nothing).
-- Subsequent steps read via `${output.foo}` interpolation.
+- Subsequent steps read via `${output.foo}` interpolation. One that nothing wrote is [undefined](#a-name-that-was-never-set).
 - Useful for chaining assertions on dynamic content (id from API, name from form input, etc).
 
 ## Cross-platform YAML conventions

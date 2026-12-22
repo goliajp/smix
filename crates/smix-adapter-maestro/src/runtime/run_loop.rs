@@ -33,7 +33,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// report. Per-variant graceful behaviors are documented at the
     /// module level.
     pub async fn run(&mut self, flow: &Flow) -> Result<RunReport, RunError> {
-        self.typing_warnings.clear();
+        self.said_once.clear();
+        self.said_never_set.clear();
         // Seed last_bundle so a bare `stopApp` at the top of a flow can
         // target the declared appId. Subsequent launchApp overrides it.
         if self.last_bundle.is_none() && !flow.app_id.is_empty() {
@@ -52,7 +53,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut ran = self.run_steps(&flow.steps).await;
         if let Ok(report) = &mut ran {
             report.warnings.extend(notice);
-            for warning in &self.typing_warnings {
+            for warning in &self.said_once {
                 if !report.warnings.contains(warning) {
                     report.warnings.push(warning.clone());
                 }
@@ -71,7 +72,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
 
     pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {
         let mut report = RunReport::default();
-        for step in steps {
+        for (at, step) in steps.iter().enumerate() {
             self.step_index += 1;
             let idx = self.step_index;
             let step_summary = summarize_step_verb(step);
@@ -80,10 +81,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // flight when the run stopped.
             eprintln!("STEP {idx}: {}", crate::entry::summarize_step(step));
             let warned = report.warnings.len();
-            let enclosing = std::mem::replace(&mut self.running_step, idx);
+            let enclosing = (self.running_step, self.running_at);
+            (self.running_step, self.running_at) = (idx, at);
             let (outcome_result, wall_ms) =
                 Box::pin(self.timed_step(Some(idx), step, &mut report.warnings)).await;
-            self.running_step = enclosing;
+            (self.running_step, self.running_at) = enclosing;
             // said as the step ends, not with the run: a warning about an
             // earlier step is most needed when a later one fails, and that
             // run never reaches the end; and a subflow's warnings live in

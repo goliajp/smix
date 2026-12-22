@@ -32,17 +32,19 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // checks the condition first and so does this.
             let checked = match (while_, while_expr) {
                 (Some(c), _) => {
-                    let (holds, said) = self.evaluate_condition(c).await?;
+                    let (holds, said, never_set) =
+                        self.evaluate_condition(c, "repeat.while", warnings).await?;
                     if !holds {
                         break;
                     }
-                    Some(said)
+                    Some((said, never_set))
                 }
                 (None, Some(expr)) => {
-                    if !self.eval_expr_or_driver(expr)?.is_truthy() {
+                    let evaluated = self.eval_expression(expr, "repeat.while", warnings)?;
+                    if !evaluated.read.is_truthy() {
                         break;
                     }
-                    Some(format!("`{expr}`"))
+                    Some((format!("`{expr}`"), evaluated.never_set()))
                 }
                 (None, None) => None,
             };
@@ -52,11 +54,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // bound and a flow asking for more than this many passes
             // has said so.
             if times.is_none() && iter >= MAX_REPEAT_ITERATIONS {
-                let said = checked.unwrap_or_else(|| "(no condition)".into());
+                let (said, never_set) =
+                    checked.unwrap_or_else(|| ("(no condition)".into(), Vec::new()));
+                let never_set = expressions::never_set_words(&never_set);
                 return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!(
-                        "repeat.while: max iterations ({MAX_REPEAT_ITERATIONS}) exceeded — the condition still held after the last pass ({said}); the body has to change what it checks"
+                        "repeat.while: max iterations ({MAX_REPEAT_ITERATIONS}) exceeded — the condition still held after the last pass ({said}{never_set}); the body has to change what it checks"
                     ),
                     suggestions: vec![
                         "Add `times: N` to bound it, or make the body change what the condition checks".to_string(),
@@ -76,13 +80,17 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub(crate) fn enter_env(
         &mut self,
         env: &[(String, String)],
+        warnings: &mut Vec<String>,
     ) -> Result<Option<std::collections::BTreeMap<String, String>>, RunError> {
         if env.is_empty() {
             return Ok(None);
         }
         let expanded = env
             .iter()
-            .map(|(k, v)| Ok((k.clone(), self.expand_template(v)?)))
+            .map(|(k, v)| {
+                let at = format!("runFlow.env.{k}");
+                Ok((k.clone(), self.expand_template(v, &at, warnings)?))
+            })
             .collect::<Result<Vec<_>, RunError>>()?;
         let outer = self.env.clone();
         self.env.extend(expanded);
@@ -98,15 +106,22 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub(crate) async fn evaluate_optional_condition(
         &mut self,
         when: Option<&FlowCondition>,
+        warnings: &mut Vec<String>,
     ) -> Result<(bool, String), RunError> {
         match when {
-            Some(c) => self.evaluate_condition(c).await,
+            Some(c) => {
+                let (holds, reason, _) =
+                    self.evaluate_condition(c, "runFlow.when", warnings).await?;
+                Ok((holds, reason))
+            }
             None => Ok((true, "unconditional".to_string())),
         }
     }
 
-    /// Whether a condition holds, and a reason naming every part that
-    /// was checked.
+    /// Whether a condition holds, a reason naming every part that was
+    /// checked, and the names never set that it met. The reason leaves those
+    /// out: a block repeats it for every skip, and their note is given once.
+    /// `at` is the key the condition stands under.
     ///
     /// maestro's order (`Orchestra.evaluateCondition`): platform, `true`,
     /// visible, notVisible; the first that fails decides, so a block for
@@ -121,8 +136,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     pub(crate) async fn evaluate_condition(
         &mut self,
         c: &FlowCondition,
-    ) -> Result<(bool, String), RunError> {
+        at: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<(bool, String, Vec<String>), RunError> {
         let mut parts: Vec<String> = Vec::new();
+        let mut never_set = Vec::new();
         let holds = 'check: {
             if let Some(p) = c.platform {
                 let device = self.app.platform();
@@ -137,7 +155,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             if let Some(script) = &c.script {
-                let expanded = self.expand_template(script)?;
+                let (expanded, names) =
+                    self.expand_condition(script, &format!("{at}.true"), warnings)?;
+                never_set = names;
                 let ok = script_condition_holds(&expanded);
                 parts.push(format!("when.true=`{script}` → `{expanded}` ({ok})"));
                 if !ok {
@@ -171,7 +191,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Some(label) => format!("`{label}` ({checked})"),
             None => checked,
         };
-        Ok((holds, reason))
+        Ok((holds, reason, never_set))
     }
 
     pub(crate) async fn expand_subflow(
@@ -329,7 +349,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // depend on whether the thing it would have done is
                 // supported.
                 if let Some(c) = when {
-                    let (holds, checked) = self.evaluate_condition(c).await?;
+                    let (holds, checked, _) = self
+                        .evaluate_condition(c, "runScript.when", warnings)
+                        .await?;
                     if !holds {
                         return Ok(RunStepReport::skipped(format!(
                             "{}: {checked}",
@@ -372,7 +394,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // OcrText anywhere; a tree-only `App::find` would drop
                 // those subs and skip the body with no signal under a
                 // degraded a11y tree (RN Fabric on iOS 26.5).
-                let (holds, gate) = self.evaluate_optional_condition(when.as_ref()).await?;
+                let when = when.as_ref();
+                let (holds, gate) = self.evaluate_optional_condition(when, warnings).await?;
                 if !holds {
                     let reason = format!(
                         "runFlow{} {gate}; skipped inline body ({} step{})",
@@ -382,7 +405,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     );
                     return Ok(RunStepReport::skipped(reason));
                 }
-                let outer = self.enter_env(env)?;
+                let outer = self.enter_env(env, warnings)?;
                 let result = Box::pin(self.run_steps_inner(steps, warnings)).await;
                 self.leave_env(outer);
                 block_outcome("runFlow", opts, result.map(|()| RunStepReport::Ok))
@@ -394,7 +417,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 env,
                 opts,
             }) => {
-                let (holds, gate) = self.evaluate_optional_condition(when.as_ref()).await?;
+                let when = when.as_ref();
+                let (holds, gate) = self.evaluate_optional_condition(when, warnings).await?;
                 if !holds {
                     let reason = format!(
                         "runFlow{} {gate}; skipped subflow {file}",
@@ -402,7 +426,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     );
                     return Ok(RunStepReport::skipped(reason));
                 }
-                let outer = self.enter_env(env)?;
+                let outer = self.enter_env(env, warnings)?;
                 let result = self.expand_subflow(file, warnings).await;
                 self.leave_env(outer);
                 let result = block_outcome("runFlow", opts, result)?;

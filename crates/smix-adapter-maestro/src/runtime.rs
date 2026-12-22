@@ -125,6 +125,7 @@ fn launch_fresh_app_path_from_env(bundle_id: &str) -> Option<String> {
 mod absent;
 mod bounds;
 mod environment;
+mod expressions;
 mod fallback_report;
 mod never_visible;
 mod not_visible;
@@ -173,7 +174,13 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// typed in one step can surface in another: a keyboard's suggestion
     /// strip showed the last piece of a typed password.
     secrets: Vec<String>,
-    typing_warnings: Vec<String>,
+    /// The warnings a run gives once however often their cause comes back,
+    /// from a subflow too, whose own report the run's does not hold.
+    said_once: Vec<String>,
+    /// Where a name never set has been said: the subflow file (`None` for the
+    /// flow itself), the numbered step's place in its list, the key and the
+    /// name. A step run again has a new number and the same place.
+    said_never_set: std::collections::BTreeSet<(Option<PathBuf>, usize, String, String)>,
     /// What `setEnvironment` changed; see `environment`.
     environment: environment::EnvState,
     /// Env store used by the expression engine for bare `${NAME}`
@@ -206,6 +213,9 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// its own, so it is the block's, also after a subflow in that block
     /// counted steps of its own.
     running_step: usize,
+    /// That step's place in the list it stands in, the same however often the
+    /// list runs.
+    running_at: usize,
     /// The run failed once its steps had all passed, putting settings back.
     failed_after_the_steps: bool,
     /// What the step running now read back, when a read-back failed it:

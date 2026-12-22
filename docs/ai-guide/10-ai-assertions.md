@@ -73,12 +73,13 @@ engine can use them:
     into: order
     fields: ["total", "currency"]
 
-- assertTrue: '${output["order.total"] != ""}'
+- assertTrue: '${output["order.total"]}'
 ```
 
 **`into` is a key prefix, not a nested object.** The output store is flat, so
 the fields above land at `order.total` and `order.currency`, and you read them
-back with the bracket form. `${output.order.total}` does not parse.
+back with the bracket form. `${output.order.total}` does not parse. Alone in
+an `assertTrue`, a field that is empty or was never written is false.
 
 `extractWithAI` is the only verb that writes the output store, which also makes
 it the only way a `repeat.while` condition can change between iterations.

@@ -1487,10 +1487,9 @@ before the run:
       - setOrientation: LANDSCAPE_LEFT
 ```
 
-Run it with `--env VIRTUAL=yes` on simulators and emulators and with
-`--env VIRTUAL=no` on a phone. It has to be given either way: a flow that
-names a variable nobody set fails with `undefined variable`. In Rust,
-`App::set_orientation` returns the same failure.
+Run it with `--env VIRTUAL=yes` on simulators and emulators and without it on
+a phone: a variable nobody set does not meet the condition, and the run says
+so in a warning. In Rust, `App::set_orientation` returns the same failure.
 
 ### `sendPush` on a physical Android device is refused
 
@@ -1681,6 +1680,36 @@ back unchanged, now fails the run with `ASSERTION_FAILED`:
 
 `TAP_MISSED` and a typing step whose field reads other text carry `read`
 too; an optional block still skips them.
+
+### A name that was never set is undefined, not an error, in a condition
+
+In 26 a `${…}` that met a name nobody set, `output.missing` or a bare
+`NAME`, failed the step with `DRIVER_ERROR` and `undefined variable`. In 27
+the name reads as undefined, as in maestro:
+
+| flow | 26 | 27 |
+|---|---|---|
+| `when: { true: "${output.x == 'yes'}" }` | the flow stops | the block is skipped |
+| `repeat: { while: "${output.x}" }` | the flow stops | no pass runs |
+| `repeat: { while: "${output.stat != 'done'}" }`, the name misspelt | the flow stops before the first pass | runs all its `times`, or without them fails after 1000 passes, naming `output.stat` |
+| `assertTrue: ${output.x == 'yes'}` | `DRIVER_ERROR` | `ASSERTION_FAILED` with cause `flow`, naming `output.x` |
+| the same `assertTrue` inside an `optional: true` block | the run stops | the block is skipped and the run goes on |
+| `assertTrue: ${output.x != ''}` | `DRIVER_ERROR` | passes, with a warning |
+| `inputText: ${NAME \|\| 'guest'}` | `DRIVER_ERROR` | types `guest` |
+| `inputText: ${NAME}` | `DRIVER_ERROR` | the same |
+
+A text that comes to undefined still fails the step by the name, so nothing
+types the letters `undefined`; `.contains()` of such a name does too. The
+exit code of a step that fails is 3 in every row.
+
+A misspelt name in a condition no longer stops the flow. The step says it
+instead: ``step 2, runFlow.when.true: `output.x` was never set, so it reads
+as undefined``. That line is on stderr when the step ends, for a `repeat`
+after its last pass, and in the `warnings` of `--json` for a run that passes;
+a run that fails has it on stderr only. A
+flow that counted on the stop, or on `!=` failing for a name nobody set,
+has to look for that line. The guide says how each operator reads such a
+name, under `assertTrue`.
 
 ### An absence is judged only on a screen that holds the app
 

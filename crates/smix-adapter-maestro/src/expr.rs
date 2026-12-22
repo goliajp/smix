@@ -27,9 +27,12 @@
 //! Relational operators arrived late: `02-yaml-reference` had been
 //! printing `assertTrue: ${output.userCount > 0}` while `>` did not
 //! even lex, so the documented example failed before it could be
-//! wrong. They compare two numbers or two strings and refuse anything
-//! else, for the same reason the rest of this file refuses what it does
-//! not implement.
+//! wrong. They compare two numbers or two strings and refuse any other
+//! two values, for the same reason the rest of this file refuses what it
+//! does not implement.
+//!
+//! A name that was never set is undefined, not an error; what a caller does
+//! with an expression that comes to it is the caller's.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -40,6 +43,7 @@ mod parse;
 use parse::*;
 mod eval;
 use eval::*;
+pub(crate) use eval::{Evaluated, Read, defined};
 
 /// Runtime value within the expr engine. Minimal subset (Null / Bool /
 /// Number / String) — the full `serde_json` value is not pulled in; a
@@ -47,7 +51,7 @@ use eval::*;
 /// the output store is `BTreeMap<String, Value>`.
 #[derive(Clone, PartialEq)]
 pub enum Value {
-    /// JSON null / undefined variable fallback.
+    /// `null` literal.
     Null,
     /// `true` / `false` literal.
     Bool(bool),
@@ -160,7 +164,7 @@ const UNSUPPORTED_HINT: &str = "yaml expression engine supports == != && || ! ()
 
 /// Parse and evaluate `src` against `ctx`. One-shot entry — caller does
 /// not see the AST.
-pub fn parse_and_eval(src: &str, ctx: &Context) -> Result<Value, ExprError> {
+pub(crate) fn parse_and_eval(src: &str, ctx: &Context) -> Result<Evaluated, ExprError> {
     let trimmed = src.trim();
     if trimmed.is_empty() {
         return Err(ExprError::EmptyExpression);
@@ -177,7 +181,7 @@ pub fn parse_and_eval(src: &str, ctx: &Context) -> Result<Value, ExprError> {
             snippet: format!("{:?}", parser.tokens[parser.pos]),
         });
     }
-    eval(&expr, ctx)
+    evaluate(&expr, ctx)
 }
 
 // --------------------------------------------------------------------
@@ -201,7 +205,7 @@ mod relational_tests {
     }
 
     fn eval_str(src: &str, ctx: &Context) -> Result<Value, ExprError> {
-        parse_and_eval(src, ctx)
+        parse_and_eval(src, ctx).and_then(|e| defined(e.read))
     }
 
     #[test]

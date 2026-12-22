@@ -262,7 +262,7 @@ pub enum Step {
     /// Assert a yaml expression evaluates truthy. maestro
     /// `assertTrue: ${expression}`. The expression source is held raw
     /// (either `${...}`-wrapped or a bare literal); the runtime
-    /// applies expand_template and the expression engine together.
+    /// strips the wrapping and evaluates what is inside.
     /// Unsupported patterns raise an explicit `DriverError` rather
     /// than silently passing.
     AssertTrue(AssertTrueArgs),

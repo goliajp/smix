@@ -61,7 +61,9 @@ pub use apps_config::{
     AndroidApp, AppEntry, AppsConfig, IosApp, ResolveError, ResolvedApp, resolve_app_into_flow,
 };
 
-pub(crate) use expr::{Context as ExprContext, parse_and_eval as expr_eval};
+pub(crate) use expr::{
+    Context as ExprContext, Evaluated, Read, defined, parse_and_eval as expr_eval,
+};
 
 /// The yaml expression engine's `Value` type. Callers use it to build
 /// the output store passed to `Adapter::with_output`. The exposed

@@ -30,7 +30,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             output: std::collections::BTreeMap::new(),
             remembered_bounds: std::collections::BTreeMap::new(),
             secrets: Vec::new(),
-            typing_warnings: Default::default(),
+            said_once: Default::default(),
+            said_never_set: Default::default(),
             environment: Default::default(),
             env: std::collections::BTreeMap::new(),
             debug_output: None,
@@ -38,6 +39,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             timing: vec![Vec::new()],
             step_index: 0,
             running_step: 0,
+            running_at: 0,
             failed_after_the_steps: false,
             read_failed: None,
             last_locale: "en".to_string(),
@@ -229,12 +231,17 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
 
     /// `thresholdPercentage` as a share, after its `${…}` are expanded —
     /// a value maestro reads as a string for the same reason.
-    pub(crate) fn match_percent(&self, raw: &str) -> Result<f64, RunError> {
-        let expanded = self.expand_template(raw)?;
+    pub(crate) fn match_percent(
+        &mut self,
+        raw: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<f64, RunError> {
+        let at = "assertScreenshot.thresholdPercentage";
+        let expanded = self.expand_template(raw, at, warnings)?;
         match expanded.trim().parse::<f64>() {
             Ok(n) if (0.0..=100.0).contains(&n) => Ok(n),
             _ => Err(RunError::Parse(ParseError::InvalidValue {
-                field: "assertScreenshot.thresholdPercentage".into(),
+                field: at.into(),
                 reason: format!(
                     "{expanded:?} is not a share of pixels from 0 to 100{}",
                     if expanded == raw {
@@ -245,60 +252,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 ),
             })),
         }
-    }
-
-    /// Expand `${expr}` placeholders inside `src`. Non-`${...}`
-    /// segments preserved verbatim. Engine errors surface as
-    /// `RunError::Sdk(DriverError)` (AI-readable hint).
-    pub(crate) fn expand_template(&self, src: &str) -> Result<String, RunError> {
-        let mut out = String::new();
-        let bytes = src.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if i + 1 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'{' {
-                let mut j = i + 2;
-                let mut depth = 1usize;
-                while j < bytes.len() && depth > 0 {
-                    if bytes[j] == b'{' {
-                        depth += 1;
-                    } else if bytes[j] == b'}' {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    j += 1;
-                }
-                if j >= bytes.len() || depth != 0 {
-                    return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!("unterminated ${{...}} in template: {src}"),
-                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
-                    })));
-                }
-                let inner = std::str::from_utf8(&bytes[i + 2..j]).unwrap_or("");
-                let ctx = crate::ExprContext {
-                    output: self.output.clone(),
-                    env: self.env.clone(),
-                };
-                let value = crate::expr_eval(inner, &ctx).map_err(|e| {
-                    RunError::Sdk(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!("expression error in template `${{{inner}}}`: {e}"),
-                        suggestions: vec![format!("{e}")],
-                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
-                    }))
-                })?;
-                out.push_str(&value.to_template_string());
-                i = j + 1;
-            } else {
-                let rest = &src[i..];
-                let end = rest.find("${").unwrap_or(rest.len());
-                out.push_str(&rest[..end]);
-                i += end;
-            }
-        }
-        Ok(out)
     }
 
     /// Whether `selector`'s element may be touched by a tap that does not
@@ -459,29 +412,5 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 }))
             })
-    }
-
-    /// Eval a raw expression (no `${}` wrapping). Used by
-    /// `assertTrue`. Errors → DriverError.
-    pub(crate) fn eval_expr_or_driver(&self, src: &str) -> Result<crate::ExprValue, RunError> {
-        let trimmed = src.trim();
-        // Tolerate `${...}` wrapping: assertTrue: "${expr}" → strip it.
-        let inner = if trimmed.starts_with("${") && trimmed.ends_with('}') {
-            &trimmed[2..trimmed.len() - 1]
-        } else {
-            trimmed
-        };
-        let ctx = crate::ExprContext {
-            output: self.output.clone(),
-            env: self.env.clone(),
-        };
-        crate::expr_eval(inner, &ctx).map_err(|e| {
-            RunError::Sdk(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("expression error in `{src}`: {e}"),
-                suggestions: vec![format!("{e}")],
-                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
-            }))
-        })
     }
 }

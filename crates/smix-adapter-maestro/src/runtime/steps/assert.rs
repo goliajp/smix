@@ -225,19 +225,30 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Ok(RunStepReport::Ok)
             }
             Step::AssertTrue(crate::AssertTrueArgs { expr }) => {
-                let value = self.eval_expr_or_driver(expr)?;
-                if !value.is_truthy() {
+                let evaluated = self.eval_expression(expr, "assertTrue", warnings)?;
+                if !evaluated.read.is_truthy() {
+                    let value = match &evaluated.read {
+                        crate::Read::Value(value) => format!("{value:?}"),
+                        crate::Read::Undefined(_) => "undefined".to_string(),
+                    };
+                    let names = evaluated.never_set();
+                    let never_set = expressions::never_set_words(&names);
+                    let cause = if names.is_empty() {
+                        FailureCode::AssertionFailed.usual_cause()
+                    } else {
+                        smix_sdk::Cause::Flow
+                    };
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::AssertionFailed),
                         message: format!(
-                            "assertTrue: expression evaluated to {value:?}, expected truthy — source: {expr}"
+                            "assertTrue: expression evaluated to {value}, expected truthy — source: {expr}{never_set}"
                         ),
                         suggestions: vec![
                             "Verify `output.*` referenced in the expression".to_string(),
                             "yaml expression engine supports == != && || ! () output.x .contains()"
                                 .to_string(),
                         ],
-                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
+                        ..FailureInit::caused_by(cause)
                     })));
                 }
                 Ok(RunStepReport::Ok)

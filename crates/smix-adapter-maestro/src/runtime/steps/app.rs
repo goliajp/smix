@@ -3,18 +3,23 @@
 use crate::runtime::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
-    fn expand_push_strings(&self, value: &mut serde_json::Value) -> Result<(), RunError> {
+    fn expand_push_strings(
+        &mut self,
+        value: &mut serde_json::Value,
+        at: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), RunError> {
         use serde_json::Value;
         match value {
-            Value::String(text) => *text = self.expand_template(text)?,
+            Value::String(text) => *text = self.expand_template(text, at, warnings)?,
             Value::Array(items) => {
-                for item in items {
-                    self.expand_push_strings(item)?;
+                for (i, item) in items.iter_mut().enumerate() {
+                    self.expand_push_strings(item, &format!("{at}[{i}]"), warnings)?;
                 }
             }
             Value::Object(fields) => {
-                for field in fields.values_mut() {
-                    self.expand_push_strings(field)?;
+                for (key, field) in fields {
+                    self.expand_push_strings(field, &format!("{at}.{key}"), warnings)?;
                 }
             }
             Value::Null | Value::Bool(_) | Value::Number(_) => {}
@@ -149,7 +154,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             Step::OpenLink(url) => {
-                let url = self.expand_template(url)?;
+                let url = self.expand_template(url, "openLink", warnings)?;
                 self.app.open_url(&url).await?;
                 // iOS 17+ raises a SpringBoard "Open in <App>?"
                 // confirmation alert when an external URL (here: simctl
@@ -178,7 +183,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     }))
                 })?;
-                self.expand_push_strings(&mut json)?;
+                self.expand_push_strings(&mut json, "sendPush", warnings)?;
                 let file = std::env::temp_dir().join(format!(
                     "smix-push-{}-{}.apns",
                     std::process::id(),
