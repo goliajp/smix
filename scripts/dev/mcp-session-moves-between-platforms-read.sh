@@ -4,8 +4,8 @@
 # call whether each device's runner still answers and who holds its lease.
 #
 # A reading, not a verdict, which is why the name does not end in -e2e.sh: the
-# device layer of a release runs every scripts/dev/*-e2e.sh, and this has
-# nothing to pass or fail. Exit 0 the readings were made, 2 they were not.
+# device layer of a release runs every scripts/dev/*-e2e.sh that e2e-lanes.py
+# does not leave out, and this has nothing to pass or fail. Exit 0 the readings were made, 2 they were not.
 #
 # Both devices are named, $SMIX_E2E_IOS and $SMIX_E2E_ANDROID, and are on with
 # the fixture app in them before this starts; it boots neither.

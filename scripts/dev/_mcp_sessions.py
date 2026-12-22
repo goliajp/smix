@@ -153,6 +153,26 @@ SESSIONS = {
         Step("smix_describe", {"compact": True}, says=("fixture-input",)),
         _RELEASE,
     ),
+    # bind, look, act, read back, let go: one short session of each platform
+    "android-short": (
+        _DEVICES,
+        _use(),
+        Step("smix_describe", {"compact": True}, says=("fixture_open_code",)),
+        Step("smix_tap", {"id": "fixture_open_code"}, verified=True),
+        Step(
+            "smix_fill",
+            {"target": {"id": "fixture_code_email"}, "text": "ada@example.com"},
+            verified=True,
+        ),
+        _RELEASE,
+    ),
+    "ios-short": (
+        _DEVICES,
+        _use(),
+        Step("smix_describe", {"compact": True}, says=("fixture-input",)),
+        Step("smix_fill", {"target": {"id": "fixture-input"}, "text": "smix"}, verified=True),
+        _RELEASE,
+    ),
     # the data an iOS app wrote is gone, by the tool and by its container
     "ios-clear": (
         _use(),

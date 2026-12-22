@@ -14,10 +14,13 @@ A script's lane is read from its code (comments dropped), never listed:
 - `ios`     — it drives the simulator the tier shares.
 - `none`    — it drives no device at all, so it runs beside both.
 
-Every script lands in exactly one lane, and the total is the glob's.
+Every script lands in exactly one lane, and the total is the glob's. A
+release does not wait for those named in NOT_IN_A_RELEASE; `--others`
+lists them with their lanes.
 
 Usage:
   scripts/dev/e2e-lanes.py              # "<lane>\\t<path>" per script
+  scripts/dev/e2e-lanes.py --others     # the same, of those a release leaves out
   scripts/dev/e2e-lanes.py --selftest
 """
 
@@ -57,6 +60,15 @@ MACHINE = re.compile(
 )
 
 
+# Moving a script between a release and the other runs is an edit of this
+# list alone.
+NOT_IN_A_RELEASE = frozenset({
+    # part of the whole sessions, which a release runs
+    "mcp-short-android-e2e.sh",
+    "mcp-short-ios-e2e.sh",
+})
+
+
 def code_of(src: str) -> str:
     return "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
 
@@ -76,6 +88,12 @@ def lane_of(src: str) -> str:
 def lanes(root: str = ROOT):
     scripts = sorted(glob.glob(os.path.join(root, "scripts", "dev", "*-e2e.sh")))
     return [(lane_of(open(p, encoding="utf-8").read()), p) for p in scripts]
+
+
+def split(placed):
+    """(a release's, the others) of what lanes() gives."""
+    others = [row for row in placed if os.path.basename(row[1]) in NOT_IN_A_RELEASE]
+    return [row for row in placed if row not in others], others
 
 
 def selftest() -> int:
@@ -118,6 +136,12 @@ def selftest() -> int:
         fails += 1
     else:
         print(f"  ok   the tree: {n_glob} scripts, {by}")
+    ours, others = split(real)
+    if {os.path.basename(p) for _, p in others} != NOT_IN_A_RELEASE or len(ours) + len(others) != len(real):
+        print(f"  FAIL left out of a release: {others}, named: {sorted(NOT_IN_A_RELEASE)}")
+        fails += 1
+    else:
+        print(f"  ok   a release runs {len(ours)}, {len(others)} are left out by name")
     print("e2e-lanes selftest:", "PASS" if not fails else f"FAIL ({fails})")
     return 1 if fails else 0
 
@@ -125,8 +149,12 @@ def selftest() -> int:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest"]:
         sys.exit(selftest())
-    placed = lanes()
-    if not placed:
+    if sys.argv[1:] not in ([], ["--others"]):
+        print(f"usage: e2e-lanes.py [--others | --selftest], not {sys.argv[1:]}", file=sys.stderr)
+        sys.exit(2)
+    ours, others = split(lanes())
+    placed = others if sys.argv[1:] else ours
+    if not ours:
         # The tier runs what this lists; an empty list would be a tier that
         # ran nothing and could not tell.
         print("e2e-lanes: no scripts/dev/*-e2e.sh found — nothing to place", file=sys.stderr)

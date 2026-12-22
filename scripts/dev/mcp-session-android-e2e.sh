@@ -20,6 +20,13 @@ source "$ROOT/scripts/lib/gate-port.sh"
 # shellcheck source=../lib/mcp-session.sh
 source "$ROOT/scripts/lib/mcp-session.sh"
 gate_free_port PORT
+
+# the whole session, or the short one mcp-short-android-e2e.sh asks for
+case "${SMIX_MCP_SESSION_ANDROID:-}" in
+  "") SESSION=android CALLS=17 ;;
+  short) SESSION=android-short CALLS=6 ;;
+  *) echo "SMIX_MCP_SESSION_ANDROID is empty or short, not '$SMIX_MCP_SESSION_ANDROID'" >&2; exit 2 ;;
+esac
 PKG=dev.smix.fixture
 APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 WORK="$(mktemp -d)"
@@ -54,10 +61,10 @@ case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', n
 e2e_yield_if_held "$SERIAL"
 with_deadline 300 "$SMIX" sim install --device "$SERIAL" "$APK" >&2 || fail "sim install"
 
-log "17 calls on $E2E_ANDROID ($SERIAL), port $PORT"
+log "$CALLS calls on $E2E_ANDROID ($SERIAL), port $PORT"
 rc=0
 WE_UPPED=1
-mcp_session android 17 1500 "$SERIAL" "$PORT" "$PKG" "$WORK" >&2 || rc=$?
+mcp_session "$SESSION" "$CALLS" 1500 "$SERIAL" "$PORT" "$PKG" "$WORK" >&2 || rc=$?
 case "$rc" in
   0) log "PASS" ;;
   1) fail "a call did not come out as wanted, see WRONG above" ;;

@@ -33,6 +33,13 @@ APP="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
 # already held, and the teardown below would have stopped that runner.
 PORT="$SMIX_RUNNER_PORT"
 
+# the whole session, or the short one mcp-short-ios-e2e.sh asks for
+case "${SMIX_MCP_SESSION_IOS:-}" in
+  "") SESSION=ios CALLS=17 ;;
+  short) SESSION=ios-short CALLS=5 ;;
+  *) echo "SMIX_MCP_SESSION_IOS is empty or short, not '$SMIX_MCP_SESSION_IOS'" >&2; exit 2 ;;
+esac
+
 log()  { printf '[c4-mcp] %s\n' "$*"; }
 step() { printf '[c4-mcp] --- %s\n' "$*"; }
 fail() { printf '[c4-mcp] FAIL: %s\n' "$*" >&2; exit 1; }
@@ -94,9 +101,9 @@ xcrun simctl install "$UDID" "$APP" >"$WORK/install.log" 2>&1 \
 # session of _mcp_sessions.py: an unbound call refused, the device picked and
 # bound, a screen filled, scrolled, swiped and double-tapped, a URL opened,
 # the app's data cleared and the app driven again after it, the device let go.
-step "one MCP session of 17 calls, no SMIX_UDID in the environment"
+step "one MCP session of $CALLS calls, no SMIX_UDID in the environment"
 rc=0
-mcp_session ios 17 1500 "$UDID" "$PORT" "$BUNDLE" "$WORK" || rc=$?
+mcp_session "$SESSION" "$CALLS" 1500 "$UDID" "$PORT" "$BUNDLE" "$WORK" || rc=$?
 case "$rc" in
   0) log "every call came out as wanted" ;;
   1) fail "a call did not come out as wanted, see WRONG above" ;;

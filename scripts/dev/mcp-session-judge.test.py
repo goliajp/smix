@@ -24,7 +24,7 @@ JUDGE = os.path.join(HERE, "mcp-session-judge.py")
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-mcp-session-judge-")
 CTX = {"device": "device-of-the-test", "port": 28111, "bundle": "com.example.app",
        "ios": "0A000000-0000-4000-8000-0000000007A1", "ios_port": 22111, "ios_bundle": "com.example.ios"}
-CALLS = {"android": 17, "ios": 17, "ios-clear": 5, "android-idle": 4, "android-off": 2, "same-screen": 7, "moves": 3}
+CALLS = {"android": 17, "ios": 17, "android-short": 6, "ios-short": 5, "ios-clear": 5, "android-idle": 4, "android-off": 2, "same-screen": 7, "moves": 3}
 
 fails = 0
 judged = 0
