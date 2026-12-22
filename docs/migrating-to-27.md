@@ -1474,6 +1474,26 @@ running failed with `DRIVER_ERROR` in 26 and fails with `ASSERTION_FAILED`
 in 27, its `read` naming the state (`runningForeground`, ...). A script
 that branches on failure codes moves this case to `ASSERTION_FAILED`.
 
+### An optional block does not skip a change read back as another value
+
+In 27 a change read back as another value (`ASSERTION_FAILED` carrying
+`read`: a `setEnvironment` setting, the app's process after `launchApp`,
+`stopApp` or `killApp`, or `setOrientation`) fails the run inside an
+`optional` step or an `optional: true` `runFlow`, and its failure says
+`judgesTheScreen: false`. This block, on a device whose text size reads
+back unchanged, now fails the run with `ASSERTION_FAILED`:
+
+```yaml
+- runFlow:
+    optional: true
+    commands:
+      - setEnvironment:
+          textSize: extraLarge
+```
+
+`TAP_MISSED` and a typing step whose field reads other text carry `read`
+too; an optional block still skips them.
+
 ### An absence is judged only on a screen that holds the app
 
 On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {

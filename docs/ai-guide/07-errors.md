@@ -72,13 +72,22 @@ Codes fall into two kinds, and `smix run --json` says which in
 
 The first kind is an answer about the app; the second is about the
 machinery between you and it. One `ASSERTION_FAILED` is neither: a change
-read back as something other than asked (a `setEnvironment` setting, or
-the app's process after `launchApp`, `stopApp` or `killApp`) carries the
-value it read in `read` and says `judgesTheScreen: false`, since it is
-about the device, not the screen. A flow treats them differently:
+read back as another value. It carries the value it read in `read` and
+says `judgesTheScreen: false`, since it is about the device or the app's
+process, not the screen. These failures are of that kind:
+
+- a `setEnvironment` setting read back as another value;
+- the app's process after `launchApp`, `stopApp` or `killApp`, or after
+  the stop `launchApp` makes first, read back other than asked;
+- `setOrientation` whose device reported another orientation.
+
+Two failures carry `read` and still judge the screen: `TAP_MISSED`, and a
+typing step whose field reads other text than was typed (its reading is
+also in `typed`). A flow treats the kinds differently:
 
 - **`optional: true`** tolerates only the first kind. A block that failed
-  because the runner went away still fails the step.
+  because the runner went away still fails the step, and so does one
+  whose change read back as another value.
 - **`when: { visible: … }` / `notVisible:`** — a look that failed on the
   second kind fails the step under its own code. It used to read as
   "not visible", so a runner answering garbage quietly skipped the block
