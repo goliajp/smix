@@ -1285,6 +1285,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the other `sim` commands do. Exit code and cause are unchanged.
   `erase`, `delete`, `repair` and `exec` on a phone still ask for its
   opt-in first.
+- **An unregistered reference is no longer refused as an iOS Simulator.**
+  `sim reverse`, `wake`, `stay-awake`, `frontmost`, `navigation` and
+  `split` read the kind of device before resolving it, so a phone's serial
+  got a simulator's refusal. They now print what `smix sim resolve` prints
+  for the reference.
 - The platform table's cell for `send_push` on an emulator is `Works`. It
   said Android had no such facility while the SDK sent the broadcast the
   app's receiver answers.

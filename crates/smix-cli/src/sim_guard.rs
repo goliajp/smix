@@ -90,16 +90,16 @@ pub(crate) fn row_of(action: &SimAction) -> Row {
 
 /// Refuse a verb this device kind has no path for, naming what does.
 pub(crate) fn guard_sim_verb(action: &SimAction, device: &str) -> Result<(), CliError> {
-    // judged by `sim log` itself once the device is resolved: this guard
-    // runs first, and takes an unregistered phone for a simulator
-    if let SimAction::Log(_) = action {
+    let Some(why) = refusal_for(action, device, device_kind_of(device)) else {
         return Ok(());
+    };
+    // the kind of a reference nobody registered is a guess until the device
+    // is resolved, and a phone's serial would be refused as a simulator's
+    if load_registry().registry.lookup(device).is_none() {
+        crate::device_resolve::address(device)?;
     }
-    match refusal_for(action, device, device_kind_of(device)) {
-        // the caller asked for what this kind of device cannot do
-        Some(why) => Err(CliError::said(smix_error::Cause::Flow, why)),
-        None => Ok(()),
-    }
+    // the caller asked for what this kind of device cannot do
+    Err(CliError::said(smix_error::Cause::Flow, why))
 }
 
 /// What the tables say of a verb on this kind of device, when they refuse.

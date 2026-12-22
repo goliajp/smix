@@ -164,6 +164,7 @@ mod an_emulator_whose_console_does_not_answer;
 mod an_exit_code_means_one_thing;
 mod an_opt_in_taken_back_between_two_flows;
 mod an_uninstall_failure_keeps_what_adb_said;
+mod an_unregistered_reference_is_not_called_a_simulator;
 mod android_up_refuses_ios_flags;
 mod bench_gate;
 mod cleanup_orphans_names_the_rows_it_left;

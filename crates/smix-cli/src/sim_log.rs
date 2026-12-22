@@ -139,14 +139,7 @@ pub(crate) fn refusal_cell(kind: DeviceKind) -> Availability {
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
-    // resolved first: an unregistered phone is refused here, as `sim resolve`
-    // refuses it, before its kind is read
-    let addressed = crate::device_resolve::address(&args.device)?;
-    if let Some(why) = refusal_cell(addressed.kind).refusal(&args.device) {
-        // the caller named a kind of device this command has no path to
-        return Err(CliError::said(Cause::Flow, why));
-    }
-    let serial = addressed.id;
+    let serial = crate::device_resolve::resolve_android_serial(&args.device)?;
     let since = args
         .since
         .as_deref()

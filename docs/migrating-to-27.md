@@ -1509,6 +1509,13 @@ this: <why>` followed by `Instead: <what to do>`. The exit code (1) and
 match the new one. `erase`, `delete`, `repair` and `exec` on a phone that
 was not opted in still ask for the opt-in first.
 
+A reference nobody registered that is no simulator or emulator of this
+machine, such as the serial of a phone, was refused by `sim reverse`,
+`wake`, `stay-awake`, `frontmost`, `navigation`, `split` and `log` as if it
+were an iOS Simulator. In 27 these print the sentence `smix sim resolve
+--device <ref>` prints for it, as the other `sim` commands do. `sim delete`
+still says first that smix did not make the device.
+
 In Rust:
 
 | 26 | 27 |
