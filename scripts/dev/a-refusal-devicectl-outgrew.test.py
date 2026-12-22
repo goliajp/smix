@@ -52,7 +52,7 @@ COMMANDS = """
 pub const COMMAND_PLATFORMS: &[(&str, [Availability; 4])] = {
     use Availability::{RefusedByName as No, Works as Yes};
     &[
-        ("log", [No { why: "simctl spawn only", instead: "x" }, Yes, No { why: "devicectl has no verb that reads a device's log", instead: "x" }, Yes]),
+        ("app_log", [No { why: "simctl spawn only", instead: "x" }, Yes, No { why: "devicectl has no verb that reads a device's log", instead: "x" }, Yes]),
     ]
 };
 """
@@ -109,7 +109,7 @@ f="{d}/help_$key.txt"
     os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
 
 
-def build(root: str, table: str, with_media: bool, split: bool = False, with_log: bool = False) -> str:
+def build(root: str, table: str, with_media: bool, split: bool = False, with_log: bool = False, commands: str = COMMANDS) -> str:
     """`split` puts the table in `device_control/table.rs` and its consts in `device_control.rs`."""
     src = os.path.join(root, "crates", "smix-sdk", "src")
     os.makedirs(os.path.join(src, "device_control"))
@@ -123,7 +123,7 @@ def build(root: str, table: str, with_media: bool, split: bool = False, with_log
         with open(os.path.join(src, "device_control", "table.rs"), "w") as fh:
             fh.write(sub_text)
     with open(os.path.join(src, "device_control", "commands.rs"), "w") as fh:
-        fh.write(COMMANDS)
+        fh.write(commands)
     xcrun = os.path.join(root, "xcrun")
     fake_xcrun(xcrun, with_media, with_log)
     return xcrun
@@ -195,9 +195,27 @@ def main() -> int:
             print(f"⑧ devicectl grew a log verb and the `log` command's refusal does not name it: expected red naming `log`, exit {r.returncode}\n{r.stdout}")
             fail = 1
 
+    # a refusal several rows share is a const, and a row naming one used to read as three cells and be skipped
+    shared = 'No { why: "devicectl has no verb that reads a device\'s log", instead: "x" }'
+    assert shared in COMMANDS
+    named = COMMANDS.replace(shared, "NO_LOG").replace("    &[", f"    const NO_LOG: Availability = {shared};\n    &[", 1)
+    with tempfile.TemporaryDirectory() as tmp:
+        x = build(tmp, TABLE % {"media_why": "devicectl has no verb for it"}, with_media=False, split=True, with_log=True, commands=named)
+        r = run(tmp, x)
+        if r.returncode != 1 or "log on PhysicalIos" not in r.stdout or "device logstream" not in r.stdout:
+            print(f"⑨ the same as ⑧ with the refusal in a const the row names: expected the same red, exit {r.returncode}\n{r.stdout}{r.stderr}")
+            fail = 1
+
+    with tempfile.TemporaryDirectory() as tmp:
+        x = build(tmp, TABLE % {"media_why": "devicectl has no verb for it"}, with_media=False, commands=COMMANDS.replace("Yes]),", "]),"))
+        r = run(tmp, x)
+        if r.returncode == 0 or "app_log reads as 3 cells" not in r.stderr:
+            print(f"⑩ a row of three cells: expected red naming the row, exit {r.returncode}\n{r.stdout}{r.stderr}")
+            fail = 1
+
     if fail:
         return 1
-    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, an empty column, a table split into device_control/, and a log verb the command table denies are each judged as they should be")
+    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, an empty column, a table split into device_control/, a log verb the command table denies, a refusal rows share by name and a row short of a cell are each judged as they should be")
     return 0
 
 

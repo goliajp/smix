@@ -285,7 +285,7 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
     // kind is its record's. A phone never reaches `sim boot`'s flags
     let no_path = host.run(&["sim", "boot", "--device", PHONE, "--window"]);
     assert_eq!(no_path.status.code(), Some(1), "{}", text(&no_path));
-    assert!(text(&no_path).contains("this command has no path to it"));
+    assert!(text(&no_path).contains(" cannot do this: "));
 
     let mut refused = 0;
     for (typed, line, says) in &table {

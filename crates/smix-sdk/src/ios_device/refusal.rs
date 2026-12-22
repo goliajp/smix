@@ -10,11 +10,14 @@ use smix_simctl::registry::DeviceKind;
 /// the one that goes stale (`code/derive-dont-copy`).
 pub(super) fn refused_on_a_simulator(action: &str) -> DeviceControlError {
     match availability(action, DeviceKind::Simulator) {
-        Some(Availability::RefusedByName { why, instead }) => DeviceControlError::non_zero_exit(
-            action,
-            -1,
-            format!("{action} is not available on a simulator: {why}\nInstead: {instead}").as_str(),
-        ),
+        Some(Availability::RefusedByName { why, instead, .. }) => {
+            DeviceControlError::non_zero_exit(
+                action,
+                -1,
+                format!("{action} is not available on a simulator: {why}\nInstead: {instead}")
+                    .as_str(),
+            )
+        }
         // The table says this works here and this code refuses it. Say
         // that, rather than invent a reason for a disagreement.
         other => DeviceControlError::non_zero_exit(

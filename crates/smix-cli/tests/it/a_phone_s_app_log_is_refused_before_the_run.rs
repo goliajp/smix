@@ -52,8 +52,8 @@ pub(super) fn run(host: &Host, extra: &[&str]) -> std::process::Output {
 
 #[test]
 fn app_log_on_a_physical_iphone_is_a_usage_error_before_anything_is_asked() {
-    let Some(Availability::RefusedByName { why, instead }) =
-        command_availability("log", DeviceKind::PhysicalIos)
+    let Some(Availability::RefusedByName { why, instead, .. }) =
+        command_availability("app_log", DeviceKind::PhysicalIos)
     else {
         panic!("the table does not refuse a physical iPhone's log by name");
     };

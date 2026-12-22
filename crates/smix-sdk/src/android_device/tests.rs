@@ -12,7 +12,7 @@ fn what_android_refuses_is_what_the_table_says_it_refuses() {
         let idx = DeviceKind::ALL.iter().position(|k| *k == kind).unwrap();
         let mut checked = 0;
         for (action, row) in ACTION_PLATFORMS {
-            if let Availability::RefusedByName { why, instead } = row[idx] {
+            if let Availability::RefusedByName { why, instead, .. } = row[idx] {
                 let serial = if kind == DeviceKind::Emulator {
                     "emulator-6554"
                 } else {
@@ -45,7 +45,7 @@ fn what_android_refuses_is_what_the_table_says_it_refuses() {
         // stopping a walk is something this backend can do, so that
         // cell says Works. A phone has no console to say it to, nor a
         // sensor to lay (`lay_for_orientation`, 9 since 26.16).
-        let expected = if kind == DeviceKind::Emulator { 5 } else { 9 };
+        let expected = if kind == DeviceKind::Emulator { 4 } else { 9 };
         assert_eq!(
             checked, expected,
             "{kind:?} refuses {expected} of these; this walk saw {checked}. Either a \
@@ -140,4 +140,33 @@ async fn a_keychain_reset_is_refused_on_both_kinds_of_android_device() {
             "{serial}"
         );
     }
+}
+
+/// A handset is refused in the words `smix sim push` prints, before adb is
+/// asked anything; an emulator is not refused.
+#[tokio::test]
+async fn a_push_is_refused_on_a_handset_alone() {
+    use smix_simctl::registry::DeviceKind;
+    let device = AndroidDeviceControl::new();
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("push.apns");
+    std::fs::write(&file, r#"{"aps":{"alert":"x"}}"#).expect("the payload is written");
+    let file = file.to_str().expect("utf-8");
+    let push = |serial| device.send_push(serial, "com.example.app", file);
+
+    const HANDSET: &str = "R5CX00FAKE01";
+    let refused = push(HANDSET).await.expect_err("a handset takes no push");
+    let cell = crate::device_control::availability("send_push", DeviceKind::PhysicalAndroid);
+    let why = cell.and_then(|cell| cell.refusal(HANDSET));
+    assert!(why.is_some(), "the table says {cell:?}");
+    assert!(
+        matches!(&refused, DeviceControlError::NotForThisKind { why: said } if Some(said) == why.as_ref()),
+        "{refused:?}"
+    );
+
+    let sent = push("emulator-5998").await.expect_err("nothing runs there");
+    assert!(
+        !matches!(sent, DeviceControlError::NotForThisKind { .. }),
+        "{sent:?}"
+    );
 }

@@ -67,7 +67,7 @@ FALSIFIERS = {
     "add_media": (["device"], ("contains", "media"), "media would be its own subcommand"),
     "set_permission": (["device", "settings"], ("contains", "privacy"), "TCC would be a setting"),
     # a row of COMMAND_PLATFORMS: `sim log` is a CLI command, not a trait method
-    "log": (["device"], ("contains", "log"), "reading a device's log would be its own subcommand"),
+    "app_log": (["device"], ("contains", "log"), "reading a device's log would be its own subcommand"),
 }
 
 DEVICECTL_REFUSAL = re.compile(r"devicectl\b.*\b(cannot|has no|no equivalent|no verb)", re.IGNORECASE)
@@ -96,11 +96,25 @@ def balanced(text: str, start: int, open_ch: str, close_ch: str) -> int:
     raise ValueError("unbalanced")
 
 
-def cells_of(row_body: str) -> list:
-    """The four cells of a row body: 'Yes' or the text inside `No { … }`."""
+def cell_consts(text: str) -> dict:
+    """The refusals several rows share: `const NAME: Availability = No { … };`."""
+    found = {}
+    for m in re.finditer(r"const\s+([A-Z_][A-Z0-9_]*)\s*:\s*Availability\s*=\s*No\s*\{", text):
+        open_at = m.end() - 1
+        found[m.group(1)] = text[open_at + 1 : balanced(text, open_at, "{", "}")]
+    return found
+
+
+def cells_of(row_body: str, shared: dict) -> list:
+    """The cells of a row body: 'Yes', or the text inside `No { … }`, written there or shared by name."""
     cells = []
     i = 0
     while i < len(row_body):
+        named = re.match(r"[A-Z_][A-Z0-9_]+\b", row_body[i:])
+        if named:
+            cells.append(("No", shared[named.group(0)]))
+            i += named.end()
+            continue
         if row_body.startswith("Yes", i):
             cells.append(("Yes", ""))
             i += 3
@@ -132,13 +146,16 @@ def physical_ios_refusals(source: str) -> dict:
     if not found:
         return {}
     start = min(found)
+    shared = cell_consts(text)
     refusals = {}
     for m in re.finditer(r'\(\s*"(\w+)"\s*,\s*\[', text[start:]):
         name = m.group(1)
         body_start = start + m.end() - 1
         body_end = balanced(text, body_start, "[", "]")
-        cells = cells_of(text[body_start + 1 : body_end])
-        if len(cells) == 4 and cells[PHYSICAL_IOS][0] == "No":
+        cells = cells_of(text[body_start + 1 : body_end], shared)
+        if len(cells) != 4:
+            raise ValueError(f"the row {name} reads as {len(cells)} cells, not one for each kind of device")
+        if cells[PHYSICAL_IOS][0] == "No":
             refusals[name] = why_of(cells[PHYSICAL_IOS][1], consts)
     return refusals
 

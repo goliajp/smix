@@ -3,6 +3,7 @@ mod a_flow_types_at_a_place_judged_there;
 mod a_line_break_in_a_flow;
 mod a_listed_key_is_read;
 mod a_message_names_a_flag_its_binary_has;
+mod a_phone_refuses_set_orientation;
 mod a_phone_waits_for_its_animation;
 mod a_refused_clear_stops_the_flow;
 mod a_repeat_without_a_count_stops;

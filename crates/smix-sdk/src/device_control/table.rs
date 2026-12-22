@@ -32,6 +32,7 @@ use super::*;
 /// cell is in that state today; the rule is for the next one.
 pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
     use Availability::{RefusedByName as No, Works as Yes};
+    use RefusalRule as Rule;
 
     &[
         // Metadata about the binding, not an action on a device.
@@ -55,6 +56,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: "devicectl stops processes by pid and cannot find the pid of a running app from its bundle id",
                     instead: THROUGH_RUNNER,
                 },
@@ -65,17 +67,17 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "send_push",
             [
                 Yes,
+                // the broadcast the app's own debug receiver answers
+                Yes,
                 No {
-                    why: ANDROID_HAS_NO_SUCH_IDEA,
-                    instead: "deliver the notification through the app's own push path",
-                },
-                No {
+                    rule: Rule::RealPushServiceOnly,
                     why: "a real push has to come from APNs; devicectl cannot inject one",
                     instead: "send it through APNs, or use a simulator",
                 },
                 No {
-                    why: ANDROID_HAS_NO_SUCH_IDEA,
-                    instead: "deliver the notification through the app's own push path",
+                    rule: Rule::RealPushServiceOnly,
+                    why: "a handset takes its pushes from Google's service, and smix has no credentials for it",
+                    instead: "send it through Firebase Cloud Messaging, or use an emulator",
                 },
             ],
         ),
@@ -94,6 +96,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: "surface capture is a CoreSimulator facility with no device counterpart",
                     instead: THROUGH_RUNNER,
                 },
@@ -109,6 +112,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_DEVICECTL_VERB,
                     instead: BY_HAND,
                 },
@@ -120,6 +124,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             [
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: ANDROID_CLIPBOARD_IS_SEALED,
                     instead: "type the text into the field instead of pasting it",
                 },
@@ -127,6 +132,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 // byte for byte on an iPhone (iOS 26.6.2, Xcode 27.0).
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: ANDROID_CLIPBOARD_IS_SEALED,
                     instead: "type the text into the field instead of pasting it",
                 },
@@ -137,6 +143,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             [
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: ANDROID_CLIPBOARD_IS_SEALED,
                     instead: "assert on what the app renders instead of on the clipboard",
                 },
@@ -144,6 +151,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 // its JSON says how many bytes that should be.
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: ANDROID_CLIPBOARD_IS_SEALED,
                     instead: "assert on what the app renders instead of on the clipboard",
                 },
@@ -155,6 +163,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_DEVICECTL_VERB,
                     instead: "put the file on the device by hand, or use a simulator",
                 },
@@ -171,6 +180,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 // location until `simulate location clear`.
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: EMULATOR_CONSOLE_ONLY,
                     instead: BY_HAND,
                 },
@@ -185,6 +195,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 // at once and the device keeps travelling.
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: EMULATOR_CONSOLE_ONLY,
                     instead: BY_HAND,
                 },
@@ -212,6 +223,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 // reading: what it proves is that the device accepted it.
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: EMULATOR_CONSOLE_ONLY,
                     instead: BY_HAND,
                 },
@@ -223,6 +235,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: "TCC grants on a device are the owner's, and devicectl has no equivalent of `simctl privacy`",
                     instead: "grant it on the device the first time the app asks",
                 },
@@ -250,11 +263,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "reverse_port",
             [
                 No {
+                    rule: Rule::HostSharedNetwork,
                     why: SIMULATOR_SHARES_THIS_HOST,
                     instead: SIMULATOR_USE_LOOPBACK,
                 },
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_REVERSE_OVER_USB,
                     instead: PUT_IT_ON_THE_LAN,
                 },
@@ -265,11 +280,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "reverse_port_remove",
             [
                 No {
+                    rule: Rule::HostSharedNetwork,
                     why: SIMULATOR_SHARES_THIS_HOST,
                     instead: SIMULATOR_USE_LOOPBACK,
                 },
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_REVERSE_OVER_USB,
                     instead: PUT_IT_ON_THE_LAN,
                 },
@@ -284,11 +301,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "wake",
             [
                 No {
+                    rule: Rule::SimulatorNeverSleeps,
                     why: SIMULATOR_NEVER_SLEEPS,
                     instead: NOTHING_TO_DO_ON_A_SIMULATOR,
                 },
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_DEVICECTL_POWER_VERB,
                     instead: WAKE_IT_BY_HAND,
                 },
@@ -299,11 +318,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "set_stay_awake",
             [
                 No {
+                    rule: Rule::SimulatorNeverSleeps,
                     why: SIMULATOR_NEVER_SLEEPS,
                     instead: NOTHING_TO_DO_ON_A_SIMULATOR,
                 },
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: NO_DEVICECTL_DISPLAY_SETTING,
                     instead: SET_AUTOLOCK_BY_HAND,
                 },
@@ -314,17 +335,20 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "lay_for_orientation",
             [
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: NO_SENSOR_TO_LAY,
                     instead: TURNED_BY_THE_RUNNER,
                 },
                 Yes,
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: NO_SENSOR_TO_LAY,
-                    instead: TURNED_BY_THE_RUNNER,
+                    instead: TURN_IT_BY_HAND,
                 },
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: EMULATOR_CONSOLE_ONLY,
-                    instead: TURNED_BY_THE_RUNNER,
+                    instead: TURN_IT_BY_HAND,
                 },
             ],
         ),
@@ -332,11 +356,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             "frontmost_app",
             [
                 No {
+                    rule: Rule::NotWiredYet,
                     why: NO_FRONTMOST_FROM_SIMCTL,
                     instead: ASK_THE_RUNNER_WHAT_IT_SEES,
                 },
                 Yes,
                 No {
+                    rule: Rule::NotWiredYet,
                     why: NO_FRONTMOST_FROM_DEVICECTL,
                     instead: ASK_THE_RUNNER_WHAT_IT_SEES,
                 },
@@ -353,6 +379,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: DEVICE_CRASHES_STAY_ON_THE_DEVICE,
                     instead: USE_XCODE_DEVICES_WINDOW,
                 },
@@ -366,14 +393,17 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             [
                 Yes,
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: ANDROID_HAS_NO_SUCH_IDEA,
                     instead: "clear the app's data, which takes its credentials with it",
                 },
                 No {
+                    rule: Rule::OwnerDeviceData,
                     why: USERS_OWN_DEVICE,
                     instead: "sign out inside the app, or use a simulator",
                 },
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: ANDROID_HAS_NO_SUCH_IDEA,
                     instead: "clear the app's data, which takes its credentials with it",
                 },
@@ -385,6 +415,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::OwnerDeviceData,
                     why: USERS_OWN_DEVICE,
                     instead: "revoke the permissions in Settings, or use a simulator",
                 },
@@ -397,6 +428,7 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
                 Yes,
                 Yes,
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: "devicectl can uninstall an app but cannot empty its container in place",
                     instead: "uninstall and install again, which empties it",
                 },
@@ -408,14 +440,17 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
             [
                 Yes,
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: ANDROID_HAS_NO_SUCH_IDEA,
                     instead: "clear the app's data, which takes its preferences with it",
                 },
                 No {
+                    rule: Rule::NoDeviceTool,
                     why: "a device's defaults live inside the app container, which devicectl cannot write",
                     instead: "uninstall and install again, which empties them",
                 },
                 No {
+                    rule: Rule::NoSuchConcept,
                     why: ANDROID_HAS_NO_SUCH_IDEA,
                     instead: "clear the app's data, which takes its preferences with it",
                 },

@@ -1,6 +1,5 @@
 #[cfg(test)]
-mod tests {
-    use super::super::*;
+pub(super) mod tests {
     use crate::Cli;
     use crate::SimAction;
     use crate::accessibility_cmd;
@@ -20,6 +19,7 @@ mod tests {
     use crate::sim_log;
     use crate::sim_split;
     use crate::terminate_cmd;
+    use std::collections::BTreeSet;
 
     /// Every `smix sim` verb, one of each, for the reconciliations below.
     ///
@@ -28,7 +28,18 @@ mod tests {
     /// clap builds from the enum itself. A verb that leaves this list
     /// takes its reconciliation with it, silently, which is exactly the
     /// failure the reconciliation exists to catch.
-    fn every_sim_action() -> Vec<(&'static str, SimAction)> {
+    pub(in crate::sim_guard) fn every_sim_action() -> Vec<(&'static str, SimAction)> {
+        [
+            list_to_install(),
+            uninstall_to_budget(),
+            locale_to_crashes(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn list_to_install() -> Vec<(&'static str, SimAction)> {
         let d = String::new;
         vec![
             (
@@ -123,6 +134,12 @@ mod tests {
                     app_path: std::path::PathBuf::new(),
                 },
             ),
+        ]
+    }
+
+    fn uninstall_to_budget() -> Vec<(&'static str, SimAction)> {
+        let d = String::new;
+        vec![
             (
                 "uninstall",
                 SimAction::Uninstall {
@@ -229,6 +246,12 @@ mod tests {
                     wait_ms: 0,
                 }),
             ),
+        ]
+    }
+
+    fn locale_to_crashes() -> Vec<(&'static str, SimAction)> {
+        let d = String::new;
+        vec![
             (
                 "locale",
                 SimAction::Locale(locale_cmd::LocaleArgs {
@@ -254,6 +277,19 @@ mod tests {
                         device: d(),
                         app: d(),
                         json: false,
+                    },
+                }),
+            ),
+            (
+                "notification",
+                SimAction::Notification(notification_cmd::NotificationArgs {
+                    action: notification_cmd::NotificationAction::Tap {
+                        device: d(),
+                        app: d(),
+                        title: None,
+                        index: Some(0),
+                        port: None,
+                        wait: crate::args::TargetWait { timeout_ms: 0 },
                     },
                 }),
             ),
@@ -330,9 +366,7 @@ mod tests {
     /// The kinds of device a verb reaches. Panics for the verbs that
     /// take no device, which the callers below never ask about.
     fn verb_kinds(action: &SimAction) -> Vec<smix_simctl::registry::DeviceKind> {
-        sim_verb_supports(action)
-            .expect("this verb acts on a device")
-            .to_vec()
+        super::super::tests::works_on(action).expect("this verb acts on a device")
     }
 
     /// The list above names every `sim` subcommand and no others.
@@ -343,7 +377,6 @@ mod tests {
     #[test]
     fn the_enumeration_of_sim_verbs_matches_the_command_tree() {
         use clap::CommandFactory;
-        use std::collections::BTreeSet;
 
         let cmd = Cli::command();
         let sim = cmd
@@ -356,60 +389,6 @@ mod tests {
         assert_eq!(
             listed, from_clap,
             "the hand-written verb list and the command tree disagree"
-        );
-    }
-
-    /// A verb the platform table answers for supports exactly what the
-    /// table says works — not a kind more, not a kind less.
-    ///
-    /// The CLI used to keep its own list of which devices each verb
-    /// reached, and by 10.2 the two had drifted in five places, every
-    /// one of them the CLI refusing something the backend carries out:
-    /// `launch`, `terminate` and `openurl` were simulator-only while
-    /// `AndroidDeviceControl` ran all three through `am`; `install`
-    /// excluded a physical iPhone whose `DevicectlClient::install` had
-    /// been wired since 10.2; `keychain-reset` claimed a phone the table
-    /// refuses. A consumer met the first of those and read its refusal
-    /// as a report that something had broken.
-    ///
-    /// Equality rather than containment: a CLI that claimed a kind the
-    /// table refuses would reach a backend with nothing behind it.
-    #[test]
-    fn a_verb_the_table_answers_for_supports_exactly_what_the_table_says() {
-        use smix_sdk::device_control::{Availability, availability};
-        use smix_simctl::registry::DeviceKind;
-
-        let mut reconciled = 0;
-        for (name, action) in every_sim_action() {
-            let Some(table_action) = table_action_of(&action) else {
-                continue;
-            };
-            reconciled += 1;
-            let claimed = sim_verb_supports(&action)
-                .unwrap_or_else(|| panic!("{name} names a table row but takes no device"));
-            // Both sides in `DeviceKind::ALL` order, so the comparison
-            // is about membership and never about the order a list was
-            // written in.
-            let supported: Vec<_> = DeviceKind::ALL
-                .iter()
-                .copied()
-                .filter(|k| claimed.contains(k))
-                .collect();
-            let works: Vec<_> = DeviceKind::ALL
-                .iter()
-                .copied()
-                .filter(|k| availability(table_action, *k) == Some(Availability::Works))
-                .collect();
-            assert_eq!(
-                supported, works,
-                "`smix sim {name}` and the platform table disagree about {table_action}"
-            );
-        }
-        // Exact, so that a verb quietly dropping out of the table's
-        // answer shows up here rather than in a consumer's refusal.
-        assert_eq!(
-            reconciled, 14,
-            "the number of verbs answered by the platform table changed"
         );
     }
 
@@ -442,42 +421,13 @@ mod tests {
         );
 
         assert!(
+            verb_kinds(&sim_verb("push")).contains(&Emulator),
+            "push refuses an emulator, and the app's receiver takes the broadcast"
+        );
+
+        assert!(
             verb_kinds(&sim_verb("install")).contains(&PhysicalIos),
             "install refuses a registered iPhone, and DevicectlClient::install is wired"
         );
-    }
-
-    /// A verb with no row in the platform table refuses in its own
-    /// words.
-    ///
-    /// The sentence these used to share said the command runs through
-    /// simctl. True of the six that do; false of every verb that does
-    /// not, and it was the false half a consumer read.
-    #[test]
-    fn a_verb_the_table_cannot_answer_for_refuses_without_claiming_simctl() {
-        for verb in ["erase", "keyboard", "exec"] {
-            let action = sim_verb(verb);
-            assert!(
-                table_action_of(&action).is_none(),
-                "{verb} has a table row now — reconcile it instead"
-            );
-            let said = refusal_for(
-                &action,
-                "emulator-6554",
-                smix_simctl::registry::DeviceKind::Emulator,
-            );
-            assert!(
-                !said.contains("runs through simctl"),
-                "`smix sim {verb}` still claims simctl: {said}"
-            );
-            assert!(
-                said.contains("iOS Simulator"),
-                "`smix sim {verb}` does not say where it does work: {said}"
-            );
-            assert!(
-                !said.contains("Android lifecycle goes through adb"),
-                "a refusal carrying advice about another verb entirely: {said}"
-            );
-        }
     }
 }

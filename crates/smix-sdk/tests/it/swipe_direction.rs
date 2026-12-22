@@ -221,7 +221,7 @@ async fn a_swipe_is_refused_exactly_where_the_table_refuses_it() {
                 assert_eq!(asked(&server).await, vec![a_coordinate_swipe(path)]);
                 sent_out += 1;
             }
-            Availability::RefusedByName { why, instead } => {
+            Availability::RefusedByName { why, instead, .. } => {
                 assert!(
                     answer.is_err(),
                     "the table refuses a swipe on {name}, and its runner took it"

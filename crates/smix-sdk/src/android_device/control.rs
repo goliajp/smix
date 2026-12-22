@@ -150,6 +150,10 @@ impl DeviceControl for AndroidDeviceControl {
         bundle_id: &str,
         apns: &str,
     ) -> Result<(), DeviceControlError> {
+        let cell = crate::device_control::availability("send_push", android_kind(serial));
+        if let Some(why) = cell.and_then(|cell| cell.refusal(serial)) {
+            return Err(DeviceControlError::NotForThisKind { why });
+        }
         crate::android_push::send(&self.client, serial, bundle_id, apns).await
     }
 

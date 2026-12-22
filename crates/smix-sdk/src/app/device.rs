@@ -119,6 +119,8 @@ impl App {
     /// not, so on one the turn goes through
     /// [`SimctlClient::turn_foldable`] instead and is read back from the
     /// device; a facing its posture cannot reach is refused by name.
+    ///
+    /// A physical device is refused by name before anything is sent.
     pub async fn set_orientation(
         &self,
         orientation: MaestroOrientation,
@@ -128,10 +130,39 @@ impl App {
         self.noted("set_orientation", read)
     }
 
+    /// The refusal of a turn on a physical device, before anything is sent:
+    /// the cell `smix sim orientation` reads.
+    fn turning_is_refused(&self) -> Result<(), ExpectationFailure> {
+        use crate::device_control::command_availability;
+        use smix_simctl::registry::DeviceKind;
+
+        let device = self.udid.as_deref();
+        let physical = device.map_or_else(
+            || self.is_physical_apple(),
+            |udid| self.device.is_physical(udid),
+        );
+        if !physical {
+            return Ok(());
+        }
+        let kind = match self.device.platform() {
+            smix_driver::Platform::Ios => DeviceKind::PhysicalIos,
+            smix_driver::Platform::Android => DeviceKind::PhysicalAndroid,
+        };
+        match command_availability("turn", kind)
+            .and_then(|cell| cell.refusal(device.unwrap_or("this device")))
+        {
+            Some(why) => Err(simctl_to_failure(DeviceControlError::NotForThisKind {
+                why,
+            })),
+            None => Ok(()),
+        }
+    }
+
     async fn turned(
         &self,
         orientation: MaestroOrientation,
     ) -> Result<smix_driver::turn_read::TurnRead, ExpectationFailure> {
+        self.turning_is_refused()?;
         let mut may_fold = false;
         if let (Some(simctl), Some(udid)) = (self.device.as_ios_simctl(), self.udid.as_deref()) {
             use smix_simctl::posture::Facing;

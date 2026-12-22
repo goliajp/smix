@@ -1,4 +1,4 @@
-- setOrientation: LANDSCAPE_LEFT         # PORTRAIT / LANDSCAPE_LEFT / LANDSCAPE_RIGHT / PORTRAIT_UPSIDE_DOWN
+- setOrientation: LANDSCAPE_LEFT         # PORTRAIT / LANDSCAPE_LEFT / LANDSCAPE_RIGHT / PORTRAIT_UPSIDE_DOWN — simulators and emulators only
 - setPosture: open                       # closed / halfOpen / open — foldable iOS simulators only
 - rotateCrown: 1                         # Digital Crown turns (or { rotations, velocity }) — Apple Watch / Vision Pro only
 - setLocation:

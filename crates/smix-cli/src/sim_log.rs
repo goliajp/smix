@@ -132,28 +132,17 @@ async fn relay(out: tokio::process::ChildStdout, silent: Option<Duration>) -> Re
     }
 }
 
-/// The sentence for a kind of device this command has no path to, or
-/// `None` for a kind it reads; the words are the platform table's.
-pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
-    match refusal_cell(kind) {
-        Availability::Works => None,
-        Availability::RefusedByName { why, instead } => {
-            Some(crate::sim_guard::refused_by_name(device, why, instead))
-        }
-    }
-}
-
 /// The platform table's cell for reading a log on `kind`.
 pub(crate) fn refusal_cell(kind: DeviceKind) -> Availability {
-    command_availability("log", kind)
-        .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
+    command_availability("app_log", kind)
+        .expect("COMMAND_PLATFORMS has an app_log row, which its own test holds")
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
     // resolved first: an unregistered phone is refused here, as `sim resolve`
     // refuses it, before its kind is read
     let addressed = crate::device_resolve::address(&args.device)?;
-    if let Some(why) = refusal(&args.device, addressed.kind) {
+    if let Some(why) = refusal_cell(addressed.kind).refusal(&args.device) {
         // the caller named a kind of device this command has no path to
         return Err(CliError::said(Cause::Flow, why));
     }
@@ -315,17 +304,20 @@ mod tests {
 
     #[test]
     fn a_simulator_is_refused_in_the_table_s_words() {
-        let cell = command_availability("log", DeviceKind::Simulator);
-        let Some(Availability::RefusedByName { why, instead }) = cell else {
+        let cell = command_availability("app_log", DeviceKind::Simulator);
+        let Some(Availability::RefusedByName { why, instead, .. }) = cell else {
             panic!("the table does not refuse a simulator's log by name: {cell:?}");
         };
         assert_eq!(
-            refusal("MADE-UP-SIM", DeviceKind::Simulator),
+            refusal_cell(DeviceKind::Simulator).refusal("MADE-UP-SIM"),
             Some(format!(
                 "MADE-UP-SIM cannot do this: {why}\nInstead: {instead}"
             ))
         );
-        assert_eq!(refusal("emulator-5998", DeviceKind::Emulator), None);
+        assert_eq!(
+            refusal_cell(DeviceKind::Emulator).refusal("emulator-5998"),
+            None
+        );
     }
 
     #[test]

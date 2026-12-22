@@ -85,7 +85,9 @@ impl LogSources {
             }
         }
         let said = match crate::sim_log::refusal_cell(DeviceKind::PhysicalIos) {
-            Availability::RefusedByName { why, instead } => format!("{why}\nInstead: {instead}"),
+            Availability::RefusedByName { why, instead, .. } => {
+                format!("{why}\nInstead: {instead}")
+            }
             Availability::Works => format!(
                 "the run reads an iOS app's log with `simctl spawn`, which reaches only a \
                  simulator\nInstead: read it with `smix sim log --device {device}`"

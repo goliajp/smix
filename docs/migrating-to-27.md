@@ -1465,11 +1465,62 @@ this way on a loaded machine passes with a longer timeout, or once the
 machine is less loaded. The Kotlin SDK's `tap` and `fill` throw the
 session's failure as they do for `NOT_VISIBLE`.
 
+### `setOrientation` on a physical device is refused
+
+In 26 `smix sim orientation` refused a physical device and the flow step
+`setOrientation` did not: it was sent to the phone's runner. In 27 both
+refuse, on a physical iPhone or iPad and on a physical Android device,
+before anything is sent. The step fails with `DRIVER_ERROR` (exit 3) and
+cause `flow`, and says `<device> cannot do this: <why>` and `Instead: <what
+to do>`, the words the command prints. The turn goes through the runner and
+smix has not checked one on a physical device. `when: { platform: … }`
+does not tell a phone from a simulator, so in a flow that runs on both put
+the step under a condition the caller decides, such as
+`true: ${VIRTUAL == 'yes'}` under `when:`, with `smix run --env VIRTUAL=yes`
+on simulators and emulators, or turn the phone by hand before the run. In
+Rust, `App::set_orientation` returns the same failure.
+
+### `sendPush` on a physical Android device is refused
+
+In 26 `smix sim push` refused a physical Android device and the flow step
+`sendPush` did not: it sent the app the broadcast `dev.smix.PUSH` through
+adb. In 27 both refuse, in the same words, before anything is sent; the
+step fails with `DRIVER_ERROR` (exit 3) and cause `flow`. That broadcast is
+no push from a service: a handset takes those from Google's, and smix has
+no credentials for it. Instead, one of:
+
+- send a real push through the app's own service from the host, before or
+  beside the run
+- open what the notification would open, with `openLink` and the app's deep
+  link
+- send exactly that broadcast yourself: `adb -s <SERIAL> shell am broadcast
+  -a dev.smix.PUSH -p <PACKAGE> --es title <TITLE> --es body <BODY>`
+
+An emulator is sent the broadcast as before. In Rust, `App::send_push` and
+`AndroidDeviceControl::send_push` return the same failure.
+
+### A `sim` command a device cannot take says why
+
+In 26 most of the `smix sim` commands that do not reach a kind of device
+answered `<device> is <kind>, and this command has no path to it.` and
+`It works on: <kinds>.` In 27 every one of them answers `<device> cannot do
+this: <why>` followed by `Instead: <what to do>`. The exit code (1) and
+`cause: "flow"` are unchanged. A script that matched the 26 sentence has to
+match the new one. `erase`, `delete`, `repair` and `exec` on a phone that
+was not opted in still ask for the opt-in first.
+
+In Rust:
+
+| 26 | 27 |
+|---|---|
+| `Availability::RefusedByName { why, instead }` | `Availability::RefusedByName { rule, why, instead }`; `rule` is a `RefusalRule`. Match with `..` where the rule is not read |
+| `availability("send_push", DeviceKind::Emulator)` is a refusal | it is `Works`: the app's receiver takes the broadcast, as it did in 26 |
+
 ### `setOrientation` on an iPhone or iPad reads the orientation back
 
-In 26 the flow step `setOrientation` on an iPhone or iPad that does not
-fold set the device's orientation, waited 0.2 s and passed without reading
-anything. In 27 the runner reads the orientation back for up to 3 s, and
+In 26 the flow step `setOrientation` on an iPhone or iPad simulator that
+does not fold set the device's orientation, waited 0.2 s and passed without
+reading anything. In 27 the runner reads the orientation back for up to 3 s, and
 a step whose device reported another orientation fails with
 `ASSERTION_FAILED` (exit 1) and cause `device`, the message naming the
 orientation reported. In Rust, `App::set_orientation` returns that

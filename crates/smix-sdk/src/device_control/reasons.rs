@@ -13,6 +13,8 @@ pub(super) const ANDROID_HAS_NO_SUCH_IDEA: &str = "Android has no equivalent of 
 pub(super) const NO_SENSOR_TO_LAY: &str = "an Apple device's orientation is set by the runner, and there is no motion sensor to set from outside";
 pub(super) const TURNED_BY_THE_RUNNER: &str =
     "`setOrientation` turns it through the runner, which is the whole of the turn here";
+pub(super) const TURN_IT_BY_HAND: &str =
+    "turn the device by hand, or use an emulator, whose sensor smix lays through its console";
 pub(super) const EMULATOR_CONSOLE_ONLY: &str =
     "the emulator console provides this and a handset does not";
 pub(super) const ANDROID_CLIPBOARD_IS_SEALED: &str = "since Android 10 the clipboard is readable and writable only by the app in the foreground, and the test runner is not it";
@@ -49,3 +51,18 @@ pub(super) const ASK_THE_RUNNER_WHAT_IT_SEES: &str =
 pub(super) const DEVICE_CRASHES_STAY_ON_THE_DEVICE: &str = "crash reports stay on the device and devicectl has no verb that reads them (`sysdiagnose` gathers an archive, which is a different thing)";
 pub(super) const USE_XCODE_DEVICES_WINDOW: &str =
     "download them with Xcode's Window > Devices and Simulators";
+pub(super) const BY_HAND_OR_VIRTUAL: &str =
+    "do it by hand on the device, or use a simulator or an emulator";
+pub(super) const ANDROID_HAS_NO_POSTERBOARD: &str =
+    "PosterBoard is iOS's wallpaper process, and Android has none";
+pub(super) const NOTHING_TO_REPAIR: &str = "nothing needs repairing on an Android device";
+pub(super) const FOLDED_BY_ITS_OWNER: &str =
+    "a physical device is folded by hand, and smix has no path to its hinge";
+pub(super) const FOLD_IT_BY_HAND: &str =
+    "fold the device by hand, or use a foldable simulator (iPhone Duo)";
+pub(super) const IOS_HAS_NO_NAVIGATION_MODES: &str =
+    "iOS has one way of moving between apps, and no three-button navigation to switch to";
+pub(super) const IOS_HAS_NO_SPLIT_FROM_OUTSIDE: &str =
+    "iOS has no split screen that can be asked for from outside the device";
+pub(super) const PRESS_KEY_THROUGH_THE_RUNNER: &str =
+    "send the keys the runner has with `smix press-key <key> --device <device>`";

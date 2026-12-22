@@ -126,7 +126,6 @@ crates/smix-cli/src/settings_cmd/key.rs	Key::parse	expect	"12" | "24" => Ok(Valu
 crates/smix-cli/src/settings_cmd/key.rs	Key::parse	index	Some(i) => Ok(Value::Text(WEEKDAYS[i].into())),	i is a position in WEEKDAYS itself
 crates/smix-cli/src/settings_cmd/mod.rs	print	index	app["id"].as_str().unwrap_or("the app")	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
 crates/smix-cli/src/sim_create.rs	image_dir	index	&& parts[0] == "system-images"	the && short-circuits on parts.len() == 4
-crates/smix-cli/src/sim_guard.rs	sim_verb_supports	unreachable!	| SimAction::Openurl { .. } => unreachable!("answered by the platform table"),	table_action_of answers Some for these variants, so the platform-table branch above returned before this match
 crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["avdUnread"] = why.into();	row is the json object built a few lines above; a missing key is added, never read
 crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["formFactor"] = form.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
 crates/smix-cli/src/sim_list/registered.rs	cmd_sim_list_registered	index	row["runnerBundlePrefix"] = prefix.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
@@ -135,7 +134,7 @@ crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 's')) => span(&t[..i],
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'm')) => span(&t[..i], 60),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'h')) => span(&t[..i], 3600),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	run	expect	Some(relayed) => relayed.await.expect("the relay does not panic"),	the relay task only reads lines and calls print_line or put_stdout_bytes, whose writes exit the process instead of panicking
-crates/smix-cli/src/sim_log.rs	refusal_cell	expect	.expect("COMMAND_PLATFORMS has a log row, which its own test holds")	the table's own test asserts a log row with a cell for every kind, so the lookup is never None
+crates/smix-cli/src/sim_log.rs	refusal_cell	expect	.expect("COMMAND_PLATFORMS has an app_log row, which its own test holds")	the table's own test asserts an app_log row with a cell for every kind, so the lookup is never None
 crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.width()) / f64::from(screen.width())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
 crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.height()) / f64::from(screen.height())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
 crates/smix-cli/src/sim_split.rs	Dp::size	division	let dp = |px: i32| i64::from(px) * 160 / i64::from(self.0);	Dp is built only by Dp::of from smix_adb's parse_density, which filters out a density of 0

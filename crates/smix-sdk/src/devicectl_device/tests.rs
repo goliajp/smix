@@ -13,7 +13,7 @@ fn every_refusal_this_backend_makes_comes_from_the_table() {
 
     let mut checked = 0;
     for (action, row) in ACTION_PLATFORMS {
-        if let Availability::RefusedByName { why, instead } = row[idx] {
+        if let Availability::RefusedByName { why, instead, .. } = row[idx] {
             let msg = format!("{}", refused(action));
             assert!(
                 !msg.contains("disagree"),

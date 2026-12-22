@@ -109,7 +109,7 @@ fn the_two_apple_refusals_of_a_reverse_say_where_to_go_instead() {
     use smix_simctl::registry::DeviceKind;
 
     for action in ["reverse_port", "reverse_port_remove"] {
-        let Some(Availability::RefusedByName { why, instead }) =
+        let Some(Availability::RefusedByName { why, instead, .. }) =
             availability(action, DeviceKind::Simulator)
         else {
             panic!("{action} on a simulator should refuse by name");
@@ -117,7 +117,7 @@ fn the_two_apple_refusals_of_a_reverse_say_where_to_go_instead() {
         assert!(why.contains("network stack"), "{action}: {why}");
         assert!(instead.contains("127.0.0.1"), "{action}: {instead}");
 
-        let Some(Availability::RefusedByName { why, instead }) =
+        let Some(Availability::RefusedByName { why, instead, .. }) =
             availability(action, DeviceKind::PhysicalIos)
         else {
             panic!("{action} on a phone should refuse by name");
@@ -154,7 +154,7 @@ fn a_refusal_that_cannot_say_what_to_do_instead_is_a_dead_end() {
     let mut mute = Vec::new();
     for (name, row) in ACTION_PLATFORMS {
         for (idx, cell) in row.iter().enumerate() {
-            if let Availability::RefusedByName { why, instead } = cell
+            if let Availability::RefusedByName { why, instead, .. } = cell
                 && (why.trim().is_empty() || instead.trim().is_empty())
             {
                 mute.push(format!("{name} on {:?}", DeviceKind::ALL[idx]));
@@ -280,7 +280,7 @@ fn arranging_a_phone_is_android_only_and_apple_says_where_to_go() {
         };
         for &kind in apple {
             match availability(action, kind) {
-                Some(Availability::RefusedByName { why, instead }) => {
+                Some(Availability::RefusedByName { why, instead, .. }) => {
                     assert!(
                         !why.is_empty(),
                         "{action} on {kind:?} refuses without a reason"

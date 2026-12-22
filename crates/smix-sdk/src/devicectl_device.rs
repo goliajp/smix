@@ -127,15 +127,17 @@ pub(crate) fn refused(action: &str) -> DeviceControlError {
     use smix_simctl::registry::DeviceKind;
 
     match availability(action, DeviceKind::PhysicalIos) {
-        Some(Availability::RefusedByName { why, instead }) => DeviceControlError::non_zero_exit(
-            action,
-            -1,
-            format!(
-                "{action} is not available on a physical device: {why}\n\
+        Some(Availability::RefusedByName { why, instead, .. }) => {
+            DeviceControlError::non_zero_exit(
+                action,
+                -1,
+                format!(
+                    "{action} is not available on a physical device: {why}\n\
                  Instead: {instead}"
+                )
+                .as_str(),
             )
-            .as_str(),
-        ),
+        }
         // The table says this works here and this code refuses it. One of
         // them is wrong and neither can be trusted, so the message says
         // so rather than inventing a reason — the seventeen sentences

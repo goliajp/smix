@@ -1,4 +1,4 @@
-use super::Availability;
+use super::{Availability, RefusalRule};
 
 /// The operating system a driven device runs.
 ///
@@ -71,6 +71,7 @@ verb_rows! {
         Availability::Works,
         Availability::Works,
         Availability::RefusedByName {
+            rule: RefusalRule::UnsupportedOnPlatform,
             why: smix_input::tv_swipe::TV_SWIPE_REFUSED,
             instead: smix_input::tv_swipe::ARROWS_MOVE_THE_FOCUS,
         },
@@ -147,13 +148,14 @@ mod tests {
     #[test]
     fn a_television_refuses_a_swipe_by_name() {
         let cell = verb_availability(SWIPE, DeviceOs::Tvos);
-        let Some(Availability::RefusedByName { why, instead }) = cell else {
+        let Some(Availability::RefusedByName { rule, why, instead }) = cell else {
             panic!("a swipe on tvos must be refused by name, the table says {cell:?}");
         };
         assert_eq!(
             why, TV_SWIPE_REFUSED,
             "the cell says what every entry prints"
         );
+        assert_eq!(rule, RefusalRule::UnsupportedOnPlatform);
         assert!(!why.is_empty() && !instead.is_empty());
     }
 

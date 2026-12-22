@@ -4,149 +4,41 @@ use crate::CliError;
 use crate::SimAction;
 use crate::device_kind_of;
 use crate::load_registry;
+use crate::notification_cmd::NotificationAction;
 use crate::sim_device::sim_action_device;
+use smix_sdk::device_control::{Availability, availability, command_availability};
+use smix_simctl::registry::DeviceKind;
 
-/// Which device kinds each `smix sim` verb can actually act on.
-pub(crate) fn sim_verb_supports(
-    action: &SimAction,
-) -> Option<Vec<smix_simctl::registry::DeviceKind>> {
-    use DeviceKind::{Emulator, Simulator};
-    use smix_simctl::registry::DeviceKind;
-
-    // Derived, not written down again. Every verb that is a
-    // `DeviceControl` method takes its answer from the platform table,
-    // which is reconciled against the implementations themselves.
-    //
-    // The two lists used to be kept apart, and by 10.2 they disagreed in
-    // five places -- every one of them the CLI refusing something the
-    // backend carries out. `launch`, `terminate` and `openurl` were
-    // simulator-only while `AndroidDeviceControl` ran all three through
-    // `am`; `install` excluded a registered iPhone after
-    // `DevicectlClient::install` was wired; `keychain-reset` claimed one
-    // the table refuses. A consumer met the first of those on a handset,
-    // and read "this command runs through simctl" as a report that the
-    // install they had just run had broken something.
-    if let Some(table_action) = table_action_of(action) {
-        return Some(
-            DeviceKind::ALL
-                .iter()
-                .copied()
-                .filter(|kind| {
-                    smix_sdk::device_control::availability(table_action, *kind)
-                        == Some(smix_sdk::device_control::Availability::Works)
-                })
-                .collect(),
-        );
-    }
-
-    // What is left is the verbs that are not device-control methods, so
-    // the table has no row to derive from. Exhaustive, deliberately:
-    // adding a verb will not compile until somebody says which devices
-    // it works on. The alternative is a hand-kept list of "the verbs I
-    // remembered to check", which is how `capsule up` came to run
-    // `simctl boot` against an emulator and sit there until it timed out
-    // 120 seconds later, reporting the timeout rather than the mistake.
-    //
-    // `None`: no device, or the registry rather than a device. Both virtual
-    // kinds power on and off; a phone's power state is never decided here.
-    const POWERABLE: &[DeviceKind] = &[Simulator, Emulator];
-    // simctl and nothing else: an emulator's counterparts are not wired
-    // here, and pretending otherwise ends in a 120-second timeout.
-    const SIMCTL: &[DeviceKind] = &[Simulator];
-    Some(
-        match action {
-            // No device, or the registry rather than the device.
-            SimAction::List { .. }
-            | SimAction::Budget(_)
-            | SimAction::Create(_)
-            | SimAction::Register(..)
-            | SimAction::AllowDestructive(..)
-            | SimAction::RevokeDestructive(..)
-            | SimAction::Unregister { .. }
-            | SimAction::Resolve { .. } => return None,
-            // judged by `sim log` itself once the device is resolved, from
-            // the platform table: this guard runs first, and takes an
-            // unregistered phone for a simulator
-            SimAction::Log(_) => return None,
-
-            SimAction::Boot { .. } | SimAction::Shutdown { .. } | SimAction::Delete { .. } => {
-                POWERABLE
-            }
-            // both runners turn the display; both kinds have a night mode
-            SimAction::Orientation(_) => POWERABLE,
-            // a phone's accessibility and language are its owner's
-            SimAction::Accessibility(_) | SimAction::Settings(_) | SimAction::Locale(_) => POWERABLE,
-            // a phone's notifications and pushes are its owner's
-            SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
-            // the navbar overlays; a phone's own navigation is its owner's
-            SimAction::Navigation(_) => &[Emulator],
-            // a phone's windows are its owner's
-            SimAction::Split(_) => &[Emulator],
-
-            SimAction::Erase { .. }
-            | SimAction::Repair { .. }
-            | SimAction::Keyboard(_)
-            | SimAction::Exec { .. }
-            // A hinge exists on a foldable simulator, through CoreSimulator.
-            | SimAction::Posture { .. } => SIMCTL,
-
-            // Answered above, from the table.
-            SimAction::Screenshot { .. }
-            | SimAction::KeychainReset { .. }
-            | SimAction::Uninstall { .. }
-            | SimAction::ClearData(_)
-            | SimAction::Install { .. }
-            | SimAction::Reverse { .. }
-            | SimAction::Wake { .. }
-            | SimAction::StayAwake { .. }
-            | SimAction::Frontmost { .. }
-            | SimAction::Crashes { .. }
-            | SimAction::Permission(_)
-            | SimAction::Launch { .. }
-            | SimAction::Terminate(_)
-            | SimAction::Openurl { .. } => unreachable!("answered by the platform table"),
-        }
-        .to_vec(),
-    )
+/// Which row of the platform tables answers for a `smix sim` verb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Row {
+    /// No device, or this machine's books rather than a device.
+    NoDevice,
+    /// A row of `ACTION_PLATFORMS`: the verb is a `DeviceControl` method.
+    Action(&'static str),
+    /// A row of `COMMAND_PLATFORMS`: it is not one.
+    Command(&'static str),
 }
 
-/// Which entry of the platform table answers for this verb, if any.
+impl Row {
+    /// What the verb does on one kind of device; `None` without a row.
+    pub(crate) fn cell(self, kind: DeviceKind) -> Option<Availability> {
+        match self {
+            Row::NoDevice => None,
+            Row::Action(name) => availability(name, kind),
+            Row::Command(name) => command_availability(name, kind),
+        }
+    }
+}
+
+/// The row that says where a verb works and, where it does not, why.
 ///
-/// Exhaustive on purpose, like its two neighbours: a new verb has to
-/// say whether the table already holds a sentence for it.
-///
-/// Only `reverse` maps today, and the rest are `None` deliberately —
-/// not because nothing else could. The generic sentence below says
-/// "this command runs through simctl", which is true of the verbs that
-/// do and false of any verb that does not; `reverse` is the first of
-/// the second kind, and pointing it at the table is what keeps the
-/// refusal honest. Mapping the others is a change to what every one of
-/// them says, and belongs with somebody reading each in turn.
-pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
+/// Exhaustive on purpose: a new verb does not compile until somebody says
+/// which row answers for it. The CLI used to keep lists of its own beside
+/// the tables, and they disagreed with them in five places by 10.2, every
+/// one of them the CLI refusing something the backend carries out.
+pub(crate) fn row_of(action: &SimAction) -> Row {
     match action {
-        SimAction::Reverse { .. } => Some("reverse_port"),
-        SimAction::Wake { .. } => Some("wake"),
-        SimAction::StayAwake { .. } => Some("set_stay_awake"),
-        SimAction::Permission(_) => Some("set_permission"),
-        SimAction::Frontmost { .. } => Some("frontmost_app"),
-        SimAction::Crashes { .. } => Some("crash_reports"),
-        // The lifecycle verbs. Each has a row because each is a
-        // `DeviceControl` method with real implementations behind it,
-        // and pointing at the row is what stopped the CLI keeping a
-        // second opinion about where they work.
-        SimAction::Launch { .. } => Some("launch"),
-        SimAction::Terminate(_) => Some("terminate"),
-        SimAction::Install { .. } => Some("install"),
-        SimAction::Uninstall { .. } => Some("uninstall"),
-        SimAction::ClearData(_) => Some("clear_app_sandbox"),
-        SimAction::Openurl { .. } => Some("open_url"),
-        SimAction::Screenshot { .. } => Some("screenshot"),
-        SimAction::KeychainReset { .. } => Some("keychain_reset"),
-        // No row, because none of these is a `DeviceControl` method:
-        // powering a device, erasing it, turning it, and the device
-        // settings. Their refusals are built from their own support
-        // list instead, by `refusal_for`.
-        SimAction::Posture { .. } | SimAction::Orientation(_) => None,
         SimAction::List { .. }
         | SimAction::Budget(_)
         | SimAction::Create(_)
@@ -154,93 +46,70 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
         | SimAction::AllowDestructive(..)
-        | SimAction::RevokeDestructive(..)
-        | SimAction::Boot { .. }
-        | SimAction::Shutdown { .. }
-        | SimAction::Delete { .. }
-        | SimAction::Erase { .. }
-        | SimAction::Repair { .. }
-        | SimAction::Accessibility(_)
-        | SimAction::Settings(_)
-        | SimAction::Navigation(_)
-        | SimAction::Locale(_)
-        | SimAction::Keyboard(_)
-        | SimAction::Push(_)
-        | SimAction::Notification(_)
-        | SimAction::Lock(_)
-        | SimAction::Log(_)
-        | SimAction::Split(_)
-        | SimAction::Exec { .. } => None,
+        | SimAction::RevokeDestructive(..) => Row::NoDevice,
+
+        SimAction::Screenshot { .. } => Row::Action("screenshot"),
+        SimAction::Launch { .. } => Row::Action("launch"),
+        SimAction::Terminate(_) => Row::Action("terminate"),
+        SimAction::Install { .. } => Row::Action("install"),
+        SimAction::Uninstall { .. } => Row::Action("uninstall"),
+        SimAction::ClearData(_) => Row::Action("clear_app_sandbox"),
+        SimAction::Openurl { .. } => Row::Action("open_url"),
+        SimAction::Permission(_) => Row::Action("set_permission"),
+        SimAction::Push(_) => Row::Action("send_push"),
+        SimAction::KeychainReset { .. } => Row::Action("keychain_reset"),
+        SimAction::Reverse { .. } => Row::Action("reverse_port"),
+        SimAction::Wake { .. } => Row::Action("wake"),
+        SimAction::StayAwake { .. } => Row::Action("set_stay_awake"),
+        SimAction::Frontmost { .. } => Row::Action("frontmost_app"),
+        SimAction::Crashes { .. } => Row::Action("crash_reports"),
+
+        SimAction::Boot { .. } => Row::Command("power_on"),
+        SimAction::Shutdown { .. } => Row::Command("power_off"),
+        SimAction::Erase { .. } => Row::Command("erase"),
+        SimAction::Delete { .. } => Row::Command("delete"),
+        SimAction::Repair { .. } => Row::Command("repair_posterboard"),
+        SimAction::Posture { .. } => Row::Command("set_posture"),
+        SimAction::Lock(_) => Row::Command("lock"),
+        SimAction::Notification(args) => match args.action {
+            NotificationAction::List { .. } => Row::Command("notifications"),
+            NotificationAction::Tap { .. } => Row::Command("open_notification"),
+        },
+        // not `lay_for_orientation`: that is an emulator's gravity sensor
+        // alone, and the turn itself is the runner's
+        SimAction::Orientation(_) => Row::Command("turn"),
+        SimAction::Accessibility(_) => Row::Command("accessibility"),
+        SimAction::Settings(_) | SimAction::Locale(_) => Row::Command("settings"),
+        SimAction::Navigation(_) => Row::Command("navigation"),
+        SimAction::Split(_) => Row::Command("split_screen"),
+        SimAction::Keyboard(_) => Row::Command("hardware_keyboard"),
+        SimAction::Log(_) => Row::Command("app_log"),
+        SimAction::Exec { .. } => Row::Command("exec"),
     }
 }
 
 /// Refuse a verb this device kind has no path for, naming what does.
 pub(crate) fn guard_sim_verb(action: &SimAction, device: &str) -> Result<(), CliError> {
-    let Some(kinds) = sim_verb_supports(action) else {
-        return Ok(());
-    };
-    let kind = device_kind_of(device);
-    if kinds.contains(&kind) {
+    // judged by `sim log` itself once the device is resolved: this guard
+    // runs first, and takes an unregistered phone for a simulator
+    if let SimAction::Log(_) = action {
         return Ok(());
     }
-    // the caller asked for what this kind of device cannot do
-    Err(CliError::said(
-        smix_error::Cause::Flow,
-        refusal_for(action, device, kind),
-    ))
+    match refusal_for(action, device, device_kind_of(device)) {
+        // the caller asked for what this kind of device cannot do
+        Some(why) => Err(CliError::said(smix_error::Cause::Flow, why)),
+        None => Ok(()),
+    }
 }
 
-/// What to say when a verb has no path on this kind of device.
+/// What the tables say of a verb on this kind of device, when they refuse.
 ///
 /// Split from [`guard_sim_verb`] so the sentence can be read without a
 /// registry: the guard resolves the kind from whatever this machine has
 /// recorded, and a test of the wording that went through it would pass
 /// or fail on that.
-pub(crate) fn refusal_for(
-    action: &SimAction,
-    device: &str,
-    kind: smix_simctl::registry::DeviceKind,
-) -> String {
-    use smix_simctl::registry::DeviceKind;
-    // The table's own words when it has them: it is where every other
-    // refusal's wording lives, and it says why *this* device cannot and
-    // where the caller should go instead.
-    if let Some(table_action) = table_action_of(action)
-        && let Some(smix_sdk::device_control::Availability::RefusedByName { why, instead }) =
-            smix_sdk::device_control::availability(table_action, kind)
-    {
-        return refused_by_name(device, why, instead);
-    }
-    // What is left has no row, so the sentence is built from the verb's
-    // own support list rather than asserting a tool.
-    //
-    // It used to say "this command runs through simctl", which is true
-    // of the six verbs that do and false of every verb that does not,
-    // and it carried a line about `runner up` on any Android device --
-    // advice about a different verb entirely. A consumer ran
-    // `smix sim launch` after installing an app, met that paragraph, and
-    // read it as a report that the install had taken their runner down.
-    let name_of = |kind| match kind {
-        DeviceKind::Simulator => "an iOS Simulator",
-        DeviceKind::Emulator => "an Android emulator",
-        DeviceKind::PhysicalIos => "a physical iPhone or iPad",
-        DeviceKind::PhysicalAndroid => "a physical Android device",
-    };
-    let works_on = sim_verb_supports(action)
-        .unwrap_or_default()
-        .into_iter()
-        .map(name_of)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{device} is {}, and this command has no path to it.\nIt works on: {works_on}.",
-        name_of(kind)
-    )
-}
-
-/// A table cell's refusal as the caller reads it.
-pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String {
-    format!("{device} cannot do this: {why}\nInstead: {instead}")
+pub(crate) fn refusal_for(action: &SimAction, device: &str, kind: DeviceKind) -> Option<String> {
+    row_of(action).cell(kind)?.refusal(device)
 }
 
 /// Whether this verb can take something away from a device somebody
@@ -251,7 +120,7 @@ pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String 
 /// the list because it runs an arbitrary command: whatever the worst
 /// thing that command can do is, this verb can do it.
 pub(crate) fn destroys(action: &SimAction) -> Option<&'static str> {
-    // Exhaustive, for the reason `sim_verb_supports` is: a new verb has
+    // Exhaustive, for the reason `row_of` is: a new verb has
     // to say whether it destroys something before this compiles. As a
     // `matches!` it listed four verbs and called everything else safe,
     // and `exec` — which runs an arbitrary command on the device — was
@@ -359,6 +228,9 @@ pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliErro
 
 #[cfg(test)]
 mod every_verb;
+
+#[cfg(test)]
+mod one_row_each;
 
 #[cfg(test)]
 mod tests;

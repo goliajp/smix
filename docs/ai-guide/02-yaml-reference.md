@@ -814,7 +814,7 @@ modifiers' meta state; iOS refuses a combination by name.
 ### System / device controls
 
 ```yaml
-- setOrientation: LANDSCAPE_LEFT         # PORTRAIT / LANDSCAPE_LEFT / LANDSCAPE_RIGHT / PORTRAIT_UPSIDE_DOWN
+- setOrientation: LANDSCAPE_LEFT         # PORTRAIT / LANDSCAPE_LEFT / LANDSCAPE_RIGHT / PORTRAIT_UPSIDE_DOWN — simulators and emulators only
 - setPosture: open                       # closed / halfOpen / open — foldable iOS simulators only
 - rotateCrown: 1                         # Digital Crown turns (or { rotations, velocity }) — Apple Watch / Vision Pro only
 - setLocation:
@@ -944,7 +944,10 @@ the device in front of you is a no-op there, not an error.
   must have asked for notification permission and been allowed; a
   simulator does not let smix grant it, so answer the prompt in the flow
   (`tapOn: "Allow"`).
-- **Android** has no local push service. smix sends the app an explicit
+- **A physical device**, iPhone or Android, is refused by name before
+  anything is sent: it takes its pushes from Apple's or Google's service,
+  and smix has no credentials for either.
+- **An Android emulator** has no local push service. smix sends the app an explicit
   broadcast, `dev.smix.PUSH`, with the extras `title`, `body` and `data`
   (the payload's other keys as a JSON object in text), and the app posts
   the notification itself. Add a receiver to the app's **debug** build

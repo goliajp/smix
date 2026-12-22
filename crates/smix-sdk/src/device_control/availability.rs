@@ -11,6 +11,8 @@ pub enum Availability {
     Works,
     /// There is not, and here is what to say about it.
     RefusedByName {
+        /// Which kind of refusal this is.
+        rule: RefusalRule,
         /// Why this device cannot do it.
         why: &'static str,
         /// What to do instead. Never empty: `adb-guard` and the
@@ -18,6 +20,20 @@ pub enum Availability {
         /// out gets worked around rather than read.
         instead: &'static str,
     },
+}
+
+impl Availability {
+    /// What a caller who asked `device` for this is told, or `None` where
+    /// it works. Every entry that refuses from a table prints this.
+    #[must_use]
+    pub fn refusal(&self, device: &str) -> Option<String> {
+        match self {
+            Self::Works => None,
+            Self::RefusedByName { why, instead, .. } => Some(format!(
+                "{device} cannot do this: {why}\nInstead: {instead}"
+            )),
+        }
+    }
 }
 
 /// What one action does on one kind of device, or `None` if the table

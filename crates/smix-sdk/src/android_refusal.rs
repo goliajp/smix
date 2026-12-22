@@ -18,11 +18,13 @@ pub(crate) fn refused_here(
     use crate::device_control::{Availability, availability};
 
     match availability(action, kind) {
-        Some(Availability::RefusedByName { why, instead }) => DeviceControlError::non_zero_exit(
-            action,
-            -1,
-            format!("{action} is not available on Android: {why}\nInstead: {instead}").as_str(),
-        ),
+        Some(Availability::RefusedByName { why, instead, .. }) => {
+            DeviceControlError::non_zero_exit(
+                action,
+                -1,
+                format!("{action} is not available on Android: {why}\nInstead: {instead}").as_str(),
+            )
+        }
         other => DeviceControlError::non_zero_exit(
             action,
             -1,

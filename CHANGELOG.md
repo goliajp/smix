@@ -6,6 +6,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`setOrientation` on a physical device is refused before anything is
+  sent.** The flow step went to the phone's runner in 26 while `smix sim
+  orientation` refused; both now refuse a physical iPhone, iPad or Android
+  device in the same words, since smix has not checked a turn on one. The
+  step fails with cause `flow`; `App::set_orientation` returns that failure.
+- **`sendPush` on a physical Android device is refused.** The flow step
+  broadcast `dev.smix.PUSH` to the app while `smix sim push` refused the
+  same phone. Both now refuse from one cell of the platform table: that
+  broadcast is no push from a service. The migration page says what to do
+  instead.
+- **`Availability::RefusedByName` has a third field, `rule`.** It is a
+  `RefusalRule` (`owner-device-state`, `no-device-tool`, `not-wired-yet`
+  and ten more), the kind of refusal the sentence is. A `match` that names
+  `why` and `instead` alone needs `..`.
 - **An iOS tap by identifier waits for its element to become hittable,
   and fails with `NOT_VISIBLE` when it does not.** A `tapOn` with
   `dispatch: xcui`, the Swift and TypeScript SDKs' `tap` and `fill`, and the
@@ -1262,6 +1276,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **Every `smix sim` refusal says why and what to do instead.** `boot`,
+  `shutdown`, `delete`, `erase`, `repair`, `posture`, `lock`,
+  `notification`, `orientation`, `accessibility`, `settings`, `locale`,
+  `navigation`, `split`, `keyboard`, `push` and `exec` said only that the
+  command `has no path to` the device and which kinds it works on. They now
+  answer `<device> cannot do this: <why>` and `Instead: <what to do>`, as
+  the other `sim` commands do. Exit code and cause are unchanged.
+  `erase`, `delete`, `repair` and `exec` on a phone still ask for its
+  opt-in first.
+- The platform table's cell for `send_push` on an emulator is `Works`. It
+  said Android had no such facility while the SDK sent the broadcast the
+  app's receiver answers.
 - **A fill fails when the field settles on other text.** In 26 a fill
   could succeed without its final text having been read. In 27, on both
   platforms, a fill fails when two reads in a row agree on other text.
@@ -2168,9 +2194,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   for a simulator, Console.app for a phone), where it said only that the
   command works on an Android emulator. Not yet measured on a real phone.
   For the library crates: `smix_sdk::device_control::COMMAND_PLATFORMS`
-  (the platform cells of CLI commands that are not `DeviceControl`
-  methods, `log` its one row) and
-  `smix_sdk::device_control::command_availability` are new.
+  (the platform cells of the CLI commands that are not `DeviceControl`
+  methods, 17 rows), `command_availability`, `RefusalRule` and
+  `Availability::refusal` in `smix_sdk::device_control` are new.
 - `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1`: the device budget that `smix sim
   boot` weighs a boot against counts only the emulators whose AVD this AVD
   home holds (an `<avd>.ini` in `ANDROID_AVD_HOME`, else `~/.android/avd`).

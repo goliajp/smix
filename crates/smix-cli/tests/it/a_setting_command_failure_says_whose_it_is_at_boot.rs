@@ -28,8 +28,10 @@ fn a_boot_shutdown_or_erase_that_is_refused_says_whose_failure_it_is() {
             "",
             "flow",
             format!(
-                "{EMULATOR} is an Android emulator, and this command has no path to it.\n\
-                 It works on: an iOS Simulator."
+                "{EMULATOR} cannot do this: smix erases a simulator through simctl, and is not \
+                 wired to wipe an emulator's data\n\
+                 Instead: wipe it in Android Studio's Device Manager; one `smix sim create` made \
+                 can be shut down, deleted with `smix sim delete` and made again"
             ),
         ),
         row(

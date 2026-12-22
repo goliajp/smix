@@ -140,8 +140,8 @@ fn an_unregistered_phone_is_refused_as_sim_resolve_refuses_it() {
 
 #[test]
 fn a_physical_iphone_is_refused_in_the_table_s_words() {
-    let Some(Availability::RefusedByName { why, instead }) =
-        command_availability("log", DeviceKind::PhysicalIos)
+    let Some(Availability::RefusedByName { why, instead, .. }) =
+        command_availability("app_log", DeviceKind::PhysicalIos)
     else {
         panic!("the table does not refuse a physical iPhone's log by name");
     };
@@ -225,7 +225,7 @@ fn the_guide_says_where_a_log_is_read_as_the_table_does() {
     };
     for (kind, (device, cell)) in DeviceKind::ALL.iter().zip(&rows) {
         assert_eq!(device, named(*kind), "{rows:?}");
-        let word = match command_availability("log", *kind) {
+        let word = match command_availability("app_log", *kind) {
             Some(Availability::Works) => "reads",
             Some(Availability::RefusedByName { .. }) => "refused",
             None => "<no row>",
