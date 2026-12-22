@@ -167,11 +167,11 @@ fn the_other_commands_are_exit_6_too_on_a_port_that_takes_the_connection_and_nev
     );
     assert_eq!(
         (walked.sent, walked.by_name, walked.asks_nothing),
-        (9, 2, 5)
+        (10, 2, 5)
     );
-    // with the 19 walked by name above, 27 command lines send their first
-    // request without asking `/health`; the ninth here is `smix run`
-    assert_eq!(walked.not_asking_health_first, 8);
+    // with the 19 walked by name above, 28 command lines send their first
+    // request without asking `/health`; the tenth here is `smix run`
+    assert_eq!(walked.not_asking_health_first, 9);
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn measured_lines() -> Vec<String> {
 }
 
 #[test]
-fn the_device_measurement_walks_the_same_27_lines() {
+fn the_device_measurement_walks_the_same_27_commands() {
     use super::a_failure_says_whose_it_is::{
         asks_health_first, files_that_resolve_a_runner_port, lines_that_ask_a_runner,
     };
@@ -259,7 +259,11 @@ fn the_device_measurement_walks_the_same_27_lines() {
             Placed::Sent(_) => {}
         }
     }
-    assert_eq!(others.len(), 8, "{others:?}");
+    assert_eq!(others.len(), 9, "{others:?}");
+    // `sim screenshot` has two lines, a phone's and a window's, and is
+    // measured once
+    let screenshots = others.iter().filter(|n| *n == "sim screenshot").count();
+    assert_eq!(screenshots, 2, "{others:?}");
     let want: std::collections::BTreeSet<String> = by_name.into_iter().chain(others).collect();
     assert_eq!(want.len(), 27, "two command lines share a name: {want:?}");
 

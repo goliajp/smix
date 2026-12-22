@@ -405,8 +405,8 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     assert_eq!(
         walked,
         Walked {
-            sent: 9,
-            not_asking_health_first: 8,
+            sent: 10,
+            not_asking_health_first: 9,
             by_name: 2,
             asks_nothing: 5,
         }

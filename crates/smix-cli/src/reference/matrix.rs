@@ -14,7 +14,7 @@ pub(super) const VERB_COMMANDS: &[(&str, Option<&str>)] = &[
     ("rotate_crown", Some("rotate-crown")),
     ("mouse", Some("hover")),
     ("set_window_size", Some("window-size")),
-    ("window_bounds", None),
+    ("window_bounds", Some("sim screenshot --window")),
     ("set_text", Some("fill --set-text")),
     ("press_key_combo", Some("press-key")),
     ("drag", Some("drag")),

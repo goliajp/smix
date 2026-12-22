@@ -63,7 +63,8 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # 388 -> 389: `sim launch --front`, the app expected in front after the launch.
 # 389 -> 393: `lease release --device`, `lease renew --scope` and `--holder` got their
 # descriptions, and `lease scope --device`, whose attribute spans lines, is read.
-EXPECTED_FIELDS = 393
+# 393 -> 395: `sim screenshot --window` and `--app`, the desktop window kept and whose it is.
+EXPECTED_FIELDS = 395
 EXPECTED_HIDDEN = 17
 
 ATTR = re.compile(r"^\s*#\[")

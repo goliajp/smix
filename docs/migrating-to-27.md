@@ -1778,6 +1778,18 @@ window is in this tree: …` line, before the other notes. The MCP
 `smix_describe` answer may carry `unread` as its first field. The Android
 runner's `/tree` root gains `unreadableApplicationWindows`.
 
+### `sim screenshot --window` cuts to the app's window
+
+In 26 only a flow could cut the picture to an app's desktop window
+(`takeScreenshot: { window: true }`). `smix sim screenshot --device
+<DEVICE> --window <out.png>` does the same from the command line, with
+`--app <package>` for an app other than the one in front. It needs the
+Android runner up; a script that photographed the display and cut the
+window out itself can drop that step. The picture is of the main display,
+cut where the window sits: a window in front of the named one is in it
+too. A window on another display is refused, here and in a flow, where 26
+cut the same place out of the main display.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A
@@ -1806,7 +1818,7 @@ script that branches on a code needs these changes:
 | a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
-| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
+| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone or of a desktop window, `authoring` | 1 | 6 |
 | a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above; `smix run` in a step, or bringing the app to the front before the first step; `smix run` reaching the runner or opening its session | 1; 3 for `smix run` in a step or bringing the app to the front; 6 for `smix run` reaching the runner or opening its session | 6 |
 | a runner that had answered refused the connection at every try, with its `/health` not answering healthy (2xx) within a second: it is gone (`runner died mid-session`) | the commands in the no-runner row; `smix run` reaching the runner or opening its session; `smix run` in a step, or bringing the app to the front before the first step | 1; 6 for `smix run` reaching the runner or opening its session (no change); 3 for `smix run` in a step or bringing the app to the front | 6 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |

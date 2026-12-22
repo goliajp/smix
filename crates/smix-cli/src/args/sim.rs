@@ -140,7 +140,18 @@ pub(crate) enum SimAction {
         device: String,
         /// Where to write the PNG.
         out: PathBuf,
-        /// The runner that photographs a phone `devicectl` cannot, by its port.
+        /// Keep only the app's desktop window, its caption bar included.
+        /// Android only, and its runner has to be up: it says where the
+        /// window sits. Another window in front of it is in the picture
+        /// too. An app that fills the display is refused, and so is a
+        /// window on another display than the main one.
+        #[arg(long)]
+        window: bool,
+        /// The app whose window to keep; the app in front when left out.
+        #[arg(long, requires = "window")]
+        app: Option<String>,
+        /// The runner that photographs a phone `devicectl` cannot, or says
+        /// where the window of `--window` sits, by its port.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },

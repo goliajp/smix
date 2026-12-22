@@ -770,7 +770,10 @@ ids, so they are tapped like any element: `tapOn: { id: back_button }`
 `takeScreenshot: { window: true }` keeps only the app's desktop window,
 its caption bar included, cut where the window manager says the window
 sits; it and `cropOn` are not given together. An app that fills the
-display has no window of its own and is refused by name; so is iOS.
+display has no window of its own and is refused by name; so is iOS, and
+so is a window on another display than the main one. A window in front of
+the app's is in the picture too. From the command line it is `smix sim
+screenshot --window`.
 
 
 ```yaml

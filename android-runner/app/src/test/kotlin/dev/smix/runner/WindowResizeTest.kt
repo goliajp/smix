@@ -50,6 +50,24 @@ class WindowResizeTest {
     }
 
     @Test
+    fun aWindowOnAnotherDisplayIsNotInThePicture() {
+        val here = WindowResize.findTask(stack, "dev.smix.fixture")!!
+        assertEquals(0, here.display)
+        assertNull(WindowResize.notInThePicture(here))
+        val there = stack.replaceFirst("displayId=0", "displayId=2")
+        assertEquals(
+            "dev.smix.fixture's window is on display 2, and a screenshot is of the main display (0), " +
+                "where that window is not",
+            WindowResize.notInThePicture(WindowResize.findTask(there, "dev.smix.fixture")!!),
+        )
+        // each root task says its own
+        assertEquals(0, WindowResize.findTask(there, "org.chromium.home.pc")!!.display)
+        val silent = WindowResize.findTask(stack.replace(" displayId=0", ""), null)!!
+        assertNull(silent.display)
+        assertNull(WindowResize.notInThePicture(silent))
+    }
+
+    @Test
     fun theAppAreaIsTheFrameOfTheCurrentRotation() {
         val d = WindowResize.readDisplay(displays)!!
         assertEquals(Box(0, 0, 3840, 2064), d.appArea)

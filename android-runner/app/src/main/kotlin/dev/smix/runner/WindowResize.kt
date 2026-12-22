@@ -16,7 +16,9 @@ object WindowResize {
         val height: Int get() = bottom - top
     }
 
-    data class Task(val id: Int, val pkg: String, val bounds: Box, val freeform: Boolean)
+    /// `display` is the id of the display its root task is on, null when the
+    /// list does not say.
+    data class Task(val id: Int, val pkg: String, val bounds: Box, val freeform: Boolean, val display: Int?)
 
     /// What the display allows: the area apps are laid out in (the display
     /// less its taskbar) and the smallest window side, in dp.
@@ -59,6 +61,7 @@ object WindowResize {
     }
 
     private val ROOT = Regex("""^RootTask id=\d+""")
+    private val DISPLAY = Regex("""\bdisplayId=(\d+)""")
     private val MODE = Regex("""mWindowingMode=(\w+)""")
     private val TYPE = Regex("""mActivityType=(\w+)""")
     private val TASK = Regex(
@@ -72,10 +75,12 @@ object WindowResize {
     fun findTask(stackList: String, pkg: String?): Task? {
         var mode = ""
         var type = ""
+        var display: Int? = null
         for (line in stackList.lines()) {
             if (ROOT.containsMatchIn(line)) {
                 mode = ""
                 type = ""
+                display = DISPLAY.find(line)?.groupValues?.get(1)?.toInt()
                 continue
             }
             if (mode.isEmpty()) MODE.find(line)?.let { mode = it.groupValues[1] }
@@ -83,9 +88,25 @@ object WindowResize {
             val m = TASK.find(line) ?: continue
             val (id, p, l, t, r, b) = m.destructured
             val wanted = if (pkg != null) p == pkg else type == "standard"
-            if (wanted) return Task(id.toInt(), p, Box(l.toInt(), t.toInt(), r.toInt(), b.toInt()), mode == "freeform")
+            if (wanted) {
+                val bounds = Box(l.toInt(), t.toInt(), r.toInt(), b.toInt())
+                return Task(id.toInt(), p, bounds, mode == "freeform", display)
+            }
         }
         return null
+    }
+
+    /// The display a screenshot is of when none is named.
+    private const val MAIN_DISPLAY = 0
+
+    /// Why `task`'s window is not in a screenshot, or null when it is or its
+    /// display is not known: its bounds are on a display of their own, and
+    /// cut out of the main one's picture they show something else.
+    fun notInThePicture(task: Task): String? = when (task.display) {
+        null, MAIN_DISPLAY -> null
+        else ->
+            "${task.pkg}'s window is on display ${task.display}, and a screenshot is of the main " +
+                "display ($MAIN_DISPLAY), where that window is not"
     }
 
     private val MIN_SIDE = Regex("""mMinSizeOfResizeableTaskDp=(\d+)""")

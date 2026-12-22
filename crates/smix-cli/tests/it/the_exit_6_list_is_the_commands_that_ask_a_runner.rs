@@ -95,10 +95,17 @@ fn the_guide_lists_for_exit_6_every_command_held_to_it_and_no_other() {
         Vec::<&String>::new(),
         "in the guide and not held to 6"
     );
+    // one command asks its runner two ways: for a phone's picture and for
+    // where a window sits
+    let screenshots = lines
+        .iter()
+        .filter(|l| l.starts_with(&["sim", "screenshot"]))
+        .count();
+    assert_eq!(screenshots, 2);
     assert_eq!(
         count,
-        lines.len(),
-        "the guide's count is not the lines held to 6"
+        lines.len() - 1,
+        "the guide's count is not the commands held to 6"
     );
     // the guide counts `authoring` as its five subcommands
     let authoring = lines.iter().filter(|l| l[0] == "authoring").count();

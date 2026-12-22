@@ -64,7 +64,7 @@ fn placed(file: &str) -> (Vec<String>, Runner, usize) {
         "orientation_cmd.rs" => (named(&["sim orientation"]), Runner::Through, 1),
         "notification_cmd.rs" => (named(&["sim notification tap"]), Runner::Through, 1),
         // a phone devicectl cannot capture is seen through its runner
-        "cmd/sim_io.rs" => (named(&["sim screenshot"]), Runner::Through, 1),
+        "cmd/sim_io.rs" => (named(&["sim screenshot"]), Runner::Through, 2),
         "cmd/run/batch.rs" => (named(&["run"]), Runner::Through, 1),
         // a runner that is not up is a finding it reports
         "main.rs" => (named(&["doctor"]), Runner::Runs, 1),

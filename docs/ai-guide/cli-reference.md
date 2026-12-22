@@ -697,7 +697,9 @@ smix sim screenshot [OPTIONS] --device <DEVICE> <OUT>
 |---|---|---|---|
 | `--device <DEVICE>` (required) | — | — | Which device to photograph, by UDID or registry alias |
 | `<OUT>` (required) | — | — | Where to write the PNG |
-| `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner that photographs a phone `devicectl` cannot, by its port |
+| `--window` | — | — | Keep only the app's desktop window, its caption bar included. Android only, and its runner has to be up: it says where the window sits. Another window in front of it is in the picture too. An app that fills the display is refused, and so is a window on another display than the main one |
+| `--app <APP>` | — | — | The app whose window to keep; the app in front when left out |
+| `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner that photographs a phone `devicectl` cannot, or says where the window of `--window` sits, by its port |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 Works on: simulator, emulator, physical-ios, physical-android

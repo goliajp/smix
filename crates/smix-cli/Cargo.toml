@@ -63,6 +63,7 @@ thiserror.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 criterion.workspace = true
+png.workspace = true
 smix-fixture.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

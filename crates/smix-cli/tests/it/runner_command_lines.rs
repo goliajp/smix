@@ -36,8 +36,19 @@ pub(super) fn placed<'a>(file: &str, p: &Paths<'a>) -> Placed<'a> {
         "main.rs" | "cmd/diagnostic.rs" | "cmd/machine.rs" | "cmd/capsule.rs" | "cmd/runner.rs" => {
             return Placed::AsksNothing;
         }
-        // a phone devicectl cannot capture is seen through its runner
-        "cmd/sim_io.rs" => vec![vec!["sim", "screenshot", "--device", "phone", p.shot]],
+        // a phone devicectl cannot capture is seen through its runner, and
+        // an Android runner says where a window sits
+        "cmd/sim_io.rs" => vec![
+            vec!["sim", "screenshot", "--device", "phone", p.shot],
+            vec![
+                "sim",
+                "screenshot",
+                "--device",
+                EMULATOR,
+                "--window",
+                p.shot,
+            ],
+        ],
         "cmd/authoring.rs" => vec![
             vec!["authoring", "suggest", "Sign In"],
             vec!["authoring", "capture-tree", p.out],

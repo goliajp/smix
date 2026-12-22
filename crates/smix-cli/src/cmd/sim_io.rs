@@ -119,11 +119,26 @@ pub(crate) async fn cmd_sim_exec(
     Err(not_become(&err))
 }
 
+/// Where the desktop window of `app` (the app in front when none is named)
+/// sits on `device`. A device whose apps have no window of their own is
+/// refused by its driver, which asks its runner nothing.
+async fn window_on(
+    device: &str,
+    port: Option<u16>,
+    app: Option<&str>,
+) -> Result<smix_input::WindowBounds, CliError> {
+    let (port, platform) = crate::runner_target::runner_dial_target(port, Some(device), None)?;
+    let sits = act::driver_for(platform, port).window_bounds(app).await;
+    Ok(sits.map_err(crate::crown_cmd::bare_prompt)?)
+}
+
 pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
     match action {
         SimAction::Screenshot {
             device,
             out,
+            window,
+            app,
             runner_port: port_flag,
         } => {
             use smix_simctl::registry::DeviceKind;
@@ -136,6 +151,11 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 return Ok(ExitCode::from(2));
             }
             let udid = resolve_device(&device)?;
+            let window = if window {
+                Some(window_on(&device, port_flag, app.as_deref()).await?)
+            } else {
+                None
+            };
             // Sense is a flat capability: which tool takes the
             // picture is smix's problem, not the caller's. What is
             // not flat is a phone — its screen comes from the
@@ -173,6 +193,12 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                         }
                     }
                 }
+            };
+            let png = match &window {
+                Some(window) => {
+                    smix_sdk::crop_to_window(&png, window).map_err(crate::crown_cmd::bare_prompt)?
+                }
+                None => png,
             };
             if out.as_os_str() == "-" {
                 crate::stdout::put_stdout_bytes(&png);

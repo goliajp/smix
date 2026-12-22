@@ -109,6 +109,8 @@ pub(crate) mod tests {
                 SimAction::Screenshot {
                     device: d(),
                     out: std::path::PathBuf::new(),
+                    window: false,
+                    app: None,
                     runner_port: None,
                 },
             ),

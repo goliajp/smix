@@ -2073,6 +2073,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   failed was on stderr only. A failed run lists what its steps warned of up
   to where it stopped; one stopped before its first step has `[]`.
   `run-summary.json` has it as well. In Rust, `Adapter::warnings`.
+
+- **`smix sim screenshot --window` keeps only the app's desktop window**, as
+  a flow's `takeScreenshot: { window: true }` does: the Android runner says
+  where the window sits and the picture is cut there, the caption bar
+  included; a window in front of it is in the picture too. `--app
+  <package>` names the app; without it, the app in front. An app that fills
+  the display is refused, and so is an Apple device. A window on another
+  display than the main one is refused, in a flow too, where the same place
+  was cut out of the main display's picture.
+
 - **Two guide pages written from the code**:
   [`cli-reference.md`](docs/ai-guide/cli-reference.md), every command and
   argument, and

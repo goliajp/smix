@@ -116,6 +116,9 @@ internal fun SmixHttpServer.serveWindowBounds(session: IHTTPSession): Response {
             "${task.pkg} fills the display rather than sitting in a desktop window, so it has no window of its own to show",
         )
     }
+    WindowResize.notInThePicture(task)?.let {
+        return errorJson(Response.Status.CONFLICT, "window_on_another_display", it)
+    }
     val body = RunnerWire.windowBoundsBody(task.pkg, task.bounds, display)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }

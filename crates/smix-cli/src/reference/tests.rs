@@ -92,7 +92,7 @@ fn every_leaf_command_has_one_section_with_its_arguments() {
             arguments += 1;
         }
     }
-    assert_eq!(arguments, 479);
+    assert_eq!(arguments, 481);
 }
 
 #[test]
@@ -204,5 +204,5 @@ fn every_command_the_matrix_names_exists_and_every_tool_is_read() {
         }
         walked += 1;
     }
-    assert_eq!(walked, 29);
+    assert_eq!(walked, 30);
 }

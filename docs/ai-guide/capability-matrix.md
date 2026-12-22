@@ -156,7 +156,7 @@ verb alone.
 | `rotate_crown` | `smix rotate-crown` | — | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | works | unknown |
 | `mouse` | `smix hover` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `set_window_size` | `smix window-size` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
-| `window_bounds` | — | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
+| `window_bounds` | `smix sim screenshot --window` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `set_text` | `smix fill --set-text` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `press_key_combo` | `smix press-key` | `smix_press_key` | works on a simulator with `smix sim settings hardware-keyboard=on` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `drag` | `smix drag` | `smix_drag` | works | works | refused: `unsupported-on-platform` | works | unknown |

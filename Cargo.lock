@@ -2830,6 +2830,7 @@ dependencies = [
  "clap",
  "criterion",
  "libc",
+ "png",
  "serde",
  "serde_json",
  "serde_norway",
