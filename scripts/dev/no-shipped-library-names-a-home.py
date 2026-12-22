@@ -11,6 +11,9 @@ files git tracks, also inside tracked zip, jar, aar and tar archives, so
 one added under any name is read. Finding none, or fewer of a kind than
 the SDKs need, is red: a scan that reads nothing finds nothing.
 
+A tar names the owner of every file it holds, so the user and group names
+in the headers of every tracked tar are read too.
+
 /Users/runner is the CI machine's account and is allowed. The name found
 is not printed: this output is public.
 
@@ -47,6 +50,8 @@ HOMES = {
         rb"[A-Za-z]:(?:\\\\?|/)Users(?:\\\\?|/)" + NAME + rb"(?:\\|/)"
     ),
 }
+
+NOBODY = {"", "root", "wheel", "runner"}
 
 ELF_MACHINES = {0xB7: "arm64", 0x3E: "x86_64", 0x28: "arm", 0x03: "x86"}
 MACH_O = (
@@ -114,6 +119,18 @@ def homes_in(data: bytes) -> list[str]:
     return said
 
 
+def owners(name: str, data: bytes):
+    """(name, uname, gname) of every entry of every tar in one file."""
+    if library_kind(data) or not is_archive(data):
+        return
+    if not data.startswith(b"PK\x03\x04"):
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            for info in t:
+                yield name, info.uname, info.gname
+    for inner, content in members(data):
+        yield from owners(f"{name}!{inner}", content)
+
+
 def tracked(root: str) -> list[str]:
     out = subprocess.run(
         ["git", "ls-files", "-s", "-z"], cwd=root, capture_output=True, check=True
@@ -138,6 +155,7 @@ def main() -> int:
 
     problems: list[str] = []
     kinds: collections.Counter[str] = collections.Counter()
+    headers = 0
     for rel in paths:
         try:
             with open(os.path.join(root, rel), "rb") as fh:
@@ -152,6 +170,14 @@ def main() -> int:
             for name, kind, content in libraries(rel, data):
                 kinds[kind] += 1
                 problems += [f"{name} holds {said}" for said in homes_in(content)]
+            named: collections.Counter[str] = collections.Counter()
+            for name, user, group in owners(rel, data):
+                headers += 1
+                named[name] += not {user, group} <= NOBODY
+            problems += [
+                f"{name}: {n} tar headers name a person as the owner"
+                for name, n in named.items() if n
+            ]
         except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError) as e:
             problems.append(f"{rel} looks like an archive and cannot be read: {e}")
 
@@ -164,15 +190,20 @@ def main() -> int:
                 "a library is missing, or this no longer recognises it"
             )
     if problems:
-        print(f"library-homes: RED — read {read} native libraries ({listed})")
+        print(f"library-homes: RED — read {read} native libraries ({listed}) and {headers} tar headers")
         for p in problems:
             print(f"  - {p}")
         print(
             "  scripts/sdk/regenerate-bindings.sh rebuilds the SDK libraries and "
-            "scripts/dev/build-fixture-app.sh the iOS fixture, both without build paths"
+            "scripts/dev/build-fixture-app.sh the iOS fixture, both without build paths; "
+            "scripts/release/build-runner-tarball.sh and build-android-runner-tarball.sh "
+            "pack without the packer's name"
         )
         return 1
-    print(f"library-homes: GREEN — read {read} native libraries ({listed}), no home path in any")
+    print(
+        f"library-homes: GREEN — read {read} native libraries ({listed}), no home path in any, "
+        f"and {headers} tar headers, no person's name in any"
+    )
     return 0
 
 

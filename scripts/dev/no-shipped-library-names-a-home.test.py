@@ -4,7 +4,8 @@
 The four libraries of commit BEFORE were built on somebody's machine
 before the build scripts mapped its paths away, and are read from git's
 history rather than stored a second time. The small cases use stub
-libraries: the first bytes of a real one, then the text under test.
+libraries: the first bytes of a real one, then the text under test. The two
+runner source packages of the same commit name their packer.
 """
 
 import io
@@ -32,6 +33,13 @@ SHIPPED = {
     f"{JNI}/x86_64/libuniffi_smix.so": 299,
     f"{XCF}/ios-arm64-simulator/libsmix_ffi.a": 963,
     f"{XCF}/macos-arm64/libsmix_ffi.a": 964,
+}
+
+DATA = "crates/smix-runner-sources/data"
+# package -> how many tar headers named its packer
+PACKED = {
+    f"{DATA}/android-runner-sources.tar.gz": 229,
+    f"{DATA}/swift-runner-sources.tar.gz": 333,
 }
 
 
@@ -65,21 +73,25 @@ def zipped(name: str, data: bytes) -> bytes:
     return out.getvalue()
 
 
-def tarred(name: str, data: bytes) -> bytes:
+def tarred(name: str, data: bytes, user: str = "", group: str = "") -> bytes:
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as t:
         info = tarfile.TarInfo(name)
         info.size = len(data)
+        info.uname, info.gname = user, group
         t.addfile(info, io.BytesIO(data))
     return out.getvalue()
 
 
-def case(name: str, root: str, code: int, *must_say: str) -> bool:
+def case(name: str, root: str, code: int, *must_say: str, says_not: str = "") -> bool:
     p = subprocess.run(
         [sys.executable, GATE, "--root", root], capture_output=True, text=True
     )
     out = p.stdout + p.stderr
     missing = [s for s in must_say if s not in out]
+    if says_not and says_not in out:
+        print(f"  FAIL {name}: prints {says_not!r}")
+        return False
     if p.returncode != code or missing or "Traceback" in out:
         print(f"  FAIL {name}: exit {p.returncode}, wanted {code}; does not say {missing}\n{out}")
         return False
@@ -112,6 +124,12 @@ def main() -> int:
         with open(os.path.join(ROOT, rel), "rb") as fh:
             now[rel] = fh.read()
     ok &= case("the same four rebuilt", tree(now), 0, "GREEN — read 4 native libraries")
+    ok &= case(
+        "the two packages as they were shipped",
+        tree({**STUBS, **{rel: git_show(rel) for rel in PACKED}}), 1,
+        "and 562 tar headers",
+        *(f"{rel}: {n} tar headers name a person" for rel, n in PACKED.items()),
+    )
     ok &= case("this repository", ROOT, 0, "GREEN — read ")
 
     ok &= case("the stubs alone", tree(STUBS), 0, "read 4 native libraries")
@@ -162,6 +180,19 @@ def main() -> int:
         }), 0,
         "read 5 native libraries",
     )
+    for user, group in (("someone", "wheel"), ("root", "someone")):
+        ok &= case(
+            f"a tar owned by {user}:{group}",
+            tree({**STUBS, "b.zip": zipped("c.tgz", tarred("x.rs", b"x", user, group))}), 1,
+            "and 1 tar headers", "b.zip!c.tgz: 1 tar headers name a person",
+            says_not="someone",
+        )
+    for user, group in (("", ""), ("root", "wheel"), ("runner", "root")):
+        ok &= case(
+            f"a tar owned by {user!r}:{group!r}",
+            tree({**STUBS, "b.tgz": tarred("x.rs", b"x", user, group)}), 0,
+            "and 1 tar headers",
+        )
     moved = tree(STUBS)
     os.remove(os.path.join(moved, "a/one.so"))
     ok &= case("a tracked library that is not there", moved, 1, "a/one.so is tracked and not in the tree")
