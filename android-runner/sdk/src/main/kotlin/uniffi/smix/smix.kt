@@ -1000,7 +1000,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 1295) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 59106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
@@ -2262,8 +2262,8 @@ public interface SmixSessionInterface {
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
-     * when the runner's time ran out before any look was read.
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -2705,8 +2705,8 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
-     * when the runner's time ran out before any look was read.
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -2842,6 +2842,11 @@ data class TypedReadFfi (
      * The runner's focus judgment.
      */
     var `focusJudged`: kotlin.String?
+    , 
+    /**
+     * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+     */
+    var `clearedBy`: kotlin.String?
     
 ){
     
@@ -2865,6 +2870,7 @@ public object FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer<TypedReadFfi>
             FfiConverterOptionalBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -2875,7 +2881,8 @@ public object FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer<TypedReadFfi>
             FfiConverterOptionalUInt.allocationSize(value.`afterChars`) +
             FfiConverterOptionalBoolean.allocationSize(value.`masked`) +
             FfiConverterOptionalString.allocationSize(value.`warning`) +
-            FfiConverterOptionalString.allocationSize(value.`focusJudged`)
+            FfiConverterOptionalString.allocationSize(value.`focusJudged`) +
+            FfiConverterOptionalString.allocationSize(value.`clearedBy`)
     )
 
     override fun write(value: TypedReadFfi, buf: ByteBuffer) {
@@ -2886,6 +2893,7 @@ public object FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer<TypedReadFfi>
             FfiConverterOptionalBoolean.write(value.`masked`, buf)
             FfiConverterOptionalString.write(value.`warning`, buf)
             FfiConverterOptionalString.write(value.`focusJudged`, buf)
+            FfiConverterOptionalString.write(value.`clearedBy`, buf)
     }
 }
 

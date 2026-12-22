@@ -1085,8 +1085,8 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
-     * when the runner's time ran out before any look was read.
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -1394,8 +1394,8 @@ open func tapAtNormCoord(nx: Double, ny: Double, cancel: CancelToken?)async thro
     /**
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
-     * last look saw it and no touch reached it, and with `SCREEN_NOT_READ`
-     * when the runner's time ran out before any look was read.
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
      *
      * The runner looks for it for `look_bound_ms`: its last look begins at
      * or after that and runs whole, so zero is one look.
@@ -1519,6 +1519,10 @@ public struct TypedReadFfi: Equatable, Hashable {
      * The runner's focus judgment.
      */
     public var focusJudged: String?
+    /**
+     * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+     */
+    public var clearedBy: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1543,7 +1547,10 @@ public struct TypedReadFfi: Equatable, Hashable {
          */warning: String?, 
         /**
          * The runner's focus judgment.
-         */focusJudged: String?) {
+         */focusJudged: String?, 
+        /**
+         * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+         */clearedBy: String?) {
         self.readOutcome = readOutcome
         self.why = why
         self.beforeChars = beforeChars
@@ -1551,6 +1558,7 @@ public struct TypedReadFfi: Equatable, Hashable {
         self.masked = masked
         self.warning = warning
         self.focusJudged = focusJudged
+        self.clearedBy = clearedBy
     }
 
     
@@ -1575,7 +1583,8 @@ public struct FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer {
                 afterChars: FfiConverterOptionUInt32.read(from: &buf), 
                 masked: FfiConverterOptionBool.read(from: &buf), 
                 warning: FfiConverterOptionString.read(from: &buf), 
-                focusJudged: FfiConverterOptionString.read(from: &buf)
+                focusJudged: FfiConverterOptionString.read(from: &buf), 
+                clearedBy: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1587,6 +1596,7 @@ public struct FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer {
         FfiConverterOptionBool.write(value.masked, into: &buf)
         FfiConverterOptionString.write(value.warning, into: &buf)
         FfiConverterOptionString.write(value.focusJudged, into: &buf)
+        FfiConverterOptionString.write(value.clearedBy, into: &buf)
     }
 }
 
@@ -2110,7 +2120,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 54376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 1295) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 59106) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 14976) {
