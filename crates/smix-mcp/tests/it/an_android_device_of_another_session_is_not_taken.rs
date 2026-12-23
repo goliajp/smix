@@ -30,6 +30,9 @@ pub(super) fn adb(machine: &Path, forwarded: &str) {
          'forward --list'|'-s {OURS} forward --list') cat forwards ;;\n\
          '-s {OURS} forward --remove '*) : > forwards ;;\n\
          '-s {OURS} forward tcp:'*) echo \"$2 $4 $5\" > forwards ;;\n\
+         *'pm clear '*) echo Success ;;\n\
+         *resolve-activity*) for app; do :; done; echo \"$app/.Main\" ;;\n\
+         *'am start'*) printf 'Status: ok\\nTotalTime: 100\\nComplete\\n' ;;\n\
          *force-stop*|*install*) ;;\n\
          *) exit 1 ;;\n\
          esac\n",

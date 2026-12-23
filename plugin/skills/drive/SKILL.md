@@ -1,8 +1,8 @@
 ---
-description: Drive an iOS Simulator or Android emulator — pick a device, bring the runner up, look at the screen, act on it. Use when asked to run, tap, type into, screenshot, or check anything in an app on a simulator or emulator.
+description: Drive an iOS Simulator, an Android emulator or a registered Android phone — pick a device, bring the runner up, look at the screen, act on it. Use when asked to run, tap, type into, screenshot, or check anything in an app on a simulator, an emulator or an Android phone.
 ---
 
-# Driving a simulator or an emulator with smix
+# Driving a simulator, an emulator or a registered Android phone with smix
 
 ## Before anything else
 
@@ -90,10 +90,11 @@ emulator with `usable: false` was started some other way; its `why` says what
 to do, and the choice is the person's. An iPhone or iPad is not driven by
 these tools: use the CLI.
 
-An Android phone is, once a person has registered it. `smix_clear_app_data` on
-one is refused until it is opted in, and that is for the phone's owner to
-decide: ask them first. Once they agree a person runs `smix sim
-allow-destructive --device <device>`; never run it on your own.
+An Android phone is, once a person has registered it. That is for the phone's
+owner to decide: ask them first, and never register one on your own.
+`smix_clear_app_data` on one is refused until it is opted in, and that is for
+the phone's owner to decide too: ask them first. Once they agree a person runs
+`smix sim allow-destructive --device <device>`; never run it on your own.
 
 A device that another session holds is refused, with its process. Wait for it,
 ask whoever runs it, or use another device.
@@ -143,8 +144,9 @@ can do something the CLI cannot; use whichever suits the moment.
 
 If the user has no device registered yet, `smix doctor` prints the next
 command to run at every point: `smix sim register <alias> --device <UDID>`
-registers one, and `smix sim install --device <alias> ./App.app` puts the app
-on it once it is booted.
+registers one (a phone only once its owner has agreed: ask them first), and
+`smix sim install --device <alias> ./App.app` puts the app on it once it is
+booted.
 
 ## Before you take a device somebody else may be using
 

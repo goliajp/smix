@@ -1,6 +1,6 @@
 {
   "name": "smix",
-  "description": "Drive an iOS Simulator or Android emulator from the session you are already developing in: pick a device, bring a runner up, sense the screen, act on it, and turn what you did into a flow.",
+  "description": "Drive an iOS Simulator, an Android emulator or a registered Android phone from the session you are already developing in: pick a device, bring a runner up, sense the screen, act on it, and turn what you did into a flow.",
   "version": "27.0.0",
   "author": {
     "name": "Golia",

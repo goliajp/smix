@@ -66,7 +66,8 @@ impl App {
         self.empty_through_session(runner, &session_id, bundle_id)
             .await?;
         self.launch_through_session(runner, &session_id, launch_args, launch_env)
-            .await?;
+            .await
+            .map_err(|e| clear_data::cleared_and_not_started(bundle_id, None, e))?;
         Ok(start.elapsed().as_millis() as u64)
     }
 

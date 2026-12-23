@@ -39,7 +39,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to an iOS simulator, an Android emulator or an Android phone registered with `smix sim register`, and bring its runner up. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
+        description = "Bind this session to an iOS simulator, an Android emulator or an Android phone registered with `smix sim register`, and bring its runner up. Whether a phone is registered is for its owner to decide: ask them first, never run that command on your own. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
     )]
     /// CLI: smix runner up
     async fn smix_use(
@@ -161,6 +161,8 @@ impl SmixMcpService {
                 &ReadBack::unread(read_back::NOTHING_BOUND),
             );
         };
+        smix_mcp::in_nobody_s_scope(&bound.udid)
+            .map_err(|why| McpError::invalid_params(why, None))?;
         let port = bound.port;
         if let Some(app) = app.as_mut() {
             device_hold::take(app, bound.kind, &bound.udid)

@@ -1,7 +1,7 @@
 # 11 — MCP
 
-> Give an agent an iOS simulator or an Android emulator. Launch, look, tap,
-> type, assert — over MCP, with no yaml in between.
+> Give an agent an iOS simulator, an Android emulator or a registered Android
+> phone. Launch, look, tap, type, assert — over MCP, with no yaml in between.
 
 ## When this is the right tool
 
@@ -69,8 +69,9 @@ same. Without a `port`, the runner's port comes from `SMIX_RUNNER_PORT`, then th
 already brought up on that device, then its registered `runnerPort`, then
 22087 on iOS and 28080 on Android — the order the CLI's `--device` follows. An
 Android phone is taken once it is registered (`smix sim register <name>
---device <serial> --kind physical-android`). An iPhone or iPad is refused by
-name: drive it with the CLI.
+--device <serial> --kind physical-android`), which is for its owner to
+decide: an agent asks them first and never runs that command on its own. An
+iPhone or iPad is refused by name: drive it with the CLI.
 
 `smix_devices` lists the simulators, the Android emulators that are running,
 and every device registered on this machine. Each row has `udid`, `name`,
@@ -99,8 +100,10 @@ server tries again after as long. An Android device whose lease the
 session does not hold is only unbound: the device and its runner stay as they
 are. So is an iOS device whose lease it does not hold and that no tool has
 driven since it was bound; one that `SMIX_UDID` named and a tool drove is given
-back. `SMIX_MCP_IDLE_RELEASE` sets the limit:
-`45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
+back. No tool reaches a device in a scope somebody else holds (`smix lease
+acquire`), `smix_release` included, and an idle one there is only unbound: its
+runner runs on, and a lease the session has on it stays until the server ends.
+`SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
 
 ## On another machine
 

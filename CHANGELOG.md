@@ -2146,11 +2146,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   one `SMIX_UDID` named.
 - **The MCP server drives a registered Android phone.** `smix_use` and
   `SMIX_UDID` take one by its alias or serial. An iPhone or iPad is refused as
-  before.
+  before. A phone that is not registered is refused with whose decision that
+  is before the command: an agent asks the phone's owner and does not register
+  it on its own.
+- **No tool of the MCP server reaches a device in a scope somebody else holds**
+  (`smix lease acquire`), nor takes its lease: only `smix_use` was refused
+  there. `smix_release` is refused too, and a device idle for the limit is only
+  unbound, with its runner left running.
 - **`smix_clear_app_data` empties an app's data and starts the app again.** On
   an iOS simulator the app's folders are read before it starts, and `verified`
   is true when nothing was in them. On a phone it is refused until the phone is
-  opted in with `smix sim allow-destructive`, which no tool does. In the Rust
+  opted in with `smix sim allow-destructive`, which no tool does. When the app
+  does not start again, the error says first that its data is gone; so does
+  `clearAppData` in a flow. In the Rust
   SDK it is `App::clear_app_data_reading`, which answers a `ClearedApp`.
 - **`smix_hide_keyboard` puts the keyboard away** over MCP and reads the tree
   until no keyboard is in it, for up to 2 s, as `smix hide-keyboard` does. One

@@ -16,6 +16,32 @@ pub struct ClearedApp {
     pub took: std::time::Duration,
 }
 
+/// `e`, which stopped the start of an app whose data had gone by then: that
+/// comes first, as nothing brings the data back. `left` is what was read of
+/// it on disk.
+pub(super) fn cleared_and_not_started(
+    bundle_id: &str,
+    left: Option<&Result<Vec<String>, String>>,
+    mut e: ExpectationFailure,
+) -> ExpectationFailure {
+    let data = match left {
+        None => format!("the data of {bundle_id} is gone"),
+        Some(Ok(left)) if left.is_empty() => {
+            format!("the data of {bundle_id} is gone, nothing of it was left on disk")
+        }
+        Some(Ok(left)) => format!(
+            "the data of {bundle_id} was cleared, with this still on disk: {}",
+            left.join(", ")
+        ),
+        Some(Err(why)) => format!(
+            "the data of {bundle_id} was cleared, what is left of it on disk could not be read \
+             ({why})"
+        ),
+    };
+    e.message = format!("{data}, and the app was not started again: {}", e.message);
+    e
+}
+
 impl App {
     /// The app the runner session of this `App` was opened for; `None` with
     /// no session open. The session stops and starts that app and no other.
@@ -59,7 +85,8 @@ impl App {
                     None => None,
                 };
                 self.launch_through_session(runner, &session_id, &[], &Default::default())
-                    .await?;
+                    .await
+                    .map_err(|e| cleared_and_not_started(bundle_id, left.as_ref(), e))?;
                 (left, Vec::new())
             }
             smix_driver::Platform::Android => {
@@ -67,7 +94,10 @@ impl App {
                     .clear_app_sandbox(udid, bundle_id)
                     .await
                     .map_err(simctl_to_failure)?;
-                let launched = self.start_and_read(bundle_id).await?;
+                let launched = self
+                    .start_and_read(bundle_id)
+                    .await
+                    .map_err(|e| cleared_and_not_started(bundle_id, None, e))?;
                 let mut warnings = launched.warnings;
                 warnings.extend(launched.read.verdict.err().map(|not| not.why().to_string()));
                 (None, warnings)

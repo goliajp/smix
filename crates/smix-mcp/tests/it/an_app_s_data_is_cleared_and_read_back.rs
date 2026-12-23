@@ -6,10 +6,10 @@ use super::a_fill_that_reads_other_text_is_an_error::{
     BUNDLE, UDID, answer, tool, unlaunched_answering,
 };
 use super::a_release_ends_the_bound_device_s_runner::StandIn;
-use super::plain_runner::Asked;
+use super::a_scope_keeps_every_tool_off_its_devices::held_by_somebody;
+use super::plain_runner::{Answer, Asked};
 use super::server::Server;
 use serde_json::{Value, json};
-use smix_lease::scope::{DEFAULT_IDLE_SECS, Request, ScopeDir};
 use smix_lease::store::{LeaseDir, add_resource, set_holder};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -18,6 +18,11 @@ use tempfile::TempDir;
 /// A server bound to a simulator whose app has data in `one`. simctl gives
 /// that folder to the wipe and, asked again, the one `then` names, or none.
 fn with_data(then: Option<&str>) -> (Server, Asked, TempDir) {
+    with_data_starting(then, answer(json!({"ok": true})))
+}
+
+/// [`with_data`], whose session answers `start` when it is to start the app.
+fn with_data_starting(then: Option<&str>, start: Answer) -> (Server, Asked, TempDir) {
     let ok = || answer(json!({"ok": true}));
     let (server, asked, machine) = unlaunched_answering(
         vec![],
@@ -25,7 +30,7 @@ fn with_data(then: Option<&str>) -> (Server, Asked, TempDir) {
         true,
         vec![
             ("/session/terminate-app", ok()),
-            ("/session/launch-app", ok()),
+            ("/session/launch-app", start),
         ],
     );
     let dir = machine.path();
@@ -185,22 +190,7 @@ fn a_device_in_somebody_s_scope_is_not_cleared() {
     let (mut server, asked, machine) = with_data(Some("one"));
     launch(&mut server);
     let session = StandIn::called("other-session", machine.path());
-    let request = Request {
-        holder: "somebody".into(),
-        wait: false,
-        idle_secs: DEFAULT_IDLE_SECS,
-        until: None,
-        pid: Some(session.proc.clone()),
-        asking: session.proc.clone(),
-    };
-    let now = smix_lease::store::now_rfc3339();
-    ScopeDir::at(machine.path().join("scopes"))
-        .update("theirs", |scope| {
-            scope.devices = vec![UDID.to_string()];
-            scope.acquire(&request, now.parse().expect("a time"))
-        })
-        .expect("the scope")
-        .expect("held");
+    held_by_somebody(machine.path(), UDID, &session);
     let reply = clear(&mut server, 3, BUNDLE);
     let said = reply["error"]["message"].as_str().unwrap_or_default();
     assert!(
@@ -209,4 +199,32 @@ fn a_device_in_somebody_s_scope_is_not_cleared() {
     );
     assert!(has_data(machine.path()));
     assert_eq!(through_the_session(&asked), []);
+}
+
+/// The data went and the session could not start the app again: both are
+/// said, and what was read of the data in between.
+#[test]
+fn a_start_that_failed_after_the_clear_says_first_what_became_of_the_data() {
+    let mut walked = 0;
+    for (then, left) in [
+        (Some("one"), "nothing of it was left on disk"),
+        (Some("two"), "still on disk: "),
+        (None, "could not be read"),
+    ] {
+        let refused = answer(json!({"ok": false}));
+        let (mut server, _asked, machine) = with_data_starting(then, refused);
+        launch(&mut server);
+        let reply = clear(&mut server, 3, BUNDLE);
+        assert!(!has_data(machine.path()), "{reply}");
+        let said = reply["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            said.starts_with(&format!("FAIL [DRIVER_ERROR]: the data of {BUNDLE} ")),
+            "{reply}"
+        );
+        let not_started = said.find("the app was not started again: ");
+        let left = said.find(left);
+        assert!(left.is_some() && left < not_started, "{reply}");
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
 }

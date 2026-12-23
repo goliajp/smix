@@ -24,6 +24,9 @@ struct Device {
     launched: Arc<AtomicBool>,
 }
 
+/// An app this device does not start.
+const DOES_NOT_START: &str = "com.example.no.launcher";
+
 impl Device {
     fn act(&self, what: impl Into<String>) {
         self.reads
@@ -62,6 +65,12 @@ impl DeviceControl for Device {
         _: Option<&str>,
     ) -> Result<u32, DeviceControlError> {
         self.act(format!("launch {app}"));
+        if app == DOES_NOT_START {
+            return Err(DeviceControlError::Malformed {
+                subcommand: "launch".into(),
+                detail: "no launcher".into(),
+            });
+        }
         self.launched.store(true, Ordering::SeqCst);
         Ok(0)
     }
@@ -425,4 +434,23 @@ fn what_is_left_is_read_before_the_app_starts_again() {
     };
     assert!(at(".empty_through_session(") < at(".app_sandbox_remains("));
     assert!(at(".app_sandbox_remains(") < at(".launch_through_session("));
+}
+
+/// The wipe cannot be taken back, so a start that failed after it does not
+/// read as if nothing had happened.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_failed_after_the_clear_says_first_that_the_data_is_gone() {
+    let (app, reads) = app_on(smix_driver::Platform::Android, StandIn::new());
+    let failed = app
+        .clear_app_data_reading(DOES_NOT_START)
+        .await
+        .expect_err("not started");
+    assert!(
+        failed.message.starts_with(&format!(
+            "the data of {DOES_NOT_START} is gone, and the app was not started again: "
+        )),
+        "{failed:?}"
+    );
+    assert!(failed.message.contains("no launcher"), "{failed:?}");
+    assert!(reads.names().iter().any(|act| act == "clear sandbox"));
 }

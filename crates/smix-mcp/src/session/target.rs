@@ -1,6 +1,7 @@
 //! The device a name leads to, whether this server drives its kind, and the
 //! `App` built for it.
 
+use smix_lease::NotAddressable;
 use smix_sdk::App;
 use smix_simctl::registry::{DeviceKind, EmulatorAddress};
 use smix_target::TargetError;
@@ -80,14 +81,19 @@ pub fn drives(kind: DeviceKind, name: &str) -> Result<(), String> {
 fn unaddressed(e: TargetError) -> String {
     match e {
         TargetError::Emulator { alias, address, .. } => emulator_away(&alias, &address),
+        // the text ends in the command that registers a phone, and its reader
+        // can run commands
+        TargetError::Unknown { ref device, .. }
+        | TargetError::NotAddressable(NotAddressable { ref device }) => format!(
+            "Whether a phone is registered is for the phone's owner to decide: ask them first, and \
+             do not register {device} on your own.\n{e}"
+        ),
         TargetError::MissingPort { .. }
         | TargetError::PortOwner { .. }
         | TargetError::PortUnreadable { .. }
         | TargetError::NoPlatform(_)
         | TargetError::BadEnvPort(_)
         | TargetError::Registry(_)
-        | TargetError::Unknown { .. }
-        | TargetError::NotAddressable(_)
         | TargetError::SimctlUnanswered { .. }
         | TargetError::AdbUnanswered { .. } => e.to_string(),
     }
@@ -120,7 +126,7 @@ pub fn app_for(target: &Target) -> App {
 
 #[cfg(test)]
 mod tests {
-    use super::{Target, drives, resolve_use_on};
+    use super::{NotAddressable, Target, TargetError, drives, resolve_use_on, unaddressed};
     use smix_simctl::registry::{DeviceKind, MergedRegistry, RegisteredSim, SimRegistry};
     use smix_simctl::{DeviceControlError, SimctlDevice};
 
@@ -243,10 +249,22 @@ mod tests {
         ] {
             let why = resolve_use_on(&h, name, None, None).expect_err(name);
             assert!(why.contains(says), "{name}: {why}");
+            let owner = why.find("is for the phone's owner to decide: ask them first");
+            assert_eq!(owner.is_some(), name == "R5CT0000FAKE", "{name}: {why}");
+            assert!(owner < why.find(says), "{name}: {why}");
             assert!(!why.contains('{'), "{name}: {why}");
             refused += 1;
         }
         assert_eq!(refused, 4);
+    }
+
+    #[test]
+    fn an_id_no_platform_claims_is_its_owner_s_to_register() {
+        let device = "00008150-000000000000C1C1".to_string();
+        let why = unaddressed(TargetError::NotAddressable(NotAddressable { device }));
+        let owner = why.find("is for the phone's owner to decide: ask them first");
+        assert!(owner.is_some(), "{why}");
+        assert!(owner < why.find("sim register"), "{why}");
     }
 
     #[test]

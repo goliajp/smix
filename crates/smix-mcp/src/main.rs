@@ -170,6 +170,9 @@ impl SmixMcpService {
             .map_err(|hint| McpError::invalid_params(hint, None))?;
         let mut app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
             .map_err(|_| missing_udid_error())?;
+        // before the lease: taking it is already in the way of the scope's holder
+        smix_mcp::in_nobody_s_scope(&bound.udid)
+            .map_err(|why| McpError::invalid_params(why, None))?;
         smix_mcp::device_hold::take(&mut app, bound.kind, &bound.udid)
             .map_err(|why| McpError::internal_error(why, None))?;
         self.note_command(&app, &bound.udid);
@@ -238,7 +241,9 @@ impl ServerHandler for SmixMcpService {
         // introduction advertising tools that no longer exist.
         info.instructions = Some(format!(
             "This MCP server drives one device at a time: an iOS simulator, an Android \
-             emulator, or an Android phone registered with `smix sim register`. An emulator is \
+             emulator, or an Android phone registered with `smix sim register`. Whether a phone is \
+             registered is for its owner to decide: ask them, and never run that command on your \
+             own. An emulator is \
              started with `smix sim boot` first; one started any other way is refused. An \
              iPhone or iPad is driven with the `smix` CLI (`smix run`, `smix fill`, \
              `smix find`, `smix tree` take a `--device`). Clearing an app's data on a phone is for \

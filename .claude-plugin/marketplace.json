@@ -9,7 +9,7 @@
     {
       "name": "smix",
       "source": "./plugin",
-      "description": "Drive an iOS Simulator or Android emulator from the session you are already developing in."
+      "description": "Drive an iOS Simulator, an Android emulator or a registered Android phone from the session you are already developing in."
     }
   ]
 }

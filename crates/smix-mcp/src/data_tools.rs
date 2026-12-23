@@ -25,7 +25,6 @@ impl SmixMcpService {
         if let Some(why) = other_session {
             return Err(McpError::invalid_params(why, None));
         }
-        smix_mcp::in_nobody_s_scope(&udid).map_err(|why| McpError::invalid_params(why, None))?;
         // an Android device was taken on the way to the App
         if !smix_mcp::device_hold::holds(&app, &udid) {
             smix_mcp::device_hold::hold(&mut app, &udid)

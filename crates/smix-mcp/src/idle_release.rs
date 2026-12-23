@@ -90,6 +90,13 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
         let Some(bound) = service.session.current() else {
             continue;
         };
+        if let Err(scope) = smix_mcp::in_nobody_s_scope(&bound.udid) {
+            let why = smix_mcp::idle::unbound_in_a_scope_note(&bound.udid, idle, &scope);
+            eprintln!("{why}");
+            service.session.let_go(why);
+            failed = None;
+            continue;
+        }
         // driving an iOS device that SMIX_UDID named takes no lease, so what
         // says that its runner is this session's to stop is a tool's use of it
         let ours = match release_route(bound.kind) {

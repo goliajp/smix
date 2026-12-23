@@ -128,3 +128,27 @@ fn a_tool_refused_for_a_ledger_that_does_not_read_is_told_no_way_around_it() {
     assert!(said.contains("cannot tell who holds"), "{reply}");
     assert!(!said.contains("take-over"), "{said}");
 }
+
+/// Registering a phone is its owner's answer to being driven. The refusal
+/// names the command, so it says first whose decision that is.
+#[test]
+fn a_phone_nobody_registered_is_said_to_be_its_owner_s_to_register() {
+    let mut server = super::server::Server::initialized();
+    let mut refused = 0;
+    // a serial, an iPhone's id, and a name no registry has
+    for (id, name) in [
+        (2, "R5CT0000NONE"),
+        (3, "00008150-000000000000C1C1"),
+        (4, "somebody-s-phone"),
+    ] {
+        let arguments = json!({"udid": name, "bundleId": "com.example.app"});
+        let (reply, _) = tool(&mut server, id, "smix_use", arguments);
+        let said = reply["error"]["message"].as_str().unwrap_or_default();
+        let owner = said.find("is for the phone's owner to decide: ask them first");
+        let command = said.find("smix sim register");
+        assert!(command.is_some(), "{reply}");
+        assert!(owner.is_some() && owner < command, "{said}");
+        refused += 1;
+    }
+    assert_eq!(refused, 3);
+}
