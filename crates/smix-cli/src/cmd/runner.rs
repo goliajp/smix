@@ -92,9 +92,25 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 by_kind::kind_on(platform, &device),
                 &device,
             )?;
-            let serial = resolve_android_serial(&device)?;
-            smix_capsule::runner_android::uninstall(&serial).map_err(whose::not_uninstalled)?;
-            read_back::runner_uninstalled(&serial);
+            match platform {
+                RunPlatform::Android => {
+                    let serial = resolve_android_serial(&device)?;
+                    smix_capsule::runner_android::uninstall(&serial)
+                        .map_err(whose::not_uninstalled)?;
+                    read_back::runner_uninstalled(
+                        &serial,
+                        smix_capsule::runner_android::runner_installed(&serial),
+                    );
+                }
+                RunPlatform::Ios => {
+                    let udid = resolve_device(&device)?;
+                    smix_capsule::runner::uninstall_simulator(&udid)
+                        .await
+                        .map_err(whose_ios::not_uninstalled)?;
+                    let there = smix_capsule::runner::simulator_runner_installed(&udid).await;
+                    read_back::runner_uninstalled(&udid, there.map_err(|e| e.to_string()));
+                }
+            }
         }
         RunnerAction::Down {
             platform,
@@ -121,15 +137,23 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             runner_port_from_env,
         } => {
             by_kind::platform_agrees(platform, device.as_deref())?;
-            if let Some(d) = &device {
-                let platform = said_or_registered(platform, Some(d), RunPlatform::Ios)
-                    .map_err(whose::no_platform)?;
-                by_kind::supported("runner_cycle", by_kind::kind_on(platform, d), d)?;
-            } else if platform == Some(RunPlatform::Android) {
-                return Err(CliError::not_for_this_kind(
-                    Typed::RunnerAndroidNeedsDevice,
-                    "an Android runner is reached through its device: add --device <serial>",
-                ));
+            let platform = match &device {
+                Some(d) => {
+                    let platform = said_or_registered(platform, Some(d), RunPlatform::Ios)
+                        .map_err(whose::no_platform)?;
+                    by_kind::supported("runner_cycle", by_kind::kind_on(platform, d), d)?;
+                    platform
+                }
+                None if platform == Some(RunPlatform::Android) => {
+                    return Err(CliError::not_for_this_kind(
+                        Typed::RunnerAndroidNeedsDevice,
+                        "an Android runner is reached through its device: add --device <serial>",
+                    ));
+                }
+                None => RunPlatform::Ios,
+            };
+            if platform == RunPlatform::Android {
+                by_kind::no_runner_project("runner cycle", runner_project.as_deref())?;
             }
             let (id, port) = match &device {
                 Some(d) => {
@@ -143,6 +167,11 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             };
             let cycle = read_back::Cycle::before(id.as_deref(), port).await;
             match &id {
+                Some(serial) if platform == RunPlatform::Android => {
+                    cycle_android(&root, serial, port)?;
+                    cycle.done().await;
+                    return Ok(ExitCode::SUCCESS);
+                }
                 Some(udid) => {
                     smix_capsule::runner::cycle_device(&root, udid, runner_project.as_deref())
                 }
@@ -184,6 +213,18 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
     Ok(ExitCode::SUCCESS)
 }
 
+/// Stop the runner of the Android device `serial` and bring it up again on
+/// `port`, with the app it was brought up for in front.
+fn cycle_android(root: &std::path::Path, serial: &str, port: u16) -> Result<(), CliError> {
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+    let opts = smix_capsule::runner_android::UpOptions {
+        timeout_secs: up::android_timeout_secs()?,
+        app: crate::runner_target::recorded_bundle(&leases, serial).map_err(CliError::host)?,
+        ..Default::default()
+    };
+    smix_capsule::runner_android::cycle(root, serial, port, &opts).map_err(whose_ios::not_cycled)
+}
+
 /// Stay in the foreground beside one runner: the device's own when one is
 /// named, else the one on the port.
 fn supervise(
@@ -200,6 +241,9 @@ fn supervise(
     let platform =
         said_or_registered(None, Some(d), RunPlatform::Ios).map_err(whose::no_platform)?;
     by_kind::supported("runner_supervise", by_kind::kind_on(platform, d), d)?;
+    if platform == RunPlatform::Android {
+        by_kind::no_runner_project("runner supervise", runner_project)?;
+    }
     let recorded = runner_down::ios_supervise_port(d, runner_down::recorded_port(d)?, port.typed())
         .map_err(|named| CliError::said(Cause::Flow, named))?;
     let udid = resolve_device(d)?;

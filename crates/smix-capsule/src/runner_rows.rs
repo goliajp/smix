@@ -95,7 +95,7 @@ pub(crate) fn record_this_supervisor(
 
 /// Make `holder` the device's holder again where `pid` is it. Judged on the
 /// lease that is written: somebody can have taken the device meanwhile.
-fn put_back(
+pub(crate) fn put_back(
     leases: &LeaseDir,
     udid: &str,
     pid: u32,

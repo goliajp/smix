@@ -193,13 +193,13 @@ fn a_flow_on_an_iphone_nobody_registered_is_not_begun() {
 }
 
 /// A command under way, ended with its test.
-struct Running {
+pub(super) struct Running {
     child: Child,
     said: std::path::PathBuf,
 }
 
 impl Running {
-    fn start(host: &Host, args: &[&str]) -> Self {
+    pub(super) fn start(host: &Host, args: &[&str]) -> Self {
         let said = host.dir.path().join("said.log");
         let out = std::fs::File::create(&said).expect("its log");
         let child = host
@@ -216,7 +216,7 @@ impl Running {
         std::fs::read_to_string(&self.said).unwrap_or_default()
     }
 
-    fn until(&mut self, what: &str, mut there: impl FnMut(&mut Self) -> bool) {
+    pub(super) fn until(&mut self, what: &str, mut there: impl FnMut(&mut Self) -> bool) {
         let began = Instant::now();
         while !there(self) {
             let waited = began.elapsed();
@@ -226,7 +226,7 @@ impl Running {
     }
 
     /// Its exit code and what it said, once it ended.
-    fn ended(&mut self) -> (Option<i32>, String) {
+    pub(super) fn ended(&mut self) -> (Option<i32>, String) {
         let mut code = None;
         self.until("still runs", |s| {
             let status = s.child.try_wait().expect("the child is this test's");

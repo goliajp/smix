@@ -42,6 +42,23 @@ pub(super) fn known(device: &str) -> Option<DeviceKind> {
     crate::running_devices::kind_known(&crate::load_registry().registry, device)
 }
 
+/// `--runner-project` names an Xcode project, and an Android runner is built
+/// from none.
+pub(crate) fn no_runner_project(
+    command: &str,
+    given: Option<&std::path::Path>,
+) -> Result<(), CliError> {
+    given.map_or(Ok(()), |_| {
+        Err(CliError::not_for_this_kind(
+            Typed::RunnerProjectOfAndroid,
+            format!(
+                "{command} on an Android device does not take --runner-project: the Android \
+                 runner is built from no Xcode project. Leave it out."
+            ),
+        ))
+    })
+}
+
 /// `--platform` beside a device says nothing the device does not: one that
 /// says otherwise is a mistake in one of the two.
 pub(crate) fn platform_agrees(

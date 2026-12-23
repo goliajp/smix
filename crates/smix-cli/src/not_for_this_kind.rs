@@ -48,6 +48,9 @@ pub(crate) enum Typed {
     RunnerPlatformOfAnotherKind,
     /// `runner cycle --platform android` with no device.
     RunnerAndroidNeedsDevice,
+    /// `runner cycle` or `runner supervise` with `--runner-project` for an
+    /// Android device.
+    RunnerProjectOfAndroid,
     /// `runner install --path` for the Android runner's sources.
     RunnerInstallAndroidPath,
     /// `sim register --runner-bundle-prefix` or `--avd` with a `--kind`

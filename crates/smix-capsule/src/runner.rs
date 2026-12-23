@@ -27,6 +27,7 @@ mod project;
 mod screenshot;
 mod serving;
 mod supervise;
+mod uninstall;
 mod up_error;
 mod workspace;
 use after_teardown::port_after_teardown;
@@ -42,6 +43,7 @@ pub use project::*;
 pub use screenshot::*;
 pub use serving::*;
 pub use supervise::*;
+pub use uninstall::*;
 pub use up_error::*;
 pub use workspace::*;
 

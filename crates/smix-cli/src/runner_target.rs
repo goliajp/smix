@@ -228,20 +228,29 @@ mod tests {
 /// the app it was last brought up for when its ledger still says, and a
 /// placeholder to fill in when it does not.
 pub(crate) fn runner_up_command(device: &str, android: bool) -> String {
-    use smix_lease::Resource;
     let id = crate::lookup_registered(device).map_or_else(|| device.to_string(), |s| s.udid);
     let bundle = smix_capsule::runner::machine_leases()
+        .and_then(|leases| recorded_bundle(&leases, &id))
         .ok()
-        .and_then(|leases| smix_lease::store::read(&leases, &id).ok().flatten())
-        .and_then(|lease| {
-            lease.known_resources().find_map(|r| match r {
-                Resource::Runner { bundle, .. } | Resource::AndroidRunner { bundle, .. } => {
-                    bundle.clone()
-                }
-                _ => None,
-            })
-        });
+        .flatten();
     command_to_bring_up(device, android, bundle.as_deref())
+}
+
+/// The app the runner recorded for `id` was brought up for.
+pub(crate) fn recorded_bundle(
+    leases: &smix_lease::store::LeaseDir,
+    id: &str,
+) -> Result<Option<String>, String> {
+    use smix_lease::Resource;
+    let lease = smix_lease::store::read(leases, id).map_err(|e| e.to_string())?;
+    Ok(lease.and_then(|lease| {
+        lease.known_resources().find_map(|r| match r {
+            Resource::Runner { bundle, .. } | Resource::AndroidRunner { bundle, .. } => {
+                bundle.clone()
+            }
+            _ => None,
+        })
+    }))
 }
 
 fn command_to_bring_up(device: &str, android: bool, bundle: Option<&str>) -> String {

@@ -172,19 +172,18 @@ pub(crate) enum RunnerAction {
         #[arg(long = "device-port", default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
         device_port: u16,
     },
-    /// Remove the Android instrumentation package `runner up` installed.
+    /// Take the runner `runner up` installed off the device.
     ///
-    /// Android only. xcodebuild installs the iOS runner when it is brought
-    /// up, and it stays on the device: `smix sim uninstall --app <ID>` removes
-    /// it, once for `dev.smix.SmixRunner` and once for
-    /// `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix
-    /// it was built with.
+    /// On Android it is one package. On a simulator it is two apps,
+    /// `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, and
+    /// a runner recorded there is stopped first. What is not there is said
+    /// and is no failure. On a physical iPhone or iPad this is refused.
     Uninstall {
         /// Which platform, for a device nothing says it of; one that is not
         /// the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
-        /// Device serial. Required — an unpinned uninstall would reach
+        /// The device. Required — an unpinned uninstall would reach
         /// whatever is attached.
         #[arg(long)]
         device: String,
@@ -196,9 +195,9 @@ pub(crate) enum RunnerAction {
     /// in ~3 s. Errors if the device ledger records no runner on
     /// the port — use `runner up` for a cold start.
     ///
-    /// iOS only, and it says so when handed anything else. It took no
-    /// device at all until 6.6, which is how it came to read one
-    /// platform's records about the other's runner.
+    /// On Android the instrumentation is stopped and started again in a new
+    /// process, and the app is left as it is; one that was not stopped is not
+    /// started again.
     Cycle {
         /// Which platform, for a device nothing says it of; one that is not
         /// the device's is a usage error, and so is `android` with no device.
@@ -220,8 +219,9 @@ pub(crate) enum RunnerAction {
         #[arg(skip)]
         runner_port_from_env: bool,
     },
-    /// Attach a supervisor to a running runner: tail its log and
-    /// auto-`cycle` on interrupt patterns (`** TEST INTERRUPTED **` /
+    /// Attach a supervisor to a running runner: `cycle` it when three probes
+    /// of its port in a row fail and, on iOS, when its log shows an interrupt
+    /// (`** TEST INTERRUPTED **` /
     /// `SchemeActionResultOperation started unexpectedly`). Foreground
     /// process; SIGINT or SIGTERM cleanly exits. Session persistence
     /// preserves client session ids across each cycle.
@@ -234,7 +234,7 @@ pub(crate) enum RunnerAction {
         /// runner is gone from the ledger, replaced or on another port, its
         /// ledger cannot be read, or another iOS device's running runner or
         /// forward is recorded on its port; before a cycle, also when another
-        /// device's ledger cannot be read. iOS only.
+        /// device's ledger cannot be read.
         #[arg(long)]
         device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj` for the cycle

@@ -28,9 +28,12 @@ fn each_is_refused_with_its_own_cell_and_asks_nothing() {
     let app = ["--app", "a.b"];
     let mut walked = 0;
     for (command, device, kind, more) in [
-        ("runner cycle", "emu-a", DeviceKind::Emulator, &[][..]),
-        ("runner supervise", "emu-a", DeviceKind::Emulator, &[]),
-        ("runner uninstall", "sim-a", DeviceKind::Simulator, &[]),
+        (
+            "runner uninstall",
+            "phone-a",
+            DeviceKind::PhysicalIos,
+            &[][..],
+        ),
         ("runner forward", "sim-a", DeviceKind::Simulator, &[]),
         ("capsule up", "emu-a", DeviceKind::Emulator, &app),
         ("capsule down", "phone-a", DeviceKind::PhysicalIos, &[]),
@@ -46,13 +49,13 @@ fn each_is_refused_with_its_own_cell_and_asks_nothing() {
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(said.trim_end(), format!("error: {wanted}"), "{command}");
         assert_eq!(asked(), before, "{command} asked a tool");
-        if !["runner supervise", "runner forward"].contains(&command) {
+        if command != "runner forward" {
             let out = host.run(&[&line[..], &["--json"]].concat());
             assert_eq!(object(&out, command)["cause"], "flow", "{command}");
         }
         walked += 1;
     }
-    assert_eq!(walked, 6);
+    assert_eq!(walked, 4);
 }
 
 /// With a port and no device there is no kind to ask a table about.

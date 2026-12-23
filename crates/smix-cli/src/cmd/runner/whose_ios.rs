@@ -178,10 +178,25 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
         CycleError::Down(DownError::Refused { ref device, .. }) => refused_whose(device.as_deref()),
         CycleError::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         CycleError::Up(up) => return not_up(up),
+        CycleError::AndroidDown(down) => return super::whose::android_not_down(down),
+        // its row names the device, so the caller named one that is known
+        CycleError::AndroidUp(up) => return super::whose_android::not_up(*up, true),
         // what the cycle leaves is said after it; the failure decides
         CycleError::Left { error, .. } => return reworded(&not_cycled(*error), said),
     };
     CliError::said(cause, said)
+}
+
+/// The runner's apps are still on the simulator.
+pub(crate) fn not_uninstalled(e: smix_capsule::runner::UninstallError) -> CliError {
+    use smix_capsule::runner::UninstallError as E;
+    let said = e.to_string();
+    match e {
+        // the ledgers did not read, another run holds the simulator, or a
+        // step of the teardown on this machine failed
+        E::Ledgers(_) | E::NotStopped(_) => CliError::host(said),
+        E::NotRead { error, .. } | E::NotRemoved { error, .. } => CliError::tool_said(&error, said),
+    }
 }
 
 /// A supervisor that stopped.

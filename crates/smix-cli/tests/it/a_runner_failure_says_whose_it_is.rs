@@ -119,9 +119,13 @@ pub(super) fn a_forward_recorded(host: &Host, port: u16) {
     smix_lease::store::add_resource(&leases(host), SIMULATOR, forward).expect("record a forward");
 }
 
-fn uninstall_on_ios() -> Output {
-    let line = ["runner", "uninstall", "--platform", "ios", "--device", "x"];
-    run(&host("uninstall-ios"), &[&line[..], &["--json"]].concat())
+fn uninstall_on_a_phone() -> Output {
+    let host = host("uninstall-ios");
+    register(&host, "phone", PHONE, "physical-ios", &[]);
+    run(
+        &host,
+        &["runner", "uninstall", "--device", "phone", "--json"],
+    )
 }
 
 fn cycle_on_android() -> Output {
@@ -182,16 +186,16 @@ fn up_with_a_kept_prefix_that_does_not_read() -> Output {
 pub(super) const ROWS: [Row; 7] = [
     Row {
         origin: "cmd/runner.rs:runner (uninstall)",
-        fails: "the caller asks an iOS device to uninstall a runner package",
+        fails: "the caller asks to take the runner off a phone, which smix has not checked",
         cause: "flow",
-        says: "x cannot do this: the iOS runner is installed by xcodebuild when it is brought up",
-        drive: uninstall_on_ios,
+        says: "phone cannot do this: removing the runner from a phone goes through devicectl",
+        drive: uninstall_on_a_phone,
     },
     Row {
         origin: "cmd/runner.rs:runner (cycle)",
-        fails: "the caller asks for a cycle on Android, which has none",
+        fails: "the caller names an Android device no runner is recorded for",
         cause: "flow",
-        says: "emulator-5998 cannot do this: cycling restarts the xcodebuild test host",
+        says: "no runner is recorded for emulator-5998, so there is none to cycle",
         drive: cycle_on_android,
     },
     Row {

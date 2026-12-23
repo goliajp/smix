@@ -122,7 +122,7 @@ fn one_runner_s_port(
     }
 }
 
-/// What this machine records for `device`: its iOS runner, else a port
+/// What this machine records for `device`: its runner, else a port
 /// forward a bring-up that failed left.
 pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> {
     let udid = crate::resolve_device(device)?;
@@ -136,6 +136,10 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> 
     .map_err(CliError::host)?;
     if let Some(st) = found {
         return Ok(Some(Recorded::Runner(st.port)));
+    }
+    let android = crate::cmd::host_read_back::runner::recorded_runner(&leases, &udid);
+    if let Some((port, _)) = android.map_err(CliError::host)? {
+        return Ok(Some(Recorded::Runner(port)));
     }
     let forward =
         smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::host)?;

@@ -635,10 +635,10 @@ nothing, so there is nothing to read back`.
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
 | `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health`. On iOS, a simulator the command boots takes this machine's default settings by the rule of `sim boot`: one that reads otherwise fails the command, ones not read back are listed in `misses` with the line on stderr | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none, `{ "device", "unread" }` when the ledger did not read after the failure; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
-| `runner cycle` | as `runner up`, and the runner's `/health` says another start of its service (`startedAtMs`) than before the cycle, or, where it does not say, the ledger names another runner process (pid or start time). A runner restarted inside the same process is told by its start alone. The port is looked at for up to 8 s (the 5 s a restart in place keeps it closed, and the 3 s bound). The same start as before at the last two looks is `differs`: the service was not restarted. A look before the last that read something else (no answer, or another start) is `unread` with `lastReads`; one look after the cycle is `unread`. A runner that does not say its start (older than 27.0.0) in the same process, and a port still silent at the bound while the process recorded before the cycle still runs, are `unread` | `before.pid`, `before.startedAt`, `before.startedAtMs`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt`, `after.startedAtMs` |
+| `runner cycle` | as `runner up`, and the runner's `/health` says another start of its service (`startedAtMs`) than before the cycle, or, where it does not say, the ledger names another runner process (pid or start time). A runner restarted inside the same process is told by its start alone. The port is looked at for up to 8 s (the 5 s a restart in place keeps it closed, and the 3 s bound). The same start as before at the last two looks is `differs`: the service was not restarted. A look before the last that read something else (no answer, or another start) is `unread` with `lastReads`; one look after the cycle is `unread`. A runner that does not say its start (older than 27.0.0) in the same process, and a port still silent at the bound while the process recorded before the cycle still runs, are `unread`. An Android runner always comes back in a new process | `before.pid`, `before.startedAt`, `before.startedAtMs`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt`, `after.startedAtMs` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. With `--device` on iOS, a port the ledgers also record for another device's runner or port forward that is still running is not asked, since an answer there would not be this runner's: the runner is stopped and its row dropped, the command exits 0, `after.answers` is `null`, and `verified: false` with a `why` that names the other device. The same when another device's ledger could not be read. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer, or was not asked (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
-| `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
+| `runner uninstall` | on Android, adb no longer lists the runner's package on the device; on a simulator, simctl no longer has either of the runner's two apps | `after.installed` |
 | `capsule up` | the capsule's record is there, names the runner port asked for, and that port answers `/health` | `after.active`, `after.runnerPort`, `after.answers` (as for `runner down`) |
 | `capsule down` | the capsule's record is gone and its runner's port refuses the connection. False when the record could not be read before the change, since the port it named was never asked, and, for a capsule the store had, when the ledgers record another device on that port, as for `runner down` | the same three; and `oldRecord` beside the result's own fields while the workspace still has `.smix/capsule/<UDID>.state.json`, the file an smix from before the workspace's store kept a capsule in: its path. That file is not a capsule that is up (`after.active` is read from the store's record alone), nothing is stopped on its word, and this version leaves it untouched; delete it by hand. With no record in the store, the runner port the file names is the one asked. A runner still answering there is not stopped, since the only record of it is that file: the command exits 1 with `ok: false`, `after.answers: true`, and a `why` that names the file and the command that stops the runner by its port (`smix runner down --runner-port <N> --include-unrecorded`), as a runner still answering after `runner down` is exit 1. `--runner-port <N>` does not choose what is taken down, the capsule's record does: typed on the command line with a port other than the recorded one (or, with no record in the store, the one the old file names) it is a usage error (exit 2) that names both ports, and nothing is stopped; read from `SMIX_RUNNER_PORT` with another port, the command works on the recorded port, the result carries `environmentRunnerPort` (the environment's port, which was not used) and one `note:` line on stderr says both ports. The recorded port given either way says nothing. With no capsule recorded for the device, in the store or in an old file, a typed `--runner-port <N>` has nothing to be compared against: the command exits 0 as before, nothing on that port is asked or stopped, and one `note:` line on stderr says the port was not used and that `smix runner down --runner-port <N>` stops a runner by its port. An old file that is there and does not read (not a capsule record, or a read error) stops the command before anything is asked or stopped, the store's capsule included: exit 1, `cause: host`, and the message names the file; move or delete it and run the command again. A path that is not UTF-8 is written in `oldRecord` as the text line shows it, each byte that is not UTF-8 as U+FFFD. |
 | `record start` | the device's ledger holds a recording whose recorder is running and writes the file asked for | `after.recording`, `after.output`, `after.pid` |
@@ -801,6 +801,7 @@ shape every command's failure has, with `cause: "flow"` and `code:
 |---|---|---|
 | `runner up`, `runner down`, `runner cycle`, `runner uninstall` | `--platform` | a device of the other platform |
 | `runner cycle` | `--platform android` | no device named |
+| `runner cycle`, `runner supervise` | `--runner-project` | an Android device |
 | `runner install --platform android` | `--path` | the Android runner's sources, which go under the machine directory |
 | `runner up` | `--team`, `--runner-bundle-prefix` | a simulator, an Android device |
 | `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
@@ -2445,7 +2446,7 @@ cycled. …
 ```
 
 A `--runner-port` typed beside `--device` that is not the port of its runner is
-refused, and so is an Android device, as by `runner cycle`; the [capability
+refused, as by `runner cycle`; the [capability
 matrix](capability-matrix.md#the-runners-commands) says what each of the
 runner's commands does on each kind of device. Without `--device`
 the supervisor watches the runner recorded on the port; with two running runners
@@ -2606,11 +2607,26 @@ is not yours, you do:
 smix runner uninstall --device <SERIAL>
 ```
 
+On a simulator the same command stops the runner recorded there and removes
+its two apps, `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`.
+A physical iPhone or iPad is refused.
+
 It asks whether the package is there before removing it. Android answers a
 missing package with `DELETE_FAILED_INTERNAL_ERROR`, which is also what a
 device policy refusing the removal returns — reading idempotence out of that
 string would swallow the refusal. Absent is reported as absent; a refusal
 stays an error.
+
+`smix runner cycle --device <SERIAL>` stops the instrumentation and starts it
+again on the same port, in a new process, with the app left as it is. One that
+could not be stopped is not started again, and a device a live session holds is
+refused, naming the holder. `smix runner supervise --device <SERIAL>` stays in
+the foreground, asks the port every 10 s and does that cycle after three
+failed probes in a row, also while a run of yours holds the device: a runner
+that stopped answering serves nobody. It reads no log, since the
+instrumentation writes none on this machine. On a phone it ends when the
+phone's registration is removed. Neither takes `--runner-project`, which names
+an Xcode project.
 
 Bringing the Android runner up by hand, if you need to:
 

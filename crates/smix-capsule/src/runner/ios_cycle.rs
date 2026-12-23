@@ -94,7 +94,7 @@ pub(crate) enum AskedBy {
 }
 
 /// Whether the runner on `udid` may still be sent anything.
-fn may_cycle(udid: &str, port: u16) -> Result<(), CycleError> {
+pub(crate) fn may_cycle(udid: &str, port: u16) -> Result<(), CycleError> {
     smix_lease::reach::allowed(udid).map_err(|refused| CycleError::Refused {
         refused,
         udid: udid.to_string(),

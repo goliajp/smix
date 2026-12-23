@@ -154,6 +154,39 @@ pub(crate) fn find_recorded(
     )))
 }
 
+/// The Android runner `serial`'s own ledger records.
+pub(crate) fn find_android(
+    leases: &smix_lease::store::LeaseDir,
+    serial: &str,
+) -> Result<Option<RecordedRunner>, LookupError> {
+    let lease = smix_lease::store::read(leases, serial)
+        .map_err(|e| LookupError::Unread(format!("read the ledger for {serial}: {e}")))?;
+    let row = |lease: &Lease| {
+        lease.known_resources().find_map(|row| {
+            if let Resource::AndroidRunner {
+                port, proc, bundle, ..
+            } = row
+            {
+                Some((*port, proc.clone(), bundle.clone()))
+            } else {
+                None
+            }
+        })
+    };
+    Ok(lease.and_then(|lease| {
+        let (port, proc, bundle) = row(&lease)?;
+        let state = RunnerState {
+            pid: proc.pid,
+            udid: lease.device_id.clone(),
+            port,
+            log: None,
+            bundle,
+            supervisor_pid: None,
+        };
+        Some(RecordedRunner { state, lease, proc })
+    }))
+}
+
 /// The runner a lease records, with its supervisor if it has one, and
 /// the process the row says it is.
 fn runner_of(lease: &Lease) -> Option<(RunnerState, ProcIdentity)> {

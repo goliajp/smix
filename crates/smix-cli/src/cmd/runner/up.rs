@@ -14,6 +14,13 @@ use smix_error::Cause;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// How long an Android runner is given to answer.
+pub(super) fn android_timeout_secs() -> Result<u64, CliError> {
+    smix_capsule::runner::up_timeout_secs(smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS)
+        // a variable the caller set to what is no number of seconds
+        .map_err(|not_a_number| CliError::said(Cause::Flow, not_a_number))
+}
+
 /// Refuse `runner up` flags that only the iOS path implements.
 ///
 /// The Android branch reads `--runner-port` and nothing else. It used to
@@ -154,11 +161,7 @@ pub(crate) async fn up(
         // this installs an APK.
         let serial = resolve_android_serial(&device)?;
         let opts = smix_capsule::runner_android::UpOptions {
-            timeout_secs: smix_capsule::runner::up_timeout_secs(
-                smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS,
-            )
-            // a variable the caller set to what is no number of seconds
-            .map_err(|not_a_number| CliError::said(Cause::Flow, not_a_number))?,
+            timeout_secs: android_timeout_secs()?,
             force,
             take_over,
             app: bundle,

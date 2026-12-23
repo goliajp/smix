@@ -30,8 +30,8 @@ crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread(
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the stamp in {at} could not be read: {e}")),	-	the stamp in {at} could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(other.as_str().into())	Some(other) => Verified::differs(	one-look	{at} holds the stamp {other:?}, which is not this smix's
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	None => Verified::differs(	one-look	{at} holds no stamp after the install
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	whether the runner's package is still on {serial} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	one-look	the runner's package is still listed on {serial}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	whether the runner is still installed on {id} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	one-look	the runner is still installed on {id}
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the capsule's record could not be read before the change, so its runner's port was never asked: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the capsule's record could not be read: {e}")),	-	the capsule's record could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(true, None, _) => Verified::differs(	one-look	no capsule is recorded for the device

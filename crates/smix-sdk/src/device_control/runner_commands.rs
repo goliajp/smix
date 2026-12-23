@@ -10,15 +10,10 @@ pub const RUNNER_PLATFORMS: &[(&str, [Availability; 4])] = {
     use Availability::{RefusedByName as No, Works as Yes};
     use RefusalRule as Rule;
 
-    const NOT_RESTARTED_IN_PLACE: Availability = No {
-        rule: Rule::NotWiredYet,
-        why: "cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place",
-        instead: "`smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android`",
-    };
-    const NOT_TAKEN_OFF: Availability = No {
-        rule: Rule::NotWiredYet,
-        why: "the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off",
-        instead: "`smix runner down --device <device>` stops it, and `smix sim uninstall --device <device> --app <ID>` removes it, once for each of its two apps: `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix it was built with",
+    const NOT_TAKEN_OFF_A_PHONE: Availability = No {
+        rule: Rule::UnverifiedOnDevice,
+        why: "removing the runner from a phone goes through devicectl, and smix has not checked that on one",
+        instead: "delete the runner app on the phone by hand",
     };
     const FORWARDED_BY_ADB: Availability = No {
         rule: Rule::AnotherCommandDoesIt,
@@ -36,15 +31,9 @@ pub const RUNNER_PLATFORMS: &[(&str, [Availability; 4])] = {
     &[
         ("runner_up", [Yes, Yes, Yes, Yes]),
         ("runner_down", [Yes, Yes, Yes, Yes]),
-        (
-            "runner_cycle",
-            [Yes, NOT_RESTARTED_IN_PLACE, Yes, NOT_RESTARTED_IN_PLACE],
-        ),
-        (
-            "runner_supervise",
-            [Yes, NOT_RESTARTED_IN_PLACE, Yes, NOT_RESTARTED_IN_PLACE],
-        ),
-        ("runner_uninstall", [NOT_TAKEN_OFF, Yes, NOT_TAKEN_OFF, Yes]),
+        ("runner_cycle", [Yes, Yes, Yes, Yes]),
+        ("runner_supervise", [Yes, Yes, Yes, Yes]),
+        ("runner_uninstall", [Yes, Yes, NOT_TAKEN_OFF_A_PHONE, Yes]),
         (
             "runner_forward",
             [

@@ -302,7 +302,7 @@ fn looked_at(m: &Machine, started: Option<&ProcIdentity>) -> Result<(), Supervis
         device: Some(SIMULATOR),
         port: m.port,
         launcher: ended(),
-        log: root.join("old.log"),
+        watches: Watches::Xcodebuild(root.join("old.log")),
     };
     watched.go_on_with_the_new(SIMULATOR, &m.holder, started)
 }

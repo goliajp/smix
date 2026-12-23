@@ -145,6 +145,12 @@ pub enum CycleError {
     /// The runner was torn down and not brought back.
     #[error(transparent)]
     Up(UpError),
+    /// The Android runner was not stopped, so none was started.
+    #[error(transparent)]
+    AndroidDown(crate::runner_android::AndroidDownError),
+    /// The Android runner was stopped and did not come back.
+    #[error(transparent)]
+    AndroidUp(Box<crate::runner_android::AndroidUpError>),
     /// A failure after the teardown, and what it leaves on the device;
     /// judged as `error` is.
     #[error("{error}{left}")]

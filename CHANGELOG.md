@@ -2180,6 +2180,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner cycle` works on Android**, on an emulator and on a registered
+  phone. The instrumentation is stopped and started again on the same port and
+  the app is left as it is; when it could not be stopped nothing is started.
+- **`smix runner supervise` works on Android.** After three probes of the
+  runner's port in a row that fail it restarts the runner, and it ends when the
+  registration of the phone it watches is removed.
+- **`smix runner uninstall` works on a simulator.** It stops the runner recorded
+  there, removes its two apps and reads back that they are gone. On a physical
+  iPhone or iPad it is refused.
 - **`smix runner up --device emulator-5554` brings the Android runner up**
   without `--platform android`, registered or not. An unregistered serial was
   taken for a simulator.

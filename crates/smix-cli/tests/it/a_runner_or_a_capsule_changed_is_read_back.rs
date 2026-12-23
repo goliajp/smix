@@ -109,7 +109,7 @@ fn an_uninstalled_runner_is_read_back_from_the_package_list() {
     let still = format!("echo 'package:{RUNNER_PACKAGE}'; exit 0");
     let cases = [
         ("exit 0", Ok(()), Some(false)),
-        (still.as_str(), Err("is still listed"), Some(true)),
+        (still.as_str(), Err("still installed"), Some(true)),
         (OFFLINE, Err("device offline"), None),
     ];
     let mut read = 0;
@@ -151,6 +151,93 @@ fn an_uninstalled_runner_is_read_back_from_the_package_list() {
         read += 1;
     }
     assert_eq!(read, 3);
+}
+
+/// A simulator's runner is two apps. Each is asked for before it is removed,
+/// one that is not there is not removed, and both are asked for again.
+#[test]
+fn a_simulator_s_runner_is_removed_app_by_app_and_read_back() {
+    const APPS: [&str; 2] = [
+        "dev.smix.SmixRunner",
+        "dev.smix.SmixRunnerUITests.xctrunner",
+    ];
+    let gone = "echo 'No such file or directory' >&2; exit 2";
+    let cases = [
+        // both there, both go
+        (APPS.len(), gone, 0, Ok(()), Some(false)),
+        // the second was never installed
+        (1, gone, 0, Ok(()), Some(false)),
+        // simctl took the removal and the apps are still there
+        (
+            2,
+            "echo /made/up.app; exit 0",
+            0,
+            Err("still installed"),
+            Some(true),
+        ),
+        // simctl refuses the removal
+        (2, gone, 3, Err(""), None),
+    ];
+    let mut read = 0;
+    for (there, afterwards, removal, want, installed) in cases {
+        let host = Host::new("runner-uninstall-simulator");
+        std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
+        let mut arms = String::new();
+        for (n, app) in APPS.iter().enumerate() {
+            let removed = host.at(&format!("removed-{n}"));
+            let before = if n < there {
+                "echo /made/up.app; exit 0"
+            } else {
+                gone
+            };
+            arms.push_str(&format!(
+                "simctl\\ get_app_container\\ *\\ {app}\\ app) \
+                 if [ -e '{removed}' ]; then {afterwards}; fi; {before};;\n\
+                 simctl\\ uninstall\\ *\\ {app}) \
+                 [ {removal} = 0 ] || exit {removal}; touch '{removed}'; exit 0;;\n"
+            ));
+        }
+        // simctl's own removal is followed by one of the app's settings
+        host.xcrun(&format!(
+            "{arms}simctl\\ spawn\\ *\\ defaults\\ delete*) exit 0;;\n{}",
+            simulator(&host)
+        ));
+        let line = ["runner", "uninstall", "--device", SIMULATOR, "--json"];
+        let out = host.run(&line);
+        let asked = host.asked_xcrun();
+        let place = |verb: &str, app: &str| {
+            let end = if verb == "uninstall" {
+                app.to_string()
+            } else {
+                format!("{app} app")
+            };
+            asked
+                .iter()
+                .position(|l| l.starts_with(&format!("simctl {verb} ")) && l.ends_with(&end))
+        };
+        for (n, app) in APPS
+            .iter()
+            .enumerate()
+            .take(if removal == 0 { 2 } else { 1 })
+        {
+            let looked = place("get_app_container", app)
+                .unwrap_or_else(|| panic!("{app} was not asked for: {asked:?}\n{}", text(&out)));
+            match place("uninstall", app) {
+                Some(at) => assert!(n < there && looked < at, "{asked:?}"),
+                None => assert!(n >= there, "{app} was left: {asked:?}"),
+            }
+        }
+        if removal != 0 {
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert!(place("uninstall", APPS[1]).is_none(), "{asked:?}");
+        } else {
+            let said = super::a_device_change_is_read_back::result(&out, "runner uninstall");
+            read_back(&said, want);
+            assert_eq!(said["after"], json!({ "installed": installed }), "{said}");
+        }
+        read += 1;
+    }
+    assert_eq!(read, 4);
 }
 
 /// A capsule recorded for the simulator, its runner on `port`, written

@@ -163,6 +163,7 @@ mod an_act_refused_prints_the_failure_shape;
 mod an_adb_list_that_failed_is_not_an_empty_one;
 mod an_adb_list_that_ran_out_is_not_an_empty_one;
 mod an_android_command_needs_nothing_from_simctl;
+mod an_android_runner_is_cycled_and_supervised;
 mod an_app_whose_namespace_differs_starts;
 mod an_authoring_failure_says_whose_it_is;
 mod an_authoring_failure_says_whose_it_is_propose;

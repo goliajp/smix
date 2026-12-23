@@ -1044,7 +1044,7 @@ smix guard lifecycle [OPTIONS]
 
 Restart the runner on the same device, port and bundle. A runner that answers restarts in place and keeps its process and supervisor; otherwise it is stopped and started again through xcodebuild, with a new supervisor when it had one, from the derived data of the device, in ~3 s. Errors if the device ledger records no runner on the port — use `runner up` for a cold start.
 
-iOS only, and it says so when handed anything else. It took no device at all until 6.6, which is how it came to read one platform's records about the other's runner.
+On Android the instrumentation is stopped and started again in a new process, and the app is left as it is; one that was not stopped is not started again.
 
 ```text
 smix runner cycle [OPTIONS]
@@ -1109,7 +1109,7 @@ smix runner install [OPTIONS]
 
 ### `smix runner supervise`
 
-Attach a supervisor to a running runner: tail its log and auto-`cycle` on interrupt patterns (`** TEST INTERRUPTED **` / `SchemeActionResultOperation started unexpectedly`). Foreground process; SIGINT or SIGTERM cleanly exits. Session persistence preserves client session ids across each cycle.
+Attach a supervisor to a running runner: `cycle` it when three probes of its port in a row fail and, on iOS, when its log shows an interrupt (`** TEST INTERRUPTED **` / `SchemeActionResultOperation started unexpectedly`). Foreground process; SIGINT or SIGTERM cleanly exits. Session persistence preserves client session ids across each cycle.
 
 No --json: it stays in the foreground until stopped, so it has no result to print.
 
@@ -1119,15 +1119,15 @@ smix runner supervise [OPTIONS]
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--device <DEVICE>` | — | — | The device whose runner to watch, as its own ledger records it. The supervisor looks before each probe (every 10 s) and each cycle, and ends without asking the port anything once that runner is gone from the ledger, replaced or on another port, its ledger cannot be read, or another iOS device's running runner or forward is recorded on its port; before a cycle, also when another device's ledger cannot be read. iOS only |
+| `--device <DEVICE>` | — | — | The device whose runner to watch, as its own ledger records it. The supervisor looks before each probe (every 10 s) and each cycle, and ends without asking the port anything once that runner is gone from the ledger, replaced or on another port, its ledger cannot be read, or another iOS device's running runner or forward is recorded on its port; before a cycle, also when another device's ledger cannot be read |
 | `--runner-project <RUNNER_PROJECT>` | — | `SMIX_RUNNER_PROJECT` | Explicit path to `SmixRunner.xcodeproj` for the cycle operation. Same cascade as `runner up` |
 | `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner to watch, by its port, when no `--device` names it. Beside `--device` it has to be the port that device's runner is recorded on |
 
 ### `smix runner uninstall`
 
-Remove the Android instrumentation package `runner up` installed.
+Take the runner `runner up` installed off the device.
 
-Android only. xcodebuild installs the iOS runner when it is brought up, and it stays on the device: `smix sim uninstall --app <ID>` removes it, once for `dev.smix.SmixRunner` and once for `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix it was built with.
+On Android it is one package. On a simulator it is two apps, `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, and a runner recorded there is stopped first. What is not there is said and is no failure. On a physical iPhone or iPad this is refused.
 
 ```text
 smix runner uninstall [OPTIONS] --device <DEVICE>
@@ -1136,7 +1136,7 @@ smix runner uninstall [OPTIONS] --device <DEVICE>
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `--platform <PLATFORM>` | — | — | Which platform, for a device nothing says it of; one that is not the device's is a usage error<br>One of `ios`, `android` |
-| `--device <DEVICE>` (required) | — | — | Device serial. Required — an unpinned uninstall would reach whatever is attached |
+| `--device <DEVICE>` (required) | — | — | The device. Required — an unpinned uninstall would reach whatever is attached |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 ### `smix runner up`

@@ -325,12 +325,10 @@ android_leg() {
   n="$(described_as "$WORK/and-u-describe.out" scroll_result "tapped 0" 2>&1)" || fail "android: describe --platform android: $n"
   log "android: find, tree and describe answered for $SERIAL with no registration"
 
-  step "android: runner cycle --device is refused by name, runner down --device, sim shutdown --device"
-  if ran and-cycle 60 runner cycle --device "$SERIAL" --platform android; then
-    fail "android: runner cycle exited 0, and the Android runner has nothing to cycle: $(cat "$WORK/and-cycle.out")"
-  fi
-  grep -qF "cannot do this: cycling restarts the xcodebuild test host" "$WORK/and-cycle.err" || fail "android: runner cycle did not say why it does nothing here: $(cat "$WORK/and-cycle.err")"
-  health_answers "$AND_PORT" || fail "android: the refused runner cycle left nothing answering /health on $AND_PORT"
+  step "android: runner cycle --device, runner down --device, sim shutdown --device"
+  must and-cycle 300 runner cycle --device "$SERIAL"
+  grep -qF "device=$SERIAL port=$AND_PORT" "$WORK/and-cycle.out" || fail "android: runner cycle --device $SERIAL did not cycle the runner on $AND_PORT: $(cat "$WORK/and-cycle.out")"
+  health_answers "$AND_PORT" || fail "android: runner cycle exited 0 and nothing answers /health on $AND_PORT"
   must and-down 120 runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT"
   AND_UP=0
   until_ok 15 health_silent "$AND_PORT" || fail "android: runner down exited 0 and /health still answers on $AND_PORT"

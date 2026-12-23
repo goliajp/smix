@@ -153,18 +153,16 @@ act on the iOS runner recorded there.
 |---|---|---|---|---|---|---|
 | `runner_up` | `smix runner up` | `smix_use` | works | works | works | works |
 | `runner_down` | `smix runner down` | `smix_release` | works | works | works | works |
-| `runner_cycle` | `smix runner cycle` | — | works | refused: `not-wired-yet` | works | refused: `not-wired-yet` |
-| `runner_supervise` | `smix runner supervise` | — | works | refused: `not-wired-yet` | works | refused: `not-wired-yet` |
-| `runner_uninstall` | `smix runner uninstall` | — | refused: `not-wired-yet` | works | refused: `not-wired-yet` | works |
+| `runner_cycle` | `smix runner cycle` | — | works | works | works | works |
+| `runner_supervise` | `smix runner supervise` | — | works | works | works | works |
+| `runner_uninstall` | `smix runner uninstall` | — | works | works | refused: `unverified-on-device` | works |
 | `runner_forward` | `smix runner forward` | — | refused: `host-shared-network` | refused: `another-command-does-it` | works | refused: `another-command-does-it` |
 | `capsule_up` | `smix capsule up` | — | works | refused: `another-command-does-it` | refused: `owner-device-power` | refused: `owner-device-power` |
 | `capsule_down` | `smix capsule down` | — | works | refused: `another-command-does-it` | refused: `another-command-does-it` | refused: `another-command-does-it` |
 
 | Refused | On | Why | Instead |
 |---|---|---|---|
-| `runner_cycle` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
-| `runner_supervise` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
-| `runner_uninstall` | simulator, physical-ios | the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off | `smix runner down --device <device>` stops it, and `smix sim uninstall --device <device> --app <ID>` removes it, once for each of its two apps: `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix it was built with |
+| `runner_uninstall` | physical-ios | removing the runner from a phone goes through devicectl, and smix has not checked that on one | delete the runner app on the phone by hand |
 | `runner_forward` | simulator | a simulator shares this machine's loopback, so its runner's port is already on 127.0.0.1 | reach the runner on the port `smix runner up` printed |
 | `runner_forward` | emulator, physical-android | `smix runner up` forwards the port over adb itself | bring the runner up; the forward stays for as long as it does |
 | `capsule_up` | emulator | a capsule is a boot without a window plus a runner, and an emulator gets the two from two commands | `smix sim boot --device <device>`, then `smix runner up --device <device> --platform android` |

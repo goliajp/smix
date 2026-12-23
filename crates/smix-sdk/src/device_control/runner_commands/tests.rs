@@ -23,9 +23,7 @@ fn each_runner_command_works_or_says_why_and_where_to_go() {
     assert_eq!(
         refused,
         BTreeMap::from([
-            ("runner_cycle", 2),
-            ("runner_supervise", 2),
-            ("runner_uninstall", 2),
+            ("runner_uninstall", 1),
             ("runner_forward", 3),
             ("capsule_up", 3),
             ("capsule_down", 3),
@@ -35,7 +33,7 @@ fn each_runner_command_works_or_says_why_and_where_to_go() {
     assert_eq!(
         rules,
         BTreeSet::from([
-            RefusalRule::NotWiredYet,
+            RefusalRule::UnverifiedOnDevice,
             RefusalRule::HostSharedNetwork,
             RefusalRule::AnotherCommandDoesIt,
             RefusalRule::OwnerDevicePower,

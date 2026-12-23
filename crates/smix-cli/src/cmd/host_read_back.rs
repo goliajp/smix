@@ -79,13 +79,14 @@ pub(crate) fn runner_installed(dir: &Path, platform: smix_runner_sources::Runner
         .print();
 }
 
-/// `runner uninstall` removed the runner's package from `serial`.
-pub(crate) fn runner_uninstalled(serial: &str) {
-    let (after, verified) = match smix_capsule::runner_android::runner_installed(serial) {
+/// `runner uninstall` took the runner off `id`; `installed` is what the
+/// device says of it since.
+pub(crate) fn runner_uninstalled(id: &str, installed: Result<bool, String>) {
+    let (after, verified) = match installed {
         Err(e) => (
             None,
             Verified::unread(format!(
-                "whether the runner's package is still on {serial} could not be read: {e}"
+                "whether the runner is still installed on {id} could not be read: {e}"
             )),
         ),
         Ok(true) => (
@@ -93,7 +94,7 @@ pub(crate) fn runner_uninstalled(serial: &str) {
             Verified::differs(
                 Cause::Device,
                 ReadValue::of(true.into()),
-                format!("the runner's package is still listed on {serial}"),
+                format!("the runner is still installed on {id}"),
             ),
         ),
         Ok(listed @ false) => (
@@ -102,7 +103,7 @@ pub(crate) fn runner_uninstalled(serial: &str) {
         ),
     };
     changes::RUNNER_UNINSTALL
-        .done(device(serial), verified)
+        .done(device(id), verified)
         .after_read(after.as_ref())
         .print();
 }
