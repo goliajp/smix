@@ -103,6 +103,17 @@ def main() -> int:
         "must agree",
     )
 
+    # Two branches merged by `-X ours` left this once, and git said 0.
+    again = REAL[REAL.index("\n  deny:\n"):]
+    again = again[:again.index("\n  ", again.index("runs-on:"))]
+    ok &= case("a job defined twice", REAL.rstrip("\n") + again + "\n", "`deny` is there twice")
+    ok &= case("a job with two conditions",
+               REAL.replace("    if: inputs.hosted_macs\n", "    if: inputs.hosted_macs\n    if: always()\n", 1),
+               "`if` is there twice")
+    ok &= case("a step with two commands",
+               REAL.replace("      - name: hygiene scan\n        run: |\n", "      - name: hygiene scan\n        run: true\n        run: |\n", 1),
+               "`run` is there twice")
+
     # And the mutation that has to land: removing one job's ceiling must
     # name THAT job, not another.
     p = subprocess.run(
