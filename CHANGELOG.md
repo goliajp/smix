@@ -2112,7 +2112,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   output is `--debug-output`), `--bundle-id` is no longer shown as read from
   `SMIX_BUNDLE_ID`, and `--check` is listed as the flag with `--dry-run` as
   its alias.
-- **The MCP guide lists all 21 tools**, `smix_devices`, `smix_use` and
+- **The MCP guide lists every tool**, `smix_devices`, `smix_use` and
   `smix_release` included, and says which devices the MCP server drives.
 - **`llms.txt` states the device rules as they are**: a physical device is
   driven once registered, destructive actions on it need a one-time opt-in,

@@ -41,7 +41,7 @@ impl SmixMcpService {
                 .await
                 .map_err(|e| failure(VERB, &e))?,
         }
-        let read = ReadBack::of_cleared(&cleared).looked(Some(cleared.took));
+        let read = ReadBack::of_cleared(&cleared);
         // "cleared" is said only of data that was read and found gone
         let did = if read.is_verified() {
             format!("cleared the data of {bundle}, then started it again")

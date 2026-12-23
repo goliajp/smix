@@ -2040,9 +2040,12 @@ look if it is already absent. Use `timeoutMs: 0` for the old single
 look. A fallback-chain tap shares one 5 s default wait, and the result
 or error carries `chainHit`.
 
-Three tools are new: `smix_hide_keyboard`, `smix_double_tap` and
-`smix_open_url`. A client that ran `smix hide-keyboard` or `smix sim openurl`
-beside the server can call them instead. [The MCP
+Four tools are new: `smix_hide_keyboard`, `smix_double_tap`,
+`smix_open_url` and `smix_clear_app_data`. A client that ran `smix
+hide-keyboard`, `smix sim openurl` or `smix sim clear-data` beside the server
+can call them instead. `smix_clear_app_data` starts the app again after it,
+and on a phone it is refused until the phone's owner has allowed it with `smix
+sim allow-destructive`. [The MCP
 guide](ai-guide/11-mcp.md#what-is-deliberately-absent) lists what is still a
 command.
 

@@ -76,14 +76,15 @@ one look. `smix_find` always looks once and refuses `timeoutMs`.
 |---|---|
 | `smix_launch_app` | Launch, or foreground if already running. |
 | `smix_stop_app` | Terminate. |
+| `smix_clear_app_data` | Empty an app's data and start it again. On a phone only once its owner allowed it. |
 
 The tools under **Act** and **Lifecycle**, and `smix_use` and
 `smix_release`, end their text with `verified: true` or `verified: false —
 <why>` and carry `ok`, `verified` and `why` in the structured result:
 whether the change was read back afterwards. `smix_swipe`, `smix_drag`,
 `smix_press_key`, `smix_long_press`, `smix_double_tap` and `smix_open_url` are
-always `verified: false`, and so
-is a `smix_release` with nothing bound. `smix_release` is verified only by
+always `verified: false`, and so are
+`smix_clear_app_data` on Android and a `smix_release` with nothing bound. `smix_release` is verified only by
 the runner's port refusing a connection; a read that timed out says
 nothing either way.
 
