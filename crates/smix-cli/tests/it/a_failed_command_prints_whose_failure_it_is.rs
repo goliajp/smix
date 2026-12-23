@@ -145,7 +145,7 @@ fn a_failure_its_type_names() {
         code: "DRIVER_ERROR",
         verb: "sim terminate".into(),
     });
-    assert_eq!(cases.len(), 26);
+    assert_eq!(cases.len(), 27);
     drive(&host, "typed", &cases);
 }
 

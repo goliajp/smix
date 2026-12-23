@@ -60,6 +60,19 @@ impl StandIn {
             .expect("the table answers")
             .identity_matches
     }
+
+    /// It is gone within 5 s: the interrupt that ends it is not waited for by
+    /// who sent it.
+    pub(super) fn ends(&self) -> bool {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while self.runs() {
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        true
+    }
 }
 
 impl Drop for StandIn {
@@ -347,9 +360,9 @@ fn a_capsule_down_stops_its_own_runner_and_leaves_another_on_the_port() {
     let host = super::a_device_change_is_read_back::Host::new("two-rows-capsule");
     host.xcrun(&super::a_simulator_change_is_read_back::simulator(&host));
     let (_, port) = a_workspace("two-rows-capsule-port");
-    super::a_runner_or_a_capsule_changed_is_read_back::a_capsule(&host, port.port());
     let m = &host.machine;
     let a = StandIn::called("xcodebuild-a", m);
+    super::a_runner_or_a_capsule_changed_is_read_back::a_capsule_of(&host, port.port(), &a.proc);
     let b = StandIn::called("xcodebuild-b", m);
     runner_on(m, SIMULATOR, port.port(), &a.proc);
     runner_on(m, B, port.port(), &b.proc);

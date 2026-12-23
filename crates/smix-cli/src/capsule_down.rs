@@ -147,11 +147,17 @@ pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
         eprintln!("capsule down: {udid} not active");
         return Ok(());
     };
+    may_take_down(&state)?;
     let (runner, stopped) = match stop_runner(&state.udid, state.runner_port) {
         Ok(stopped) => (Ok(()), stopped),
         Err(e) => (Err(e), StoppedByMe::default()),
     };
-    let verdict = device_teardown(&state.udid);
+    let verdict = if state.booted {
+        device_teardown(&state.udid)
+    } else {
+        // on before the capsule was brought up, whoever turned it on
+        Teardown::NotOurs
+    };
     let Plan {
         stop_capture,
         shutdown,
@@ -179,7 +185,7 @@ pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
         let result = shutdown_after_capture(
             || device_teardown(&state.udid),
             || unrecorded_holder_gate(&state.udid, &stopped),
-            || async { smix_simctl::SimctlClient::new().shutdown(&state.udid).await },
+            || shut_down(&state.udid),
         )
         .await;
         match result {
@@ -196,10 +202,45 @@ pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
     // the record goes only when every step before it finished
     match unfinished(errors) {
         None => {
-            records.clear(udid)?;
+            records.clear(&state)?;
             Ok(())
         }
         Some(failed) => Err(failed),
+    }
+}
+
+/// Whether what runs on the simulator is this capsule's. After somebody else
+/// took it down and brought another runner up, the record is of a capsule
+/// that is over, and the runner is theirs.
+fn may_take_down(state: &crate::capsule::CapsuleState) -> Result<(), CapsuleDownError> {
+    use smix_capsule::capsule_runner::{is_the_capsule_s, live_runner};
+    let udid = &state.udid;
+    let live = smix_capsule::runner::machine_leases()
+        .and_then(|leases| live_runner(&leases, udid))
+        .map_err(|why| CapsuleDownError::Refused(format!("{why}; nothing was stopped")))?;
+    match live {
+        Some(live) if !is_the_capsule_s(state.runner.as_ref(), &live) => {
+            Err(CapsuleDownError::Refused(format!(
+                "another runner than this capsule's is running on {udid}: {live}. Nothing was \
+                 stopped. It is for whoever owns it to take it down: with the smix that brought \
+                 it up, by `smix capsule down --device {udid}` for a capsule and `smix runner \
+                 down --device {udid}` for a runner. Then run `smix capsule down` again to end \
+                 what is left of this one.",
+            )))
+        }
+        Some(_) | None => Ok(()),
+    }
+}
+
+/// Turn the simulator off. One that is off already is as asked for.
+async fn shut_down(udid: &str) -> Result<(), smix_simctl::DeviceControlError> {
+    match smix_simctl::SimctlClient::new().shutdown(udid).await {
+        Err(smix_simctl::DeviceControlError::NonZeroExit { stderr, .. })
+            if stderr.contains("current state: Shutdown") =>
+        {
+            Ok(())
+        }
+        answered => answered,
     }
 }
 

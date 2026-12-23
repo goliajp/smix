@@ -1,5 +1,7 @@
 use super::*;
+use smix_capsule::capsule_runner;
 use smix_capsule::left::Left;
+use smix_capsule::simulator_boot::BootClaim;
 
 /// End-to-end `capsule up`: guard + boot + capture start + stream URL +
 /// runner up (record mode) + the machine's record of it. Each step fails
@@ -12,12 +14,32 @@ use smix_capsule::left::Left;
 /// directly rather than spinning up a new runtime in the cement layer.
 pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let records = Records::machine().map_err(CapsuleUpError::Record)?;
-    if let Some(older) = store_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)? {
+    // that smix reads its store, and with nothing there the file from before it
+    let older = match store_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)? {
+        None => old_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)?,
+        in_the_store => in_the_store,
+    };
+    if let Some(older) = older {
         return Err(CapsuleUpError::RecordedByAnOlderSmix {
             udid: opts.udid.to_string(),
             older,
         });
     }
+    let leases = smix_capsule::runner::machine_leases().map_err(CapsuleUpError::RunnerUnread)?;
+    let live = capsule_runner::live_runner(&leases, opts.udid);
+    // the capsule that is up on this runner already goes on being this one
+    let mut goes_on = None;
+    if let Some(live) = live.map_err(CapsuleUpError::RunnerUnread)? {
+        let recorded = records.read(opts.udid).map_err(CapsuleUpError::Record)?;
+        goes_on = recorded.filter(|c| capsule_runner::is_the_capsule_s(c.runner.as_ref(), &live));
+        if goes_on.is_none() {
+            return Err(CapsuleUpError::RunnerNotACapsuleS {
+                udid: opts.udid.to_string(),
+                runner: live.to_string(),
+            });
+        }
+    }
+    let mut booted = goes_on.is_some_and(|c| c.booted);
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -56,7 +78,8 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         opts.udid,
         opts.runner_port,
         request,
-        |_| {
+        |claim| {
+            booted |= claim != BootClaim::LeaveUnclaimed;
             std::future::ready(match start_capture(&opts, mode) {
                 Ok(token) => {
                     capture_started = !opts.no_capture;
@@ -99,11 +122,17 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     }
 
     // 6. Record the capsule.
+    let named = capsule_runner::live_runner(&leases, opts.udid).unwrap_or_else(|why| {
+        eprintln!("warning: the capsule's record names no runner: {why}");
+        None
+    });
     let state = CapsuleState {
         mode,
         udid: opts.udid.to_string(),
         started_at: chrono::Utc::now().to_rfc3339(),
         runner_port: opts.runner_port,
+        runner: named.map(|live| live.proc),
+        booted,
         capture_endpoint: opts.capture_endpoint.to_string(),
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
@@ -184,6 +213,24 @@ pub(crate) enum CapsuleUpError {
         udid: String,
         /// What it recorded, and where.
         older: OldRecord,
+    },
+    /// Which runner runs on the simulator was not read.
+    #[error("{0}; nothing was started")]
+    RunnerUnread(String),
+    /// A runner runs on the simulator that no capsule of this smix has: its
+    /// `capsule down` would take away what somebody else brought up.
+    #[error(
+        "a runner is running on {udid} that no capsule of this smix has: {runner}. A capsule \
+         would end it on its way down, so nothing was started. It is for whoever owns it to \
+         take it down: with the smix that brought it up, by `smix capsule down --device {udid}` \
+         for a capsule and `smix runner down --device {udid}` for a runner. Then bring the \
+         capsule up again."
+    )]
+    RunnerNotACapsuleS {
+        /// The simulator.
+        udid: String,
+        /// Which it is and whose, as far as the ledger knows.
+        runner: String,
     },
     /// The runner was not brought up, and the capture it started was
     /// rolled back or could not be.

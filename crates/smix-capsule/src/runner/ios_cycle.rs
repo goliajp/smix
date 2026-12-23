@@ -203,7 +203,18 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
-            .map(Cycled::Restarted)
+            .map(|started| {
+                if let Some(now) = &started
+                    && let Err(why) =
+                        crate::capsule_runner::restarted(leases, &udid, &runner.proc, now)
+                {
+                    eprintln!(
+                        "warning: the capsule recorded on {udid} does not name its restarted \
+                         runner, so `smix capsule down` will refuse it: {why}"
+                    );
+                }
+                Cycled::Restarted(started)
+            })
             .map_err(|up| CycleError::Left {
                 error: Box::new(CycleError::Up(up)),
                 left: crate::left::Left::PreviousRunnerStopped {

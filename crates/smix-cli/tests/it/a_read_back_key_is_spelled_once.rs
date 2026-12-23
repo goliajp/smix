@@ -34,7 +34,7 @@ const OTHER_READS: [(&str, usize, &str); 3] = [
     ),
     (
         "smix-cli/src/capsule/state.rs",
-        1,
+        3,
         "the name of the operation that failed",
     ),
     (

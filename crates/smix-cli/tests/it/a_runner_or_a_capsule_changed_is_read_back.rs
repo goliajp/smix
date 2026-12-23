@@ -246,20 +246,23 @@ fn a_held_simulator_runner_is_not_uninstalled() {
     let host = Host::new("runner-uninstall-held");
     std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
     host.xcrun(&simulator(&host));
-    let me = smix_lease::store::identify_self();
+    // a process of its own: this test is the command's parent, and what a
+    // caller holds itself it may end
+    let owner = super::runner_down_two_live_rows::StandIn::called("xcodebuild-held", &host.machine);
     let row = smix_lease::Resource::Runner {
         port: 22_996,
-        proc: me.clone(),
+        proc: owner.proc.clone(),
         bundle: None,
         log: None,
     };
     let leases = smix_lease::store::LeaseDir::at(host.machine.join("leases"));
     smix_lease::store::add_resource(&leases, SIMULATOR, row).expect("record it");
-    smix_lease::store::set_holder(&leases, SIMULATOR, me.clone()).expect("its holder");
+    smix_lease::store::set_holder(&leases, SIMULATOR, owner.proc.clone()).expect("its holder");
     let out = host.run(&["runner", "uninstall", "--device", SIMULATOR]);
     let said = super::a_scope_is_taken_in_turn::text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
-    assert!(said.contains(&format!("pid {}", me.pid)), "{said}");
+    assert!(said.contains(&format!("pid {}", owner.proc.pid)), "{said}");
+    assert!(owner.runs(), "{said}");
     let asked = host.asked_xcrun();
     assert!(!asked.iter().any(|l| l.contains("uninstall")), "{asked:?}");
 }
@@ -286,6 +289,14 @@ pub(super) fn a_capsule(host: &Host, port: u16) {
     let file = capsule_file(host);
     std::fs::create_dir_all(file.parent().expect("a parent")).expect("the records' directory");
     std::fs::write(&file, a_capsule_s_record(port).to_string()).expect("write the record");
+}
+
+/// [`a_capsule`] that names its runner's process.
+pub(super) fn a_capsule_of(host: &Host, port: u16, runner: &smix_lease::ProcIdentity) {
+    a_capsule(host, port);
+    let mut record = a_capsule_s_record(port);
+    record["runner"] = json!(runner);
+    std::fs::write(capsule_file(host), record.to_string()).expect("write the record");
 }
 
 /// A capsule taken down is looked for again in this machine's records,

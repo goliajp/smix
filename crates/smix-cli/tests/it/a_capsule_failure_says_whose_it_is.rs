@@ -66,7 +66,7 @@ pub(super) fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
     format!(
         "{{\"mode\":\"hard\",\"udid\":\"{SIMULATOR}\",\"started_at\":\"2026-12-11T00:00:00Z\",\
          \"runner_port\":{port},\"capture_endpoint\":\"{endpoint}\",\
-         \"window_was_on_screen\":false,\"no_capture\":false}}"
+         \"window_was_on_screen\":false,\"no_capture\":false,\"booted\":true}}"
     )
 }
 

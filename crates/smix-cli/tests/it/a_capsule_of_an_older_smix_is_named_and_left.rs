@@ -20,7 +20,7 @@ fn in_the_store(host: &Host) -> Option<Vec<u8>> {
     store.capsules().get(SIMULATOR).expect("the store reads")
 }
 
-fn up(host: &Host) -> std::process::Output {
+fn up(host: &Host, port: u16) -> std::process::Output {
     let line = [
         "capsule",
         "up",
@@ -31,7 +31,7 @@ fn up(host: &Host) -> std::process::Output {
         "--no-capture",
     ];
     host.command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
+        .env("SMIX_RUNNER_PORT", port.to_string())
         .output()
         .expect("smix runs")
 }
@@ -39,7 +39,7 @@ fn up(host: &Host) -> std::process::Output {
 /// `capsule up` refused, and nothing was asked, stopped or written.
 fn refused(host: &Host, port: u16, kept: &Option<Vec<u8>>) {
     let asked = host.asked_xcrun();
-    let out = up(host);
+    let out = up(host, port);
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
     for part in [
@@ -49,7 +49,11 @@ fn refused(host: &Host, port: u16, kept: &Option<Vec<u8>>) {
     ] {
         assert!(said.contains(&part), "{part:?} missing from: {said}");
     }
-    assert_eq!(host.asked_xcrun(), asked, "{said}");
+    let acts = host.asked_xcrun().split_off(asked.len());
+    assert!(
+        acts.iter().all(|l| l.starts_with("simctl list")),
+        "{acts:?}"
+    );
     assert!(!capsule_file(host).exists(), "{said}");
     assert_eq!(&in_the_store(host), kept, "{said}");
 }
@@ -93,15 +97,21 @@ fn a_capsule_of_an_older_smix_is_named_and_left() {
     );
     walked += 1;
 
+    let line = ["capsule", "down", "--device", SIMULATOR];
+    let out = host
+        .command(&line)
+        .env("SMIX_RUNNER_PORT", port.to_string())
+        .output();
+    let said = text(&out.expect("smix runs"));
+    assert!(said.contains("named here and not acted on"), "{said}");
     let line = ["capsule", "down", "--device", SIMULATOR, "--json"];
     let out = host
         .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
+        .env("SMIX_RUNNER_PORT", port.to_string())
         .output()
         .expect("smix runs");
     let said = text(&out);
     assert_eq!(out.status.code(), Some(0), "{said}");
-    assert!(said.contains("named here and not acted on"), "{said}");
     let result = object(&out, "smix capsule down");
     assert_eq!(result["after"]["active"], false, "{result}");
     assert!(
@@ -144,7 +154,7 @@ fn a_capsule_of_an_older_smix_is_named_and_left() {
         store.sync().expect("on disk");
     }
     let before = host.asked_xcrun().len();
-    let out = up(&host);
+    let out = up(&host, free.port());
     assert!(!text(&out).contains("an older smix"), "{}", text(&out));
     assert!(
         host.asked_xcrun().len() > before,

@@ -14,7 +14,7 @@ use std::process::ExitCode;
 mod whose;
 
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
-    let root = smix_workspace_root()?;
+    let root = smix_workspace_root();
     let port = match &action {
         CapsuleAction::Up { runner_port: p, .. } | CapsuleAction::Down { runner_port: p, .. } => {
             act::runner_port(*p)?
@@ -34,7 +34,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
         } => {
             let udid = by_kind::resolved("capsule_up", &device)?;
             capsule::up(capsule::UpOptions {
-                root: &root,
+                root: &root?,
                 udid: &udid,
                 runner_port: port,
                 capture_endpoint: &capture_endpoint,
@@ -63,12 +63,21 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             runner_port_from_env,
         } => {
             let udid = by_kind::resolved("capsule_down", &device)?;
-            let old = capsule::old_record(&root, &udid).map_err(|e| whose::record(&e))?;
+            // the capsule is found from any directory; one with no workspace
+            // holds no older record either
+            let root = root.ok();
+            let old = root.as_deref().map(|root| capsule::old_record(root, &udid));
+            let old = old.transpose().map_err(|e| whose::record(&e))?.flatten();
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&udid);
             // looked for only when this smix has none of its own to take down
             let in_checkout = match &was {
-                Ok(None) => capsule::store_record(&root, &udid).map_err(|e| whose::record(&e))?,
+                Ok(None) => root
+                    .as_deref()
+                    .map(|root| capsule::store_record(root, &udid))
+                    .transpose()
+                    .map_err(|e| whose::record(&e))?
+                    .flatten(),
                 Ok(Some(_)) | Err(_) => None,
             };
             // the port the record names is the one worked on; one given that

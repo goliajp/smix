@@ -141,9 +141,20 @@ from any directory. Nothing is written to the checkout's store.
 
 Take down every capsule that is up with the smix that brought it up, before you
 upgrade. A record 26 left in a checkout is read and never written, deleted or
-acted on: `capsule up` in that checkout refuses while it is there, exit 1,
-`cause: "host"`, and starts nothing; `capsule down` names it and stops nothing,
-exit 0, with the store's path in `oldRecord`.
+acted on. `capsule up` in that checkout refuses while it is there, exit 1,
+`cause: "host"`, and starts nothing. `capsule down` there, with no capsule of 27
+recorded for the simulator, names it and stops nothing, exit 0, with its path in
+`oldRecord`; with one recorded, it takes that one down and does not look.
+
+A capsule now ends what it started and nothing else:
+
+- `capsule up` refuses while a runner that no capsule of 27 has is running on
+  the simulator, exit 1, `cause: "host"`. 26 took the runner over and ended it
+  with the capsule. After `runner up`, run `runner down` before `capsule up`.
+- `capsule down` refuses, exit 1, when the runner on the simulator is not the
+  one its capsule was brought up with.
+- `capsule down` leaves a simulator on that was on before `capsule up`. 26 shut
+  it down when smix had booted it, `sim boot` included.
 
 Do not use capsules of 26 and of 27 on one simulator. 26 does not read the
 records of 27: its `capsule up` comes up on a simulator where a capsule of 27

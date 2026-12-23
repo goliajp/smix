@@ -39,6 +39,16 @@ pub struct CapsuleState {
     /// RFC3339 timestamp (`chrono::Utc::now().to_rfc3339()`).
     pub started_at: String,
     pub runner_port: u16,
+    /// The process of its runner, which a cycle keeps up to date. A runner
+    /// that runs on the simulator and is not this one is somebody else's.
+    /// `None` in what an older smix wrote, and when the runner had ended by
+    /// the time this was written.
+    #[serde(default)]
+    pub runner: Option<smix_lease::ProcIdentity>,
+    /// Whether `capsule up` turned the simulator on: `down` turns off no
+    /// other.
+    #[serde(default)]
+    pub booted: bool,
     /// e.g. `http://127.0.0.1:8787` — smix-server entry point. `capsule
     /// down` posts to `{capture_endpoint}/api/capture/stop` to tear it
     /// back down.
@@ -210,6 +220,8 @@ mod record_tests {
             udid: udid.to_string(),
             started_at: "2026-07-20T00:00:00Z".to_string(),
             runner_port: port,
+            runner: None,
+            booted: true,
             capture_endpoint: "http://127.0.0.1:9000".to_string(),
             window_was_on_screen: false,
             no_capture: false,
@@ -299,7 +311,14 @@ mod record_tests {
         Records::under(root)
             .write("B", &sample("B", 22088))
             .expect("write b");
-        Records::under(root).clear("A").expect("clear");
+        Records::under(root).clear(&sample("A", 1)).expect("clear");
+        let later = CapsuleState {
+            started_at: "2026-07-20T00:00:01Z".into(),
+            ..sample("B", 1)
+        };
+        Records::under(root)
+            .clear(&later)
+            .expect("another's is left");
         assert!(Records::under(root).read("A").expect("read").is_none());
         assert!(Records::under(root).read("B").expect("read").is_some());
     }

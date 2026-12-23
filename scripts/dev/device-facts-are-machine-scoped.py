@@ -136,7 +136,12 @@ writer_exempt = lambda path: path == REGISTRY or path.startswith(REGISTRY_DIR + 
 
 # A checkout's store holds capsule records an older smix wrote. Those are read
 # and named; a write of one would put a device fact into a tree again.
-CHECKOUT_STORE_WRITES = re.compile(r"\.capsules\(\)\s*\.(put_json|put|delete)\(")
+# Whatever is done with the store's capsules, by one chain or through a
+# variable, starts with this call, so the one function that reads them is the
+# only place for it.
+STORE_CAPSULES = re.compile(r"(?:\.|\bStore::)capsules\b")
+STORE_CAPSULES_READER = "store_record"
+STORE_WRITE = re.compile(r"\.\s*(put\w*|delete\w*|remove\w*|clear\w*)\s*(?:::<[^>]*>\s*)?\(")
 
 problems: list[str] = []
 
@@ -306,13 +311,21 @@ for subject in SUBJECTS:
     for n, line in lines:
         starts.append((len(text), n))
         text += line
-    for m in CHECKOUT_STORE_WRITES.finditer(text):
+    for m in STORE_CAPSULES.finditer(text):
         n = max(at for pos, at in starts if pos <= m.start())
         names = [f.group(1) for f in re.finditer(r"\bfn\s+(\w+)", text[: m.start()])]
+        name = names[-1] if names else "?"
+        rest = text[m.start():]
+        end = re.search(r"^\}", rest, re.M)
+        write = STORE_WRITE.search(rest[: end.start()] if end else rest)
+        if name == STORE_CAPSULES_READER and not write:
+            continue
+        doing = f"calls `.{write.group(1)}(` on" if write else "reaches"
         problems.append(
-            f"{rel}:{n} `{names[-1] if names else '?'}` calls `.capsules().{m.group(1)}(`: a "
-            f"capsule is up on a device of this machine, and its record goes under the machine "
-            f"directory. The checkout's store is only read, for what an older smix left there."
+            f"{rel}:{n} `{name}` {doing} the checkout store's capsules: a capsule is up on a "
+            f"device of this machine, and its record goes under the machine directory. The "
+            f"checkout's store is only read, by `{STORE_CAPSULES_READER}`, for what an older "
+            f"smix left there."
         )
 
 if problems:

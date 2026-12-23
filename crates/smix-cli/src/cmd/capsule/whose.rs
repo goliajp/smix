@@ -29,9 +29,12 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
     let said = e.to_string();
     match e {
         // a window is on this machine's screen and a hard capsule was asked for
-        // and a record an older smix left is in a checkout on this machine
+        // and a record an older smix left, or a runner somebody else brought up,
+        // is on this machine
         CapsuleUpError::Guard(_)
         | CapsuleUpError::SimulatorsUnread(_)
+        | CapsuleUpError::RunnerUnread(_)
+        | CapsuleUpError::RunnerNotACapsuleS { .. }
         | CapsuleUpError::RecordedByAnOlderSmix { .. } => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
         // what the command leaves is said after it; the failure decides

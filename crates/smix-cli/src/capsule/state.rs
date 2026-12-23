@@ -91,25 +91,23 @@ impl Records {
     /// Write one device's capsule record: on disk before this returns,
     /// because the capsule it describes outlives the process.
     pub(super) fn write(&self, udid: &str, state: &CapsuleState) -> Result<(), CapsuleStateError> {
-        use std::io::Write;
         let path = self.file(udid)?;
         let json = serde_json::to_vec_pretty(state).map_err(|e| failed("write", udid, e))?;
-        // beside the file it replaces, so a writer that dies leaves the old one whole
-        let tmp = self
-            .0
-            .path()
-            .join(format!(".{udid}.{}.tmp", std::process::id()));
-        std::fs::create_dir_all(self.0.path())
-            .and_then(|()| std::fs::File::create(&tmp))
-            .and_then(|mut file| file.write_all(&json).and_then(|()| file.sync_all()))
-            .and_then(|()| std::fs::rename(&tmp, &path))
+        smix_capsule::capsule_runner::replace_file(&path, &json)
             .map_err(|e| failed("write", udid, format!("{}: {e}", path.display())))
     }
 
-    /// Forget one device's capsule record; one that is gone already is no
-    /// failure.
-    pub(crate) fn clear(&self, udid: &str) -> Result<(), CapsuleStateError> {
+    /// Forget the capsule `ended`. One that is gone already is no failure,
+    /// and one brought up on the simulator since is left.
+    pub(crate) fn clear(&self, ended: &CapsuleState) -> Result<(), CapsuleStateError> {
+        let udid = &ended.udid;
         let path = self.file(udid)?;
+        if self
+            .read(udid)?
+            .is_some_and(|now| now.started_at != ended.started_at)
+        {
+            return Ok(());
+        }
         match std::fs::remove_file(&path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err(failed("clear", udid, format!("{}: {e}", path.display())))

@@ -6,6 +6,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **A capsule ends what it started and nothing else.** `smix capsule
+  up` refuses, exit 1, while a runner that no capsule of this smix has is
+  running on the simulator, one from `smix runner up` included; it took that
+  runner over before. `smix capsule down` refuses when the runner there is not
+  its capsule's, and leaves a simulator on that was on before `capsule up`; it
+  shut down one that smix had booted. Both refusals say whose runner it is.
 - **`--platform` beside a device of the other platform is a usage error**
   (exit 2) for `smix runner up`, `down`, `cycle` and `uninstall`. They went by
   the option and looked for the wrong runner. Leave it out: the device says
@@ -1360,7 +1366,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `capsules/<UDID>.json` under the machine directory, not in the checkout's
   store, so `smix capsule down` works from any directory. While a checkout
   holds a capsule record an older smix wrote, `capsule up` there refuses, and
-  `capsule down` names the record and stops nothing.
+  `capsule down` names it and stops nothing when this smix has no capsule there.
 - **A runner's command refuses a device in the platform table's words.**
   `smix runner cycle` and `supervise` on Android, `runner uninstall` on iOS,
   `runner forward` anywhere but on a physical iPhone or iPad, and `capsule up` and `down`
