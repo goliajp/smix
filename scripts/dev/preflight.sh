@@ -241,7 +241,7 @@ SOURCE_GATES=(
   a-published-crate-can-run-its-tests
   a-verb-does-not-assume-a-platform a-verb-does-not-assume-a-platform.test
   a-hand-copied-table-says-a-number
-  an-app-that-is-gone an-app-that-is-gone.test
+  an-app-that-is-gone an-app-that-is-gone.test a-port-a-test-lets-go a-port-a-test-lets-go.test
   a-refusal-devicectl-outgrew a-refusal-devicectl-outgrew.test
   discard-ledger
   sizes-only-shrink sizes-only-shrink.test
