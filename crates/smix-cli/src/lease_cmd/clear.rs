@@ -43,7 +43,7 @@ pub(super) async fn clear(leases: &LeaseDir, device: &str) -> Result<u8, crate::
         .map_err(|e| e.to_string())
         .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
         .map_err(|e| crate::CliError::host(format!("{}: {e}", path.display())))?;
-    if let Err(Stays(code, why)) = may_go(&id, &lease).await {
+    if let Err(Stays(code, why)) = may_go(leases, &id, &lease).await {
         failure::say(Cause::Host, &format!("error: {why}"));
         return Ok(code);
     }
@@ -74,7 +74,7 @@ fn named(device: &str) -> Result<String, crate::CliError> {
     }
 }
 
-async fn may_go(id: &str, lease: &Lease) -> Result<(), Stays> {
+async fn may_go(leases: &LeaseDir, id: &str, lease: &Lease) -> Result<(), Stays> {
     if let Some(why) = crate::scope_lease::refusal(&[id.to_string()]) {
         return Err(stays(why));
     }
@@ -107,6 +107,9 @@ async fn may_go(id: &str, lease: &Lease) -> Result<(), Stays> {
             said.join("; "),
             who_ends(&rows, kind, &at)
         )));
+    }
+    if kind == Some(DeviceKind::Emulator) && of_one_that_quit(leases, id) {
+        return Ok(());
     }
     about_a_running_device(id, lease, kind, &running, &at)
 }
@@ -258,6 +261,13 @@ fn kept_while_on(lease: &Lease, answers: bool, at: &str) -> Option<String> {
         "{why}; smix did not boot it, so whoever did shuts it down, and the row can be cleared \
          once it is off"
     ))
+}
+
+/// The emulator the record is of has quit and another is on its port: what the
+/// record says of the device is of the one that is gone.
+fn of_one_that_quit(leases: &LeaseDir, id: &str) -> bool {
+    use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
+    matches!(may_be_the_recorded(id, leases), Err(NotOurs::Another(_)))
 }
 
 /// A row that names no process is about the device while that is on: a boot,

@@ -87,8 +87,15 @@ pub(crate) async fn shutdown(
 /// emulator nobody recorded can have taken the port.
 pub(crate) fn may_stop(serial: &str, leases: &smix_lease::store::LeaseDir) -> Result<(), CliError> {
     emulator_process::holder_allows(serial, leases, "the shutdown").map_err(CliError::host)?;
-    emulator_process::may_be_the_recorded(serial, leases)
-        .map_err(|why| CliError::host(format!("{serial} was not shut down: {why}")))
+    emulator_process::may_be_the_recorded(serial, leases).map_err(|why| {
+        let way_on = match why {
+            emulator_process::NotOurs::Another(_) => format!(
+                ". `smix lease clear --device {serial}` takes away the record of the one that quit"
+            ),
+            emulator_process::NotOurs::Unread(_) => String::new(),
+        };
+        CliError::host(format!("{serial} was not shut down: {why}{way_on}"))
+    })
 }
 
 /// Tell the emulator adb lists on `serial` to quit, when it can be the one

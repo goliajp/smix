@@ -2656,7 +2656,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   process table that could not be read is said, and no emulator is shut down,
   started again, deleted or forgotten on the strength of it; `status` shows
   such an emulator as off and says that it was not read. An emulator that took
-  the port of one smix started, once that one had quit, is left alone.
+  the port of one smix started, once that one had quit, is left alone: `sim
+  shutdown` refuses and names `smix lease clear`, which takes the old record
+  away, and `sim boot` that finds it running does not call its boot smix's.
   Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
   `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
 - **`smix runner down --runner-port` ends no runner of a phone that was
@@ -3514,7 +3516,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runs. Only an AVD with no emulator on the machine is told to start one.
   In Rust, `EmulatorAddress` gains the variant `NotAnswering`, and
   `smix_target::Sources` the methods `listed_emulators` and
-  `emulator_processes`.
+  `emulator_processes`, which is a `Result`: an unread process table is no
+  machine without emulators. `smix_adb::emulator_processes_read` says so too,
+  and `AdbError` gains `ProcessesUnread`.
 - Android: starting an app on a device whose system has not finished
   starting says so, with each query asked and what it answered. The
   package service not being registered yet, or answering nothing, was

@@ -182,25 +182,45 @@ pub fn to_end(
 }
 
 /// Whether the emulator adb lists on `serial` can be the one smix started:
-/// the process the ledgers in `leases` recorded still runs. A serial is a
-/// port, and somebody else's emulator can take it once that one has quit. A
-/// record that names no process says nothing against it.
+/// the process the ledgers in `leases` recorded still runs, or, where the
+/// record names only the AVD, the one that runs on the port has that AVD. A
+/// serial is a port, and somebody else's emulator can take it once smix's has
+/// quit. A record that names no emulator says nothing against it.
 ///
 /// # Errors
 ///
-/// The recorded process, once it has gone; or that the ledger or the process
-/// table could not be read. Both in a sentence.
+/// Another emulator is there; or the ledger or the process table could not be
+/// read. Both in a sentence.
 pub fn may_be_the_recorded(serial: &str, leases: &LeaseDir) -> Result<(), NotOurs> {
+    may_be_recorded(serial, leases, smix_adb::process_on)
+}
+
+fn may_be_recorded(
+    serial: &str,
+    leases: &LeaseDir,
+    process_on: impl Fn(&str) -> Result<Option<EmulatorProcess>, String>,
+) -> Result<(), NotOurs> {
     let lease = smix_lease::store::read(leases, serial)
         .map_err(|e| NotOurs::Unread(format!("the ledger of {serial} could not be read ({e})")))?;
-    let recorded = lease.as_ref().and_then(|lease| {
+    let row = lease.as_ref().and_then(|lease| {
         lease.known_resources().find_map(|row| match row {
-            Resource::Emulator { proc, .. } => proc.as_ref(),
+            Resource::Emulator { avd, proc, .. } => Some((avd, proc.as_ref())),
             _ => None,
         })
     });
-    let Some(recorded) = recorded else {
+    let Some((avd, recorded)) = row else {
         return Ok(());
+    };
+    let Some(recorded) = recorded else {
+        return match process_on(serial) {
+            Ok(Some(now)) if now.avd != *avd => Err(NotOurs::Another(format!(
+                "smix recorded the AVD `{avd}` on {serial}, and the emulator there now is `{}` \
+                 (pid {}), which was left alone",
+                now.avd, now.pid
+            ))),
+            Ok(_) => Ok(()),
+            Err(why) => Err(NotOurs::Unread(why)),
+        };
     };
     match holder::probe_checked(recorded) {
         Ok(live) if is_the_recorded(recorded.pid, recorded, live) => Ok(()),
@@ -350,6 +370,27 @@ mod tests {
         // the process without the boot
         let unbooted = ledger(vec![emulator("phone", Some(p))]);
         assert_eq!(started_by_smix(&unbooted, "phone"), None);
+    }
+
+    /// A boot cut before its process was recorded leaves the AVD's name alone.
+    #[test]
+    fn a_record_of_only_an_avd_is_of_no_other_avd() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        let with = |avd: &str| {
+            let row = emulator(avd, None);
+            smix_lease::store::add_resource(&leases, "emulator-6556", row).expect("a row");
+            may_be_recorded("emulator-6556", &leases, |_| runs())
+        };
+        assert_eq!(with("phone"), Ok(()));
+        assert!(
+            matches!(with("tablet"), Err(NotOurs::Another(why)) if why.contains("pid 7")),
+            "another AVD"
+        );
+        let unread = may_be_recorded("emulator-6556", &leases, |_| Err("no table".into()));
+        assert_eq!(unread, Err(NotOurs::Unread("no table".into())));
+        let nobody = may_be_recorded("emulator-6556", &leases, |_| Ok(None));
+        assert_eq!(nobody, Ok(()));
     }
 
     #[test]

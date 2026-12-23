@@ -2787,7 +2787,9 @@ or any process the row names is alive, naming each, or while a scope keeps the
 caller off the device. It exits 1 and changes nothing while a simulator or
 emulator is on that the row says smix booted, on which a run left a route or a
 setting, or of which a newer smix wrote a row this one does not know, and says
-what settles each; when whether something still runs could not be read; and when the row
+what settles each (an emulator that took the port of the recorded one after that
+quit is not the one the row is about, and the row goes); when whether something
+still runs could not be read; and when the row
 was written again while it looked. No option gets past that. A ledger that does not parse is
 renamed to `<ID>.json.malformed-<time>` in the same directory (`setAside` with
 `--json`), whoever held it: what runs there cannot be read from it, so look with

@@ -1008,6 +1008,10 @@ was not read.
   waits, ends the process smix started, or exits 1 with the pid and keeps
   the record. `lease reconcile`, `cleanup` and `down` do the same, and `sim
   boot --device emulator-<port>` starts no second emulator on the port.
+- An emulator on the port of one smix started, once that one has quit, is
+  not smix's: `sim shutdown` refuses it, exit 1, and `lease reconcile`,
+  `cleanup` and `down` leave it on. `smix lease clear --device
+  emulator-<port>` takes the old record away.
 
 ### An `adb devices` that gives no list is not "no devices"
 

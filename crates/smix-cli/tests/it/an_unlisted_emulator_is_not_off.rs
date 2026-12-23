@@ -103,6 +103,39 @@ fn an_emulator_that_leaves_adb_and_is_not_on_record_is_not_called_off() {
     refused_and_kept(&mut away, &out);
 }
 
+/// smix's emulator has quit and another is on its port: no command that turns
+/// off what smix booted turns that one off, and the old record can be cleared.
+#[test]
+fn an_emulator_that_took_the_port_of_one_that_quit_is_left_alone() {
+    let listed = |_: &Host, serial: &str| {
+        format!("devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;")
+    };
+    let mut away = Away::new("port-taken", 6134, listed);
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(quit));
+    let out = shutdown(&away);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains("is another, which was left alone"), "{said}");
+    assert!(said.contains("smix lease clear --device"), "{said}");
+
+    a_supervisor_that_has_ended(&away);
+    let out = away.run(&["lease", "reconcile", "--device", &away.serial]);
+    let said = text(&out);
+    assert!(said.contains("is another, which was left alone"), "{said}");
+
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(quit));
+    let out = away.run(&["lease", "clear", "--device", &away.serial]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(!away.says_smix_booted_it());
+    assert!(away.emulator_runs());
+    let asked = away.host.asked();
+    assert!(!asked.iter().any(|l| l.contains("emu kill")), "{asked:?}");
+}
+
 #[test]
 fn a_boot_by_serial_does_not_start_a_second_emulator_on_the_port() {
     let mut away = Away::new("serial-second", 6132, nothing_listed);

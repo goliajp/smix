@@ -115,7 +115,7 @@ pub enum TargetError {
     /// An emulator alias, while adb gave no list to find its AVD in.
     #[error(
         "{alias} names an emulator, and whether and where it is running could not be read: \
-         {why}. Run the command again once `adb devices` answers"
+         {why}. Run the command again once that can be read"
     )]
     AdbUnanswered {
         /// The alias as given.

@@ -67,20 +67,26 @@ pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<Strin
     let mut quit = false;
     // twice, for one that was away from adb at the first and came back
     for _ in 0..2 {
-        let ours = match listed(serial) {
-            Ok(true) => may_be_the_recorded(serial, &leases),
-            // nothing to stop, or said by the stop itself
-            Ok(false) | Err(_) => Ok(()),
+        // asked once adb has listed it, right before it is told to quit
+        let not_ours = std::cell::Cell::new(None);
+        let kept = || {
+            refusal().or_else(|| {
+                let why = may_be_the_recorded(serial, &leases).err()?;
+                let said = why.to_string();
+                not_ours.set(Some(why));
+                Some(said)
+            })
         };
-        match ours {
-            Ok(()) => {}
-            Err(NotOurs::Another(why)) => return Outcome::AlreadyGone(why),
-            Err(why @ NotOurs::Unread(_)) => return left(why.to_string()),
-        }
-        match stop_if_listed_guarded(serial, &refusal) {
+        match stop_if_listed_guarded(serial, kept) {
             Ok(Stop::Stopped) => quit = true,
             Ok(Stop::AlreadyStopped) => {}
-            Err(StopError::NotAuthorized(why)) => return Outcome::Refused(why),
+            Err(StopError::NotAuthorized(said)) => {
+                return match not_ours.take() {
+                    Some(NotOurs::Another(_)) => Outcome::AlreadyGone(said),
+                    Some(NotOurs::Unread(_)) => left(said),
+                    None => Outcome::Refused(said),
+                };
+            }
             Err(why) => return Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
         }
         let asked = || listed(serial).map_err(|e| e.to_string());

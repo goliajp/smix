@@ -109,6 +109,21 @@ pub(crate) struct Running {
 }
 
 impl Running {
+    /// Nothing registered and nothing listed, with `process_on` for what the
+    /// process table says.
+    #[cfg(test)]
+    pub(crate) fn nothing_listed(
+        process_on: fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
+    ) -> Self {
+        Running {
+            registry: SimRegistry::default(),
+            simulators: Ok(Vec::new()).into(),
+            emulators: Ok(Vec::new()),
+            not_ready: Vec::new(),
+            process_on,
+        }
+    }
+
     pub(crate) async fn listed() -> Self {
         let mut not_ready = Vec::new();
         let emulators = smix_adb::AdbClient::new()
