@@ -429,7 +429,7 @@ fn a_port_the_first_device_lost_to_a_third_leaves_the_first_alone() {
     assert!(bound(&mut server).contains(OURS));
 }
 
-/// The same between simulators, whose ports the ledgers tell.
+/// The same for a simulator, whose port the ledgers tell.
 #[test]
 fn a_port_another_simulator_s_runner_has_leaves_the_first_alone() {
     let two = two();

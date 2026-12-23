@@ -48,3 +48,19 @@ fn a_registered_phone_s_runner_is_ended() {
     let out = host.run(&["runner", "down", "--runner-port", &port]);
     assert!(!serving.runs(), "{}", text(&out));
 }
+
+/// A runner that has ended is interrupted by nobody: its row goes.
+#[test]
+fn an_ended_runner_s_row_goes_though_the_phone_was_unregistered() {
+    let host = host("down-by-port-ended", IPHONE, "physical-ios", "");
+    let (serving, port) = recorded(&host);
+    drop(serving);
+    unregister(&host.machine);
+    let out = host.run(&["runner", "down", "--runner-port", &port]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let left = std::fs::read_to_string(host.machine.join(format!("leases/{IPHONE}.json")));
+    assert!(
+        !left.unwrap_or_default().contains("xcodebuild-of"),
+        "still there"
+    );
+}

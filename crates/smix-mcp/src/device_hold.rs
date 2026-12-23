@@ -3,6 +3,7 @@
 
 use smix_capsule::runner_android::runner_view_is_current;
 use smix_lease::holder::{Caller, foreign_holder, redacted};
+use smix_lease::store::LeaseDir;
 use smix_sdk::App;
 use smix_sdk::leased::AdmissionError;
 use smix_sdk::port_owner::{Authority, Verdict, ask_android, decide};
@@ -16,7 +17,7 @@ use crate::Target;
 ///
 /// Who holds it, when somebody else does.
 pub fn hold(app: &mut App, id: &str) -> Result<(), AdmissionError> {
-    let Some(leases) = smix_lease::store::LeaseDir::machine() else {
+    let Some(leases) = LeaseDir::machine() else {
         return Ok(());
     };
     let settled = app.hold_device_lease(&leases, id, &smix_capsule::reconcile::Reconciler)?;
@@ -88,22 +89,41 @@ pub fn port_is_free(
 ) -> Result<(), String> {
     let taken = match kind {
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
-            let asked = ask_android(port);
-            another_s_port(port, id, &asked).filter(|_| {
-                letting_go.is_none_or(|old| another_s_port(port, old, &asked).is_some())
-            })
+            a_third_s_port(port, id, letting_go, &ask_android(port))
         }
         DeviceKind::Simulator | DeviceKind::PhysicalIos => {
             let leases = smix_capsule::runner::machine_leases()?;
-            let on = smix_capsule::runner_rows::live_on_port_except(&leases, port, id);
-            on.live
-                .iter()
-                .chain(&on.unprobed)
-                .find(|other| letting_go.is_none_or(|old| !other.device.eq_ignore_ascii_case(old)))
-                .map(|other| other.up_refusal(&leases, port, id))
+            another_ios_row(&leases, port, id, letting_go)
         }
     };
     taken.map_or(Ok(()), Err)
+}
+
+/// [`another_s_port`], when the other one is not `letting_go`.
+fn a_third_s_port(
+    port: u16,
+    id: &str,
+    letting_go: Option<&str>,
+    asked: &Authority,
+) -> Option<String> {
+    another_s_port(port, id, asked)
+        .filter(|_| letting_go.is_none_or(|old| another_s_port(port, old, asked).is_some()))
+}
+
+/// Why `port` cannot be `id`'s, when a runner or a forward of an iOS device
+/// that is neither `id` nor `letting_go` is recorded on it and runs.
+fn another_ios_row(
+    leases: &LeaseDir,
+    port: u16,
+    id: &str,
+    letting_go: Option<&str>,
+) -> Option<String> {
+    let on = smix_capsule::runner_rows::live_on_port_except(leases, port, id);
+    on.live
+        .iter()
+        .chain(&on.unprobed)
+        .find(|other| letting_go.is_none_or(|old| !other.device.eq_ignore_ascii_case(old)))
+        .map(|other| other.up_refusal(leases, port, id))
 }
 
 /// Whether what the ledger says of `id` can be known, when `app` took its
@@ -126,15 +146,14 @@ pub fn ledger_reads(app: Option<&App>, id: &str) -> Result<(), String> {
 /// not be read is not said to be one: what stops a runner asks again.
 #[must_use]
 pub fn is_another_s(id: &str) -> bool {
-    smix_lease::store::LeaseDir::machine()
-        .is_some_and(|leases| matches!(foreign_holder(&leases, id), Ok(Some(_))))
+    LeaseDir::machine().is_some_and(|leases| matches!(foreign_holder(&leases, id), Ok(Some(_))))
 }
 
 /// Whether `app` holds `id`'s lease and the ledger says so still.
 #[must_use]
 pub fn holds(app: &App, id: &str) -> bool {
     app.holds_device_lease()
-        && smix_lease::store::LeaseDir::machine()
+        && LeaseDir::machine()
             .and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())
             .is_some_and(|lease| lease.holder.pid == std::process::id())
 }
@@ -143,7 +162,7 @@ pub fn holds(app: &App, id: &str) -> bool {
 /// the session moves on: another live session has it, or this one has no lease on it.
 #[must_use]
 pub fn not_this_session_s(id: &str) -> String {
-    let holder = smix_lease::store::LeaseDir::machine()
+    let holder = LeaseDir::machine()
         .and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())
         .map(|lease| lease.holder)
         .filter(|holder| holder.pid != std::process::id())
@@ -244,6 +263,35 @@ pub fn left_running(why: &AdmissionError, id: &str, port: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_port_of_the_simulator_let_go_of_is_free_and_a_third_one_s_is_not() {
+        let machine = tempfile::tempdir().expect("a temp dir");
+        let leases = LeaseDir::at(machine.path());
+        let proc = smix_lease::holder::identify_checked(std::process::id())
+            .expect("the table answers")
+            .expect("this process");
+        let row = smix_lease::Resource::Runner {
+            port: 22090,
+            proc,
+            bundle: None,
+            log: None,
+        };
+        smix_lease::store::add_resource(&leases, "FIRST", row).expect("a runner");
+        let taken = |letting_go| another_ios_row(&leases, 22090, "NEXT", letting_go);
+        assert_eq!(taken(Some("FIRST")), None);
+        assert!(taken(Some("THIRD")).is_some_and(|why| why.contains("FIRST")));
+        assert!(taken(None).is_some_and(|why| why.contains("FIRST")));
+    }
+
+    #[test]
+    fn the_port_of_the_emulator_let_go_of_is_free_and_a_third_one_s_is_not() {
+        let reaches = Authority::Consulted(["emulator-6602".to_string()].into());
+        let taken = |letting_go| a_third_s_port(28080, "emulator-6600", letting_go, &reaches);
+        assert_eq!(taken(Some("emulator-6602")), None);
+        assert!(taken(Some("emulator-6604")).is_some_and(|why| why.contains("emulator-6602")));
+        assert!(taken(None).is_some_and(|why| why.contains("emulator-6602")));
+    }
 
     #[test]
     fn a_port_that_reaches_another_device_is_not_taken_and_a_free_one_is() {

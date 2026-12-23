@@ -108,7 +108,7 @@ async fn may_go(id: &str, lease: &Lease) -> Result<(), Stays> {
             who_ends(&rows, kind, &at)
         )));
     }
-    about_a_running_device(id, lease, kind, &running, &at)
+    about_a_running_device(id, lease, kind, &running, &at).await
 }
 
 /// Whether `proc` is still the process recorded. A process table that does
@@ -190,19 +190,43 @@ fn who_ends(rows: &[&Row], kind: Option<DeviceKind>, at: &str) -> String {
     }
 }
 
-/// A row that names no process is about the device while that is on: a boot,
-/// a route on the device, a setting to put back. No phone is asked.
-fn about_a_running_device(
-    id: &str,
-    lease: &Lease,
-    kind: Option<DeviceKind>,
-    running: &Running,
-    at: &str,
-) -> Result<(), Stays> {
-    // a boot first: with the device off, nothing a run changed is in effect
-    let settled_by = |r: &Resource| match r {
-        Resource::Booted { by_us: true } => Some((0, "sim shutdown")),
-        Resource::ReversePort { .. } | Resource::Environment { .. } => Some((1, "lease reconcile")),
+/// What settles a row that names no process, first what is lost with the
+/// device off.
+fn settled_by(row: &Row, at: &str) -> Option<(u8, String)> {
+    let unknown = || {
+        let kind = row.unnamed_kind().unwrap_or("newer");
+        Some((
+            3,
+            format!(
+                "this smix does not know what its `{kind}` row is about; close it with the smix \
+                 that wrote it, or shut the device down first: `smix sim shutdown {at}`"
+            ),
+        ))
+    };
+    let Row::Known(r) = row else {
+        return unknown();
+    };
+    match r {
+        Resource::Environment { .. } => Some((
+            0,
+            "this row is what says how its settings were before a run changed them; put them \
+             back first: `smix cleanup --orphans`"
+                .into(),
+        )),
+        Resource::Booted { by_us: true } => Some((
+            1,
+            format!(
+                "this row is what says smix booted it; shut it down first: `smix sim shutdown \
+                 {at}`"
+            ),
+        )),
+        Resource::ReversePort { device_port, .. } => Some((
+            2,
+            format!(
+                "a run left its port {device_port} leading to this machine, which ends with the \
+                 device: `smix sim shutdown {at}`"
+            ),
+        )),
         Resource::Booted { by_us: false }
         | Resource::Claimed { .. }
         | Resource::Runner { .. }
@@ -211,38 +235,44 @@ fn about_a_running_device(
         | Resource::Emulator { .. }
         | Resource::PortForward { .. }
         | Resource::Recording { .. } => None,
-        _ => None,
-    };
-    let Some((first, command)) = lease.known_resources().filter_map(settled_by).min() else {
+        _ => unknown(),
+    }
+}
+
+/// A row that names no process is about the device while that is on: a boot,
+/// a route on the device, a setting to put back. No phone is asked.
+async fn about_a_running_device(
+    id: &str,
+    lease: &Lease,
+    kind: Option<DeviceKind>,
+    running: &Running,
+    at: &str,
+) -> Result<(), Stays> {
+    let rows = lease.resources.iter();
+    let Some((_, says)) = rows.filter_map(|row| settled_by(row, at)).min() else {
         return Ok(());
-    };
-    let says = match first {
-        0 => "this row is what says smix booted it; shut it down first",
-        _ => "this row is what says what a run changed on it; put that back first",
     };
     let on = match kind {
         Some(DeviceKind::Simulator) => running.has(id).map(|runs| runs == Runs::Yes),
-        // adb calls one that is coming up or hangs offline, and it runs
-        Some(DeviceKind::Emulator) if emulator_process_of(id) => Ok(true),
+        Some(DeviceKind::Emulator) if emulator_is_there(id).await => Ok(true),
         // a machine with no adb runs no emulator
-        Some(DeviceKind::Emulator) if running.emulators_unread().is_none() => {
-            Ok(matches!(running.has(id), Ok(Runs::Yes)))
-        }
+        Some(DeviceKind::Emulator) if running.emulators_unread().is_none() => Ok(false),
         Some(DeviceKind::Emulator) => running.has(id).map(|runs| runs == Runs::Yes),
         Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) | None => return Ok(()),
     };
     match on {
-        Ok(true) => Err(Stays(
-            1,
-            format!("{id} is running and {says}: `smix {command} {at}`"),
-        )),
+        Ok(true) => Err(Stays(1, format!("{id} is running and {says}"))),
         Ok(false) => Ok(()),
         Err(why) => Err(Stays(1, format!("{why}; nothing was cleared"))),
     }
 }
 
-fn emulator_process_of(serial: &str) -> bool {
-    smix_adb::emulator_processes()
-        .iter()
-        .any(|emulator| emulator.serial().as_deref() == Some(serial))
+/// Whether adb lists the emulator in any state, or its process runs: one that
+/// is coming up or hangs is called offline, or not listed at all.
+async fn emulator_is_there(serial: &str) -> bool {
+    let listed = smix_adb::AdbClient::new().devices().await;
+    listed.is_ok_and(|devices| devices.iter().any(|d| d.serial == serial))
+        || smix_adb::emulator_processes()
+            .iter()
+            .any(|emulator| emulator.serial().as_deref() == Some(serial))
 }

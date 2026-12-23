@@ -34,6 +34,23 @@ pub(crate) enum NotLetGo {
     NotStopped(String),
 }
 
+/// What stopping the runner on `device` came to, `kept` being why its lease
+/// was not given back: a session that moves on while it holds the first
+/// device's lease would hold two.
+fn let_go(
+    asked: LetGoFor,
+    device: &str,
+    stopped: Released,
+    kept: Option<String>,
+) -> Result<LetGo, NotLetGo> {
+    match (asked, kept) {
+        (LetGoFor::Move, Some(kept)) => Err(NotLetGo::NotStopped(format!(
+            "the runner on {device} was stopped, and {kept}"
+        ))),
+        (LetGoFor::Move | LetGoFor::Release, _) => Ok(LetGo::Stopped(stopped)),
+    }
+}
+
 impl SmixMcpService {
     /// Whether the bound device's runner is this session's to stop. Driving an
     /// iOS device that SMIX_UDID named takes no lease, so what says so there is
@@ -75,13 +92,7 @@ impl SmixMcpService {
             .give_back(app, bound)
             .await
             .map_err(NotLetGo::NotStopped)?;
-        match (asked, kept) {
-            (LetGoFor::Move, Some(kept)) => Err(NotLetGo::NotStopped(format!(
-                "the runner on {} was stopped, and {kept}",
-                bound.udid
-            ))),
-            (LetGoFor::Move | LetGoFor::Release, _) => Ok(LetGo::Stopped(stopped)),
-        }
+        let_go(asked, &bound.udid, stopped, kept)
     }
 
     /// A tool is about to run against the bound device: note it, and keep
@@ -199,5 +210,25 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
                 failed = Some(Instant::now());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_whose_lease_stayed_does_not_move() {
+        let after = |asked, kept: Option<&str>| {
+            let_go(asked, "A", Released::Android, kept.map(String::from))
+        };
+        let stayed = after(LetGoFor::Move, Some("its lease was not given back"));
+        assert!(
+            matches!(&stayed, Err(NotLetGo::NotStopped(why)) if why.contains("lease was not given")),
+        );
+        assert!(matches!(after(LetGoFor::Move, None), Ok(LetGo::Stopped(_))));
+        // the caller asked for the runner to stop, and it did
+        let released = after(LetGoFor::Release, Some("its lease was not given back"));
+        assert!(matches!(released, Ok(LetGo::Stopped(_))));
     }
 }
