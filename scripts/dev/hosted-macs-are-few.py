@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""No push and no nightly run asks for a hosted Mac.
+"""No run asks for a hosted Mac unless whoever starts it says so.
 
 GitHub has too few of them: 59 of the 72 macOS jobs that got no machine
 over sixty runs were given up by GitHub itself, "not acquired by Runner of
@@ -7,7 +7,9 @@ type hosted even after multiple attempts". A gate that waits for one waits
 on luck. Four things are held:
 
 * every job that names a macOS image runs when the workflow is started by
-  hand and at no other time;
+  hand with `hosted_macs` ticked, which it is not by itself: a release
+  branch is started by hand too, and a Mac that never comes can end as a
+  failure there;
 * there are at most three, each without a matrix;
 * `macos-side` needs exactly those jobs, so one that is skipped is named;
 * no other workflow asks for a Mac.
@@ -29,7 +31,8 @@ ROOT = (
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 MOST = 3
 NAMER = "macos-side"
-WHEN = "github.event_name == 'workflow_dispatch'"
+WHEN = "inputs.hosted_macs"
+INPUT = re.compile(r"^      hosted_macs:\n(?:        .*\n)*", re.M)
 
 
 def judge(text: str) -> list[str]:
@@ -49,10 +52,12 @@ def judge(text: str) -> list[str]:
             problems.append(f"`{j}` has a matrix, so it asks for more Macs than the one counted here")
         said = [m.group(1).strip() for ln in jobs[j] if (m := re.match(r"^    if:\s*(.+)$", ln))]
         if said != [WHEN]:
-            problems.append(f"`{j}` asks for a hosted Mac when nobody started it by hand: its `if:` is "
+            problems.append(f"`{j}` asks for a hosted Mac when nobody asked for one: its `if:` is "
                             f"{said[0] if said else 'missing'}, expected {WHEN}")
-    if not re.search(r"^  workflow_dispatch:", text, re.M):
-        problems.append("the workflow cannot be started by hand, so its macOS jobs never run")
+    asked = INPUT.search(text)
+    said = asked.group(0).splitlines() if asked else []
+    if not {"        type: boolean", "        default: false"} <= set(said):
+        problems.append("`hosted_macs` is not a yes-or-no input that starts as no")
     needs = [m.group(1) for ln in jobs.get(NAMER, []) if (m := re.match(r"^    needs:\s*\[(.*)\]\s*$", ln))]
     named = {n.strip() for n in needs[0].split(",")} if needs else set()
     if named != set(macs):
@@ -84,7 +89,7 @@ def main() -> int:
             print(f"  - {p}")
         return 1
     print(f"hosted-macs-are-few: clean — {len(mac_jobs(text_of_ci()))} jobs ask for a hosted Mac, "
-          "only when started by hand")
+          "only when whoever starts the run asks")
     return 0
 
 

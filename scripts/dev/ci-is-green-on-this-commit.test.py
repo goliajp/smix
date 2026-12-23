@@ -66,7 +66,7 @@ def make_repo(dirty=False, workflow=WORKFLOW, proved=True):
     return root
 
 
-def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None, skipped_run=None, red_run=None):
+def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None, skipped_run=None, red_run=None, push_run=None):
     """A `gh` on PATH that answers `run list` and `api .../jobs`.
 
     `cancelled_run` names a run id whose jobs all answer `cancelled`, so a
@@ -92,6 +92,11 @@ def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None, skipped_run=Non
             cancelled += (
                 f'case "$*" in *"/runs/{red_run}/"*) printf '
                 '"rust-and-swift\\tfailure\\nbuild\\tsuccess\\n"; exit 0;; esac\n'
+            )
+        if push_run:
+            cancelled += (
+                f'case "$*" in *"/runs/{push_run}/"*) printf '
+                '"rust-and-swift\\tskipped\\nmac-prebuilds\\tskipped\\nbuild\\tsuccess\\n"; exit 0;; esac\n'
             )
         body = (
             cancelled
@@ -119,10 +124,10 @@ def run(root, ghdir):
 
 
 def case(name, want_code, must_say, dirty=False, runs="[]", jobs="", gh_fails=False,
-         cancelled_run=None, skipped_run=None, workflow=WORKFLOW, proved=True, red_run=None):
+         cancelled_run=None, skipped_run=None, workflow=WORKFLOW, proved=True, red_run=None, push_run=None):
     root = make_repo(dirty=dirty, workflow=workflow, proved=proved)
     code, out = run(root, stub_gh(runs, jobs, fail=gh_fails, cancelled_run=cancelled_run,
-                                  skipped_run=skipped_run, red_run=red_run))
+                                  skipped_run=skipped_run, red_run=red_run, push_run=push_run))
     if code != want_code:
         print(f"  FAIL {name}: exit {code}, wanted {want_code}\n{out}")
         return False
@@ -141,12 +146,10 @@ GREEN_RUN = '[{"databaseId":777,"conclusion":"success","status":"completed"}]'
 
 def main():
     ok = True
-    two = ('[{"databaseId":%d,"conclusion":"%s","status":"completed"},'
-           '{"databaseId":777,"conclusion":"success","status":"completed"}]')
-
     ok &= case("a dirty worktree is not what CI judged", 1, "never saw",
                dirty=True, runs=GREEN_RUN, jobs="build\tsuccess")
     ok &= case("no run for this commit", 1, "no ci.yml run for HEAD", runs="[]")
+    ok &= case("no run, and how a release branch gets one", 1, "gh workflow run ci.yml --ref", runs="[]")
     # `gh run list` says the run succeeded; a job inside it did not
     ok &= case("a green run with a red job inside it", 1, "continue-on-error",
                runs=GREEN_RUN, jobs="build\tfailure")
@@ -157,25 +160,31 @@ def main():
     ok &= case("a workflow with no macOS job", 2, "CANNOT RUN", runs=GREEN_RUN, jobs="build\tsuccess",
                workflow="jobs:\n  build:\n    runs-on: ubuntu-latest\n", proved=False)
 
+    two = ('[{"databaseId":%d,"conclusion":"%s","status":"completed"},'
+           '{"databaseId":777,"conclusion":"success","status":"completed"}]')
+
     skipped = "rust-and-swift\tskipped\nmac-prebuilds\tskipped\nbuild\tsuccess"
-    ok &= case("a push, and our own Mac's proof", 0, "no macOS job ran for this commit",
+    ok &= case("a push, and our own Mac's proof", 0, "rust-and-swift, mac-prebuilds not asked for",
                runs=GREEN_RUN, jobs=skipped)
     ok &= case("a push without the proof", 1, "no macOS manifest for",
                runs=GREEN_RUN, jobs=skipped, proved=False)
     ok &= case("hosted Macs green do not stand for the proof", 1, "no macOS manifest for",
                runs=GREEN_RUN, jobs=skipped.replace("skipped", "success"), proved=False)
-    ok &= case("hosted Macs green beside the proof", 0, "rust-and-swift, mac-prebuilds ran too",
+    ok &= case("hosted Macs green beside the proof", 0, "rust-and-swift, mac-prebuilds green too",
                runs=GREEN_RUN, jobs=skipped.replace("skipped", "success"))
-    ok &= case("a hosted Mac that never came", 0, "clean — run 777",
+    ok &= case("a hosted Mac that never came", 0, "rust-and-swift, mac-prebuilds asked for and cancelled",
                runs=GREEN_RUN, jobs=skipped.replace("skipped", "cancelled"))
-    ok &= case("a hosted macOS job that failed", 1, "failure\trust-and-swift",
+    ok &= case("a push, and a run whose Macs were asked for", 0,
+               "own; on GitHub rust-and-swift, mac-prebuilds green too\n",
+               runs=two % (781, "success"), jobs=skipped.replace("skipped", "success"), push_run=781)
+    ok &= case("a hosted macOS job that was asked for and failed", 1, "failure\trust-and-swift",
                runs=GREEN_RUN, jobs=skipped.replace("skipped", "failure", 1))
     ok &= case("an ubuntu job that was cancelled", 1, "cancelled\tbuild",
                runs=GREEN_RUN, jobs=skipped.replace("success", "cancelled"))
     ok &= case("an ubuntu job that is not in the run", 1, "has no job named build",
                runs=GREEN_RUN, jobs="rust-and-swift\tskipped\nmac-prebuilds\tskipped")
-    ok &= case("a run that skipped an ubuntu job", 1, "skipped build", runs=GREEN_RUN, skipped_run=777)
-    ok &= case("such a run beside a full one", 0, "clean — run 777",
+    ok &= case("a run that skipped an ubuntu job", 1, "skipped\tbuild", runs=GREEN_RUN, skipped_run=777)
+    ok &= case("such a run beside a full one", 1, "skipped\tbuild",
                runs=two % (779, "success"), jobs=skipped, skipped_run=779)
     ok &= case("a red run behind a green one", 1, "failure\trust-and-swift",
                runs='[{"databaseId":777,"conclusion":"success","status":"completed"},'

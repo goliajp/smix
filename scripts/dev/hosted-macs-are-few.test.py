@@ -51,17 +51,22 @@ def main():
     ok &= case("a fourth job on a Mac",
                {"ci.yml": in_job("deny", "runs-on: ubuntu-latest", "runs-on: macos-15")}, "4 jobs ask")
     ok &= case("a Mac job that runs on every push",
-               {"ci.yml": in_job("rust-and-swift", "    if: github.event_name == 'workflow_dispatch'", "    # if: github.event_name == 'workflow_dispatch'")},
+               {"ci.yml": in_job("rust-and-swift", "    if: inputs.hosted_macs", "    # if: inputs.hosted_macs")},
+               "`rust-and-swift` asks for a hosted Mac when nobody")
+    ok &= case("a Mac job on every run started by hand",
+               {"ci.yml": in_job("rust-and-swift", "    if: inputs.hosted_macs",
+                                 "    if: github.event_name == 'workflow_dispatch'")},
                "`rust-and-swift` asks for a hosted Mac when nobody")
     ok &= case("a Mac job that runs on develop too",
-               {"ci.yml": in_job("portable-corpus", "    if: github.event_name == 'workflow_dispatch'",
-                                 "    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/develop'")},
+               {"ci.yml": in_job("portable-corpus", "    if: inputs.hosted_macs",
+                                 "    if: inputs.hosted_macs || github.ref == 'refs/heads/develop'")},
                "`portable-corpus` asks for a hosted Mac when nobody")
-    ok &= case("a Mac job on the schedule",
-               {"ci.yml": in_job("mac-prebuilds", "    if: github.event_name == 'workflow_dispatch'", "    if: github.event_name != 'push'")},
-               "`mac-prebuilds` asks for a hosted Mac when nobody")
-    ok &= case("a workflow nobody can start",
-               {"ci.yml": REAL.replace("  workflow_dispatch:\n", "", 1)}, "cannot be started by hand")
+    ok &= case("a start by hand that asks for Macs unless told not to",
+               {"ci.yml": REAL.replace("        default: false\n", "        default: true\n", 1)}, "`hosted_macs` is not")
+    ok &= case("a start by hand that cannot ask for Macs",
+               {"ci.yml": REAL.replace("      hosted_macs:\n", "      macs:\n", 1)}, "`hosted_macs` is not")
+    ok &= case("a choice of Macs that is a text, so `false` is true",
+               {"ci.yml": REAL.replace("        type: boolean\n", "        type: string\n", 1)}, "`hosted_macs` is not")
     ok &= case("a matrix on a Mac job",
                {"ci.yml": in_job("mac-prebuilds", "    runs-on: macos-15",
                                  "    strategy:\n      matrix:\n        t: [a, b]\n    runs-on: macos-15")},
