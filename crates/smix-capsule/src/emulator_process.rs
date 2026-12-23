@@ -8,6 +8,7 @@
 //! ledger says smix started exactly that process.
 
 use smix_adb::EmulatorProcess;
+use smix_lease::environment::{EnvChange, were};
 use smix_lease::holder::end::end;
 use smix_lease::holder::{self, Refusal};
 use smix_lease::store::LeaseDir;
@@ -233,6 +234,42 @@ fn may_be_recorded(
             "the process table could not be read ({e})"
         ))),
     }
+}
+
+/// The AVD the ledger in `leases` records for `serial` and the other one that
+/// runs on its port now; `None` when no other is seen there. An AVD that was
+/// started again is the same one: what a run changed is on its disk.
+///
+/// # Errors
+///
+/// The ledger or the process table could not be read; the sentence.
+pub fn another_avd(serial: &str, leases: &LeaseDir) -> Result<Option<(String, String)>, String> {
+    let lease = smix_lease::store::read(leases, serial)
+        .map_err(|e| format!("the ledger of {serial} could not be read ({e})"))?;
+    let recorded = lease.as_ref().and_then(|lease| {
+        lease.known_resources().find_map(|row| match row {
+            Resource::Emulator { avd, .. } => Some(avd.clone()),
+            _ => None,
+        })
+    });
+    let Some(recorded) = recorded else {
+        return Ok(None);
+    };
+    let there = smix_adb::process_on(serial)?.map(|process| process.avd);
+    Ok(there
+        .filter(|there| *there != recorded)
+        .map(|there| (recorded, there)))
+}
+
+/// What is said of settings that were changed on the AVD `quit` and are not
+/// put on `there`, which has its port now.
+#[must_use]
+pub fn not_put_on(quit: &str, there: &str, changes: &[EnvChange]) -> String {
+    format!(
+        "the settings a run changed were on the emulator of AVD `{quit}`, which has quit; the one \
+         of `{there}` has its port now and is left as it is. Before that run: {}",
+        were(changes)
+    )
 }
 
 /// Why the emulator on a serial is not taken for the one smix started.

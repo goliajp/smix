@@ -148,6 +148,7 @@ fn a_clear_keeps_what_a_run_left_on_the_emulator_that_took_the_port() {
     quit.started_at = "Thu Jan  1 00:00:00 2026".into();
     away.booted_by_smix(Some(quit));
     let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+    of_another_avd(&away, &leases);
     smix_lease::store::record_reverse(&leases, &away.serial, &away.serial, 28_099, 28_099)
         .expect("a route");
     let out = away.run(&["lease", "clear", "--device", &away.serial]);
@@ -160,57 +161,76 @@ fn a_clear_keeps_what_a_run_left_on_the_emulator_that_took_the_port() {
     assert!(away.says_smix_booted_it(), "{said}");
 }
 
-/// A setting changed before the emulator quit is put on no other one, also
-/// after a boot found the other one there.
-#[test]
-fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
+/// The emulator the ledger names is of another AVD than the one there now.
+fn of_another_avd(away: &Away, leases: &smix_lease::store::LeaseDir) {
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    let row = smix_lease::Resource::Emulator {
+        avd: "one-that-quit".into(),
+        console_log: None,
+        proc: Some(quit),
+    };
+    smix_lease::store::add_resource(leases, &away.serial, row).expect("the ledger is writable");
+}
+
+/// An emulator that took the port of one smix booted, which had quit with a
+/// setting changed. Nothing has touched the ledger for a long time.
+fn after_a_changed_setting(tag: &str, port: u16) -> (Away, smix_lease::store::LeaseDir) {
     let listed = |_: &Host, serial: &str| {
         format!(
             "devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;\n\
-             *getprop\\ sys.boot_completed*) echo 1; exit 0;;"
+             *getprop\\ sys.boot_completed*) echo 1; exit 0;;\n\
+             *uimode*) echo 'Night mode: no'; exit 0;;"
         )
     };
-    let mut away = Away::new("port-taken-setting", 6152, listed);
+    let away = Away::new(tag, port, listed);
     let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
     let change = smix_lease::environment::EnvChange {
         setting: "appearance".into(),
-        before: "light".into(),
+        before: "no".into(),
         app: None,
     };
     smix_lease::environment::record(&leases, &away.serial, change).expect("a setting");
     let mut quit = away.process();
     quit.started_at = "Thu Jan  1 00:00:00 2026".into();
     away.booted_by_smix(Some(quit));
+    let mut lease = smix_lease::store::read(&leases, &away.serial)
+        .expect("read")
+        .expect("a ledger");
+    lease.heartbeat_at = "2026-01-01T00:00:00Z".into();
+    smix_lease::store::write(&leases, &lease).expect("the ledger is writable");
+    (away, leases)
+}
 
-    let mut done = 0;
-    // the boot judges whose emulator it is, then gets no boot id from adb
-    for (line, code, says) in [
-        (
-            &["sim", "boot", "--device"][..],
-            1,
-            "has quit and another is there",
-        ),
+/// Whichever command meets the setting first puts it on no other AVD, says
+/// what it was, and is not stopped by it.
+#[test]
+fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
+    let was = "Before that run: appearance was \"no\"";
+    let mut port = 6152;
+    for (line, code, says, kept) in [
+        // it judges whose emulator is there, then gets no boot id from adb
+        (&["sim", "boot", "--device"][..], 1, was, 0),
         (
             &["lease", "clear", "--device"],
             1,
             "is not the emulator recorded there",
-        ),
-        (
-            &["cleanup", "--orphans"],
-            0,
-            "Which of the two a run changed is not known",
-        ),
-        (
-            &["lease", "reconcile", "--device"],
             1,
-            "no setting was put back",
         ),
+        (&["cleanup", "--orphans", "--dry-run"], 0, was, 1),
+        (&["cleanup", "--orphans"], 0, was, 0),
+        (&["lease", "reconcile", "--device"], 0, was, 0),
+        (&["down"], 0, was, 0),
     ] {
+        let (mut away, leases) = after_a_changed_setting(&format!("setting-{port}"), port);
+        port += 2;
+        of_another_avd(&away, &leases);
+        let serial = away.serial.clone();
         let mut line = line.to_vec();
         if line.last() == Some(&"--device") {
-            line.push(&away.serial);
+            line.push(&serial);
         }
-        // a device with no more than settings is no reconcile's
+        // a device with no more than a boot and settings is no reconcile's
         if line.contains(&"reconcile") {
             a_supervisor_that_has_ended(&away);
         }
@@ -218,18 +238,32 @@ fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
         let said = text(&out);
         assert_eq!(out.status.code(), Some(code), "{line:?}: {said}");
         assert!(said.contains(says), "{line:?}: {said}");
+        let left = smix_lease::environment::recorded(&leases, &away.serial).expect("read");
+        assert_eq!(left.len(), kept, "{line:?}: {said}");
+        assert!(away.emulator_runs(), "{line:?}: {said}");
+        let asked = away.host.asked();
         assert!(
-            !said.contains("back first: `smix cleanup"),
-            "{line:?}: {said}"
+            !asked.iter().any(|l| l.contains("uimode")),
+            "{line:?}: {asked:?}"
         );
-        let kept = smix_lease::environment::recorded(&leases, &away.serial).expect("read");
-        assert_eq!(kept.len(), 1, "{line:?}: {said}");
-        done += 1;
     }
-    assert_eq!(done, 4);
-    assert!(!away.says_smix_booted_it() && away.emulator_runs());
+    assert_eq!(port, 6164);
+}
+
+/// Its settings are on its disk, so they are put back on the AVD that was
+/// started again.
+#[test]
+fn a_setting_is_put_back_on_the_same_avd_started_again() {
+    let (mut away, leases) = after_a_changed_setting("setting-same", 6164);
+    let out = away.run(&["cleanup", "--orphans"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(said.contains("1 setting(s) put back"), "{said}");
+    let left = smix_lease::environment::recorded(&leases, &away.serial).expect("read");
+    assert_eq!(left.len(), 0, "{said}");
+    assert!(away.emulator_runs(), "{said}");
     let asked = away.host.asked();
-    assert!(!asked.iter().any(|l| l.contains("uimode")), "{asked:?}");
+    assert!(asked.iter().any(|l| l.contains("uimode")), "{asked:?}");
 }
 
 /// A boot that finds another emulator on the port of one that quit does not

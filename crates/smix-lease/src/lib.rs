@@ -27,8 +27,8 @@
 pub mod beat;
 mod classify;
 pub use classify::{
-    holds_something, is_process_backed, is_service, kept_because, left_on_the_device, may_drive,
-    may_shut_down, of_the_boot, process_of, served_port, unnamed_kinds,
+    ends_with_the_boot, holds_something, is_process_backed, is_service, kept_because, may_drive,
+    may_shut_down, process_of, served_port, unnamed_kinds,
 };
 mod carry;
 pub mod environment;

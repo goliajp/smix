@@ -39,6 +39,19 @@ pub fn with_change(changes: &[EnvChange], change: EnvChange) -> Vec<EnvChange> {
     out
 }
 
+/// What each setting was before the run that changed it, in words.
+#[must_use]
+pub fn were(changes: &[EnvChange]) -> String {
+    let was: Vec<String> = changes
+        .iter()
+        .map(|c| match &c.app {
+            Some(app) => format!("{} of {app} was {:?}", c.setting, c.before),
+            None => format!("{} was {:?}", c.setting, c.before),
+        })
+        .collect();
+    was.join(", ")
+}
+
 /// The changes recorded against `device_id`, oldest first.
 ///
 /// # Errors

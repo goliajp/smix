@@ -128,10 +128,10 @@ fn of_the_one_judged(
     }
 }
 
-/// Drop the boot of an emulator that quit, and its row for that of `there`,
-/// the one on its port now. While the ledger still says what a run changed,
-/// the row of the one that quit stays: it is what says that the change may not
-/// have been made on this one.
+/// Drop what was of the boot of an emulator that quit, for the row of `there`,
+/// the one on its port now. Settings a run changed go with it when the AVD is
+/// another, and stay when it was started again. When which AVD is there is not
+/// known, the row of the one that quit stays beside them, to tell later.
 fn the_recorded_one_quit(
     leases: &smix_lease::store::LeaseDir,
     udid: &str,
@@ -139,27 +139,33 @@ fn the_recorded_one_quit(
 ) -> (Option<smix_lease::Resource>, Option<String>) {
     use smix_lease::Resource;
     let lease = smix_lease::store::read(leases, udid).ok().flatten();
-    let changed =
-        lease.is_some_and(|lease| lease.known_resources().any(smix_lease::left_on_the_device));
-    let dropped = smix_lease::store::retain_resources(leases, udid, |r| {
-        !smix_lease::of_the_boot(r) || (changed && matches!(r, Resource::Emulator { .. }))
+    let rows = || lease.iter().flat_map(smix_lease::Lease::known_resources);
+    let changes = rows().find_map(|r| match r {
+        Resource::Environment { changes } => Some(changes),
+        _ => None,
     });
-    match dropped {
-        Err(e) => {
-            let said = format!("the boot recorded on {udid} is of an emulator that quit: {e}");
-            (None, Some(said))
-        }
-        Ok(()) if changed => {
-            let said = format!(
-                "the emulator recorded on {udid} has quit and another is there. What a run \
-                 changed was on one of the two, which is not known, so nothing is put back and \
-                 the record stays: `smix lease clear --device {udid}` clears it once this one is \
-                 off"
-            );
-            (None, Some(said))
-        }
-        Ok(()) => (there, None),
+    let avd = |r: &Resource| match r {
+        Resource::Emulator { avd, .. } => Some(avd.clone()),
+        _ => None,
+    };
+    let another = rows()
+        .find_map(avd)
+        .zip(there.as_ref().and_then(avd))
+        .filter(|(quit, there)| quit != there);
+    let kept = |r: &Resource| match r {
+        Resource::Environment { .. } => another.is_none(),
+        Resource::Emulator { .. } => there.is_none() && changes.is_some(),
+        r => !smix_lease::ends_with_the_boot(r),
+    };
+    if let Err(e) = smix_lease::store::retain_resources(leases, udid, kept) {
+        let said = format!("the boot recorded on {udid} is of an emulator that quit: {e}");
+        return (None, Some(said));
     }
+    let said = another.zip(changes).map(|((quit, there), changes)| {
+        let said = smix_capsule::emulator_process::not_put_on(&quit, &there, changes);
+        format!("{udid}: {said}")
+    });
+    (there, said)
 }
 
 /// Take back a boot record written before a start that never came up.
@@ -354,6 +360,37 @@ mod tests {
         assert!(said.contains("was not read: a made-up reason"), "{said}");
         let another = unread("tablet");
         assert_eq!(another, (true, false, String::new()), "another AVD");
+
+        // a setting stays with the AVD it was changed on
+        let change = |setting: &str| smix_lease::environment::EnvChange {
+            setting: setting.into(),
+            before: "light".into(),
+            app: None,
+        };
+        let changed = || smix_lease::environment::recorded(&leases, SERIAL).expect("read");
+        for (there, keeps, says) in [
+            (Some("phone"), 1, ""),
+            (None, 1, ""),
+            (
+                Some("tablet"),
+                0,
+                "Before that run: appearance was \"light\"",
+            ),
+        ] {
+            smix_lease::environment::record(&leases, SERIAL, change("appearance")).expect("record");
+            let row = |avd: &str| Resource::Emulator {
+                avd: avd.into(),
+                console_log: None,
+                proc: None,
+            };
+            add_resource(&leases, SERIAL, row("phone")).expect("a row");
+            let (write, said) = super::the_recorded_one_quit(&leases, SERIAL, there.map(row));
+            assert_eq!(write.is_some(), there.is_some(), "{there:?}");
+            assert_eq!(changed().len(), keeps, "{there:?}");
+            let said = said.unwrap_or_default();
+            assert_eq!(said.is_empty(), says.is_empty(), "{said}");
+            assert!(said.contains(says), "{said}");
+        }
     }
 
     /// An emulator smix just started can still be in the process table under

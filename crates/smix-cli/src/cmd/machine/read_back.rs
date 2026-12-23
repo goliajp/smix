@@ -9,7 +9,6 @@ use crate::env_orphans::{LeftRow, Restore, restore_verdict};
 use crate::ledger_walk::{Entry, device_ids, entry};
 use crate::outcome::{Verified, changes, fields};
 use crate::running_devices::Running;
-use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
 use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, Resource, Row, owners};
@@ -98,12 +97,7 @@ fn settings_left(running: &Running) -> Result<usize, String> {
             if let Some(why) = scope_refusal(&id, None) {
                 eprintln!("left {id}'s settings as they are: {why}");
             } else if running.runs(&id).map_err(|why| why.to_string())? {
-                // the settings of an emulator that quit go on no other one
-                left += match may_be_the_recorded(&id, &leases) {
-                    Ok(()) => 1,
-                    Err(NotOurs::Another(_)) => 0,
-                    Err(NotOurs::Unread(why)) => return Err(why),
-                };
+                left += 1;
             }
         }
     }

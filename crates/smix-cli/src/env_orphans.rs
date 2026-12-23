@@ -5,7 +5,6 @@
 
 use crate::cleanup_cmd::guard::{Guard, Stopped};
 use crate::running_devices::Runs;
-use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
 use smix_error::Cause;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::store::LeaseDir;
@@ -31,8 +30,6 @@ pub(crate) enum Kept {
     NotRunning,
     /// The emulator runs and adb does not list it as ready.
     NotAnswering,
-    /// Another emulator is on the port of the one they were changed on.
-    AnotherEmulator,
     /// A physical device: a cleanup reaches no phone.
     Physical,
     /// Nothing says what kind of device it is.
@@ -53,7 +50,7 @@ impl Kept {
     /// Whether no cleanup will ever settle the row.
     fn only_a_person_ends_it(self) -> bool {
         match self {
-            Kept::Physical | Kept::KindUnknown | Kept::AnotherEmulator => true,
+            Kept::Physical | Kept::KindUnknown => true,
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::NotAnswering
@@ -73,7 +70,6 @@ impl Kept {
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::NotAnswering
-            | Kept::AnotherEmulator
             | Kept::Physical
             | Kept::KindUnknown
             | Kept::ScopeProtected
@@ -121,16 +117,9 @@ pub(crate) fn restore_verdict(held: Result<HolderProbe, ProcUnreadable>, running
 /// What each setting was before the run that changed it, for the owner
 /// of a device this command does not reach.
 fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
-    let was: Vec<String> = changes
-        .iter()
-        .map(|c| match &c.app {
-            Some(app) => format!("{} of {app} was {:?}", c.setting, c.before),
-            None => format!("{} was {:?}", c.setting, c.before),
-        })
-        .collect();
     format!(
         "Before the run that changed them: {}; `smix status` lists them until they are put back",
-        was.join(", ")
+        smix_lease::environment::were(changes)
     )
 }
 
@@ -217,16 +206,7 @@ fn put_back(
         ));
     }
     match running.has(id) {
-        Ok(Runs::Yes) => match may_be_the_recorded(id, leases) {
-            Ok(()) => {}
-            Err(NotOurs::Another(why)) => {
-                let why = format!("{why}. Which of the two a run changed is not known");
-                return Some((Kept::AnotherEmulator, why, None));
-            }
-            Err(NotOurs::Unread(why)) => {
-                return Some((Kept::RunningUnread, why, Some(Cause::Host)));
-            }
-        },
+        Ok(Runs::Yes) => {}
         Ok(Runs::No) => {
             match running.process(id) {
                 Ok(None) => {}
@@ -274,6 +254,7 @@ fn put_back(
         "{id}: {} left changed by a run that has ended",
         names.join(", ")
     );
+    let changed = changes.clone();
     let action = smix_lease::CleanupAction::RestoreEnvironment {
         device_id: id.to_string(),
         changes,
@@ -292,18 +273,29 @@ fn put_back(
         }
         Err(Stopped::Lease(why)) => return Some((Kept::PutBackFailed, why, Some(Cause::Host))),
         Ok(None) => {
-            println!("would put back {what}");
-            return Some((
-                Kept::DryRun,
-                "a dry run puts nothing back; without --dry-run they would be".to_string(),
-                None,
-            ));
+            use smix_capsule::emulator_process::{another_avd, not_put_on};
+            let why = match another_avd(id, leases) {
+                Ok(None) => {
+                    println!("would put back {what}");
+                    "a dry run puts nothing back; without --dry-run they would be".to_string()
+                }
+                Ok(Some((quit, there))) => {
+                    format!("a dry run; {}", not_put_on(&quit, &there, &changed))
+                }
+                Err(why) => return Some((Kept::RunningUnread, why, Some(Cause::Host))),
+            };
+            return Some((Kept::DryRun, why, None));
         }
         Ok(outcome) => outcome,
     };
     match outcome.as_ref() {
         Some(smix_capsule::reconcile::Outcome::Closed(line)) => {
             eprintln!("put back {line}");
+            None
+        }
+        // they were of another emulator, and the row went with this sentence
+        Some(smix_capsule::reconcile::Outcome::Skipped(line)) => {
+            eprintln!("{line}");
             None
         }
         other => Some((
@@ -319,10 +311,10 @@ fn close_party(outcome: &smix_capsule::reconcile::Outcome) -> Option<Cause> {
     use smix_capsule::reconcile::Outcome;
     match outcome {
         Outcome::Failed(why) => crate::cleanup_cmd::party_of(why),
-        // no answer of a put-back
-        Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => Some(Cause::Smix),
-        // another emulator took the port in between
+        // the process table or the ledger was not read
         Outcome::Refused(_) => Some(Cause::Host),
+        // a put-back answers none of these with its row still there
+        Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => Some(Cause::Smix),
     }
 }
 

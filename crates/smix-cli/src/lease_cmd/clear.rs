@@ -113,7 +113,13 @@ async fn may_go(leases: &LeaseDir, id: &str, lease: &Lease) -> Result<(), Stays>
         let mut rest = lease.clone();
         rest.resources
             .retain(|row| row.known() != Some(&Resource::Booted { by_us: true }));
-        return about_a_running_device(id, &rest, kind, &running, &at, true);
+        let another = smix_capsule::emulator_process::another_avd(id, leases).map_err(|why| {
+            Stays(
+                1,
+                format!("which emulator {id} is was not read: {why}; nothing was cleared"),
+            )
+        })?;
+        return about_a_running_device(id, &rest, kind, &running, &at, another.is_some());
     }
     about_a_running_device(id, lease, kind, &running, &at, false)
 }
@@ -276,7 +282,7 @@ fn booted_one_that_quit(leases: &LeaseDir, id: &str) -> bool {
 
 /// A row that names no process is about the device while that is on: a boot,
 /// a route on the device, a setting to put back. No phone is asked. `another`
-/// says that the device the ledger was begun for has quit and this is not it.
+/// says that the emulator there is of another AVD than the ledger was begun for.
 fn about_a_running_device(
     id: &str,
     lease: &Lease,
