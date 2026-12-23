@@ -34,12 +34,13 @@ UDID = "00000000-5EE5-4D11-0000-000000000599"
 sys.path.insert(0, LIB)
 from read_back_measure_ios_stand_ins import SMIX, XCRUN, MCP, ADB, STATE0, tree_of  # noqa: E402
 
-# a key round is judged on reads begun after the key answered: its poll must outlast the first read, the wait
-# for it, the stand-in key and the two clock reads around it, at most 140 ms from the poll's start over 70 key
-# rounds here; three times that
-SHORT = """M2_ROUNDS=2 M3_ROUNDS=2 M3_RECORDED_ROUNDS=1 M3_POLL_MS=200 M3_CONTROL_POLL_MS=1500
+# a key round is judged on reads begun after the key answered, and the control on reads after its tap: M9_KEY and
+# M3_CONTROL are polled while the key or the tap is asked and have to outlast it. That took 140 ms at most over 70 key
+# rounds on a quiet machine, and more than 420 ms at load 58 (2026-12-24). The others are read from after the answer
+# on, once at least
+SHORT = """M2_ROUNDS=2 M3_ROUNDS=2 M3_RECORDED_ROUNDS=1 M3_POLL_MS=200 M3_CONTROL_POLL_MS=5000
 M4_ROUNDS=1 M4_DELAYS="0 400" M4_POLL_MS=200 M3_7_ROUNDS=2 M3_7_READ_MS=300
-M9_ROUNDS=2 M9_PUSHES=2 M9_PUSH_POLL_MS=800 M9_SETTINGS=2 M9_KEY_ROUNDS=1 M9_KEY_POLL_MS=420"""
+M9_ROUNDS=2 M9_PUSHES=2 M9_PUSH_POLL_MS=800 M9_SETTINGS=2 M9_KEY_ROUNDS=1 M9_KEY_POLL_MS=2500"""
 
 
 def load(d: str) -> dict:

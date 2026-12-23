@@ -145,10 +145,12 @@ case "$*" in
 esac
 '''
 
-SMALL = dict(M10_ROUNDS="2", M10_IOS_ROUNDS="1", M10_WINDOW_MS="600", M11_ROUNDS="2", M11_WINDOW_MS="700",
-             M12_ROUNDS="2", M12_IDLE_ROUNDS="1", M12_WINDOW_MS="900", M13_ROUNDS="2", M13_WINDOW_MS="800",
-             M13_WAKE_ROUNDS="1", M13_WAKE_WINDOW_MS="900", M13_WAKE_EVERY_MS="300", M14_ROUNDS="2",
-             M14_WINDOW_MS="800", CONTROL_WINDOW_MS="2500")
+# The acts are asked 200 and 300 ms into a window and the looks end with it. A window of 700 ms was over before a busy
+# machine had answered the act (2026-12-24, load 58): the last look came 1 ms before the answer.
+SMALL = dict(M10_ROUNDS="2", M10_IOS_ROUNDS="1", M10_WINDOW_MS="2500", M11_ROUNDS="2", M11_WINDOW_MS="2500",
+             M12_ROUNDS="2", M12_IDLE_ROUNDS="1", M12_WINDOW_MS="2500", M13_ROUNDS="2", M13_WINDOW_MS="2500",
+             M13_WAKE_ROUNDS="1", M13_WAKE_WINDOW_MS="2500", M13_WAKE_EVERY_MS="300", M14_ROUNDS="2",
+             M14_WINDOW_MS="2500", CONTROL_WINDOW_MS="5000")
 
 
 def drive(body: str, rc: int = 0, timeout: float = 240, **switches: str) -> tuple[subprocess.CompletedProcess, dict]:
@@ -323,7 +325,7 @@ def ios() -> None:
     runner_calls_name_the_simulator_and_a_port(logs)
     assert summary(out, "M11-ios")["back"] == "2", out
     # the control reaches its looks on smix's real answer, and its reading names the window it looked in
-    assert re.search(r"^MEASURE M11-ios round=control back=yes back_ms=\d+ looks=\d+ window_ms=700$", out, re.M), out
+    assert re.search(r"^MEASURE M11-ios round=control back=yes back_ms=\d+ looks=\d+ window_ms=2500$", out, re.M), out
     assert summary(out, "M13-ios")["back"] == "0", out
     assert summary(out, "M14-ios")["rounds"] == "2", out
     tallied(out, 6, 6, 0, 0)
@@ -463,7 +465,7 @@ JUDGED, UNJUDGED = r"^MEASURE M11-ios round=control back=yes ", "MEASURE-UNJUDGE
 
 
 def a_control_is_read_after_its_act() -> None:
-    act_drive = lambda probe, before="", **kw: drive(ACT + before + f"ios_pid_probe() {{ {probe}; }}\nm11_ios", M11_WINDOW_MS="1500", **kw)[0].stdout  # noqa: E731
+    act_drive = lambda probe, before="", **kw: drive(ACT + before + f"ios_pid_probe() {{ {probe}; }}\nm11_ios", M11_WINDOW_MS="3000", **kw)[0].stdout  # noqa: E731
     # the looks read alone: a `back` begun once the act returned counts after a look that read it as asked by the act's start
     out = drive('printf "act-ran-ms 100\\nact-ended-ms 300\\n" >"$OUT/s"; for a in back as-asked; do printf "0 5 %s\\n400 410 back\\n" $a >"$OUT/l"; judge_look "$OUT/l" "$OUT/s"; done')[0].stdout
     assert out.splitlines() == ["410", "REACHED THE END"], out
@@ -475,8 +477,8 @@ def a_control_is_read_after_its_act() -> None:
     # the first look returns after the act's 300 ms: the act waits for it, and the control is still judged
     out = act_drive(SLOW)
     assert int(re.search(r"^MEASURE M11-ios round=control t=(\d+) as-asked", out, re.M)[1]) > 300 and re.search(JUDGED, out, re.M) and "UNJUDGED" not in out, out
-    # no look reads the state: the act is not run, and the control ends unjudged within its window and 5 s
-    out = act_drive('echo "unread nothing"', timeout=1.5 + 5)
+    # no look reads the state: the act is not run, and the control ends unjudged within its window and 20 s
+    out = act_drive('echo "unread nothing"', timeout=3 + 20)
     assert re.search(r"^MEASURE M11-ios round=control act_at_ms=300 act_ran_ms=- ", out, re.M) and UNJUDGED in out, out
     # marks a run before left in $OUT neither start the act before the slow first look nor stop it
     out = act_drive(SLOW, ': >"$OUT/M11-ios-rcontrol-act.asked"; : >"$OUT/M11-ios-rcontrol-act.over"\n')
