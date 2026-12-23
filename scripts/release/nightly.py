@@ -21,8 +21,8 @@ the machine is neither used nor changed, and that is checked.
 
 Exit: 0 all of it green, 1 something red, 2 nothing red and something that
 could not run or not be judged, a night somebody ended among them. The last
-line names what was red or not judged. SIGTERM ends it in order, which takes
-up to ten minutes: a step deletes its simulator, then the devices go off.
+line names what was red or not judged. SIGTERM ends it in order, which can
+take twenty minutes: a step deletes its simulator, then the devices go off.
 """
 
 from __future__ import annotations
@@ -40,8 +40,9 @@ import time
 import traceback
 
 ORIGIN = "https://github.com/goliajp/smix.git"
-# mac-side.py took 9 minutes on a warm build directory; a cold one has not been
-# measured. The others are allowed 40 by their own scripts, and need a build.
+# mac-side.py took 9 minutes on a warm build directory and 22 on an empty one,
+# on a busy machine. The others are allowed 40 by their own scripts, and need a
+# build.
 MINUTES = {"mac-side": 60, "devices": 60}
 MINUTES_IN_ALL = sum(MINUTES.values()) + 20  # the fetch, and turning devices off
 FREE_GB = 30
