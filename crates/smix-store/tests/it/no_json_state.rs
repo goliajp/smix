@@ -80,9 +80,13 @@ fn workspace_root() -> PathBuf {
 }
 
 /// Whether `line` names the file `name`, and not one whose name ends in it.
+/// The line is source text: the letter of an escape such as `\n` is no part
+/// of a name.
 fn names(line: &str, name: &str) -> bool {
     line.match_indices(name).any(|(at, _)| {
-        !line[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        let before = &line[..at];
+        ["\\n", "\\t", "\\r"].iter().any(|e| before.ends_with(e))
+            || !before.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
     })
 }
 
@@ -93,6 +97,8 @@ fn a_file_whose_name_ends_in_a_retired_one_is_another_file() {
         "see .smix/state.json",
         "\"state.json\"",
         "a/b_state.json state.json",
+        r"look at:\nstate.json",
+        r".smix\state.json",
     ] {
         assert!(names(line, "state.json"), "{line}");
     }
