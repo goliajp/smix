@@ -930,16 +930,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_selector_resolver::failure`. The SDK retains its existing imports.
   Failure JSON and rendered prompts retain their format.
 
-- **A `setEnvironment` setting that reads back as another value no longer
-  fails the step.** Each setting a step names has an entry in the step's
-  `readBack` (in `timing.steps[]` of `smix run --json` and
-  `run-summary.json`, and in the step's file under `--debug-output`):
-  `setting`, `verified`, `why`. A device setting that reads back as asked
-  is `verified: true`; one that reads back as something else, or cannot be
-  read, is `verified: false` with the value read in `why`, a line on
-  stderr, and a step that passes. `locale` and `timeZone` on an iOS
-  simulator are launch arguments and always `verified: false`. In Rust,
-  `RunStepReport` gains the variant `Set(Vec<SettingReadBack>)`.
+- **A flow's `setEnvironment` step says what each setting read back as.**
+  Each setting a step names has an entry in the step's `readBack` (in
+  `timing.steps[]` of `smix run --json` and `run-summary.json`, and in the
+  step's file under `--debug-output`): `setting`, `verified`, `readOutcome`
+  and `why`, with `read` beside a value read otherwise. A device setting
+  that reads back as something else fails the step, now as
+  `ASSERTION_FAILED`; one that cannot be read after it was set is
+  `verified: false` with a line on stderr, and the step passes. `locale` and
+  `timeZone` on an iOS simulator are launch arguments and always
+  `verified: false`. In Rust, `RunStepReport` gains the variant
+  `Set(Vec<SettingReadBack>)`.
 
 - **A `swipe` direction is the way the finger moves, on every entry — and a
   26 call is not refused, it swipes the other way.** `smix swipe
@@ -1306,6 +1307,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **An `optional: true` block does not skip a launch, a stop or a turn that
+  reads back as something else.** `launchApp`, `stopApp`, `killApp` on a
+  simulator or an Android device, and `setOrientation` on an iPhone or iPad
+  simulator that does not fold, passed in 26 without a read. A reading that differs now fails the step with
+  `ASSERTION_FAILED`, `read` and `judgesTheScreen: false`, inside an optional
+  block too. A `setEnvironment` setting read back as another value, and an
+  Android turn that did not take, failed such a block in 26 as well, as
+  `DRIVER_ERROR`; the code is now `ASSERTION_FAILED`. `TAP_MISSED` and a
+  typing step whose field reads other text also carry `read`, and an optional
+  block still skips them. In Rust, `ExpectationFailure::judges_the_screen`
+  says this of one failure.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
@@ -2093,6 +2105,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runner supervise` and `smix sim exec` say in `--help` why they have no
   `--json`.
 
+- **`llms-full.txt` carries every migration guide and every page
+  `docs/README.md` links**, so an agent that reads only that file has the
+  guide from 26 to 27, the command reference and the capability matrix.
+  `llms.txt` lists the twelve migration guides, 27 first.
+- **The CLI guide says what stays the same through 27.x**
+  ([the section](docs/ai-guide/05-cli.md#what-stays-the-same-through-27x)):
+  the names and meanings of `--json` fields, and the few lines of text a
+  script may match.
+
 - **A flow's typing step can ask for key-events mode on its own.**
   `forceKeyEvents: true` in the mapping form of `inputText` (with `text:` or
   `secret:`) and of `pasteText` does for that one step what
@@ -2496,18 +2517,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
   just started did so late, and the app refused the keys typed until then.
   The clear now deletes by keys, after which nothing starts again. It can
   still happen after a clear by a set, and then a failed `--reads` says so.
-- **An `optional: true` block no longer skips a change read back as
-  another value.** Such a change fails as `ASSERTION_FAILED` with the
-  value in `read`: a `setEnvironment` setting read back as another value;
-  the app's process after `launchApp`, `stopApp` or `killApp`, or after
-  the stop `launchApp` makes first, read back other than asked; and
-  `setOrientation` whose device reported another orientation. It said
-  `judgesTheScreen: true`, so an optional `runFlow` around the step
-  skipped the failure and the run went on. It now says
-  `judgesTheScreen: false` and fails the block. `TAP_MISSED` and a typing
-  step whose field reads other text also carry `read`; they still judge
-  the screen, and an optional block still skips them. In Rust,
-  `ExpectationFailure::judges_the_screen` says this of one failure.
 - **`smix run --metro-log-url -` reads what is piped into it.** No line of
   a pipe was ever read: the input was opened anew every 100 ms and sought
   in, which a pipe refuses, and every `expect: signal` reported a line
@@ -2739,9 +2748,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `run`, `runner`, `sim` and `lease` commands smix looks whether the
   simulators it has ledgers for are still there; when simctl could not list
   them it went on in silence, and now prints a warning with the reason.
-- **`stopApp` and `killApp` on a physical iPhone or iPad failed with
-  `terminate is not available on a physical device … Instead: do it
-  through the runner session`, inside a flow that was already in one.**
+- **`killApp` on a physical iPhone or iPad failed with `terminate is not
+  available on a physical device … Instead: do it through the runner
+  session`, inside a flow that was already in one, and `stopApp` passed
+  there without stopping the app.**
   devicectl cannot end an app by its bundle id. On a phone the step now
   asks the runner to end the app its session was opened for
   (`POST /session/terminate-app`), which reads the app's state back: a state

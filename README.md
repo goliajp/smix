@@ -46,6 +46,10 @@ npm install @goliapkg/smix
 
 Prerequisites: macOS with Xcode + Simulator (iOS testing); Android SDK with an emulator image (Android testing). For a physical device, USB and a paired phone — plus, on iOS, an Apple Development signing identity and a phone that stays unlocked, because a locked one parks `xcodebuild` rather than failing it.
 
+Coming from 26.x? Commands and flags have new names, `smix swipe` goes the
+way the finger moves, and `--json` prints one object: [Migrating to smix
+27.0](docs/migrating-to-27.md) starts with the table of what to rename.
+
 Coming from 10.x? An unread key in a flow is now a parse error, a scroll
 stops when its target is wholly visible rather than merely overlapping,
 an Android step whose touch silently failed now fails where it happens,

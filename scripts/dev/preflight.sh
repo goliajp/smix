@@ -232,7 +232,7 @@ SOURCE_GATES=(
   a-tap-proves-aim-not-arrival
   no-script-picks-a-device-by-accident
   a-wait-ends-by-when-it-looked
-  generated-artifacts-are-load-bearing
+  generated-artifacts-are-load-bearing gen-llms.test
   project-pointer-holds-no-facts
   publish-dag-is-complete publish-dag-is-complete.test
   actions-are-pinned actions-are-pinned.test

@@ -857,6 +857,8 @@ jobs:
         run: bash scripts/lib/smix-run --selftest
       - name: llms.txt freshness
         run: python3 scripts/dev/gen-llms.py --check
+      - name: the llms.txt gate can still go red
+        run: python3 scripts/dev/gen-llms.test.py
 
   read-back-stand-ins:
     # Its own job for the reason subject-sweep has one: the device
