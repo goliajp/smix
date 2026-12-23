@@ -257,6 +257,10 @@ jobs:
       - name: the macOS proof can still be refused
         run: python3 scripts/release/mac-side.test.py
 
+      # Not run here: it is what a Mac of our own does once a night.
+      - name: the nightly run says what was red
+        run: python3 scripts/release/nightly.test.py
+
   source-gates:
     # Ceiling, not a target: 266 s on 47308095275, 283–289 s on the
     # three pushes before it (47261767406, 46889713528, 47211725768).

@@ -104,6 +104,7 @@ LOCAL = {
     "the publish-graph gate can still go red": "the-publish-graph-builds.test",
     "the ci-green gate can still go red": "ci-is-green-on-this-commit.test",
     "the macOS proof can still be refused": "mac-side.test",
+    "the nightly run says what was red": "nightly.test",
     "fuzz targets compile": "fuzz-targets-compile",
     "preflight parity scan": "preflight-parity-scan",
     "mcp cli parity scan": "mcp-cli-parity-scan",
