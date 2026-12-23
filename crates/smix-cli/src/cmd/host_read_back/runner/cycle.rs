@@ -220,9 +220,20 @@ pub(crate) fn cycled(
 /// Whether no ledger but `id`'s records something running on `port`.
 fn only_one_on(port: u16, id: &str) -> bool {
     leases().is_ok_and(|leases| {
-        smix_capsule::runner_rows::live_on_port_except(&leases, port, id)
-            .first()
-            .is_none()
+        use smix_capsule::runner_rows::{any_live_on_port_except, live_on_port_except};
+        let android = smix_lease::store::read(&leases, id).is_ok_and(|lease| {
+            lease.is_some_and(|lease| {
+                lease
+                    .known_resources()
+                    .any(|r| matches!(r, smix_lease::Resource::AndroidRunner { .. }))
+            })
+        });
+        let on = if android {
+            any_live_on_port_except(&leases, port, id)
+        } else {
+            live_on_port_except(&leases, port, id)
+        };
+        on.first().is_none()
     })
 }
 

@@ -649,7 +649,9 @@ In 26 `smix runner up` on iOS started on a port as long as nothing answered
 there. In 27 it exits 1, with `cause: "host"` and no runner built or started, when
 the ledgers record another device's runner or port forward on the port and that
 process is still running. Give the runner another port with `--runner-port`, or
-stop the other one first with the command the message names.
+stop the other one first with the command the message names. On an Android device
+26 moved the port to it from the other emulator, whose runner was then out of
+reach; 27 refuses that in the same way.
 
 The error of a port with two running runners recorded on it reads differently
 too: 26 said `the ledger has 2 running runners on one port`, 27 says

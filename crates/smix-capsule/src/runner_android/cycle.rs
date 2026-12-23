@@ -7,12 +7,12 @@ use smix_lease::store::LeaseDir;
 
 /// Restart the runner recorded on `serial`: the instrumentation is stopped and
 /// started again on `port`, in a new process on the device, with the app of
-/// `opts` in front as it is. Unlike an iOS runner this one restarts no
-/// server in place. When it cannot be stopped, or a live session other than
-/// the caller's holds the device and `opts` does not take it over, nothing is
-/// started. The runner stopped is the one the ledger has on `port`, and is
-/// `was` when that is given; what is recorded is read again right before it
-/// is stopped.
+/// `opts`, or the one it was brought up for, in front as it is. Unlike an iOS
+/// runner this one restarts no server in place. When it cannot be stopped, or
+/// a live session other than the caller's holds the device and `opts` does not
+/// take it over, nothing is started. The runner stopped is `was`, or without
+/// it the one the ledger has when this begins; what is recorded, for the
+/// device and for the port, is read again right before the stop.
 ///
 /// # Errors
 ///
@@ -36,12 +36,25 @@ pub fn cycle(
             message: beside.cycle_refusal(&leases, port, serial),
         });
     }
+    let recorded = crate::runner_state::find_android(&leases, serial)
+        .map_err(|e| CycleError::RunnerUnread(e.to_string()))?
+        .ok_or_else(|| CycleError::DeviceNotRecorded(serial.to_string()))?;
+    let was = was.unwrap_or(&recorded.proc);
+    let opts = &UpOptions {
+        app: opts.app.clone().or(recorded.state.bundle),
+        ..opts.clone()
+    };
     println!(
         "cycling runner: device={serial} port={port} app={:?}",
         opts.app
     );
-    let another = || another_recorded(&leases, serial, port, was);
-    down_with_guarded(serial, opts.take_over, another).map_err(CycleError::AndroidDown)?;
+    let not_this_one = || {
+        another_recorded(&leases, serial, port, was).or_else(|| {
+            let beside = any_live_on_port_except(&leases, port, serial).first()?;
+            Some(beside.cycle_refusal(&leases, port, serial))
+        })
+    };
+    down_with_guarded(serial, opts.take_over, not_this_one).map_err(CycleError::AndroidDown)?;
     up_with_options(root, serial, port, opts).map_err(|up| {
         // one that was taken back says itself what is left of it
         let taken_back = matches!(up, AndroidUpError::TakenBack { .. });
@@ -60,37 +73,32 @@ pub fn cycle(
 }
 
 /// Why the runner recorded on `serial` is not the one to stop: there is none
-/// on `port`, or it is not `was`.
+/// on `port`, or it is not `was`. Asked before the stop and after it.
 fn another_recorded(
     leases: &LeaseDir,
     serial: &str,
     port: u16,
-    was: Option<&ProcIdentity>,
+    was: &ProcIdentity,
 ) -> Option<String> {
-    let kept = "so nothing was stopped or started";
-    let recorded = match crate::runner_state::find_android(leases, serial) {
-        Ok(Some(recorded)) => recorded,
-        Ok(None) => {
-            return Some(format!(
-                "no runner is recorded on {serial} any more, {kept}"
-            ));
-        }
-        Err(e) => return Some(format!("the runner of {serial} was not read ({e}), {kept}")),
+    let changed = match crate::runner_state::find_android(leases, serial) {
+        Err(e) => format!("the runner of {serial} was not read ({e})"),
+        Ok(None) => format!("no runner is recorded on {serial} any more"),
+        Ok(Some(now)) if now.state.port != port => format!(
+            "the runner of {serial} is recorded on port {} and not on {port} any more",
+            now.state.port
+        ),
+        Ok(Some(now)) if !same_process(was, &now.proc) => format!(
+            "the runner of {serial} is another by now ({}, and it was {})",
+            pid_and_start(&now.proc),
+            pid_and_start(was)
+        ),
+        Ok(Some(_)) => return None,
     };
-    if recorded.state.port != port {
-        return Some(format!(
-            "the runner of {serial} is recorded on port {} and not on {port} any more, {kept}",
-            recorded.state.port
-        ));
-    }
-    was.filter(|was| !same_process(was, &recorded.proc))
-        .map(|was| {
-            format!(
-                "the runner of {serial} is another by now ({}, and it was {}), {kept}",
-                pid_and_start(&recorded.proc),
-                pid_and_start(was)
-            )
-        })
+    Some(format!(
+        "{changed}: another command changed it while this one was at work, so the cycle went no \
+         further and started nothing. `smix lease status --device {serial}` says what is there \
+         now; `smix runner up --device {serial} --app <bundle-id>` brings a runner up"
+    ))
 }
 
 #[cfg(test)]
@@ -109,8 +117,8 @@ mod tests {
             started_at: "Thu Jan  1 00:00:00 1970".into(),
             ..me.clone()
         };
-        let why = |port, was| another_recorded(&leases, SERIAL, port, was);
-        assert!(why(28080, None).is_some_and(|w| w.contains("no runner is recorded")));
+        let why = |port, was: &ProcIdentity| another_recorded(&leases, SERIAL, port, was);
+        assert!(why(28080, &me).is_some_and(|w| w.contains("no runner is recorded")));
         let row = Resource::AndroidRunner {
             port: 28080,
             serial: SERIAL.into(),
@@ -118,9 +126,8 @@ mod tests {
             bundle: None,
         };
         add_resource(&leases, SERIAL, row).expect("record it");
-        assert_eq!(why(28080, None), None);
-        assert_eq!(why(28080, Some(&me)), None);
-        assert!(why(28081, None).is_some_and(|w| w.contains("recorded on port 28080")));
-        assert!(why(28080, Some(&earlier)).is_some_and(|w| w.contains("is another by now")));
+        assert_eq!(why(28080, &me), None);
+        assert!(why(28081, &me).is_some_and(|w| w.contains("recorded on port 28080")));
+        assert!(why(28080, &earlier).is_some_and(|w| w.contains("is another by now")));
     }
 }

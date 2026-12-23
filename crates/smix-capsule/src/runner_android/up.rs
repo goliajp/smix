@@ -70,6 +70,7 @@ fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<()
     // now? `--force` cycles a runner of ours whose session stopped
     // working; it is not consent to take theirs.
     let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
+    port_is_free_of_others(&leases, serial, port)?;
     crate::holder_gate::android_gate(&leases, serial, take_over, "up")
         .map_err(AndroidUpError::Held)?;
 
@@ -272,6 +273,22 @@ pub(super) fn answering_settled(
     }
 }
 
+/// adb moves a port that is forwarded for one device to another without a
+/// word, and the first one's runner is then out of reach.
+fn port_is_free_of_others(
+    leases: &smix_lease::store::LeaseDir,
+    serial: &str,
+    port: u16,
+) -> Result<(), AndroidUpError> {
+    crate::runner_rows::any_live_on_port_except(leases, port, serial)
+        .first()
+        .map_or(Ok(()), |beside| {
+            Err(AndroidUpError::PortShared(
+                beside.forward_refusal(port, serial),
+            ))
+        })
+}
+
 pub(super) fn install_and_forward(
     serial: &str,
     apk: &Path,
@@ -280,6 +297,9 @@ pub(super) fn install_and_forward(
     println!("[runner] android device: {serial}");
     smix_adb::packages::install_test_apk(serial, apk).map_err(AndroidUpError::Install)?;
 
+    // the install is long enough for another device's runner to come up there
+    let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
+    port_is_free_of_others(&leases, serial, port)?;
     // Host:device port forward. Re-running is harmless; adb replaces.
     //
     // The two sides are not the same number. Inside the device the

@@ -38,6 +38,9 @@ pub enum AndroidUpError {
     },
     /// The emulator is not smix's to drive.
     Fenced(crate::device_fence::Refused),
+    /// Another device's running runner is recorded on the port, which adb
+    /// gives to one device at a time; the sentence.
+    PortShared(String),
     /// This machine has no place for device ledgers; the sentence.
     NoLedgers(String),
     /// Somebody else's run is on the device, or whose it is did not read.
@@ -172,7 +175,7 @@ impl std::fmt::Display for AndroidUpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use AndroidUpError as E;
         match self {
-            E::Adb(said) | E::NoLedgers(said) => f.write_str(said),
+            E::Adb(said) | E::NoLedgers(said) | E::PortShared(said) => f.write_str(said),
             E::Refused { refused, step } => match step {
                 Some(step) => write!(f, "{refused}\nThe bring-up stopped there: {step}"),
                 None => write!(f, "{refused}"),

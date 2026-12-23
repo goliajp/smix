@@ -51,7 +51,7 @@ pub fn supervise(
 /// [`supervise`] for the runner `udid`'s own ledger records, which has to be
 /// on `port` when one is given. Ends, having asked the port nothing, once
 /// that ledger records no runner, another process or another port, or once
-/// another iOS device is recorded on this one. The device may be an Android
+/// another device whose runner would take the port is recorded on this one. The device may be an Android
 /// one.
 pub fn supervise_device(
     root: &Path,

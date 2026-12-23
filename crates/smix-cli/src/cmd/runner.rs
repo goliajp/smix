@@ -216,10 +216,9 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
 /// Stop the runner of the Android device `serial` and bring it up again on
 /// `port`, with the app it was brought up for in front.
 fn cycle_android(root: &std::path::Path, serial: &str, port: u16) -> Result<(), CliError> {
-    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+    // the app is the recorded runner's, read by the cycle with the runner
     let opts = smix_capsule::runner_android::UpOptions {
         timeout_secs: up::android_timeout_secs()?,
-        app: crate::runner_target::recorded_bundle(&leases, serial).map_err(CliError::host)?,
         ..Default::default()
     };
     smix_capsule::runner_android::cycle(root, serial, port, None, &opts)
