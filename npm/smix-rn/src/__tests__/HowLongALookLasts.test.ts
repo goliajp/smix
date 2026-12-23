@@ -87,9 +87,13 @@ describe.each([
   }
 
   it('gives what is left after a tree look that took part of it', async () => {
+    const began = Date.now()
     const bound = await boundGiven(2000, 1200)
-    expect(bound).toBeGreaterThanOrEqual(700)
-    expect(bound).toBeLessThanOrEqual(800)
+    const took = Date.now() - began
+    // no less than was left when the call had been made, however busy the machine
+    expect(bound).toBeGreaterThanOrEqual(2000 - took)
+    // a timer can fire a millisecond before the clock says it is due
+    expect(bound).toBeLessThanOrEqual(801)
   })
 
   it('gives zero after a tree look that took all of it', async () => {
