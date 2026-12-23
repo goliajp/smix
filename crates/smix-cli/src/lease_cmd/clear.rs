@@ -280,7 +280,6 @@ fn about_a_running_device(
     }
     let answers = match running.has(id) {
         Ok(runs) => runs == Runs::Yes,
-        Err(_) if listed || process.is_some() => false,
         // a machine with no adb runs no emulator
         Err(_) if kind == Some(DeviceKind::Emulator) && running.emulators_unread().is_none() => {
             false

@@ -232,10 +232,8 @@ fn an_emulator_adb_calls_offline_keeps_a_row_nothing_can_judge() {
 /// the refusal names.
 #[test]
 fn an_emulator_whose_process_alone_is_seen_keeps_its_row() {
-    let host = Host::with_adb(
-        "clear-unlisted",
-        "devices*) echo 'List of devices attached'; exit 0;;",
-    );
+    let answering = "devices*) echo 'List of devices attached'; exit 0;;";
+    let host = Host::with_adb("clear-unlisted", answering);
     let port = 40_000 + u16::try_from(std::process::id() % 1000).expect("under 1000") * 10;
     let serial = format!("emulator-{port}");
     let leases = leases(&host);
@@ -245,6 +243,11 @@ fn an_emulator_whose_process_alone_is_seen_keeps_its_row() {
     let said = refused(&host, &serial, 1);
     assert!(said.contains("adb does not list it"), "{said}");
     assert!(!said.contains("sim shutdown"), "{said}");
+    host.adb("devices*) echo 'adb is not itself' >&2; exit 1;;");
+    let said = refused(&host, &serial, 1);
+    assert!(said.contains("nothing was cleared"), "{said}");
+    assert!(!said.contains("end that process"), "{said}");
+    host.adb(answering);
     drop(emulator);
     cleared(&host, &serial);
 }

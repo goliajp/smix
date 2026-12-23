@@ -342,7 +342,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 176: the failures of an expression are built by two literals, not three
         // 177: clearing the data of an app the session was not opened for is the
         // caller's
-        (1, 177),
+        // 176: a run ended by something other than its steps fails in one place,
+        // with the cause it is given
+        (1, 176),
         "literals that name the cause, and that spread it"
     );
     assert!(
